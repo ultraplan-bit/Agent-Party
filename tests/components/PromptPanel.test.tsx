@@ -18,7 +18,11 @@ const mocks = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, values?: Record<string, unknown>) =>
-      values?.name ? `${key}:${values.name}` : key,
+      values?.name
+        ? `${key}:${values.name}`
+        : values?.app
+          ? `${key}:${values.app}`
+          : key,
     i18n: { language: "en" },
   }),
 }));
@@ -26,6 +30,27 @@ vi.mock("@/lib/toast", () => ({
   toast: { success: mocks.success, error: mocks.error },
 }));
 vi.mock("@/hooks/useTauriEvent", () => ({ useTauriEvent: vi.fn() }));
+vi.mock("@/components/resources/ResourceUsageSheet", () => ({
+  ResourceUsageSheet: ({
+    resource,
+    open,
+    suspended,
+    onOpenChange,
+    children,
+  }: {
+    resource: { name: string };
+    open: boolean;
+    suspended?: boolean;
+    onOpenChange: (open: boolean) => void;
+    children: React.ReactNode;
+  }) =>
+    open && !suspended ? (
+      <div role="dialog" aria-label={`usage:${resource.name}`}>
+        <button onClick={() => onOpenChange(false)}>close-usage</button>
+        {children}
+      </div>
+    ) : null,
+}));
 vi.mock("@/components/prompts/PiNativePromptResources", async () => {
   const { forwardRef } = await import("react");
   return {
@@ -92,6 +117,24 @@ function renderPanel(
       ),
   };
 }
+
+async function openUsage() {
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "resourceUsage.buttonAria:Team rules",
+    }),
+  );
+  return screen.findByRole("dialog", { name: "usage:Team rules" });
+}
+
+async function openDistribution() {
+  const usage = await openUsage();
+  fireEvent.click(
+    within(usage).getByRole("button", {
+      name: "resourceUsage.promptDistribute",
+    }),
+  );
+}
 beforeEach(() => {
   vi.restoreAllMocks();
   mocks.success.mockReset();
@@ -134,6 +177,180 @@ beforeEach(() => {
 });
 
 describe("shared prompt library", () => {
+  it("shows per-Agent global usage only when opened and applies only the chosen Agent", async () => {
+    targets.claude = {
+      ...target("claude", prompt.content),
+      appliedPromptId: prompt.id,
+      managed: true,
+      matchesLibrary: true,
+    };
+    const navigation = vi.fn();
+    renderPanel("claude", navigation);
+    await screen.findByText("Team rules");
+    expect(
+      screen.queryByRole("button", {
+        name: "resourceUsage.promptApplyAria:Codex",
+      }),
+    ).not.toBeInTheDocument();
+    expect(promptsApi.getPromptTarget).not.toHaveBeenCalledWith("codex");
+    const usage = await openUsage();
+    await waitFor(() => expect(navigation).toHaveBeenLastCalledWith(true));
+    expect(
+      await within(usage).findByText("prompts.library.applied"),
+    ).toBeVisible();
+    const codex = within(usage).getByRole("group", { name: "Codex" });
+    expect(
+      await within(codex).findByText("resourceUsage.promptUnapplied"),
+    ).toBeVisible();
+    const apply = within(codex).getByRole("button", {
+      name: "resourceUsage.promptApplyAria:Codex",
+    });
+    await waitFor(() => expect(apply).toBeEnabled());
+    fireEvent.click(apply);
+    const dialog = await screen.findByRole("dialog", {
+      name: "prompts.library.distributeTitle:Team rules",
+    });
+    expect(
+      within(dialog).queryByRole("checkbox", { name: "Claude Code" }),
+    ).not.toBeInTheDocument();
+    const confirm = within(dialog).getByRole("button", {
+      name: "prompts.library.applySelected",
+    });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(promptsApi.applyPrompt).toHaveBeenCalledWith(
+        "codex",
+        "shared",
+        "codex:missing",
+        prompt.content,
+      ),
+    );
+    expect(promptsApi.applyPrompt).toHaveBeenCalledOnce();
+    expect(
+      await screen.findByRole("dialog", { name: "usage:Team rules" }),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "close-usage" }));
+    await waitFor(() => expect(navigation).toHaveBeenLastCalledWith(false));
+  });
+
+  it("withdraws a different Agent with its reviewed revision and preserves the current Agent", async () => {
+    targets.codex = {
+      ...target("codex", prompt.content),
+      appliedPromptId: prompt.id,
+      managed: true,
+      matchesLibrary: true,
+    };
+    renderPanel();
+    const usage = await openUsage();
+    const remove = await within(usage).findByRole("button", {
+      name: "resourceUsage.promptRemoveAria:Codex",
+    });
+    await waitFor(() => expect(remove).toBeEnabled());
+    fireEvent.click(remove);
+    const dialog = screen.getByRole("dialog", {
+      name: "prompts.library.remove",
+    });
+    expect(promptsApi.removePromptApplication).not.toHaveBeenCalled();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "common.confirm" }),
+    );
+    await waitFor(() =>
+      expect(promptsApi.removePromptApplication).toHaveBeenCalledWith(
+        "codex",
+        "codex:# Shared rules",
+      ),
+    );
+    expect(promptsApi.removePromptApplication).toHaveBeenCalledOnce();
+    expect(
+      await screen.findByRole("dialog", { name: "usage:Team rules" }),
+    ).toBeVisible();
+  });
+
+  it("keeps externally edited global prompt content and explains why withdrawal is unavailable", async () => {
+    targets.codex = {
+      ...target("codex", "handwritten after deployment"),
+      appliedPromptId: prompt.id,
+      managed: false,
+      matchesLibrary: false,
+    };
+    renderPanel();
+    const usage = await openUsage();
+    const codex = within(usage).getByRole("group", { name: "Codex" });
+    expect(
+      await within(codex).findByText("prompts.library.externalChanges"),
+    ).toBeVisible();
+    expect(
+      within(codex).queryByRole("button", {
+        name: "resourceUsage.promptRemoveAria:Codex",
+      }),
+    ).not.toBeInTheDocument();
+    expect(promptsApi.removePromptApplication).not.toHaveBeenCalled();
+  });
+
+  it("shows a failed withdrawal in the matching Agent row without retrying the stale revision", async () => {
+    targets.codex = {
+      ...target("codex", prompt.content),
+      appliedPromptId: prompt.id,
+      managed: true,
+      matchesLibrary: true,
+    };
+    vi.mocked(promptsApi.removePromptApplication).mockRejectedValue(
+      new Error("file changed since review"),
+    );
+    renderPanel();
+    const usage = await openUsage();
+    const remove = await within(usage).findByRole("button", {
+      name: "resourceUsage.promptRemoveAria:Codex",
+    });
+    await waitFor(() => expect(remove).toBeEnabled());
+    fireEvent.click(remove);
+    const dialog = screen.getByRole("dialog", {
+      name: "prompts.library.remove",
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "common.confirm" }),
+    );
+    const reopened = await screen.findByRole("dialog", {
+      name: "usage:Team rules",
+    });
+    const codex = within(reopened).getByRole("group", { name: "Codex" });
+    expect(
+      await within(codex).findByText("file changed since review"),
+    ).toBeVisible();
+    expect(promptsApi.removePromptApplication).toHaveBeenCalledOnce();
+    expect(promptsApi.applyPrompt).not.toHaveBeenCalled();
+  });
+
+  it("cancels a usage withdrawal when that Agent disappears independently of the page Agent", async () => {
+    targets.codex = {
+      ...target("codex", prompt.content),
+      appliedPromptId: prompt.id,
+      managed: true,
+      matchesLibrary: true,
+    };
+    const view = renderPanel();
+    const usage = await openUsage();
+    const remove = await within(usage).findByRole("button", {
+      name: "resourceUsage.promptRemoveAria:Codex",
+    });
+    await waitFor(() => expect(remove).toBeEnabled());
+    fireEvent.click(remove);
+    await screen.findByRole("dialog", { name: "prompts.library.remove" });
+    view.rerenderApps(["claude"]);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", {
+          name: "prompts.library.remove",
+        }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      await screen.findByRole("dialog", { name: "usage:Team rules" }),
+    ).toBeVisible();
+    expect(promptsApi.removePromptApplication).not.toHaveBeenCalled();
+  });
+
   it("keeps the shared library editable without querying an unavailable Agent", async () => {
     renderPanel("claude", vi.fn(), []);
     await screen.findByText("Team rules");
@@ -141,9 +358,12 @@ describe("shared prompt library", () => {
     expect(screen.getByText("common.noAvailableAgents")).toBeVisible();
     expect(
       screen.getByRole("button", {
-        name: "prompts.library.applyAria:Team rules",
+        name: "resourceUsage.buttonAria:Team rules",
       }),
-    ).toBeDisabled();
+    ).toBeEnabled();
+    await openUsage();
+    expect(promptsApi.getPromptTarget).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "close-usage" }));
     fireEvent.click(
       screen.getByRole("button", { name: "prompts.editAria:Team rules" }),
     );
@@ -189,11 +409,7 @@ describe("shared prompt library", () => {
 
   it("removes unavailable distribution targets and disables an empty selection", async () => {
     const view = renderPanel();
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "prompts.library.applyAria:Team rules",
-      }),
-    );
+    await openDistribution();
     const dialog = await screen.findByRole("dialog", {
       name: "prompts.library.distributeTitle:Team rules",
     });
@@ -230,11 +446,7 @@ describe("shared prompt library", () => {
         : Promise.resolve(targets[app]),
     );
     const view = renderPanel();
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "prompts.library.applyAria:Team rules",
-      }),
-    );
+    await openDistribution();
     const dialog = await screen.findByRole("dialog", {
       name: "prompts.library.distributeTitle:Team rules",
     });
@@ -333,11 +545,7 @@ describe("shared prompt library", () => {
   it("previews CLAUDE.md and AGENTS.md and requires consent before overwriting", async () => {
     targets.claude = target("claude", "handwritten");
     renderPanel();
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "prompts.library.applyAria:Team rules",
-      }),
-    );
+    await openDistribution();
     const dialog = await screen.findByRole("dialog", {
       name: "prompts.library.distributeTitle:Team rules",
     });
@@ -378,11 +586,7 @@ describe("shared prompt library", () => {
       return targets[app];
     });
     renderPanel();
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "prompts.library.applyAria:Team rules",
-      }),
-    );
+    await openDistribution();
     const dialog = await screen.findByRole("dialog", {
       name: "prompts.library.distributeTitle:Team rules",
     });
@@ -408,11 +612,7 @@ describe("shared prompt library", () => {
     library.shared = { ...prompt, content: "x".repeat(32769) };
     targets.mcode = target("mcode");
     renderPanel("mcode");
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "prompts.library.applyAria:Team rules",
-      }),
-    );
+    await openDistribution();
     const dialog = await screen.findByRole("dialog", {
       name: "prompts.library.distributeTitle:Team rules",
     });
@@ -448,11 +648,7 @@ describe("shared prompt library", () => {
       new Error("write denied"),
     );
     renderPanel();
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "prompts.library.applyAria:Team rules",
-      }),
-    );
+    await openDistribution();
     const dialog = await screen.findByRole("dialog", {
       name: "prompts.library.distributeTitle:Team rules",
     });
@@ -473,11 +669,7 @@ describe("shared prompt library", () => {
   it("requires fresh overwrite consent when a preview revision changes", async () => {
     targets.claude = target("claude", "before");
     const { client } = renderPanel();
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "prompts.library.applyAria:Team rules",
-      }),
-    );
+    await openDistribution();
     const dialog = await screen.findByRole("dialog", {
       name: "prompts.library.distributeTitle:Team rules",
     });

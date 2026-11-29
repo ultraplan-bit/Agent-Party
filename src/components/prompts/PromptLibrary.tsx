@@ -17,11 +17,8 @@ interface PromptLibraryProps {
   searchQuery: string;
   listLabel: string;
   disabled?: boolean;
-  applyDisabled?: boolean;
   onClearSearch: () => void;
-  onApply: (id: string) => void;
-  appliedPromptId?: string | null;
-  matchesLibrary?: boolean;
+  onUsage: (id: string) => void;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
   onCopyContent?: (id: string) => void;
@@ -46,11 +43,8 @@ export function PromptLibrary({
   searchQuery,
   listLabel,
   disabled = false,
-  applyDisabled = false,
   onClearSearch,
-  onApply,
-  appliedPromptId,
-  matchesLibrary,
+  onUsage,
   onEdit,
   onDelete,
   onCopyContent,
@@ -94,13 +88,10 @@ export function PromptLibrary({
             key={id}
             id={id}
             prompt={prompt}
-            active={id === appliedPromptId}
-            pendingUpdate={id === appliedPromptId && !matchesLibrary}
             detail={detail}
             first={index === 0}
             disabled={disabled}
-            applyDisabled={applyDisabled}
-            onApply={onApply}
+            onUsage={onUsage}
             onEdit={onEdit}
             onDelete={onDelete}
             onCopyContent={onCopyContent}

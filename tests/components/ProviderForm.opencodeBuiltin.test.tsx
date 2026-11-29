@@ -223,7 +223,9 @@ describe("OpenCode built-in provider editing", () => {
       fireEvent.click(
         screen.getByRole("button", { name: "providerForm.fetchModels" }),
       );
-      const picker = await screen.findByRole("dialog");
+      const picker = await screen.findByRole("region", {
+        name: "providerForm.modelPicker.title",
+      });
       expect(
         within(picker).getByRole("checkbox", { name: "glm-5.2" }),
       ).toBeInTheDocument();

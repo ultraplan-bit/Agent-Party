@@ -35,6 +35,7 @@ interface ProfileEditPanelProps {
   scope: ProfileScope;
   projectPath?: string;
   initialProjectConnection?: "direct";
+  initialTab?: "models" | "behavior" | "resources" | "instructions";
   onClose: () => void;
 }
 
@@ -43,6 +44,7 @@ export function ProfileEditPanel({
   scope,
   projectPath,
   initialProjectConnection,
+  initialTab,
   onClose,
 }: ProfileEditPanelProps) {
   const { t } = useTranslation();
@@ -78,6 +80,7 @@ export function ProfileEditPanel({
         scope={scope}
         projectPath={projectPath}
         initialProjectConnection={initialProjectConnection}
+        initialTab={initialTab}
         onClose={onClose}
         providers={providers.data ?? {}}
         mcp={mcp.data ?? {}}
@@ -126,6 +129,7 @@ function ProfileEditForm({
   scope,
   projectPath,
   initialProjectConnection,
+  initialTab = "models",
   onClose,
   providers,
   mcp,
@@ -154,7 +158,7 @@ function ProfileEditForm({
   const [name, setName] = useState(profile.name);
   const [tab, setTab] = useState<
     "models" | "behavior" | "resources" | "instructions"
-  >("models");
+  >(initialTab);
   const [resourceSearch, setResourceSearch] = useState("");
   const [config, setConfig] = useState<ProfileConfig>(() => {
     const providerId = profile.payload.providers[scope] ?? null;
