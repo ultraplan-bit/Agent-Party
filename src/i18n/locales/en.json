@@ -1,4 +1,15 @@
 {
+  "cpaCore": {
+    "title": "CPA core",
+    "description": "CLIProxyAPI runs local routing and aggregation. Agent Party manages the pinned core and keeps your connections, profiles and projects here.",
+    "installed": "Installed · {{version}}",
+    "notInstalled": "Not installed · {{version}}",
+    "install": "Install core",
+    "installing": "Installing…",
+    "downloadHint": "Downloading the official release and verifying its checksum. This may take a few minutes.",
+    "unsupported": "Core installation currently supports Windows x64 only.",
+    "failed": "CPA core operation failed."
+  },
   "app": {
     "title": "Agent Party",
     "description": "All-in-One Assistant for Claude Code, Codex & Gemini CLI"
@@ -4017,7 +4028,7 @@
       "toggleFailed": "Failed to update status"
     },
     "autoFailover": {
-      "info": "When the failover queue has multiple providers, the system will try them in priority order when requests fail. When a provider reaches the consecutive failure threshold, the circuit breaker will open and skip it temporarily.",
+      "info": "When automatic failover is enabled, CPA tries available providers in queue priority order. Retries happen before the response starts; aggregation always uses the selected provider.",
       "configSaved": "Auto failover config saved",
       "configSaveFailed": "Failed to save",
       "validationFailed": "The following fields are out of valid range: {{fields}}",
@@ -4666,7 +4677,7 @@
     "exitAllTitle": "Switch every app back to direct?",
     "exitAllMessage": "Apps in routing or Aggregation mode get their direct config written back, then the routing service stops. Route targets, queues and aggregation lists are kept.",
     "exitAllConfirm": "Switch all back to direct",
-    "failoverHelp": "Tune each app's timeouts, retries and circuit breaker here. Queues are managed on each app's Routing tab."
+    "failoverHelp": "Set each Agent's retry and timeout values here. Manage its failover queue on the Agent's Routing tab."
   },
   "quota": {
     "tierShort": "{{label}} {{value}}%",

@@ -1,4 +1,15 @@
 {
+  "cpaCore": {
+    "title": "CPA-Kern",
+    "description": "CLIProxyAPI übernimmt lokales Routing und Aggregation. Agent Party verwaltet die festgelegte Kernversion; Verbindungen, Profile und Projekte bleiben hier.",
+    "installed": "Installiert · {{version}}",
+    "notInstalled": "Nicht installiert · {{version}}",
+    "install": "Kern installieren",
+    "installing": "Wird installiert…",
+    "downloadHint": "Die offizielle Version wird heruntergeladen und ihre Prüfsumme überprüft. Dies kann einige Minuten dauern.",
+    "unsupported": "Die Kerninstallation unterstützt derzeit nur Windows x64.",
+    "failed": "CPA-Kernvorgang fehlgeschlagen."
+  },
   "app": {
     "title": "Agent Party",
     "description": "Der All-in-One-Assistent für Claude Code, Codex & Gemini CLI"
@@ -4017,7 +4028,7 @@
       "toggleFailed": "Status konnte nicht aktualisiert werden"
     },
     "autoFailover": {
-      "info": "Enthält die Failover-Warteschlange mehrere Anbieter, versucht das System sie bei fehlgeschlagenen Anfragen in Prioritätsreihenfolge. Erreicht ein Anbieter den Schwellenwert aufeinanderfolgender Fehler, öffnet sich der Circuit Breaker und überspringt ihn vorübergehend.",
+      "info": "Bei aktiviertem automatischem Failover versucht CPA verfügbare Anbieter in der Prioritätsreihenfolge der Warteschlange. Wiederholungen erfolgen vor Antwortbeginn; die Aggregation verwendet immer den ausgewählten Anbieter.",
       "configSaved": "Konfiguration des automatischen Failovers gespeichert",
       "configSaveFailed": "Speichern fehlgeschlagen",
       "validationFailed": "Die folgenden Felder liegen außerhalb des gültigen Bereichs: {{fields}}",
@@ -4666,7 +4677,7 @@
     "exitAllTitle": "Alle Apps zurück auf Direkt stellen?",
     "exitAllMessage": "Für Apps im Modus Routing oder Aggregation wird ihre Direkt-Konfiguration zurückgeschrieben, danach wird der Routing-Dienst gestoppt. Routing-Ziele, Warteschlangen und Aggregationslisten bleiben erhalten.",
     "exitAllConfirm": "Alle zurück auf Direkt stellen",
-    "failoverHelp": "Passen Sie hier Timeouts, Wiederholungen und Circuit Breaker jeder App an. Warteschlangen werden auf dem Tab „Routing“ der jeweiligen App verwaltet."
+    "failoverHelp": "Hier werden Wiederholungen und Zeitlimits je Agent festgelegt. Die Failover-Warteschlange wird im Routing-Tab des Agent verwaltet."
   },
   "quota": {
     "tierShort": "{{label}} {{value}} %",

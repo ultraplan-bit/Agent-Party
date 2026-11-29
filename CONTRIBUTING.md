@@ -63,8 +63,8 @@ Rust backend commands (run inside `src-tauri/`):
 cd src-tauri
 cargo fmt                     # Format Rust code
 cargo clippy --all-targets -- -D warnings   # Clippy check (same as CI, warnings are errors)
-cargo test                    # Run all backend tests
-cargo test some_test_name     # Run tests matching a name
+cargo test --features test-hooks                    # Run the backend regression suite
+cargo test --features test-hooks some_test_name      # Run tests matching a name
 ```
 
 > On a fresh clone where the frontend has never been built, first run `mkdir -p dist` (or `pnpm build:renderer`) at the repository root. Otherwise, cargo commands under `src-tauri` fail to compile because the frontend output directory is missing.
@@ -79,12 +79,12 @@ Before publishing signed updates for this project, configure the repository vari
 
 **Frontend**: vitest runs `*.test.ts(x)` under `tests/` and `src/`; Tauri calls are mocked with MSW (see `tests/msw/`); component tests use @testing-library/react.
 
-**Backend**: unit tests live next to the source (`#[cfg(test)]`), and integration tests are modules of the single test binary in `src-tauri/tests/integration/` (register new ones in its `main.rs`; every top-level file under `tests/` would link the whole app again). CI runs `cargo test` on Linux, macOS, and Windows.
+**Backend**: unit tests live next to the source (`#[cfg(test)]`), and integration tests are modules of the single test binary in `src-tauri/tests/integration/` (register new ones in its `main.rs`; every top-level file under `tests/` would link the whole app again). CI runs `cargo nextest run --features test-hooks` on Linux, macOS, and Windows. The file-transaction test helpers explicitly mock CPA lifecycle readiness; the separate `cpa::native_tests` suite uses the real pinned core.
 
 > **Isolate your real config**: some backend tests read and write directories such as `~/.agent-party` and `~/.codex`. When running them locally, point `AGENT_PARTY_TEST_HOME` at a temporary directory:
 >
 > ```bash
-> AGENT_PARTY_TEST_HOME="$(mktemp -d)" cargo test
+> AGENT_PARTY_TEST_HOME="$(mktemp -d)" cargo test --features test-hooks
 > ```
 >
 > Set only this variable, not `HOME`: changing `HOME` also changes the default Cargo and rustup directories, which triggers a full rebuild.
@@ -101,8 +101,8 @@ Backend (Tauri 2 + Rust)
   Commands ─► Services ─┬─► DAO ─► SQLite (~/.agent-party/agent-party.db)
                         ├─► Live config writers (atomic write)
                         │     ~/.claude, ~/.codex, ~/.gemini, ...
-                        └─► Local routing (proxy/): forwarding, format
-                              conversion, failover, usage accounting
+                        └─► Local gateway (proxy/) → CPA (cpa/)
+                              protocol conversion, retries, usage archive
 ```
 
 ### Core Design
@@ -113,7 +113,7 @@ Backend (Tauri 2 + Rust)
 - **Atomic writes**: all live configs are written via "temp file + rename" to avoid corruption
 - **Concurrency safety**: the database connection is protected by a Mutex to avoid race conditions
 - **Layered architecture**: Commands (parameter validation and forwarding) → Services (business logic) → DAO → Database; the Commands layer stays thin
-- **Local routing**: a separate path from "writing live configs" that takes over requests from Claude Code, Codex, Gemini CLI, and Grok Build on the local machine (Claude Desktop also routes through it when "Model Mapping" is selected), handling forwarding, format conversion, failover, and billing
+- **Local routing**: a separate path from "writing live configs" that takes over requests from Claude Code, Codex, Gemini CLI, and Grok Build on the local machine (Claude Desktop also routes through it when "Model Mapping" is selected), using CPA for forwarding, protocol conversion and retry selection while Agent Party archives usage and owns native configuration transactions
 
 ### Core Components
 
@@ -152,7 +152,7 @@ Backend (Tauri 2 + Rust)
 │   │   ├── commands/         # Tauri command layer (one file per domain)
 │   │   ├── services/         # Business logic layer
 │   │   ├── database/         # Current schema (schema.rs), backup (backup.rs), DAO (dao/)
-│   │   ├── proxy/            # Local routing: forwarding, format conversion, circuit breaking, billing
+│   │   ├── proxy/            # Local HTTP boundary, native model catalogs and request protection
 │   │   ├── mcp/              # MCP sync for each tool
 │   │   ├── session_manager/  # Session scanning and terminal resume
 │   │   ├── deeplink/         # agentparty:// protocol
@@ -175,7 +175,7 @@ Run the same checks as CI before submitting:
 
 ```bash
 pnpm typecheck && pnpm format:check && pnpm test:unit && pnpm build:renderer
-cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --features test-hooks
 ```
 
 ## Pull Request Guidelines
@@ -191,7 +191,7 @@ cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings &
 - [ ] `pnpm typecheck` passes
 - [ ] `pnpm format:check` passes
 - [ ] `pnpm test:unit` passes
-- [ ] If Rust code changed: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` pass
+- [ ] If Rust code changed: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test --features test-hooks` pass
 - [ ] If user-facing text changed: all eight locale files are updated
 
 ### Commit Convention
@@ -316,8 +316,8 @@ Rust 后端命令（在 `src-tauri/` 目录下执行）：
 cd src-tauri
 cargo fmt                     # 格式化 Rust 代码
 cargo clippy --all-targets -- -D warnings   # Clippy 检查（与 CI 一致，警告视为错误）
-cargo test                    # 运行所有后端测试
-cargo test some_test_name     # 按名称运行部分测试
+cargo test --features test-hooks                    # 运行后端回归套件
+cargo test --features test-hooks some_test_name      # 按名称运行部分测试
 ```
 
 > 刚 clone 下来、还没构建过前端时，请先在仓库根目录执行 `mkdir -p dist`（或 `pnpm build:renderer`）。否则 `src-tauri` 下的 cargo 命令会因为找不到前端产物目录而编译失败。
@@ -336,12 +336,12 @@ pnpm tauri build -c '{"bundle":{"createUpdaterArtifacts":false}}'
 
 **前端**：使用 vitest 运行 `tests/` 和 `src/` 下的 `*.test.ts(x)`；Tauri 调用由 MSW 模拟（见 `tests/msw/`）；组件测试使用 @testing-library/react。
 
-**后端**：单元测试写在源码旁边（`#[cfg(test)]`），集成测试是 `src-tauri/tests/integration/` 这一个测试二进制里的模块（新文件在它的 `main.rs` 里登记；`tests/` 顶层每多一个文件就要把整个应用再链接一遍）。CI 会在 Linux、macOS 和 Windows 上运行 `cargo test`。
+**后端**：单元测试写在源码旁边（`#[cfg(test)]`），集成测试是 `src-tauri/tests/integration/` 这一个测试二进制里的模块（新文件在它的 `main.rs` 里登记；`tests/` 顶层每多一个文件就要把整个应用再链接一遍）。CI 会在 Linux、macOS 和 Windows 上运行 `cargo nextest run --features test-hooks`。原生文件事务测试由辅助函数显式模拟 CPA 生命周期就绪；独立的 `cpa::native_tests` 套件使用固定版本的真实内核。
 
 > **隔离真实配置**：部分后端测试会读写 `~/.agent-party`、`~/.codex` 等目录。本地运行时，建议把 `AGENT_PARTY_TEST_HOME` 指向一个临时目录：
 >
 > ```bash
-> AGENT_PARTY_TEST_HOME="$(mktemp -d)" cargo test
+> AGENT_PARTY_TEST_HOME="$(mktemp -d)" cargo test --features test-hooks
 > ```
 >
 > 只设置这个变量即可，不要改 `HOME`：改了 `HOME` 会连带改变 Cargo 和 rustup 的默认目录，导致全量重新编译。
@@ -358,8 +358,8 @@ Backend (Tauri 2 + Rust)
   Commands ─► Services ─┬─► DAO ─► SQLite (~/.agent-party/agent-party.db)
                         ├─► Live config writers (atomic write)
                         │     ~/.claude, ~/.codex, ~/.gemini, ...
-                        └─► Local routing (proxy/): forwarding, format
-                              conversion, failover, usage accounting
+                        └─► Local gateway (proxy/) → CPA (cpa/)
+                              protocol conversion, retries, usage archive
 ```
 
 ### 核心设计
@@ -370,7 +370,7 @@ Backend (Tauri 2 + Rust)
 - **原子写入**：所有 live 配置都通过“临时文件 + 重命名”写入，避免配置损坏
 - **并发安全**：数据库连接由 Mutex 保护，避免竞态条件
 - **分层架构**：Commands（参数校验与转发）→ Services（业务逻辑）→ DAO → Database，Commands 层保持精简
-- **本地路由**：独立于“写 live 配置”的另一条路径，在本机接管 Claude Code、Codex、Gemini CLI、Grok Build 的请求（Claude Desktop 选“模型映射”时也经由这里转发），负责转发、格式转换、故障转移和计费
+- **本地路由**：独立于“写 live 配置”的另一条路径，在本机接管 Claude Code、Codex、Gemini CLI、Grok Build 的请求（Claude Desktop 选“模型映射”时也经由这里转发），由 CPA 执行转发、格式转换与重试选择，Agent Party 管理原生配置事务和用量归档
 
 ### 核心组件
 
@@ -409,7 +409,7 @@ Backend (Tauri 2 + Rust)
 │   │   ├── commands/         # Tauri 命令层（按领域一个文件）
 │   │   ├── services/         # 业务逻辑层
 │   │   ├── database/         # 建表与迁移（schema.rs）、备份（backup.rs）、DAO（dao/）
-│   │   ├── proxy/            # 本地路由：转发、格式转换、熔断、计费
+│   │   ├── proxy/            # 本地 HTTP 入口、原生模型目录与请求保护
 │   │   ├── mcp/              # 各工具的 MCP 同步
 │   │   ├── session_manager/  # 会话扫描与终端恢复
 │   │   ├── deeplink/         # agentparty:// 协议
@@ -432,7 +432,7 @@ Backend (Tauri 2 + Rust)
 
 ```bash
 pnpm typecheck && pnpm format:check && pnpm test:unit && pnpm build:renderer
-cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --features test-hooks
 ```
 
 ## Pull Request 指南
@@ -448,7 +448,7 @@ cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings &
 - [ ] `pnpm typecheck` 通过
 - [ ] `pnpm format:check` 通过
 - [ ] `pnpm test:unit` 通过
-- [ ] 如修改了 Rust 代码：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test` 通过
+- [ ] 如修改了 Rust 代码：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test --features test-hooks` 通过
 - [ ] 如修改了用户可见文本，已同步更新八个语言文件
 
 ### 提交信息规范

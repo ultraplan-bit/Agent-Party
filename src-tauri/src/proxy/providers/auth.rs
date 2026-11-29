@@ -11,27 +11,12 @@ pub struct AuthInfo {
     pub api_key: String,
     /// 认证策略
     pub strategy: AuthStrategy,
-    /// OAuth access_token（用于 GoogleOAuth 策略）
-    pub access_token: Option<String>,
 }
 
 impl AuthInfo {
     /// 创建新的认证信息
     pub fn new(api_key: String, strategy: AuthStrategy) -> Self {
-        Self {
-            api_key,
-            strategy,
-            access_token: None,
-        }
-    }
-
-    /// 创建带有 access_token 的认证信息（用于 OAuth）
-    pub fn with_access_token(api_key: String, access_token: String) -> Self {
-        Self {
-            api_key,
-            strategy: AuthStrategy::GoogleOAuth,
-            access_token: Some(access_token),
-        }
+        Self { api_key, strategy }
     }
 }
 
@@ -103,26 +88,6 @@ mod tests {
         assert_ne!(AuthStrategy::Anthropic, AuthStrategy::Bearer);
         assert_ne!(AuthStrategy::Bearer, AuthStrategy::Google);
         assert_ne!(AuthStrategy::CodexOAuth, AuthStrategy::XaiOAuth);
-    }
-
-    #[test]
-    fn test_auth_info_new_has_no_access_token() {
-        let auth = AuthInfo::new("api-key".to_string(), AuthStrategy::Bearer);
-        assert!(auth.access_token.is_none());
-    }
-
-    #[test]
-    fn test_auth_info_with_access_token() {
-        let auth = AuthInfo::with_access_token(
-            "refresh-token".to_string(),
-            "ya29.access-token-12345".to_string(),
-        );
-        assert_eq!(auth.api_key, "refresh-token");
-        assert_eq!(auth.strategy, AuthStrategy::GoogleOAuth);
-        assert_eq!(
-            auth.access_token,
-            Some("ya29.access-token-12345".to_string())
-        );
     }
 
     #[test]

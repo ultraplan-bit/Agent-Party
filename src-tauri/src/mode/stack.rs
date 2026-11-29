@@ -13,8 +13,8 @@
 //!   指向，旧 id 就会被悄悄发到另一家；
 //! - 带保留前缀的 id 解不出来（不在 Stack 模式、成员已移除、供应商已删除、key 没登记）一律
 //!   报错，不回落到默认路由（[`resolve`]）：回落会用别家的钱、别家的模型回答，用户看不出来；
-//! - Stack 请求不读也不写任何路由状态（熔断器、故障转移、「正在使用」、代理统计），见
-//!   `proxy::forwarder` 的 `routing_state_enabled`。
+//! - CPA 配置按模型别名固定 Stack 请求的供应商归属，不改变默认路由选择；
+//!   请求执行与用量归档由 `cpa` 模块负责。
 
 use serde::Serialize;
 use serde_json::{Map, Value};

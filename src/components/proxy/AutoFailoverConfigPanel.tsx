@@ -28,11 +28,6 @@ export function AutoFailoverConfigPanel({
     streamingFirstByteTimeout: "60",
     streamingIdleTimeout: "120",
     nonStreamingTimeout: "600",
-    circuitFailureThreshold: "5",
-    circuitSuccessThreshold: "2",
-    circuitTimeoutSeconds: "60",
-    circuitErrorRateThreshold: "50", // 存储百分比值
-    circuitMinRequests: "10",
   });
 
   useEffect(() => {
@@ -43,13 +38,6 @@ export function AutoFailoverConfigPanel({
         streamingFirstByteTimeout: String(config.streamingFirstByteTimeout),
         streamingIdleTimeout: String(config.streamingIdleTimeout),
         nonStreamingTimeout: String(config.nonStreamingTimeout),
-        circuitFailureThreshold: String(config.circuitFailureThreshold),
-        circuitSuccessThreshold: String(config.circuitSuccessThreshold),
-        circuitTimeoutSeconds: String(config.circuitTimeoutSeconds),
-        circuitErrorRateThreshold: String(
-          Math.round(config.circuitErrorRateThreshold * 100),
-        ),
-        circuitMinRequests: String(config.circuitMinRequests),
       });
     }
   }, [config]);
@@ -70,11 +58,6 @@ export function AutoFailoverConfigPanel({
       streamingFirstByteTimeout: { min: 1, max: 120 },
       streamingIdleTimeout: { min: 0, max: 600 },
       nonStreamingTimeout: { min: 60, max: 1200 },
-      circuitFailureThreshold: { min: 1, max: 20 },
-      circuitSuccessThreshold: { min: 1, max: 10 },
-      circuitTimeoutSeconds: { min: 0, max: 300 },
-      circuitErrorRateThreshold: { min: 0, max: 100 },
-      circuitMinRequests: { min: 5, max: 100 },
     };
 
     // 解析原始值
@@ -83,11 +66,6 @@ export function AutoFailoverConfigPanel({
       streamingFirstByteTimeout: parseNum(formData.streamingFirstByteTimeout),
       streamingIdleTimeout: parseNum(formData.streamingIdleTimeout),
       nonStreamingTimeout: parseNum(formData.nonStreamingTimeout),
-      circuitFailureThreshold: parseNum(formData.circuitFailureThreshold),
-      circuitSuccessThreshold: parseNum(formData.circuitSuccessThreshold),
-      circuitTimeoutSeconds: parseNum(formData.circuitTimeoutSeconds),
-      circuitErrorRateThreshold: parseNum(formData.circuitErrorRateThreshold),
-      circuitMinRequests: parseNum(formData.circuitMinRequests),
     };
 
     // 校验是否超出范围（NaN 也视为无效）
@@ -122,31 +100,6 @@ export function AutoFailoverConfigPanel({
       ranges.nonStreamingTimeout,
       t("proxy.autoFailover.nonStreaming", "非流式超时"),
     );
-    checkRange(
-      raw.circuitFailureThreshold,
-      ranges.circuitFailureThreshold,
-      t("proxy.autoFailover.failureThreshold", "失败阈值"),
-    );
-    checkRange(
-      raw.circuitSuccessThreshold,
-      ranges.circuitSuccessThreshold,
-      t("proxy.autoFailover.successThreshold", "恢复成功阈值"),
-    );
-    checkRange(
-      raw.circuitTimeoutSeconds,
-      ranges.circuitTimeoutSeconds,
-      t("proxy.autoFailover.timeout", "恢复等待时间"),
-    );
-    checkRange(
-      raw.circuitErrorRateThreshold,
-      ranges.circuitErrorRateThreshold,
-      t("proxy.autoFailover.errorRate", "错误率阈值"),
-    );
-    checkRange(
-      raw.circuitMinRequests,
-      ranges.circuitMinRequests,
-      t("proxy.autoFailover.minRequests", "最小请求数"),
-    );
 
     if (errors.length > 0) {
       toast.error(
@@ -160,18 +113,13 @@ export function AutoFailoverConfigPanel({
 
     try {
       await updateConfig.mutateAsync({
+        ...config,
         appType,
-        enabled: config.enabled,
         autoFailoverEnabled: formData.autoFailoverEnabled,
         maxRetries: raw.maxRetries,
         streamingFirstByteTimeout: raw.streamingFirstByteTimeout,
         streamingIdleTimeout: raw.streamingIdleTimeout,
         nonStreamingTimeout: raw.nonStreamingTimeout,
-        circuitFailureThreshold: raw.circuitFailureThreshold,
-        circuitSuccessThreshold: raw.circuitSuccessThreshold,
-        circuitTimeoutSeconds: raw.circuitTimeoutSeconds,
-        circuitErrorRateThreshold: raw.circuitErrorRateThreshold / 100,
-        circuitMinRequests: raw.circuitMinRequests,
       });
       toast.success(
         t("proxy.autoFailover.configSaved", "自动故障转移配置已保存"),
@@ -192,13 +140,6 @@ export function AutoFailoverConfigPanel({
         streamingFirstByteTimeout: String(config.streamingFirstByteTimeout),
         streamingIdleTimeout: String(config.streamingIdleTimeout),
         nonStreamingTimeout: String(config.nonStreamingTimeout),
-        circuitFailureThreshold: String(config.circuitFailureThreshold),
-        circuitSuccessThreshold: String(config.circuitSuccessThreshold),
-        circuitTimeoutSeconds: String(config.circuitTimeoutSeconds),
-        circuitErrorRateThreshold: String(
-          Math.round(config.circuitErrorRateThreshold * 100),
-        ),
-        circuitMinRequests: String(config.circuitMinRequests),
       });
     }
   };
@@ -227,7 +168,7 @@ export function AutoFailoverConfigPanel({
           <AlertDescription className="text-sm">
             {t(
               "proxy.autoFailover.info",
-              "当故障转移队列中配置了多个供应商时，系统会在请求失败时按优先级顺序依次尝试。当某个供应商连续失败达到阈值时，熔断器会打开并在一段时间内跳过该供应商。",
+              "启用自动故障转移后，CPA 按队列优先级尝试可用供应商。重试只发生在响应开始前；聚合模式始终使用选中的供应商。",
             )}
           </AlertDescription>
         </Alert>
@@ -258,32 +199,6 @@ export function AutoFailoverConfigPanel({
                 {t(
                   "proxy.autoFailover.maxRetriesHint",
                   "请求失败时的重试次数（0-10）",
-                )}
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor={`failureThreshold-${appType}`}>
-                {t("proxy.autoFailover.failureThreshold", "失败阈值")}
-              </Label>
-              <Input
-                id={`failureThreshold-${appType}`}
-                type="number"
-                min="1"
-                max="20"
-                value={formData.circuitFailureThreshold}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    circuitFailureThreshold: e.target.value,
-                  })
-                }
-                disabled={isDisabled}
-              />
-              <p className="text-xs text-fg-2">
-                {t(
-                  "proxy.autoFailover.failureThresholdHint",
-                  "连续失败多少次后打开熔断器（建议: 3-10）",
                 )}
               </p>
             </div>
@@ -374,120 +289,6 @@ export function AutoFailoverConfigPanel({
                 {t(
                   "proxy.autoFailover.nonStreamingHint",
                   "非流式请求的总超时时间，范围 60-1200 秒，默认 600 秒（10 分钟）",
-                )}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* 熔断器配置 */}
-        <div className="space-y-4 rounded-lg border border-white/10 bg-subtle p-4">
-          <h4 className="text-sm font-semibold">
-            {t("proxy.autoFailover.circuitBreakerSettings", "熔断器配置")}
-          </h4>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor={`successThreshold-${appType}`}>
-                {t("proxy.autoFailover.successThreshold", "恢复成功阈值")}
-              </Label>
-              <Input
-                id={`successThreshold-${appType}`}
-                type="number"
-                min="1"
-                max="10"
-                value={formData.circuitSuccessThreshold}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    circuitSuccessThreshold: e.target.value,
-                  })
-                }
-                disabled={isDisabled}
-              />
-              <p className="text-xs text-fg-2">
-                {t(
-                  "proxy.autoFailover.successThresholdHint",
-                  "半开状态下成功多少次后关闭熔断器",
-                )}
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor={`timeoutSeconds-${appType}`}>
-                {t("proxy.autoFailover.timeout", "恢复等待时间（秒）")}
-              </Label>
-              <Input
-                id={`timeoutSeconds-${appType}`}
-                type="number"
-                min="0"
-                max="300"
-                value={formData.circuitTimeoutSeconds}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    circuitTimeoutSeconds: e.target.value,
-                  })
-                }
-                disabled={isDisabled}
-              />
-              <p className="text-xs text-fg-2">
-                {t(
-                  "proxy.autoFailover.timeoutHint",
-                  "熔断器打开后，等待多久后尝试恢复（建议: 30-120）",
-                )}
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor={`errorRateThreshold-${appType}`}>
-                {t("proxy.autoFailover.errorRate", "错误率阈值 (%)")}
-              </Label>
-              <Input
-                id={`errorRateThreshold-${appType}`}
-                type="number"
-                min="0"
-                max="100"
-                step="5"
-                value={formData.circuitErrorRateThreshold}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    circuitErrorRateThreshold: e.target.value,
-                  })
-                }
-                disabled={isDisabled}
-              />
-              <p className="text-xs text-fg-2">
-                {t(
-                  "proxy.autoFailover.errorRateHint",
-                  "错误率超过此值时打开熔断器",
-                )}
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor={`minRequests-${appType}`}>
-                {t("proxy.autoFailover.minRequests", "最小请求数")}
-              </Label>
-              <Input
-                id={`minRequests-${appType}`}
-                type="number"
-                min="5"
-                max="100"
-                value={formData.circuitMinRequests}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    circuitMinRequests: e.target.value,
-                  })
-                }
-                disabled={isDisabled}
-              />
-              <p className="text-xs text-fg-2">
-                {t(
-                  "proxy.autoFailover.minRequestsHint",
-                  "计算错误率前的最小请求数",
                 )}
               </p>
             </div>

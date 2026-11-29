@@ -51,8 +51,8 @@ vi.mock("@/components/proxy/AutoFailoverConfigPanel", () => ({
     <div data-testid="failover-config">{appType}</div>
   ),
 }));
-vi.mock("@/components/settings/RectifierConfigPanel", () => ({
-  RectifierConfigPanel: () => null,
+vi.mock("@/components/settings/CpaCoreSection", () => ({
+  CpaCoreSection: () => <div data-testid="cpa-core" />,
 }));
 
 describe("RoutingSection Agent availability", () => {
@@ -66,6 +66,8 @@ describe("RoutingSection Agent availability", () => {
   it("only exposes available routing Agents and replaces a stale failover selection", () => {
     state.apps = ["codex", "gemini"];
     const view = render(<RoutingSection onOpenApp={vi.fn()} />);
+    expect(screen.getByTestId("cpa-core")).toBeInTheDocument();
+    expect(screen.queryByText("settings.advanced.rectifier.title")).toBeNull();
     expect(screen.getByTestId("failover-config")).toHaveTextContent("codex");
     expect(screen.queryByRole("button", { name: "Claude Code" })).toBeNull();
     expect(state.providersQueryOptions.mock.calls.map(([app]) => app)).toEqual([

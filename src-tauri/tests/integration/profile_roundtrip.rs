@@ -759,6 +759,10 @@ fn snapshot_requires_explicit_import_when_instructions_differ_from_shared_librar
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-hooks"),
+    ignore = "native file-transaction suite requires --features test-hooks; CPA transport is exercised separately"
+)]
 fn profile_switch_in_routing_mode_changes_the_route_only() {
     let _guard = test_mutex().lock().unwrap_or_else(|e| e.into_inner());
     reset_test_fs();

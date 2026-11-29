@@ -1144,7 +1144,6 @@ fn session_costs(
         cache_creation_tokens: msg.cache_creation_tokens,
         cache_creation_1h_tokens: msg.cache_creation_1h_tokens,
         model: Some(msg.model.clone()),
-        message_id: None,
     };
     cost_columns(
         "claude",

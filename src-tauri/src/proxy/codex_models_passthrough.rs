@@ -21,8 +21,7 @@ use axum::body::Body;
 use axum::http::{HeaderMap, HeaderName, Uri};
 use axum::response::Response;
 
-use super::hyper_client::ProxyResponse;
-use super::response_processor::strip_hop_by_hop_response_headers;
+use futures::StreamExt;
 
 /// Codex 自己等 5 秒左右就放弃，这里不必更长。
 const UPSTREAM_TIMEOUT: Duration = Duration::from_secs(10);
@@ -135,23 +134,28 @@ async fn forward(upstream: &str, uri: &Uri, headers: &HeaderMap) -> Option<Respo
     let status = upstream_response.status();
     let mut response_headers = upstream_response.headers().clone();
     // 边读边数，超限立即断开，不先把整包收进内存。
-    let body = match ProxyResponse::Reqwest(upstream_response)
-        .bytes_with_limit(MAX_BODY_BYTES)
-        .await
-    {
-        Ok(body) => body,
-        Err(error) => {
-            log::warn!("[Codex] 读取官方模型列表失败，交给 Codex 用自带列表: {error}");
+    let mut stream = upstream_response.bytes_stream();
+    let mut body = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.ok()?;
+        if body.len().saturating_add(chunk.len()) > MAX_BODY_BYTES {
             return None;
         }
-    };
+        body.extend_from_slice(&chunk);
+    }
+    let body: bytes::Bytes = body.into();
     // Codex 自己要了压缩时，字节原样交回（照旧带着 Content-Encoding）；长度一律重新算。
     let body = if decode_for_codex {
         decode_body(&mut response_headers, body)?
     } else {
         body
     };
-    strip_hop_by_hop_response_headers(&mut response_headers);
+    for name in connection_listed(&response_headers) {
+        response_headers.remove(name);
+    }
+    for name in SKIPPED_REQUEST_HEADERS {
+        response_headers.remove(*name);
+    }
     response_headers.remove(axum::http::header::CONTENT_LENGTH);
     let mut response = Response::new(Body::from(body));
     *response.status_mut() = status;

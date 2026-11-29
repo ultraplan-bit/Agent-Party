@@ -22,7 +22,7 @@ import { HelpTip, DisabledReason } from "@/components/ui/help-tip";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { AutoFailoverConfigPanel } from "@/components/proxy/AutoFailoverConfigPanel";
-import { RectifierConfigPanel } from "@/components/settings/RectifierConfigPanel";
+import { CpaCoreSection } from "@/components/settings/CpaCoreSection";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
 import { MODE_TONE } from "@/components/providers/mode/ModeTabs";
 import {
@@ -89,7 +89,7 @@ function formatUptime(seconds: number, t: TFunction) {
 
 /**
  * 设置 → 本地路由（v7）：服务（状态、统计、启停、监听地址、请求日志）→ 正在使用路由的应用
- * → 全部回到直连 → 故障转移参数 → 整流与优化。进出路由在各应用页的模式 tab 里。
+ * → 全部回到直连 → CPA 重试与网关超时。进出路由在各应用页的模式 tab 里。
  */
 export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
   const { t } = useTranslation();
@@ -210,6 +210,7 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
 
   return (
     <>
+      <CpaCoreSection />
       <SettingsBlock title={t("routingSettings.service")}>
         <SettingsCard>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3.5">
@@ -458,18 +459,6 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
           </div>
         </SettingsBlock>
       )}
-
-      <SettingsBlock
-        title={t("settings.advanced.rectifier.title")}
-        help={{
-          title: t("settings.advanced.rectifier.title"),
-          body: t("settings.advanced.rectifier.description"),
-        }}
-      >
-        <div className="rounded-panel border border-border bg-surface p-5">
-          <RectifierConfigPanel />
-        </div>
-      </SettingsBlock>
 
       {/* 可恢复的操作（路由目标、队列、聚合名单都保留），不用红色 */}
       <ConfirmDialog

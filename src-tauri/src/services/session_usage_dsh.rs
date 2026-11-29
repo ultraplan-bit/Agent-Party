@@ -586,7 +586,6 @@ fn parse_assistant_message(
             cache_creation_tokens,
             cache_creation_1h_tokens: 0,
             model: Some(model.to_owned()),
-            message_id: Some(message_id),
         },
         created_at_ms,
         latency_ms,

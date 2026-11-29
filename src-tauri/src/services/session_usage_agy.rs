@@ -160,7 +160,6 @@ fn costs(
         cache_creation_tokens: cache_write,
         cache_creation_1h_tokens: 0,
         model: Some(model.to_string()),
-        message_id: None,
     };
     let pricing = pricing_cache
         .entry(model.to_string())

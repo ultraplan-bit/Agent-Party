@@ -2,22 +2,10 @@
 //!
 //! 基于Axum的HTTP服务器，处理代理请求
 //!
-//! Uses a manual hyper HTTP/1.1 accept loop with `preserve_header_case(true)` so
-//! that the original header-name casing from the CLI client is captured in a
-//! `HeaderCaseMap` extension.  This map is later forwarded to the upstream via
-//! the hyper-based HTTP client, producing wire-level header casing identical to
-//! a direct (non-proxied) CLI request.
+//! Serves native model catalogs and protected per-Agent endpoints. Request
+//! execution and protocol conversion are delegated to the managed CPA kernel.
 
-use super::{
-    browser_guard,
-    failover_switch::FailoverSwitchManager,
-    handlers,
-    log_codes::srv as log_srv,
-    provider_router::ProviderRouter,
-    providers::{codex_chat_history::CodexChatHistoryStore, gemini_shadow::GeminiShadowStore},
-    types::*,
-    ProxyError,
-};
+use super::{browser_guard, handlers, log_codes::srv as log_srv, types::*, ProxyError};
 use crate::database::Database;
 use axum::{
     extract::DefaultBodyLimit,
@@ -34,22 +22,13 @@ use tokio::task::JoinHandle;
 /// 代理服务器状态（共享）
 #[derive(Clone)]
 pub struct ProxyState {
+    pub(crate) cpa: Arc<crate::cpa::gateway::Gateway>,
     pub db: Arc<Database>,
     pub config: Arc<RwLock<ProxyConfig>>,
     pub status: Arc<RwLock<ProxyStatus>>,
     pub start_time: Arc<RwLock<Option<std::time::Instant>>>,
     /// 每个应用类型当前使用的 provider (app_type -> (provider_id, provider_name))
     pub current_providers: Arc<RwLock<std::collections::HashMap<String, (String, String)>>>,
-    /// 共享的 ProviderRouter（持有熔断器状态，跨请求保持）
-    pub provider_router: Arc<ProviderRouter>,
-    /// Gemini Native shadow state，用于 thoughtSignature / tool call 回放
-    pub gemini_shadow: Arc<GeminiShadowStore>,
-    /// Codex Chat bridge history，用于恢复 previous_response_id 指向的 tool call
-    pub codex_chat_history: Arc<CodexChatHistoryStore>,
-    /// AppHandle，用于发射事件和更新托盘菜单
-    pub app_handle: Option<tauri::AppHandle>,
-    /// 故障转移切换管理器
-    pub failover_manager: Arc<FailoverSwitchManager>,
 }
 
 /// 代理HTTP服务器
@@ -61,36 +40,34 @@ pub struct ProxyServer {
     server_handle: Arc<RwLock<Option<JoinHandle<()>>>>,
 }
 
-#[cfg(test)]
-impl ProxyState {
-    /// 测试用：用这个数据库、其余都是默认值的状态。
-    pub(crate) fn for_test(db: Arc<Database>) -> Self {
-        ProxyServer::new(ProxyConfig::default(), db, None).state
-    }
-}
-
 impl ProxyServer {
+    #[cfg(test)]
     pub fn new(
         config: ProxyConfig,
         db: Arc<Database>,
-        app_handle: Option<tauri::AppHandle>,
+        _app_handle: Option<tauri::AppHandle>,
     ) -> Self {
-        // 创建共享的 ProviderRouter（熔断器状态将跨所有请求保持）
-        let provider_router = Arc::new(ProviderRouter::new(db.clone()));
-        // 创建故障转移切换管理器
-        let failover_manager = Arc::new(FailoverSwitchManager::new());
+        Self::new_with_locks(
+            config,
+            db,
+            _app_handle,
+            super::switch_lock::SwitchLockManager::new(),
+        )
+    }
 
+    pub(crate) fn new_with_locks(
+        config: ProxyConfig,
+        db: Arc<Database>,
+        _app_handle: Option<tauri::AppHandle>,
+        locks: super::switch_lock::SwitchLockManager,
+    ) -> Self {
         let state = ProxyState {
+            cpa: Arc::new(crate::cpa::gateway::Gateway::new(db.clone(), locks)),
             db,
             config: Arc::new(RwLock::new(config.clone())),
             status: Arc::new(RwLock::new(ProxyStatus::default())),
             start_time: Arc::new(RwLock::new(None)),
             current_providers: Arc::new(RwLock::new(std::collections::HashMap::new())),
-            provider_router,
-            gemini_shadow: Arc::new(GeminiShadowStore::default()),
-            codex_chat_history: Arc::new(CodexChatHistoryStore::default()),
-            app_handle,
-            failover_manager,
         };
 
         Self {
@@ -171,36 +148,14 @@ impl ProxyServer {
                                 local: stream.local_addr().ok(),
                             };
 
-                            // Peek raw TCP bytes to capture original header casing
-                            // before hyper parses (and lowercases) the header names.
-                            let original_cases = {
-                                let mut peek_buf = vec![0u8; 8192];
-                                match stream.peek(&mut peek_buf).await {
-                                    Ok(n) => {
-                                        let cases = super::hyper_client::OriginalHeaderCases::from_raw_bytes(&peek_buf[..n]);
-                                        log::debug!(
-                                            "[ProxyServer] Peeked {} bytes, captured {} header casings",
-                                            n, cases.cases.len()
-                                        );
-                                        cases
-                                    }
-                                    Err(e) => {
-                                        log::debug!("[ProxyServer] peek failed (non-fatal): {e}");
-                                        super::hyper_client::OriginalHeaderCases::default()
-                                    }
-                                }
-                            };
-
                             // service_fn 将 axum Router（tower::Service）桥接到 hyper
                             let service = hyper::service::service_fn(move |req: hyper::Request<hyper::body::Incoming>| {
                                 let mut router = app.clone();
-                                let cases = original_cases.clone();
                                 async move {
                                     // 将 hyper::body::Incoming 转为 axum::body::Body，保留 extensions
                                     let (mut parts, body) = req.into_parts();
 
                                     // Insert our own header case map alongside hyper's internal one
-                                    parts.extensions.insert(cases);
                                     parts.extensions.insert(conn_addrs);
 
                                     let body = axum::body::Body::new(body);
@@ -248,6 +203,11 @@ impl ProxyServer {
             return Err(ProxyError::NotRunning);
         }
 
+        self.state
+            .cpa
+            .stop()
+            .await
+            .map_err(ProxyError::StopFailed)?;
         // 2. 等待服务器任务结束（带 5 秒超时保护）
         if let Some(handle) = self.server_handle.write().await.take() {
             match tokio::time::timeout(std::time::Duration::from_secs(5), handle).await {
@@ -274,6 +234,9 @@ impl ProxyServer {
 
     pub async fn get_status(&self) -> ProxyStatus {
         let mut status = self.state.status.read().await.clone();
+        if let Some(error) = self.state.cpa.last_error().await {
+            status.last_error = Some(error);
+        }
 
         // 计算运行时间
         if let Some(start) = *self.state.start_time.read().await {
@@ -308,12 +271,16 @@ impl ProxyServer {
 
     fn build_router(&self) -> Router {
         Router::new()
+            .route(
+                "/v1/messages/count_tokens",
+                post(crate::cpa::gateway::forward),
+            )
             // 健康检查
             .route("/health", get(handlers::health_check))
             .route("/status", get(handlers::get_status))
             // Claude API (支持带前缀和不带前缀两种格式)
-            .route("/v1/messages", post(handlers::handle_messages))
-            .route("/claude/v1/messages", post(handlers::handle_messages))
+            .route("/v1/messages", post(crate::cpa::gateway::forward))
+            .route("/claude/v1/messages", post(crate::cpa::gateway::forward))
             // Claude Desktop 3P 本地 gateway（独立 provider namespace）
             .route(
                 "/claude-desktop/v1/models",
@@ -321,21 +288,18 @@ impl ProxyServer {
             )
             .route(
                 "/claude-desktop/v1/messages",
-                post(handlers::handle_claude_desktop_messages),
+                post(crate::cpa::gateway::forward),
             )
             // OpenAI Chat Completions API (Codex CLI，支持带前缀和不带前缀)
-            .route("/chat/completions", post(handlers::handle_chat_completions))
-            .route(
-                "/v1/chat/completions",
-                post(handlers::handle_chat_completions),
-            )
+            .route("/chat/completions", post(crate::cpa::gateway::forward))
+            .route("/v1/chat/completions", post(crate::cpa::gateway::forward))
             .route(
                 "/v1/v1/chat/completions",
-                post(handlers::handle_chat_completions),
+                post(crate::cpa::gateway::forward),
             )
             .route(
                 "/codex/v1/chat/completions",
-                post(handlers::handle_chat_completions),
+                post(crate::cpa::gateway::forward),
             )
             // OpenAI Models API (Codex CLI reachability check)
             .route("/models", get(handlers::handle_models))
@@ -344,91 +308,73 @@ impl ProxyServer {
             // 握手：Codex 内置的 openai（代理的官方路由）会先试 WebSocket。
             .route(
                 "/responses",
-                post(handlers::handle_responses).get(handlers::handle_responses_websocket),
+                post(crate::cpa::gateway::forward).get(crate::cpa::gateway::forward),
             )
             .route(
                 "/v1/responses",
-                post(handlers::handle_responses).get(handlers::handle_responses_websocket),
+                post(crate::cpa::gateway::forward).get(crate::cpa::gateway::forward),
             )
             .route(
                 "/v1/v1/responses",
-                post(handlers::handle_responses).get(handlers::handle_responses_websocket),
+                post(crate::cpa::gateway::forward).get(crate::cpa::gateway::forward),
             )
             .route(
                 "/codex/v1/responses",
-                post(handlers::handle_responses).get(handlers::handle_responses_websocket),
+                post(crate::cpa::gateway::forward).get(crate::cpa::gateway::forward),
             )
             // Grok Build uses the Responses protocol but has an independent
             // provider namespace and failover queue.
             .route(
                 "/grokbuild/v1/responses",
-                post(handlers::handle_grokbuild_responses),
+                post(crate::cpa::gateway::forward),
             )
             // OpenAI Responses Compact API (Codex CLI 远程压缩，透传)
-            .route(
-                "/responses/compact",
-                post(handlers::handle_responses_compact),
-            )
-            .route(
-                "/v1/responses/compact",
-                post(handlers::handle_responses_compact),
-            )
+            .route("/responses/compact", post(crate::cpa::gateway::forward))
+            .route("/v1/responses/compact", post(crate::cpa::gateway::forward))
             .route(
                 "/v1/v1/responses/compact",
-                post(handlers::handle_responses_compact),
+                post(crate::cpa::gateway::forward),
             )
             .route(
                 "/codex/v1/responses/compact",
-                post(handlers::handle_responses_compact),
+                post(crate::cpa::gateway::forward),
             )
             .route(
                 "/grokbuild/v1/responses/compact",
-                post(handlers::handle_grokbuild_responses_compact),
+                post(crate::cpa::gateway::forward),
             )
             // Codex standalone Alpha Search API. All local aliases normalize to
             // the selected provider's canonical sibling `/alpha/search` route.
-            .route("/alpha/search", post(handlers::handle_alpha_search))
-            .route("/v1/alpha/search", post(handlers::handle_alpha_search))
-            .route("/v1/v1/alpha/search", post(handlers::handle_alpha_search))
-            .route(
-                "/codex/v1/alpha/search",
-                post(handlers::handle_alpha_search),
-            )
+            .route("/alpha/search", post(crate::cpa::gateway::forward))
+            .route("/v1/alpha/search", post(crate::cpa::gateway::forward))
+            .route("/v1/v1/alpha/search", post(crate::cpa::gateway::forward))
+            .route("/codex/v1/alpha/search", post(crate::cpa::gateway::forward))
             // Codex built-in ImageGen still calls the legacy OpenAI Images API.
-            .route(
-                "/images/generations",
-                post(handlers::handle_images_generations),
-            )
-            .route(
-                "/v1/images/generations",
-                post(handlers::handle_images_generations),
-            )
+            .route("/images/generations", post(crate::cpa::gateway::forward))
+            .route("/v1/images/generations", post(crate::cpa::gateway::forward))
             .route(
                 "/v1/v1/images/generations",
-                post(handlers::handle_images_generations),
+                post(crate::cpa::gateway::forward),
             )
             .route(
                 "/codex/v1/images/generations",
-                post(handlers::handle_images_generations),
+                post(crate::cpa::gateway::forward),
             )
             // Codex ImageGen posts to `/images/edits` when it references existing images.
-            .route("/images/edits", post(handlers::handle_images_edits))
-            .route("/v1/images/edits", post(handlers::handle_images_edits))
-            .route("/v1/v1/images/edits", post(handlers::handle_images_edits))
-            .route(
-                "/codex/v1/images/edits",
-                post(handlers::handle_images_edits),
-            )
+            .route("/images/edits", post(crate::cpa::gateway::forward))
+            .route("/v1/images/edits", post(crate::cpa::gateway::forward))
+            .route("/v1/v1/images/edits", post(crate::cpa::gateway::forward))
+            .route("/codex/v1/images/edits", post(crate::cpa::gateway::forward))
             // Gemini API (支持带前缀和不带前缀)
             //
             // 用 `any(..)` 覆盖所有 HTTP 方法：除了 POST `:generateContent` /
             // `:streamGenerateContent` / `:countTokens` 之外，Gemini SDK / CLI 还会发
             // GET `/models`、GET `/models/<id>` 等只读端点。如果只挂 POST，这些 GET
             // 请求会在路由层 404，绕过本地代理的统计、整流和故障转移。
-            .route("/v1beta/*path", any(handlers::handle_gemini))
-            .route("/gemini/v1beta/*path", any(handlers::handle_gemini))
+            .route("/v1beta/*path", any(crate::cpa::gateway::forward))
+            .route("/gemini/v1beta/*path", any(crate::cpa::gateway::forward))
             // Gemini 的 GA 版本也叫 /v1，给原 SDK 留一条出口
-            .route("/gemini/v1/*path", any(handlers::handle_gemini))
+            .route("/gemini/v1/*path", any(crate::cpa::gateway::forward))
             // 提高默认请求体大小限制（避免 413 Payload Too Large）
             .layer(DefaultBodyLimit::max(handlers::MAX_REQUEST_BODY_BYTES))
             // 拒绝网页发来的请求（最外层，读请求体之前）：见 browser_guard
@@ -444,31 +390,21 @@ impl ProxyServer {
         *self.state.config.write().await = config.clone();
     }
 
-    pub async fn update_circuit_breaker_config_for_app(
+    pub(crate) async fn prepare_cpa(
         &self,
-        app_type: &crate::app_config::AppType,
-        config: super::circuit_breaker::CircuitBreakerConfig,
-    ) {
-        self.state
-            .provider_router
-            .update_app_configs(app_type, config)
-            .await;
+        app: &crate::app_config::AppType,
+        route: &crate::provider::Provider,
+        stack: &crate::mode::state::StackState,
+    ) -> Result<crate::cpa::gateway::PreparedKernel, String> {
+        self.state.cpa.prepare(app, route, stack).await
     }
 
-    pub async fn forget_circuit_breakers(
-        &self,
-        app_type: &crate::app_config::AppType,
-        provider_id: Option<&str>,
-    ) {
-        self.state
-            .provider_router
-            .forget(app_type, provider_id)
-            .await;
+    pub(crate) async fn publish_cpa(&self, prepared: crate::cpa::gateway::PreparedKernel) {
+        self.state.cpa.publish(prepared).await;
     }
 
-    #[cfg(test)]
-    pub(crate) fn provider_router(&self) -> Arc<ProviderRouter> {
-        self.state.provider_router.clone()
+    pub async fn refresh_cpa(&self, app: &crate::app_config::AppType) {
+        self.state.cpa.invalidate(app).await;
     }
 }
 
@@ -493,19 +429,7 @@ fn listen_socket_addr(listen_address: &str, port: u16) -> Result<SocketAddr, Pro
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_config::AppType;
-    use crate::provider::{Provider, ProviderMeta};
-    use crate::AppError;
-    use axum::http::{header, HeaderMap, StatusCode};
-    use serde_json::{json, Value};
-    use tokio::sync::Mutex;
-
-    #[derive(Debug)]
-    struct CapturedRequest {
-        path_and_query: String,
-        authorization: Option<String>,
-        body: Value,
-    }
+    use axum::http::{header, StatusCode};
 
     /// Windows 上监听 socket 不能被子进程继承：从 Agent Party 拉起的终端、CLI 一旦继承它，
     /// 退出后端口仍被占着，下次启动报 os error 10048（#8552）。mio 1.2.1 起才带
@@ -711,982 +635,5 @@ mod tests {
         connection.abort();
         proxy.stop().await.expect("stop wildcard proxy");
         assert!(!crate::proxy::http_client::active_proxy_listeners().contains(&registration));
-    }
-
-    /// Regression for #3787: a provider accidentally pointing at the proxy must
-    /// fail before it creates another request, even with a dynamically bound port.
-    #[tokio::test]
-    async fn codex_upstream_self_forwarding_is_rejected() {
-        let db = Arc::new(Database::memory().expect("memory database"));
-        let proxy = ProxyServer::new(
-            ProxyConfig {
-                listen_port: 0,
-                ..ProxyConfig::default()
-            },
-            db.clone(),
-            None,
-        );
-        let info = proxy.start().await.expect("start proxy");
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .timeout(std::time::Duration::from_secs(2))
-            .build()
-            .unwrap();
-        let loopback = std::net::Ipv4Addr::LOCALHOST.to_string();
-        for (host, full_url, stream) in
-            [(loopback.as_str(), false, true), ("localhost", true, false)]
-        {
-            let mut provider = Provider::with_id(
-                "self-forwarding".to_string(),
-                "Self forwarding".to_string(),
-                json!({
-                    "base_url": format!("http://{host}:{}/v1{}", info.port, if full_url { "/responses" } else { "" }),
-                    "auth": {"OPENAI_API_KEY": "upstream-secret"},
-                }),
-                None,
-            );
-            provider.meta = Some(ProviderMeta {
-                is_full_url: Some(full_url),
-                ..ProviderMeta::default()
-            });
-            db.save_provider(&AppType::Codex, &provider).unwrap();
-            db.set_current_provider(&AppType::Codex, &provider.id)
-                .unwrap();
-            let before = proxy.get_status().await.total_requests;
-            let request = client
-                .post(format!(
-                    "http://{}:{}/v1/responses",
-                    info.address, info.port
-                ))
-                .json(&json!({
-                    "model": "gpt-5",
-                    "stream": stream,
-                    "input": [{"role": "user", "content": "x".repeat(256 * 1024)}],
-                }));
-            // Bound the regression itself if the guard is ever removed: stop
-            // after eight internal requests instead of letting the loop grow.
-            let response = tokio::select! {
-                response = request.send() => response.expect("send request"),
-                _ = async {
-                    while proxy.get_status().await.total_requests < before + 8 {
-                        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
-                    }
-                } => {
-                    proxy.stop().await.unwrap();
-                    panic!("provider request looped back into the proxy");
-                }
-            };
-            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-            let error: Value = response.json().await.unwrap();
-            assert!(error.to_string().contains("own proxy listener"), "{error}");
-            assert_eq!(proxy.get_status().await.total_requests, before + 1);
-            tokio::time::timeout(std::time::Duration::from_secs(1), async {
-                while proxy.get_status().await.active_connections != 0 {
-                    tokio::task::yield_now().await;
-                }
-            })
-            .await
-            .expect("rejected request releases its connection");
-        }
-        proxy.stop().await.unwrap();
-    }
-
-    /// A base URL pasted as a complete endpoint with the full-URL switch left off
-    /// must derive the sibling standalone endpoint instead of having the
-    /// standalone path appended to it.
-    #[tokio::test]
-    async fn codex_standalone_endpoints_derive_from_pasted_full_base_url() {
-        let captured = Arc::new(Mutex::new(Vec::<CapturedRequest>::new()));
-        let capture_handler = {
-            let captured = captured.clone();
-            move |request: axum::extract::Request| {
-                let captured = captured.clone();
-                async move {
-                    let (parts, _body) = request.into_parts();
-                    captured.lock().await.push(CapturedRequest {
-                        path_and_query: parts
-                            .uri
-                            .path_and_query()
-                            .map(|value| value.as_str().to_string())
-                            .unwrap_or_else(|| parts.uri.path().to_string()),
-                        authorization: parts
-                            .headers
-                            .get(header::AUTHORIZATION)
-                            .and_then(|value| value.to_str().ok())
-                            .map(ToString::to_string),
-                        body: Value::Null,
-                    });
-
-                    (
-                        StatusCode::OK,
-                        [(header::CONTENT_TYPE, "application/json")],
-                        r#"{"created":1,"data":[{"b64_json":"aW1hZ2U="}],"usage":{"input_tokens":7,"output_tokens":11,"total_tokens":18}}"#,
-                    )
-                }
-            }
-        };
-        let mock_app = Router::new()
-            .route("/v1/images/generations", post(capture_handler.clone()))
-            .route("/v1/images/edits", post(capture_handler.clone()))
-            .route("/Gateway/v1/images/edits", post(capture_handler.clone()))
-            .route("/v1/alpha/search", post(capture_handler));
-        let mock_listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
-            .await
-            .expect("bind mock upstream");
-        let mock_addr = mock_listener.local_addr().expect("mock upstream address");
-        let mock_handle = tokio::spawn(async move {
-            axum::serve(mock_listener, mock_app)
-                .await
-                .expect("serve mock upstream");
-        });
-
-        let db = Arc::new(Database::memory().expect("memory database"));
-        let proxy = ProxyServer::new(
-            ProxyConfig {
-                listen_port: 0,
-                ..ProxyConfig::default()
-            },
-            db.clone(),
-            None,
-        );
-        let proxy_info = proxy.start().await.expect("start test proxy");
-        let client = reqwest::Client::new();
-
-        let cases = [
-            (
-                "pasted-mixed-case-chat-completions",
-                format!("http://{mock_addr}/v1/Chat/Completions?api-version=CaseValue"),
-                "/v1/images/edits",
-                "/v1/images/edits?api-version=CaseValue&client_version=0.145.0",
-            ),
-            (
-                "pasted-mixed-case-images-generations",
-                format!("http://{mock_addr}/Gateway/v1/Images/Generations/?api-version=CaseValue#fragment"),
-                "/v1/images/edits",
-                "/Gateway/v1/images/edits?api-version=CaseValue&client_version=0.145.0",
-            ),
-            (
-                "pasted-mixed-case-images-edits",
-                format!("http://{mock_addr}/v1/Images/Edits/"),
-                "/v1/images/generations",
-                "/v1/images/generations?client_version=0.145.0",
-            ),
-            (
-                "pasted-mixed-case-responses-compact",
-                format!("http://{mock_addr}/v1/Responses/Compact/"),
-                "/v1/alpha/search",
-                "/v1/alpha/search?client_version=0.145.0",
-            ),
-            (
-                "pasted-chat-completions",
-                format!("http://{mock_addr}/v1/chat/completions"),
-                "/v1/images/generations",
-                "/v1/images/generations?client_version=0.145.0",
-            ),
-            (
-                "pasted-chat-completions",
-                format!("http://{mock_addr}/v1/chat/completions"),
-                "/v1/images/edits",
-                "/v1/images/edits?client_version=0.145.0",
-            ),
-            (
-                "pasted-images-generations",
-                format!("http://{mock_addr}/v1/images/generations?api-version=test"),
-                "/v1/images/edits",
-                "/v1/images/edits?api-version=test&client_version=0.145.0",
-            ),
-            (
-                "pasted-responses",
-                format!("http://{mock_addr}/v1/responses"),
-                "/v1/alpha/search",
-                "/v1/alpha/search?client_version=0.145.0",
-            ),
-        ];
-
-        for (provider_id, base_url, local_path, expected_upstream) in cases {
-            let provider = Provider::with_id(
-                provider_id.to_string(),
-                provider_id.to_string(),
-                json!({
-                    "base_url": base_url,
-                    "auth": {"OPENAI_API_KEY": "upstream-secret"}
-                }),
-                None,
-            );
-            db.save_provider(&AppType::Codex, &provider)
-                .expect("save pasted base URL provider");
-            db.set_current_provider(&AppType::Codex, &provider.id)
-                .expect("select pasted base URL provider");
-
-            let response = client
-                .post(format!(
-                    "http://127.0.0.1:{}{local_path}?client_version=0.145.0",
-                    proxy_info.port
-                ))
-                .header(header::AUTHORIZATION, "Bearer client-secret")
-                .json(&json!({"model": "gpt-image-1", "prompt": "pasted base URL"}))
-                .send()
-                .await
-                .expect("send images request");
-
-            assert_eq!(
-                response.status(),
-                StatusCode::OK,
-                "{local_path} via {base_url}"
-            );
-            let request = captured
-                .lock()
-                .await
-                .pop()
-                .expect("upstream request captured");
-            assert_eq!(
-                request.path_and_query, expected_upstream,
-                "{local_path} via {base_url}"
-            );
-            assert_eq!(
-                request.authorization.as_deref(),
-                Some("Bearer upstream-secret")
-            );
-        }
-
-        proxy.stop().await.expect("stop test proxy");
-        mock_handle.abort();
-    }
-
-    /// Codex 对第三方原生 Responses 上游发起 V2 压缩（`/responses`，input 末尾是
-    /// `compaction_trigger`）时，上游只回普通消息，代理要补上 Codex 必需的 compaction 条目。
-    /// `/responses/compact` 是另一套接口，同样的请求体原样透传，不补条目。
-    #[tokio::test]
-    async fn codex_compaction_item_is_added_on_responses_but_not_on_compact() {
-        const UPSTREAM_SSE: &str = "event: response.output_item.done\n\
-data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"summary so far\"}]}}\n\n\
-event: response.completed\n\
-data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"status\":\"completed\",\"output\":[]}}\n\n";
-        let paths = Arc::new(Mutex::new(Vec::<String>::new()));
-        let handler = {
-            let paths = paths.clone();
-            move |request: axum::extract::Request| {
-                let paths = paths.clone();
-                async move {
-                    paths.lock().await.push(request.uri().path().to_string());
-                    (
-                        StatusCode::OK,
-                        [(header::CONTENT_TYPE, "text/event-stream")],
-                        UPSTREAM_SSE,
-                    )
-                }
-            }
-        };
-        let mock_app = Router::new()
-            .route("/v1/responses", post(handler.clone()))
-            .route("/v1/responses/compact", post(handler));
-        let mock_listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
-            .await
-            .expect("bind mock upstream");
-        let mock_addr = mock_listener.local_addr().expect("mock upstream address");
-        let mock_handle = tokio::spawn(async move {
-            axum::serve(mock_listener, mock_app)
-                .await
-                .expect("serve mock upstream");
-        });
-
-        let db = Arc::new(Database::memory().expect("memory database"));
-        let provider = Provider::with_id(
-            "relay".to_string(),
-            "Relay".to_string(),
-            json!({
-                "base_url": format!("http://{mock_addr}/v1"),
-                "auth": {"OPENAI_API_KEY": "upstream-secret"}
-            }),
-            None,
-        );
-        db.save_provider(&AppType::Codex, &provider)
-            .expect("save provider");
-        db.set_current_provider(&AppType::Codex, &provider.id)
-            .expect("select provider");
-        let proxy = ProxyServer::new(
-            ProxyConfig {
-                listen_port: 0,
-                ..ProxyConfig::default()
-            },
-            db,
-            None,
-        );
-        let proxy_info = proxy.start().await.expect("start test proxy");
-        let client = reqwest::Client::new();
-        let compaction_body = json!({
-            "model": "gpt-5",
-            "stream": true,
-            "input": [
-                {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]},
-                {"type": "compaction_trigger"}
-            ]
-        });
-
-        let mut bodies = Vec::new();
-        for path in ["/v1/responses", "/v1/responses/compact"] {
-            let response = client
-                .post(format!("http://127.0.0.1:{}{path}", proxy_info.port))
-                .json(&compaction_body)
-                .send()
-                .await
-                .expect("send compaction request");
-            assert_eq!(response.status(), StatusCode::OK, "{path}");
-            bodies.push(response.text().await.expect("read response body"));
-        }
-        assert_eq!(
-            *paths.lock().await,
-            vec![
-                "/v1/responses".to_string(),
-                "/v1/responses/compact".to_string()
-            ]
-        );
-
-        let compaction_items = |body: &str| {
-            body.split("\n\n")
-                .filter_map(|block| {
-                    block
-                        .lines()
-                        .find_map(|line| line.strip_prefix("data: "))
-                        .and_then(|data| serde_json::from_str::<Value>(data).ok())
-                })
-                .filter(|event| {
-                    event["type"] == "response.output_item.done"
-                        && event["item"]["type"] == "compaction"
-                })
-                .count()
-        };
-        assert_eq!(compaction_items(&bodies[0]), 1, "{}", bodies[0]);
-        assert!(
-            bodies[0].contains("agentparty-compaction-v1:"),
-            "{}",
-            bodies[0]
-        );
-        assert_eq!(compaction_items(&bodies[1]), 0, "{}", bodies[1]);
-        assert!(bodies[1].contains("summary so far"), "{}", bodies[1]);
-
-        proxy.stop().await.expect("stop test proxy");
-        mock_handle.abort();
-    }
-
-    #[tokio::test]
-    async fn codex_images_generation_aliases_forward_and_record_usage() {
-        let captured = Arc::new(Mutex::new(Vec::<CapturedRequest>::new()));
-        let mock_app = Router::new().route(
-            "/v1/images/generations",
-            post({
-                let captured = captured.clone();
-                move |request: axum::extract::Request| {
-                    let captured = captured.clone();
-                    async move {
-                        let (parts, body) = request.into_parts();
-                        let body = axum::body::to_bytes(body, 1024 * 1024)
-                            .await
-                            .expect("read mock request body");
-                        captured.lock().await.push(CapturedRequest {
-                            path_and_query: parts
-                                .uri
-                                .path_and_query()
-                                .map(|value| value.as_str().to_string())
-                                .unwrap_or_else(|| parts.uri.path().to_string()),
-                            authorization: parts
-                                .headers
-                                .get(header::AUTHORIZATION)
-                                .and_then(|value| value.to_str().ok())
-                                .map(ToString::to_string),
-                            body: serde_json::from_slice(&body).expect("parse mock request body"),
-                        });
-
-                        (
-                            StatusCode::OK,
-                            [(header::CONTENT_TYPE, "application/json")],
-                            r#"{"created":1,"data":[{"b64_json":"aW1hZ2U="}],"usage":{"input_tokens":7,"output_tokens":11,"total_tokens":18}}"#,
-                        )
-                    }
-                }
-            }),
-        );
-        let mock_listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
-            .await
-            .expect("bind mock upstream");
-        let mock_addr = mock_listener.local_addr().expect("mock upstream address");
-        let mock_handle = tokio::spawn(async move {
-            axum::serve(mock_listener, mock_app)
-                .await
-                .expect("serve mock upstream");
-        });
-
-        let db = Arc::new(Database::memory().expect("memory database"));
-        let provider = Provider::with_id(
-            "images-api-upstream".to_string(),
-            "Images API Upstream".to_string(),
-            json!({
-                "base_url": format!("http://{mock_addr}/v1"),
-                "auth": {"OPENAI_API_KEY": "upstream-secret"}
-            }),
-            None,
-        );
-        db.save_provider(&AppType::Codex, &provider)
-            .expect("save test provider");
-        db.set_current_provider(&AppType::Codex, &provider.id)
-            .expect("select test provider");
-
-        let proxy = ProxyServer::new(
-            ProxyConfig {
-                listen_port: 0,
-                enable_logging: true,
-                ..ProxyConfig::default()
-            },
-            db.clone(),
-            None,
-        );
-        let proxy_info = proxy.start().await.expect("start test proxy");
-        let client = reqwest::Client::new();
-        let aliases = [
-            "/images/generations",
-            "/v1/images/generations",
-            "/v1/v1/images/generations",
-            "/codex/v1/images/generations",
-        ];
-
-        for (index, path) in aliases.iter().enumerate() {
-            let response = client
-                .post(format!(
-                    "http://127.0.0.1:{}{}?client_version=0.145.0",
-                    proxy_info.port, path
-                ))
-                .header(header::AUTHORIZATION, "Bearer client-secret")
-                .json(&json!({
-                    "model": "gpt-image-1",
-                    "prompt": format!("image generation alias {index}")
-                }))
-                .send()
-                .await
-                .expect("send images request");
-
-            assert_eq!(response.status(), StatusCode::OK, "alias {path}");
-            assert_eq!(
-                response.text().await.expect("read proxy response"),
-                r#"{"created":1,"data":[{"b64_json":"aW1hZ2U="}],"usage":{"input_tokens":7,"output_tokens":11,"total_tokens":18}}"#,
-                "alias {path}"
-            );
-        }
-
-        let (log_count, input_tokens, output_tokens): (i64, i64, i64) =
-            tokio::time::timeout(std::time::Duration::from_secs(2), async {
-                loop {
-                    let totals = {
-                        let conn = crate::database::lock_conn!(db.conn);
-                        match conn.query_row(
-                            "SELECT COUNT(*), COALESCE(SUM(input_tokens), 0), COALESCE(SUM(output_tokens), 0)
-                             FROM proxy_request_logs WHERE provider_id = ?1",
-                            ["images-api-upstream"],
-                            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-                        ) {
-                            Ok(totals) => totals,
-                            Err(error) => panic!("query images usage logs: {error}"),
-                        }
-                    };
-
-                    if totals.0 == aliases.len() as i64 {
-                        break Ok::<_, AppError>(totals);
-                    }
-                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-                }
-            })
-            .await
-            .expect("images usage logs were not recorded")
-            .expect("read images usage logs");
-        assert_eq!(log_count, aliases.len() as i64);
-        assert_eq!(input_tokens, 7 * aliases.len() as i64);
-        assert_eq!(output_tokens, 11 * aliases.len() as i64);
-
-        let mut full_url_provider = Provider::with_id(
-            "images-api-full-url".to_string(),
-            "Images API Full URL".to_string(),
-            json!({
-                "base_url": format!("http://{mock_addr}/v1/responses?api-version=test"),
-                "auth": {"OPENAI_API_KEY": "full-url-secret"}
-            }),
-            None,
-        );
-        full_url_provider.meta = Some(ProviderMeta {
-            is_full_url: Some(true),
-            ..ProviderMeta::default()
-        });
-        db.save_provider(&AppType::Codex, &full_url_provider)
-            .expect("save full URL images provider");
-        db.set_current_provider(&AppType::Codex, &full_url_provider.id)
-            .expect("select full URL images provider");
-
-        let response = client
-            .post(format!(
-                "http://127.0.0.1:{}/v1/images/generations?client_version=0.145.0",
-                proxy_info.port
-            ))
-            .header(header::AUTHORIZATION, "Bearer client-secret")
-            .json(&json!({
-                "model": "gpt-image-1",
-                "prompt": "image generation full URL"
-            }))
-            .send()
-            .await
-            .expect("send full URL images request");
-
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(
-            response.text().await.expect("read full URL image response"),
-            r#"{"created":1,"data":[{"b64_json":"aW1hZ2U="}],"usage":{"input_tokens":7,"output_tokens":11,"total_tokens":18}}"#
-        );
-
-        let captured = captured.lock().await;
-        assert_eq!(captured.len(), aliases.len() + 1);
-        for (index, request) in captured.iter().take(aliases.len()).enumerate() {
-            assert_eq!(
-                request.path_and_query,
-                "/v1/images/generations?client_version=0.145.0"
-            );
-            assert_eq!(
-                request.authorization.as_deref(),
-                Some("Bearer upstream-secret")
-            );
-            assert_eq!(request.body["model"], "gpt-image-1");
-            assert_eq!(
-                request.body["prompt"],
-                format!("image generation alias {index}")
-            );
-        }
-
-        let full_url_request = captured.last().expect("full URL image request captured");
-        assert_eq!(
-            full_url_request.path_and_query,
-            "/v1/images/generations?api-version=test&client_version=0.145.0"
-        );
-        assert_eq!(
-            full_url_request.authorization.as_deref(),
-            Some("Bearer full-url-secret")
-        );
-        assert_eq!(full_url_request.body["model"], "gpt-image-1");
-        assert_eq!(full_url_request.body["prompt"], "image generation full URL");
-
-        proxy.stop().await.expect("stop test proxy");
-        mock_handle.abort();
-    }
-
-    #[tokio::test]
-    async fn codex_images_edit_aliases_forward_and_record_usage() {
-        // Real Images API responses carry `input_tokens_details` with text/image
-        // splits; the shared Codex usage parser must tolerate them.
-        const UPSTREAM_BODY: &str = r#"{"created":1,"data":[{"b64_json":"ZWRpdA=="}],"usage":{"input_tokens":13,"output_tokens":17,"total_tokens":30,"input_tokens_details":{"text_tokens":5,"image_tokens":8}}}"#;
-        const IMAGE_DATA_URL: &str = "data:image/png;base64,Zm9v";
-
-        let captured = Arc::new(Mutex::new(Vec::<CapturedRequest>::new()));
-        let mock_app = Router::new().route(
-            "/v1/images/edits",
-            post({
-                let captured = captured.clone();
-                move |request: axum::extract::Request| {
-                    let captured = captured.clone();
-                    async move {
-                        let (parts, body) = request.into_parts();
-                        let body = axum::body::to_bytes(body, 1024 * 1024)
-                            .await
-                            .expect("read mock request body");
-                        captured.lock().await.push(CapturedRequest {
-                            path_and_query: parts
-                                .uri
-                                .path_and_query()
-                                .map(|value| value.as_str().to_string())
-                                .unwrap_or_else(|| parts.uri.path().to_string()),
-                            authorization: parts
-                                .headers
-                                .get(header::AUTHORIZATION)
-                                .and_then(|value| value.to_str().ok())
-                                .map(ToString::to_string),
-                            body: serde_json::from_slice(&body).expect("parse mock request body"),
-                        });
-
-                        (
-                            StatusCode::OK,
-                            [(header::CONTENT_TYPE, "application/json")],
-                            UPSTREAM_BODY,
-                        )
-                    }
-                }
-            }),
-        );
-        let mock_listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
-            .await
-            .expect("bind mock upstream");
-        let mock_addr = mock_listener.local_addr().expect("mock upstream address");
-        let mock_handle = tokio::spawn(async move {
-            axum::serve(mock_listener, mock_app)
-                .await
-                .expect("serve mock upstream");
-        });
-
-        let db = Arc::new(Database::memory().expect("memory database"));
-        let provider = Provider::with_id(
-            "images-edit-upstream".to_string(),
-            "Images Edit Upstream".to_string(),
-            json!({
-                "base_url": format!("http://{mock_addr}/v1"),
-                "auth": {"OPENAI_API_KEY": "upstream-secret"}
-            }),
-            None,
-        );
-        db.save_provider(&AppType::Codex, &provider)
-            .expect("save test provider");
-        db.set_current_provider(&AppType::Codex, &provider.id)
-            .expect("select test provider");
-
-        let proxy = ProxyServer::new(
-            ProxyConfig {
-                listen_port: 0,
-                enable_logging: true,
-                ..ProxyConfig::default()
-            },
-            db.clone(),
-            None,
-        );
-        let proxy_info = proxy.start().await.expect("start test proxy");
-        let client = reqwest::Client::new();
-        let aliases = [
-            "/images/edits",
-            "/v1/images/edits",
-            "/v1/v1/images/edits",
-            "/codex/v1/images/edits",
-        ];
-
-        for (index, path) in aliases.iter().enumerate() {
-            let response = client
-                .post(format!(
-                    "http://127.0.0.1:{}{}?client_version=0.145.0",
-                    proxy_info.port, path
-                ))
-                .header(header::AUTHORIZATION, "Bearer client-secret")
-                .json(&json!({
-                    "model": "gpt-image-2",
-                    "prompt": format!("image edit alias {index}"),
-                    "images": [{"image_url": IMAGE_DATA_URL}]
-                }))
-                .send()
-                .await
-                .expect("send images edit request");
-
-            assert_eq!(response.status(), StatusCode::OK, "alias {path}");
-            assert_eq!(
-                response.text().await.expect("read proxy response"),
-                UPSTREAM_BODY,
-                "alias {path}"
-            );
-        }
-
-        let (log_count, input_tokens, output_tokens): (i64, i64, i64) =
-            tokio::time::timeout(std::time::Duration::from_secs(2), async {
-                loop {
-                    let totals = {
-                        let conn = crate::database::lock_conn!(db.conn);
-                        match conn.query_row(
-                            "SELECT COUNT(*), COALESCE(SUM(input_tokens), 0), COALESCE(SUM(output_tokens), 0)
-                             FROM proxy_request_logs WHERE provider_id = ?1",
-                            ["images-edit-upstream"],
-                            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-                        ) {
-                            Ok(totals) => totals,
-                            Err(error) => panic!("query images edit usage logs: {error}"),
-                        }
-                    };
-
-                    if totals.0 == aliases.len() as i64 {
-                        break Ok::<_, AppError>(totals);
-                    }
-                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-                }
-            })
-            .await
-            .expect("images edit usage logs were not recorded")
-            .expect("read images edit usage logs");
-        assert_eq!(log_count, aliases.len() as i64);
-        assert_eq!(input_tokens, 13 * aliases.len() as i64);
-        assert_eq!(output_tokens, 17 * aliases.len() as i64);
-
-        // A full URL pasted for the sibling generations route must derive
-        // `/images/edits` instead of posting edit payloads to generations.
-        let mut full_url_provider = Provider::with_id(
-            "images-edit-full-url".to_string(),
-            "Images Edit Full URL".to_string(),
-            json!({
-                "base_url": format!("http://{mock_addr}/v1/images/generations?api-version=test"),
-                "auth": {"OPENAI_API_KEY": "full-url-secret"}
-            }),
-            None,
-        );
-        full_url_provider.meta = Some(ProviderMeta {
-            is_full_url: Some(true),
-            ..ProviderMeta::default()
-        });
-        db.save_provider(&AppType::Codex, &full_url_provider)
-            .expect("save full URL images edit provider");
-        db.set_current_provider(&AppType::Codex, &full_url_provider.id)
-            .expect("select full URL images edit provider");
-
-        let response = client
-            .post(format!(
-                "http://127.0.0.1:{}/v1/images/edits?client_version=0.145.0",
-                proxy_info.port
-            ))
-            .header(header::AUTHORIZATION, "Bearer client-secret")
-            .json(&json!({
-                "model": "gpt-image-2",
-                "prompt": "image edit full URL",
-                "images": [{"image_url": IMAGE_DATA_URL}]
-            }))
-            .send()
-            .await
-            .expect("send full URL images edit request");
-
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(
-            response
-                .text()
-                .await
-                .expect("read full URL image edit response"),
-            UPSTREAM_BODY
-        );
-
-        let captured = captured.lock().await;
-        assert_eq!(captured.len(), aliases.len() + 1);
-        for (index, request) in captured.iter().take(aliases.len()).enumerate() {
-            assert_eq!(
-                request.path_and_query,
-                "/v1/images/edits?client_version=0.145.0"
-            );
-            assert_eq!(
-                request.authorization.as_deref(),
-                Some("Bearer upstream-secret")
-            );
-            assert_eq!(request.body["model"], "gpt-image-2");
-            assert_eq!(request.body["prompt"], format!("image edit alias {index}"));
-            assert_eq!(request.body["images"][0]["image_url"], IMAGE_DATA_URL);
-        }
-
-        let full_url_request = captured
-            .last()
-            .expect("full URL image edit request captured");
-        assert_eq!(
-            full_url_request.path_and_query,
-            "/v1/images/edits?api-version=test&client_version=0.145.0"
-        );
-        assert_eq!(
-            full_url_request.authorization.as_deref(),
-            Some("Bearer full-url-secret")
-        );
-        assert_eq!(full_url_request.body["model"], "gpt-image-2");
-        assert_eq!(full_url_request.body["prompt"], "image edit full URL");
-        assert_eq!(
-            full_url_request.body["images"][0]["image_url"],
-            IMAGE_DATA_URL
-        );
-
-        proxy.stop().await.expect("stop test proxy");
-        mock_handle.abort();
-    }
-
-    #[tokio::test]
-    async fn alpha_search_routes_forward_to_canonical_upstream() {
-        let captured = Arc::new(Mutex::new(Vec::<CapturedRequest>::new()));
-        let mock_app = Router::new().route(
-            "/v1/alpha/search",
-            post({
-                let captured = captured.clone();
-                move |request: axum::extract::Request| {
-                    let captured = captured.clone();
-                    async move {
-                        let (parts, body) = request.into_parts();
-                        let body = axum::body::to_bytes(body, 1024 * 1024)
-                            .await
-                            .expect("read mock request body");
-                        captured.lock().await.push(CapturedRequest {
-                            path_and_query: parts
-                                .uri
-                                .path_and_query()
-                                .map(|value| value.as_str().to_string())
-                                .unwrap_or_else(|| parts.uri.path().to_string()),
-                            authorization: parts
-                                .headers
-                                .get(header::AUTHORIZATION)
-                                .and_then(|value| value.to_str().ok())
-                                .map(ToString::to_string),
-                            body: serde_json::from_slice(&body).expect("parse mock request body"),
-                        });
-
-                        let mut headers = HeaderMap::new();
-                        headers.insert(
-                            header::CONTENT_TYPE,
-                            "application/json".parse().expect("content type"),
-                        );
-                        headers.insert(
-                            "x-upstream-request-id",
-                            "search-1".parse().expect("request id"),
-                        );
-                        (
-                            StatusCode::ACCEPTED,
-                            headers,
-                            r#"{"encrypted_output":"ciphertext"}"#,
-                        )
-                    }
-                }
-            }),
-        );
-        let mock_listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
-            .await
-            .expect("bind mock upstream");
-        let mock_addr = mock_listener.local_addr().expect("mock upstream address");
-        let mock_handle = tokio::spawn(async move {
-            axum::serve(mock_listener, mock_app)
-                .await
-                .expect("serve mock upstream");
-        });
-
-        let db = Arc::new(Database::memory().expect("memory database"));
-        let provider = Provider::with_id(
-            "alpha-search-upstream".to_string(),
-            "Alpha Search Upstream".to_string(),
-            json!({
-                "base_url": format!("http://{mock_addr}/v1"),
-                "auth": {"OPENAI_API_KEY": "upstream-secret"}
-            }),
-            None,
-        );
-        db.save_provider(&AppType::Codex, &provider)
-            .expect("save test provider");
-        db.set_current_provider(&AppType::Codex, &provider.id)
-            .expect("select test provider");
-
-        let proxy = ProxyServer::new(
-            ProxyConfig {
-                listen_port: 0,
-                enable_logging: false,
-                ..ProxyConfig::default()
-            },
-            db.clone(),
-            None,
-        );
-        let proxy_info = proxy.start().await.expect("start test proxy");
-        let client = reqwest::Client::new();
-        let aliases = [
-            "/alpha/search",
-            "/v1/alpha/search",
-            "/v1/v1/alpha/search",
-            "/codex/v1/alpha/search",
-        ];
-
-        for (index, path) in aliases.iter().enumerate() {
-            let response = client
-                .post(format!(
-                    "http://127.0.0.1:{}{}?client_version=0.144.6",
-                    proxy_info.port, path
-                ))
-                .header(header::AUTHORIZATION, "Bearer client-secret")
-                .json(&json!({
-                    "id": format!("search-{index}"),
-                    "model": "gpt-5.6-sol",
-                    "commands": {"search_query": [{"q": "test"}]}
-                }))
-                .send()
-                .await
-                .expect("send alpha search request");
-
-            assert_eq!(response.status(), StatusCode::ACCEPTED, "alias {path}");
-            assert_eq!(
-                response
-                    .headers()
-                    .get("x-upstream-request-id")
-                    .and_then(|value| value.to_str().ok()),
-                Some("search-1"),
-                "alias {path}"
-            );
-            assert_eq!(
-                response.text().await.expect("read proxy response"),
-                r#"{"encrypted_output":"ciphertext"}"#,
-                "alias {path}"
-            );
-        }
-
-        // Full-URL providers were the known flaw in the original PR: without a
-        // sibling-endpoint rewrite, this request would be posted back to
-        // `/v1/responses` instead of `/v1/alpha/search`.
-        let mut full_url_provider = Provider::with_id(
-            "alpha-search-full-url".to_string(),
-            "Alpha Search Full URL".to_string(),
-            json!({
-                "base_url": format!("http://{mock_addr}/v1/responses?api-version=test"),
-                "auth": {"OPENAI_API_KEY": "full-url-secret"}
-            }),
-            None,
-        );
-        full_url_provider.meta = Some(ProviderMeta {
-            is_full_url: Some(true),
-            ..ProviderMeta::default()
-        });
-        db.save_provider(&AppType::Codex, &full_url_provider)
-            .expect("save full URL provider");
-        db.set_current_provider(&AppType::Codex, &full_url_provider.id)
-            .expect("select full URL provider");
-
-        let response = client
-            .post(format!(
-                "http://127.0.0.1:{}/v1/alpha/search?client_version=0.144.6",
-                proxy_info.port
-            ))
-            .header(header::AUTHORIZATION, "Bearer client-secret")
-            .json(&json!({
-                "id": "search-full-url",
-                "model": "gpt-5.6-sol",
-                "commands": {"search_query": [{"q": "full URL"}]}
-            }))
-            .send()
-            .await
-            .expect("send full URL alpha search request");
-        assert_eq!(response.status(), StatusCode::ACCEPTED);
-        assert_eq!(
-            response.text().await.expect("read full URL response"),
-            r#"{"encrypted_output":"ciphertext"}"#
-        );
-
-        proxy.stop().await.expect("stop test proxy");
-        mock_handle.abort();
-
-        let captured = captured.lock().await;
-        assert_eq!(captured.len(), aliases.len() + 1);
-        for (index, request) in captured.iter().take(aliases.len()).enumerate() {
-            assert_eq!(
-                request.path_and_query,
-                "/v1/alpha/search?client_version=0.144.6"
-            );
-            assert_eq!(
-                request.authorization.as_deref(),
-                Some("Bearer upstream-secret")
-            );
-            assert_eq!(request.body["id"], format!("search-{index}"));
-            assert_eq!(request.body["model"], "gpt-5.6-sol");
-            assert_eq!(request.body["commands"]["search_query"][0]["q"], "test");
-        }
-
-        let full_url_request = captured.last().expect("full URL request captured");
-        assert_eq!(
-            full_url_request.path_and_query,
-            "/v1/alpha/search?api-version=test&client_version=0.144.6"
-        );
-        assert_eq!(
-            full_url_request.authorization.as_deref(),
-            Some("Bearer full-url-secret")
-        );
-        assert_eq!(full_url_request.body["id"], "search-full-url");
-        assert_eq!(
-            full_url_request.body["commands"]["search_query"][0]["q"],
-            "full URL"
-        );
     }
 }

@@ -15,6 +15,7 @@ mod codex_state_db;
 mod commands;
 mod config;
 mod copilot_config;
+pub mod cpa;
 mod database;
 mod deeplink;
 mod dsh_config;
@@ -1323,6 +1324,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            cpa::install::get_cpa_core_status,
+            cpa::install::install_cpa_core,
             commands::get_providers,
             commands::get_unreadable_providers,
             commands::get_current_provider,
@@ -1354,10 +1357,6 @@ pub fn run() {
             commands::get_codex_session_compression,
             commands::set_codex_session_compression,
             commands::get_codex_sessions_disk_usage,
-            commands::get_rectifier_config,
-            commands::set_rectifier_config,
-            commands::get_optimizer_config,
-            commands::set_optimizer_config,
             commands::get_privacy_filter_config,
             commands::set_privacy_filter_config,
             commands::get_log_config,

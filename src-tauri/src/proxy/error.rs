@@ -4,190 +4,56 @@ use axum::{
     Json,
 };
 use serde_json::json;
-use thiserror::Error;
-
-#[derive(Debug, Error)]
+#[derive(Debug, thiserror::Error)]
 pub enum ProxyError {
     #[error("请求体超过大小上限: {0} 字节")]
     RequestBodyTooLarge(usize),
-
-    #[error("上游响应体超过大小上限: {0} 字节")]
-    ResponseBodyTooLarge(usize),
-
     #[error("服务器已在运行")]
     AlreadyRunning,
-
     #[error("服务器未运行")]
     NotRunning,
-
     #[error("地址绑定失败: {0}")]
     BindFailed(String),
-
     #[error("停止超时")]
     StopTimeout,
-
     #[error("停止失败: {0}")]
     StopFailed(String),
-
     #[error("请求转发失败: {0}")]
     ForwardFailed(String),
-
     #[error("无可用的Provider")]
     NoAvailableProvider,
-
-    #[error("所有供应商已熔断，无可用渠道")]
-    AllProvidersCircuitOpen,
-
-    #[error("未配置供应商")]
-    NoProvidersConfigured,
-
-    #[error("上游错误 (状态码 {status}): {body:?}")]
-    UpstreamError { status: u16, body: Option<String> },
-
-    #[error("超过最大重试次数")]
-    MaxRetriesExceeded,
-
     #[error("数据库错误: {0}")]
     DatabaseError(String),
-
     #[error("配置错误: {0}")]
     ConfigError(String),
-
-    #[error("格式转换错误: {0}")]
-    TransformError(String),
-
     #[error("无效的请求: {0}")]
     InvalidRequest(String),
-
     #[error("超时: {0}")]
     Timeout(String),
-
-    /// 认证错误
     #[error("认证失败: {0}")]
     AuthError(String),
-
-    /// Local pre-exhaustion policy, never an upstream usage-limit response.
-    #[error("Codex 官方额度保护 (quota protection): {0}")]
-    CodexQuotaProtection(String),
-
-    /// 「暂停使用官方登录」开着：Codex 不带官方登录，官方请求在本地拒绝。
-    #[error("已暂停使用 Codex 官方登录，官方请求不会发出。请在模型菜单换成第三方模型；官方额度恢复后，在 Agent Party 的 Codex 页面点「恢复官方登录」，然后重启 Codex。 (The Codex official login is paused, so official requests are not sent. Pick a third-party model in the model menu; once the official quota is back, click \"Resume official login\" on the Codex page in Agent Party, then restart Codex.)")]
-    CodexOfficialLoginPaused,
-
     #[error("内部错误: {0}")]
     Internal(String),
 }
-
 impl IntoResponse for ProxyError {
     fn into_response(self) -> Response {
-        let (status, body) = match &self {
-            ProxyError::UpstreamError {
-                status: upstream_status,
-                body: upstream_body,
-            } => {
-                let http_status =
-                    StatusCode::from_u16(*upstream_status).unwrap_or(StatusCode::BAD_GATEWAY);
-
-                // 尝试解析上游响应体为 JSON，如果失败则包装为字符串
-                let error_body = if let Some(body_str) = upstream_body {
-                    if let Ok(json_body) = serde_json::from_str::<serde_json::Value>(body_str) {
-                        // 上游返回的是 JSON，直接透传
-                        json_body
-                    } else {
-                        // 上游返回的不是 JSON，包装为错误消息
-                        json!({
-                            "error": {
-                                "message": body_str,
-                                "type": "upstream_error",
-                            }
-                        })
-                    }
-                } else {
-                    json!({
-                        "error": {
-                            "message": format!("Upstream error (status {})", upstream_status),
-                            "type": "upstream_error",
-                        }
-                    })
-                };
-
-                (http_status, error_body)
-            }
-            _ => {
-                let (http_status, message) = match &self {
-                    ProxyError::AlreadyRunning => (StatusCode::CONFLICT, self.to_string()),
-                    ProxyError::NotRunning => (StatusCode::SERVICE_UNAVAILABLE, self.to_string()),
-                    ProxyError::BindFailed(_) => {
-                        (StatusCode::INTERNAL_SERVER_ERROR, self.to_string())
-                    }
-                    ProxyError::StopTimeout => {
-                        (StatusCode::INTERNAL_SERVER_ERROR, self.to_string())
-                    }
-                    ProxyError::StopFailed(_) => {
-                        (StatusCode::INTERNAL_SERVER_ERROR, self.to_string())
-                    }
-                    ProxyError::ForwardFailed(_) => (StatusCode::BAD_GATEWAY, self.to_string()),
-                    ProxyError::NoAvailableProvider => {
-                        (StatusCode::SERVICE_UNAVAILABLE, self.to_string())
-                    }
-                    ProxyError::AllProvidersCircuitOpen => {
-                        (StatusCode::SERVICE_UNAVAILABLE, self.to_string())
-                    }
-                    ProxyError::NoProvidersConfigured => {
-                        (StatusCode::SERVICE_UNAVAILABLE, self.to_string())
-                    }
-                    ProxyError::MaxRetriesExceeded => {
-                        (StatusCode::SERVICE_UNAVAILABLE, self.to_string())
-                    }
-                    ProxyError::DatabaseError(_) => {
-                        (StatusCode::INTERNAL_SERVER_ERROR, self.to_string())
-                    }
-                    ProxyError::ConfigError(_) => (StatusCode::BAD_REQUEST, self.to_string()),
-                    ProxyError::TransformError(_) => {
-                        (StatusCode::UNPROCESSABLE_ENTITY, self.to_string())
-                    }
-                    ProxyError::InvalidRequest(_) => (StatusCode::BAD_REQUEST, self.to_string()),
-                    ProxyError::Timeout(_) => (StatusCode::GATEWAY_TIMEOUT, self.to_string()),
-                    ProxyError::AuthError(_) => (StatusCode::UNAUTHORIZED, self.to_string()),
-                    ProxyError::CodexQuotaProtection(_) | ProxyError::CodexOfficialLoginPaused => {
-                        (StatusCode::FORBIDDEN, self.to_string())
-                    }
-                    ProxyError::Internal(_) => {
-                        (StatusCode::INTERNAL_SERVER_ERROR, self.to_string())
-                    }
-                    ProxyError::RequestBodyTooLarge(_) => {
-                        (StatusCode::PAYLOAD_TOO_LARGE, self.to_string())
-                    }
-                    ProxyError::ResponseBodyTooLarge(_) => {
-                        (StatusCode::BAD_GATEWAY, self.to_string())
-                    }
-                    ProxyError::UpstreamError { .. } => unreachable!(),
-                };
-
-                let error_body = json!({
-                    "error": {
-                        "message": message,
-                        "type": "proxy_error",
-                    }
-                });
-
-                (http_status, error_body)
-            }
+        let status = match &self {
+            Self::AlreadyRunning => StatusCode::CONFLICT,
+            Self::NotRunning | Self::NoAvailableProvider => StatusCode::SERVICE_UNAVAILABLE,
+            Self::ForwardFailed(_) => StatusCode::BAD_GATEWAY,
+            Self::ConfigError(_) | Self::InvalidRequest(_) => StatusCode::BAD_REQUEST,
+            Self::Timeout(_) => StatusCode::GATEWAY_TIMEOUT,
+            Self::AuthError(_) => StatusCode::UNAUTHORIZED,
+            Self::RequestBodyTooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
+            _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
-
-        (status, Json(body)).into_response()
+        (
+            status,
+            Json(json!({"error":{"type":"proxy_error","message":self.to_string()}})),
+        )
+            .into_response()
     }
 }
-
-/// 错误分类
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ErrorCategory {
-    /// 可重试错误（网络问题、5xx）
-    Retryable, // 网络超时、5xx 错误
-    /// 不可重试错误（4xx、认证失败）
-    NonRetryable, // 认证失败、参数错误、4xx 错误
-}
-
 /// 把错误连同 `source()` 原因链拼成一行。
 ///
 /// reqwest / hyper 的外层文本只有「error sending request」「error decoding response body」

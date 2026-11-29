@@ -1227,7 +1227,6 @@ fn insert_pi_record(
         cache_creation_tokens: record.cache_write_tokens,
         cache_creation_1h_tokens: 0,
         model: Some(record.model.clone()),
-        message_id: None,
     };
     let costs = record.costs.reported().or_else(|| {
         find_model_pricing(conn, &record.model).map(|pricing| {

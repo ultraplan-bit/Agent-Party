@@ -5,7 +5,6 @@ import type { SettingsFormState } from "@/hooks/useSettings";
 import { SettingsSwitchRow } from "@/components/settings/SettingsLayout";
 import { settingsApi } from "@/lib/api";
 import { formatBytes } from "@/components/settings/BackupStorageSection";
-import { CodexQuotaProtectionSettings } from "./CodexQuotaProtectionSettings";
 
 interface CodexAuthSettingsProps {
   settings: SettingsFormState;
@@ -64,11 +63,10 @@ export function CodexAuthSettings({
     }
   };
 
-  // 设置 → 应用配置 → Codex 卡片里的认证、额度与会话设置
+  // 设置 → 应用配置 → Codex 卡片里的认证与会话设置
   // 经典子 agent 开关在 Codex 聚合页签的「聚合设置」里。
   return (
     <>
-      <CodexQuotaProtectionSettings settings={settings} onChange={onChange} />
       <SettingsSwitchRow
         label={t("settings.preserveCodexOfficialAuthOnSwitch")}
         help={{

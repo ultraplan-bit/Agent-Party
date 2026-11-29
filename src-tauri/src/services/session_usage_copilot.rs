@@ -165,7 +165,6 @@ fn record_of(session: &str, event: &Value, provider_id: String) -> Option<Record
             cache_creation_tokens: clamp(cache_write),
             cache_creation_1h_tokens: 0,
             model: Some(model.clone()),
-            message_id: None,
         },
         model,
         created_ms,

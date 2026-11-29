@@ -72,9 +72,6 @@ fn request_body_redaction_across_protocols() {
     non_object_body_is_noop();
     tool_definitions_are_left_untouched();
     alpha_search_queries_are_redacted();
-    own_compaction_summaries_are_redacted_and_rewrapped();
-    client_pass_runs_before_copilot_merge();
-    deterministic_request_id_does_not_fingerprint_redacted_secrets();
     gemini_count_tokens_wrapper_is_redacted();
     input_declared_tools_are_left_untouched();
 }
@@ -671,27 +668,6 @@ fn alpha_search_queries_are_redacted() {
     assert_eq!(body["commands"]["search_query"][1]["q"], "rust regex");
 }
 
-fn own_compaction_summaries_are_redacted_and_rewrapped() {
-    use crate::proxy::providers::codex_compaction::{
-        decode_compaction_summary, encode_compaction_summary,
-    };
-    let mut body = json!({
-        "input": [
-            { "type": "compaction", "encrypted_content": encode_compaction_summary(SECRET) },
-            { "type": "compaction", "encrypted_content": "gAAAA-foreign-blob" },
-            { "type": "compaction", "encrypted_content": encode_compaction_summary("nothing here") }
-        ]
-    });
-    let clean = body["input"][2].clone();
-    assert_eq!(redact_request_body(&mut body, ZH, false), 1);
-    let summary =
-        decode_compaction_summary(body["input"][0]["encrypted_content"].as_str().unwrap());
-    assert_eq!(summary.as_deref(), Some(REDACTED));
-    assert_eq!(body["input"][1]["encrypted_content"], "gAAAA-foreign-blob");
-    // 没有命中的摘要逐字节不变，不重新包装
-    assert_eq!(body["input"][2], clean);
-}
-
 // --- Codex 审核（P1/P2）后的回归用例 ---
 
 /// 同类占位符的第二遍过滤不改写、不计数（跨类型的情况见 `second_pass_may_relabel_across_kinds_once`）
@@ -705,42 +681,6 @@ fn second_pass_over_placeholders_is_a_noop() {
         assert_eq!(second.redacted, first.redacted, "{language}");
         assert_eq!(second.count, 0, "{language}: {}", second.redacted);
     }
-}
-
-/// Copilot 优化会把 user 消息里的文本并进 tool_result。转发器先在客户端请求体上过滤
-/// （子开关关闭时也处理用户文本），再合并，用户文本里的密钥不会躲进工具结果。
-fn client_pass_runs_before_copilot_merge() {
-    use crate::proxy::copilot_optimizer::{merge_tool_results, sanitize_orphan_tool_results};
-    let mut body = json!({
-        "messages": [
-            { "role": "assistant", "content": [
-                { "type": "tool_use", "id": "c1", "name": "lookup", "input": {} }
-            ]},
-            { "role": "user", "content": [
-                { "type": "tool_result", "tool_use_id": "c1", "content": "ok" },
-                { "type": "text", "text": SECRET }
-            ]}
-        ]
-    });
-    assert_eq!(redact_request_body(&mut body, ZH, false), 1);
-    let merged = merge_tool_results(sanitize_orphan_tool_results(body));
-    let sent = merged.to_string();
-    assert!(!sent.contains("Hunter2xyz"), "{sent}");
-    assert!(sent.contains(REDACTED), "{sent}");
-}
-
-/// Copilot 确定性请求 ID 是 SHA-256(session ‖ 最后一条用户文本)。在过滤后的请求体上计算，
-/// 只差在被遮盖口令上的两个请求得到同一个 ID，上游没法用它枚举口令。
-fn deterministic_request_id_does_not_fingerprint_redacted_secrets() {
-    use crate::proxy::copilot_optimizer::deterministic_request_id;
-    let id = |password: &str| {
-        let mut body = json!({
-            "messages": [{ "role": "user", "content": format!("password = {password}") }]
-        });
-        redact_request_body(&mut body, ZH, false);
-        deterministic_request_id(&body, "known-session")
-    };
-    assert_eq!(id("4937"), id("4938"));
 }
 
 fn gemini_count_tokens_wrapper_is_redacted() {

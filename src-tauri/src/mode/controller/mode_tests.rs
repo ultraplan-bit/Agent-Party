@@ -1,5 +1,7 @@
 //! 双模式的验收：进入 / 退出只动关键字段和独有字段；契约相同的换路由不碰客户端文件；
 //! 代理路由和直连指针互相独立；每一步崩溃都能按 pending 补完，启动按当前本机模式恢复。
+//! These file-transaction tests explicitly mock CPA readiness, not the listener or native writes.
+//! Real CPA preflight, routing, failed-switch protection and restore run in cpa::native_tests.
 use super::*;
 use crate::database::Database;
 use crate::live::engine::DeviceStore;
@@ -83,7 +85,13 @@ async fn state_with(app: AppType, rows: &[Provider], current: &str) -> AppState 
     db.update_global_proxy_config(proxy)
         .await
         .expect("ephemeral port");
-    AppState::new(db)
+    file_transaction_state(db)
+}
+
+fn file_transaction_state(db: Arc<Database>) -> AppState {
+    let mut state = AppState::new(db);
+    state.proxy_service.mock_cpa_lifecycle_for_test();
+    state
 }
 
 fn settings_path() -> std::path::PathBuf {
@@ -3281,7 +3289,7 @@ async fn state_without_providers() -> AppState {
     db.update_global_proxy_config(proxy)
         .await
         .expect("ephemeral port");
-    AppState::new(db)
+    file_transaction_state(db)
 }
 
 fn add_from_editor(
@@ -4346,67 +4354,6 @@ async fn enabling_failover_cannot_move_the_default_in_stack_mode() {
         .expect("switch");
     assert_eq!(in_use(&state, &AppType::Claude).as_deref(), Some("kimi"));
     state.proxy_service.stop().await.unwrap();
-}
-
-#[tokio::test]
-#[serial]
-async fn stack_mode_sends_default_requests_to_the_default_only() {
-    let _home = Home::new();
-    seed_settings(USER_SETTINGS);
-    let state = state_with(AppType::Claude, &stack_rows(), "a").await;
-    // 故障转移开着，队列里还有别家。
-    let mut config = state
-        .db
-        .get_proxy_config_for_app(&AppType::Claude)
-        .await
-        .unwrap();
-    config.auto_failover_enabled = true;
-    state.db.update_proxy_config_for_app(config).await.unwrap();
-    for id in ["a", "kimi"] {
-        state
-            .db
-            .add_to_failover_queue(&AppType::Claude, id)
-            .unwrap();
-    }
-    let proxy = crate::proxy::server::ProxyState::for_test(state.db.clone());
-    let body = json!({ "model": "claude-sonnet-5", "messages": [] });
-    let headers = axum::http::HeaderMap::new();
-    let context = || {
-        crate::proxy::handler_context::RequestContext::new(
-            &proxy,
-            &body,
-            &headers,
-            AppType::Claude,
-            "Claude",
-            "claude",
-            None,
-        )
-    };
-    let chain = |ctx: &crate::proxy::handler_context::RequestContext| {
-        ctx.get_providers()
-            .iter()
-            .map(|provider| provider.id.clone())
-            .collect::<Vec<_>>()
-    };
-
-    enter(&state, &AppType::Claude, false)
-        .await
-        .expect("routing");
-    let ctx = context().await.expect("routing context");
-    assert_eq!(chain(&ctx), vec!["a", "kimi"]);
-    assert!(ctx.app_config.auto_failover_enabled);
-
-    enter(&state, &AppType::Claude, true)
-        .await
-        .expect("stack mode");
-    let ctx = context().await.expect("stack mode context");
-    assert_eq!(chain(&ctx), vec!["a"]);
-    assert!(!ctx.app_config.auto_failover_enabled);
-    // 队列留着，回到路由模式恢复。
-    assert_eq!(
-        state.db.get_failover_queue(&AppType::Claude).unwrap().len(),
-        2
-    );
 }
 
 #[tokio::test]

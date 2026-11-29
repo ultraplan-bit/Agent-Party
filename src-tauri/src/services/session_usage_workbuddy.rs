@@ -104,7 +104,6 @@ fn entry(record: &Value, parent_session: Option<&str>) -> Option<Entry> {
             cache_creation_tokens: clamp(usage.cache_write),
             cache_creation_1h_tokens: 0,
             model: Some(model.clone()),
-            message_id: None,
         },
         model,
         created_ms: record.get("timestamp").and_then(Value::as_i64)?,

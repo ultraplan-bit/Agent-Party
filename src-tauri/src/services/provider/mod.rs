@@ -283,6 +283,14 @@ mod tests {
         LOCK.get_or_init(|| Mutex::new(())).lock_recover()
     }
 
+    /// Provider/file-transaction tests retain real native writes and the local listener,
+    /// but explicitly mock CPA readiness. cpa::native_tests verifies the real core chain.
+    fn file_transaction_state(db: Arc<Database>) -> AppState {
+        let mut state = AppState::new(db);
+        state.proxy_service.mock_cpa_lifecycle_for_test();
+        state
+    }
+
     fn with_test_home<T>(test: impl FnOnce(&AppState, &Path) -> T) -> T {
         let _guard = test_guard();
         let temp = tempfile::tempdir().expect("tempdir");
@@ -298,7 +306,7 @@ mod tests {
         let env = env.remove("HERMES_HOME");
 
         let db = Arc::new(Database::memory().expect("in-memory database"));
-        let state = AppState::new(db);
+        let state = file_transaction_state(db);
         let result = test(&state, temp.path());
         drop(env);
         result
@@ -1318,7 +1326,7 @@ mod tests {
         crate::settings::reload_settings().expect("reload settings");
 
         let db = Arc::new(Database::memory().expect("init db"));
-        let state = AppState::new(db.clone());
+        let state = file_transaction_state(db.clone());
         let original = Provider::with_id(
             "p1".into(),
             "Claude A".into(),
@@ -1360,7 +1368,7 @@ mod tests {
         crate::settings::reload_settings().expect("reload settings");
 
         let db = Arc::new(Database::memory().expect("init db"));
-        let state = AppState::new(db.clone());
+        let state = file_transaction_state(db.clone());
         let original = Provider::with_id(
             "ds".into(),
             "DeepSeek".into(),
@@ -1409,7 +1417,7 @@ mod tests {
         crate::settings::reload_settings().expect("reload settings");
 
         let db = Arc::new(Database::memory().expect("init db"));
-        let state = AppState::new(db.clone());
+        let state = file_transaction_state(db.clone());
         for (id, url) in [("a", "https://a.example"), ("b", "https://b.example")] {
             let provider = Provider::with_id(
                 id.into(),
@@ -1461,7 +1469,7 @@ mod tests {
         crate::settings::reload_settings().expect("reload settings");
 
         let db = Arc::new(Database::memory().expect("init db"));
-        let state = AppState::new(db.clone());
+        let state = file_transaction_state(db.clone());
         let original = Provider::with_id(
             "p1".into(),
             "Claude A".into(),
@@ -1511,7 +1519,7 @@ mod tests {
         crate::settings::reload_settings().expect("reload settings");
 
         let db = Arc::new(Database::memory().expect("init db"));
-        let state = AppState::new(db.clone());
+        let state = file_transaction_state(db.clone());
         let original = Provider::with_id(
             "p1".into(),
             "Claude A".into(),
@@ -1862,7 +1870,7 @@ command = "legacy-cmd"
         crate::settings::reload_settings().expect("reload settings");
 
         let db = Arc::new(Database::memory().expect("init db"));
-        let state = AppState::new(db.clone());
+        let state = file_transaction_state(db.clone());
 
         let original = Provider::with_id(
             "p1".into(),
@@ -1966,7 +1974,7 @@ command = "legacy-cmd"
         crate::settings::reload_settings().expect("reload settings");
 
         let db = Arc::new(Database::memory().expect("init db"));
-        let state = AppState::new(db.clone());
+        let state = file_transaction_state(db.clone());
 
         let mut original = Provider::with_id(
             "p1".into(),
@@ -2084,7 +2092,7 @@ requires_openai_auth = true
         db.update_global_proxy_config(proxy)
             .await
             .expect("ephemeral proxy port");
-        let state = AppState::new(db.clone());
+        let state = file_transaction_state(db.clone());
 
         let mut original = Provider::with_id(
             "p1".into(),
@@ -3286,7 +3294,8 @@ wire_api = "responses"
                             "old-local-id",
                         ))
                         .unwrap();
-                    let restarted = (mode == "direct").then(|| AppState::new(state.db.clone()));
+                    let restarted =
+                        (mode == "direct").then(|| file_transaction_state(state.db.clone()));
                     let state = restarted.as_ref().unwrap_or(state);
                     // Ordinary login creates a new local ID, even for the same user/workspace.
                     runtime
@@ -3627,7 +3636,7 @@ wire_api = "responses"
             crate::settings::reload_settings().unwrap();
             let runtime = tauri::async_runtime::handle();
             let db = Arc::new(Database::memory().unwrap());
-            let state = AppState::new(db.clone());
+            let state = file_transaction_state(db.clone());
             let token = crate::codex_config::test_codex_id_token("same-user");
             runtime.block_on(async {
                 state
@@ -3695,7 +3704,7 @@ wire_api = "responses"
             crate::settings::reload_settings().unwrap();
             // 内存库跨重启沿用同一实例；要验证的持久化状态（账号库、live-state、
             // settings、auth.json）都在磁盘上。
-            let restarted = AppState::new(db);
+            let restarted = file_transaction_state(db);
             assert_eq!(
                 ProviderService::managed_codex_oauth_account_id(
                     &restarted
@@ -5031,7 +5040,7 @@ wire_api = "responses"
                         )
                         .unwrap();
                     }
-                    let restarted = AppState::new(state.db.clone());
+                    let restarted = file_transaction_state(state.db.clone());
                     let target = Provider::with_id(
                         "target".into(),
                         "Third party".into(),

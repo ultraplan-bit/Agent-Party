@@ -771,14 +771,22 @@ impl ProfileService {
         app: &AppType,
         provider: &crate::provider::Provider,
     ) -> Result<crate::provider::Provider, AppError> {
+        Self::effective_provider_for_applied_profile_db(&state.db, app, provider)
+    }
+
+    pub(crate) fn effective_provider_for_applied_profile_db(
+        db: &crate::database::Database,
+        app: &AppType,
+        provider: &crate::provider::Provider,
+    ) -> Result<crate::provider::Provider, AppError> {
         let Some(scope) = ProfileScope::for_app(app) else {
             return Ok(provider.clone());
         };
         // An edited or partly applied Profile no longer describes live configuration.
-        let Some(id) = state.db.get_applied_profile_id(scope.as_str())? else {
+        let Some(id) = db.get_applied_profile_id(scope.as_str())? else {
             return Ok(provider.clone());
         };
-        let Some(profile) = state.db.get_profile(&id)? else {
+        let Some(profile) = db.get_profile(&id)? else {
             return Ok(provider.clone());
         };
         Self::require_target(&profile, ProfileTarget::Global)?;

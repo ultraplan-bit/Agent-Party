@@ -599,38 +599,6 @@ mod tests {
 }
 
 #[tauri::command]
-pub async fn get_rectifier_config(
-    state: tauri::State<'_, crate::AppState>,
-) -> Result<crate::proxy::types::RectifierConfig, AppError> {
-    state.db.get_rectifier_config()
-}
-
-#[tauri::command]
-pub async fn set_rectifier_config(
-    state: tauri::State<'_, crate::AppState>,
-    config: crate::proxy::types::RectifierConfig,
-) -> Result<bool, String> {
-    state.db.set_rectifier_config(&config)?;
-    Ok(true)
-}
-
-#[tauri::command]
-pub async fn get_optimizer_config(
-    state: tauri::State<'_, crate::AppState>,
-) -> Result<crate::proxy::types::OptimizerConfig, AppError> {
-    state.db.get_optimizer_config()
-}
-
-#[tauri::command]
-pub async fn set_optimizer_config(
-    state: tauri::State<'_, crate::AppState>,
-    config: crate::proxy::types::OptimizerConfig,
-) -> Result<bool, String> {
-    state.db.set_optimizer_config(&config)?;
-    Ok(true)
-}
-
-#[tauri::command]
 pub async fn get_privacy_filter_config(
     state: tauri::State<'_, crate::AppState>,
 ) -> Result<crate::proxy::types::PrivacyFilterConfig, AppError> {

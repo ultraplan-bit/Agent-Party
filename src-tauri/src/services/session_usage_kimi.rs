@@ -163,7 +163,6 @@ fn sync_file(
             cache_creation_tokens: tokens("inputCacheCreation"),
             cache_creation_1h_tokens: 0,
             model: None,
-            message_id: None,
         };
         if usage.input_tokens == 0
             && usage.output_tokens == 0

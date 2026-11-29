@@ -1,4 +1,15 @@
 {
+  "cpaCore": {
+    "title": "CPA 内核",
+    "description": "CLIProxyAPI 负责本地路由和聚合。Agent Party 管理固定版本内核，连接、方案和项目继续在这里管理。",
+    "installed": "已安装 · {{version}}",
+    "notInstalled": "未安装 · {{version}}",
+    "install": "安装内核",
+    "installing": "正在安装…",
+    "downloadHint": "正在下载官方版本并校验文件，可能需要几分钟。",
+    "unsupported": "内核安装目前仅支持 Windows x64。",
+    "failed": "CPA 内核操作失败。"
+  },
   "app": {
     "title": "Agent Party",
     "description": "Claude Code / Codex / Gemini CLI 全方位辅助工具"
@@ -4017,7 +4028,7 @@
       "toggleFailed": "状态更新失败"
     },
     "autoFailover": {
-      "info": "当故障转移队列中配置了多个供应商时，系统会在请求失败时按优先级顺序依次尝试。当某个供应商连续失败达到阈值时，熔断器会打开并在一段时间内跳过该供应商。",
+      "info": "启用自动故障转移后，CPA 按队列优先级尝试可用供应商。重试只发生在响应开始前；聚合模式始终使用选中的供应商。",
       "configSaved": "自动故障转移配置已保存",
       "configSaveFailed": "保存失败",
       "validationFailed": "以下字段超出有效范围: {{fields}}",
@@ -4666,7 +4677,7 @@
     "exitAllTitle": "让所有应用回到直连？",
     "exitAllMessage": "在路由和聚合模式下的应用都会写回直连配置，然后停止路由服务。路由目标、队列和聚合名单会保留。",
     "exitAllConfirm": "全部回到直连",
-    "failoverHelp": "这里调各应用的超时、重试和熔断。队列在各应用页的「路由」页签里管理。"
+    "failoverHelp": "这里调整各 Agent 的超时和重试。队列在各 Agent 页的“路由”页签里管理。"
   },
   "quota": {
     "tierShort": "{{label}} {{value}}%",

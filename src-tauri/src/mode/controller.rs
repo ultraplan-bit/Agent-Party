@@ -457,6 +457,9 @@ async fn write_proxy(
         Some(next) => next.clone(),
         None => settled_stack(app)?,
     };
+    // Validate and start the CPA candidate before touching native files. Failure
+    // drops this candidate; the published engine continues serving old streams.
+    let prepared_cpa = state.proxy_service.prepare_cpa(app, route, &stack).await?;
     // 各应用把 `contract` 填进 `target` 之后，模式状态和新名单一起落定。
     let pending = |target: ModeState| PendingTarget {
         state: Some(target),
@@ -614,6 +617,7 @@ async fn write_proxy(
     if !unchanged && op_name != op::ATTACH {
         clear_applied_profile(state, app)?;
     }
+    state.proxy_service.publish_cpa(prepared_cpa).await;
     Ok(!unchanged)
 }
 

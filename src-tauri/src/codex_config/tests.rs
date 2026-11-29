@@ -259,14 +259,6 @@ fn managed_chatgpt_login_matches_local_marker_and_workspace() {
     crate::config::write_json_file(&get_codex_auth_path(), &full_bundle)
         .expect("write managed live auth");
     assert!(
-        codex_live_auth_matches_managed_request("local-account-a", "access").unwrap(),
-        "the selected account's exact live bearer must match"
-    );
-    assert!(
-        !codex_live_auth_matches_managed_request("local-account-a", "other-access").unwrap(),
-        "another user's bearer in the same workspace must not match"
-    );
-    assert!(
         codex_live_auth_is_managed_chatgpt_login(&full_bundle, "local-account-a"),
         "a full refreshable bundle for the managed account must be recognized"
     );
@@ -320,7 +312,6 @@ fn missing_or_malformed_marker_never_establishes_ownership() {
 
     assert!(!marker.exists());
     assert!(!codex_auth_matches_recorded_managed_oauth(&auth, "local-account-a").unwrap());
-    assert!(!codex_live_auth_matches_managed_request("local-account-a", "access").unwrap());
 
     crate::config::write_text_file(&marker, "{not json").expect("write malformed marker");
     assert!(!codex_auth_matches_recorded_managed_oauth(&auth, "local-account-a").unwrap());

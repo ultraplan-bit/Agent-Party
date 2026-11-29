@@ -5,7 +5,6 @@
 use crate::app_config::AppType;
 use crate::error::AppError;
 use crate::proxy::types::*;
-use crate::proxy::CircuitBreakerConfig;
 use crate::store::AppState;
 use std::str::FromStr;
 
@@ -291,17 +290,13 @@ pub async fn update_proxy_config_for_app(
 ) -> Result<(), String> {
     let db = &state.db;
     let app = require_proxy_app(&config.app_type)?;
-    let circuit_config = CircuitBreakerConfig::from(&config);
     // `enabled` 是模式的镜像，只由进入 / 退出代理改写。
     let mut config = config;
     config.enabled = crate::mode::current::is_proxy(&app);
 
     db.update_proxy_config_for_app(config).await?;
 
-    state
-        .proxy_service
-        .update_circuit_breaker_config_for_app(&app, circuit_config)
-        .await
+    state.proxy_service.refresh_cpa(&app).await
 }
 
 async fn get_pricing_model_source_internal(

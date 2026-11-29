@@ -860,6 +860,10 @@ async fn check_proxy_exit_keeps_login(current: &str, after_login: Option<&str>) 
     clippy::await_holding_lock,
     reason = "the test HOME and settings are process-global; the guard must span the async takeover calls"
 )]
+#[cfg_attr(
+    not(feature = "test-hooks"),
+    ignore = "native file-transaction suite requires --features test-hooks; CPA transport is exercised separately"
+)]
 async fn exiting_proxy_keeps_the_login_the_user_has_now() {
     let _guard = test_mutex().lock().unwrap_or_else(|e| e.into_inner());
     check_proxy_exit_keeps_login("codex-official", None).await;
@@ -873,6 +877,10 @@ async fn exiting_proxy_keeps_the_login_the_user_has_now() {
 #[allow(
     clippy::await_holding_lock,
     reason = "the test HOME and settings are process-global; the guard must span the async takeover calls"
+)]
+#[cfg_attr(
+    not(feature = "test-hooks"),
+    ignore = "native file-transaction suite requires --features test-hooks; CPA transport is exercised separately"
 )]
 async fn exiting_proxy_after_logout_on_a_third_party_route_stays_logged_out() {
     let _guard = test_mutex().lock().unwrap_or_else(|e| e.into_inner());

@@ -111,7 +111,20 @@ pub fn test_mutex() -> &'static Mutex<()> {
 /// 创建测试用的 AppState，包含一个空的数据库
 pub fn create_test_state() -> Result<AppState, Box<dyn std::error::Error>> {
     let db = Arc::new(Database::init()?);
-    Ok(AppState::new(db))
+    Ok(file_transaction_state(db))
+}
+
+/// These integration tests exercise native file transactions with explicit CPA
+/// lifecycle readiness mocks. cpa::native_tests exercises the real transport.
+fn file_transaction_state(db: Arc<Database>) -> AppState {
+    let state = AppState::new(db);
+    #[cfg(feature = "test-hooks")]
+    let state = {
+        let mut state = state;
+        state.proxy_service.mock_cpa_lifecycle_for_test();
+        state
+    };
+    state
 }
 
 /// 使用当前 DAO 填入集成测试数据。
@@ -155,5 +168,5 @@ pub fn create_test_state_with_config(
     for repo in &config.skills.repos {
         db.save_skill_repo(repo)?;
     }
-    Ok(AppState::new(db))
+    Ok(file_transaction_state(db))
 }

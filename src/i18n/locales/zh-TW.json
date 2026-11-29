@@ -1,4 +1,15 @@
 {
+  "cpaCore": {
+    "title": "CPA 核心",
+    "description": "CLIProxyAPI 負責本機路由和聚合。Agent Party 管理固定版本核心，連線、方案和專案繼續在此管理。",
+    "installed": "已安裝 · {{version}}",
+    "notInstalled": "未安裝 · {{version}}",
+    "install": "安裝核心",
+    "installing": "正在安裝…",
+    "downloadHint": "正在下載官方版本並驗證檔案，可能需要幾分鐘。",
+    "unsupported": "核心安裝目前僅支援 Windows x64。",
+    "failed": "CPA 核心操作失敗。"
+  },
   "app": {
     "title": "Agent Party",
     "description": "Claude Code / Codex / Gemini CLI 全方位輔助工具"
@@ -4017,7 +4028,7 @@
       "toggleFailed": "狀態更新失敗"
     },
     "autoFailover": {
-      "info": "當故障轉移佇列中設定了多個供應商時，系統會在請求失敗時按優先順序依次嘗試。當某個供應商連續失敗達到閾值時，斷路器會打開並在一段時間內跳過該供應商。",
+      "info": "啟用自動故障轉移後，CPA 按佇列優先順序嘗試可用供應商。重試只發生在回應開始前；聚合模式始終使用選取的供應商。",
       "configSaved": "自動故障轉移設定已儲存",
       "configSaveFailed": "儲存失敗",
       "validationFailed": "以下欄位超出有效範圍：{{fields}}",
@@ -4666,7 +4677,7 @@
     "exitAllTitle": "讓所有應用回到直連？",
     "exitAllMessage": "在路由和聚合模式下的應用都會寫回直連設定，然後停止路由服務。路由目標、佇列和聚合名單會保留。",
     "exitAllConfirm": "全部回到直連",
-    "failoverHelp": "這裡調整各應用的逾時、重試和熔斷。佇列在各應用頁的「路由」分頁裡管理。"
+    "failoverHelp": "在此調整各 Agent 的逾時和重試。佇列在各 Agent 頁面的「路由」分頁管理。"
   },
   "quota": {
     "tierShort": "{{label}} {{value}}%",

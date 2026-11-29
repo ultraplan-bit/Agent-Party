@@ -383,6 +383,10 @@ wire_api = "responses"
     clippy::await_holding_lock,
     reason = "this integration-style test must serialize global test HOME and settings mutations across async takeover calls"
 )]
+#[cfg_attr(
+    not(feature = "test-hooks"),
+    ignore = "native file-transaction suite requires --features test-hooks; CPA transport is exercised separately"
+)]
 async fn codex_official_to_deepseek_then_takeover_enters_and_restores_proxy_managed_live_config() {
     let _guard = test_mutex().lock().unwrap_or_else(|e| e.into_inner());
     reset_test_fs();
@@ -1650,6 +1654,10 @@ requires_openai_auth = true
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-hooks"),
+    ignore = "native file-transaction suite requires --features test-hooks; CPA transport is exercised separately"
+)]
 fn sync_current_provider_for_app_leaves_the_proxy_contract_alone() {
     let _guard = test_mutex().lock().unwrap_or_else(|e| e.into_inner());
     reset_test_fs();

@@ -1,0 +1,16 @@
+//! Managed CPA routing and aggregation kernel, with native-file transactions
+//! owned by Agent Party and accounting archived to its existing database.
+
+pub mod config;
+pub mod gateway;
+pub mod install;
+pub mod kernel;
+pub(super) mod private_dir;
+pub mod runtime;
+pub(crate) mod spool;
+pub(crate) mod usage;
+
+pub const CORE_VERSION: &str = "8.1.3";
+
+#[cfg(test)]
+mod native_tests;

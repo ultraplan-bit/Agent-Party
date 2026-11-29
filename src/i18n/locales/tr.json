@@ -1,4 +1,15 @@
 {
+  "cpaCore": {
+    "title": "CPA çekirdeği",
+    "description": "CLIProxyAPI yerel yönlendirme ve birleştirmeyi yürütür. Agent Party sabit çekirdek sürümünü yönetir; bağlantılar, profiller ve projeler burada kalır.",
+    "installed": "Yüklendi · {{version}}",
+    "notInstalled": "Yüklü değil · {{version}}",
+    "install": "Çekirdeği yükle",
+    "installing": "Yükleniyor…",
+    "downloadHint": "Resmî sürüm indiriliyor ve sağlama toplamı doğrulanıyor. Bu işlem birkaç dakika sürebilir.",
+    "unsupported": "Çekirdek kurulumu şu anda yalnızca Windows x64 platformunu destekler.",
+    "failed": "CPA çekirdek işlemi başarısız oldu."
+  },
   "app": {
     "title": "Agent Party",
     "description": "Claude Code, Codex ve Gemini CLI için Hepsi Bir Arada Asistan"
@@ -3946,7 +3957,7 @@
       "toggleFailed": "Durum güncellenemedi"
     },
     "autoFailover": {
-      "info": "Yedek sağlayıcıya geçiş kuyruğunda birden fazla sağlayıcı varsa, istekler başarısız olduğunda sistem bunları öncelik sırasına göre deneyecektir. Sağlayıcı ardışık arıza eşiğine ulaştığında devre kesici açılacak ve geçici olarak atlayacaktır.",
+      "info": "Otomatik yük devretme etkin olduğunda CPA kullanılabilir sağlayıcıları kuyruk önceliğine göre dener. Yeniden denemeler yanıt başlamadan önce yapılır; birleştirme her zaman seçilen sağlayıcıyı kullanır.",
       "configSaved": "Otomatik yedek sağlayıcıya geçiş yapılandırması kaydedildi",
       "configSaveFailed": "Kaydedilemedi",
       "validationFailed": "Aşağıdaki alanlar geçerli aralığın dışında: {{fields}}",
@@ -4595,7 +4606,7 @@
     "exitAllTitle": "Tüm uygulamalar doğrudan bağlantıya döndürülsün mü?",
     "exitAllMessage": "Yönlendirme veya Birleştirme modundaki uygulamaların doğrudan yapılandırmaları geri yazılır, ardından yönlendirme hizmeti durur. Rota hedefleri, kuyruklar ve birleştirme listeleri tutulur.",
     "exitAllConfirm": "Tümünü doğrudan bağlantıya döndür",
-    "failoverHelp": "Her uygulamanın zaman aşımlarını, yeniden denemelerini ve devre kesicilerini buradan ayarlayın. Kuyruklar her uygulamanın Yönlendirme sekmesinde yönetilir."
+    "failoverHelp": "Her Agent için yeniden deneme ve zaman aşımı değerlerini burada ayarlayın. Kuyruğu Agent'ın Yönlendirme sekmesinde yönetin."
   },
   "quota": {
     "tierShort": "{{label}} {{value}}%",

@@ -20,6 +20,8 @@ pnpm dev
 
 The default data directory is `~/.agent-party`, containing `agent-party.db`, `settings.json`, logs, and managed resources. Installed and portable builds both use this default directory. The data location can be changed in settings; device settings remain in the home directory. The URL scheme is `agentparty://`. Existing directories from other applications are not migrated or overwritten.
 
+Routing and aggregation use the pinned CPA core, installed explicitly from the routing settings page. Core installation currently supports Windows x64. See the [integration notes](docs/cpa-kernel-integration-zh.md) for supported API-key protocols and remaining managed-account limitations.
+
 ## Documentation
 
 [User manual](docs/user-manual/en/README.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Change history](CHANGELOG.md)

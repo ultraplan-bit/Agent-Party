@@ -1,4 +1,15 @@
 {
+  "cpaCore": {
+    "title": "CPA 코어",
+    "description": "CLIProxyAPI가 로컬 라우팅과 통합을 실행합니다. Agent Party가 고정 버전 코어를 관리하며 연결, 프로필, 프로젝트는 여기에서 계속 관리합니다.",
+    "installed": "설치됨 · {{version}}",
+    "notInstalled": "설치되지 않음 · {{version}}",
+    "install": "코어 설치",
+    "installing": "설치 중…",
+    "downloadHint": "공식 릴리스를 다운로드하고 체크섬을 확인하는 중입니다. 몇 분 걸릴 수 있습니다.",
+    "unsupported": "코어 설치는 현재 Windows x64만 지원합니다.",
+    "failed": "CPA 코어 작업에 실패했습니다."
+  },
   "app": {
     "title": "Agent Party",
     "description": "Claude Code / Codex / Gemini CLI용 종합 지원 도구"
@@ -4017,7 +4028,7 @@
       "toggleFailed": "상태를 업데이트하지 못했습니다."
     },
     "autoFailover": {
-      "info": "장애 조치 대기열에 공급자가 여러 개 있으면 요청 실패 시 우선순위에 따라 순서대로 시도합니다. 연속 실패 횟수가 임계값에 도달하면 서킷 브레이커가 열리고 해당 공급자를 일시적으로 건너뜁니다.",
+      "info": "자동 장애 조치가 활성화되면 CPA가 대기열 우선순위에 따라 사용 가능한 공급자를 시도합니다. 재시도는 응답 시작 전에 이루어지며 통합 모드는 선택한 공급자를 사용합니다.",
       "configSaved": "자동 장애 조치 설정이 저장되었습니다.",
       "configSaveFailed": "저장하지 못했습니다.",
       "validationFailed": "다음 필드는 유효한 범위를 벗어났습니다: {{fields}}",
@@ -4666,7 +4677,7 @@
     "exitAllTitle": "모든 앱을 직접 연결로 되돌리시겠습니까?",
     "exitAllMessage": "라우팅 또는 통합 모드인 모든 앱에 직접 연결 설정을 복원한 후 라우팅 서비스를 중지합니다. 라우팅 대상, 대기열 및 통합 목록은 유지됩니다.",
     "exitAllConfirm": "모두 직접 연결로 되돌리기",
-    "failoverHelp": "각 앱의 제한 시간, 재시도 및 서킷 브레이커를 설정합니다. 대기열은 각 앱의 라우팅 탭에서 관리합니다."
+    "failoverHelp": "각 Agent의 시간 제한과 재시도를 설정합니다. 대기열은 각 Agent의 라우팅 탭에서 관리합니다."
   },
   "quota": {
     "tierShort": "{{label}} {{value}}%",

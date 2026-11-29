@@ -1127,7 +1127,7 @@ mod tests {
     /// 没有对应档位、只能靠 `CLAUDE_CODE_SUBAGENT_MODEL` 兜底的情况。
     #[test]
     fn projected_subagent_id_round_trips_through_model_mapping() {
-        use crate::proxy::model_mapper::apply_model_mapping;
+        use crate::proxy::model_mapper::ModelMapping;
 
         for env in [
             json!({
@@ -1166,11 +1166,10 @@ mod tests {
                 json!({ "id": "p", "name": "P", "settingsConfig": { "env": env } }),
             )
             .expect("provider");
-            let (mapped, _, _) = apply_model_mapping(json!({ "model": client_id }), &provider);
-            let sent = mapped["model"].as_str().unwrap();
+            let sent = ModelMapping::from_provider(&provider).map_model(client_id);
             let configured = env["CLAUDE_CODE_SUBAGENT_MODEL"].as_str().unwrap();
             assert_eq!(
-                crate::proxy::model_mapper::strip_one_m_suffix_for_upstream(sent),
+                crate::proxy::model_mapper::strip_one_m_suffix_for_upstream(&sent),
                 crate::proxy::model_mapper::strip_one_m_suffix_for_upstream(configured),
                 "{env}"
             );
