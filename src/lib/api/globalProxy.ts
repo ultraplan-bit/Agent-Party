@@ -95,7 +95,7 @@ export interface IpReport {
   locationError: DiagnosticError | null;
 }
 
-/** An empty URL follows CC Switch's system proxy behavior. */
+/** An empty URL follows Agent Party's system proxy behavior. */
 export function diagnoseIp(url: string): Promise<IpReport> {
   return invoke<IpReport>("diagnose_ip", { url });
 }

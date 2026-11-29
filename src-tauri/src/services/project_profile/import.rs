@@ -213,7 +213,7 @@ fn read_project_input(root: &Path, scope: ProfileScope) -> Result<ProjectInput, 
                     }
                 }
                 if document.get("model_catalog_json").is_some() {
-                    let catalog = crate::codex_config::resolve_cc_switch_catalog_path(
+                    let catalog = crate::codex_config::resolve_agent_party_catalog_path(
                         &text,
                         &root.join(".codex"),
                     )
@@ -227,7 +227,7 @@ fn read_project_input(root: &Path, scope: ProfileScope) -> Result<ProjectInput, 
                                 Some(normalize_profile_model_catalog(catalog)?)
                         }
                         None => input.warnings.push(
-                            "项目模型目录不是可安全读取的 CC Switch 目录，未导入；原配置保留"
+                            "项目模型目录不是可安全读取的 Agent Party 目录，未导入；原配置保留"
                                 .into(),
                         ),
                     }
@@ -290,7 +290,7 @@ fn read_project_input(root: &Path, scope: ProfileScope) -> Result<ProjectInput, 
             crate::services::skill::SkillStorageLocation::Unified
         )
     {
-        input.warnings.push("当前资源库存储在 ~/.agents/skills；导入不会启用或同步 Agent，但原生支持此目录的 Agent 仍可能自动发现新内容。若需独立资源库，请在 Skills 存储设置选择 CC Switch 目录。".into());
+        input.warnings.push("当前资源库存储在 ~/.agents/skills；导入不会启用或同步 Agent，但原生支持此目录的 Agent 仍可能自动发现新内容。若需独立资源库，请在 Skills 存储设置选择 Agent Party 目录。".into());
     }
     input.instruction = read_project_text(root, instruction_path)?;
     found |= input.instruction.is_some();

@@ -7,7 +7,7 @@
 //!   都必须传目录名；传入 `name@marketplace` 时 `disable` 会报找不到、`uninstall` 会空转。
 //! - CLI 没有 `--available` 列表命令，也没有自定义市场管理；官方（`antigravity-plugins-official`）
 //!   和合作伙伴（`antigravity-plugins-partners`）两个目录托管在 `www.gstatic.com`，
-//!   「发现」直接拉取这两份 `marketplace.json`（走 CC Switch 的全局代理），安装时传
+//!   「发现」直接拉取这两份 `marketplace.json`（走 Agent Party 的全局代理），安装时传
 //!   `<name>@<marketplace>`，并把 `installed_id` 设为 `<name>` 与已安装列表对齐。
 //! - CLI 没有独立的 `plugin update` 命令，对市场来源先比对远端目录版本号，已是最新则直接返回，
 //!   避免无意义的覆盖安装触发 Windows 目录占用报错；有新版本（或无法确认远端版本）时再执行

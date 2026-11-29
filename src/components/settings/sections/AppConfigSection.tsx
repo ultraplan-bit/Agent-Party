@@ -66,7 +66,7 @@ export function AppConfigSection({
     ({ field }) =>
       sanitizeDir(settings[field]) !== sanitizeDir(savedSettings?.[field]),
   ).map(({ app: pendingApp }) => APP_DISPLAY_NAME[pendingApp]);
-  if (pendingDataDirectory) pendingDirectories.push("CC Switch");
+  if (pendingDataDirectory) pendingDirectories.push("Agent Party");
   const directoryApp = DIRECTORY_APPS.find((entry) => entry.app === app)?.app;
 
   const directoryRow = (app: DirectoryAppId) => (

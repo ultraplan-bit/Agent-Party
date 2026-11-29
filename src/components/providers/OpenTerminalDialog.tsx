@@ -1,15 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Folder, Loader2, X } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -28,13 +21,14 @@ import { cn } from "@/lib/utils";
 import { providerNeedsRouting } from "@/utils/providerCapabilities";
 import { isCopilotOfficialCard } from "@/config/copilotConfig";
 
-const STORAGE_KEY = "cc-switch:terminal:recent-dirs";
+const STORAGE_KEY = "agent-party:terminal:recent-dirs";
 const MAX_RECENT = 5;
 /** 跳过权限确认按应用分别记住：同一个人可能只在其中一个工具里这么用 */
 const skipPermissionsKey = (appId: AppId) =>
-  `cc-switch:terminal:skip-permissions:${appId}`;
+  `agent-party:terminal:skip-permissions:${appId}`;
 /** 附加参数同样按应用记住：各个 CLI 的参数互不通用 */
-const extraArgsKey = (appId: AppId) => `cc-switch:terminal:extra-args:${appId}`;
+const extraArgsKey = (appId: AppId) =>
+  `agent-party:terminal:extra-args:${appId}`;
 
 function readRecent(): string[] {
   try {
@@ -112,7 +106,7 @@ function DirLabel({ dir }: { dir: string }) {
   );
 }
 
-/** 对话框里说「启动 X」用的产品名 */
+/** 启动页里说「启动 X」用的产品名 */
 const TERMINAL_APP_NAMES: Partial<Record<AppId, string>> = {
   claude: "Claude Code",
   codex: "Codex",
@@ -240,6 +234,7 @@ export function OpenTerminalDialog({
   const [skipPermissions, setSkipPermissions] = useState(false);
   const [extraArgs, setExtraArgs] = useState("");
   const [agyUseCurrentLogin, setAgyUseCurrentLogin] = useState(false);
+  const pageSession = useRef(0);
   const queryClient = useQueryClient();
 
   // Antigravity 官方卡绑了账号：打开前会把 agy 的全局登录切过去，先说清楚
@@ -275,6 +270,7 @@ export function OpenTerminalDialog({
     staleTime: 0,
   });
   useEffect(() => {
+    pageSession.current += 1;
     if (!provider) return;
     const stored = readRecent();
     setRecent(stored);
@@ -283,12 +279,16 @@ export function OpenTerminalDialog({
     setExtraArgs(readExtraArgs(appId));
     setAgyUseCurrentLogin(false);
     setOpening(false);
+    return () => {
+      pageSession.current += 1;
+    };
   }, [provider, appId]);
 
   const handleChoose = async () => {
+    const session = pageSession.current;
     try {
       const picked = await settingsApi.pickDirectory(dir ?? undefined);
-      if (picked) setDir(picked);
+      if (picked && session === pageSession.current) setDir(picked);
     } catch (error) {
       const message = extractErrorMessage(error);
       toast.error(
@@ -305,6 +305,7 @@ export function OpenTerminalDialog({
 
   const handleOpen = async () => {
     if (!provider || !dir || opening) return;
+    const session = pageSession.current;
     setOpening(true);
     const args = extraArgs.trim();
     try {
@@ -325,218 +326,31 @@ export function OpenTerminalDialog({
           queryKey: ["managed-auth-status", "agy_oauth"],
         });
       }
-      onClose();
+      // 侧栏仍可导航：较早的启动请求不能关闭后来打开的供应商启动页。
+      if (session === pageSession.current) onClose();
     } catch (error) {
       console.error("[OpenTerminalDialog] Failed to open terminal", error);
       const message = extractErrorMessage(error);
       toast.error(
         t("provider.terminalOpenFailed") + (message ? `: ${message}` : ""),
       );
-      setOpening(false);
+      if (session === pageSession.current) setOpening(false);
     }
   };
 
   const otherRecent = recent.filter((item) => item !== dir);
 
   return (
-    <Dialog
-      open={provider !== null}
-      onOpenChange={(open) => {
-        if (!open && !opening) onClose();
+    <FullScreenPanel
+      isOpen={provider !== null}
+      title={t("provider.openTerminalDialog.title")}
+      subtitle={provider?.name}
+      onClose={() => {
+        if (!opening) onClose();
       }}
-    >
-      <DialogContent className="max-w-md" zIndex="alert">
-        <DialogHeader>
-          <DialogTitle>{t("provider.openTerminalDialog.title")}</DialogTitle>
-          <DialogDescription>
-            {t("provider.openTerminalDialog.description", {
-              name: provider?.name ?? "",
-              app: TERMINAL_APP_NAMES[appId] ?? "Claude Code",
-            })}
-          </DialogDescription>
-        </DialogHeader>
-
-        {/* 正文单独滚动，确认按钮固定在底部：窗口矮、提示多、最近目录多时也点得到（#9478） */}
-        <div className="min-h-0 flex-auto space-y-4 overflow-y-auto px-6 py-3">
-          {provider && terminalIsIsolated(provider, appId) && (
-            <Notice title={t("provider.openTerminalDialog.isolationTitle")}>
-              {/* Antigravity 没有「切换」，Claude Code 那句「之后切换不会影响它」对它不成立 */}
-              {t(
-                appId === "agy"
-                  ? "provider.openTerminalDialog.isolationBodyAgy"
-                  : appId === "copilot"
-                    ? "provider.openTerminalDialog.isolationBodyCopilot"
-                    : "provider.openTerminalDialog.isolationBody",
-                { name: provider.name },
-              )}
-            </Notice>
-          )}
-
-          {agyWillSwitch && (
-            <Notice
-              tone={agyRunning ? "warning" : "neutral"}
-              title={t("provider.openTerminalDialog.agySwitchTitle", {
-                defaultValue: "会切换 agy 的登录",
-              })}
-            >
-              {t("provider.openTerminalDialog.agySwitchBody", {
-                defaultValue:
-                  "打开前把 agy 的登录切换到 {{account}}，之后新开的 agy 都用这个号。",
-                account:
-                  agyTargetAccount?.login ??
-                  t("provider.form.agy.accountMissing", {
-                    defaultValue: "不在这台电脑上的账号",
-                  }),
-              })}
-              {agyRunning &&
-                " " +
-                  t("provider.openTerminalDialog.agySwitchRunning", {
-                    defaultValue:
-                      "检测到 agy 正在运行：已打开的 agy 仍用原账号，还可能把原账号写回去，最好先退出它们。",
-                  })}
-            </Notice>
-          )}
-
-          {agyBindingMissing && !useCurrentAgyLogin && (
-            <Notice
-              tone="warning"
-              title={t("provider.openTerminalDialog.agyBindingMissing")}
-            />
-          )}
-
-          {canUseCurrentAgyLogin && (
-            <label className="flex cursor-pointer select-none items-start gap-2">
-              <Checkbox
-                checked={useCurrentAgyLogin}
-                disabled={opening}
-                onCheckedChange={(value) =>
-                  setAgyUseCurrentLogin(value === true)
-                }
-                className="mt-0.5"
-              />
-              <span className="min-w-0 text-body text-fg-1">
-                {t("provider.openTerminalDialog.agyUseCurrentLogin")}
-              </span>
-            </label>
-          )}
-
-          <div className="flex items-center gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-control border border-border bg-subtle px-3 py-2">
-              <Folder
-                className="h-4 w-4 shrink-0 text-fg-3"
-                strokeWidth={1.5}
-              />
-              {dir ? (
-                <DirLabel dir={dir} />
-              ) : (
-                <span className="text-body text-fg-3">
-                  {t("provider.openTerminalDialog.noDir")}
-                </span>
-              )}
-            </div>
-            <Button
-              type="button"
-              variant="neutral"
-              size="compact"
-              disabled={opening}
-              onClick={() => void handleChoose()}
-            >
-              {dir
-                ? t("provider.openTerminalDialog.change")
-                : t("provider.openTerminalDialog.choose")}
-            </Button>
-          </div>
-
-          {otherRecent.length > 0 && (
-            <div className="space-y-1">
-              <div className="text-caption text-fg-3">
-                {t("provider.openTerminalDialog.recent")}
-              </div>
-              <ul className="space-y-0.5">
-                {otherRecent.map((item) => (
-                  <li key={item} className="group flex items-center gap-1">
-                    <button
-                      type="button"
-                      disabled={opening}
-                      onClick={() => setDir(item)}
-                      className={cn(
-                        "flex min-w-0 flex-1 items-center rounded-control px-2 py-1.5 hover:bg-subtle",
-                        "disabled:pointer-events-none",
-                      )}
-                    >
-                      <DirLabel dir={item} />
-                    </button>
-                    <Button
-                      type="button"
-                      variant="quiet"
-                      size="icon-compact"
-                      disabled={opening}
-                      aria-label={t("provider.openTerminalDialog.forget")}
-                      title={t("provider.openTerminalDialog.forget")}
-                      onClick={() => handleForget(item)}
-                      className="opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
-                    >
-                      <X className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <label className="flex cursor-pointer select-none items-start gap-2">
-            <Checkbox
-              checked={skipPermissions}
-              disabled={opening}
-              onCheckedChange={(value) => setSkipPermissions(value === true)}
-              className="mt-0.5"
-            />
-            <span className="min-w-0 text-body text-fg-1">
-              {t("provider.openTerminalDialog.skipPermissions")}
-              <code className="ms-1.5 break-all font-mono text-caption text-fg-3">
-                {skipPermissionsFlag(appId)}
-              </code>
-            </span>
-          </label>
-
-          <div className="space-y-1">
-            <label
-              htmlFor="open-terminal-extra-args"
-              className="text-caption text-fg-3"
-            >
-              {t("provider.openTerminalDialog.extraArgs")}
-            </label>
-            <Input
-              id="open-terminal-extra-args"
-              value={extraArgs}
-              disabled={opening}
-              onChange={(event) => setExtraArgs(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter") return;
-                // WebKit 输入法回车确认候选词时 isComposing 已是 false，只剩 keyCode 229 可辨认
-                if (
-                  event.nativeEvent.isComposing ||
-                  event.nativeEvent.keyCode === 229
-                )
-                  return;
-                event.preventDefault();
-                void handleOpen();
-              }}
-              placeholder={t(
-                "provider.openTerminalDialog.extraArgsPlaceholder",
-              )}
-              spellCheck={false}
-              autoCapitalize="off"
-              autoCorrect="off"
-              className="font-mono"
-            />
-            <p className="text-caption text-fg-3">
-              {t("provider.openTerminalDialog.extraArgsHint")}
-            </p>
-          </div>
-        </div>
-
-        <DialogFooter>
+      contentClassName="mx-auto max-w-4xl space-y-6"
+      footer={
+        <>
           <Button
             type="button"
             variant="outline"
@@ -553,8 +367,187 @@ export function OpenTerminalDialog({
             {opening && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             {t("provider.openTerminalDialog.confirm")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <p className="text-body text-fg-2">
+        {t("provider.openTerminalDialog.description", {
+          name: provider?.name ?? "",
+          app: TERMINAL_APP_NAMES[appId] ?? "Claude Code",
+        })}
+      </p>
+
+      <div className="space-y-5">
+        {provider && terminalIsIsolated(provider, appId) && (
+          <Notice title={t("provider.openTerminalDialog.isolationTitle")}>
+            {/* Antigravity 没有「切换」，Claude Code 那句「之后切换不会影响它」对它不成立 */}
+            {t(
+              appId === "agy"
+                ? "provider.openTerminalDialog.isolationBodyAgy"
+                : appId === "copilot"
+                  ? "provider.openTerminalDialog.isolationBodyCopilot"
+                  : "provider.openTerminalDialog.isolationBody",
+              { name: provider.name },
+            )}
+          </Notice>
+        )}
+
+        {agyWillSwitch && (
+          <Notice
+            tone={agyRunning ? "warning" : "neutral"}
+            title={t("provider.openTerminalDialog.agySwitchTitle", {
+              defaultValue: "会切换 agy 的登录",
+            })}
+          >
+            {t("provider.openTerminalDialog.agySwitchBody", {
+              defaultValue:
+                "打开前把 agy 的登录切换到 {{account}}，之后新开的 agy 都用这个号。",
+              account:
+                agyTargetAccount?.login ??
+                t("provider.form.agy.accountMissing", {
+                  defaultValue: "不在这台电脑上的账号",
+                }),
+            })}
+            {agyRunning &&
+              " " +
+                t("provider.openTerminalDialog.agySwitchRunning", {
+                  defaultValue:
+                    "检测到 agy 正在运行：已打开的 agy 仍用原账号，还可能把原账号写回去，最好先退出它们。",
+                })}
+          </Notice>
+        )}
+
+        {agyBindingMissing && !useCurrentAgyLogin && (
+          <Notice
+            tone="warning"
+            title={t("provider.openTerminalDialog.agyBindingMissing")}
+          />
+        )}
+
+        {canUseCurrentAgyLogin && (
+          <label className="flex cursor-pointer select-none items-start gap-2">
+            <Checkbox
+              checked={useCurrentAgyLogin}
+              disabled={opening}
+              onCheckedChange={(value) => setAgyUseCurrentLogin(value === true)}
+              className="mt-0.5"
+            />
+            <span className="min-w-0 text-body text-fg-1">
+              {t("provider.openTerminalDialog.agyUseCurrentLogin")}
+            </span>
+          </label>
+        )}
+
+        <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-control border border-border bg-subtle px-3 py-2">
+            <Folder className="h-4 w-4 shrink-0 text-fg-3" strokeWidth={1.5} />
+            {dir ? (
+              <DirLabel dir={dir} />
+            ) : (
+              <span className="text-body text-fg-3">
+                {t("provider.openTerminalDialog.noDir")}
+              </span>
+            )}
+          </div>
+          <Button
+            type="button"
+            variant="neutral"
+            size="compact"
+            disabled={opening}
+            onClick={() => void handleChoose()}
+          >
+            {dir
+              ? t("provider.openTerminalDialog.change")
+              : t("provider.openTerminalDialog.choose")}
+          </Button>
+        </div>
+
+        {otherRecent.length > 0 && (
+          <div className="space-y-1">
+            <div className="text-caption text-fg-3">
+              {t("provider.openTerminalDialog.recent")}
+            </div>
+            <ul className="space-y-0.5">
+              {otherRecent.map((item) => (
+                <li key={item} className="group flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={opening}
+                    onClick={() => setDir(item)}
+                    className={cn(
+                      "flex min-w-0 flex-1 items-center rounded-control px-2 py-1.5 hover:bg-subtle",
+                      "disabled:pointer-events-none",
+                    )}
+                  >
+                    <DirLabel dir={item} />
+                  </button>
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    size="icon-compact"
+                    disabled={opening}
+                    aria-label={t("provider.openTerminalDialog.forget")}
+                    title={t("provider.openTerminalDialog.forget")}
+                    onClick={() => handleForget(item)}
+                    className="opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                  >
+                    <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <label className="flex cursor-pointer select-none items-start gap-2">
+          <Checkbox
+            checked={skipPermissions}
+            disabled={opening}
+            onCheckedChange={(value) => setSkipPermissions(value === true)}
+            className="mt-0.5"
+          />
+          <span className="min-w-0 text-body text-fg-1">
+            {t("provider.openTerminalDialog.skipPermissions")}
+            <code className="ms-1.5 break-all font-mono text-caption text-fg-3">
+              {skipPermissionsFlag(appId)}
+            </code>
+          </span>
+        </label>
+
+        <div className="space-y-1">
+          <label
+            htmlFor="open-terminal-extra-args"
+            className="text-caption text-fg-3"
+          >
+            {t("provider.openTerminalDialog.extraArgs")}
+          </label>
+          <Input
+            id="open-terminal-extra-args"
+            value={extraArgs}
+            disabled={opening}
+            onChange={(event) => setExtraArgs(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              // WebKit 输入法回车确认候选词时 isComposing 已是 false，只剩 keyCode 229 可辨认
+              if (
+                event.nativeEvent.isComposing ||
+                event.nativeEvent.keyCode === 229
+              )
+                return;
+              event.preventDefault();
+              void handleOpen();
+            }}
+            placeholder={t("provider.openTerminalDialog.extraArgsPlaceholder")}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            className="font-mono"
+          />
+          <p className="text-caption text-fg-3">
+            {t("provider.openTerminalDialog.extraArgsHint")}
+          </p>
+        </div>
+      </div>
+    </FullScreenPanel>
   );
 }

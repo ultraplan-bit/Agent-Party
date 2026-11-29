@@ -340,7 +340,7 @@ mod tests {
     impl IsolatedHome {
         fn new() -> Self {
             let dir = tempfile::tempdir().expect("create test home");
-            let env = EnvVars::new().set("CC_SWITCH_TEST_HOME", dir.path());
+            let env = EnvVars::new().set("AGENT_PARTY_TEST_HOME", dir.path());
             settings::update_settings(AppSettings::default()).expect("reset settings");
             Self {
                 _env: env,

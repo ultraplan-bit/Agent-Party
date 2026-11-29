@@ -16,7 +16,7 @@
 
 每家都用临时目录隔离配置（`CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`GROK_HOME`、
 `MINIMAX_DATA_DIR`、`OPENCLAW_STATE_DIR` + `OPENCLAW_CONFIG_PATH`），stdin 接 `/dev/null`
-（和 CC Switch 调 CLI 时一样），不碰本机真实配置：
+（和 Agent Party 调 CLI 时一样），不碰本机真实配置：
 
 - Claude Code：本地测试市场 `ccs-test`，一个普通插件 `hello`（装好后停用），一个命令来源的
   插件 `cmdplug`（`install-needs-confirm.stdout`：不传 `-y`、stdin 不是终端时 CLI 只显示

@@ -17,7 +17,7 @@
 | `src/components/usage/RequestLogTable.tsx` | Git 自动合并，但短名表出现两个 `dsh` 键 | 保留一个短名（本分支为 `DSH`）；`AppId` 已包含 `dsh`，无需仅用于统计的额外图标类型 |
 | `src/components/usage/UsageDashboard.tsx` | 没有文本冲突；PR 将 DSH 筛选项设为始终显示 | 恢复与其他受管理应用一致的可见性逻辑：读取「应用」页显示开关，当前选中的筛选项仍可保留 |
 
-只解决 Git 标记的文本冲突仍不够：重复对象键会使 TypeScript 检查失败。PR 正文和类型注释中的“DSH 不是 CC Switch 管理的应用、不提供供应商、MCP、Skills”也应随最终合并范围更新。
+只解决 Git 标记的文本冲突仍不够：重复对象键会使 TypeScript 检查失败。PR 正文和类型注释中的“DSH 不是 Agent Party 管理的应用、不提供供应商、MCP、Skills”也应随最终合并范围更新。
 
 解决上述问题后，隔离合并树的 `pnpm typecheck` 通过，用量面板 smoke 与 DeepSeek 预设测试共 6 项通过；PR 的 `cargo test --lib dsh_usage` 共 9 项通过。
 

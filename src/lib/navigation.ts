@@ -65,8 +65,8 @@ const GLOBAL_PAGES: GlobalPage[] = [
   "apps",
 ];
 
-export const VIEW_STORAGE_KEY = "cc-switch-last-view";
-export const APP_STORAGE_KEY = "cc-switch-last-app";
+export const VIEW_STORAGE_KEY = "agent-party-last-view";
+export const APP_STORAGE_KEY = "agent-party-last-app";
 
 export function isAppPage(view: View): view is AppPage {
   return (APP_PAGES as string[]).includes(view);

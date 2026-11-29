@@ -78,7 +78,6 @@ import {
   type View,
 } from "@/lib/navigation";
 import { Sidebar } from "@/components/shell/Sidebar";
-import { useUpdate } from "@/contexts/UpdateContext";
 import { AutoUpdatePrompt } from "@/components/AutoUpdatePrompt";
 import {
   AppPageHeader,
@@ -227,7 +226,6 @@ const getInitialApp = (): AppId => {
 function App() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const { hasUpdate } = useUpdate();
 
   const [activeApp, setActiveApp] = useState<AppId>(getInitialApp);
   const sharedFeatureApp = sharedFeatureAppOf(activeApp);
@@ -660,7 +658,7 @@ function App() {
   );
 
   // Codex / Grok Build 跟随系统代理发请求：发往本地路由的请求被系统代理接走时客户端只看到
-  // 空正文 502，CC Switch 这边没有日志（#9221），进入路由时后端自检一次，没回来就提示。
+  // 空正文 502，Agent Party 这边没有日志（#9221），进入路由时后端自检一次，没回来就提示。
   useTauriEvent<{ appType: AppId; origin: string }>(
     "proxy-loopback-hijacked",
     (payload) => {
@@ -870,12 +868,13 @@ function App() {
   // ─── 导航 ───────────────────────────────────────────────────────────────
   // MCP / Skills / 提示词在进行中的操作会锁住导航（卸载面板会丢掉进行中的状态）
 
-  // 添加 / 编辑 / 用量脚本面板只盖住内容区，侧栏还能点。离开当前页就把它们关掉：
+  // 添加 / 编辑 / 用量脚本 / 启动终端只盖住内容区，侧栏还能点。离开当前页就把它们关掉：
   // 面板的 appId 跟着 activeApp 走，开着切应用会把 A 应用的供应商保存进 B 应用
   const closeProviderPanels = () => {
     setIsAddOpen(false);
     editProviderStore.close();
     setUsageProvider(null);
+    setTerminalProvider(null);
   };
 
   // 整页编辑器里有未保存的修改：先确认，确认放弃后再执行这次导航
@@ -1006,11 +1005,6 @@ function App() {
 
   // 侧栏、⌘K 进用量统计看全部应用；只有应用页 ⋯ 进来时带应用筛选
   const openPageFromNav = (page: GlobalPage | "settings") => {
-    // 「设置」上的绿点说的是 CC Switch 有新版本，点进去直接到「关于」里的更新按钮
-    if (page === "settings" && hasUpdate) {
-      openSettings("about");
-      return;
-    }
     if (page === "usage") setUsageAppFilter("all");
     openPage(page);
   };
@@ -2038,7 +2032,7 @@ function App() {
             : t("confirm.deleteProvider")
         }
         message={confirmActionMessage}
-        // 「移除」只是从应用配置里拿掉、CC Switch 里还留着，可以再加回去，不用红色
+        // 「移除」只是从应用配置里拿掉、Agent Party 里还留着，可以再加回去，不用红色
         variant={confirmAction?.action === "remove" ? "info" : "destructive"}
         onConfirm={() => void handleConfirmAction()}
         onCancel={() => setConfirmAction(null)}

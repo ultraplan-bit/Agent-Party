@@ -1,10 +1,10 @@
 //! OpenCode MCP 同步和导入模块
 //!
-//! 本模块处理 CC Switch 统一 MCP 格式与 OpenCode 格式之间的转换。
+//! 本模块处理 Agent Party 统一 MCP 格式与 OpenCode 格式之间的转换。
 //!
 //! ## 格式差异
 //!
-//! | CC Switch 统一格式    | OpenCode 格式       |
+//! | Agent Party 统一格式    | OpenCode 格式       |
 //! |----------------------|---------------------|
 //! | `type: "stdio"`      | `type: "local"`     |
 //! | `command` + `args`   | `command: [cmd, ...args]` |
@@ -33,10 +33,10 @@ fn should_sync_opencode_mcp() -> Result<bool, AppError> {
 }
 
 // ============================================================================
-// Format Conversion: CC Switch → OpenCode
+// Format Conversion: Agent Party → OpenCode
 // ============================================================================
 
-/// Convert CC Switch unified format to OpenCode format
+/// Convert Agent Party unified format to OpenCode format
 ///
 /// Conversion rules:
 /// - `stdio` → `local`, command+args → command array, env → environment
@@ -105,10 +105,10 @@ pub fn convert_to_opencode_format(spec: &Value) -> Result<Value, AppError> {
 }
 
 // ============================================================================
-// Format Conversion: OpenCode → CC Switch
+// Format Conversion: OpenCode → Agent Party
 // ============================================================================
 
-/// Convert OpenCode format to CC Switch unified format
+/// Convert OpenCode format to Agent Party unified format
 ///
 /// Conversion rules:
 /// - `local` → `stdio`, command array → command+args, environment → env

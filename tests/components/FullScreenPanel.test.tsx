@@ -1,4 +1,12 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import { WindowControlsContext } from "@/components/shell/AppPageHeader";
@@ -215,5 +223,171 @@ describe("FullScreenPanel header", () => {
     expect(
       screen.getByRole("button", { name: "common.back" }),
     ).not.toHaveAttribute("data-tauri-drag-region");
+  });
+});
+
+describe("FullScreenPanel page navigation", () => {
+  it("moves focus into the page and restores its entry when returning", async () => {
+    const trigger = document.createElement("button");
+    document.body.appendChild(trigger);
+    trigger.focus();
+    const page = (isOpen: boolean) => (
+      <FullScreenPanel
+        isOpen={isOpen}
+        title="Details"
+        onClose={() => undefined}
+      >
+        request details
+      </FullScreenPanel>
+    );
+    const view = render(page(true));
+    expect(screen.getByRole("region", { name: "Details" })).toHaveFocus();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    view.rerender(page(false));
+    expect(trigger).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Details" })).toBeNull(),
+    );
+    trigger.remove();
+  });
+
+  it("keeps focus on the sidebar when leaving for another page", () => {
+    const trigger = document.createElement("button");
+    const sidebar = document.createElement("button");
+    document.body.append(trigger, sidebar);
+    trigger.focus();
+    const view = render(
+      <FullScreenPanel isOpen title="Details" onClose={() => undefined}>
+        request details
+      </FullScreenPanel>,
+    );
+    sidebar.focus();
+    view.unmount();
+    expect(sidebar).toHaveFocus();
+    trigger.remove();
+    sidebar.remove();
+  });
+
+  it("preserves autofocus and restores the entry after returning", async () => {
+    const trigger = document.createElement("button");
+    document.body.appendChild(trigger);
+    trigger.focus();
+    const page = (isOpen: boolean) => (
+      <FullScreenPanel isOpen={isOpen} title="Create" onClose={() => undefined}>
+        <input aria-label="name" autoFocus />
+      </FullScreenPanel>
+    );
+    const view = render(page(true));
+    expect(screen.getByRole("textbox", { name: "name" })).toHaveFocus();
+    view.rerender(page(false));
+    expect(trigger).toHaveFocus();
+    expect(document.body).not.toHaveAttribute("inert");
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Create" })).toBeNull(),
+    );
+    trigger.remove();
+  });
+
+  it("returns to the menu trigger after its opening menu item unmounts", async () => {
+    const trigger = document.createElement("button");
+    trigger.id = "page-menu-trigger";
+    const menu = document.createElement("div");
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-labelledby", trigger.id);
+    const item = document.createElement("button");
+    menu.appendChild(item);
+    document.body.append(trigger, menu);
+    item.focus();
+    const view = render(
+      <FullScreenPanel isOpen title="Menu page" onClose={() => undefined}>
+        menu page content
+      </FullScreenPanel>,
+    );
+    menu.remove();
+    view.unmount();
+    expect(trigger).toHaveFocus();
+    trigger.remove();
+  });
+
+  it("disables covered pages, keeps the sidebar usable, and restores nested keyboard navigation", async () => {
+    const setExistingInert = (element: HTMLDivElement | null) =>
+      element?.setAttribute("inert", "already-inert");
+    const sidebarAction = vi.fn();
+    function Shell() {
+      const [outerOpen, setOuterOpen] = useState(false);
+      const [innerOpen, setInnerOpen] = useState(false);
+      return (
+        <>
+          <nav>
+            <button onClick={sidebarAction}>Sidebar</button>
+          </nav>
+          <main id="content-area">
+            <section data-testid="base-page">
+              <button onClick={() => setOuterOpen(true)}>Open outer</button>
+              <input aria-label="Parent search" defaultValue="pdf" />
+            </section>
+            <div data-testid="already-inert" ref={setExistingInert} />
+            <FullScreenPanel
+              isOpen={outerOpen}
+              title="Outer editor"
+              onClose={() => setOuterOpen(false)}
+            >
+              <input aria-label="Outer name" autoFocus />
+              <button onClick={() => setInnerOpen(true)}>Open inner</button>
+              <FullScreenPanel
+                isOpen={innerOpen}
+                title="Inner editor"
+                onClose={() => setInnerOpen(false)}
+              >
+                <input aria-label="Inner name" autoFocus />
+                <button>Inner action</button>
+              </FullScreenPanel>
+            </FullScreenPanel>
+          </main>
+        </>
+      );
+    }
+
+    const user = userEvent.setup();
+    render(<Shell />);
+    const trigger = screen.getByRole("button", { name: "Open outer" });
+    await user.click(trigger);
+    const outer = screen.getByRole("region", { name: "Outer editor" });
+    expect(screen.getByTestId("base-page")).toHaveAttribute("inert");
+    expect(outer).not.toHaveAttribute("inert");
+    expect(screen.getByRole("textbox", { name: "Outer name" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Open inner" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    const inner = screen.getByRole("region", { name: "Inner editor" });
+    expect(outer).toHaveAttribute("inert");
+    expect(inner).not.toHaveAttribute("inert");
+    expect(screen.getByRole("textbox", { name: "Inner name" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Inner action" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(inner).not.toBeInTheDocument());
+    expect(outer).not.toHaveAttribute("inert");
+    expect(screen.getByTestId("base-page")).toHaveAttribute("inert");
+    expect(screen.getByRole("button", { name: "Open inner" })).toHaveFocus();
+
+    const sidebar = screen.getByRole("button", { name: "Sidebar" });
+    expect(sidebar.closest("[inert]")).toBeNull();
+    await user.click(sidebar);
+    expect(sidebarAction).toHaveBeenCalledOnce();
+    await user.click(
+      within(outer).getByRole("button", { name: "common.back" }),
+    );
+    await waitFor(() => expect(outer).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+    expect(screen.getByTestId("base-page")).not.toHaveAttribute("inert");
+    expect(screen.getByTestId("already-inert")).toHaveAttribute(
+      "inert",
+      "already-inert",
+    );
+    expect(screen.getByRole("textbox", { name: "Parent search" })).toHaveValue(
+      "pdf",
+    );
   });
 });

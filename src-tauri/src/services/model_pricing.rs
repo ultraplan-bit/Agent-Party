@@ -292,7 +292,7 @@ fn apply_file_to_database(
     Ok((upserted, deleted))
 }
 
-/// Load user-maintained overrides from `~/.cc-switch/model-pricing.json`.
+/// Load user-maintained overrides from `~/.agent-party/model-pricing.json`.
 /// Built-in rows remain database-owned so application updates can repair them;
 /// the file contains only explicit overrides and deletion tombstones.
 pub fn sync_local_model_pricing(db: &Database) -> Result<usize, AppError> {
@@ -570,7 +570,7 @@ mod tests {
 
     fn with_test_home(test: impl FnOnce(&Database, &PathBuf)) {
         let temp = tempfile::tempdir().expect("tempdir");
-        let env = crate::test_support::EnvVars::new().set("CC_SWITCH_TEST_HOME", temp.path());
+        let env = crate::test_support::EnvVars::new().set("AGENT_PARTY_TEST_HOME", temp.path());
 
         let db = Database::memory().expect("memory database");
         let path = model_pricing_file_path();

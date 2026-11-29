@@ -3,14 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import { Check, Loader2, Search } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
@@ -28,7 +21,6 @@ import {
   formatPrice,
   type ModelsDevEntry,
 } from "@/lib/modelsDevPricing";
-import { isTextEditableTarget } from "@/utils/domUtils";
 
 export { flattenModels, formatPrice } from "@/lib/modelsDevPricing";
 
@@ -150,60 +142,73 @@ export function ModelsDevPickerDialog({
     ] as const;
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen && !updatePricing.isPending) {
-          onClose();
-        }
+    <FullScreenPanel
+      isOpen={open}
+      title={t("usage.modelsDevPickerTitle", "从 models.dev 导入定价")}
+      onClose={() => {
+        if (!updatePricing.isPending) onClose();
       }}
-    >
-      <DialogContent
-        zIndex="top"
-        className="max-w-3xl h-[80vh]"
-        onEscapeKeyDown={(e) => {
-          // 在搜索框里按 ESC 不应关闭弹窗丢掉已选模型（与 FullScreenPanel 的约定一致）
-          if (isTextEditableTarget(e.target)) {
-            e.preventDefault();
-          }
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>
-            {t("usage.modelsDevPickerTitle", "从 models.dev 导入定价")}
-          </DialogTitle>
-          <DialogDescription>
-            {t(
-              "usage.modelsDevPickerDesc",
-              "选择要导入的模型（价格单位：USD / 百万 tokens），每次导入一个",
+      trackUnsavedChanges
+      contentClassName="flex h-full min-h-0 flex-col gap-4 space-y-0"
+      footer={
+        <>
+          <Button
+            variant="neutral"
+            size="regular"
+            onClick={onClose}
+            disabled={updatePricing.isPending}
+          >
+            {t("common.cancel", "取消")}
+          </Button>
+          <Button
+            variant="solid"
+            size="regular"
+            onClick={handleImport}
+            disabled={!selected || updatePricing.isPending}
+          >
+            {updatePricing.isPending ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                {t("usage.modelsDevImporting", "导入中...")}
+              </>
+            ) : (
+              t("usage.modelsDevImportButton", "导入")
             )}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="flex flex-1 min-h-0 flex-col gap-3 px-6 py-4">
-          {isLoading ? (
-            <div className="flex flex-1 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-fg-3" />
-            </div>
-          ) : error ? (
-            <Notice
-              tone="danger"
-              title={`${t("usage.modelsDevLoadError", "加载 models.dev 数据失败")}: ${
-                error instanceof Error ? error.message : String(error)
-              }`}
-              actions={
-                <Button
-                  variant="neutral"
-                  size="compact"
-                  onClick={() => refetch()}
-                >
-                  {t("usage.modelsDevRetry", "重试")}
-                </Button>
-              }
-            />
-          ) : (
-            <>
-              <div className="flex items-center gap-2">
+          </Button>
+        </>
+      }
+    >
+      <p className="m-0 shrink-0 text-body text-fg-2">
+        {t(
+          "usage.modelsDevPickerDesc",
+          "选择要导入的模型（价格单位：USD / 百万 tokens），每次导入一个",
+        )}
+      </p>
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
+        {isLoading ? (
+          <div className="flex flex-1 items-center justify-center">
+            <Loader2 className="h-6 w-6 animate-spin text-fg-3" />
+          </div>
+        ) : error ? (
+          <Notice
+            tone="danger"
+            title={`${t("usage.modelsDevLoadError", "加载 models.dev 数据失败")}: ${
+              error instanceof Error ? error.message : String(error)
+            }`}
+            actions={
+              <Button
+                variant="neutral"
+                size="compact"
+                onClick={() => refetch()}
+              >
+                {t("usage.modelsDevRetry", "重试")}
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <div data-unsaved-ignore>
                 <Select
                   value={providerFilter}
                   onValueChange={setProviderFilter}
@@ -211,7 +216,10 @@ export function ModelsDevPickerDialog({
                   <SelectTrigger className="w-44 shrink-0">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent className="z-[120] max-h-[min(24rem,var(--radix-select-content-available-height))]">
+                  <SelectContent
+                    data-unsaved-ignore
+                    className="z-[120] max-h-[min(24rem,var(--radix-select-content-available-height))]"
+                  >
                     <SelectItem value="all">
                       {t("usage.modelsDevAllProviders", "全部供应商")}
                     </SelectItem>
@@ -222,39 +230,42 @@ export function ModelsDevPickerDialog({
                     ))}
                   </SelectContent>
                 </Select>
-                <div className="relative flex-1">
-                  <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-2" />
-                  <Input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder={t(
-                      "usage.modelsDevSearchPlaceholder",
-                      "搜索模型或供应商（全量搜索）...",
-                    )}
-                    className="pl-8"
-                  />
-                </div>
               </div>
+              <div className="relative min-w-48 flex-1" data-unsaved-ignore>
+                <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-2" />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t(
+                    "usage.modelsDevSearchPlaceholder",
+                    "搜索模型或供应商（全量搜索）...",
+                  )}
+                  className="pl-8"
+                />
+              </div>
+            </div>
 
-              <div className="flex-1 min-h-0 overflow-y-auto rounded-panel border border-border">
-                {filtered.length === 0 ? (
-                  <div className="flex h-full items-center justify-center py-8 text-body text-fg-2">
-                    {t("usage.modelsDevNoResults", "没有匹配的模型")}
-                  </div>
-                ) : (
-                  <div className="divide-y divide-border">
-                    {visible.map((entry) => (
-                      <div
-                        key={entry.key}
-                        role="button"
-                        aria-pressed={selected?.key === entry.key}
-                        onClick={() => toggleEntry(entry)}
-                        className={`flex cursor-pointer items-center gap-3 px-3 py-2 ${
-                          selected?.key === entry.key
-                            ? "bg-selected"
-                            : "hover:bg-subtle"
-                        }`}
-                      >
+            <div className="flex-1 min-h-0 overflow-y-auto rounded-panel border border-border">
+              {filtered.length === 0 ? (
+                <div className="flex h-full items-center justify-center py-8 text-body text-fg-2">
+                  {t("usage.modelsDevNoResults", "没有匹配的模型")}
+                </div>
+              ) : (
+                <div className="divide-y divide-border">
+                  {visible.map((entry) => (
+                    <button
+                      key={entry.key}
+                      type="button"
+                      aria-pressed={selected?.key === entry.key}
+                      onClick={() => toggleEntry(entry)}
+                      disabled={updatePricing.isPending}
+                      className={`flex w-full cursor-pointer flex-wrap items-center gap-3 px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+                        selected?.key === entry.key
+                          ? "bg-selected"
+                          : "hover:bg-subtle"
+                      }`}
+                    >
+                      <div className="flex min-w-0 flex-[1_1_22rem] items-center gap-3">
                         <Check
                           className={`h-4 w-4 shrink-0 text-fg-1 ${
                             selected?.key === entry.key
@@ -283,70 +294,44 @@ export function ModelsDevPickerDialog({
                             {entry.normalizedId}
                           </div>
                         </div>
-                        <div className="flex shrink-0 gap-3 text-right">
-                          {priceColumns(entry).map((column) => (
-                            <div key={column.label} className="w-16">
-                              <div className="text-badge text-fg-2">
-                                {column.label}
-                              </div>
-                              <div className="font-mono text-caption">
-                                ${formatPrice(column.value)}
-                              </div>
+                      </div>
+                      <div className="ms-auto flex shrink-0 flex-wrap gap-3 text-right">
+                        {priceColumns(entry).map((column) => (
+                          <div key={column.label} className="w-16">
+                            <div className="text-badge text-fg-2">
+                              {column.label}
                             </div>
-                          ))}
-                        </div>
+                            <div className="font-mono text-caption">
+                              ${formatPrice(column.value)}
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                    {filtered.length > visible.length && (
-                      <div className="px-3 py-2 text-center text-caption text-fg-2">
-                        {isFiltering
-                          ? t("usage.modelsDevTruncated", {
-                              shown: visible.length,
-                              total: filtered.length,
-                              defaultValue:
-                                "仅显示前 {{shown}} 条，共 {{total}} 条结果，请缩小搜索范围",
-                            })
-                          : t("usage.modelsDevDefaultHint", {
-                              shown: visible.length,
-                              total: filtered.length,
-                              defaultValue:
-                                "默认展示最新发布的 {{shown}} 个模型（共 {{total}} 个），输入关键字可全量搜索",
-                            })}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-
-        <DialogFooter>
-          <Button
-            variant="neutral"
-            size="regular"
-            onClick={onClose}
-            disabled={updatePricing.isPending}
-          >
-            {t("common.cancel", "取消")}
-          </Button>
-          <Button
-            variant="solid"
-            size="regular"
-            onClick={handleImport}
-            disabled={!selected || updatePricing.isPending}
-          >
-            {updatePricing.isPending ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                {t("usage.modelsDevImporting", "导入中...")}
-              </>
-            ) : (
-              t("usage.modelsDevImportButton", "导入")
-            )}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+                    </button>
+                  ))}
+                  {filtered.length > visible.length && (
+                    <div className="px-3 py-2 text-center text-caption text-fg-2">
+                      {isFiltering
+                        ? t("usage.modelsDevTruncated", {
+                            shown: visible.length,
+                            total: filtered.length,
+                            defaultValue:
+                              "仅显示前 {{shown}} 条，共 {{total}} 条结果，请缩小搜索范围",
+                          })
+                        : t("usage.modelsDevDefaultHint", {
+                            shown: visible.length,
+                            total: filtered.length,
+                            defaultValue:
+                              "默认展示最新发布的 {{shown}} 个模型（共 {{total}} 个），输入关键字可全量搜索",
+                          })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </FullScreenPanel>
   );
 }

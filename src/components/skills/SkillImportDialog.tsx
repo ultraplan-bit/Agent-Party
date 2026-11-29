@@ -59,7 +59,7 @@ export function SkillImportDialog({
   const foundLabel = (found: string) => {
     if (isAppId(found)) return APP_DISPLAY_NAME[found];
     if (found === "agents") return "~/.agents/skills";
-    if (found === "cc-switch") return t("skillsPage.import.foundCcSwitch");
+    if (found === "agent-party") return t("skillsPage.import.foundAgentParty");
     return found;
   };
 

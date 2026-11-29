@@ -126,7 +126,7 @@ mod tests {
     #[serial_test::serial]
     fn resolve_path_honors_test_home_override() {
         let temp = tempfile::tempdir().expect("tempdir");
-        let _guard = EnvVars::new().set("CC_SWITCH_TEST_HOME", temp.path());
+        let _guard = EnvVars::new().set("AGENT_PARTY_TEST_HOME", temp.path());
 
         assert_eq!(resolve_path("~"), temp.path());
         assert_eq!(resolve_path("~/custom/dir"), temp.path().join("custom/dir"));

@@ -9,7 +9,7 @@ vi.mock("@/hooks/useSkills", () => ({
 
 describe("useSkillInstallTargets", () => {
   beforeEach(() => {
-    localStorage.removeItem("cc-switch:skills:install-to");
+    localStorage.removeItem("agent-party:skills:install-to");
     toggle.mockReset().mockResolvedValue(true);
   });
 
@@ -29,7 +29,7 @@ describe("useSkillInstallTargets", () => {
   });
 
   it("does not fall back to a different Agent when selected targets are hidden", async () => {
-    localStorage.setItem("cc-switch:skills:install-to", '["claude"]');
+    localStorage.setItem("agent-party:skills:install-to", '["claude"]');
     const { result } = renderHook(() => useSkillInstallTargets(["gemini"]));
     const install = vi.fn().mockResolvedValue([{ id: "skill" }]);
 

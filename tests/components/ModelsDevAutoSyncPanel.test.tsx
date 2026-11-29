@@ -1,5 +1,12 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestQueryClient } from "../utils/testQueryClient";
@@ -57,10 +64,12 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: invokeMock,
 }));
 
+import { hasUnsavedChanges } from "@/lib/unsavedChanges";
+
 import { ModelsDevAutoSyncPanel } from "@/components/usage/ModelsDevAutoSyncPanel";
 
 const state = {
-  configPath: "C:/Users/test/.cc-switch/model-pricing.json",
+  configPath: "C:/Users/test/.agent-party/model-pricing.json",
   config: {
     autoSyncEnabled: false,
     includeCommonModels: true,
@@ -223,7 +232,7 @@ describe("ModelsDevAutoSyncPanel", () => {
     await waitFor(() => expect(screen.getByRole("switch")).not.toBeChecked());
   });
 
-  it("opens the searchable multi-select dialog with common models selected", async () => {
+  it("opens the searchable model selection page with common models selected", async () => {
     renderPanel();
     fireEvent.click(
       await screen.findByRole("button", {
@@ -242,5 +251,84 @@ describe("ModelsDevAutoSyncPanel", () => {
     expect(
       screen.getAllByText("usage.modelsDevAutoSync.commonBadge"),
     ).toHaveLength(2);
+  });
+  it("keeps filters separate from the draft and saves the selected models before leaving", async () => {
+    let finishSave!: () => void;
+    saveModelsDevSyncConfig.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishSave = resolve;
+      }),
+    );
+    const user = userEvent.setup();
+    renderPanel();
+    await user.click(
+      await screen.findByRole("button", {
+        name: "usage.modelsDevAutoSync.configure",
+      }),
+    );
+    const page = await screen.findByRole("region", {
+      name: "usage.modelsDevAutoSync.configureTitle",
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await within(page).findByText("GPT-5");
+    Element.prototype.scrollIntoView = vi.fn();
+    await user.click(within(page).getByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: "OpenAI" }));
+    expect(within(page).queryByText("DeepSeek Chat")).not.toBeInTheDocument();
+    expect(hasUnsavedChanges()).toBe(false);
+    await user.type(
+      within(page).getByPlaceholderText("usage.modelsDevSearchPlaceholder"),
+      "GPT",
+    );
+    expect(hasUnsavedChanges()).toBe(false);
+    const model = within(page).getByRole("button", { name: /GPT-5/ });
+    await user.click(model);
+    expect(model).toHaveAttribute("aria-pressed", "false");
+    expect(hasUnsavedChanges()).toBe(true);
+    await user.click(within(page).getByRole("button", { name: "common.save" }));
+    await waitFor(() =>
+      expect(saveModelsDevSyncConfig).toHaveBeenCalledWith({
+        ...state.config,
+        excludedCommonModelKeys: ["openai/gpt-5"],
+      }),
+    );
+    expect(model).toBeDisabled();
+    await user.click(within(page).getByRole("button", { name: "common.back" }));
+    expect(page).toBeInTheDocument();
+    await act(async () => finishSave());
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("region", {
+          name: "usage.modelsDevAutoSync.configureTitle",
+        }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(hasUnsavedChanges()).toBe(false);
+  });
+
+  it("discards a cancelled selection without changing the saved configuration", async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    await user.click(
+      await screen.findByRole("button", {
+        name: "usage.modelsDevAutoSync.configure",
+      }),
+    );
+    const page = await screen.findByRole("region", {
+      name: "usage.modelsDevAutoSync.configureTitle",
+    });
+    await user.click(
+      await within(page).findByRole("button", { name: /GPT-5/ }),
+    );
+    await user.click(
+      within(page).getByRole("button", { name: "common.cancel" }),
+    );
+    expect(saveModelsDevSyncConfig).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole("button", { name: "usage.modelsDevAutoSync.configure" }),
+    );
+    expect(
+      await screen.findByRole("button", { name: /GPT-5/ }),
+    ).toHaveAttribute("aria-pressed", "true");
   });
 });

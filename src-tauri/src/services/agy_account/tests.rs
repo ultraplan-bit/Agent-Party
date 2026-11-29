@@ -115,7 +115,7 @@ mod switching {
     async fn switching_writes_the_target_and_keeps_the_displaced_login() {
         let (dir, login, manager) = manager();
         add(&manager, "bob").await;
-        // agy 登着一个 CC Switch 还没见过的号
+        // agy 登着一个 Agent Party 还没见过的号
         set_live(&login, &credential("alice", "a1"));
 
         manager.switch_to("bob").await.unwrap();
@@ -242,7 +242,7 @@ mod switching {
         assert_eq!(manager.live_account_id().await.as_deref(), Some("bob"));
         assert_eq!(manager.list().await.len(), 2);
 
-        // 在 CC Switch 里删掉的号不再收回来，改问 agy
+        // 在 Agent Party 里删掉的号不再收回来，改问 agy
         manager.remove("bob").await.unwrap();
         assert_eq!(manager.live_account_id().await, None);
         assert_eq!(*login.writes.lock().unwrap(), 0);
@@ -367,12 +367,12 @@ mod switching {
     async fn stored_refreshed_token_is_not_overwritten_by_stale_keychain_login() {
         let (_dir, login, manager) = manager();
         add(&manager, "alice").await;
-        // 钥匙串里还是过期的旧令牌，CC Switch 查额度时已经续期并存在自己的副本里
+        // 钥匙串里还是过期的旧令牌，Agent Party 查额度时已经续期并存在自己的副本里
         set_live(&login, &agy15_credential("alice", "expired-in-keychain"));
         {
             let mut store = manager.store.lock().await;
             let cred = &mut store.accounts.get_mut("alice").unwrap().credential;
-            cred["token"]["access_token"] = json!("refreshed-by-cc-switch");
+            cred["token"]["access_token"] = json!("refreshed-by-agent-party");
             cred["token"]["expiry"] = json!(in_an_hour());
         }
         assert_eq!(
@@ -386,7 +386,7 @@ mod switching {
         );
         assert_eq!(
             manager.access_token("alice").await.unwrap(),
-            "refreshed-by-cc-switch"
+            "refreshed-by-agent-party"
         );
     }
 
@@ -396,7 +396,7 @@ mod switching {
     #[ignore]
     #[cfg(any(target_os = "macos", windows))]
     fn real_keychain_round_trip_on_a_test_item() {
-        let store = keychain::SystemKeychain::named("cc-switch-agy-selftest", "probe");
+        let store = keychain::SystemKeychain::named("agent-party-agy-selftest", "probe");
         let first = keychain::encode(&credential("probe", "one")).unwrap();
         store.write(&first).unwrap();
         assert_eq!(store.read().unwrap().as_deref(), Some(first.as_str()));
@@ -408,20 +408,20 @@ mod switching {
             .args([
                 "delete-generic-password",
                 "-s",
-                "cc-switch-agy-selftest",
+                "agent-party-agy-selftest",
                 "-a",
                 "probe",
             ])
             .output();
         #[cfg(windows)]
         let _ = std::process::Command::new("cmdkey")
-            .arg("/delete:cc-switch-agy-selftest:probe")
+            .arg("/delete:agent-party-agy-selftest:probe")
             .output();
     }
 }
 
 #[tokio::test]
-async fn removing_from_cc_switch_never_touches_the_keychain() {
+async fn removing_from_agent_party_never_touches_the_keychain() {
     let (_dir, login, manager) = manager();
     add(&manager, "bob").await;
     set_live(&login, &credential("bob", "b1"));

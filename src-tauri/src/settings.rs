@@ -128,7 +128,7 @@ pub struct WebDavSyncStatus {
 }
 
 fn default_remote_root() -> String {
-    "cc-switch-sync".to_string()
+    "agent-party-sync".to_string()
 }
 fn default_profile() -> String {
     "default".to_string()
@@ -394,7 +394,7 @@ pub(crate) const LANGUAGES: &[&str] = &["zh", "zh-TW", "en", "de", "ja", "ko", "
 
 /// 应用设置结构
 ///
-/// 存储设备级别设置，保存在本地 `~/.cc-switch/settings.json`，不随数据库同步。
+/// 存储设备级别设置，保存在本地 `~/.agent-party/settings.json`，不随数据库同步。
 /// 这确保了云同步场景下多设备可以独立运作。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -462,7 +462,7 @@ pub struct AppSettings {
     /// many users do not want to chase every release).
     #[serde(default)]
     pub check_tool_updates_on_startup: bool,
-    /// 自动下载 CC Switch 新版本，下好后问用户要不要安装（默认关）。设备级，不随云同步。
+    /// 自动下载 Agent Party 新版本，下好后问用户要不要安装（默认关）。设备级，不随云同步。
     #[serde(default)]
     pub auto_update_enabled: bool,
     /// 点托盘图标出原生菜单，不出托盘面板（macOS / Windows；Linux 只能出原生菜单，不看这一项）。
@@ -598,7 +598,7 @@ pub struct AppSettings {
     /// Skill 同步方式：auto（默认，优先 symlink）、symlink、copy
     #[serde(default)]
     pub skill_sync_method: SyncMethod,
-    /// Skill 存储位置：cc_switch（默认）或 unified（~/.agents/skills/）
+    /// Skill 存储位置：agent_party（默认）或 unified（~/.agents/skills/）
     #[serde(default)]
     pub skill_storage_location: SkillStorageLocation,
 
@@ -730,7 +730,7 @@ impl AppSettings {
         // 本机设置独立于可同步的数据库。
         Some(
             crate::config::get_home_dir()
-                .join(".cc-switch")
+                .join(".agent-party")
                 .join("settings.json"),
         )
     }
@@ -874,6 +874,33 @@ fn read_settings_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
     }
 }
 
+/// 不支持的存储位置不能被宽容解析丢弃后再用默认值覆盖。
+fn validate_storage_location_at(path: &Path) -> Result<(), AppError> {
+    let Ok(Some(bytes)) = read_settings_bytes(path) else {
+        return Ok(());
+    };
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+    let Ok(serde_json::Value::Object(map)) = serde_json::from_slice(bytes) else {
+        return Ok(());
+    };
+    if let Some(value) = map.get("skillStorageLocation") {
+        serde_json::from_value::<SkillStorageLocation>(value.clone()).map_err(|_| {
+            AppError::InvalidInput(format!(
+                "设置中的 skillStorageLocation 格式不受支持，仅允许 agent_party 或 unified；原文件未修改 (Unsupported skillStorageLocation; expected agent_party or unified. The original file was not changed): {}",
+                path.display()
+            ))
+        })?;
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_settings_format() -> Result<(), AppError> {
+    if let Some(path) = AppSettings::settings_path() {
+        validate_storage_location_at(&path)?;
+    }
+    Ok(())
+}
+
 /// 解析设置；整体解析失败时逐个字段挑出还能用的，只丢无效的那几项。
 /// 返回值第二项表示是否有内容被丢弃。
 fn parse_settings_lenient(content: &str) -> (AppSettings, bool) {
@@ -930,6 +957,7 @@ fn write_settings_to_path(
     settings: &AppSettings,
     backup_pending: &AtomicBool,
 ) -> Result<(), AppError> {
+    validate_storage_location_at(path)?;
     if backup_pending.load(Ordering::SeqCst) {
         match backup_settings_file(path) {
             Ok(dest) => {
@@ -1069,6 +1097,7 @@ pub fn set_proxy_client_host(host: &str) -> Result<(), AppError> {
 pub fn reload_settings() -> Result<(), AppError> {
     // 在写锁内读文件，避免读到旧文件后覆盖并发写入的新值。
     let mut guard = write_settings();
+    validate_settings_format()?;
     *guard = AppSettings::load_from_file();
     Ok(())
 }
@@ -1634,7 +1663,7 @@ mod tests {
         use crate::test_support::EnvVars;
 
         let temp = tempfile::tempdir().expect("tempdir");
-        let _guard = EnvVars::new().set("CC_SWITCH_TEST_HOME", temp.path());
+        let _guard = EnvVars::new().set("AGENT_PARTY_TEST_HOME", temp.path());
 
         assert_eq!(resolve_override_path("~"), temp.path());
         assert_eq!(
@@ -1664,6 +1693,36 @@ mod tests {
         assert!(!missing.native_tray_menu);
         let menu: AppSettings = serde_json::from_str(r#"{"nativeTrayMenu":true}"#).unwrap();
         assert!(menu.native_tray_menu);
+    }
+
+    #[test]
+    fn unsupported_skill_storage_is_rejected_without_rewriting_the_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("settings.json");
+        let original = r#"{"skillStorageLocation":"unsupported","language":"zh"}"#;
+        fs::write(&path, original).unwrap();
+        let error = validate_storage_location_at(&path).unwrap_err().to_string();
+        assert!(error.contains("skillStorageLocation"));
+        assert!(
+            write_settings_to_path(&path, &AppSettings::default(), &AtomicBool::new(false))
+                .is_err()
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        for location in ["agent_party", "unified"] {
+            let content = serde_json::json!({"skillStorageLocation": location}).to_string();
+            fs::write(&path, content).unwrap();
+            validate_storage_location_at(&path).unwrap();
+            assert_eq!(
+                serde_json::to_value(
+                    load_settings_from_path(&path)
+                        .settings
+                        .skill_storage_location
+                )
+                .unwrap(),
+                location
+            );
+        }
     }
 
     #[test]

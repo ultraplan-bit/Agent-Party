@@ -99,7 +99,7 @@ mod tests {
     #[test]
     #[ignore = "requires an unlocked desktop Secret Service"]
     fn linux_secret_service_round_trip() {
-        let service = format!("cc-switch-agy-selftest-{}", uuid::Uuid::new_v4());
+        let service = format!("agent-party-agy-selftest-{}", uuid::Uuid::new_v4());
         let account = "probe";
         let first = r#"{"test":"one"}"#;
         let second = r#"{"test":"two"}"#;

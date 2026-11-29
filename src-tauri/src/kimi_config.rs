@@ -44,7 +44,7 @@ pub(crate) fn official_provider_name(id: &str, nickname: Option<&str>) -> String
 }
 
 /// Fill in native account identities without replacing custom display fields.
-/// Names CC Switch generated earlier follow the account's current nickname.
+/// Names Agent Party generated earlier follow the account's current nickname.
 pub(crate) fn normalize_provider_identity(provider: &mut Provider, nickname: Option<&str>) {
     if !is_official_provider(&provider.settings_config) {
         if provider.has_official_category() {

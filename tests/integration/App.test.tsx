@@ -28,6 +28,7 @@ import { server } from "../msw/server";
 
 const toastSuccessMock = vi.fn();
 const toastErrorMock = vi.fn();
+const updateMocks = vi.hoisted(() => ({ hasUpdate: false }));
 const skillsPanelMocks = vi.hoisted(() => ({
   initialViews: [] as string[],
 }));
@@ -81,6 +82,7 @@ vi.mock("@/components/providers/ProviderList", () => ({
     onCreate,
     onDelete,
     onRemoveFromConfig,
+    onOpenTerminal,
   }: any) => (
     <div>
       <div data-testid="provider-list">{JSON.stringify(providers)}</div>
@@ -105,6 +107,9 @@ vi.mock("@/components/providers/ProviderList", () => ({
         remove
       </button>
       <button onClick={() => onCreate?.()}>create</button>
+      <button onClick={() => onOpenTerminal?.(providers[currentProviderId])}>
+        terminal
+      </button>
     </div>
   ),
 }));
@@ -183,7 +188,7 @@ vi.mock("@/components/ConfirmDialog", () => ({
 }));
 
 vi.mock("@/contexts/UpdateContext", () => ({
-  useUpdate: () => ({ hasUpdate: false, updateInfo: null }),
+  useUpdate: () => ({ hasUpdate: updateMocks.hasUpdate, updateInfo: null }),
 }));
 
 // 设置页要 ThemeProvider，这里只看导航进去时发生了什么
@@ -269,6 +274,7 @@ describe("App integration with MSW", () => {
     resetProviderState();
     toastSuccessMock.mockReset();
     toastErrorMock.mockReset();
+    updateMocks.hasUpdate = false;
     skillsPanelMocks.initialViews = [];
     availabilityMocks.state = {
       installedApps: Object.fromEntries(APP_IDS.map((app) => [app, true])),
@@ -286,8 +292,8 @@ describe("App integration with MSW", () => {
     };
     windowMocks.onResized.mockImplementation(listen);
     windowMocks.onScaleChanged.mockImplementation(listen);
-    localStorage.removeItem("cc-switch-last-view");
-    localStorage.removeItem("cc-switch-last-app");
+    localStorage.removeItem("agent-party-last-view");
+    localStorage.removeItem("agent-party-last-app");
   });
 
   it("waits for installation checks and shows only installed enabled Agents", async () => {
@@ -298,7 +304,7 @@ describe("App integration with MSW", () => {
         codex: false,
       } as VisibleApps,
     });
-    localStorage.setItem("cc-switch-last-app", "codex");
+    localStorage.setItem("agent-party-last-app", "codex");
     const { default: App } = await import("@/App");
     const { rerenderApp } = renderApp(App);
     const nav = within(document.querySelector("nav") as HTMLElement);
@@ -344,8 +350,8 @@ describe("App integration with MSW", () => {
         claude: false,
       } as VisibleApps,
     });
-    localStorage.setItem("cc-switch-last-app", "claude-desktop");
-    localStorage.setItem("cc-switch-last-view", "prompts");
+    localStorage.setItem("agent-party-last-app", "claude-desktop");
+    localStorage.setItem("agent-party-last-view", "prompts");
     const { default: App } = await import("@/App");
     renderApp(App);
     expect(await screen.findByTestId("prompt-agent-options")).toHaveTextContent(
@@ -681,6 +687,36 @@ describe("App integration with MSW", () => {
     expect(providerScrollContainer()!.scrollLeft).toBe(0);
   }, 10_000);
 
+  it.each([false, true])(
+    "opens General from Settings regardless of update availability (%s)",
+    async (hasUpdate) => {
+      updateMocks.hasUpdate = hasUpdate;
+      setSettings({ firstRunNoticeConfirmed: true });
+      const { default: App } = await import("@/App");
+      renderApp(App);
+      await screen.findByTestId("provider-list");
+
+      fireEvent.click(sidebarApp("nav.settings"));
+      expect(await screen.findByTestId("settings-page")).toBeInTheDocument();
+      expect(sidebarApp("settings.sections.general")).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+
+      fireEvent.click(sidebarApp("settings.sections.about"));
+      expect(sidebarApp("settings.sections.about")).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      fireEvent.click(sidebarApp("nav.back"));
+      fireEvent.click(sidebarApp("nav.settings"));
+      expect(sidebarApp("settings.sections.general")).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+    },
+  );
+
   it("closes provider panels when navigating away from the app page", async () => {
     const { default: App } = await import("@/App");
     renderApp(App);
@@ -728,6 +764,34 @@ describe("App integration with MSW", () => {
     expect(await screen.findByTestId("settings-page")).toBeInTheDocument();
     expect(screen.queryByTestId("add-provider-dialog")).not.toBeInTheDocument();
   }, 10_000);
+
+  it("closes the terminal launch page when navigating to another Agent", async () => {
+    setSettings({ firstRunNoticeConfirmed: true });
+    const { default: App } = await import("@/App");
+    renderApp(App);
+    await waitFor(() =>
+      expect(screen.getByTestId("provider-list").textContent).toContain(
+        "claude-1",
+      ),
+    );
+    fireEvent.click(screen.getByText("terminal"));
+    expect(
+      await screen.findByRole("region", {
+        name: "provider.openTerminalDialog.title",
+      }),
+    ).toBeInTheDocument();
+    fireEvent.click(sidebarApp("Codex"));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("region", {
+          name: "provider.openTerminalDialog.title",
+        }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.getByTestId("provider-list").textContent).toContain(
+      "codex-1",
+    );
+  });
 
   it("asks before leaving an editor page with unsaved changes", async () => {
     const { default: App } = await import("@/App");
@@ -901,7 +965,7 @@ describe("App integration with MSW", () => {
   ])(
     "blocks incomplete OpenCode copies before saving or sorting: %j",
     async (settingsConfig) => {
-      localStorage.setItem("cc-switch-last-app", "opencode");
+      localStorage.setItem("agent-party-last-app", "opencode");
       setProviders("opencode", {
         "opencode-go": {
           id: "opencode-go",
@@ -942,7 +1006,7 @@ describe("App integration with MSW", () => {
   );
 
   it("duplicates complete OpenCode providers using an unused ID", async () => {
-    localStorage.setItem("cc-switch-last-app", "opencode");
+    localStorage.setItem("agent-party-last-app", "opencode");
     setProviders("opencode", {
       custom: {
         id: "custom",
@@ -981,7 +1045,7 @@ describe("App integration with MSW", () => {
   ])(
     "blocks incomplete native OpenCode copies with a V2 message: %j",
     async ({ settingsConfig, meta }) => {
-      localStorage.setItem("cc-switch-last-app", "opencode");
+      localStorage.setItem("agent-party-last-app", "opencode");
       setProviders("opencode", {
         native: {
           id: "native",
@@ -1016,7 +1080,7 @@ describe("App integration with MSW", () => {
   );
 
   it("duplicates complete native OpenCode providers using an unused ID", async () => {
-    localStorage.setItem("cc-switch-last-app", "opencode");
+    localStorage.setItem("agent-party-last-app", "opencode");
     setProviders("opencode", {
       native: {
         id: "native",
@@ -1048,7 +1112,7 @@ describe("App integration with MSW", () => {
   });
 
   it("duplicates MiniMax Code providers under a generated unused key", async () => {
-    localStorage.setItem("cc-switch-last-app", "mcode");
+    localStorage.setItem("agent-party-last-app", "mcode");
     const provider = (id: string, name: string) => ({
       id,
       name,
@@ -1084,7 +1148,7 @@ describe("App integration with MSW", () => {
   });
 
   it("refreshes MiniMax Code provider membership after removing it from live config", async () => {
-    localStorage.setItem("cc-switch-last-app", "mcode");
+    localStorage.setItem("agent-party-last-app", "mcode");
     let liveConfigManaged = true;
     let providerRequests = 0;
     server.use(
@@ -1139,7 +1203,7 @@ describe("App integration with MSW", () => {
   });
 
   it("rereads Kimi's default after a removal is refused for a stale default", async () => {
-    localStorage.setItem("cc-switch-last-app", "kimi");
+    localStorage.setItem("agent-party-last-app", "kimi");
     let kimiCurrent = "kimi-sub";
     let currentRequests = 0;
     server.use(
@@ -1207,7 +1271,7 @@ describe("App integration with MSW", () => {
   });
 
   it("warns without blocking when removing Pi's global default provider", async () => {
-    localStorage.setItem("cc-switch-last-app", "pi");
+    localStorage.setItem("agent-party-last-app", "pi");
     setProviders("pi", {
       custom: {
         id: "custom",
@@ -1300,7 +1364,7 @@ describe("App integration with MSW", () => {
   });
 
   it("renders the Skills page with its own header", async () => {
-    localStorage.setItem("cc-switch-last-view", "skills");
+    localStorage.setItem("agent-party-last-view", "skills");
     const { default: App } = await import("@/App");
     renderApp(App);
 
@@ -1388,7 +1452,7 @@ describe("App integration with MSW", () => {
   });
 
   it("opens the old skillsDiscovery view as the Discover segment", async () => {
-    localStorage.setItem("cc-switch-last-view", "skillsDiscovery");
+    localStorage.setItem("agent-party-last-view", "skillsDiscovery");
     const { default: App } = await import("@/App");
     renderApp(App);
 

@@ -563,9 +563,9 @@ describe("SessionReader", () => {
     expect(
       screen.queryByRole("navigation", { name: "对话目录" }),
     ).not.toBeInTheDocument();
-    expect(window.localStorage.getItem("cc-switch.sessionReader.outline")).toBe(
-      "false",
-    );
+    expect(
+      window.localStorage.getItem("agent-party.sessionReader.outline"),
+    ).toBe("false");
   });
 
   it("章节：正文里成行、目录里可点、导出为小标题", async () => {

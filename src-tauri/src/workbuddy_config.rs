@@ -9,7 +9,7 @@
 //!   "availableModels": ["..."] }
 //! ```
 //!
-//! 每个模型条目自带 `url` / `apiKey`，没有「供应商」这一层。CC Switch 的一个供应商展开成
+//! 每个模型条目自带 `url` / `apiKey`，没有「供应商」这一层。Agent Party 的一个供应商展开成
 //! 多条模型，条目上打 [`OWNER_FIELD`] 标记归属；没有标记的条目属于用户（或 WorkBuddy 自己
 //! 的设置界面），这里只读不改。WorkBuddy 会热加载这个文件。
 //!
@@ -26,8 +26,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// 条目归属标记：值是 CC Switch 的供应商 id。WorkBuddy 不校验未知字段，会原样保留。
-pub(crate) const OWNER_FIELD: &str = "ccSwitchProviderId";
+/// 条目归属标记：值是 Agent Party 的供应商 id。WorkBuddy 不校验未知字段，会原样保留。
+pub(crate) const OWNER_FIELD: &str = "agentPartyProviderId";
 
 /// 供应商层面的字段，写入时复制到每个模型条目（条目自己的同名字段优先）。
 const SHARED_FIELDS: [&str; 4] = ["vendor", "url", "apiKey", "api"];
@@ -103,7 +103,7 @@ fn model_id(model: &Value) -> Option<&str> {
         .filter(|id| !id.is_empty())
 }
 
-/// 按归属标记把条目还原成 CC Switch 的供应商配置：共享字段取第一条的值，
+/// 按归属标记把条目还原成 Agent Party 的供应商配置：共享字段取第一条的值，
 /// 每条模型只留自己的字段。
 pub(crate) fn get_providers() -> Result<IndexMap<String, Value>, AppError> {
     providers_at(&config_path())
@@ -328,7 +328,7 @@ fn update(path: &Path, id: &str, config: Option<&Value>) -> Result<(), AppError>
     atomic_write_private(path, format!("{json}\n").as_bytes())
 }
 
-/// models.json 里的一个模型 id 和它的归属（CC Switch 供应商 id；`None` 是用户自己加的）。
+/// models.json 里的一个模型 id 和它的归属（Agent Party 供应商 id；`None` 是用户自己加的）。
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct WorkBuddyModelOwner {
     pub id: String,

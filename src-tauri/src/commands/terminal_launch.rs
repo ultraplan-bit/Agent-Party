@@ -367,7 +367,7 @@ impl ProviderLaunch {
         self.batch_command.push_str(flag);
     }
 
-    /// 用户在「打开终端」里填的附加参数，接在 CC Switch 生成的参数后面，同样只给这一次。
+    /// 用户在「打开终端」里填的附加参数，接在 Agent Party 生成的参数后面，同样只给这一次。
     /// Windows 上每个参数经 .bat 变量传、用引号包住，cmd 的 `&`、`|` 之类不会接出别的命令。
     fn append_user_args(&mut self, args: Vec<String>) -> Result<(), String> {
         // Codex 的启动行带 `call`：`%` 会再展开一遍、引号里的 `^` 会加倍，和 `-c` 值同一条限制。
@@ -389,22 +389,22 @@ impl ProviderLaunch {
 
 /// 附加参数在 .bat 里经这些变量传，也是附加参数的个数上限（各平台一样）。
 const USER_ARG_BATCH_VARS: [&str; 16] = [
-    "CC_SWITCH_ARG0",
-    "CC_SWITCH_ARG1",
-    "CC_SWITCH_ARG2",
-    "CC_SWITCH_ARG3",
-    "CC_SWITCH_ARG4",
-    "CC_SWITCH_ARG5",
-    "CC_SWITCH_ARG6",
-    "CC_SWITCH_ARG7",
-    "CC_SWITCH_ARG8",
-    "CC_SWITCH_ARG9",
-    "CC_SWITCH_ARG10",
-    "CC_SWITCH_ARG11",
-    "CC_SWITCH_ARG12",
-    "CC_SWITCH_ARG13",
-    "CC_SWITCH_ARG14",
-    "CC_SWITCH_ARG15",
+    "AGENT_PARTY_ARG0",
+    "AGENT_PARTY_ARG1",
+    "AGENT_PARTY_ARG2",
+    "AGENT_PARTY_ARG3",
+    "AGENT_PARTY_ARG4",
+    "AGENT_PARTY_ARG5",
+    "AGENT_PARTY_ARG6",
+    "AGENT_PARTY_ARG7",
+    "AGENT_PARTY_ARG8",
+    "AGENT_PARTY_ARG9",
+    "AGENT_PARTY_ARG10",
+    "AGENT_PARTY_ARG11",
+    "AGENT_PARTY_ARG12",
+    "AGENT_PARTY_ARG13",
+    "AGENT_PARTY_ARG14",
+    "AGENT_PARTY_ARG15",
 ];
 
 /// 把附加参数按空白拆开：单引号或双引号括起来的部分算同一个参数（引号本身去掉），没有
@@ -452,30 +452,30 @@ fn split_launch_args(input: &str) -> Result<Vec<String>, String> {
 /// Codex 的 `-c` 值在 .bat 里经这些变量传（值里可能有 `&` 之类 cmd 的特殊字符）。
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 const CODEX_OVERRIDE_BATCH_VARS: [&str; 24] = [
-    "CC_SWITCH_CODEX_C0",
-    "CC_SWITCH_CODEX_C1",
-    "CC_SWITCH_CODEX_C2",
-    "CC_SWITCH_CODEX_C3",
-    "CC_SWITCH_CODEX_C4",
-    "CC_SWITCH_CODEX_C5",
-    "CC_SWITCH_CODEX_C6",
-    "CC_SWITCH_CODEX_C7",
-    "CC_SWITCH_CODEX_C8",
-    "CC_SWITCH_CODEX_C9",
-    "CC_SWITCH_CODEX_C10",
-    "CC_SWITCH_CODEX_C11",
-    "CC_SWITCH_CODEX_C12",
-    "CC_SWITCH_CODEX_C13",
-    "CC_SWITCH_CODEX_C14",
-    "CC_SWITCH_CODEX_C15",
-    "CC_SWITCH_CODEX_C16",
-    "CC_SWITCH_CODEX_C17",
-    "CC_SWITCH_CODEX_C18",
-    "CC_SWITCH_CODEX_C19",
-    "CC_SWITCH_CODEX_C20",
-    "CC_SWITCH_CODEX_C21",
-    "CC_SWITCH_CODEX_C22",
-    "CC_SWITCH_CODEX_C23",
+    "AGENT_PARTY_CODEX_C0",
+    "AGENT_PARTY_CODEX_C1",
+    "AGENT_PARTY_CODEX_C2",
+    "AGENT_PARTY_CODEX_C3",
+    "AGENT_PARTY_CODEX_C4",
+    "AGENT_PARTY_CODEX_C5",
+    "AGENT_PARTY_CODEX_C6",
+    "AGENT_PARTY_CODEX_C7",
+    "AGENT_PARTY_CODEX_C8",
+    "AGENT_PARTY_CODEX_C9",
+    "AGENT_PARTY_CODEX_C10",
+    "AGENT_PARTY_CODEX_C11",
+    "AGENT_PARTY_CODEX_C12",
+    "AGENT_PARTY_CODEX_C13",
+    "AGENT_PARTY_CODEX_C14",
+    "AGENT_PARTY_CODEX_C15",
+    "AGENT_PARTY_CODEX_C16",
+    "AGENT_PARTY_CODEX_C17",
+    "AGENT_PARTY_CODEX_C18",
+    "AGENT_PARTY_CODEX_C19",
+    "AGENT_PARTY_CODEX_C20",
+    "AGENT_PARTY_CODEX_C21",
+    "AGENT_PARTY_CODEX_C22",
+    "AGENT_PARTY_CODEX_C23",
 ];
 
 /// Codex：卡就是当前直连的那家时直接跑 `codex`；否则用 `-c` 只对这个进程换成它，Key 经
@@ -553,7 +553,7 @@ fn codex_launch(
 ///
 /// Grok CLI 没有只对一个进程换配置的办法：没有 `-c` 之类的覆盖参数，`GROK_CONFIG_PATH`
 /// 不生效（1.0.70 实测），`GROK_HOME` 会把会话、登录、技能一起换到别的目录。
-/// `GROK_HOME` 定到 CC Switch 管的目录（设置里可以改），Grok 读的就是这里写的那份。
+/// `GROK_HOME` 定到 Agent Party 管的目录（设置里可以改），Grok 读的就是这里写的那份。
 fn grok_terminal_launch(
     db: &crate::database::Database,
     provider: &crate::provider::Provider,
@@ -876,17 +876,17 @@ fn copilot_launch_command(
 }
 
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-const COPILOT_MODEL_BATCH_VAR: &str = "CC_SWITCH_COPILOT_MODEL";
+const COPILOT_MODEL_BATCH_VAR: &str = "AGENT_PARTY_COPILOT_MODEL";
 
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-const AGY_DIR_BATCH_VAR: &str = "CC_SWITCH_AGY_DIR";
+const AGY_DIR_BATCH_VAR: &str = "AGENT_PARTY_AGY_DIR";
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-const AGY_MODEL_BATCH_VAR: &str = "CC_SWITCH_AGY_MODEL";
+const AGY_MODEL_BATCH_VAR: &str = "AGENT_PARTY_AGY_MODEL";
 
 /// macOS / Linux 的启动脚本里，环境变量先以这个前缀的名字读进来，再由 `env` 改名交给
 /// 程序：用户 shell 的 rc 文件在中间执行，直接用原名会被 rc 里的 export 覆盖。
 #[cfg_attr(windows, allow(dead_code))]
-const LAUNCH_ENV_PREFIX: &str = "CC_SWITCH_LAUNCH_ENV_";
+const LAUNCH_ENV_PREFIX: &str = "AGENT_PARTY_LAUNCH_ENV_";
 
 /// 同一进程里连开几个终端也不会撞名。
 fn unique_temp_path(stem: &str, ext: &str) -> PathBuf {
@@ -953,7 +953,7 @@ fn shell_word(value: &str) -> String {
 }
 
 /// 交给用户 shell 执行的启动命令。有环境变量时经 `env` 设置或清除，值从启动脚本读进来的
-/// `CC_SWITCH_LAUNCH_ENV_<n>` 取，不出现在命令行里。
+/// `AGENT_PARTY_LAUNCH_ENV_<n>` 取，不出现在命令行里。
 #[cfg_attr(windows, allow(dead_code))]
 #[cfg(test)]
 fn unix_launch_command(launch: &ProviderLaunch) -> String {
@@ -1065,8 +1065,8 @@ fn write_unix_launcher(
     use std::os::unix::fs::PermissionsExt;
 
     let shell = get_user_shell();
-    let script_file = unique_temp_path("cc_switch_launcher", "sh");
-    let env_file = unique_temp_path("cc_switch_launch_env", "sh");
+    let script_file = unique_temp_path("agent_party_launcher", "sh");
+    let env_file = unique_temp_path("agent_party_launch_env", "sh");
     let env_content = unix_launch_env_file(launch);
     let has_env = !env_content.is_empty();
     if has_env {
@@ -1578,7 +1578,7 @@ fn launch_windows_terminal(launch: &ProviderLaunch, cwd: Option<&Path>) -> Resul
     let preferred = crate::settings::get_preferred_terminal();
     let terminal = preferred.as_deref().unwrap_or("cmd");
 
-    let bat_file = unique_temp_path("cc_switch_launcher", "bat");
+    let bat_file = unique_temp_path("agent_party_launcher", "bat");
     let (cwd_command, cwd_env) = build_windows_cwd_command(cwd);
     let mut launch_env: Vec<(String, String)> = cwd_env
         .map(|value| (WINDOWS_CWD_ENV.to_string(), value))
@@ -1705,7 +1705,7 @@ fn build_windows_launch_env(launch: &ProviderLaunch) -> (String, Vec<(String, St
                 lines.push_str(&format!("set \"{name}={}\"\r\n", value.replace('%', "%%")))
             }
             Some(value) => {
-                let carrier = format!("CC_SWITCH_INTERNAL_ENV_{index}");
+                let carrier = format!("AGENT_PARTY_INTERNAL_ENV_{index}");
                 lines.push_str(&format!(
                     "set \"{name}=%{carrier}%\"\r\nset \"{carrier}=\"\r\n"
                 ));
@@ -1718,7 +1718,7 @@ fn build_windows_launch_env(launch: &ProviderLaunch) -> (String, Vec<(String, St
 
 /// 非 ASCII 的项目目录经这个环境变量传给 Claude 启动 .bat。
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-const WINDOWS_CWD_ENV: &str = "CC_SWITCH_INTERNAL_CWD";
+const WINDOWS_CWD_ENV: &str = "AGENT_PARTY_INTERNAL_CWD";
 
 /// 生成切到项目目录的 .bat 行，第二项是需要给启动进程设置的 `WINDOWS_CWD_ENV` 值。
 ///
@@ -1770,10 +1770,10 @@ fn run_windows_start_command(args: &[&str], terminal_name: &str) -> Result<(), S
     run_windows_start_command_with_env(args, terminal_name, &[])
 }
 
-/// 组装 `cmd /C start ...`。终端里跑的 `claude` 等命令按这里的 PATH 查找：CC Switch
+/// 组装 `cmd /C start ...`。终端里跑的 `claude` 等命令按这里的 PATH 查找：Agent Party
 /// 被 MSI 自动重启后只剩机器级 PATH（#6061），或是在装 CLI 之前就已启动，进程 PATH
 /// 都会缺用户级条目（#3877、#8446）。和检测、生命周期命令（#8173）一样用补全后的 PATH，
-/// 只影响启动的终端，不改 CC Switch 自身的环境；Windows Terminal 从命令行开新标签时
+/// 只影响启动的终端，不改 Agent Party 自身的环境；Windows Terminal 从命令行开新标签时
 /// 也沿用调用方的环境。
 #[cfg(target_os = "windows")]
 fn windows_start_command(
@@ -1852,15 +1852,15 @@ pub(crate) fn launch_terminal_running(command_line: &str, label: &str) -> Result
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     let (script_file, script_content) = {
-        let file = temp_dir.join(format!("cc_switch_{}_{}.sh", label, pid));
+        let file = temp_dir.join(format!("agent_party_{}_{}.sh", label, pid));
         let content = format!(
             r#"#!/usr/bin/env sh
 trap 'rm -f "{script_path}"' EXIT
-echo "[cc-switch] Starting: {label}"
+echo "[agent-party] Starting: {label}"
 echo ""
 {cmd}
 echo ""
-echo "[cc-switch] Command exited. Press Enter to close."
+echo "[agent-party] Command exited. Press Enter to close."
 read -r _
 "#,
             script_path = file.display(),
@@ -1979,9 +1979,9 @@ read -r _
         let preferred = crate::settings::get_preferred_terminal();
         let terminal = preferred.as_deref().unwrap_or("cmd");
 
-        let bat_file = temp_dir.join(format!("cc_switch_{}_{}.bat", label, pid));
+        let bat_file = temp_dir.join(format!("agent_party_{}_{}.bat", label, pid));
         let content = format!(
-            "@echo off\r\necho [cc-switch] Starting: {label}\r\necho.\r\n{cmd}\r\necho.\r\necho [cc-switch] Command exited. Press any key to close.\r\npause >nul\r\ndel \"%~f0\" >nul 2>&1\r\n",
+            "@echo off\r\necho [agent-party] Starting: {label}\r\necho.\r\n{cmd}\r\necho.\r\necho [agent-party] Command exited. Press any key to close.\r\npause >nul\r\ndel \"%~f0\" >nul 2>&1\r\n",
             label = label,
             cmd = command_line,
         );
@@ -2062,7 +2062,7 @@ mod tests {
         let tool_dir = root.path().join("claude 用户 & bin");
         std::fs::create_dir_all(&tool_dir).unwrap();
         std::fs::write(
-            tool_dir.join("cc_switch_start_test_tool.cmd"),
+            tool_dir.join("agent_party_start_test_tool.cmd"),
             "@echo restored-terminal-path\r\n@exit /b 0\r\n",
         )
         .unwrap();
@@ -2075,7 +2075,7 @@ mod tests {
             "cmd",
             "/D",
             "/C",
-            "cc_switch_start_test_tool",
+            "agent_party_start_test_tool",
         ];
         let system_path = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
         let inherited = system_path.to_str().unwrap();
@@ -2129,9 +2129,9 @@ mod tests {
     fn agy_key_launch() -> ProviderLaunch {
         ProviderLaunch {
             title: "Using a private Antigravity profile for this provider:",
-            detail: Some(PathBuf::from("/home/me/.cc-switch/agy/relay")),
+            detail: Some(PathBuf::from("/home/me/.agent-party/agy/relay")),
             program: "agy",
-            args: vec!["--gemini_dir=/home/me/.cc-switch/agy/relay".to_string()],
+            args: vec!["--gemini_dir=/home/me/.agent-party/agy/relay".to_string()],
             batch_command: format!("agy \"--gemini_dir=%{AGY_DIR_BATCH_VAR}%\""),
             env: vec![
                 ("GEMINI_API_KEY", Some("k'$(echo no)`x`%PATH%".to_string())),
@@ -2139,7 +2139,7 @@ mod tests {
             ],
             batch_vars: vec![(
                 AGY_DIR_BATCH_VAR,
-                r"C:\Users\张三\.cc-switch\agy\relay".to_string(),
+                r"C:\Users\张三\.agent-party\agy\relay".to_string(),
             )],
             cleanup: Vec::new(),
         }
@@ -2150,11 +2150,11 @@ mod tests {
         let launch = agy_key_launch();
         assert_eq!(
             unix_launch_command(&launch),
-            "env -u CC_SWITCH_LAUNCH_ENV_0 -u CC_SWITCH_LAUNCH_ENV_1 -u GOOGLE_GEMINI_BASE_URL GEMINI_API_KEY=\"$CC_SWITCH_LAUNCH_ENV_0\" agy --gemini_dir=/home/me/.cc-switch/agy/relay"
+            "env -u AGENT_PARTY_LAUNCH_ENV_0 -u AGENT_PARTY_LAUNCH_ENV_1 -u GOOGLE_GEMINI_BASE_URL GEMINI_API_KEY=\"$AGENT_PARTY_LAUNCH_ENV_0\" agy --gemini_dir=/home/me/.agent-party/agy/relay"
         );
         assert_eq!(
             unix_launch_env_file(&launch),
-            "CC_SWITCH_LAUNCH_ENV_0='k'\"'\"'$(echo no)`x`%PATH%'\n"
+            "AGENT_PARTY_LAUNCH_ENV_0='k'\"'\"'$(echo no)`x`%PATH%'\n"
         );
         let plain = ProviderLaunch {
             env: Vec::new(),
@@ -2162,7 +2162,7 @@ mod tests {
         };
         assert_eq!(
             unix_launch_command(&plain),
-            "agy --gemini_dir=/home/me/.cc-switch/agy/relay"
+            "agy --gemini_dir=/home/me/.agent-party/agy/relay"
         );
         assert_eq!(unix_launch_env_file(&plain), "");
     }
@@ -2237,13 +2237,13 @@ mod tests {
         );
         assert_eq!(
             launch.batch_command,
-            "claude --dangerously-skip-permissions \"%CC_SWITCH_ARG0%\" \"%CC_SWITCH_ARG1%\""
+            "claude --dangerously-skip-permissions \"%AGENT_PARTY_ARG0%\" \"%AGENT_PARTY_ARG1%\""
         );
         assert_eq!(
             launch.batch_vars,
             vec![
-                ("CC_SWITCH_ARG0", "--append-system-prompt".to_string()),
-                ("CC_SWITCH_ARG1", "a & b | c".to_string()),
+                ("AGENT_PARTY_ARG0", "--append-system-prompt".to_string()),
+                ("AGENT_PARTY_ARG1", "a & b | c".to_string()),
             ]
         );
     }
@@ -2265,7 +2265,7 @@ mod tests {
         let mut launch = agy_key_launch();
         launch.skip_permissions();
         assert!(unix_launch_command(&launch).ends_with(
-            "agy --gemini_dir=/home/me/.cc-switch/agy/relay --dangerously-skip-permissions"
+            "agy --gemini_dir=/home/me/.agent-party/agy/relay --dangerously-skip-permissions"
         ));
         assert_eq!(
             launch.batch_command,
@@ -2284,14 +2284,14 @@ mod tests {
         assert_eq!(launch.args, vec!["--always-approve", "--model", "grok-4.6"]);
         assert_eq!(
             launch.batch_command,
-            "call grok --always-approve \"%CC_SWITCH_ARG0%\" \"%CC_SWITCH_ARG1%\""
+            "call grok --always-approve \"%AGENT_PARTY_ARG0%\" \"%AGENT_PARTY_ARG1%\""
         );
         assert_eq!(
             launch.env,
             vec![("GROK_HOME", Some("/home/me/.grok".to_string()))]
         );
         assert!(unix_launch_command(&launch).starts_with(
-            "env -u CC_SWITCH_LAUNCH_ENV_0 GROK_HOME=\"$CC_SWITCH_LAUNCH_ENV_0\" grok "
+            "env -u AGENT_PARTY_LAUNCH_ENV_0 GROK_HOME=\"$AGENT_PARTY_LAUNCH_ENV_0\" grok "
         ));
     }
 
@@ -2304,7 +2304,7 @@ mod tests {
                 "model_providers.custom={name='K',base_url='https://k.example/v1?a=1&b=2'}"
                     .to_string(),
             ],
-            vec![("CC_SWITCH_CODEX_API_KEY", Some("sk-kimi".to_string()))],
+            vec![("AGENT_PARTY_CODEX_API_KEY", Some("sk-kimi".to_string()))],
             Vec::new(),
         )
         .unwrap();
@@ -2322,9 +2322,9 @@ mod tests {
         assert!(!unix_launch_command(&launch).contains("sk-kimi"));
         assert_eq!(
             launch.batch_command,
-            "call codex -c \"%CC_SWITCH_CODEX_C0%\" -c \"%CC_SWITCH_CODEX_C1%\" --dangerously-bypass-approvals-and-sandbox"
+            "call codex -c \"%AGENT_PARTY_CODEX_C0%\" -c \"%AGENT_PARTY_CODEX_C1%\" --dangerously-bypass-approvals-and-sandbox"
         );
-        assert_eq!(launch.batch_vars[1].0, "CC_SWITCH_CODEX_C1");
+        assert_eq!(launch.batch_vars[1].0, "AGENT_PARTY_CODEX_C1");
 
         let plain = codex_launch("Kimi", Vec::new(), Vec::new(), Vec::new()).unwrap();
         assert_eq!(plain.batch_command, "call codex");
@@ -2443,7 +2443,7 @@ mod tests {
             unix_launch_command(&launch)
         );
         assert!(launch.batch_command.ends_with(
-            " --reasoning-effort=none --allow-all \"%CC_SWITCH_ARG0%\" \"%CC_SWITCH_ARG1%\""
+            " --reasoning-effort=none --allow-all \"%AGENT_PARTY_ARG0%\" \"%AGENT_PARTY_ARG1%\""
         ));
     }
 
@@ -2505,7 +2505,7 @@ mod tests {
         std::fs::write(
             bin.join("agy"),
             format!(
-                "#!/bin/sh\nprintf '%s\\n' \"${{GEMINI_API_KEY-unset}}\" \"${{GOOGLE_GEMINI_BASE_URL-unset}}\" \"${{CC_SWITCH_LAUNCH_ENV_0-unset}}\" \"$@\" > '{}'\n",
+                "#!/bin/sh\nprintf '%s\\n' \"${{GEMINI_API_KEY-unset}}\" \"${{GOOGLE_GEMINI_BASE_URL-unset}}\" \"${{AGENT_PARTY_LAUNCH_ENV_0-unset}}\" \"$@\" > '{}'\n",
                 out.display()
             ),
         )
@@ -2531,7 +2531,7 @@ mod tests {
         assert!(status.success());
         assert_eq!(
             std::fs::read_to_string(&out).unwrap(),
-            "k'$(echo no)`x`%PATH%\nunset\nunset\n--gemini_dir=/home/me/.cc-switch/agy/relay\n"
+            "k'$(echo no)`x`%PATH%\nunset\nunset\n--gemini_dir=/home/me/.agent-party/agy/relay\n"
         );
         assert!(
             !env_file.exists(),
@@ -2547,14 +2547,14 @@ mod tests {
             lines,
             "set \"GEMINI_API_KEY=k'$(echo no)`x`%%PATH%%\"\r\n\
              set \"GOOGLE_GEMINI_BASE_URL=\"\r\n\
-             set \"CC_SWITCH_AGY_DIR=%CC_SWITCH_INTERNAL_ENV_2%\"\r\n\
-             set \"CC_SWITCH_INTERNAL_ENV_2=\"\r\n"
+             set \"AGENT_PARTY_AGY_DIR=%AGENT_PARTY_INTERNAL_ENV_2%\"\r\n\
+             set \"AGENT_PARTY_INTERNAL_ENV_2=\"\r\n"
         );
         assert_eq!(
             carried,
             vec![(
-                "CC_SWITCH_INTERNAL_ENV_2".to_string(),
-                r"C:\Users\张三\.cc-switch\agy\relay".to_string()
+                "AGENT_PARTY_INTERNAL_ENV_2".to_string(),
+                r"C:\Users\张三\.agent-party\agy\relay".to_string()
             )]
         );
     }
@@ -2722,7 +2722,7 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .expect("clock should be after epoch")
             .as_nanos();
-        let missing = std::env::temp_dir().join(format!("cc-switch-missing-{unique}"));
+        let missing = std::env::temp_dir().join(format!("agent-party-missing-{unique}"));
 
         let error = resolve_launch_cwd(Some(missing.to_string_lossy().into_owned()))
             .expect_err("missing directory should fail");
@@ -2733,7 +2733,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn iterm2_applescript_cold_start_avoids_current_window_before_one_exists() {
-        let script = build_macos_iterm2_applescript(Path::new("/tmp/cc_switch_launcher.sh"));
+        let script = build_macos_iterm2_applescript(Path::new("/tmp/agent_party_launcher.sh"));
 
         let cold_start_branch = script
             .split("else\n        activate")
@@ -2752,7 +2752,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn iterm2_applescript_keeps_new_tab_behavior_for_existing_windows() {
-        let script = build_macos_iterm2_applescript(Path::new("/tmp/cc_switch_launcher.sh"));
+        let script = build_macos_iterm2_applescript(Path::new("/tmp/agent_party_launcher.sh"));
 
         let running_branch = script
             .split("if was_running then")
@@ -2771,7 +2771,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn terminal_applescript_cold_start_uses_launch_before_do_script() {
-        let script = build_macos_terminal_applescript(Path::new("/tmp/cc_switch_launcher.sh"));
+        let script = build_macos_terminal_applescript(Path::new("/tmp/agent_party_launcher.sh"));
 
         assert!(
             script.contains(r#"set was_running to application "Terminal" is running"#),
@@ -2792,7 +2792,7 @@ mod tests {
             "already-running branch should use bare do script:\n{script}"
         );
         assert!(
-            script.contains(r#"set launcher_script to "exec sh '/tmp/cc_switch_launcher.sh'""#),
+            script.contains(r#"set launcher_script to "exec sh '/tmp/agent_party_launcher.sh'""#),
             "Terminal should replace the auto-created shell:\n{script}"
         );
     }
@@ -2801,8 +2801,8 @@ mod tests {
     #[test]
     fn otty_launcher_command_executes_the_temporary_script() {
         assert_eq!(
-            build_macos_dash_c_command(Path::new("/tmp/cc_switch_launcher.sh")),
-            "exec sh '/tmp/cc_switch_launcher.sh'"
+            build_macos_dash_c_command(Path::new("/tmp/agent_party_launcher.sh")),
+            "exec sh '/tmp/agent_party_launcher.sh'"
         );
     }
 
@@ -2822,7 +2822,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn terminal_applescript_does_not_hijack_restored_windows() {
-        let script = build_macos_terminal_applescript(Path::new("/tmp/cc_switch_launcher.sh"));
+        let script = build_macos_terminal_applescript(Path::new("/tmp/agent_party_launcher.sh"));
         assert!(
             !script.contains(" in window 1"),
             "should not inject into an existing/restored Terminal window:\n{script}"
@@ -2837,11 +2837,11 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn ghostty_applescript_cold_start_uses_initial_command() {
-        let script = build_macos_ghostty_applescript(Path::new("/tmp/cc_switch_launcher.sh"));
+        let script = build_macos_ghostty_applescript(Path::new("/tmp/agent_party_launcher.sh"));
 
         // Warm launches execute through the AppleScript command property, not `open -na ... -e`.
         assert!(
-            script.contains(r#"set launcher_command to "sh '/tmp/cc_switch_launcher.sh'""#),
+            script.contains(r#"set launcher_command to "sh '/tmp/agent_party_launcher.sh'""#),
             "missing launcher_command:\n{script}"
         );
         assert!(script.contains("if was_running then"));
@@ -2880,8 +2880,8 @@ mod tests {
     #[test]
     fn dash_c_command_wraps_script_path_inside_quoted_arg() {
         // The script path must stay inside the `-c` string, not as a bare argv.
-        let s = build_macos_dash_c_command(Path::new("/tmp/cc_switch_launcher_1.sh"));
-        assert_eq!(s, "exec sh '/tmp/cc_switch_launcher_1.sh'");
+        let s = build_macos_dash_c_command(Path::new("/tmp/agent_party_launcher_1.sh"));
+        assert_eq!(s, "exec sh '/tmp/agent_party_launcher_1.sh'");
 
         // Spaces and single quotes must stay shell-safe too.
         let s2 = build_macos_dash_c_command(Path::new("/Users/me/it's dir/x.sh"));
@@ -2953,12 +2953,12 @@ mod tests {
         assert!(command.is_ascii(), "batch line must stay ASCII: {command}");
         assert_eq!(
             command,
-            "cd /d \"%CC_SWITCH_INTERNAL_CWD%\" || exit /b 1\r\nset \"CC_SWITCH_INTERNAL_CWD=\"\r\n"
+            "cd /d \"%AGENT_PARTY_INTERNAL_CWD%\" || exit /b 1\r\nset \"AGENT_PARTY_INTERNAL_CWD=\"\r\n"
         );
         assert_eq!(env.as_deref(), Some(path));
 
         let (unc_command, unc_env) = build_windows_cwd_command_str(r"\\server\共享\repo");
-        assert!(unc_command.starts_with("pushd \"%CC_SWITCH_INTERNAL_CWD%\" || exit /b 1\r\n"));
+        assert!(unc_command.starts_with("pushd \"%AGENT_PARTY_INTERNAL_CWD%\" || exit /b 1\r\n"));
         assert_eq!(unc_env.as_deref(), Some(r"\\server\共享\repo"));
     }
 

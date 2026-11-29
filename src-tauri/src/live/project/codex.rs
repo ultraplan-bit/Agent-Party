@@ -16,12 +16,12 @@ use crate::live::floor;
 use crate::live::patch::toml::{same_value, shape_error, TomlDocPatch};
 use crate::live::patch::LiveWriteError;
 
-/// CC Switch 写入的路由表 id。
+/// Agent Party 写入的路由表 id。
 pub const ROUTE_ID: &str = "custom";
 /// 把内置 openai 改道到别的地址的顶层键。
 const OPENAI_BASE_URL: &str = "openai_base_url";
-/// CC Switch 生成的模型目录文件名。
-pub const CATALOG_FILENAME: &str = "cc-switch-model-catalog.json";
+/// Agent Party 生成的模型目录文件名。
+pub const CATALOG_FILENAME: &str = "agent-party-model-catalog.json";
 pub use super::claude::PROXY_TOKEN_PLACEHOLDER;
 /// `web_search` 的禁用值。
 pub const WEB_SEARCH_DISABLED: &str = "disabled";
@@ -57,7 +57,7 @@ fn is_built_in_id(id: &str) -> bool {
 pub enum RouteAuth {
     /// 表里声明了 `env_key`。
     EnvKey,
-    /// CC Switch 把 Key 写成表的 `experimental_bearer_token`。
+    /// Agent Party 把 Key 写成表的 `experimental_bearer_token`。
     Bearer,
     /// 表自己带鉴权（`auth` 命令、`aws`、`Authorization` 头、查询参数），不注入 Key。
     Headers,
@@ -145,7 +145,7 @@ impl CodexProjection {
                 Some(((*key).to_string(), undecorated(value)))
             })
             .collect();
-        // 行里自己指定的模型目录（用户管理的文件）照写；指向 CC Switch 自己目录的不算，
+        // 行里自己指定的模型目录（用户管理的文件）照写；指向 Agent Party 自己目录的不算，
         // 那个指针由写入方按有没有生成目录决定。
         if let Some(pointer) = foreign_catalog(&doc) {
             top.push((MODEL_CATALOG_JSON.to_string(), undecorated(pointer.clone())));
@@ -497,7 +497,7 @@ pub struct CodexConfigPatch {
     /// 上一家带进来的独有字段：live 里的值还相同才删。
     pub outgoing: Vec<(String, TomlValue)>,
     pub route: RouteWrite,
-    /// 生成了模型目录：行里没有自己的指针时，`model_catalog_json` 写成 CC Switch 的目录。
+    /// 生成了模型目录：行里没有自己的指针时，`model_catalog_json` 写成 Agent Party 的目录。
     pub catalog: bool,
 }
 
@@ -522,11 +522,11 @@ fn put_value(table: &mut dyn TableLike, key: &str, value: &TomlValue) {
     }
 }
 
-fn is_cc_switch_catalog(value: &str) -> bool {
+fn is_agent_party_catalog(value: &str) -> bool {
     Path::new(value).file_name().and_then(|name| name.to_str()) == Some(CATALOG_FILENAME)
 }
 
-/// cc-switch 接管 `model_catalog_json` 时写入的指针值。
+/// agent-party 接管 `model_catalog_json` 时写入的指针值。
 ///
 /// 新版 Codex 在解析自定义权限档位（如校验 `default_permissions`）时会重读
 /// config.toml，并把该字段按绝对路径反序列化——裸相对文件名在那里被拒
@@ -579,27 +579,27 @@ pub fn without_row_catalog(config_text: &str) -> Option<String> {
     Some(doc.to_string())
 }
 
-/// 顶层指向别的目录（不是 CC Switch 生成的那个）的 `model_catalog_json`。
+/// 顶层指向别的目录（不是 Agent Party 生成的那个）的 `model_catalog_json`。
 pub fn foreign_catalog(doc: &DocumentMut) -> Option<&TomlValue> {
     doc.get(MODEL_CATALOG_JSON)
         .and_then(Item::as_value)
         .filter(|value| {
             value
                 .as_str()
-                .is_some_and(|path| !is_cc_switch_catalog(path))
+                .is_some_and(|path| !is_agent_party_catalog(path))
         })
 }
 
-/// live 的 `model_catalog_json` 指向 CC Switch 生成的目录：新启动的 Codex 读的是它。
+/// live 的 `model_catalog_json` 指向 Agent Party 生成的目录：新启动的 Codex 读的是它。
 pub fn live_catalog_is_ours(config_text: &str) -> bool {
     config_text.parse::<DocumentMut>().ok().is_some_and(|doc| {
         doc.get(MODEL_CATALOG_JSON)
             .and_then(Item::as_str)
-            .is_some_and(is_cc_switch_catalog)
+            .is_some_and(is_agent_party_catalog)
     })
 }
 
-/// 行里自己指定的模型目录指针（投影的 `top` 只收不是 CC Switch 的指针）。它和别的关键
+/// 行里自己指定的模型目录指针（投影的 `top` 只收不是 Agent Party 的指针）。它和别的关键
 /// 字段一样只属于这一家：切到别家时第 1 步清掉。
 pub fn row_catalog_pointer(top: &[(String, TomlValue)]) -> Option<&(String, TomlValue)> {
     top.iter().find(|(key, _)| key == MODEL_CATALOG_JSON)
@@ -623,7 +623,7 @@ impl CodexConfigPatch {
         let root = doc.as_table_mut();
 
         // 1. 清空顶层关键字段。目标里也有的（含选路要写的）留给后面原位改值。模型目录指针
-        //    同样不论原来指向哪里：要写 CC Switch 的目录时留给第 5 步原位改值，否则删掉。
+        //    同样不论原来指向哪里：要写 Agent Party 的目录时留给第 5 步原位改值，否则删掉。
         let doomed: Vec<String> = root
             .iter()
             .map(|(key, _)| key.to_string())
@@ -752,7 +752,7 @@ impl CodexConfigPatch {
                 }
             }
             RouteWrite::Default | RouteWrite::BuiltIn { table: None, .. } => {
-                // custom 表是 CC Switch 的，没人选它了也留着（改成不带真实 Key 的休眠形态
+                // custom 表是 Agent Party 的，没人选它了也留着（改成不带真实 Key 的休眠形态
                 // 由切回官方负责）：这里保持原样，只保证不留真实 Key。
                 if let Some(item) = providers.get_mut(ROUTE_ID) {
                     if let Some(table) = item.as_table_like_mut() {
@@ -1051,7 +1051,7 @@ mod tests {
         let doc = apply_catalog("", Path::new("/home/user/.codex/config.toml"));
         assert_eq!(
             catalog_pointer(&doc),
-            "/home/user/.codex/cc-switch-model-catalog.json"
+            "/home/user/.codex/agent-party-model-catalog.json"
         );
     }
 
@@ -1078,7 +1078,7 @@ mod tests {
         let doc = apply_catalog("", Path::new(r"C:\Users\user\.codex\config.toml"));
         assert_eq!(
             catalog_pointer(&doc),
-            r"C:\Users\user\.codex\cc-switch-model-catalog.json"
+            r"C:\Users\user\.codex\agent-party-model-catalog.json"
         );
     }
 
@@ -1101,7 +1101,7 @@ mod tests {
     #[cfg(target_os = "windows")]
     fn catalog_pointer_rewrites_an_absolute_pointer_to_the_bare_filename_in_wsl_mode() {
         // 4.0.27/4.0.28 已写下的绝对指针，下次写入时改回裸文件名。
-        let live = "model_catalog_json = 'C:\\Users\\user\\.codex\\cc-switch-model-catalog.json'\n\n[desktop]\nrunCodexInWindowsSubsystemForLinux = true\n";
+        let live = "model_catalog_json = 'C:\\Users\\user\\.codex\\agent-party-model-catalog.json'\n\n[desktop]\nrunCodexInWindowsSubsystemForLinux = true\n";
         let doc = apply_catalog(live, Path::new(r"C:\Users\user\.codex\config.toml"));
         assert_eq!(catalog_pointer(&doc), CATALOG_FILENAME);
     }
@@ -1113,7 +1113,7 @@ mod tests {
         let doc = apply_catalog(live, Path::new(r"C:\Users\user\.codex\config.toml"));
         assert_eq!(
             catalog_pointer(&doc),
-            r"C:\Users\user\.codex\cc-switch-model-catalog.json"
+            r"C:\Users\user\.codex\agent-party-model-catalog.json"
         );
     }
 
@@ -1126,7 +1126,7 @@ mod tests {
         let doc = apply_catalog(live, Path::new("/home/user/.codex/config.toml"));
         assert_eq!(
             catalog_pointer(&doc),
-            "/home/user/.codex/cc-switch-model-catalog.json"
+            "/home/user/.codex/agent-party-model-catalog.json"
         );
     }
 
@@ -1141,9 +1141,9 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn switching_away_removes_an_absolute_catalog_pointer() {
-        // 归属判定按文件名比较：绝对形态的指针同样被认成 cc-switch 的，
+        // 归属判定按文件名比较：绝对形态的指针同样被认成 agent-party 的，
         // 切到没有目录的供应商时照删（live 里两种形态都可能留下）。
-        let live = "model_catalog_json = \"/home/user/.codex/cc-switch-model-catalog.json\"\n";
+        let live = "model_catalog_json = \"/home/user/.codex/agent-party-model-catalog.json\"\n";
         let doc = apply(RouteWrite::Default, live);
         assert!(doc.get(MODEL_CATALOG_JSON).is_none());
     }
@@ -1160,12 +1160,12 @@ mod tests {
     #[test]
     fn the_official_proxy_route_stays_in_the_built_in_openai_bucket() {
         // 未管理的路由表原样保留；当前 custom 表改成休眠形态。
-        let live = "model_provider = \"cc-switch-official\"\nopenai_base_url = \"https://stale.example/v1\"\nmodel = \"gpt-5.5\"\n\n[model_providers.cc-switch-official]\nname = \"OpenAI\"\nbase_url = \"http://127.0.0.1:15721/v1\"\nrequires_openai_auth = true\n\n[model_providers.custom]\nname = \"custom\"\nbase_url = \"https://relay.example/v1\"\nexperimental_bearer_token = \"sk-relay\"\n";
+        let live = "model_provider = \"agent-party-official\"\nopenai_base_url = \"https://stale.example/v1\"\nmodel = \"gpt-5.5\"\n\n[model_providers.agent-party-official]\nname = \"OpenAI\"\nbase_url = \"http://127.0.0.1:15721/v1\"\nrequires_openai_auth = true\n\n[model_providers.custom]\nname = \"custom\"\nbase_url = \"https://relay.example/v1\"\nexperimental_bearer_token = \"sk-relay\"\n";
         let doc = apply(official_proxy(false), live);
         assert!(doc.get("model_provider").is_none(), "{doc}");
         assert_eq!(doc["openai_base_url"].as_str(), Some(PROXY));
         let providers = doc["model_providers"].as_table().unwrap();
-        assert!(providers.contains_key("cc-switch-official"), "{doc}");
+        assert!(providers.contains_key("agent-party-official"), "{doc}");
         let dormant = providers[ROUTE_ID].as_table().unwrap();
         assert_eq!(dormant["base_url"].as_str(), Some(PROXY));
         assert_eq!(

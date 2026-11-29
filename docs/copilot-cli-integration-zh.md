@@ -1,6 +1,6 @@
 # GitHub Copilot CLI 接入
 
-GitHub Copilot CLI 是独立应用，应用 ID 为 `copilot`（兼容 `copilot-cli`、`github-copilot`），对应 npm 包 `@github/copilot`、命令 `copilot`。数据目录为 `~/.copilot`，设置 `COPILOT_HOME` 后全部跟随该目录（CC Switch 进程需要继承这个环境变量）。
+GitHub Copilot CLI 是独立应用，应用 ID 为 `copilot`（兼容 `copilot-cli`、`github-copilot`），对应 npm 包 `@github/copilot`、命令 `copilot`。数据目录为 `~/.copilot`，设置 `COPILOT_HOME` 后全部跟随该目录（Agent Party 进程需要继承这个环境变量）。
 
 以下格式均以本机 Copilot CLI 1.0.103 的 `copilot help providers`、`copilot help environment`、`copilot help config` 和隔离 `COPILOT_HOME` 实测为准。
 

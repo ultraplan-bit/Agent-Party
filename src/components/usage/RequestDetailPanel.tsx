@@ -4,13 +4,7 @@ import { Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { Notice } from "@/components/ui/notice";
-import {
-  Sheet,
-  SheetBody,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import { useRequestDetail } from "@/lib/query/usage";
 import { copyText } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
@@ -32,7 +26,7 @@ import { appDisplayName } from "./RequestLogTable";
 import { getUsageProviderLabel } from "./providerLabel";
 
 interface RequestDetailPanelProps {
-  /** 要看的请求；null 时抽屉关闭 */
+  /** 要看的请求；null 时关闭详情页 */
   requestId: string | null;
   onClose: () => void;
 }
@@ -355,7 +349,7 @@ function RequestDetailBody({ request }: { request: RequestLog }) {
   const { currency } = useMoneyFormat();
   const sections = useDetailSections(request);
   return (
-    <div className="flex flex-col gap-4">
+    <div className="grid gap-6 xl:grid-cols-2">
       <DetailSection title={t("usage.basicInfo")} rows={sections.basic} />
       <DetailSection
         title={t("usage.detail.tokensTitle")}
@@ -370,7 +364,7 @@ function RequestDetailBody({ request }: { request: RequestLog }) {
         rows={sections.performance}
       />
       {request.errorMessage && (
-        <section className="flex flex-col gap-2">
+        <section className="flex flex-col gap-2 xl:col-span-2">
           <h3 className="m-0 text-strong font-semibold text-danger-text">
             {t("usage.errorMessage")}
           </h3>
@@ -383,7 +377,7 @@ function RequestDetailBody({ request }: { request: RequestLog }) {
   );
 }
 
-/** 请求详情抽屉（v7 S6：点表格一行打开）。 */
+/** 请求详情页：从请求记录返回时保留列表筛选和滚动位置。 */
 export function RequestDetailPanel({
   requestId,
   onClose,
@@ -397,51 +391,34 @@ export function RequestDetailPanel({
   } = useRequestDetail(requestId ?? "");
 
   return (
-    <Sheet
-      open={requestId != null}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
+    <FullScreenPanel
+      isOpen={requestId != null}
+      title={t("usage.requestDetail")}
+      onClose={onClose}
+      contentClassName="max-w-5xl"
     >
-      <SheetContent
-        width={420}
-        closeLabel={t("common.close")}
-        dismissOnOutsideClick
-        // 不放副标题：时间、应用、供应商就是「基本信息」前三行
-        aria-describedby={undefined}
-      >
-        <SheetHeader className="pb-3">
-          <SheetTitle>{t("usage.requestDetail")}</SheetTitle>
-        </SheetHeader>
-        <SheetBody className="border-t border-border">
-          {isLoading ? (
-            <div className="h-[320px] animate-pulse rounded-panel bg-subtle" />
-          ) : request ? (
-            <RequestDetailBody request={request} />
-          ) : error ? (
-            // 查询失败和「没有这条记录」分开说：前者能重试，也要让人看到原因
-            <Notice
-              tone="danger"
-              title={t("usage.requestLoadFailed")}
-              actions={
-                <Button
-                  variant="neutral"
-                  size="compact"
-                  onClick={() => refetch()}
-                >
-                  {t("common.retry")}
-                </Button>
-              }
-            >
-              {extractErrorMessage(error) || String(error)}
-            </Notice>
-          ) : (
-            <p className="py-10 text-center text-body text-fg-3">
-              {t("usage.requestNotFound")}
-            </p>
-          )}
-        </SheetBody>
-      </SheetContent>
-    </Sheet>
+      {isLoading ? (
+        <div className="h-[320px] animate-pulse rounded-panel bg-subtle" />
+      ) : request ? (
+        <RequestDetailBody request={request} />
+      ) : error ? (
+        // 查询失败和「没有这条记录」分开说：前者能重试，也要让人看到原因
+        <Notice
+          tone="danger"
+          title={t("usage.requestLoadFailed")}
+          actions={
+            <Button variant="neutral" size="compact" onClick={() => refetch()}>
+              {t("common.retry")}
+            </Button>
+          }
+        >
+          {extractErrorMessage(error) || String(error)}
+        </Notice>
+      ) : (
+        <p className="py-10 text-center text-body text-fg-3">
+          {t("usage.requestNotFound")}
+        </p>
+      )}
+    </FullScreenPanel>
   );
 }

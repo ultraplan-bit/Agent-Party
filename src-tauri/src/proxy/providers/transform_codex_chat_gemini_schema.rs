@@ -10,7 +10,7 @@
 //! fails the whole turn with `enum[0] (TYPE_STRING)` (#9168, #10032). Probed
 //! 2026-11-26 through a Vertex-backed gateway: the legacy field rejects the
 //! shape, `parametersJsonSchema` accepts it, but a Chat gateway decides which
-//! field it uses, not CC Switch.
+//! field it uses, not Agent Party.
 //!
 //! The rewrite only drops the constraint the field cannot express: an `enum`
 //! with non-string values loses those values. On a `string` node the string

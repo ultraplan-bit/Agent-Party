@@ -581,7 +581,7 @@ mod tests {
         let bin = root.path().join("模型 tools & helpers");
         std::fs::create_dir(&bin).unwrap();
         std::fs::write(
-            bin.join("cc_switch_capture_helper.cmd"),
+            bin.join("agent_party_capture_helper.cmd"),
             "@echo helper-found\r\n@exit /b 23\r\n",
         )
         .unwrap();
@@ -590,7 +590,7 @@ mod tests {
             let entry = bin.join(format!("opencode.{extension}"));
             std::fs::write(
                 &entry,
-                "@echo off\r\necho arg=%~1\r\necho env=%CC_SWITCH_CAPTURE_TEST%\r\necho captured-stderr 1>&2\r\ncmd /D /C cc_switch_capture_helper.cmd\r\nexit /b %errorlevel%\r\n",
+                "@echo off\r\necho arg=%~1\r\necho env=%AGENT_PARTY_CAPTURE_TEST%\r\necho captured-stderr 1>&2\r\ncmd /D /C agent_party_capture_helper.cmd\r\nexit /b %errorlevel%\r\n",
             )
             .unwrap();
             let canonical = std::fs::canonicalize(entry).unwrap();
@@ -600,7 +600,7 @@ mod tests {
                 &["models"],
                 &path,
                 CommandDeadline::from_timeout(Some(std::time::Duration::from_secs(10))),
-                &[("CC_SWITCH_CAPTURE_TEST", "preserved".into())],
+                &[("AGENT_PARTY_CAPTURE_TEST", "preserved".into())],
                 root.path(),
             )
             .unwrap();

@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use cc_switch_lib::{
+use agent_party_lib::{
     get_claude_settings_path, import_default_config_test_hook, read_json_file,
     write_codex_live_atomic, AppError, AppType, McpApps, McpServer, MultiAppConfig, Provider,
     ProviderMeta, ProviderService,
@@ -86,8 +86,8 @@ requires_openai_auth = true
     ProviderService::switch(&state, AppType::Codex, "new-provider")
         .expect("switch provider should succeed");
 
-    let config_text =
-        std::fs::read_to_string(cc_switch_lib::get_codex_config_path()).expect("read config.toml");
+    let config_text = std::fs::read_to_string(agent_party_lib::get_codex_config_path())
+        .expect("read config.toml");
     let parsed: toml::Value = toml::from_str(&config_text).expect("parse config.toml");
 
     assert_eq!(
@@ -237,7 +237,7 @@ requires_openai_auth = true
         .expect("switch to bridge provider should succeed");
 
     let auth_value: serde_json::Value =
-        read_json_file(&cc_switch_lib::get_codex_auth_path()).expect("read auth.json");
+        read_json_file(&agent_party_lib::get_codex_auth_path()).expect("read auth.json");
     assert_eq!(
         auth_value.get("auth_mode").and_then(|v| v.as_str()),
         Some("chatgpt")
@@ -256,8 +256,8 @@ requires_openai_auth = true
         "existing ChatGPT OAuth token should be preserved"
     );
 
-    let live_config =
-        std::fs::read_to_string(cc_switch_lib::get_codex_config_path()).expect("read config.toml");
+    let live_config = std::fs::read_to_string(agent_party_lib::get_codex_config_path())
+        .expect("read config.toml");
     let parsed_live: toml::Value = toml::from_str(&live_config).expect("parse live config");
     assert_eq!(
         parsed_live.get("model_provider").and_then(|v| v.as_str()),
@@ -351,7 +351,7 @@ wire_api = "responses"
         .expect("switch to the third-party provider");
 
     let requires_openai_auth = || {
-        let text = std::fs::read_to_string(cc_switch_lib::get_codex_config_path())
+        let text = std::fs::read_to_string(agent_party_lib::get_codex_config_path())
             .expect("read config.toml");
         let doc: toml::Value = toml::from_str(&text).expect("parse live config");
         doc.get("model_providers")
@@ -360,11 +360,11 @@ wire_api = "responses"
             .and_then(|v| v.as_bool())
     };
     assert_eq!(requires_openai_auth(), Some(true));
-    assert!(cc_switch_lib::get_codex_auth_path().exists());
+    assert!(agent_party_lib::get_codex_auth_path().exists());
 
-    cc_switch_lib::update_settings(cc_switch_lib::AppSettings::default())
+    agent_party_lib::update_settings(agent_party_lib::AppSettings::default())
         .expect("turn login preservation off");
-    let reapplied = cc_switch_lib::reapply_current_codex_third_party_live(&state)
+    let reapplied = agent_party_lib::reapply_current_codex_third_party_live(&state)
         .expect("reapply the current third-party provider");
 
     assert!(
@@ -373,7 +373,7 @@ wire_api = "responses"
     );
     assert_eq!(requires_openai_auth(), Some(false));
     assert!(
-        !cc_switch_lib::get_codex_auth_path().exists(),
+        !agent_party_lib::get_codex_auth_path().exists(),
         "the official login is stashed away instead of staying next to the third-party route"
     );
 }
@@ -468,14 +468,14 @@ wire_api = "responses"
         .expect("switch from official subscription to DeepSeek");
 
     let auth_after_switch: serde_json::Value =
-        read_json_file(&cc_switch_lib::get_codex_auth_path()).expect("read auth after switch");
+        read_json_file(&agent_party_lib::get_codex_auth_path()).expect("read auth after switch");
     assert_eq!(
         auth_after_switch, oauth_auth,
         "normal provider switch with Codex preservation enabled must keep OAuth auth.json"
     );
 
     let config_after_switch =
-        std::fs::read_to_string(cc_switch_lib::get_codex_config_path()).expect("read config");
+        std::fs::read_to_string(agent_party_lib::get_codex_config_path()).expect("read config");
     assert!(
         config_after_switch.contains("https://api.deepseek.com/v1"),
         "normal switch should write the DeepSeek endpoint before takeover"
@@ -485,7 +485,7 @@ wire_api = "responses"
         "normal switch should inject the DeepSeek key into config.toml"
     );
 
-    cc_switch_lib::mode::controller::enter(&state, &AppType::Codex, false)
+    agent_party_lib::mode::controller::enter(&state, &AppType::Codex, false)
         .await
         .expect("enter Codex routing mode");
     let proxy_status = state
@@ -496,14 +496,14 @@ wire_api = "responses"
     let codex_proxy_base_url = format!("http://127.0.0.1:{}/v1", proxy_status.port);
 
     let auth_after_takeover: serde_json::Value =
-        read_json_file(&cc_switch_lib::get_codex_auth_path()).expect("read auth after takeover");
+        read_json_file(&agent_party_lib::get_codex_auth_path()).expect("read auth after takeover");
     assert_eq!(
         auth_after_takeover, oauth_auth,
         "enabling takeover must not rewrite Codex OAuth auth.json"
     );
 
     let config_after_takeover =
-        std::fs::read_to_string(cc_switch_lib::get_codex_config_path()).expect("read config");
+        std::fs::read_to_string(agent_party_lib::get_codex_config_path()).expect("read config");
     assert!(
         config_after_takeover.contains(&codex_proxy_base_url),
         "enabling takeover should point Codex config.toml at the local proxy"
@@ -517,18 +517,18 @@ wire_api = "responses"
         "takeover live config should not keep the upstream DeepSeek endpoint"
     );
 
-    cc_switch_lib::mode::controller::exit(&state, &AppType::Codex)
+    agent_party_lib::mode::controller::exit(&state, &AppType::Codex)
         .await
         .expect("leave Codex routing mode");
 
     let restored_auth: serde_json::Value =
-        read_json_file(&cc_switch_lib::get_codex_auth_path()).expect("read restored auth");
+        read_json_file(&agent_party_lib::get_codex_auth_path()).expect("read restored auth");
     assert_eq!(
         restored_auth, oauth_auth,
         "disabling takeover should restore without replacing OAuth auth.json"
     );
 
-    let restored_config = std::fs::read_to_string(cc_switch_lib::get_codex_config_path())
+    let restored_config = std::fs::read_to_string(agent_party_lib::get_codex_config_path())
         .expect("read restored config");
     assert!(
         restored_config.contains("https://api.deepseek.com/v1")
@@ -619,12 +619,12 @@ requires_openai_auth = true
         .expect("switch to third-party provider should succeed");
 
     assert!(
-        !cc_switch_lib::get_codex_auth_path().exists(),
+        !agent_party_lib::get_codex_auth_path().exists(),
         "default (preservation off) must delete auth.json on a third-party switch — \
          the official login goes away and the key rides in config.toml instead"
     );
-    let live_config =
-        std::fs::read_to_string(cc_switch_lib::get_codex_config_path()).expect("read config.toml");
+    let live_config = std::fs::read_to_string(agent_party_lib::get_codex_config_path())
+        .expect("read config.toml");
     assert!(
         live_config.contains("experimental_bearer_token = \"third-party-key\""),
         "the third-party key must be injected as the provider-scoped bearer token; got:\n{live_config}"
@@ -676,12 +676,12 @@ requires_openai_auth = false
         .expect("switch to third-party provider should succeed");
 
     assert!(
-        !cc_switch_lib::get_codex_auth_path().exists(),
+        !agent_party_lib::get_codex_auth_path().exists(),
         "third-party switches are config-only: no auth.json is written"
     );
 
-    let live_config =
-        std::fs::read_to_string(cc_switch_lib::get_codex_config_path()).expect("read config.toml");
+    let live_config = std::fs::read_to_string(agent_party_lib::get_codex_config_path())
+        .expect("read config.toml");
     assert!(
         live_config.contains("experimental_bearer_token = \"third-party-key\""),
         "default switch must inject the API key into config.toml so Codex >= 0.149 \
@@ -776,15 +776,15 @@ openai_base_url = "https://relay.example/v1"
     let state = create_test_state_with_config(&initial_config).expect("create test state");
 
     assert!(ProviderService::switch(&state, AppType::Codex, "legacy-shape").is_err());
-    let live_config =
-        std::fs::read_to_string(cc_switch_lib::get_codex_config_path()).expect("read config.toml");
+    let live_config = std::fs::read_to_string(agent_party_lib::get_codex_config_path())
+        .expect("read config.toml");
     assert!(
         live_config.is_empty(),
         "unsupported configuration must not change live files"
     );
 
     let auth_value: serde_json::Value =
-        read_json_file(&cc_switch_lib::get_codex_auth_path()).expect("read auth.json");
+        read_json_file(&agent_party_lib::get_codex_auth_path()).expect("read auth.json");
     assert_eq!(
         auth_value
             .pointer("/tokens/access_token")
@@ -926,8 +926,8 @@ http_headers = { Authorization = "Bearer explicit-header-token" }
     ProviderService::switch(&state, AppType::Codex, "header-auth")
         .expect("preservation-on switch must keep supporting keyless header-auth providers");
 
-    let config_text =
-        std::fs::read_to_string(cc_switch_lib::get_codex_config_path()).expect("read config.toml");
+    let config_text = std::fs::read_to_string(agent_party_lib::get_codex_config_path())
+        .expect("read config.toml");
     assert!(
         config_text.contains("Authorization = \"Bearer explicit-header-token\""),
         "the provider's own Authorization header must be written verbatim; got:\n{config_text}"
@@ -999,7 +999,7 @@ requires_openai_auth = true
         .expect("switch to official provider should succeed without API key");
 
     let auth_value: serde_json::Value =
-        read_json_file(&cc_switch_lib::get_codex_auth_path()).expect("read auth.json");
+        read_json_file(&agent_party_lib::get_codex_auth_path()).expect("read auth.json");
     assert_eq!(
         auth_value.get("auth_mode").and_then(|v| v.as_str()),
         Some("chatgpt")
@@ -1018,8 +1018,8 @@ requires_openai_auth = true
         "official provider should preserve the existing ChatGPT OAuth token"
     );
 
-    let live_config =
-        std::fs::read_to_string(cc_switch_lib::get_codex_config_path()).expect("read config.toml");
+    let live_config = std::fs::read_to_string(agent_party_lib::get_codex_config_path())
+        .expect("read config.toml");
     assert!(
         !live_config.contains("experimental_bearer_token"),
         "official login provider has no API key to inject"
@@ -1045,7 +1045,7 @@ wire_api = "responses"
 requires_openai_auth = true
 "#;
     // The residue is the row's own key: only a key some third-party row
-    // carries is provably CC Switch's to delete (a user's own
+    // carries is provably Agent Party's to delete (a user's own
     // `codex login --api-key` login is left alone).
     let live_auth = json!({ "OPENAI_API_KEY": "old-db-key" });
     write_codex_live_atomic(&live_auth, Some(third_party_config))
@@ -1090,7 +1090,7 @@ requires_openai_auth = true
         .expect("switch to official provider should succeed");
 
     assert!(
-        !cc_switch_lib::get_codex_auth_path().exists(),
+        !agent_party_lib::get_codex_auth_path().exists(),
         "switching to a material-less official provider must delete the stale \
          third-party auth.json so Codex shows its login screen"
     );
@@ -1110,8 +1110,8 @@ requires_openai_auth = true
         "the outgoing row is never rewritten from live"
     );
 
-    let live_config =
-        std::fs::read_to_string(cc_switch_lib::get_codex_config_path()).expect("read config.toml");
+    let live_config = std::fs::read_to_string(agent_party_lib::get_codex_config_path())
+        .expect("read config.toml");
     assert!(
         !live_config.contains("experimental_bearer_token"),
         "official provider has no API key to inject"
@@ -1157,7 +1157,7 @@ fn provider_service_reswitch_current_official_keeps_live_auth() {
         .expect("re-switch to current official provider should succeed");
 
     let auth_value: serde_json::Value =
-        read_json_file(&cc_switch_lib::get_codex_auth_path()).expect("auth.json must survive");
+        read_json_file(&agent_party_lib::get_codex_auth_path()).expect("auth.json must survive");
     assert_eq!(
         auth_value.get("OPENAI_API_KEY").and_then(|v| v.as_str()),
         Some("residue-key"),
@@ -1172,18 +1172,18 @@ fn read_codex_live_settings_tolerates_missing_auth_when_config_file_exists() {
     let _home = ensure_test_home();
 
     assert!(
-        cc_switch_lib::read_codex_live_settings().is_err(),
+        agent_party_lib::read_codex_live_settings().is_err(),
         "both files missing is still 'no live install'"
     );
 
     // auth.json deleted + empty config.toml is the exact state the official
     // switch cleanup leaves behind; it must stay readable or the next
     // backfill / hot switch would treat Codex as uninstalled.
-    let config_path = cc_switch_lib::get_codex_config_path();
+    let config_path = agent_party_lib::get_codex_config_path();
     std::fs::create_dir_all(config_path.parent().expect("codex dir")).expect("create codex dir");
     std::fs::write(&config_path, "").expect("write empty config.toml");
 
-    let live = cc_switch_lib::read_codex_live_settings()
+    let live = agent_party_lib::read_codex_live_settings()
         .expect("config file present but empty must be readable");
     assert_eq!(live.get("auth"), Some(&json!({})));
     assert_eq!(live.get("config").and_then(|v| v.as_str()), Some(""));
@@ -1226,22 +1226,22 @@ fn reapply_codex_official_live_rewrites_only_the_session_routing() {
         .expect("switch to official provider");
 
     // 坏掉的 ~/.claude.json 和 Codex 无关，不能挡住开关，也不能被碰。
-    let claude_json = cc_switch_lib::get_claude_mcp_path();
+    let claude_json = agent_party_lib::get_claude_mcp_path();
     std::fs::write(&claude_json, "{ not valid json").expect("seed broken claude json");
 
     let set_unify = |on: bool| {
-        cc_switch_lib::update_settings(cc_switch_lib::AppSettings {
+        agent_party_lib::update_settings(agent_party_lib::AppSettings {
             unify_codex_session_history: on,
             ..Default::default()
         })
         .expect("update settings");
     };
     let read_live = || {
-        std::fs::read_to_string(cc_switch_lib::get_codex_config_path()).expect("read config.toml")
+        std::fs::read_to_string(agent_party_lib::get_codex_config_path()).expect("read config.toml")
     };
 
     set_unify(true);
-    assert!(cc_switch_lib::reapply_current_codex_official_live(&state).expect("reapply"));
+    assert!(agent_party_lib::reapply_current_codex_official_live(&state).expect("reapply"));
     let unified = read_live();
     let doc: toml::Value = toml::from_str(&unified).expect("parse");
     assert_eq!(doc["model_provider"].as_str(), Some("custom"), "{unified}");
@@ -1256,7 +1256,7 @@ fn reapply_codex_official_live_rewrites_only_the_session_routing() {
     );
 
     set_unify(false);
-    assert!(cc_switch_lib::reapply_current_codex_official_live(&state).expect("reapply"));
+    assert!(agent_party_lib::reapply_current_codex_official_live(&state).expect("reapply"));
     let direct = read_live();
     let doc: toml::Value = toml::from_str(&direct).expect("parse");
     assert!(doc.get("model_provider").is_none(), "{direct}");
@@ -1267,7 +1267,7 @@ fn reapply_codex_official_live_rewrites_only_the_session_routing() {
         "{ not valid json"
     );
     assert_eq!(
-        read_json_file::<serde_json::Value>(&cc_switch_lib::get_codex_auth_path())
+        read_json_file::<serde_json::Value>(&agent_party_lib::get_codex_auth_path())
             .expect("read auth.json"),
         live_auth,
         "the official login is never touched"
@@ -1343,13 +1343,13 @@ fn switch_codex_ignores_a_broken_claude_json() {
     // 坏 JSON 能通过 should_sync_claude_mcp 门控（文件存在即过），
     // 但 read_mcp_servers_map 解析必然报错；codex-only 服务器也会
     // 触发 claude 的 remove 分支去读这个文件。
-    let claude_json = cc_switch_lib::get_claude_mcp_path();
+    let claude_json = agent_party_lib::get_claude_mcp_path();
     std::fs::write(&claude_json, "{ not valid json").expect("seed broken claude json");
 
     ProviderService::switch(&state, AppType::Codex, "p")
         .expect("broken ~/.claude.json must not fail an unrelated codex switch");
 
-    let live = std::fs::read_to_string(cc_switch_lib::get_codex_config_path())
+    let live = std::fs::read_to_string(agent_party_lib::get_codex_config_path())
         .expect("read config.toml after switch");
     assert!(live.contains("gpt-5.5"), "{live}");
 
@@ -1409,10 +1409,10 @@ fn sync_all_enabled_reports_broken_app_but_projects_the_rest() {
 
     let state = create_test_state_with_config(&config).expect("create test state");
 
-    let claude_json = cc_switch_lib::get_claude_mcp_path();
+    let claude_json = agent_party_lib::get_claude_mcp_path();
     std::fs::write(&claude_json, "{ not valid json").expect("seed broken claude json");
 
-    let err = cc_switch_lib::McpService::sync_all_enabled(&state)
+    let err = agent_party_lib::McpService::sync_all_enabled(&state)
         .expect_err("broken claude live must surface as an aggregated error");
     let message = err.to_string();
     assert!(
@@ -1421,7 +1421,7 @@ fn sync_all_enabled_reports_broken_app_but_projects_the_rest() {
     );
 
     // Claude 的失败不能阻断 Codex：best-effort 必须继续投影其余应用。
-    let live = std::fs::read_to_string(cc_switch_lib::get_codex_config_path())
+    let live = std::fs::read_to_string(agent_party_lib::get_codex_config_path())
         .expect("read config.toml after sync_all_enabled");
     assert!(
         live.contains("mcp_servers.echo-server"),
@@ -1500,7 +1500,7 @@ fn provider_service_switch_codex_official_accounts_write_auth_json() {
     ProviderService::switch(&state, AppType::Codex, "official-b")
         .expect("switch to official account B should write auth.json");
     let auth_b: serde_json::Value =
-        read_json_file(&cc_switch_lib::get_codex_auth_path()).expect("read auth B");
+        read_json_file(&agent_party_lib::get_codex_auth_path()).expect("read auth B");
     assert_eq!(
         auth_b
             .pointer("/tokens/access_token")
@@ -1512,7 +1512,7 @@ fn provider_service_switch_codex_official_accounts_write_auth_json() {
     ProviderService::switch(&state, AppType::Codex, "official-a")
         .expect("switch back to official account A should use backfilled live auth");
     let auth_a: serde_json::Value =
-        read_json_file(&cc_switch_lib::get_codex_auth_path()).expect("read auth A");
+        read_json_file(&agent_party_lib::get_codex_auth_path()).expect("read auth A");
     assert_eq!(
         auth_a
             .pointer("/tokens/access_token")
@@ -1712,7 +1712,7 @@ fn sync_current_provider_for_app_leaves_the_proxy_contract_alone() {
             .update_global_proxy_config(proxy_config)
             .await
             .expect("use ephemeral proxy port");
-        cc_switch_lib::mode::controller::enter(&state, &AppType::Claude, false)
+        agent_party_lib::mode::controller::enter(&state, &AppType::Claude, false)
             .await
             .expect("enter routing mode");
     });
@@ -1726,7 +1726,7 @@ fn sync_current_provider_for_app_leaves_the_proxy_contract_alone() {
         contract_bytes,
         "routing mode: syncing the routed provider must not rewrite live with its direct projection"
     );
-    rt.block_on(cc_switch_lib::mode::controller::exit(
+    rt.block_on(agent_party_lib::mode::controller::exit(
         &state,
         &AppType::Claude,
     ))
@@ -1812,20 +1812,20 @@ wire_api = "responses"
     }
 
     let state = create_test_state_with_config(&config).expect("create test state");
-    assert!(!cc_switch_lib::mode::current::is_proxy(&AppType::Codex));
+    assert!(!agent_party_lib::mode::current::is_proxy(&AppType::Codex));
 
     ProviderService::switch(&state, AppType::Codex, "new-provider")
         .expect("switch in direct mode writes the new provider");
 
     let auth_after: serde_json::Value =
-        read_json_file(&cc_switch_lib::get_codex_auth_path()).expect("read auth.json");
+        read_json_file(&agent_party_lib::get_codex_auth_path()).expect("read auth.json");
     assert_eq!(
         auth_after, oauth_auth,
         "preserving the official login keeps OAuth auth.json"
     );
 
-    let live_config =
-        std::fs::read_to_string(cc_switch_lib::get_codex_config_path()).expect("read config.toml");
+    let live_config = std::fs::read_to_string(agent_party_lib::get_codex_config_path())
+        .expect("read config.toml");
     assert!(
         live_config.contains("https://new.deepseek.example/v1")
             && !live_config.contains("PROXY_MANAGED"),
@@ -1916,7 +1916,7 @@ fn switch_packycode_gemini_updates_security_selected_type() {
     ProviderService::switch(&state, AppType::Gemini, "packy-gemini")
         .expect("switching to PackyCode Gemini should succeed");
 
-    // Gemini security settings are written to ~/.gemini/settings.json, not ~/.cc-switch/settings.json
+    // Gemini security settings are written to ~/.gemini/settings.json, not ~/.agent-party/settings.json
     let settings_path = home.join(".gemini").join("settings.json");
     assert!(
         settings_path.exists(),
@@ -1971,7 +1971,7 @@ fn packycode_partner_meta_triggers_security_flag_even_without_keywords() {
     ProviderService::switch(&state, AppType::Gemini, "packy-meta")
         .expect("switching to partner meta provider should succeed");
 
-    // Gemini security settings are written to ~/.gemini/settings.json, not ~/.cc-switch/settings.json
+    // Gemini security settings are written to ~/.gemini/settings.json, not ~/.agent-party/settings.json
     let settings_path = home.join(".gemini").join("settings.json");
     assert!(
         settings_path.exists(),
@@ -2123,7 +2123,7 @@ fn seed_claude_switch_state(
     providers: &[(&str, serde_json::Value)],
     current: &str,
     live: &str,
-) -> cc_switch_lib::AppState {
+) -> agent_party_lib::AppState {
     let settings_path = get_claude_settings_path();
     std::fs::create_dir_all(settings_path.parent().expect("settings dir"))
         .expect("create claude settings dir");
@@ -2147,7 +2147,7 @@ fn seed_claude_switch_state(
     create_test_state_with_config(&config).expect("create test state")
 }
 
-fn claude_row(state: &cc_switch_lib::AppState, id: &str) -> serde_json::Value {
+fn claude_row(state: &agent_party_lib::AppState, id: &str) -> serde_json::Value {
     state
         .db
         .get_provider_by_id(id, &AppType::Claude)
@@ -2158,12 +2158,12 @@ fn claude_row(state: &cc_switch_lib::AppState, id: &str) -> serde_json::Value {
 
 /// 落定后的 Claude live：切换给开着的会话写的空值墓碑几秒后才删，先删完再读。
 fn claude_live_text() -> String {
-    cc_switch_lib::settle_claude_tombstones().expect("settle claude tombstones");
+    agent_party_lib::settle_claude_tombstones().expect("settle claude tombstones");
     std::fs::read_to_string(get_claude_settings_path()).expect("read claude live")
 }
 
 fn claude_live() -> serde_json::Value {
-    cc_switch_lib::settle_claude_tombstones().expect("settle claude tombstones");
+    agent_party_lib::settle_claude_tombstones().expect("settle claude tombstones");
     read_json_file(&get_claude_settings_path()).expect("read claude live")
 }
 
@@ -2272,7 +2272,7 @@ fn switch_claude_moves_compat_switches_with_their_provider() {
     ProviderService::switch(&state, AppType::Claude, "deepseek").expect("back to deepseek");
     assert_eq!(claude_live(), deepseek);
 
-    // 用户在 live 里手动改成了 0：不是 CC Switch 写的，切走时保留。
+    // 用户在 live 里手动改成了 0：不是 Agent Party 写的，切走时保留。
     let mut edited = claude_live();
     edited["env"]["CLAUDE_CODE_DISABLE_ARTIFACT"] = json!("0");
     std::fs::write(get_claude_settings_path(), edited.to_string()).expect("edit live");
@@ -2650,21 +2650,24 @@ fn switch_writes_credential_files_owner_only() {
     };
 
     ProviderService::switch(&state, AppType::Codex, "codex-official").expect("codex official");
-    assert_eq!(mode(&cc_switch_lib::get_codex_auth_path()), 0o600);
+    assert_eq!(mode(&agent_party_lib::get_codex_auth_path()), 0o600);
     ProviderService::switch(&state, AppType::Codex, "codex-relay").expect("codex relay");
-    assert_eq!(mode(&cc_switch_lib::get_codex_config_path()), 0o600);
+    assert_eq!(mode(&agent_party_lib::get_codex_config_path()), 0o600);
     ProviderService::switch(&state, AppType::Claude, "claude-b").expect("claude b");
     assert_eq!(mode(&claude_settings), 0o600);
     ProviderService::switch(&state, AppType::GrokBuild, "grok-relay").expect("grok relay");
-    assert_eq!(mode(&cc_switch_lib::get_grok_config_path()), 0o600);
+    assert_eq!(mode(&agent_party_lib::get_grok_config_path()), 0o600);
 }
 
-fn editor_save(base: &serde_json::Value, on_conflict: &str) -> cc_switch_lib::EditorSave {
+fn editor_save(base: &serde_json::Value, on_conflict: &str) -> agent_party_lib::EditorSave {
     serde_json::from_value(json!({ "base": base, "onConflict": on_conflict })).expect("editor save")
 }
 
 /// 打开编辑器：显示的就是切到这个供应商之后的 settings.json。
-fn open_claude_editor(state: &cc_switch_lib::AppState, id: &str) -> (Provider, serde_json::Value) {
+fn open_claude_editor(
+    state: &agent_party_lib::AppState,
+    id: &str,
+) -> (Provider, serde_json::Value) {
     let row = state
         .db
         .get_provider_by_id(id, &AppType::Claude)
@@ -2676,7 +2679,7 @@ fn open_claude_editor(state: &cc_switch_lib::AppState, id: &str) -> (Provider, s
 }
 
 fn save_claude_editor(
-    state: &cc_switch_lib::AppState,
+    state: &agent_party_lib::AppState,
     row: &Provider,
     base: &serde_json::Value,
     edited: serde_json::Value,
@@ -2755,7 +2758,7 @@ fn claude_editor_global_settings_reach_account_dirs() {
     );
 
     // 本机账号表里有一个账号，目录已经建好
-    let app_dir = home.join(".cc-switch");
+    let app_dir = home.join(".agent-party");
     let local_id = "0123456789abcdef0123456789abcdef";
     let config_dir = app_dir
         .join("claude-accounts")
@@ -3158,7 +3161,7 @@ fn claude_editor_never_leaves_the_row_and_live_apart() {
     let (row, base) = open_claude_editor(&state, "a");
     let mut edited = base.clone();
     edited["env"]["ANTHROPIC_AUTH_TOKEN"] = json!("sk-new");
-    let db = rusqlite::Connection::open(home.join(".cc-switch/cc-switch.db")).expect("open db");
+    let db = rusqlite::Connection::open(home.join(".agent-party/agent-party.db")).expect("open db");
     db.execute_batch(
         "CREATE TRIGGER fail_edit BEFORE UPDATE OF settings_config ON providers \
          BEGIN SELECT RAISE(ABORT, 'injected save failure'); END;",
@@ -3266,7 +3269,7 @@ fn codex_editor_official_auth_shows_disk_login_and_keeps_row_auth() {
             "{id}: an untouched auth box must not capture the disk login into the row"
         );
         let on_disk: serde_json::Value =
-            read_json_file(&cc_switch_lib::get_codex_auth_path()).expect("read auth.json");
+            read_json_file(&agent_party_lib::get_codex_auth_path()).expect("read auth.json");
         assert_eq!(
             on_disk,
             login("fresh"),
@@ -3277,7 +3280,7 @@ fn codex_editor_official_auth_shows_disk_login_and_keeps_row_auth() {
 
 #[test]
 fn omp_edit_save_keeps_every_byte_outside_the_edited_entry() {
-    use cc_switch_lib::update_settings;
+    use agent_party_lib::update_settings;
     use std::fs;
 
     let _guard = test_mutex().lock().unwrap_or_else(|e| e.into_inner());
@@ -3292,7 +3295,7 @@ fn omp_edit_save_keeps_every_byte_outside_the_edited_entry() {
         format!("# managed by me\nproviders:\n  duolalab:\n    baseUrl: https://api.duolalab.test/v1\n    api: openai-completions\n    apiKey: sk-live\n    models:\n    - id: glm-4.7\n{sibling}"),
     )
     .unwrap();
-    update_settings(cc_switch_lib::AppSettings {
+    update_settings(agent_party_lib::AppSettings {
         omp_config_dir: Some(agent_dir.to_string_lossy().into_owned()),
         ..Default::default()
     })

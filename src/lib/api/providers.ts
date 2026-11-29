@@ -96,7 +96,7 @@ export interface ClaudeDesktopDefaultRoute {
   supports1m: boolean;
 }
 
-/** WorkBuddy models.json 里的一个模型 id 及归属（CC Switch 供应商 id；null 是用户自己加的）。 */
+/** WorkBuddy models.json 里的一个模型 id 及归属（Agent Party 供应商 id；null 是用户自己加的）。 */
 export interface WorkBuddyModelOwner {
   id: string;
   owner: string | null;

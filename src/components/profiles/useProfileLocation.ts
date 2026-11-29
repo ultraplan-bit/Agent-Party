@@ -6,7 +6,7 @@ import type {
   ProjectScope,
 } from "@/lib/api/profiles";
 
-const STORAGE_KEY = "cc-switch:profiles:location:v2";
+const STORAGE_KEY = "agent-party:profiles:location:v2";
 
 type StoredLocation = { mode: "global" | "project"; path?: string };
 type Stored = Partial<Record<ProfileScope, StoredLocation>>;

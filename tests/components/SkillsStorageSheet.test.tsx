@@ -1,12 +1,14 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SkillsStorageSheet } from "@/components/skills/SkillsStorageSheet";
+import { hasUnsavedChanges } from "@/lib/unsavedChanges";
 
 const m = vi.hoisted(() => ({
   settings: {
-    skillStorageLocation: "cc_switch",
+    skillStorageLocation: "agent_party",
     skillSyncMethod: "auto",
   } as Record<string, string | undefined>,
   installed: [] as { id: string }[],
@@ -42,7 +44,7 @@ vi.mock("@/components/mcp/useVisibleAppIds", () => ({
 
 vi.mock("@/hooks/useSkills", () => ({
   useInstalledSkills: () => ({ data: m.installed }),
-  useCcSwitchSkillsDir: () => ({ data: "/Users/jason/.cc-switch/skills" }),
+  useAgentPartySkillsDir: () => ({ data: "/Users/jason/.agent-party/skills" }),
   useResyncSkillsToApps: () => ({ mutateAsync: m.resync, isPending: false }),
   useIsResyncingSkills: () => false,
 }));
@@ -50,7 +52,7 @@ vi.mock("@/hooks/useSkills", () => ({
 vi.mock("@/lib/api/skills", () => ({
   skillsApi: {
     migrateStorage: m.migrate,
-    openCcSwitchSkillsDir: m.openDir,
+    openAgentPartySkillsDir: m.openDir,
   },
 }));
 
@@ -64,7 +66,10 @@ const moveButton = () =>
 
 describe("SkillsStorageSheet", () => {
   beforeEach(() => {
-    m.settings = { skillStorageLocation: "cc_switch", skillSyncMethod: "auto" };
+    m.settings = {
+      skillStorageLocation: "agent_party",
+      skillSyncMethod: "auto",
+    };
     m.installed = [];
     m.autoSaveSettings.mockResolvedValue(undefined);
   });
@@ -88,7 +93,7 @@ describe("SkillsStorageSheet", () => {
   );
 
   it("treats a missing sync method as automatic, like the backend default", () => {
-    m.settings = { skillStorageLocation: "cc_switch" };
+    m.settings = { skillStorageLocation: "agent_party" };
     renderDialog();
 
     expect(radio("skills.storageSheet.syncAuto")).toBeChecked();
@@ -105,11 +110,11 @@ describe("SkillsStorageSheet", () => {
     });
   });
 
-  it("shows the real CC Switch folder and opens it", async () => {
+  it("shows the real Agent Party folder and opens it", async () => {
     m.openDir.mockResolvedValue(undefined);
     renderDialog();
 
-    expect(screen.getByText("~/.cc-switch/skills")).toBeInTheDocument();
+    expect(screen.getByText("~/.agent-party/skills")).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", {
         name: "skills.storageSheet.openFolderAria",
@@ -123,7 +128,7 @@ describe("SkillsStorageSheet", () => {
     m.installed = [{ id: "a" }, { id: "b" }];
     renderDialog();
 
-    expect(radio("skills.storageSheet.locationCcSwitch")).toBeChecked();
+    expect(radio("skills.storageSheet.locationAgentParty")).toBeChecked();
     expect(moveButton()).toBeDisabled();
     // 原因是看得见的一行，按钮用 aria-describedby 指向它
     expect(moveButton()).toHaveAccessibleDescription(
@@ -223,11 +228,76 @@ describe("SkillsStorageSheet", () => {
     expect(m.toastSuccess).not.toHaveBeenCalled();
   });
 
-  it("closes from the solid Done button", async () => {
+  it("keeps the sidebar usable and returns to the existing Skills page", async () => {
+    const onSidebarClick = vi.fn();
+
+    function SkillsShell() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <nav>
+            <button onClick={onSidebarClick}>Sidebar navigation</button>
+          </nav>
+          <main id="content-area">
+            <input aria-label="Skill search" defaultValue="pdf" />
+            <button onClick={() => setOpen(true)}>Storage settings</button>
+            <SkillsStorageSheet open={open} onOpenChange={setOpen} />
+          </main>
+        </>
+      );
+    }
+
+    render(<SkillsShell />);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Storage settings" }),
+    );
+
+    expect(
+      within(screen.getByRole("main")).getByRole("heading", {
+        name: "skills.storageSheet.title",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Sidebar navigation" }),
+    );
+    expect(onSidebarClick).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(radio(/skills\.storageSheet\.syncCopy/));
+    expect(hasUnsavedChanges()).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "common.back" }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByText("skills.storageSheet.title"),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("textbox", { name: "Skill search" })).toHaveValue(
+      "pdf",
+    );
+  });
+
+  it("blocks returning while a storage move is pending", async () => {
+    let finishMove!: (result: {
+      migratedCount: number;
+      errors: string[];
+    }) => void;
+    m.migrate.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishMove = resolve;
+        }),
+    );
     const onOpenChange = vi.fn();
     render(<SkillsStorageSheet open onOpenChange={onOpenChange} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "common.done" }));
+    await userEvent.click(radio(/skills\.storageSheet\.locationUnified/));
+    await userEvent.click(moveButton());
+    await userEvent.click(screen.getByRole("button", { name: "common.back" }));
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    await act(async () => finishMove({ migratedCount: 0, errors: [] }));
+    await userEvent.click(screen.getByRole("button", { name: "common.back" }));
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });

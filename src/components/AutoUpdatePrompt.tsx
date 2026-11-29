@@ -8,7 +8,7 @@ import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
 
 // 点了「稍后」的版本记在本机：同一版本不再弹，侧栏红点、关于页按钮和托盘菜单里仍能安装
-const DISMISSED_KEY = "ccswitch:autoUpdate:promptDismissedVersion";
+const DISMISSED_KEY = "agentparty:autoUpdate:promptDismissedVersion";
 // 提示挂着时多久重取一次路由状态（本机 IPC，开销可忽略）
 const ROUTING_REFRESH_MS = 5000;
 
@@ -22,7 +22,7 @@ function readDismissed(): string | null {
 
 /**
  * 自动更新在后台下好新版本后，主界面内容区右下角的安装提示。
- * 装不装由用户点：CC Switch 一重启，经本地路由的请求会被切断。
+ * 装不装由用户点：Agent Party 一重启，经本地路由的请求会被切断。
  */
 export function AutoUpdatePrompt() {
   const { t } = useTranslation();

@@ -63,7 +63,37 @@ const unlockBodyScroll = () => {
  * 每层都在 window 上挂了 ESC 监听，stopPropagation 拦不住同一目标上的其他监听，
  * 所以只让栈顶那层响应，一次 ESC 只退一层。
  */
-const openPanelStack: object[] = [];
+interface OpenPanel {
+  panel: HTMLDivElement;
+  host: HTMLElement | null;
+  covered: Map<HTMLElement, string | null>;
+}
+
+const openPanelStack: OpenPanel[] = [];
+
+function restoreCoveredContent(entry: OpenPanel) {
+  for (const [element, inert] of entry.covered) {
+    if (inert === null) element.removeAttribute("inert");
+    else element.setAttribute("inert", inert);
+  }
+  entry.covered.clear();
+}
+
+/** 只让内容区最上层页面可交互，侧栏和 body 上的菜单/确认框不受影响。 */
+function updateCoveredContent() {
+  const topByHost = new Map<HTMLElement, OpenPanel>();
+  for (const entry of openPanelStack) {
+    restoreCoveredContent(entry);
+    if (entry.host) topByHost.set(entry.host, entry);
+  }
+  for (const [host, entry] of topByHost) {
+    for (const child of host.children) {
+      if (!(child instanceof HTMLElement) || child === entry.panel) continue;
+      entry.covered.set(child, child.getAttribute("inert"));
+      child.setAttribute("inert", "");
+    }
+  }
+}
 
 /**
  * Reusable full-screen panel component
@@ -92,6 +122,17 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
   const disableMotion = motionPreset === "none" || prefersReducedMotion;
   const shouldSlideFromRight =
     motionPreset === "slide-from-right" && !prefersReducedMotion;
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  // 在提交 autoFocus 子控件之前记住入口；effect 开始时焦点可能已在新表单里。
+  const previousFocus = React.useMemo(() => {
+    if (!isOpen || typeof document === "undefined") return null;
+    const active = document.activeElement;
+    // 菜单项选中后会卸载，应回到仍在父页中的菜单按钮。
+    const triggerId = active
+      ?.closest('[role="menu"]')
+      ?.getAttribute("aria-labelledby");
+    return (triggerId && document.getElementById(triggerId)) || active;
+  }, [isOpen]);
 
   React.useEffect(() => {
     if (!isOpen) return;
@@ -108,10 +149,21 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
   }, [onClose]);
 
   React.useEffect(() => {
-    if (!isOpen) return;
-
-    const entry = {};
+    const panel = panelRef.current;
+    if (!isOpen || !panel) return;
+    const host =
+      panel.parentElement?.id === CONTENT_AREA_ID ? panel.parentElement : null;
+    const entry: OpenPanel = { panel, host, covered: new Map() };
     openPanelStack.push(entry);
+    panel.removeAttribute("inert");
+    updateCoveredContent();
+    // 表单自己的 autoFocus 优先，仍要登记关闭后的焦点恢复。
+    if (!panel.contains(document.activeElement)) {
+      panel.focus({ preventScroll: true });
+    }
+    // 底页加载完成或提示条变化后，新出现的内容也不能进入 Tab 顺序。
+    const observer = host ? new MutationObserver(updateCoveredContent) : null;
+    if (host) observer?.observe(host, { childList: true });
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -138,10 +190,26 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
     window.addEventListener("keydown", handleKeyDown, false);
     return () => {
       window.removeEventListener("keydown", handleKeyDown, false);
+      observer?.disconnect();
+      const shouldRestoreFocus =
+        panel.contains(document.activeElement) ||
+        document.activeElement === document.body;
+      restoreCoveredContent(entry);
       const index = openPanelStack.indexOf(entry);
       if (index >= 0) openPanelStack.splice(index, 1);
+      // AnimatePresence 退场期间仍在 DOM 的页面不再接收键盘操作。
+      panel.setAttribute("inert", "");
+      updateCoveredContent();
+      if (
+        shouldRestoreFocus &&
+        previousFocus instanceof HTMLElement &&
+        previousFocus.isConnected &&
+        !previousFocus.closest("[inert]")
+      ) {
+        previousFocus.focus({ preventScroll: true });
+      }
     };
-  }, [isOpen]);
+  }, [isOpen, previousFocus]);
 
   const host =
     typeof document !== "undefined"
@@ -152,6 +220,10 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
     <AnimatePresence>
       {isOpen && (
         <motion.div
+          ref={panelRef}
+          role="region"
+          aria-label={title}
+          tabIndex={-1}
           initial={
             disableMotion
               ? false
@@ -173,7 +245,7 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
               : { duration: disableMotion ? 0 : 0.2 }
           }
           className={cn(
-            "inset-0 z-[60] flex flex-col bg-app",
+            "inset-0 z-[60] flex flex-col bg-app outline-none",
             host ? "absolute" : "fixed",
           )}
         >

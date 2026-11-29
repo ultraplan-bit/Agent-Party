@@ -22,7 +22,7 @@ struct Home {
 impl Home {
     fn new() -> Self {
         let dir = TempDir::new().expect("temp home");
-        let saved = ["HOME", "USERPROFILE", "CC_SWITCH_TEST_HOME"]
+        let saved = ["HOME", "USERPROFILE", "AGENT_PARTY_TEST_HOME"]
             .into_iter()
             .map(|key| {
                 let old = std::env::var_os(key);
@@ -554,7 +554,7 @@ async fn the_proxy_route_is_independent_of_the_direct_pointer() {
         .expect("enter again");
     assert_eq!(in_use(&state, &AppType::Claude).as_deref(), Some("b"));
 
-    // 退出 CC Switch 再启动：分离时写回直连，启动时按保存的路由接上。
+    // 退出 Agent Party 再启动：分离时写回直连，启动时按保存的路由接上。
     detach_all(&state).await;
     assert!(!mode(&AppType::Claude).attached);
     assert_eq!(settings()["env"]["ANTHROPIC_BASE_URL"], "https://a.example");
@@ -1067,7 +1067,7 @@ async fn codex_routes_between_official_and_third_party_contracts() {
         "{official_contract}"
     );
     assert!(
-        doc["model_providers"].get("cc-switch-official").is_none(),
+        doc["model_providers"].get("agent-party-official").is_none(),
         "{official_contract}"
     );
     assert!(state
@@ -1245,7 +1245,7 @@ fn codex_doc() -> toml::Table {
     toml::from_str(&codex_text()).unwrap()
 }
 
-/// CC Switch 写进 live 的目录指针，按当前配置目录现算：本机目录是绝对路径，
+/// Agent Party 写进 live 的目录指针，按当前配置目录现算：本机目录是绝对路径，
 /// `\\wsl.localhost\...` 这类 UNC 目录是裸文件名（WSL2 夜测的 HOME 就在那里）。
 fn ours_catalog_pointer() -> String {
     crate::live::project::codex::catalog_pointer_value(&crate::codex_config::get_codex_config_dir())
@@ -1369,7 +1369,7 @@ async fn codex_direct_switch_replaces_only_key_fields_and_round_trips() {
 }
 
 /// 行里自己指定的模型目录指针跟着这一家走：切走时删掉，切到生成了目录的那家就换成
-/// CC Switch 自己的指针；代理契约带进来的，退出代理时同样删掉。用户直接写进 live 的
+/// Agent Party 自己的指针；代理契约带进来的，退出代理时同样删掉。用户直接写进 live 的
 /// 指针一直留着。
 #[tokio::test]
 #[serial]
@@ -1391,7 +1391,7 @@ async fn codex_a_row_catalog_pointer_leaves_with_its_provider() {
             .get("model_catalog_json")
             .and_then(|value| value.as_str().map(str::to_string))
     };
-    // cc-switch 接管指针时写绝对路径（严格重读的 Codex 只认绝对形态；UNC 目录写裸文件名）。
+    // agent-party 接管指针时写绝对路径（严格重读的 Codex 只认绝对形态；UNC 目录写裸文件名）。
     let ours = ours_catalog_pointer();
 
     ProviderService::switch(&state, AppType::Codex, "a").expect("to a");
@@ -1414,7 +1414,7 @@ async fn codex_a_row_catalog_pointer_leaves_with_its_provider() {
     exit(&state, &AppType::Codex).await.expect("exit");
     assert_eq!(pointer(), None, "{}", codex_text());
 
-    // 指针是关键字段：手写进 live 的值不保留，有目录时换成 CC Switch 的，没有就删。
+    // 指针是关键字段：手写进 live 的值不保留，有目录时换成 Agent Party 的，没有就删。
     let with_user = format!("model_catalog_json = \"/work/mine.json\"\n{}", codex_text());
     fs::write(codex_config_path(), with_user).unwrap();
     ProviderService::switch(&state, AppType::Codex, "b").expect("to b");
@@ -1695,7 +1695,7 @@ fn codex_login_file() -> Option<Value> {
         .map(|bytes| serde_json::from_slice(&bytes).unwrap())
 }
 
-/// 直连指针在第三方卡上：退出 CC Switch 的分离不暂存登录，重启接上后登录还在。Codex
+/// 直连指针在第三方卡上：退出 Agent Party 的分离不暂存登录，重启接上后登录还在。Codex
 /// 桌面版续会话要 ChatGPT 登录，分离吞掉它就得每次重启都重新登录（#8431）。
 #[tokio::test]
 #[serial]
@@ -4064,7 +4064,7 @@ async fn claude_desktop_route_mode_writes_the_gateway_and_keeps_the_server_runni
     exit(&state, &AppType::Claude).await.expect("exit");
     assert!(state.proxy_service.is_running().await);
 
-    // 退出 CC Switch 不分离 Desktop：它只在启动时读配置。
+    // 退出 Agent Party 不分离 Desktop：它只在启动时读配置。
     detach_all(&state).await;
     assert!(current::mode_state(&desktop).attached);
     assert!(desktop_profile()["inferenceGatewayBaseUrl"]
@@ -4824,11 +4824,11 @@ async fn codex_stack_models_join_the_catalog_and_leave_with_it() {
     assert_eq!(route["context_window"], 200000);
     assert_eq!(route["auto_compact_token_limit"], 150000);
     // 第三方路由那家的行和 Stack 行同一个值，互相切换不会先用上一家压缩（#8485）。
-    assert_eq!(route["comp_hash"], "cc-switch");
+    assert_eq!(route["comp_hash"], "agent-party");
     assert_eq!(stacked["priority"], 2);
     assert_eq!(stacked["display_name"], "DeepSeek V4 Pro（DEEPSEEK）");
     // DeepSeek 官方目录的 "3000" 不带过来，窗口按它自己的行算。
-    assert_eq!(stacked["comp_hash"], "cc-switch");
+    assert_eq!(stacked["comp_hash"], "agent-party");
     let window = stacked["context_window"].as_u64().unwrap();
     assert_eq!(
         stacked["auto_compact_token_limit"].as_u64(),
@@ -5494,7 +5494,7 @@ async fn codex_route_view_reports_clients_stale_after_a_mode_switch() {
     assert_eq!(stale_clients_of(&state).await, None);
 }
 
-/// 路由那家自己管理模型目录时（行的指针指向别处），路由模式的视图同样不查：CC Switch 的
+/// 路由那家自己管理模型目录时（行的指针指向别处），路由模式的视图同样不查：Agent Party 的
 /// 目录不在线上，重启也看不到它。
 #[tokio::test]
 #[serial]
@@ -5569,7 +5569,7 @@ async fn codex_a_hand_written_catalog_pointer_gives_way_to_the_stack_catalog() {
     );
 }
 
-/// 提示上的「改用 CC Switch 的模型目录」：去掉路由那家行里的指针，契约带进 live 的那份
+/// 提示上的「改用 Agent Party 的模型目录」：去掉路由那家行里的指针，契约带进 live 的那份
 /// 跟着删掉，换上合并目录，不再提示。行里其余内容原样。
 #[tokio::test]
 #[serial]
@@ -5621,7 +5621,7 @@ async fn codex_adopting_the_catalog_drops_the_route_rows_own_pointer() {
 }
 
 /// 编辑器里的模型目录指针归这张卡：live 里手写的不显示、不收进行，保存当前卡时清掉；用户在
-/// 编辑器里写的外来指针存进行、随卡写入；指向 CC Switch 目录的指针不存（由写入方决定）。
+/// 编辑器里写的外来指针存进行、随卡写入；指向 Agent Party 目录的指针不存（由写入方决定）。
 #[tokio::test]
 #[serial]
 async fn codex_editor_catalog_pointer_belongs_to_the_card() {
@@ -5694,7 +5694,7 @@ async fn codex_editor_catalog_pointer_belongs_to_the_card() {
     assert!(!row_config("a").contains("model_catalog_json"));
     assert_eq!(pointer(), None, "{}", codex_text());
 
-    // 手写 CC Switch 自己的目录：a 没有模型映射，不生成目录，行里不存、live 里也不写。
+    // 手写 Agent Party 自己的目录：a 没有模型映射，不生成目录，行里不存、live 里也不写。
     let ours = crate::codex_config::get_codex_model_catalog_path()
         .display()
         .to_string();

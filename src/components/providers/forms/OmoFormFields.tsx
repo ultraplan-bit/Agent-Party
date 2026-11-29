@@ -127,7 +127,7 @@ const BUILTIN_AGENT_KEYS_SLIM = new Set(
   OMO_SLIM_BUILTIN_AGENTS.map((a) => a.key),
 );
 const BUILTIN_CATEGORY_KEYS = new Set(OMO_BUILTIN_CATEGORIES.map((c) => c.key));
-const EMPTY_VARIANT_VALUE = "__cc_switch_omo_variant_empty__";
+const EMPTY_VARIANT_VALUE = "__agent_party_omo_variant_empty__";
 
 // 模块级稳定引用：仅用于 `categories` 的默认值。omo-slim 分类下调用点会传 undefined
 // （见 ProviderForm.tsx），若默认值写成 `= {}`，函数每次调用都会创建新对象，触发

@@ -540,7 +540,7 @@ pub fn set_provider_with_format(
         };
 
         // 判空要连「存在但不是对象」一起算：否则写入会静默失效——界面显示添加成功而
-        // 文件里没有。provider 段是 cc-switch 的投影区，归一化不会碰用户自有的
+        // 文件里没有。provider 段是 agent-party 的投影区，归一化不会碰用户自有的
         // model / theme 等顶层配置；providers 是原生声明，格式有误时拒绝而不是清空。
         match full_config.get(key) {
             Some(Value::Object(_)) => {}
@@ -746,7 +746,7 @@ mod tests {
     }
     impl TestHomeGuard {
         fn set(home: &std::path::Path) -> Self {
-            let env = EnvVars::new().set("CC_SWITCH_TEST_HOME", home);
+            let env = EnvVars::new().set("AGENT_PARTY_TEST_HOME", home);
             let guard = Self {
                 settings: crate::settings::get_settings(),
                 _env: env,

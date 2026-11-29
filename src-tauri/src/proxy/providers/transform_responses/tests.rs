@@ -1245,7 +1245,7 @@ fn test_anthropic_to_responses_converts_json_string_tool_image() {
         .filter_map(|part| part.get("text").and_then(Value::as_str))
         .all(|text| !text.contains("STRING_RESPONSES_SENTINEL")));
     let serialized = result.to_string();
-    assert!(serialized.contains("[cc-switch: omitted 20000 bytes]"));
+    assert!(serialized.contains("[agent-party: omitted 20000 bytes]"));
     assert!(!serialized.contains(&"A".repeat(64)));
 }
 
@@ -1979,7 +1979,7 @@ fn test_encrypted_reasoning_round_trips_through_anthropic_history() {
     assert_eq!(thinking["type"], "thinking");
     assert!(thinking["signature"]
         .as_str()
-        .is_some_and(|value| value.starts_with("ccswitch-openai-reasoning-v1:")));
+        .is_some_and(|value| value.starts_with("agentparty-openai-reasoning-v1:")));
 
     let replay = anthropic_to_responses(
         json!({
@@ -2013,7 +2013,7 @@ fn test_replayed_legacy_envelope_omits_output_only_fields() {
         "status": "completed"
     });
     let signature = format!(
-        "ccswitch-openai-reasoning-v1:{}",
+        "agentparty-openai-reasoning-v1:{}",
         URL_SAFE_NO_PAD.encode(serde_json::to_vec(&legacy).unwrap())
     );
     let replay = anthropic_to_responses(
@@ -2831,7 +2831,7 @@ fn test_codex_oauth_preserves_existing_instructions_and_tools() {
 #[test]
 fn test_codex_oauth_forces_stream_true_even_when_client_sends_false() {
     // 即使客户端误传 stream:false，也要强制覆盖为 true
-    // 依据：cc-switch SSE 解析层只支持流式响应
+    // 依据：agent-party SSE 解析层只支持流式响应
     let input = json!({
         "model": "gpt-5-codex",
         "max_tokens": 1024,

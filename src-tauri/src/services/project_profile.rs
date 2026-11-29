@@ -1796,7 +1796,7 @@ fn plan_model_catalog_op(
             "Codex model catalog planning requires project config.toml".into(),
         ));
     };
-    let relative_path = ".codex/cc-switch-model-catalog.json";
+    let relative_path = ".codex/agent-party-model-catalog.json";
     let path = root.join(relative_path);
     ensure_project_parent(root, Path::new(".codex"), false)?;
     ensure_regular_target(&path)?;
@@ -1837,7 +1837,7 @@ fn plan_model_catalog_op(
             crate::live::project::codex::catalog_pointer_for(config_dir, document);
         if Path::new(&desired_pointer).is_absolute() {
             warnings.push(
-                "Codex 项目模型目录指针使用本机绝对路径；将项目复制到其他电脑后需要重新部署 Profile。目录文件位于 .codex/cc-switch-model-catalog.json。"
+                "Codex 项目模型目录指针使用本机绝对路径；将项目复制到其他电脑后需要重新部署 Profile。目录文件位于 .codex/agent-party-model-catalog.json。"
                     .to_string(),
             );
         }
@@ -2978,7 +2978,7 @@ fn backup_path(destination: &Path) -> PathBuf {
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("skill");
-    parent.join(format!(".{name}.cc-switch-{}.bak", uuid::Uuid::new_v4()))
+    parent.join(format!(".{name}.agent-party-{}.bak", uuid::Uuid::new_v4()))
 }
 
 fn rollback_skill_ops(undo: &[SkillUndo]) -> Vec<String> {
@@ -4044,8 +4044,8 @@ fn replace_skill_directory(
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("skill");
-    let staged = parent.join(format!(".{name}.cc-switch-{nonce}.tmp"));
-    let backup = parent.join(format!(".{name}.cc-switch-{nonce}.bak"));
+    let staged = parent.join(format!(".{name}.agent-party-{nonce}.tmp"));
+    let backup = parent.join(format!(".{name}.agent-party-{nonce}.bak"));
     if let Err(err) = copy_tree(source, &staged) {
         let _ = fs::remove_dir_all(&staged);
         return Err(err);
@@ -4185,7 +4185,7 @@ fn manifest_path(root: &Path, app: &str) -> Result<PathBuf, AppError> {
     let key = format!("{}\0{app}", root.to_string_lossy());
     let digest = crate::live::engine::sha256_hex(key.as_bytes());
     let dir = crate::config::get_home_dir()
-        .join(".cc-switch")
+        .join(".agent-party")
         .join("project-profile-manifests");
     fs::create_dir_all(&dir).map_err(|err| AppError::io(&dir, err))?;
     Ok(dir.join(format!("{digest}.json")))
@@ -5185,7 +5185,7 @@ mod tests {
             test_projects::deploy(&state, &profile.id, ProfileScope::Codex, None).unwrap(),
             ProjectDeployResult::Applied { .. }
         ));
-        let project_catalog_path = root.join(".codex/cc-switch-model-catalog.json");
+        let project_catalog_path = root.join(".codex/agent-party-model-catalog.json");
         let deployed: Value =
             serde_json::from_slice(&fs::read(&project_catalog_path).unwrap()).unwrap();
         assert_eq!(deployed["models"][0]["slug"], "gpt-profile");
@@ -5207,7 +5207,7 @@ mod tests {
         assert!(config["model_catalog_json"]
             .as_str()
             .unwrap()
-            .ends_with("cc-switch-model-catalog.json"));
+            .ends_with("agent-party-model-catalog.json"));
         let manifest = load_manifest(&root, "codex").unwrap();
         assert!(manifest.codex_model_catalog_hash.is_some());
         assert!(manifest.codex_model_catalog_pointer_hash.is_some());
@@ -5276,7 +5276,7 @@ mod tests {
                 Some("http://localhost:3000/v1")
             );
             let catalog: Value = serde_json::from_slice(
-                &fs::read(root.join(".codex/cc-switch-model-catalog.json")).unwrap(),
+                &fs::read(root.join(".codex/agent-party-model-catalog.json")).unwrap(),
             )
             .unwrap();
             let entry = catalog["models"]
@@ -5383,7 +5383,7 @@ mod tests {
             Some(900000)
         );
         let catalog: Value = serde_json::from_slice(
-            &fs::read(target.path().join(".codex/cc-switch-model-catalog.json")).unwrap(),
+            &fs::read(target.path().join(".codex/agent-party-model-catalog.json")).unwrap(),
         )
         .unwrap();
         let model = catalog["models"]

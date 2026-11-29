@@ -38,7 +38,7 @@ impl Drop for EnvVars {
     }
 }
 
-/// A temporary directory as `CC_SWITCH_TEST_HOME`, with settings reloaded from
+/// A temporary directory as `AGENT_PARTY_TEST_HOME`, with settings reloaded from
 /// it. On drop the previous home comes back and settings are reloaded again.
 pub(crate) struct TestHome {
     env: Option<EnvVars>,
@@ -48,7 +48,7 @@ pub(crate) struct TestHome {
 impl TestHome {
     pub(crate) fn new() -> Self {
         let dir = tempfile::tempdir().expect("create test home");
-        let env = EnvVars::new().set("CC_SWITCH_TEST_HOME", dir.path());
+        let env = EnvVars::new().set("AGENT_PARTY_TEST_HOME", dir.path());
         crate::settings::reload_settings().expect("reload settings for test home");
         Self {
             env: Some(env),
@@ -68,7 +68,7 @@ impl Drop for TestHome {
     }
 }
 
-/// A temporary directory as `HOME`, `USERPROFILE` and `CC_SWITCH_TEST_HOME`.
+/// A temporary directory as `HOME`, `USERPROFILE` and `AGENT_PARTY_TEST_HOME`.
 /// All three come back on drop. Settings are not reloaded.
 pub(crate) struct TempUserHome {
     _env: EnvVars,
@@ -81,7 +81,7 @@ impl TempUserHome {
         let env = EnvVars::new()
             .set("HOME", dir.path())
             .set("USERPROFILE", dir.path())
-            .set("CC_SWITCH_TEST_HOME", dir.path());
+            .set("AGENT_PARTY_TEST_HOME", dir.path());
         Self { _env: env, dir }
     }
 

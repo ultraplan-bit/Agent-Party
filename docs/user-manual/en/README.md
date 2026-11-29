@@ -1,11 +1,11 @@
-# CC Switch User Manual
+# Agent Party User Manual
 
 > All-in-One Assistant for Claude Code / Claude Desktop / Codex / Gemini CLI / Grok Build / OpenCode / OpenClaw / Hermes / Pi / MiniMax Code
 
 ## Table of Contents
 
 ```
-📚 CC Switch User Manual
+📚 Agent Party User Manual
 │
 ├── 1. Getting Started
 │   ├── 1.1 Introduction
@@ -92,7 +92,7 @@
 
 | File | Description |
 |------|-------------|
-| [5.1-config-files.md](./5-faq/5.1-config-files.md) | CC Switch storage, CLI configuration file formats |
+| [5.1-config-files.md](./5-faq/5.1-config-files.md) | Agent Party storage, CLI configuration file formats |
 | [5.2-questions.md](./5-faq/5.2-questions.md) | Frequently asked questions |
 | [5.3-deeplink.md](./5-faq/5.3-deeplink.md) | Deep link protocol, generation and usage |
 | [5.4-env-conflict.md](./5-faq/5.4-env-conflict.md) | Environment variable conflict detection and resolution |
@@ -110,7 +110,7 @@
 
 - Documentation version: v4.0.4
 - Last updated: 2026-10-07
-- Applicable to CC Switch v4.0.4+
+- Applicable to Agent Party v4.0.4+
 
 ### Recent Major Changes (v4.0)
 
@@ -126,5 +126,5 @@
 
 Feel free to submit Issues or PRs to improve the documentation:
 
-- [GitHub Issues](https://github.com/farion1231/cc-switch/issues)
-- [GitHub Repository](https://github.com/farion1231/cc-switch)
+- [GitHub Issues](https://github.com/ultraplan-bit/cc-switch/issues)
+- [GitHub Repository](https://github.com/ultraplan-bit/cc-switch)

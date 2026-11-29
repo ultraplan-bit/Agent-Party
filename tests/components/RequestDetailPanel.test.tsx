@@ -56,6 +56,31 @@ const renderWith = (request: RequestLog) => {
 };
 
 describe("RequestDetailPanel", () => {
+  it("opens in the content area and leaves sidebar navigation available", () => {
+    const onClose = vi.fn();
+    const navigate = vi.fn();
+    useRequestDetailMock.mockReturnValue({ data: log({}), isLoading: false });
+    const shell = (requestId: string | null) => (
+      <>
+        <nav>
+          <button onClick={navigate}>Providers</button>
+        </nav>
+        <main id="content-area">
+          <RequestDetailPanel requestId={requestId} onClose={onClose} />
+        </main>
+      </>
+    );
+    const { rerender } = render(shell(null));
+    rerender(shell("req_1"));
+    const page = screen.getByRole("region", { name: "usage.requestDetail" });
+    expect(page.parentElement).toHaveAttribute("id", "content-area");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Providers" }));
+    expect(navigate).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "common.back" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it("copies the full request ID even when the row truncates it", async () => {
     const longId =
       "resp_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";

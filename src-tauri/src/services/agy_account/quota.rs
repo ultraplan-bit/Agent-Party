@@ -1,17 +1,17 @@
 //! 直接向 Google 查某个 Antigravity 账号的剩余额度（授权中心逐个账号显示）。
 //!
-//! 和 agy 的 `/usage` 是同一个接口、同一组额度桶，区别是用 CC Switch 存的那份令牌查，
+//! 和 agy 的 `/usage` 是同一个接口、同一组额度桶，区别是用 Agent Party 存的那份令牌查，
 //! 不用先把 agy 切到这个号。服务端按 User-Agent 决定回什么：不带 `antigravity` 一律
 //! 403「没有有效许可」；带了但不是 `antigravity/cli/<版本>`（或版本低于 1.2.0）时只回
 //! Claude 和 GPT 那组，Gemini 那组整个省掉。所以 UA 写成
-//! `cc-switch/<版本> (antigravity/cli/<本机 agy 版本>)`：照实报 CC Switch，括号里补上
+//! `agent-party/<版本> (antigravity/cli/<本机 agy 版本>)`：照实报 Agent Party，括号里补上
 //! 服务端要的客户端标识，版本取本机装的 agy，读不到时用 `FALLBACK_AGY_VERSION`。
 //! 只查额度，不调模型、不做预热，也不据额度自动换号。
 //!
 //! 顺序和 agy 1.5.5 一致：先调一次 `loadCodeAssist` 拿套餐、`cloudaicompanionProject` 和使用资格，
 //! 再把 `project` 带给 `retrieveUserQuotaSummary`（免费普通号的托管项目如 `aicode-consumers`
 //! 不带时会被判成 403「没有有效许可」）。没有资格或锁区（如 `UNSUPPORTED_LOCATION`）的号在第一步
-//! 就直接把 Google 给的原因原样显示，免得看着像 CC Switch 的问题，也不用再发第二次请求。
+//! 就直接把 Google 给的原因原样显示，免得看着像 Agent Party 的问题，也不用再发第二次请求。
 //!
 //! 接口地址必须和 agy 用的一致：agy（1.5 起，见 `~/.gemini/antigravity-cli/log`）所有请求都发往
 //! `daily-cloudcode-pa`，Gemini 那组的用量也记在那边；`cloudcode-pa` 回的 Gemini 桶是另一份
@@ -121,7 +121,7 @@ struct ErrorDetail {
 
 fn user_agent(agy_version: &str) -> String {
     format!(
-        "cc-switch/{} (antigravity/cli/{agy_version})",
+        "agent-party/{} (antigravity/cli/{agy_version})",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -605,10 +605,10 @@ mod tests {
     }
 
     #[test]
-    fn user_agent_names_cc_switch_and_the_agy_cli_version() {
+    fn user_agent_names_agent_party_and_the_agy_cli_version() {
         // 服务端只在看到 `antigravity/cli/<版本>` 时才回 Gemini 那组，写成 `(antigravity)` 会漏
         let ua = user_agent("1.4.6");
-        assert!(ua.starts_with("cc-switch/"));
+        assert!(ua.starts_with("agent-party/"));
         assert!(ua.ends_with(" (antigravity/cli/1.4.6)"));
         assert!(user_agent(FALLBACK_AGY_VERSION).contains("antigravity/cli/"));
     }

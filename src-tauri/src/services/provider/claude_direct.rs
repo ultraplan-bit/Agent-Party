@@ -127,7 +127,7 @@ pub(crate) fn run(
 /// 正在运行的 Claude Code 能跟着切换的补丁：删掉的连接字段、独有字段先写成 `""`（见
 /// [`with_tombstones`]）。
 ///
-/// 退出 CC Switch 时的分离不加：进程马上退出，开着的会话这时指着的是马上要停的代理，
+/// 退出 Agent Party 时的分离不加：进程马上退出，开着的会话这时指着的是马上要停的代理，
 /// 照旧删键，下次启动接管时再写。
 pub(crate) fn for_live(op: &str, patch: &JsonPatch) -> JsonPatch {
     if op == op::DETACH {
@@ -140,14 +140,14 @@ pub(crate) fn for_live(op: &str, patch: &JsonPatch) -> JsonPatch {
 /// （2.1.318），开着的会话 2 秒内就会读到。留足余量，忙着的会话晚一点读也赶得上。
 const TOMBSTONE_TTL: Duration = Duration::from_secs(10);
 
-/// 退出 CC Switch 时墓碑至少要留多久才删：开着的会话来得及读到就行，不让退出等满
+/// 退出 Agent Party 时墓碑至少要留多久才删：开着的会话来得及读到就行，不让退出等满
 /// [`TOMBSTONE_TTL`]。
 const TOMBSTONE_MIN_VISIBLE: Duration = Duration::from_secs(3);
 
 /// 每次写 Claude live 加一。删墓碑前核对：之后又写过就不删，由最后那次写入删。
 static LIVE_WRITES: AtomicU64 = AtomicU64::new(0);
 
-/// 还没删的墓碑记在这台设备的状态目录里：CC Switch 在墓碑删掉之前退出或崩溃，下次启动时
+/// 还没删的墓碑记在这台设备的状态目录里：Agent Party 在墓碑删掉之前退出或崩溃，下次启动时
 /// 接着删，空串不会一直留在 `settings.json` 里。
 const TOMBSTONE_MARKER: &str = "claude-tombstones.json";
 
@@ -227,7 +227,7 @@ pub(crate) fn note_tombstones(
     };
     if let Err(error) = crate::config::write_json_file(&store.file(TOMBSTONE_MARKER), &marker) {
         // 记不下来照样切：几秒后的删除不靠它，只是退出、崩溃后没法接着删
-        log::warn!("[Claude] 记录墓碑失败，CC Switch 提前退出时可能留下空值: {error}");
+        log::warn!("[Claude] 记录墓碑失败，Agent Party 提前退出时可能留下空值: {error}");
     }
     Some(keys)
 }
@@ -361,7 +361,7 @@ pub(crate) fn resume_tombstone_sweep() {
     });
 }
 
-/// 退出 CC Switch 时（指回直连之后）：还没删的墓碑现在删掉，不留到下次启动。刚写进去不到
+/// 退出 Agent Party 时（指回直连之后）：还没删的墓碑现在删掉，不留到下次启动。刚写进去不到
 /// [`TOMBSTONE_MIN_VISIBLE`] 的，先等开着的会话读到（最多等这么久）。会阻塞，在阻塞线程上调。
 pub(crate) fn finish_tombstones_before_exit() {
     let store = DeviceStore::for_device();
@@ -574,7 +574,7 @@ mod tests {
         );
         run(&db, op::DETACH, Some(&patch), PendingTarget::default()).expect("detach");
 
-        // 退出 CC Switch 时没人删墓碑：照旧直接删，不留空串
+        // 退出 Agent Party 时没人删墓碑：照旧直接删，不留空串
         assert_eq!(read_live()["env"], json!({ "API_TIMEOUT_MS": "300000" }));
         assert!(take_scheduled().is_empty());
     }

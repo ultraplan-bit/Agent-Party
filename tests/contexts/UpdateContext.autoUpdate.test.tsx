@@ -4,6 +4,7 @@ import { UpdateProvider, useUpdate } from "@/contexts/UpdateContext";
 
 const mocks = vi.hoisted(() => ({
   status: {
+    configured: true,
     supported: true,
     enabled: false,
     downloading: false,
@@ -47,6 +48,7 @@ function Probe() {
 describe("UpdateProvider auto update", () => {
   beforeEach(() => {
     vi.useRealTimers();
+    mocks.status.configured = true;
     mocks.status.ready = null;
     mocks.status.enabled = false;
     mocks.status.downloading = false;
@@ -62,6 +64,24 @@ describe("UpdateProvider auto update", () => {
   const available = (version: string) => ({
     status: "available",
     info: { currentVersion: "4.0.0", availableVersion: version },
+  });
+
+  it("does not check or download updates without a configured channel", async () => {
+    vi.useFakeTimers();
+    mocks.status.configured = false;
+    mocks.status.enabled = true;
+    render(
+      <UpdateProvider>
+        <Probe />
+      </UpdateProvider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(ctx.updateConfigured).toBe(false);
+    expect(mocks.checkForUpdate).not.toHaveBeenCalled();
+    expect(mocks.downloadAppUpdate).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 
   it("starts the background download as soon as the startup check finds a new version", async () => {

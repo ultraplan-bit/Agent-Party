@@ -17,6 +17,8 @@ export interface ReadyUpdate {
 
 /** 后端 `app_update::AutoUpdateStatus`。 */
 export interface AutoUpdateStatus {
+  /** 此构建是否配置了本项目的更新源和签名公钥 */
+  configured: boolean;
   /** 这台机器能不能自动安装（便携版、Linux 非 AppImage 不行） */
   supported: boolean;
   /** 自动下载开关是否打开 */

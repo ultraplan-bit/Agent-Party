@@ -3,7 +3,7 @@ import type { AppId } from "@/lib/api/types";
 import { useToggleSkillApp } from "@/hooks/useSkills";
 import { APP_IDS_WITH, appHas } from "@/config/appSpecs";
 
-const STORAGE_KEY = "cc-switch:skills:install-to";
+const STORAGE_KEY = "agent-party:skills:install-to";
 const DEFAULT_TARGETS: AppId[] = ["claude", "codex"];
 
 function readStored(): AppId[] | null {

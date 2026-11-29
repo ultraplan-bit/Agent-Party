@@ -198,9 +198,9 @@ async fn respond(
     stream.shutdown().await
 }
 
-const PAGE_DONE: &str = "<!doctype html><meta charset=utf-8><title>CC Switch</title><body style=\"font-family:system-ui;padding:48px\"><h2>登录成功 · Signed in</h2><p>可以关闭这个页面，回到 CC Switch。<br>You can close this page and return to CC Switch.</p></body>";
-const PAGE_FAILED: &str = "<!doctype html><meta charset=utf-8><title>CC Switch</title><body style=\"font-family:system-ui;padding:48px\"><h2>登录没有完成 · Sign-in not completed</h2><p>回到 CC Switch 重新添加账号。<br>Return to CC Switch and add the account again.</p></body>";
-const PAGE_MISMATCH: &str = "<!doctype html><meta charset=utf-8><title>CC Switch</title><body style=\"font-family:system-ui;padding:48px\"><h2>这个登录链接已过期 · This sign-in link has expired</h2></body>";
+const PAGE_DONE: &str = "<!doctype html><meta charset=utf-8><title>Agent Party</title><body style=\"font-family:system-ui;padding:48px\"><h2>登录成功 · Signed in</h2><p>可以关闭这个页面，回到 Agent Party。<br>You can close this page and return to Agent Party.</p></body>";
+const PAGE_FAILED: &str = "<!doctype html><meta charset=utf-8><title>Agent Party</title><body style=\"font-family:system-ui;padding:48px\"><h2>登录没有完成 · Sign-in not completed</h2><p>回到 Agent Party 重新添加账号。<br>Return to Agent Party and add the account again.</p></body>";
+const PAGE_MISMATCH: &str = "<!doctype html><meta charset=utf-8><title>Agent Party</title><body style=\"font-family:system-ui;padding:48px\"><h2>这个登录链接已过期 · This sign-in link has expired</h2></body>";
 
 #[derive(Debug, Deserialize)]
 pub struct TokenResponse {
@@ -305,7 +305,7 @@ const USERINFO_ENDPOINT: &str = "https://openidconnect.googleapis.com/v1/userinf
 const USERINFO_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// 用 access token 问 Google 这是谁（OIDC userinfo，返回字段和 id_token 里的一样）。
-/// agy 1.5 起钥匙串里不再存 id_token，CC Switch 还没收录的号只能这样认；问不到返回 `None`。
+/// agy 1.5 起钥匙串里不再存 id_token，Agent Party 还没收录的号只能这样认；问不到返回 `None`。
 pub async fn fetch_identity(access_token: &str) -> Option<IdentityClaims> {
     let response = crate::proxy::http_client::get()
         .get(USERINFO_ENDPOINT)

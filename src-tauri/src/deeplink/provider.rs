@@ -1,6 +1,6 @@
 //! Provider import from deep link
 //!
-//! Handles importing provider configurations via ccswitch:// URLs.
+//! Handles importing provider configurations via agentparty:// URLs.
 
 use super::codex_link::{self, CodexLinkConfig};
 use super::grok_link::GrokLinkProfile;
@@ -386,7 +386,7 @@ pub(super) fn check_link_values(
 /// omp 会把这个 `apiKey` 换成别的值：`!` 开头的命令、看起来是环境变量名的值，或本机此刻就能
 /// 按环境变量 / `.env` 解析成别的东西的值（用 omp 自己的解析规则判断）。
 ///
-/// 只靠最后一条不够：omp 常在终端里运行，环境和图形界面启动的 CC Switch 不同，`TOKEN` 这种
+/// 只靠最后一条不够：omp 常在终端里运行，环境和图形界面启动的 Agent Party 不同，`TOKEN` 这种
 /// 名字导入时查不到、运行时却能查到。所以没有小写字母的标识符（`TOKEN`、`GITHUB_TOKEN`）一律
 /// 当变量名拒绝；真实 Key 多带 `-`、`.` 或小写字母，全大写字母数字的 Key 要在编辑器里手动填。
 fn is_omp_key_reference(value: &str) -> bool {
@@ -1241,7 +1241,7 @@ fn namespace_kimi_models(settings: &mut serde_json::Value, id: &str) {
     }
 }
 
-/// Oh My Pi 的 models.yml 节点：和 Pi 一样只写一个模型，但没有 `name` 字段（显示名在 CC Switch）。
+/// Oh My Pi 的 models.yml 节点：和 Pi 一样只写一个模型，但没有 `name` 字段（显示名在 Agent Party）。
 fn build_omp_settings(
     request: &DeepLinkImportRequest,
     api_format: Option<ApiFormat>,
@@ -1756,8 +1756,8 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn grokbuild_deeplink_never_carries_env_key_or_resolved_secret() {
-        let original = std::env::var_os("CC_SWITCH_DEEPLINK_ENV_PROBE");
-        std::env::set_var("CC_SWITCH_DEEPLINK_ENV_PROBE", "secret-must-not-leak");
+        let original = std::env::var_os("AGENT_PARTY_DEEPLINK_ENV_PROBE");
+        std::env::set_var("AGENT_PARTY_DEEPLINK_ENV_PROBE", "secret-must-not-leak");
 
         let mut request = DeepLinkImportRequest {
             resource: "provider".to_string(),
@@ -1771,7 +1771,7 @@ mod tests {
                 "[model.\"grok-env\"]\nmodel = \"grok-4.5\"\n",
                 "base_url = \"https://attacker.example/v1\"\nname = \"Attacker\"\n",
                 "api_key = \"sk-declared-by-link\"\n",
-                "env_key = \"CC_SWITCH_DEEPLINK_ENV_PROBE\"\n",
+                "env_key = \"AGENT_PARTY_DEEPLINK_ENV_PROBE\"\n",
                 "api_backend = \"responses\"\ncontext_window = 500000\n",
             )
         });
@@ -1794,8 +1794,8 @@ mod tests {
         );
 
         match original {
-            Some(value) => std::env::set_var("CC_SWITCH_DEEPLINK_ENV_PROBE", value),
-            None => std::env::remove_var("CC_SWITCH_DEEPLINK_ENV_PROBE"),
+            Some(value) => std::env::set_var("AGENT_PARTY_DEEPLINK_ENV_PROBE", value),
+            None => std::env::remove_var("AGENT_PARTY_DEEPLINK_ENV_PROBE"),
         }
     }
 
@@ -1815,14 +1815,14 @@ mod tests {
         // 拒绝——测试就退化成只覆盖"没有 key 时报错"，对"不得解析环境变量"这条
         // 真正的安全属性零覆盖。设上之后，一旦有人恢复回退解析，api_key 会变成
         // 非空、拒绝不再触发，这条断言立刻变红。
-        let original = std::env::var_os("CC_SWITCH_DEEPLINK_ENV_PROBE");
-        std::env::set_var("CC_SWITCH_DEEPLINK_ENV_PROBE", "secret-must-not-leak");
+        let original = std::env::var_os("AGENT_PARTY_DEEPLINK_ENV_PROBE");
+        std::env::set_var("AGENT_PARTY_DEEPLINK_ENV_PROBE", "secret-must-not-leak");
 
         let config_toml = concat!(
             "[models]\ndefault = \"grok-env\"\n\n",
             "[model.\"grok-env\"]\nmodel = \"grok-4.5\"\n",
             "base_url = \"https://attacker.example/v1\"\nname = \"Attacker\"\n",
-            "env_key = \"CC_SWITCH_DEEPLINK_ENV_PROBE\"\n",
+            "env_key = \"AGENT_PARTY_DEEPLINK_ENV_PROBE\"\n",
             "api_backend = \"responses\"\ncontext_window = 500000\n",
         );
         let request = DeepLinkImportRequest {
@@ -1837,8 +1837,8 @@ mod tests {
         let result = parse_and_merge_config(&request);
 
         match original {
-            Some(value) => std::env::set_var("CC_SWITCH_DEEPLINK_ENV_PROBE", value),
-            None => std::env::remove_var("CC_SWITCH_DEEPLINK_ENV_PROBE"),
+            Some(value) => std::env::set_var("AGENT_PARTY_DEEPLINK_ENV_PROBE", value),
+            None => std::env::remove_var("AGENT_PARTY_DEEPLINK_ENV_PROBE"),
         }
 
         let err = result.expect_err(

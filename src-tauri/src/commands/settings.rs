@@ -1,6 +1,5 @@
 use crate::error::AppError;
 use tauri::{AppHandle, Emitter};
-use tauri_plugin_updater::UpdaterExt;
 
 /// 应用更新下载进度（通过 `update-download-progress` 事件发给前端）。
 #[derive(Clone, serde::Serialize)]
@@ -328,11 +327,13 @@ async fn install_and_restart(
 /// 自动更新的状态：能不能自动安装、是否在下载、已下好待装的版本。
 #[tauri::command]
 pub async fn get_auto_update_status(
+    app: AppHandle,
     state: tauri::State<'_, crate::store::AppState>,
 ) -> Result<crate::app_update::AutoUpdateStatus, String> {
-    Ok(crate::app_update::status(crate::tray::routing_in_use(
-        state.inner(),
-    )))
+    Ok(crate::app_update::status(
+        &app,
+        crate::tray::routing_in_use(state.inner()),
+    ))
 }
 
 /// 立刻在后台检查并下载最新版本（打开自动更新开关时调用）。不支持自动安装的机器直接返回空。
@@ -340,6 +341,7 @@ pub async fn get_auto_update_status(
 pub async fn download_app_update(
     app: AppHandle,
 ) -> Result<Option<crate::app_update::ReadyUpdate>, String> {
+    crate::app_update::require_configured(&app)?;
     if !crate::app_update::auto_install_supported() {
         return Ok(None);
     }
@@ -353,10 +355,7 @@ pub async fn download_app_update(
 /// 升级无法解决，而不是让其反复尝试。
 #[tauri::command]
 pub async fn check_app_update_available(app: AppHandle) -> Result<Option<String>, String> {
-    let updater = app
-        .updater_builder()
-        .build()
-        .map_err(|e| format!("初始化更新器失败: {e}"))?;
+    let updater = crate::app_update::build_updater(&app)?;
     let update = updater
         .check()
         .await

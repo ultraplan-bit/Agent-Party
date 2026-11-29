@@ -67,7 +67,7 @@ describe("McpConfirmation", () => {
         url: "https://docs.example.com/mcp",
         headers: {
           Authorization: "Bearer super-secret-token-value",
-          "X-Client": "cc-switch",
+          "X-Client": "agent-party",
         },
       },
     });
@@ -78,7 +78,7 @@ describe("McpConfirmation", () => {
     expect(
       screen.queryByText(/super-secret-token-value/),
     ).not.toBeInTheDocument();
-    expect(screen.getByText(/X-Client=cc-switch/)).toBeInTheDocument();
+    expect(screen.getByText(/X-Client=agent-party/)).toBeInTheDocument();
     expect(
       screen.queryByText("deeplink.risk.mcpDangerousField"),
     ).not.toBeInTheDocument();

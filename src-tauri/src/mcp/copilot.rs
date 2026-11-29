@@ -2,7 +2,7 @@
 //!
 //! 原生格式：stdio 写作 `"type": "local"`（`command` / `args` / `env`），远程是 `http` 或
 //! `sse`（`url` / `headers`）；每项都带 `tools` 过滤，默认 `["*"]`。禁用在 Copilot 里是
-//! `settings.json` 的 `disabledMcpServers`，CC Switch 停用时直接移除条目（同 Kimi），
+//! `settings.json` 的 `disabledMcpServers`，Agent Party 停用时直接移除条目（同 Kimi），
 //! 导入时把禁用名单里的条目记为未启用。
 //!
 //! `tools`、`timeout` 只有 Copilot 认，不进统一格式（Claude 等应用原样写出统一格式）。停用会删掉
@@ -31,7 +31,7 @@ enum Change<'a> {
     Write(&'a Value),
     /// 停用：删条目，记下 `tools`、`timeout`。
     Disable,
-    /// 从 CC Switch 删除：删条目，也忘掉记下的选项。
+    /// 从 Agent Party 删除：删条目，也忘掉记下的选项。
     Delete,
 }
 
@@ -136,7 +136,7 @@ pub(crate) fn sync_and_commit<T>(
     commit_change(id, Change::from_enabled(spec), commit)
 }
 
-/// 从 CC Switch 删除这个 MCP：删条目，不记停用选项。
+/// 从 Agent Party 删除这个 MCP：删条目，不记停用选项。
 pub(crate) fn delete_and_commit<T>(
     id: &str,
     commit: impl FnOnce() -> Result<T, AppError>,
@@ -318,7 +318,7 @@ fn transport_spec(spec: &Value) -> Value {
     spec
 }
 
-/// 原生条目 → CC Switch 统一格式：`local` 即 `stdio`，去掉 Copilot 独有的 `tools`、`timeout`。
+/// 原生条目 → Agent Party 统一格式：`local` 即 `stdio`，去掉 Copilot 独有的 `tools`、`timeout`。
 fn unified_spec(native: &Value) -> Value {
     let mut spec = native.clone();
     let Some(object) = spec.as_object_mut() else {

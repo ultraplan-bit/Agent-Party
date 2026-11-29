@@ -44,13 +44,13 @@ struct TestHomeGuard {
 impl TestHomeGuard {
     fn new() -> Self {
         let temp_dir = tempfile::tempdir().expect("create isolated test home");
-        let env = EnvVars::new().set("CC_SWITCH_TEST_HOME", temp_dir.path());
+        let env = EnvVars::new().set("AGENT_PARTY_TEST_HOME", temp_dir.path());
         // Prevent the Windows legacy-HOME fallback without mutating HOME:
         // an existing default DB keeps get_app_config_dir() anchored under
-        // CC_SWITCH_TEST_HOME and makes import exercise its safety backup.
-        let config_dir = temp_dir.path().join(".cc-switch");
+        // AGENT_PARTY_TEST_HOME and makes import exercise its safety backup.
+        let config_dir = temp_dir.path().join(".agent-party");
         std::fs::create_dir_all(&config_dir).expect("create isolated config directory");
-        std::fs::File::create(config_dir.join("cc-switch.db"))
+        std::fs::File::create(config_dir.join("agent-party.db"))
             .expect("create isolated database sentinel");
         let guard = Self {
             _env: env,
@@ -135,13 +135,13 @@ fn import_rejects_cross_file_statements_and_leaves_no_file_behind() -> Result<()
     for (label, template) in cases {
         let target = test_home
             .path()
-            .join(format!("cc-switch-authorizer-{label}.sqlite"));
+            .join(format!("agent-party-authorizer-{label}.sqlite"));
 
         // 合法的导出头 + 越界语句。头部校验只比前缀，这份输入过得了它，
         // 真正拦下来的必须是 authorizer。
         let malicious = format!(
             "{}\n{}\n",
-            super::CC_SWITCH_SQL_EXPORT_HEADER,
+            super::AGENT_PARTY_SQL_EXPORT_HEADER,
             template.replace("{path}", &target.to_string_lossy().replace('\'', "''"))
         );
 
@@ -264,7 +264,7 @@ fn import_interrupts_infinite_recursive_cte_before_hanging() -> Result<(), AppEr
     let db = Database::memory()?;
     let dos_sql = format!(
         "{}\nWITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM cnt) SELECT MAX(x) FROM cnt;\n",
-        super::CC_SWITCH_SQL_EXPORT_HEADER
+        super::AGENT_PARTY_SQL_EXPORT_HEADER
     );
 
     let started = std::time::Instant::now();
@@ -694,14 +694,14 @@ fn import_rejects_header_only_sql_and_keeps_existing_database() -> Result<(), Ap
 
     let header_only = format!(
         "{}\nPRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCOMMIT;\n",
-        super::CC_SWITCH_SQL_EXPORT_HEADER
+        super::AGENT_PARTY_SQL_EXPORT_HEADER
     );
     let error = target
         .import_sql_string(&header_only)
         .expect_err("缺少原始 schema 的文件必须被拒绝");
     assert!(
-        error.to_string().contains("required CC Switch tables")
-            || error.to_string().contains("CC Switch 必需表"),
+        error.to_string().contains("required Agent Party tables")
+            || error.to_string().contains("Agent Party 必需表"),
         "应由原始 schema 校验拒绝，实际错误: {error}"
     );
 
@@ -810,7 +810,7 @@ fn failed_sql_import_keeps_the_existing_database_unchanged() -> Result<(), AppEr
 
     let invalid_sql = format!(
         "{}\nBEGIN TRANSACTION;\nCREATE TABLE partial (id INTEGER);\nTHIS IS NOT SQL;\n",
-        super::CC_SWITCH_SQL_EXPORT_HEADER
+        super::AGENT_PARTY_SQL_EXPORT_HEADER
     );
     assert!(target.import_sql_string(&invalid_sql).is_err());
 
@@ -846,7 +846,7 @@ fn import_rejects_truncated_open_transaction_and_keeps_live_database() -> Result
     let exported = source.export_sql_string()?;
     let truncated = exported
         .strip_suffix("COMMIT;\nPRAGMA foreign_keys=ON;\n")
-        .expect("CC Switch export should end with a committed transaction");
+        .expect("Agent Party export should end with a committed transaction");
 
     let target = Database::memory()?;
     {
@@ -1918,7 +1918,7 @@ fn backup_publish_retries_a_noclobber_name_collision() -> Result<(), AppError> {
             entry
                 .file_name()
                 .to_string_lossy()
-                .starts_with(".cc-switch-backup-")
+                .starts_with(".agent-party-backup-")
         })
         .count();
     assert_eq!(
@@ -2419,9 +2419,10 @@ fn tidy_removes_only_stale_backup_temp_files() -> Result<(), AppError> {
     let _settings = SettingsGuard::with_backup_limits(1, None);
     let dir = backups_dir()?;
     let day = 24 * 3600;
-    let stale_temp = write_aged_file(&dir, ".cc-switch-backup-crash.tmp", 16, 2 * day)?;
-    let stale_journal = write_aged_file(&dir, ".cc-switch-backup-crash.tmp-journal", 16, 2 * day)?;
-    let fresh_temp = write_aged_file(&dir, ".cc-switch-backup-running.tmp", 16, 60)?;
+    let stale_temp = write_aged_file(&dir, ".agent-party-backup-crash.tmp", 16, 2 * day)?;
+    let stale_journal =
+        write_aged_file(&dir, ".agent-party-backup-crash.tmp-journal", 16, 2 * day)?;
+    let fresh_temp = write_aged_file(&dir, ".agent-party-backup-running.tmp", 16, 60)?;
     let unrelated = write_aged_file(&dir, "notes.tmp", 16, 2 * day)?;
     let older_backup = write_aged_file(&dir, "a.db", 16, 2 * day)?;
     let backup = write_aged_file(&dir, "b.db", 16, day)?;

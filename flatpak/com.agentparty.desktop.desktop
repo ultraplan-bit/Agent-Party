@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=CC Switch
+Name=Agent Party
 Comment=All-in-One Assistant for Claude Code, Codex & Gemini CLI
-Exec=cc-switch
-Icon=com.ccswitch.desktop
+Exec=agent-party
+Icon=com.agentparty.desktop
 Terminal=false
 Categories=Utility;Development;
 StartupNotify=true

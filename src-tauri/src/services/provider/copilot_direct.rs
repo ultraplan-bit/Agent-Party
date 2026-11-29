@@ -115,7 +115,7 @@ mod tests {
     /// 临时 home + 临时 `COPILOT_HOME` 下跑 Copilot 的供应商服务。
     fn with_copilot_home(test: impl FnOnce(&AppState, &std::path::Path)) {
         let dir = tempfile::tempdir().unwrap();
-        let env = EnvVars::new().set("CC_SWITCH_TEST_HOME", dir.path());
+        let env = EnvVars::new().set("AGENT_PARTY_TEST_HOME", dir.path());
         let copilot_home = dir.path().join(".copilot");
         let guard = CopilotHomeGuard::new(&copilot_home);
         let state = AppState::new(Arc::new(Database::memory().unwrap()));

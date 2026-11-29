@@ -24,7 +24,7 @@ pub(super) fn is_opencode_upstream(upstream_host: Option<&str>) -> bool {
 ///
 /// The gateway uses the session id for upstream routing and prompt caching, so
 /// it must not change between the turns of a conversation. Claude Desktop hands
-/// CC Switch a fresh id on every request, which defeats that; hashing the
+/// Agent Party a fresh id on every request, which defeats that; hashing the
 /// conversation prefix keeps the id stable while still separating conversations.
 pub(super) fn conversation_fingerprint(body: &Value) -> Option<String> {
     let mut hasher = Sha256::new();
@@ -49,7 +49,7 @@ pub(super) fn conversation_fingerprint(body: &Value) -> Option<String> {
         return None;
     }
     let digest = format!("{:x}", hasher.finalize());
-    Some(format!("ccsw-{}", &digest[..32]))
+    Some(format!("agent-party-{}", &digest[..32]))
 }
 
 /// A stable session header the client already sends and the gateway recognises

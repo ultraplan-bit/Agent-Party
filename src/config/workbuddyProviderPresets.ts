@@ -147,7 +147,7 @@ export function setWorkBuddyCanDisableThinking(
 }
 
 /**
- * CC Switch 侧的供应商配置：`vendor` / `url` / `apiKey` 写入时复制到每个模型条目。
+ * Agent Party 侧的供应商配置：`vendor` / `url` / `apiKey` 写入时复制到每个模型条目。
  * 只走 OpenAI Chat Completions，`url` 填完整的 `/chat/completions` 地址。
  * 旧条目可能带 `api` 字段（以前可选 Responses），编辑保存时原样保留、同样复制到条目。
  */

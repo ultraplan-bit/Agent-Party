@@ -27,10 +27,10 @@ static DIRECT_NO_REDIRECT_CLIENT: OnceLock<Client> = OnceLock::new();
 /// 当前代理 URL（用于日志和状态查询）
 static CURRENT_PROXY_URL: OnceLock<RwLock<Option<String>>> = OnceLock::new();
 
-/// CC Switch 代理服务器当前监听的端口
-static CC_SWITCH_PROXY_PORT: OnceLock<RwLock<u16>> = OnceLock::new();
+/// Agent Party 代理服务器当前监听的端口
+static AGENT_PARTY_PROXY_PORT: OnceLock<RwLock<u16>> = OnceLock::new();
 
-/// 当前活跃的 CC Switch 代理监听地址与端口（用于防止内部请求回打自身代理）
+/// 当前活跃的 Agent Party 代理监听地址与端口（用于防止内部请求回打自身代理）
 static ACTIVE_PROXY_LISTENERS: OnceLock<RwLock<Vec<(String, u16)>>> = OnceLock::new();
 
 /// 活跃代理监听器的 RAII 注册句柄，释放时自动反注册
@@ -54,7 +54,7 @@ impl Drop for ActiveProxyListenerGuard {
     }
 }
 
-/// 注册当前正在监听的 CC Switch 代理地址与端口
+/// 注册当前正在监听的 Agent Party 代理地址与端口
 pub(crate) fn register_active_proxy_listener(
     address: impl Into<String>,
     port: u16,
@@ -67,7 +67,7 @@ pub(crate) fn register_active_proxy_listener(
     ActiveProxyListenerGuard { address, port }
 }
 
-/// 获取当前活跃的 CC Switch 代理监听地址列表
+/// 获取当前活跃的 Agent Party 代理监听地址列表
 pub(crate) fn active_proxy_listeners() -> Vec<(String, u16)> {
     ACTIVE_PROXY_LISTENERS
         .get()
@@ -76,24 +76,24 @@ pub(crate) fn active_proxy_listeners() -> Vec<(String, u16)> {
         .unwrap_or_default()
 }
 
-/// 设置 CC Switch 代理服务器的监听端口
+/// 设置 Agent Party 代理服务器的监听端口
 ///
 /// 应在代理服务器启动时调用，以便系统代理检测能正确识别自己的端口
 pub fn set_proxy_port(port: u16) {
-    if let Some(lock) = CC_SWITCH_PROXY_PORT.get() {
+    if let Some(lock) = AGENT_PARTY_PROXY_PORT.get() {
         if let Ok(mut current_port) = lock.write() {
             *current_port = port;
-            log::debug!("[GlobalProxy] Updated CC Switch proxy port to {port}");
+            log::debug!("[GlobalProxy] Updated Agent Party proxy port to {port}");
         }
     } else {
-        let _ = CC_SWITCH_PROXY_PORT.set(RwLock::new(port));
-        log::debug!("[GlobalProxy] Initialized CC Switch proxy port to {port}");
+        let _ = AGENT_PARTY_PROXY_PORT.set(RwLock::new(port));
+        log::debug!("[GlobalProxy] Initialized Agent Party proxy port to {port}");
     }
 }
 
-/// 获取 CC Switch 代理服务器的监听端口
+/// 获取 Agent Party 代理服务器的监听端口
 fn get_proxy_port() -> u16 {
-    CC_SWITCH_PROXY_PORT
+    AGENT_PARTY_PROXY_PORT
         .get()
         .and_then(|lock| lock.read().ok())
         .map(|port| *port)
@@ -475,17 +475,17 @@ fn system_proxy_points_to_loopback() -> bool {
 }
 
 fn proxy_points_to_loopback(value: &str) -> bool {
-    // 检查是否指向 CC Switch 自己的代理端口
+    // 检查是否指向 Agent Party 自己的代理端口
     // 只有指向自己的代理才需要跳过，避免递归
-    fn is_cc_switch_proxy_port(port: Option<u16>) -> bool {
-        let cc_switch_port = get_proxy_port();
-        port == Some(cc_switch_port)
+    fn is_agent_party_proxy_port(port: Option<u16>) -> bool {
+        let agent_party_port = get_proxy_port();
+        port == Some(agent_party_port)
     }
 
     if let Ok(parsed) = url::Url::parse(value) {
         if let Some(host) = parsed.host_str() {
-            // 只有当主机是 loopback 且端口是 CC Switch 的端口时才返回 true
-            return host_is_loopback(host) && is_cc_switch_proxy_port(parsed.port());
+            // 只有当主机是 loopback 且端口是 Agent Party 的端口时才返回 true
+            return host_is_loopback(host) && is_agent_party_proxy_port(parsed.port());
         }
         return false;
     }
@@ -493,7 +493,7 @@ fn proxy_points_to_loopback(value: &str) -> bool {
     let with_scheme = format!("http://{value}");
     if let Ok(parsed) = url::Url::parse(&with_scheme) {
         if let Some(host) = parsed.host_str() {
-            return host_is_loopback(host) && is_cc_switch_proxy_port(parsed.port());
+            return host_is_loopback(host) && is_agent_party_proxy_port(parsed.port());
         }
     }
 
@@ -673,10 +673,10 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn test_proxy_points_to_loopback() {
-        // 设置 CC Switch 代理端口为 15721（默认值）
+        // 设置 Agent Party 代理端口为 15721（默认值）
         set_proxy_port(15721);
 
-        // 只有指向 CC Switch 自己端口的 loopback 地址才返回 true
+        // 只有指向 Agent Party 自己端口的 loopback 地址才返回 true
         assert!(proxy_points_to_loopback("http://127.0.0.1:15721"));
         assert!(proxy_points_to_loopback("socks5://localhost:15721"));
         assert!(proxy_points_to_loopback("127.0.0.1:15721"));
@@ -695,7 +695,7 @@ mod tests {
     fn test_system_proxy_points_to_loopback() {
         let _guard = env_lock().lock().unwrap();
 
-        // 设置 CC Switch 代理端口
+        // 设置 Agent Party 代理端口
         set_proxy_port(15721);
 
         let keys = [
@@ -711,7 +711,7 @@ mod tests {
             std::env::remove_var(key);
         }
 
-        // 指向 CC Switch 端口的代理应该被跳过
+        // 指向 Agent Party 端口的代理应该被跳过
         std::env::set_var("HTTP_PROXY", "http://127.0.0.1:15721");
         assert!(system_proxy_points_to_loopback());
 

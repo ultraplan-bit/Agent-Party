@@ -48,7 +48,7 @@ use std::sync::{Mutex, OnceLock};
 ///
 /// 解析顺序对齐 Hermes 自身的 `get_hermes_home()`:
 ///   1. CCS 设置 `hermes_config_dir`(显式覆盖)
-///   2. 设了 `CC_SWITCH_TEST_HOME` 时是 `<test home>/.hermes`:测试不能读写真实的 Hermes 目录
+///   2. 设了 `AGENT_PARTY_TEST_HOME` 时是 `<test home>/.hermes`:测试不能读写真实的 Hermes 目录
 ///      (Windows 的平台默认不在 home 下,跟着 home 覆盖走不进临时目录)
 ///   3. `HERMES_HOME` 环境变量(trim 后非空;按原样,不展开 `~`,与 Hermes `Path(val)` 一致)
 ///   4. 平台默认(Windows: `%LOCALAPPDATA%\hermes`,Mac/Linux: `~/.hermes`)
@@ -484,7 +484,7 @@ fn write_yaml_section_to_config_locked(
 /// Convert a provider's `models` field from a UI-friendly array to the YAML
 /// dict shape that Hermes expects.
 ///
-/// Input (from CC Switch UI / database):
+/// Input (from Agent Party UI / database):
 /// ```json
 /// "models": [{ "id": "foo", "context_length": 200000 }, { "id": "bar" }]
 /// ```
@@ -553,7 +553,7 @@ fn sanitize_hermes_provider_keys(config: &mut serde_json::Value) {
         ("contextLength", "context_length"),
     ];
     // Legacy DeepLink emitted `api: "openai-completions"` which is neither a
-    // Hermes field nor mappable to `api_mode`. `_cc_source` / `provider_key`
+    // Hermes field nor mappable to `api_mode`. `_agent_party_source` / `provider_key`
     // are UI-only markers injected on read — they must never reach YAML.
     const LEGACY_FIELDS_TO_DROP: &[&str] = &["api", PROVIDER_SOURCE_FIELD, "provider_key"];
 
@@ -608,9 +608,9 @@ fn denormalize_provider_models_for_read(config: &mut serde_json::Value) {
 }
 
 /// Marker field injected on provider payloads sourced from Hermes v12+
-/// `providers:` dict. CC Switch treats those as read-only — writes have to
+/// `providers:` dict. Agent Party treats those as read-only — writes have to
 /// go through Hermes' own Web UI to keep its overlay semantics intact.
-pub const PROVIDER_SOURCE_FIELD: &str = "_cc_source";
+pub const PROVIDER_SOURCE_FIELD: &str = "_agent_party_source";
 pub const PROVIDER_SOURCE_CUSTOM_LIST: &str = "custom_providers";
 pub const PROVIDER_SOURCE_DICT: &str = "providers_dict";
 
@@ -684,12 +684,12 @@ fn read_providers_dict_entries(config: &serde_yaml::Value) -> Vec<(String, serde
 /// Get all providers as a JSON map keyed by provider name.
 ///
 /// Unions two on-disk sources, matching upstream `get_compatible_custom_providers`:
-/// - `custom_providers:` list entries (writable by CC Switch)
+/// - `custom_providers:` list entries (writable by Agent Party)
 /// - `providers:` dict entries (v12+ schema, surfaced read-only with
-///   `_cc_source = "providers_dict"` so the UI can disable edit/delete)
+///   `_agent_party_source = "providers_dict"` so the UI can disable edit/delete)
 ///
 /// When a name appears in both, the list entry wins (upstream dedup order),
-/// keeping CC Switch free to edit it. Models are denormalized from the YAML
+/// keeping Agent Party free to edit it. Models are denormalized from the YAML
 /// dict shape to the UI-friendly ordered array.
 pub fn get_providers() -> Result<serde_json::Map<String, serde_json::Value>, AppError> {
     let config = read_hermes_config()?;
@@ -750,7 +750,7 @@ fn ensure_provider_writable(
 }
 
 /// True when `name` appears in `providers:` dict but not in `custom_providers:`
-/// list — i.e. it is a read-only overlay CC Switch must not touch.
+/// list — i.e. it is a read-only overlay Agent Party must not touch.
 fn is_dict_only_provider(config: &serde_yaml::Value, name: &str) -> bool {
     let list_has = config
         .get("custom_providers")
@@ -851,7 +851,7 @@ pub fn set_provider(
         // Forward-compat: carry over any on-disk fields the UI payload didn't
         // include. Hermes keeps evolving (e.g. `request_timeout_seconds`,
         // `key_env`), and users may set those via Hermes Web UI — without
-        // this merge, a CC Switch edit to an unrelated field would silently
+        // this merge, a Agent Party edit to an unrelated field would silently
         // strip them on write-back.
         if let (Some(existing_map), serde_yaml::Value::Mapping(new_map)) =
             (existing.as_mapping(), &mut yaml_val)
@@ -996,7 +996,7 @@ fn declared_title_generation_model(provider: &serde_json::Value) -> Option<&str>
 /// that Hermes' title request sends, so titles use a model that accepts it), or
 /// release the pin when `wanted` is `None`.
 ///
-/// Only a pin CC Switch could have written is touched: the current value must be
+/// Only a pin Agent Party could have written is touched: the current value must be
 /// empty or equal to a value some provider card declares (or `released`, the
 /// value of a card being deleted). A title model the user picked, or a title
 /// route pointed at its own provider / endpoint, is left alone.
@@ -1123,7 +1123,7 @@ pub(crate) fn json_to_yaml(json: &serde_json::Value) -> Result<serde_yaml::Value
 //   - `USER.md`   — user profile, same treatment
 // Entries are separated by a `§` on its own line. Hermes' own Web UI only
 // exposes on/off toggles and character budgets — it has no content editor.
-// CC Switch fills that gap by reading/writing the whole file as a markdown
+// Agent Party fills that gap by reading/writing the whole file as a markdown
 // blob. Character budgets (`memory_char_limit`, `user_char_limit`) and enable
 // flags (`memory_enabled`, `user_profile_enabled`) live at the top level of
 // `config.yaml`; Hermes truncates over-budget content at load time.
@@ -1263,12 +1263,12 @@ mod tests {
 
     /// Run a test with an isolated temp home directory.
     ///
-    /// Saves and restores `CC_SWITCH_TEST_HOME` to avoid interfering with
+    /// Saves and restores `AGENT_PARTY_TEST_HOME` to avoid interfering with
     /// parallel tests in other modules.
     fn with_test_home<T>(test_fn: impl FnOnce() -> T) -> T {
         let _guard = test_guard();
         let tmp = tempfile::tempdir().unwrap();
-        let env = crate::test_support::EnvVars::new().set("CC_SWITCH_TEST_HOME", tmp.path());
+        let env = crate::test_support::EnvVars::new().set("AGENT_PARTY_TEST_HOME", tmp.path());
         let result = test_fn();
         drop(env);
         result
@@ -1721,7 +1721,7 @@ model:
     fn set_provider_preserves_unknown_fields_on_update() {
         // Hermes keeps adding provider-level fields (e.g.
         // `request_timeout_seconds`, `key_env`). Users may set those via
-        // Hermes Web UI; a later CC Switch edit must not strip them — set_provider
+        // Hermes Web UI; a later Agent Party edit must not strip them — set_provider
         // carries over any existing on-disk fields that the UI payload didn't
         // submit.
         with_test_home(|| {
@@ -1863,12 +1863,12 @@ providers:
     fn sanitize_strips_ui_only_markers() {
         let mut v = serde_json::json!({
             "base_url": "https://api.example.com",
-            "_cc_source": "providers_dict",
+            "_agent_party_source": "providers_dict",
             "provider_key": "anthropic",
         });
         sanitize_hermes_provider_keys(&mut v);
         let obj = v.as_object().unwrap();
-        assert!(obj.get("_cc_source").is_none());
+        assert!(obj.get("_agent_party_source").is_none());
         assert!(obj.get("provider_key").is_none());
         assert!(obj.get("base_url").is_some());
     }
@@ -2362,7 +2362,7 @@ custom_providers:
     fn set_memory_enabled_preserves_other_fields() {
         // Flipping one toggle must preserve character budgets and external
         // provider settings the user configured via Hermes Web UI — otherwise
-        // a CC Switch toggle would silently wipe those fields.
+        // a Agent Party toggle would silently wipe those fields.
         with_test_home(|| {
             let yaml = "\
 memory:

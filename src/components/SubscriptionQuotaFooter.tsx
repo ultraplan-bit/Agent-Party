@@ -32,7 +32,7 @@ interface SubscriptionQuotaViewProps {
   refetch: () => unknown;
   /**
    * 用于 `subscription.expiredHint` 的 {tool} 插值（CLI 命令名）；解耦了 hook 的 appId。
-   * 不传＝账号由 CC Switch 自管（Codex / xAI OAuth），没有 CLI 命令可跑，提示改为去授权中心重新登录
+   * 不传＝账号由 Agent Party 自管（Codex / xAI OAuth），没有 CLI 命令可跑，提示改为去授权中心重新登录
    */
   appIdForExpiredHint?: string;
   inline?: boolean;
@@ -224,7 +224,7 @@ export function quotaFailureReason(
  *
  * 数据源由调用方 hook 注入，方便不同的额度后端复用同一套渲染逻辑：
  * - `SubscriptionQuotaFooter`（CLI 凭据路径，by appId）
- * - `CodexOauthQuotaFooter`（cc-switch 自管 OAuth 路径，by ChatGPT account）
+ * - `CodexOauthQuotaFooter`（agent-party 自管 OAuth 路径，by ChatGPT account）
  */
 export const SubscriptionQuotaView: React.FC<SubscriptionQuotaViewProps> = ({
   quota,

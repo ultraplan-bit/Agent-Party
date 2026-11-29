@@ -107,7 +107,7 @@ fn seed_rotated_managed_codex_live_state() -> CodexLiveTestState {
     crate::config::write_json_file(&get_codex_auth_path(), &auth).expect("seed live auth R1");
     crate::config::write_text_file(
         &get_codex_config_path(),
-        "# cas-guard-sentinel\nmodel = \"gpt-5.5\"\nmodel_catalog_json = \"cc-switch-model-catalog.json\"\n",
+        "# cas-guard-sentinel\nmodel = \"gpt-5.5\"\nmodel_catalog_json = \"agent-party-model-catalog.json\"\n",
     )
     .expect("seed live config");
     crate::config::write_json_file(
@@ -1697,20 +1697,23 @@ fn url_host_matcher_uses_label_boundaries() {
 #[test]
 fn resolve_catalog_path_returns_none_when_config_missing_field() {
     let base = PathBuf::from("/tmp/.codex");
-    assert!(resolve_cc_switch_catalog_path("", &base).is_none());
+    assert!(resolve_agent_party_catalog_path("", &base).is_none());
     assert!(
-        resolve_cc_switch_catalog_path("model = \"gpt-5\"", &base).is_none(),
+        resolve_agent_party_catalog_path("model = \"gpt-5\"", &base).is_none(),
         "no model_catalog_json field should yield None"
     );
 }
 
 #[test]
-fn resolve_catalog_path_accepts_cc_switch_owned_file() {
+fn resolve_catalog_path_accepts_agent_party_owned_file() {
     let base = PathBuf::from("/tmp/.codex");
-    let config = r#"model_catalog_json = "/tmp/.codex/cc-switch-model-catalog.json"
+    let config = r#"model_catalog_json = "/tmp/.codex/agent-party-model-catalog.json"
 "#;
-    let resolved = resolve_cc_switch_catalog_path(config, &base).expect("path resolves");
-    assert_eq!(resolved, base.join(CC_SWITCH_CODEX_MODEL_CATALOG_FILENAME));
+    let resolved = resolve_agent_party_catalog_path(config, &base).expect("path resolves");
+    assert_eq!(
+        resolved,
+        base.join(AGENT_PARTY_CODEX_MODEL_CATALOG_FILENAME)
+    );
 }
 
 #[test]
@@ -1719,7 +1722,7 @@ fn resolve_catalog_path_rejects_user_owned_external_file() {
     let config = r#"model_catalog_json = "/Users/me/.codex/my-handwritten-catalog.json"
 "#;
     assert!(
-        resolve_cc_switch_catalog_path(config, &base).is_none(),
+        resolve_agent_party_catalog_path(config, &base).is_none(),
         "external catalog files should be left alone"
     );
 }
@@ -2650,7 +2653,7 @@ fn official_rows_stay_native_and_stacked_rows_follow() {
     assert_eq!(models[1]["comp_hash"], "3000");
     assert_eq!(models[2]["visibility"], "hide", "native visibility stays");
     assert!(models[0].get("auto_compact_token_limit").is_none());
-    assert_eq!(models[3]["comp_hash"], "cc-switch");
+    assert_eq!(models[3]["comp_hash"], "agent-party");
 }
 
 /// 打开「经典子 agent」后每一行都写 v1（官方行、Stack 行都写）；关着时官方行保持原值，
@@ -2778,7 +2781,7 @@ fn third_party_route_rows_share_the_stack_comp_hash() {
     assert_eq!(models[0]["slug"], "deepseek-v4-pro");
     assert_eq!(models[1]["slug"], "ccs-ds/deepseek-v4-pro");
     for model in models {
-        assert_eq!(model["comp_hash"], "cc-switch", "{}", model["slug"]);
+        assert_eq!(model["comp_hash"], "agent-party", "{}", model["slug"]);
     }
 }
 
@@ -2831,7 +2834,7 @@ fn stack_rows_share_history_only_within_one_tool_protocol() {
     assert_eq!(mirrored["tool_mode"], "code_mode_only");
     for gpt in &models[..2] {
         assert_eq!(
-            gpt["comp_hash"], "cc-switch-code_mode_only",
+            gpt["comp_hash"], "agent-party-code_mode_only",
             "{}",
             gpt["slug"]
         );
@@ -2840,7 +2843,7 @@ fn stack_rows_share_history_only_within_one_tool_protocol() {
         }
     }
     assert!(models[2].get("tool_mode").is_none());
-    assert_eq!(models[2]["comp_hash"], "cc-switch");
+    assert_eq!(models[2]["comp_hash"], "agent-party");
 }
 
 #[test]
@@ -3027,7 +3030,7 @@ fn bundled_models_find_the_interpreter_through_login_path_or_candidate_dir() {
         fs::write(path, body).expect("write script");
         fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("chmod");
     };
-    let interpreter = "cc-switch-test-fake-node-9764";
+    let interpreter = "agent-party-test-fake-node-9764";
     let shim = format!("#!/usr/bin/env {interpreter}\n");
     let runtime = "#!/bin/sh\necho '{\"models\":[{\"slug\":\"x\"}]}'\n";
     let pick = |catalog: &Value| catalog.get("models").cloned();
@@ -3337,23 +3340,23 @@ fn static_template_has_required_keys() {
 #[test]
 fn resolve_catalog_finds_relative_filename() {
     let config_text = r#"model_provider = "custom"
-model_catalog_json = "cc-switch-model-catalog.json"
+model_catalog_json = "agent-party-model-catalog.json"
 "#;
     let base_dir = PathBuf::from("/home/user/.codex");
-    let result = resolve_cc_switch_catalog_path(config_text, &base_dir);
+    let result = resolve_agent_party_catalog_path(config_text, &base_dir);
     assert_eq!(
         result,
-        Some(base_dir.join(CC_SWITCH_CODEX_MODEL_CATALOG_FILENAME)),
+        Some(base_dir.join(AGENT_PARTY_CODEX_MODEL_CATALOG_FILENAME)),
         "relative filename should resolve under base_dir for file I/O"
     );
 }
 
 #[test]
 fn resolve_catalog_rejects_absolute_path_outside_config_dir() {
-    let config_text = r#"model_catalog_json = "/tmp/secret/cc-switch-model-catalog.json"
+    let config_text = r#"model_catalog_json = "/tmp/secret/agent-party-model-catalog.json"
 "#;
     let base_dir = PathBuf::from("/home/user/.codex");
-    let result = resolve_cc_switch_catalog_path(config_text, &base_dir);
+    let result = resolve_agent_party_catalog_path(config_text, &base_dir);
     assert_eq!(
         result, None,
         "absolute path outside ~/.codex must not be accepted"
@@ -3362,23 +3365,23 @@ fn resolve_catalog_rejects_absolute_path_outside_config_dir() {
 
 #[test]
 fn resolve_catalog_accepts_absolute_path_inside_config_dir() {
-    let config_text = r#"model_catalog_json = "/home/user/.codex/cc-switch-model-catalog.json"
+    let config_text = r#"model_catalog_json = "/home/user/.codex/agent-party-model-catalog.json"
 "#;
     let base_dir = PathBuf::from("/home/user/.codex");
-    let result = resolve_cc_switch_catalog_path(config_text, &base_dir);
+    let result = resolve_agent_party_catalog_path(config_text, &base_dir);
     assert_eq!(
         result,
-        Some(base_dir.join(CC_SWITCH_CODEX_MODEL_CATALOG_FILENAME)),
+        Some(base_dir.join(AGENT_PARTY_CODEX_MODEL_CATALOG_FILENAME)),
         "absolute path inside ~/.codex should be accepted"
     );
 }
 
 #[test]
 fn resolve_catalog_rejects_traversal_to_parent_directory() {
-    let config_text = r#"model_catalog_json = "../cc-switch-model-catalog.json"
+    let config_text = r#"model_catalog_json = "../agent-party-model-catalog.json"
 "#;
     let base_dir = PathBuf::from("/home/user/.codex");
-    let result = resolve_cc_switch_catalog_path(config_text, &base_dir);
+    let result = resolve_agent_party_catalog_path(config_text, &base_dir);
     assert_eq!(
         result, None,
         "relative traversal outside ~/.codex must not be accepted"
@@ -3388,14 +3391,14 @@ fn resolve_catalog_rejects_traversal_to_parent_directory() {
 #[test]
 fn resolve_catalog_rejects_symlink_escaping_config_dir() {
     // 词法包含可被符号链接绕过：~/.codex/link -> 外部目录，
-    // "link/cc-switch-model-catalog.json" 词法上在 base 内，真实读取却落到
+    // "link/agent-party-model-catalog.json" 词法上在 base 内，真实读取却落到
     // base 外。canonicalize 之后的二次校验必须拒绝。
     let temp = tempfile::tempdir().expect("tempdir");
     let base_dir = temp.path().join("codex");
     let outside_dir = temp.path().join("outside");
     fs::create_dir_all(&base_dir).expect("create base");
     fs::create_dir_all(&outside_dir).expect("create outside");
-    let escaped_file = outside_dir.join(CC_SWITCH_CODEX_MODEL_CATALOG_FILENAME);
+    let escaped_file = outside_dir.join(AGENT_PARTY_CODEX_MODEL_CATALOG_FILENAME);
     fs::write(&escaped_file, r#"{"models":[]}"#).expect("write escaped catalog");
 
     #[cfg(unix)]
@@ -3409,12 +3412,12 @@ fn resolve_catalog_rejects_symlink_escaping_config_dir() {
         return;
     }
 
-    let config_text = r#"model_catalog_json = "link/cc-switch-model-catalog.json"
+    let config_text = r#"model_catalog_json = "link/agent-party-model-catalog.json"
 "#;
-    let result = resolve_cc_switch_catalog_path(config_text, &base_dir);
+    let result = resolve_agent_party_catalog_path(config_text, &base_dir);
     let via_link = base_dir
         .join("link")
-        .join(CC_SWITCH_CODEX_MODEL_CATALOG_FILENAME);
+        .join(AGENT_PARTY_CODEX_MODEL_CATALOG_FILENAME);
     if via_link.exists() {
         assert_eq!(
             result, None,
@@ -3436,16 +3439,16 @@ fn resolve_catalog_accepts_real_file_inside_config_dir() {
     let temp = tempfile::tempdir().expect("tempdir");
     let base_dir = temp.path().join("codex");
     fs::create_dir_all(&base_dir).expect("create base");
-    let catalog_file = base_dir.join(CC_SWITCH_CODEX_MODEL_CATALOG_FILENAME);
+    let catalog_file = base_dir.join(AGENT_PARTY_CODEX_MODEL_CATALOG_FILENAME);
     fs::write(&catalog_file, r#"{"models":[]}"#).expect("write catalog");
 
-    let config_text = r#"model_catalog_json = "cc-switch-model-catalog.json"
+    let config_text = r#"model_catalog_json = "agent-party-model-catalog.json"
 "#;
-    let result = resolve_cc_switch_catalog_path(config_text, &base_dir);
+    let result = resolve_agent_party_catalog_path(config_text, &base_dir);
     let resolved = result.expect("real file inside config dir should be accepted");
     assert_eq!(
         resolved.file_name().and_then(|n| n.to_str()),
-        Some(CC_SWITCH_CODEX_MODEL_CATALOG_FILENAME)
+        Some(AGENT_PARTY_CODEX_MODEL_CATALOG_FILENAME)
     );
 }
 

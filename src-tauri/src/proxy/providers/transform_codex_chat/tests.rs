@@ -2,7 +2,7 @@ use super::*;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 
 fn large_test_image_data_url() -> String {
-    let bytes = b"CC_SWITCH_TOOL_MEDIA_SENTINEL".repeat(400);
+    let bytes = b"AGENT_PARTY_TOOL_MEDIA_SENTINEL".repeat(400);
     format!("data:image/png;base64,{}", STANDARD.encode(bytes))
 }
 
@@ -2921,7 +2921,7 @@ fn responses_request_to_chat_moves_tool_image_to_synthetic_user_message() {
 
     assert_eq!(
         messages[2]["content"][0]["text"],
-        "[cc-switch: media output of tool call call_image]"
+        "[agent-party: media output of tool call call_image]"
     );
     assert_eq!(messages[2]["content"][1]["type"], "image_url");
     assert_eq!(messages[2]["content"][1]["image_url"]["url"], data_url);
@@ -3297,7 +3297,7 @@ fn responses_request_to_chat_clamps_stringified_custom_output_residual_base64() 
     let tool_item: Value = serde_json::from_str(messages[1]["content"].as_str().unwrap()).unwrap();
     let rewritten = tool_item["output"].as_str().unwrap();
 
-    assert!(rewritten.contains("[cc-switch: omitted 20000 bytes]"));
+    assert!(rewritten.contains("[agent-party: omitted 20000 bytes]"));
     assert!(!rewritten.contains(&"A".repeat(64)));
     assert!(!rewritten.contains("CUSTOM_STRING_IMAGE_SENTINEL"));
     assert_eq!(messages[2]["content"][1]["type"], "image_url");
@@ -3764,7 +3764,7 @@ fn responses_request_to_chat_clamps_only_residual_base64ish_strings() {
     assert!(tool_content[2]["data"]
         .as_str()
         .unwrap()
-        .starts_with("[cc-switch: omitted 20000 bytes]"));
+        .starts_with("[agent-party: omitted 20000 bytes]"));
     assert!(!tool_content_text.contains(&data_url));
     assert!(!tool_content_text.contains("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"));
 }
@@ -3932,8 +3932,11 @@ fn message_item_ids_use_msg_prefix() {
         "msg_msg_1_0"
     );
     // IDs without a `resp_` prefix still gain the required `msg_` prefix.
-    assert_eq!(response_message_item_id("resp_ccswitch"), "msg_ccswitch");
-    assert_eq!(response_message_item_id("ccswitch"), "msg_ccswitch");
+    assert_eq!(
+        response_message_item_id("resp_agentparty"),
+        "msg_agentparty"
+    );
+    assert_eq!(response_message_item_id("agentparty"), "msg_agentparty");
 }
 
 #[test]

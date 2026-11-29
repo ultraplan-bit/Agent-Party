@@ -19,12 +19,16 @@ describe("Hermes built-in provider ids", () => {
 
   // Aliases resolve to a different canonical id, so Hermes still picks the
   // same-named custom provider.
-  it.each(["kimi", "glm", "zhipu", "moonshot", "cc-switch-minimax", "custom"])(
-    "does not flag %s",
-    (key) => {
-      expect(isHermesBuiltinProviderId(key)).toBe(false);
-    },
-  );
+  it.each([
+    "kimi",
+    "glm",
+    "zhipu",
+    "moonshot",
+    "agent-party-minimax",
+    "custom",
+  ])("does not flag %s", (key) => {
+    expect(isHermesBuiltinProviderId(key)).toBe(false);
+  });
 
   it("only lists ids a provider key can hold", () => {
     for (const id of HERMES_BUILTIN_PROVIDER_IDS) {

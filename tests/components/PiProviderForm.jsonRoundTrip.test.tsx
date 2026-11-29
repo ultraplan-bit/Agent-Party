@@ -211,7 +211,7 @@ describe("PiProviderForm JSON sync and native round-trip", () => {
       target: { value: "json-provider" },
     });
     fireEvent.change(screen.getByLabelText("provider.name"), {
-      target: { value: "CC Switch label" },
+      target: { value: "Agent Party label" },
     });
 
     const configEditor = screen.getByLabelText("provider.configJson");
@@ -458,7 +458,7 @@ describe("PiProviderForm JSON sync and native round-trip", () => {
     render(
       <PiProviderForm
         appId="pi"
-        providerId="cc-switch-kimi"
+        providerId="agent-party-kimi"
         submitLabel="Save external Kimi node"
         onSubmit={onSubmit}
         onCancel={() => {}}
@@ -534,7 +534,7 @@ describe("PiProviderForm JSON sync and native round-trip", () => {
           },
         },
       ],
-      nativeOptionNotExposedByCcSwitch: {
+      nativeOptionNotExposedByAgentParty: {
         enabled: true,
         value: 3,
       },
@@ -662,7 +662,7 @@ describe("PiProviderForm JSON sync and native round-trip", () => {
         submitLabel="Save unnamed provider"
         onSubmit={onSubmit}
         onCancel={() => {}}
-        initialData={{ name: "CC Switch label", settingsConfig: input }}
+        initialData={{ name: "Agent Party label", settingsConfig: input }}
       />,
     );
 
@@ -688,12 +688,12 @@ describe("PiProviderForm JSON sync and native round-trip", () => {
         submitLabel="Save independent name"
         onSubmit={onSubmit}
         onCancel={() => {}}
-        initialData={{ name: "CC Switch label", settingsConfig: input }}
+        initialData={{ name: "Agent Party label", settingsConfig: input }}
       />,
     );
 
     expect(screen.getByLabelText("provider.name")).toHaveValue(
-      "CC Switch label",
+      "Agent Party label",
     );
     fireEvent.click(
       screen.getByRole("button", { name: "Save independent name" }),

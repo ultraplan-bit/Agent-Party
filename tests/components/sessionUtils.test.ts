@@ -28,7 +28,7 @@ describe("session utils", () => {
     const log = ".system_generated/logs/transcript_full.jsonl";
     const cli = agy(`/home/u/.gemini/antigravity-cli/brain/aaa-1/${log}`);
     const keyCard = agy(
-      `C:\\Users\\u\\.cc-switch\\agy\\p\\antigravity-cli\\brain\\aaa-1\\${log}`,
+      `C:\\Users\\u\\.agent-party\\agy\\p\\antigravity-cli\\brain\\aaa-1\\${log}`,
     );
     const ide = agy(`/home/u/.gemini/antigravity/brain/aaa-1/${log}`);
     const acp = agy(`/home/u/.gemini/antigravity-acp/brain/aaa-1/${log}`);

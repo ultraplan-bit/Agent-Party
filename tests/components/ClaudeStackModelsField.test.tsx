@@ -42,7 +42,9 @@ describe("ClaudeStackModelsField model picker", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "providerForm.modelPicker.title" }),
     );
-    const dialog = screen.getByRole("dialog");
+    const dialog = screen.getByRole("region", {
+      name: "providerForm.modelPicker.title",
+    });
     // 带 [1m] 的行按去掉标记后的 ID 认成已勾选
     expect(
       within(dialog).getByRole("checkbox", { name: "glm-5.2" }),

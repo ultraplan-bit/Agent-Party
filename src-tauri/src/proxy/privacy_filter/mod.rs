@@ -402,7 +402,7 @@ fn redact_responses_input(r: &Redactor, input: &mut Value) -> usize {
                     None | Some("message") => {
                         obj.get_mut("content").map_or(0, |c| redact_content(r, c))
                     }
-                    // CC Switch 自己包装的压缩摘要只是 base64，上游一解就是明文。
+                    // Agent Party 自己包装的压缩摘要只是 base64，上游一解就是明文。
                     // 转成 Chat / Anthropic 时它会作为用户文字回放，这里保持同样的处理。
                     Some("compaction" | "compaction_summary" | "context_compaction") => {
                         redact_own_compaction_summary(r, obj)
@@ -422,7 +422,7 @@ fn redact_responses_input(r: &Redactor, input: &mut Value) -> usize {
     }
 }
 
-/// 解开 CC Switch 的压缩摘要包装，脱敏后重新包装。别家签发的真密文不碰。
+/// 解开 Agent Party 的压缩摘要包装，脱敏后重新包装。别家签发的真密文不碰。
 fn redact_own_compaction_summary(r: &Redactor, item: &mut serde_json::Map<String, Value>) -> usize {
     use crate::proxy::providers::codex_compaction::{
         decode_compaction_summary, encode_compaction_summary,

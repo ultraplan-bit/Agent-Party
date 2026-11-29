@@ -177,7 +177,7 @@ async function openMenu(trigger: string, item: string) {
 
 describe("UnifiedSkillsPanel", () => {
   beforeEach(() => {
-    localStorage.removeItem("cc-switch:skills:install-to");
+    localStorage.removeItem("agent-party:skills:install-to");
     m.installed = [];
     m.backups = [];
     m.updates = [];
@@ -948,7 +948,7 @@ describe("UnifiedSkillsPanel", () => {
   });
 
   it("installs ZIP Skills into the library without toggling Agent targets", async () => {
-    localStorage.setItem("cc-switch:skills:install-to", "[]");
+    localStorage.setItem("agent-party:skills:install-to", "[]");
     m.installed = [makeSkill()];
     const dialog = vi
       .spyOn(skillsApi, "openZipFileDialog")

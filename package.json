@@ -1,5 +1,5 @@
 {
-  "name": "cc-switch",
+  "name": "agent-party",
   "version": "4.0.39",
   "description": "All-in-One Assistant for Claude Code, Codex & Gemini CLI",
   "type": "module",
@@ -17,7 +17,8 @@
     "test:unit:watch": "vitest watch"
   },
   "keywords": [],
-  "author": "Jason Young",
+  "author": "ultraplan-bit",
+  "contributors": ["Jason Young (original project)"],
   "license": "MIT",
   "packageManager": "pnpm@10.12.3",
   "devDependencies": {

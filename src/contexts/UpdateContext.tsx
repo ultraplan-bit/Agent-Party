@@ -30,6 +30,8 @@ interface UpdateContextValue {
   // 自动更新（下载状态在后端，主窗口重建后从后端取回）
   /** 后台已下好、等确认安装的版本 */
   readyUpdate: ReadyUpdate | null;
+  /** 此构建是否配置了可用的更新渠道 */
+  updateConfigured: boolean;
   /** 这台机器能不能自动安装（便携版、Linux 非 AppImage 不行） */
   autoUpdateSupported: boolean;
   /** 有应用在用路由服务（重启会切断进行中的请求），随 refreshAutoUpdate 更新 */
@@ -45,7 +47,7 @@ interface UpdateContextValue {
 const UpdateContext = createContext<UpdateContextValue | undefined>(undefined);
 
 export function UpdateProvider({ children }: { children: React.ReactNode }) {
-  const DISMISSED_VERSION_KEY = "ccswitch:update:dismissedVersion";
+  const DISMISSED_VERSION_KEY = "agentparty:update:dismissedVersion";
 
   const [hasUpdate, setHasUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
@@ -62,6 +64,7 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
   }, [updateInfo?.availableVersion]);
 
   const [readyUpdate, setReadyUpdate] = useState<ReadyUpdate | null>(null);
+  const [updateConfigured, setUpdateConfigured] = useState(false);
   const [autoUpdateSupported, setAutoUpdateSupported] = useState(false);
   const [routingInUse, setRoutingInUse] = useState(false);
   const [autoUpdateEnabled, setAutoUpdateEnabled] = useState(false);
@@ -71,6 +74,7 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
   const refreshAutoUpdate = useCallback(async () => {
     try {
       const status = await settingsApi.getAutoUpdateStatus();
+      setUpdateConfigured(status.configured);
       setAutoUpdateSupported(status.supported);
       setAutoUpdateEnabled(status.enabled);
       setBackendDownloading(status.downloading);
@@ -215,13 +219,14 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
 
   // 应用启动时自动检查更新
   useEffect(() => {
+    if (!updateConfigured) return;
     // 延迟1秒后检查，避免影响启动体验
     const timer = setTimeout(() => {
       checkUpdate().catch(console.error);
     }, 1000);
 
     return () => clearTimeout(timer);
-  }, [checkUpdate]);
+  }, [checkUpdate, updateConfigured]);
 
   // 后端手里有下好的包，就算有更新：离线、或主窗口重建后联网检查还没成功，
   // 侧栏红点和关于页的安装按钮也要在（安装命令离线时会直接装缓存的包）
@@ -245,6 +250,7 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
     checkUpdate,
     resetDismiss,
     readyUpdate,
+    updateConfigured,
     autoUpdateSupported,
     routingInUse,
     autoUpdateDownloading: downloadRequested || backendDownloading,

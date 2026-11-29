@@ -7,14 +7,7 @@ import { HoverTip } from "@/components/ui/hover-tip";
 import { HelpTip } from "@/components/ui/help-tip";
 import { Notice } from "@/components/ui/notice";
 import { SearchField } from "@/components/ui/search-field";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import {
   Select,
   SelectContent,
@@ -149,7 +142,7 @@ function useBillingSources(apps: AppIdWith<"localProxy">[]) {
   return { sources, setSources, isLoading };
 }
 
-function BillingDefaultsDialog({
+function BillingDefaultsPage({
   apps,
   open,
   initial,
@@ -195,63 +188,16 @@ function BillingDefaultsDialog({
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && !isSaving) onClose();
+    <FullScreenPanel
+      isOpen={open}
+      title={t("settings.globalProxy.pricingDefaultsTitle")}
+      onClose={() => {
+        if (!isSaving) onClose();
       }}
-    >
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {t("settings.globalProxy.pricingDefaultsTitle")}
-          </DialogTitle>
-          <DialogDescription>
-            {t("settings.globalProxy.pricingDefaultsDescription")}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col px-6 py-2">
-          {apps.map((app, index) => (
-            <div
-              key={app}
-              className={cn(
-                "flex h-11 items-center gap-3",
-                index < apps.length - 1 && "border-b border-border",
-              )}
-            >
-              <AppGlyph app={app} size={16} badgeClassName="bg-surface" />
-              <span className="flex-1 text-body text-fg-1">
-                {APP_DISPLAY_NAME[app]}
-              </span>
-              <Select
-                value={draft[app]}
-                onValueChange={(value) =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    [app]: value as PricingModelSource,
-                  }))
-                }
-                disabled={isSaving}
-              >
-                <SelectTrigger
-                  className="h-7 w-36 text-body"
-                  aria-label={`${APP_DISPLAY_NAME[app]} · ${t("settings.globalProxy.pricingModelSourceLabel")}`}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="response">
-                    {t("settings.globalProxy.pricingModelSourceResponse")}
-                  </SelectItem>
-                  <SelectItem value="request">
-                    {t("settings.globalProxy.pricingModelSourceRequest")}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          ))}
-        </div>
-        <DialogFooter>
+      trackUnsavedChanges
+      contentClassName="max-w-3xl"
+      footer={
+        <>
           <Button
             type="button"
             variant="neutral"
@@ -271,9 +217,54 @@ function BillingDefaultsDialog({
             {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
             {isSaving ? t("common.saving") : t("common.save")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <p className="m-0 text-body text-fg-2">
+        {t("settings.globalProxy.pricingDefaultsDescription")}
+      </p>
+      <div className="flex flex-col rounded-panel border border-border px-4 py-2">
+        {apps.map((app, index) => (
+          <div
+            key={app}
+            className={cn(
+              "flex h-11 items-center gap-3",
+              index < apps.length - 1 && "border-b border-border",
+            )}
+          >
+            <AppGlyph app={app} size={16} badgeClassName="bg-surface" />
+            <span className="flex-1 text-body text-fg-1">
+              {APP_DISPLAY_NAME[app]}
+            </span>
+            <Select
+              value={draft[app]}
+              onValueChange={(value) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  [app]: value as PricingModelSource,
+                }))
+              }
+              disabled={isSaving}
+            >
+              <SelectTrigger
+                className="h-7 w-36 text-body"
+                aria-label={`${APP_DISPLAY_NAME[app]} · ${t("settings.globalProxy.pricingModelSourceLabel")}`}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="response">
+                  {t("settings.globalProxy.pricingModelSourceResponse")}
+                </SelectItem>
+                <SelectItem value="request">
+                  {t("settings.globalProxy.pricingModelSourceRequest")}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        ))}
+      </div>
+    </FullScreenPanel>
   );
 }
 
@@ -337,7 +328,7 @@ function BillingDefaultsRow() {
           {t("usage.pricing.edit")}
         </Button>
       </div>
-      <BillingDefaultsDialog
+      <BillingDefaultsPage
         apps={apps}
         open={dialogOpen}
         initial={sources}

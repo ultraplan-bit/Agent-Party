@@ -3,10 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Download, ListChecks, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { SearchField } from "@/components/ui/search-field";
-import { CHECKBOX_CLASS, V7Dialog } from "@/components/mcp/formBits";
+import { CHECKBOX_CLASS } from "@/components/mcp/formBits";
 import type { FetchedModel } from "@/lib/api/model-fetch";
 import {
   resolveModelMetadata,
@@ -16,7 +16,7 @@ import { modelsDevQueryOptions } from "@/lib/modelsDev";
 import { cn } from "@/lib/utils";
 
 export interface FetchedModelSelection {
-  /** 新勾上的模型，按弹窗里的顺序 */
+  /** 新勾上的模型，按选择页里的顺序 */
   add: string[];
   /** 取消勾选的已配置模型 */
   remove: string[];
@@ -52,9 +52,9 @@ function formatContextWindow(tokens: number): string {
 }
 
 /**
- * 模型列表标题旁的「获取模型列表」按钮和选择弹窗。
+ * 模型列表标题旁的「获取模型列表」按钮和选择页。
  *
- * 拉取成功后自动打开弹窗；拉过之后按钮变成「选择模型」，直接打开，弹窗里再刷新。
+ * 拉取成功后自动打开选择页；拉过之后按钮变成「选择模型」，直接打开，页内再刷新。
  * 勾选状态就是「在不在列表里」：打开时已配置的模型都勾着，取消勾选即移除；点「应用」
  * 才把增删交给调用方，取消则什么都不改。配置里有、供应商没返回的模型单独列在最前面。
  */
@@ -68,7 +68,7 @@ export function FetchedModelPicker({
 }: FetchedModelPickerProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  // 点按钮发起的拉取：结束时拿到新列表才打开弹窗（预检失败、出错、空列表都不打开）
+  // 点按钮发起的拉取：结束时拿到新列表才打开选择页（预检失败、出错、空列表都不打开）
   const [awaiting, setAwaiting] = useState<FetchedModel[] | null>(null);
 
   useEffect(() => {
@@ -106,8 +106,8 @@ export function FetchedModelPicker({
           : t("providerForm.fetchModels")}
       </Button>
 
-      {/* 弹窗内容只在打开时挂载：每次打开按当时的列表重新起草勾选 */}
-      <V7Dialog open={open} width={560} onOpenChange={setOpen}>
+      {/* 选择页只在打开时挂载：每次打开按当时的列表重新起草勾选 */}
+      {open && (
         <FetchedModelPickerBody
           models={models}
           configuredModelIds={configuredModelIds}
@@ -122,7 +122,7 @@ export function FetchedModelPicker({
           isFetching={isFetching}
           metadataSource={metadataSource}
         />
-      </V7Dialog>
+      )}
     </>
   );
 }
@@ -256,16 +256,37 @@ function FetchedModelPickerBody({
   );
 
   return (
-    <>
+    <FullScreenPanel
+      isOpen
+      title={t("providerForm.modelPicker.title")}
+      onClose={onCancel}
+      contentClassName="mx-auto flex h-full max-w-6xl min-h-0 flex-col space-y-4"
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="neutral"
+            size="regular"
+            onClick={onCancel}
+          >
+            {t("common.cancel")}
+          </Button>
+          <Button
+            type="button"
+            variant="solid"
+            size="regular"
+            disabled={isFetching}
+            onClick={apply}
+          >
+            {t("providerForm.modelPicker.apply")}
+          </Button>
+        </>
+      }
+    >
       <div className="flex shrink-0 items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <DialogTitle className="text-section">
-            {t("providerForm.modelPicker.title")}
-          </DialogTitle>
-          <DialogDescription className="text-caption text-fg-2">
-            {t("providerForm.modelPicker.lead")}
-          </DialogDescription>
-        </div>
+        <p className="text-body text-fg-2">
+          {t("providerForm.modelPicker.lead")}
+        </p>
         <HoverTip content={t("providerForm.modelPicker.refresh")}>
           <Button
             type="button"
@@ -283,9 +304,9 @@ function FetchedModelPickerBody({
       </div>
 
       <div className="flex shrink-0 flex-col gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <SearchField
-            containerClassName="flex-1"
+            containerClassName="min-w-48 flex-1"
             value={query}
             onValueChange={setQuery}
             clearLabel={t("common.clear")}
@@ -294,7 +315,15 @@ function FetchedModelPickerBody({
             autoComplete="off"
             autoFocus
             onKeyDown={(event) => {
-              if (event.key === "Enter") event.preventDefault();
+              if (event.key === "Enter") {
+                event.preventDefault();
+                event.stopPropagation();
+              } else if (event.key === "Escape") {
+                // SearchField 先清空非空搜索，再按一次 Escape 返回供应商表单。
+                event.preventDefault();
+                event.stopPropagation();
+                onCancel();
+              }
             }}
           />
           <Button
@@ -335,7 +364,7 @@ function FetchedModelPickerBody({
         </div>
       </div>
 
-      <div className="h-80 max-h-[45vh] min-h-0 overflow-y-auto rounded-panel border border-border">
+      <div className="min-h-0 flex-1 overflow-y-auto rounded-panel border border-border">
         {isFetching ? (
           <div className="flex h-full items-center justify-center gap-2 text-body text-fg-2">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -359,26 +388,6 @@ function FetchedModelPickerBody({
           </ul>
         )}
       </div>
-
-      <div className="flex shrink-0 justify-end gap-2 pt-1">
-        <Button
-          type="button"
-          variant="neutral"
-          size="regular"
-          onClick={onCancel}
-        >
-          {t("common.cancel")}
-        </Button>
-        <Button
-          type="button"
-          variant="solid"
-          size="regular"
-          disabled={isFetching}
-          onClick={apply}
-        >
-          {t("providerForm.modelPicker.apply")}
-        </Button>
-      </div>
-    </>
+    </FullScreenPanel>
   );
 }

@@ -61,7 +61,7 @@ let broken: boolean;
 let profile: Profile;
 
 beforeEach(() => {
-  localStorage.removeItem("cc-switch:profiles:location:v2");
+  localStorage.removeItem("agent-party:profiles:location:v2");
   vi.resetModules();
   vi.clearAllMocks();
   installed = true;

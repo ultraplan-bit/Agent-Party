@@ -84,7 +84,7 @@ pub async fn copy_text_to_clipboard(text: String) -> Result<bool, String> {
 pub async fn check_for_updates(handle: AppHandle) -> Result<bool, String> {
     crate::host_open::open_url(
         &handle,
-        "https://github.com/farion1231/cc-switch/releases/latest",
+        "https://github.com/ultraplan-bit/cc-switch/releases/latest",
     )
     .map_err(|e| format!("打开更新页面失败: {e}"))?;
 
@@ -92,7 +92,7 @@ pub async fn check_for_updates(handle: AppHandle) -> Result<bool, String> {
 }
 
 /// 便携版新版本压缩包的下载地址，命名与 release.yml 的「Prepare Windows Assets」一致：
-/// `CC-Switch-v<版本>-Windows[-arm64]-Portable.zip`。版本号不像版本号时返回 None。
+/// `Agent-Party-v<版本>-Windows[-arm64]-Portable.zip`。版本号不像版本号时返回 None。
 fn portable_zip_url(version: &str, arm64: bool) -> Option<String> {
     let version = version.trim().trim_start_matches('v');
     let looks_like_version = version.starts_with(|c: char| c.is_ascii_digit())
@@ -104,19 +104,20 @@ fn portable_zip_url(version: &str, arm64: bool) -> Option<String> {
     }
     let suffix = if arm64 { "-arm64" } else { "" };
     Some(format!(
-        "https://github.com/farion1231/cc-switch/releases/download/v{version}/CC-Switch-v{version}-Windows{suffix}-Portable.zip"
+        "https://github.com/ultraplan-bit/cc-switch/releases/download/v{version}/Agent-Party-v{version}-Windows{suffix}-Portable.zip"
     ))
 }
 
-/// 便携版更新：直接下载对应架构的新版压缩包（解压覆盖即可，数据在 ~/.cc-switch 不受影响）。
+/// 便携版更新：直接下载对应架构的新版压缩包（解压覆盖即可，数据在 ~/.agent-party 不受影响）。
 /// 不做原地替换自身 exe：那样很容易被杀毒软件当成病毒拦截。
 #[tauri::command]
 pub async fn open_portable_update_download(
     handle: AppHandle,
     version: String,
 ) -> Result<bool, String> {
-    let url = portable_zip_url(&version, cfg!(target_arch = "aarch64"))
-        .unwrap_or_else(|| "https://github.com/farion1231/cc-switch/releases/latest".to_string());
+    let url = portable_zip_url(&version, cfg!(target_arch = "aarch64")).unwrap_or_else(|| {
+        "https://github.com/ultraplan-bit/cc-switch/releases/latest".to_string()
+    });
     crate::host_open::open_url(&handle, &url).map_err(|e| format!("打开更新页面失败: {e}"))?;
 
     Ok(true)
@@ -577,7 +578,7 @@ fn run_tool_lifecycle_silently(
 ) -> Result<(), String> {
     // 每次调用使用独立目录，避免同进程并发升级时覆盖或删除另一工具的脚本。
     let script_dir = tempfile::Builder::new()
-        .prefix("cc_switch_lifecycle_")
+        .prefix("agent_party_lifecycle_")
         .tempdir()
         .map_err(|e| format!("创建批处理目录失败: {e}"))?;
     let bat_file = script_dir.path().join(format!("{label}.bat"));
@@ -1055,7 +1056,7 @@ mod tests {
 
     /// 前端「应用」页的工具表（`TOOL_NAMES` / `TOOL_DISPLAY_NAMES`）对照
     /// `tests/config/tools.json`，这份文件由这里从 [`TOOLS`] 生成。改了 `TOOLS` 后用
-    /// `CC_SWITCH_UPDATE_GOLDEN=1 cargo test tools_match_shared_fixture` 重新生成。
+    /// `AGENT_PARTY_UPDATE_GOLDEN=1 cargo test tools_match_shared_fixture` 重新生成。
     #[test]
     fn tools_match_shared_fixture() {
         let path =
@@ -1065,13 +1066,13 @@ mod tests {
             .map(|tool| (tool.id.to_string(), tool.display_name.into()))
             .collect();
         let expected = serde_json::to_string_pretty(&tools).unwrap() + "\n";
-        if std::env::var_os("CC_SWITCH_UPDATE_GOLDEN").is_some() {
+        if std::env::var_os("AGENT_PARTY_UPDATE_GOLDEN").is_some() {
             std::fs::write(&path, &expected).unwrap();
         }
         let actual = std::fs::read_to_string(&path).unwrap();
         assert_eq!(
             actual, expected,
-            "tests/config/tools.json 和 TOOLS 不一致；确认改动后用 CC_SWITCH_UPDATE_GOLDEN=1 重新生成，再同步前端 TOOL_DISPLAY_NAMES"
+            "tests/config/tools.json 和 TOOLS 不一致；确认改动后用 AGENT_PARTY_UPDATE_GOLDEN=1 重新生成，再同步前端 TOOL_DISPLAY_NAMES"
         );
     }
 
@@ -1079,11 +1080,11 @@ mod tests {
     fn portable_zip_url_matches_release_asset_names() {
         assert_eq!(
             portable_zip_url("4.0.12", false).as_deref(),
-            Some("https://github.com/farion1231/cc-switch/releases/download/v4.0.12/CC-Switch-v4.0.12-Windows-Portable.zip")
+            Some("https://github.com/ultraplan-bit/cc-switch/releases/download/v4.0.12/Agent-Party-v4.0.12-Windows-Portable.zip")
         );
         assert_eq!(
             portable_zip_url("v4.1.0-beta.1", true).as_deref(),
-            Some("https://github.com/farion1231/cc-switch/releases/download/v4.1.0-beta.1/CC-Switch-v4.1.0-beta.1-Windows-arm64-Portable.zip")
+            Some("https://github.com/ultraplan-bit/cc-switch/releases/download/v4.1.0-beta.1/Agent-Party-v4.1.0-beta.1-Windows-arm64-Portable.zip")
         );
         for bad in ["", "v", "latest", "4.0/../x", "4.0.0?x=1"] {
             assert!(portable_zip_url(bad, false).is_none(), "{bad}");
@@ -1329,11 +1330,11 @@ mod tests {
         std::fs::create_dir_all(&node_dir).unwrap();
         std::fs::write(
             npm_dir.join("npm.cmd"),
-            "@echo off\r\ncmd /D /C cc_switch_lifecycle_test_node.cmd\r\nexit /b %errorlevel%\r\n",
+            "@echo off\r\ncmd /D /C agent_party_lifecycle_test_node.cmd\r\nexit /b %errorlevel%\r\n",
         )
         .unwrap();
         std::fs::write(
-            node_dir.join("cc_switch_lifecycle_test_node.cmd"),
+            node_dir.join("agent_party_lifecycle_test_node.cmd"),
             "@echo restored-user-path\r\n@exit /b 0\r\n",
         )
         .unwrap();
@@ -1647,18 +1648,18 @@ mod tests {
     fn effective_path_keeps_process_entries_with_non_unicode_path() {
         use std::os::windows::ffi::OsStringExt;
 
-        const CHILD: &str = "CC_SWITCH_TEST_NON_UNICODE_PATH";
+        const CHILD: &str = "AGENT_PARTY_TEST_NON_UNICODE_PATH";
         if std::env::var_os(CHILD).is_some() {
             assert!(std::env::var("PATH").is_err());
             let effective = effective_path_string();
-            assert!(effective.starts_with(r"C:\cc-switch-path-test;"));
-            assert!(effective.contains(r";D:\cc-switch-path-test"));
+            assert!(effective.starts_with(r"C:\agent-party-path-test;"));
+            assert!(effective.contains(r";D:\agent-party-path-test"));
             return;
         }
         // Use a subprocess so other tests never observe a modified process PATH.
-        let mut path: Vec<u16> = r"C:\cc-switch-path-test;C:\".encode_utf16().collect();
+        let mut path: Vec<u16> = r"C:\agent-party-path-test;C:\".encode_utf16().collect();
         path.push(0xD800); // Unpaired UTF-16 surrogate.
-        path.extend(r";D:\cc-switch-path-test".encode_utf16());
+        path.extend(r";D:\agent-party-path-test".encode_utf16());
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",

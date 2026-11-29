@@ -3,14 +3,10 @@ import { useTranslation } from "react-i18next";
 import { Loader2, RefreshCw } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { useSettings } from "@/hooks/useSettings";
-import { useCcSwitchSkillsDir, useInstalledSkills } from "@/hooks/useSkills";
-import { DialogTitle } from "@/components/ui/dialog";
+import { useAgentPartySkillsDir, useInstalledSkills } from "@/hooks/useSkills";
+import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import { Button } from "@/components/ui/button";
-import {
-  RADIO_CLASS,
-  V7ConfirmDialog,
-  V7Dialog,
-} from "@/components/mcp/formBits";
+import { RADIO_CLASS, V7ConfirmDialog } from "@/components/mcp/formBits";
 import { shortenHomePath } from "@/components/sessions/utils";
 import { skillsApi } from "@/lib/api/skills";
 import type { SkillStorageLocation, SkillSyncMethod } from "@/types";
@@ -22,7 +18,7 @@ interface SkillsStorageSheetProps {
   onOpenChange: (open: boolean) => void;
 }
 
-const DEFAULT_CC_SWITCH_DIR = "~/.cc-switch/skills";
+const DEFAULT_AGENT_PARTY_DIR = "~/.agent-party/skills";
 const UNIFIED_DIR = "~/.agents/skills";
 
 /** 和后端 SyncMethod（auto / symlink / copy）一一对应。 */
@@ -48,7 +44,7 @@ const LEGEND_CLASS = "mb-2 p-0 text-body font-semibold text-fg-1";
 const RADIO_LABEL_CLASS =
   "flex cursor-pointer items-center gap-2.5 text-body text-fg-1 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60";
 
-/** Skills 页 ⋯ →「存储与同步」对话框：主副本放在哪、怎么同步到各应用（原来在设置 → 通用）。 */
+/** Skills 页 ⋯ →「存储与同步」：主副本放在哪、怎么同步到各应用。 */
 export function SkillsStorageSheet({
   open,
   onOpenChange,
@@ -56,16 +52,16 @@ export function SkillsStorageSheet({
   const { t } = useTranslation();
   const { settings, updateSettings, autoSaveSettings } = useSettings();
   const { data: installedSkills } = useInstalledSkills();
-  const { data: ccSwitchDirRaw } = useCcSwitchSkillsDir(open);
+  const { data: agentPartyDirRaw } = useAgentPartySkillsDir(open);
   const { resync, isPending: resyncPending, canResync } = useSkillsResync();
 
   const location: SkillStorageLocation =
-    settings?.skillStorageLocation ?? "cc_switch";
+    settings?.skillStorageLocation ?? "agent_party";
   const syncMethod: SkillSyncMethod = settings?.skillSyncMethod ?? "auto";
   const installedCount = installedSkills?.length ?? 0;
-  const ccSwitchDir = ccSwitchDirRaw
-    ? shortenHomePath(ccSwitchDirRaw)
-    : DEFAULT_CC_SWITCH_DIR;
+  const agentPartyDir = agentPartyDirRaw
+    ? shortenHomePath(agentPartyDirRaw)
+    : DEFAULT_AGENT_PARTY_DIR;
 
   // 单选只是「想换到哪」；点「移动并切换…」才真正迁移
   const [pendingLocation, setPendingLocation] =
@@ -77,14 +73,14 @@ export function SkillsStorageSheet({
     if (open) setPendingLocation(location);
   }, [open, location]);
 
-  const targetDir = pendingLocation === "unified" ? UNIFIED_DIR : ccSwitchDir;
-  // 对话框里的禁用原因写成看得见的一行（HELP_BRIEF：菜单 / 对话框例外），不挂悬停气泡
+  const targetDir = pendingLocation === "unified" ? UNIFIED_DIR : agentPartyDir;
+  // 移动按钮的禁用原因直接显示在旁边。
   const locationUnchanged = pendingLocation === location;
 
   const doMigrate = async (target: SkillStorageLocation) => {
     setIsMigrating(true);
     setConfirmMove(false);
-    const path = target === "unified" ? UNIFIED_DIR : ccSwitchDir;
+    const path = target === "unified" ? UNIFIED_DIR : agentPartyDir;
     try {
       const result = await skillsApi.migrateStorage(target);
       if (result.errors.length > 0) {
@@ -126,7 +122,7 @@ export function SkillsStorageSheet({
 
   const handleOpenFolder = async () => {
     try {
-      await skillsApi.openCcSwitchSkillsDir();
+      await skillsApi.openAgentPartySkillsDir();
     } catch (error) {
       toast.error(t("common.error"), {
         description: extractErrorMessage(error) || String(error),
@@ -142,16 +138,14 @@ export function SkillsStorageSheet({
 
   return (
     <>
-      <V7Dialog
-        open={open}
-        onOpenChange={(next) => {
-          if (!next && isMigrating) return;
-          onOpenChange(next);
+      <FullScreenPanel
+        isOpen={open}
+        title={t("skills.storageSheet.title")}
+        onClose={() => {
+          if (!isMigrating) onOpenChange(false);
         }}
-        width={520}
+        contentClassName="max-w-3xl"
       >
-        <DialogTitle>{t("skills.storageSheet.title")}</DialogTitle>
-
         {settings && (
           <>
             <fieldset className="m-0 flex min-w-0 flex-col gap-2.5 border-0 p-0">
@@ -164,25 +158,25 @@ export function SkillsStorageSheet({
                     type="radio"
                     name="skills-storage-location"
                     className={RADIO_CLASS}
-                    checked={pendingLocation === "cc_switch"}
+                    checked={pendingLocation === "agent_party"}
                     disabled={isMigrating}
                     aria-describedby="skills-storage-cc-path"
-                    onChange={() => setPendingLocation("cc_switch")}
+                    onChange={() => setPendingLocation("agent_party")}
                   />
-                  {t("skills.storageSheet.locationCcSwitch")}
+                  {t("skills.storageSheet.locationAgentParty")}
                 </label>
                 <div className="flex min-w-0 items-center gap-2 pl-[26px]">
                   <code
                     id="skills-storage-cc-path"
                     className="min-w-0 truncate font-mono text-caption text-fg-2"
-                    title={ccSwitchDirRaw ?? ccSwitchDir}
+                    title={agentPartyDirRaw ?? agentPartyDir}
                   >
-                    {ccSwitchDir}
+                    {agentPartyDir}
                   </code>
                   <button
                     type="button"
                     aria-label={t("skills.storageSheet.openFolderAria", {
-                      path: ccSwitchDir,
+                      path: agentPartyDir,
                     })}
                     onClick={() => void handleOpenFolder()}
                     className="shrink-0 whitespace-nowrap text-caption font-medium text-fg-1 underline decoration-border-strong underline-offset-[3px] hover:decoration-fg-1"
@@ -291,20 +285,7 @@ export function SkillsStorageSheet({
             </fieldset>
           </>
         )}
-
-        <div className="flex justify-end pt-1">
-          <Button
-            type="button"
-            variant="solid"
-            size="regular"
-            autoFocus
-            disabled={isMigrating}
-            onClick={() => onOpenChange(false)}
-          >
-            {t("common.done")}
-          </Button>
-        </div>
-      </V7Dialog>
+      </FullScreenPanel>
 
       <V7ConfirmDialog
         open={confirmMove}

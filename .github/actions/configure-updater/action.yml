@@ -1,0 +1,30 @@
+name: Configure project updater
+description: Enable signed updates from this repository for release builds.
+inputs:
+  public-key:
+    description: This project's TAURI_SIGNING_PUBLIC_KEY repository variable
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Configure project updater
+      shell: bash
+      env:
+        UPDATER_PUBLIC_KEY: ${{ inputs.public-key }}
+      run: |
+        node --input-type=module <<'NODE'
+        import { readFileSync, writeFileSync } from 'node:fs';
+        const pubkey = process.env.UPDATER_PUBLIC_KEY?.trim();
+        const repository = process.env.GITHUB_REPOSITORY;
+        if (!pubkey || !repository) {
+          throw new Error('Configure this project\'s TAURI_SIGNING_PUBLIC_KEY before building a release.');
+        }
+        const path = 'src-tauri/tauri.conf.json';
+        const config = JSON.parse(readFileSync(path, 'utf8'));
+        config.bundle.createUpdaterArtifacts = true;
+        config.plugins.updater = {
+          pubkey,
+          endpoints: [`https://github.com/${repository}/releases/latest/download/latest.json`],
+        };
+        writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`);
+        NODE

@@ -61,6 +61,8 @@ jobs:
               - "postcss.config.cjs"
               - "knip.json"
               - ".github/workflows/ci.yml"
+              - ".github/actions/configure-updater/**"
+              - ".github/workflows/release.yml"
             readme:
               - "README*.md"
             frontend_contracts:
@@ -109,6 +111,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Validate release updater configuration
+        run: node --test .github/actions/configure-updater/test.mjs
 
       # 只有 build:renderer 写 dist/，其余 4 项为只读检查；并发跑完再按项回放日志，避免输出交错。
       - name: Run frontend checks & node unit tests
@@ -318,7 +323,7 @@ jobs:
       - name: Run tests
         run: cargo nextest run --manifest-path src-tauri/Cargo.toml --profile ci
 
-      # WSL2 契约测试并入 Windows backend，直接复用 nextest 刚编好的 cc_switch_lib 测试二进制，
+      # WSL2 契约测试并入 Windows backend，直接复用 nextest 刚编好的 agent_party_lib 测试二进制，
       # 省掉独立 Windows VM、缓存恢复和重复编译；PR 仅在命中 wsl 闭包时触发，push/定时/手动必跑。
       - name: Setup WSL2
         if: runner.os == 'Windows' && (github.event_name != 'pull_request' || needs.changes.outputs.wsl == 'true')
@@ -329,18 +334,18 @@ jobs:
           additional-packages: python3
 
       # 使用 /var/tmp 而非 /tmp（与 wsl2-nightly.yml 对齐，避免 distro 重启清空 /tmp）。
-      # 直接定位 nextest 已编好的 cc_switch_lib-*.exe，不再调用 cargo test --lib --no-run，
+      # 直接定位 nextest 已编好的 agent_party_lib-*.exe，不再调用 cargo test --lib --no-run，
       # 避免 tauri::generate_context! 共享 OUT_DIR 时间戳触发无谓重编与 UNC TEMP 下的 LNK1327。
       - name: Prepare WSL2-backed test environment & locate test binary
         if: runner.os == 'Windows' && (github.event_name != 'pull_request' || needs.changes.outputs.wsl == 'true')
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          wsl.exe -d Ubuntu-24.04 -- bash -lc "rm -rf /var/tmp/cc-switch-windows-test-root && mkdir -p /var/tmp/cc-switch-windows-test-root/{home,temp} && chmod -R 0777 /var/tmp/cc-switch-windows-test-root"
+          wsl.exe -d Ubuntu-24.04 -- bash -lc "rm -rf /var/tmp/agent-party-windows-test-root && mkdir -p /var/tmp/agent-party-windows-test-root/{home,temp} && chmod -R 0777 /var/tmp/agent-party-windows-test-root"
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
-          $testRoot = "\\wsl.localhost\Ubuntu-24.04\var\tmp\cc-switch-windows-test-root"
+          $testRoot = "\\wsl.localhost\Ubuntu-24.04\var\tmp\agent-party-windows-test-root"
           $testHome = Join-Path $testRoot "home"
           $testTemp = Join-Path $testRoot "temp"
           foreach ($path in @($testRoot, $testHome, $testTemp)) {
@@ -348,16 +353,16 @@ jobs:
               throw "WSL2-backed test path is unavailable: $path"
             }
           }
-          $bins = @(Get-ChildItem -LiteralPath "src-tauri/target/debug/deps" -Filter "cc_switch_lib-*.exe" -File)
+          $bins = @(Get-ChildItem -LiteralPath "src-tauri/target/debug/deps" -Filter "agent_party_lib-*.exe" -File)
           if (@($bins).Count -ne 1) {
             $found = if (@($bins).Count -eq 0) { "(none)" } else { ($bins | ForEach-Object { $_.FullName }) -join ", " }
-            throw "Expected exactly 1 cc_switch_lib-*.exe test binary in src-tauri/target/debug/deps, found $(@($bins).Count): $found"
+            throw "Expected exactly 1 agent_party_lib-*.exe test binary in src-tauri/target/debug/deps, found $(@($bins).Count): $found"
           }
           $testBinary = $bins[0].FullName
-          "CC_SWITCH_TEST_EXE=$testBinary" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "CC_SWITCH_TEST_HOME=$testHome" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "CC_SWITCH_WSL_TEST_DIR=$testRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "CC_SWITCH_WSL_TEST_TEMP=$testTemp" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "AGENT_PARTY_TEST_EXE=$testBinary" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "AGENT_PARTY_TEST_HOME=$testHome" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "AGENT_PARTY_WSL_TEST_DIR=$testRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "AGENT_PARTY_WSL_TEST_TEMP=$testTemp" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Run Windows-to-WSL2 filesystem contract
         if: runner.os == 'Windows' && (github.event_name != 'pull_request' || needs.changes.outputs.wsl == 'true')
@@ -366,10 +371,10 @@ jobs:
         # link.exe/mt.exe cannot create manifest temp files on \\wsl.localhost.
         shell: pwsh
         run: |
-          $env:TEMP = $env:CC_SWITCH_WSL_TEST_TEMP
-          $env:TMP = $env:CC_SWITCH_WSL_TEST_TEMP
+          $env:TEMP = $env:AGENT_PARTY_WSL_TEST_TEMP
+          $env:TMP = $env:AGENT_PARTY_WSL_TEST_TEMP
           $testName = "config::tests::atomic_write_replaces_existing_wsl_unc_file"
-          $testList = & $env:CC_SWITCH_TEST_EXE --list --ignored
+          $testList = & $env:AGENT_PARTY_TEST_EXE --list --ignored
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
@@ -377,7 +382,7 @@ jobs:
           if ($testList -notcontains $expected) {
             throw "Expected ignored test was not discovered: $testName"
           }
-          & $env:CC_SWITCH_TEST_EXE $testName --ignored --exact --nocapture
+          & $env:AGENT_PARTY_TEST_EXE $testName --ignored --exact --nocapture
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
@@ -385,14 +390,14 @@ jobs:
       - name: Run Hermes live WAL reads inside WSL2
         if: runner.os == 'Windows' && (github.event_name != 'pull_request' || needs.changes.outputs.wsl == 'true')
         env:
-          CC_SWITCH_WSL_DISTRO: Ubuntu-24.04
+          AGENT_PARTY_WSL_DISTRO: Ubuntu-24.04
         shell: pwsh
         run: |
           $testName = "session_manager::providers::hermes::tests::wsl2_live_wal_readonly_reference"
-          $testList = & $env:CC_SWITCH_TEST_EXE --list --ignored
+          $testList = & $env:AGENT_PARTY_TEST_EXE --list --ignored
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($testList -notcontains "${testName}: test") { throw "Hermes WSL test not discovered" }
-          & $env:CC_SWITCH_TEST_EXE $testName --ignored --exact --nocapture
+          & $env:AGENT_PARTY_TEST_EXE $testName --ignored --exact --nocapture
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   # 分支保护里唯一的必过检查。各 job 按路径分流会被跳过，不能逐个设成必过（被跳过的永远等不到结果），

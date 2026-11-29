@@ -457,7 +457,7 @@ describe("SettingsPage", () => {
     expect(tMock).toHaveBeenCalledWith(
       "settings.appConfig.pendingDirectories",
       {
-        apps: "Claude Code, Codex, CC Switch",
+        apps: "Claude Code, Codex, Agent Party",
       },
     );
     expect(

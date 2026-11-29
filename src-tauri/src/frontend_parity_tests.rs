@@ -2,7 +2,7 @@
 //! is generated here; `tests/config/backendConstants.test.ts` checks the frontend
 //! copies against it, so changing either side alone fails a test. After an
 //! intended change, regenerate with
-//! `CC_SWITCH_UPDATE_GOLDEN=1 cargo test backend_constants_match_shared_fixture`
+//! `AGENT_PARTY_UPDATE_GOLDEN=1 cargo test backend_constants_match_shared_fixture`
 //! and update the frontend copy.
 use crate::app_config::AppType;
 use serde_json::{json, Map, Value};
@@ -213,12 +213,12 @@ fn backend_constants_match_shared_fixture() {
         "providerNeedsRouting": routing,
     });
     let expected = serde_json::to_string_pretty(&constants).unwrap() + "\n";
-    if std::env::var_os("CC_SWITCH_UPDATE_GOLDEN").is_some() {
+    if std::env::var_os("AGENT_PARTY_UPDATE_GOLDEN").is_some() {
         std::fs::write(&path, &expected).unwrap();
     }
     let actual = std::fs::read_to_string(&path).unwrap();
     assert_eq!(
         actual, expected,
-        "tests/config/backendConstants.json is out of date; after an intended change, regenerate it with CC_SWITCH_UPDATE_GOLDEN=1 and update the frontend copy"
+        "tests/config/backendConstants.json is out of date; after an intended change, regenerate it with AGENT_PARTY_UPDATE_GOLDEN=1 and update the frontend copy"
     );
 }

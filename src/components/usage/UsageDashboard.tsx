@@ -552,7 +552,6 @@ export function UsageDashboard({
         <button
           type="button"
           aria-label={t("usage.settings.title")}
-          aria-haspopup="dialog"
           className="inline-flex w-8 items-center justify-center border-s border-border text-fg-2 transition-colors hover:bg-subtle hover:text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           onClick={() => setSettingsOpen(true)}
         >

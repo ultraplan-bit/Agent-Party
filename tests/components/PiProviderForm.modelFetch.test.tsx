@@ -14,15 +14,17 @@ const TAURI_ENDPOINT = "http://tauri.local";
 
 type User = ReturnType<typeof userEvent.setup>;
 
-// 拉到模型会自动打开勾选弹窗；关掉它，接着测每行的下拉。
+// 拉到模型会自动打开模型选择页；关掉它，接着测每行的下拉。
 async function fetchModelsAndClosePicker(user: User) {
   await user.click(
     screen.getByRole("button", { name: "providerForm.fetchModels" }),
   );
-  await screen.findByRole("dialog");
+  await screen.findByRole("region", { name: "providerForm.modelPicker.title" });
   await user.keyboard("{Escape}");
   await waitFor(() =>
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    expect(
+      screen.queryByRole("region", { name: "providerForm.modelPicker.title" }),
+    ).not.toBeInTheDocument(),
   );
 }
 
@@ -646,7 +648,9 @@ describe("PiProviderForm model fetching", () => {
       await user.click(
         screen.getByRole("button", { name: "providerForm.fetchModels" }),
       );
-      const dialog = await screen.findByRole("dialog");
+      const dialog = await screen.findByRole("region", {
+        name: "providerForm.modelPicker.title",
+      });
       for (const id of toggle) {
         await user.click(within(dialog).getByRole("checkbox", { name: id }));
       }

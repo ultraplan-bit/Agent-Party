@@ -1,13 +1,13 @@
 //! Antigravity CLI (`agy`) 的 live 配置。
 //!
 //! `agy` 只从进程环境读取 `GEMINI_API_KEY` 和 `GOOGLE_GEMINI_BASE_URL`，`settings.json`
-//! 只负责 `modelProvider` 和 `model`（只认显示名）。CC Switch 管不到用户自己敲的 `agy`，
+//! 只负责 `modelProvider` 和 `model`（只认显示名）。Agent Party 管不到用户自己敲的 `agy`，
 //! 所以卡片没有「启用」，只有「打开终端」，每张卡只作用于它打开的那个终端：
 //!
 //! - **官方登录卡**：`agy --model=<显示名>`（没设模型就是 `agy`），模型只对这次会话生效。
 //!   登录凭据由 agy 自己保管（不在 `~/.gemini` 里）。
 //! - **第三方 Key 卡**：`agy --gemini_dir=<私有目录>`，私有目录在
-//!   `~/.cc-switch/agy/<供应商>/`，它的 `antigravity-cli/settings.json` 写
+//!   `~/.agent-party/agy/<供应商>/`，它的 `antigravity-cli/settings.json` 写
 //!   `modelProvider: gemini` 和模型，`config` 软链回 `~/.gemini/config`（MCP、Skills、
 //!   提示词照常共享）；Key 和地址只经子进程环境传入。
 //!

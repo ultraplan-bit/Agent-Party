@@ -853,7 +853,7 @@ mod anchored_upgrade {
 
     #[test]
     fn hermes_uses_cli_update_anchor() {
-        // Hermes 自带 `hermes update`;锚定到命令行默认那处 CLI,避免 cc-switch 猜
+        // Hermes 自带 `hermes update`;锚定到命令行默认那处 CLI,避免 agent-party 猜
         // 系统 Python/pip 时撞上 Python >=3.11 或 pyenv shim 问题。
         let cmd =
             anchored_command_from_paths("hermes", "/usr/local/bin/hermes", "/usr/local/bin/hermes");
@@ -1708,7 +1708,7 @@ fn install_probe_finds_interpreter_through_login_path() {
         std::fs::write(path, body).expect("write script");
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
     };
-    let interpreter = "cc-switch-test-fake-node-9810";
+    let interpreter = "agent-party-test-fake-node-9810";
     let dir = tempfile::tempdir().expect("create temp dir");
     let node_bin = dir.path().join("node/bin");
     write_exec(

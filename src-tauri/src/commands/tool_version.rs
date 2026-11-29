@@ -334,7 +334,7 @@ async fn fetch_github_latest_version(client: &reqwest::Client, repo: &str) -> Op
     let url = format!("https://api.github.com/repos/{repo}/releases/latest");
     let resp = client
         .get(&url)
-        .header("User-Agent", "cc-switch")
+        .header("User-Agent", "agent-party")
         .header("Accept", "application/vnd.github+json")
         .timeout(LATEST_PROBE_TIMEOUT)
         .send()
@@ -385,7 +385,7 @@ fn drop_latest_behind_local(latest: Option<String>, local_version: Option<&str>)
 
 /// Hermes 的「最新版本」：GitHub Releases 为主，PyPI 兜底。
 ///
-/// cc-switch 安装/升级 Hermes 走的是官方 install.sh（`git clone` main 分支）与
+/// agent-party 安装/升级 Hermes 走的是官方 install.sh（`git clone` main 分支）与
 /// `hermes update`（`git pull`），整条链路与 PyPI 无关；而 PyPI 的 `hermes-agent`
 /// 自 0.19.0（2026-07-20）起停更，上游只在 GitHub Releases 发版
 /// （#6475 / #6618 / #7033：「最新版本」长期停在 0.19.0、比当前还旧、升级按钮不出现）。
@@ -430,7 +430,7 @@ pub(super) static VERSION_RE: LazyLock<Regex> = LazyLock::new(|| {
 /// `/etc/bash.bashrc` 的 sudo 提示、nvm 的 `Using Node vX.Y.Z` 等）输出都在它前面，
 /// 解析时只看它之后的内容（#7347）。
 #[cfg_attr(not(windows), allow(dead_code))]
-const VERSION_PROBE_SENTINEL: &str = "__CCSWITCH_VERSION__";
+const VERSION_PROBE_SENTINEL: &str = "__AGENTPARTY_VERSION__";
 
 /// 版本探测交给用户 shell 执行的命令：先打哨兵，再跑 `--version`。
 /// 不含单引号，可以直接嵌进外层 `'...'`。
@@ -741,24 +741,24 @@ mod tests {
     fn version_probe_sentinel_drops_shell_startup_output() {
         assert_eq!(
             version_probe_payload("claude"),
-            "echo __CCSWITCH_VERSION__; claude --version"
+            "echo __AGENTPARTY_VERSION__; claude --version"
         );
 
         // Ubuntu 的 update-motd 在当天第一个交互式 login shell 里打印 MOTD，
         // 整段取第一个版本号会拿到 24.04.4（#7347）
-        let motd = "Welcome to Ubuntu 24.04.4 LTS (GNU/Linux 6.6.87.2-microsoft-standard-WSL2 x86_64)\n\n * Documentation:  https://help.ubuntu.com\n__CCSWITCH_VERSION__\n2.1.270 (Claude Code)";
+        let motd = "Welcome to Ubuntu 24.04.4 LTS (GNU/Linux 6.6.87.2-microsoft-standard-WSL2 x86_64)\n\n * Documentation:  https://help.ubuntu.com\n__AGENTPARTY_VERSION__\n2.1.270 (Claude Code)";
         assert_eq!(after_version_sentinel(motd), "2.1.270 (Claude Code)");
 
         // 兜底链 `-lic || -lc || -c` 会多次打印哨兵：取最后一次之后
-        let chained = "__CCSWITCH_VERSION__\nbash: warning\n__CCSWITCH_VERSION__\n1.2.3";
+        let chained = "__AGENTPARTY_VERSION__\nbash: warning\n__AGENTPARTY_VERSION__\n1.2.3";
         assert_eq!(after_version_sentinel(chained), "1.2.3");
 
         // OSC 序列没有换行、直接粘在哨兵前面（地址取自 RFC 5737 文档保留段）
-        let glued = "\x1b]1337;RemoteHost=user@198.51.100.23\x07__CCSWITCH_VERSION__\n0.154.0";
+        let glued = "\x1b]1337;RemoteHost=user@198.51.100.23\x07__AGENTPARTY_VERSION__\n0.154.0";
         assert_eq!(after_version_sentinel(glued), "0.154.0");
 
         // 版本打在 stderr 的工具：哨兵之后为空，调用方回退到 stderr
-        assert_eq!(after_version_sentinel("__CCSWITCH_VERSION__\n"), "");
+        assert_eq!(after_version_sentinel("__AGENTPARTY_VERSION__\n"), "");
 
         // 没有哨兵（shell 在执行载荷前就失败）：原样返回，行为不变
         assert_eq!(

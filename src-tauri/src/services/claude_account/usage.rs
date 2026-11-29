@@ -2,7 +2,7 @@
 //!
 //! 这条命令由 Claude Code 自己回答、不问模型：它按自己的锁刷新令牌、查额度，把结果缓存进那个
 //! 目录 `.claude.json` 的 `cachedUsageUtilization`（和 `/api/oauth/usage` 的返回同一个结构），
-//! CC Switch 读这份缓存。CC Switch 自己从不刷新令牌。
+//! Agent Party 读这份缓存。Agent Party 自己从不刷新令牌。
 
 use crate::sync_utils::MutexExt;
 use std::collections::HashMap;

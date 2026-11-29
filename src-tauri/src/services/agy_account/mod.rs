@@ -1,6 +1,6 @@
-//! Antigravity CLI 的官方账号：在 CC Switch 里加号、切号。
+//! Antigravity CLI 的官方账号：在 Agent Party 里加号、切号。
 //!
-//! agy 只有一份全局登录，存在系统钥匙串里（见 `keychain`）。CC Switch 自己存每个账号的整份
+//! agy 只有一份全局登录，存在系统钥匙串里（见 `keychain`）。Agent Party 自己存每个账号的整份
 //! 登录数据（`agy_accounts.json`，0600，不随云同步），切换就是把目标账号那份写进钥匙串，
 //! agy 下次启动就是这个号。账号按 id_token 的 `sub` 区分（邮箱可能相同前缀，名字可改）；
 //! agy 1.5 起钥匙串里没有 id_token，按 refresh token / 邮箱对回已收录的号（见 `read_live`）。
@@ -8,9 +8,9 @@
 //! 几条规矩：
 //! - 写之前先把钥匙串里现在那份收回来：是已收录的号就更新它（agy 续期后写回的新 access
 //!   token）；不认识的号直接收录，切走也不会丢。认不出格式的整条暂存到 `agy-login-stash.json`。
-//! - 从 CC Switch 删账号只删自己的副本，永远不动钥匙串（不替 agy 登出）。
+//! - 从 Agent Party 删账号只删自己的副本，永远不动钥匙串（不替 agy 登出）。
 //! - 不自动换号：额度用完、请求出错都不切，切换只由用户触发。
-//! - 查额度时令牌快过期就续期，续期结果只存 CC Switch 的副本，不写钥匙串：agy 在用的号由
+//! - 查额度时令牌快过期就续期，续期结果只存 Agent Party 的副本，不写钥匙串：agy 在用的号由
 //!   agy 自己续期（Google 不轮换 refresh token，两边各自的 access token 同时有效）。
 
 pub mod keychain;
@@ -61,7 +61,7 @@ struct StoreFile {
     version: u32,
     #[serde(default)]
     accounts: BTreeMap<String, AccountData>,
-    /// 用户在 CC Switch 里删掉、但 agy 还登着的号：查看状态时不再自动收回来。
+    /// 用户在 Agent Party 里删掉、但 agy 还登着的号：查看状态时不再自动收回来。
     /// 切走它时照样收录（切换绝不弄丢登录），收录后就从这里去掉。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     dismissed: Vec<String>,
@@ -358,7 +358,7 @@ impl AgyAccountManager {
         Ok(())
     }
 
-    /// 只删 CC Switch 里的副本。删的是 agy 正登着的号时记下来，免得查看状态时又被收回来。
+    /// 只删 Agent Party 里的副本。删的是 agy 正登着的号时记下来，免得查看状态时又被收回来。
     pub async fn remove(&self, account_id: &str) -> Result<(), AppError> {
         let mut store = self.store.lock().await;
         let Some(removed) = store.accounts.remove(account_id) else {
@@ -410,7 +410,7 @@ impl AgyAccountManager {
     }
 
     /// agy 现在登着的号的额度（跟随 agy 登录的卡片用）。钥匙串里没有认得出的已收录账号时
-    /// 返回 `None`（没登录、读不到、格式不认识、或用户在 CC Switch 里删过这个号），由调用方
+    /// 返回 `None`（没登录、读不到、格式不认识、或用户在 Agent Party 里删过这个号），由调用方
     /// 改问 agy 自己。
     pub async fn live_quota(&self) -> Option<Result<quota::AccountQuota, AccountQuotaError>> {
         let account_id = self.live_account_id().await?;
@@ -466,7 +466,7 @@ impl AgyAccountManager {
         self.refresh_account(account_id).await
     }
 
-    /// 续期并存回 CC Switch 的副本（不写钥匙串）。续期时不持锁，存回前确认副本没被换掉。
+    /// 续期并存回 Agent Party 的副本（不写钥匙串）。续期时不持锁，存回前确认副本没被换掉。
     async fn refresh_account(&self, account_id: &str) -> Result<String, AccountQuotaError> {
         let refresh_token = {
             let store = self.store.lock().await;
@@ -605,7 +605,7 @@ fn absorb(
     let sub = claims.sub.clone().unwrap_or_default();
     if let Some(existing) = store.accounts.get_mut(&sub) {
         let mut changed = false;
-        // CC Switch 查额度续期只存自己的副本、不写钥匙串：同一条 refresh token 下若副本里的
+        // Agent Party 查额度续期只存自己的副本、不写钥匙串：同一条 refresh token 下若副本里的
         // 过期时间比钥匙串那份还新，保留副本，别被钥匙串里的旧令牌冲掉。
         let stored_is_newer = refresh_token_of(&existing.credential)
             == refresh_token_of(&credential)
@@ -713,7 +713,7 @@ fn live_email(credential: &Value) -> Option<String> {
 }
 
 /// 不带 id_token 的登录对应哪个已收录（或已删但仍在钥匙串里）的号：同一个 refresh token
-/// 优先，其次邮箱相同（在 agy 里重新登录过同一个号，或刚在 CC Switch 里删掉的号）。
+/// 优先，其次邮箱相同（在 agy 里重新登录过同一个号，或刚在 Agent Party 里删掉的号）。
 fn match_stored(store: &StoreFile, credential: &Value) -> Option<oauth::IdentityClaims> {
     let refresh_token = refresh_token_of(credential)?;
     let email = live_email(credential);

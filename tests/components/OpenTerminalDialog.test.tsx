@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   OpenTerminalDialog,
@@ -37,7 +44,7 @@ vi.mock("@/lib/toast", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-const STORAGE_KEY = "cc-switch:terminal:recent-dirs";
+const STORAGE_KEY = "agent-party:terminal:recent-dirs";
 const provider = {
   id: "p1",
   name: "Relay",
@@ -97,6 +104,129 @@ describe("OpenTerminalDialog", () => {
           }
         : undefined,
     }) as Provider;
+
+  it("opens a page while keeping the sidebar available, and returns without launching", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const navigate = vi.fn();
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <button type="button" onClick={navigate}>
+          Settings
+        </button>
+        <OpenTerminalDialog
+          provider={provider}
+          appId="claude"
+          onClose={onClose}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(
+      screen.getByRole("region", { name: "provider.openTerminalDialog.title" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    expect(navigate).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "common.back" }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(openTerminalMock).not.toHaveBeenCalled();
+  });
+
+  it("waits for terminal launch before returning or accepting another launch", async () => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(["/work/alpha"]));
+    let completeLaunch!: () => void;
+    openTerminalMock.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          completeLaunch = resolve;
+        }),
+    );
+    const onClose = renderDialog();
+    const confirm = screen.getByRole("button", {
+      name: "provider.openTerminalDialog.confirm",
+    });
+
+    fireEvent.click(confirm);
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    fireEvent.click(screen.getByRole("button", { name: "common.back" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(openTerminalMock).toHaveBeenCalledOnce();
+
+    await act(async () => completeLaunch());
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("does not close a later launch page when an earlier launch finishes", async () => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(["/work/alpha"]));
+    const completions: (() => void)[] = [];
+    openTerminalMock.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          completions.push(resolve);
+        }),
+    );
+    const client = createTestQueryClient();
+    const onClose = vi.fn();
+    const page = (target: Provider) => (
+      <QueryClientProvider client={client}>
+        <OpenTerminalDialog
+          provider={target}
+          appId="claude"
+          onClose={onClose}
+        />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page(provider));
+    const confirm = () =>
+      screen.getByRole("button", {
+        name: "provider.openTerminalDialog.confirm",
+      });
+    fireEvent.click(confirm());
+
+    rerender(page({ ...provider, id: "p2", name: "Second relay" }));
+    fireEvent.click(confirm());
+    await act(async () => completions[0]());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(confirm()).toBeDisabled();
+
+    await act(async () => completions[1]());
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("ignores a folder selection from a launch page that was left", async () => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(["/work/alpha"]));
+    let chooseDirectory!: (path: string) => void;
+    pickDirectoryMock.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          chooseDirectory = resolve;
+        }),
+    );
+    const client = createTestQueryClient();
+    const page = (target: Provider) => (
+      <QueryClientProvider client={client}>
+        <OpenTerminalDialog
+          provider={target}
+          appId="claude"
+          onClose={vi.fn()}
+        />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page(provider));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "provider.openTerminalDialog.change",
+      }),
+    );
+    rerender(page({ ...provider, id: "p2", name: "Second relay" }));
+    await act(async () => chooseDirectory("/work/old-selection"));
+
+    expect(screen.getByTitle("/work/alpha")).toBeInTheDocument();
+    expect(screen.queryByTitle("/work/old-selection")).not.toBeInTheDocument();
+  });
 
   it("says agy's sign-in will switch when the card is bound to another account", async () => {
     agyRunningMock.mockResolvedValue(true);
@@ -225,16 +355,18 @@ describe("OpenTerminalDialog", () => {
       skipPermissions: true,
     });
     expect(
-      window.localStorage.getItem("cc-switch:terminal:skip-permissions:claude"),
+      window.localStorage.getItem(
+        "agent-party:terminal:skip-permissions:claude",
+      ),
     ).toBe("1");
     expect(
-      window.localStorage.getItem("cc-switch:terminal:skip-permissions:agy"),
+      window.localStorage.getItem("agent-party:terminal:skip-permissions:agy"),
     ).toBeNull();
   });
 
   it("prefills the remembered skip-permissions choice", () => {
     window.localStorage.setItem(
-      "cc-switch:terminal:skip-permissions:claude",
+      "agent-party:terminal:skip-permissions:claude",
       "1",
     );
     renderDialog();
@@ -262,10 +394,10 @@ describe("OpenTerminalDialog", () => {
       extraArgs: '--debug --append-system-prompt "be brief"',
     });
     expect(
-      window.localStorage.getItem("cc-switch:terminal:extra-args:claude"),
+      window.localStorage.getItem("agent-party:terminal:extra-args:claude"),
     ).toBe('--debug --append-system-prompt "be brief"');
     expect(
-      window.localStorage.getItem("cc-switch:terminal:extra-args:codex"),
+      window.localStorage.getItem("agent-party:terminal:extra-args:codex"),
     ).toBeNull();
   });
 
@@ -290,7 +422,7 @@ describe("OpenTerminalDialog", () => {
 
   it("prefills the remembered extra arguments", () => {
     window.localStorage.setItem(
-      "cc-switch:terminal:extra-args:claude",
+      "agent-party:terminal:extra-args:claude",
       "--debug",
     );
     renderDialog();

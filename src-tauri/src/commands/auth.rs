@@ -561,13 +561,13 @@ pub async fn auth_remove_account(
                 .await
                 .map_err(|e| e.to_string())
         }
-        // 只删 CC Switch 里的副本，不替 agy 登出
+        // 只删 Agent Party 里的副本，不替 agy 登出
         AUTH_PROVIDER_AGY_OAUTH => agy_state
             .0
             .remove(&account_id)
             .await
             .map_err(|e| e.to_string()),
-        // 只删 CC Switch 里的副本，不替 WorkBuddy 登出
+        // 只删 Agent Party 里的副本，不替 WorkBuddy 登出
         AUTH_PROVIDER_WORKBUDDY_ACCOUNT => {
             run_workbuddy(&workbuddy_state.0, move |manager| {
                 manager.remove(&account_id)

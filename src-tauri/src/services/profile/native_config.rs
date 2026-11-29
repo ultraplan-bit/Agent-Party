@@ -343,7 +343,7 @@ pub(crate) fn normalize(app: &AppType, text: &str, strict: bool) -> Result<Strin
 
 pub(crate) fn from_provider(app: &AppType, settings: &Value) -> Result<String, AppError> {
     if app == &AppType::ClaudeDesktop {
-        // Desktop provider rows are CC Switch's env/model-mapping schema, not a
+        // Desktop provider rows are Agent Party's env/model-mapping schema, not a
         // native configLibrary document. Only native policy fields are transferable.
         let mut policy = serde_json::Map::new();
         for key in floor::DESKTOP_PROFILE_SEED {

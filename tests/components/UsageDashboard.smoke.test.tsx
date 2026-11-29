@@ -277,7 +277,7 @@ describe("UsageDashboard (smoke)", () => {
     await user.click(screen.getByRole("tab", { name: /^usage\.tabs\.models/ }));
     expect(await screen.findByText("kimi-k2.6")).toBeInTheDocument();
 
-    // 定价：用量设置抽屉 → 管理定价
+    // 定价：用量设置页 → 管理定价
     await user.click(
       screen.getByRole("button", { name: "usage.settings.title" }),
     );

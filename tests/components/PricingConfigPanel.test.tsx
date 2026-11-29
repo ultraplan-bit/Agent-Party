@@ -143,9 +143,11 @@ describe("PricingConfigPanel search", () => {
     await user.click(
       await screen.findByRole("button", { name: "usage.pricing.edit" }),
     );
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Codex")).toBeInTheDocument();
-    expect(within(dialog).queryByText("Claude Code")).not.toBeInTheDocument();
+    const page = await screen.findByRole("region", {
+      name: "settings.globalProxy.pricingDefaultsTitle",
+    });
+    expect(within(page).getByText("Codex")).toBeInTheDocument();
+    expect(within(page).queryByText("Claude Code")).not.toBeInTheDocument();
     expect(vi.mocked(proxyApi.getPricingModelSource).mock.calls).toEqual([
       ["codex"],
     ]);

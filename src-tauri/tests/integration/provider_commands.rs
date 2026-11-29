@@ -1,7 +1,7 @@
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
-use cc_switch_lib::{
+use agent_party_lib::{
     get_codex_auth_path, get_codex_config_path, import_default_config_test_hook, read_json_file,
     switch_provider_test_hook, write_codex_live_atomic, AppError, AppType, McpApps, McpServer,
     MultiAppConfig, Provider, ProviderService,
@@ -14,7 +14,7 @@ use crate::support::{
 use std::collections::HashMap;
 
 fn settings_path(home: &Path) -> PathBuf {
-    home.join(".cc-switch").join("settings.json")
+    home.join(".agent-party").join("settings.json")
 }
 
 #[test]
@@ -46,10 +46,10 @@ fn agy_missing_native_config_is_not_imported_or_created_by_full_sync() {
         .get_all_providers(&AppType::Agy)
         .unwrap()
         .is_empty());
-    assert!(cc_switch_lib::mode::current::provider_for(
+    assert!(agent_party_lib::mode::current::provider_for(
         &state.db,
         &AppType::Agy,
-        cc_switch_lib::mode::current::Purpose::Direct
+        agent_party_lib::mode::current::Purpose::Direct
     )
     .unwrap()
     .is_none());
@@ -100,10 +100,10 @@ fn agy_import_skips_empty_settings_but_keeps_model_configs() {
             );
             assert_eq!(provider.category.as_deref(), Some("official"));
         } else {
-            assert!(cc_switch_lib::mode::current::provider_for(
+            assert!(agent_party_lib::mode::current::provider_for(
                 &state.db,
                 &AppType::Agy,
-                cc_switch_lib::mode::current::Purpose::Direct
+                agent_party_lib::mode::current::Purpose::Direct
             )
             .unwrap()
             .is_none());
@@ -647,7 +647,7 @@ fn switch_provider_updates_claude_live_and_state() {
     reset_test_fs();
     let _home = ensure_test_home();
 
-    let settings_path = cc_switch_lib::get_claude_settings_path();
+    let settings_path = agent_party_lib::get_claude_settings_path();
     if let Some(parent) = settings_path.parent() {
         std::fs::create_dir_all(parent).expect("create claude settings dir");
     }
@@ -757,11 +757,11 @@ fn switch_provider_updates_claude_live_and_state() {
     // 验证数据已持久化到数据库
     let home_dir = std::env::var("HOME").expect("HOME should be set by ensure_test_home");
     let db_path = std::path::Path::new(&home_dir)
-        .join(".cc-switch")
-        .join("cc-switch.db");
+        .join(".agent-party")
+        .join("agent-party.db");
     assert!(
         db_path.exists(),
-        "switching provider should persist to cc-switch.db"
+        "switching provider should persist to agent-party.db"
     );
 
     // 验证当前供应商已更新

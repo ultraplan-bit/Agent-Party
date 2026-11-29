@@ -161,7 +161,7 @@ pub fn inject_codex_chat_prompt_cache_key(
 
 /// Whether this Codex provider's real upstream speaks the native Anthropic
 /// Messages protocol (`/v1/messages`). The local Codex client always talks to CC
-/// Switch through the Responses API, so CC Switch bridges Responses ⇄ Anthropic.
+/// Switch through the Responses API, so Agent Party bridges Responses ⇄ Anthropic.
 ///
 /// Determined solely from explicit config (apiFormat / wire_api); no base_url
 /// guessing — Anthropic gateway addresses vary widely and guessing easily misfires.
@@ -220,7 +220,7 @@ pub fn should_convert_codex_responses_to_anthropic(provider: &Provider, endpoint
 /// `api.x.ai` with `wire_api = "responses"`, plus Grok models served by managed
 /// Copilot. Call only on native Responses paths, with the resolved outbound
 /// model: a Copilot card can serve both Grok and non-Grok models.
-/// See farion1231/cc-switch#6815.
+/// See https://github.com/farion1231/cc-switch/issues/6815.
 pub fn provider_needs_responses_namespace_flatten(
     provider: &Provider,
     outbound_model: Option<&str>,

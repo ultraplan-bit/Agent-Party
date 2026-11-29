@@ -1,14 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FolderCog } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { settingsApi } from "@/lib/api";
@@ -100,95 +93,16 @@ export function ProfileCreateDialog({
   };
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !pending) onClose();
+    <FullScreenPanel
+      isOpen
+      title={t("profiles.createFromCurrent")}
+      onClose={() => {
+        if (!pending) onClose();
       }}
-    >
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{t("profiles.createFromCurrent")}</DialogTitle>
-          <DialogDescription>
-            {t(
-              target === "global"
-                ? "profiles.createGlobalDescription"
-                : "profiles.createProjectDescription",
-            )}
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          id="profile-create-form"
-          className="space-y-4 px-6"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          <Input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            aria-label={t("profiles.editor.name")}
-            placeholder={t("profiles.namePlaceholder")}
-            disabled={pending}
-            autoFocus
-          />
-          <fieldset className="space-y-2" disabled={pending}>
-            <legend className="mb-2 text-xs text-fg-2">
-              {t("profiles.createSource.label")}
-            </legend>
-            {sources.map((value) => (
-              <label
-                key={value}
-                className="flex cursor-pointer items-start gap-3 rounded-control border border-border px-3 py-2.5 text-sm has-[:checked]:border-primary/50 has-[:checked]:bg-primary/5"
-              >
-                <input
-                  type="radio"
-                  className="mt-0.5"
-                  name={sourceName}
-                  checked={source === value}
-                  onChange={() => setSource(value)}
-                />
-                <span className="min-w-0">
-                  <span className="block font-medium">
-                    {t(`profiles.createSource.${value}`)}
-                  </span>
-                  <span className="mt-0.5 block text-xs text-fg-2">
-                    {t(`profiles.createSource.${value}Hint`)}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          {source === "project" && (
-            <div className="space-y-1.5">
-              <span className="text-xs text-fg-2">
-                {t("profiles.projectPath.label")}
-              </span>
-              <div className="flex min-w-0 items-center gap-2">
-                <Input
-                  aria-label={t("profiles.projectPath.label")}
-                  value={projectPath}
-                  readOnly
-                  placeholder={t("profiles.projectPath.placeholder")}
-                  className="min-w-0 flex-1"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0"
-                  onClick={pickProjectPath}
-                  disabled={pending}
-                >
-                  <FolderCog className="mr-1.5 h-4 w-4" />
-                  {t("profiles.projectPath.pick")}
-                </Button>
-              </div>
-            </div>
-          )}
-        </form>
-        <DialogFooter>
+      trackUnsavedChanges
+      contentClassName="max-w-3xl space-y-5"
+      footer={
+        <>
           <Button
             type="button"
             variant="outline"
@@ -204,8 +118,90 @@ export function ProfileCreateDialog({
           >
             {t("profiles.createAndEdit")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <p className="text-body text-fg-2">
+        {t(
+          target === "global"
+            ? "profiles.createGlobalDescription"
+            : "profiles.createProjectDescription",
+        )}
+      </p>
+      <form
+        id="profile-create-form"
+        className="space-y-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <label className="block space-y-2 text-body font-medium">
+          <span>{t("profiles.editor.name")}</span>
+          <Input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            aria-label={t("profiles.editor.name")}
+            placeholder={t("profiles.namePlaceholder")}
+            disabled={pending}
+            autoFocus
+          />
+        </label>
+        <fieldset className="space-y-2" disabled={pending}>
+          <legend className="mb-2 text-xs text-fg-2">
+            {t("profiles.createSource.label")}
+          </legend>
+          {sources.map((value) => (
+            <label
+              key={value}
+              className="flex cursor-pointer items-start gap-3 rounded-control border border-border px-3 py-2.5 text-sm has-[:checked]:border-primary/50 has-[:checked]:bg-primary/5"
+            >
+              <input
+                type="radio"
+                className="mt-0.5"
+                name={sourceName}
+                checked={source === value}
+                onChange={() => setSource(value)}
+              />
+              <span className="min-w-0">
+                <span className="block font-medium">
+                  {t(`profiles.createSource.${value}`)}
+                </span>
+                <span className="mt-0.5 block text-xs text-fg-2">
+                  {t(`profiles.createSource.${value}Hint`)}
+                </span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        {source === "project" && (
+          <div className="space-y-1.5">
+            <span className="text-xs text-fg-2">
+              {t("profiles.projectPath.label")}
+            </span>
+            <div className="flex min-w-0 items-center gap-2">
+              <Input
+                aria-label={t("profiles.projectPath.label")}
+                value={projectPath}
+                readOnly
+                placeholder={t("profiles.projectPath.placeholder")}
+                className="min-w-0 flex-1"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                onClick={pickProjectPath}
+                disabled={pending}
+              >
+                <FolderCog className="mr-1.5 h-4 w-4" />
+                {t("profiles.projectPath.pick")}
+              </Button>
+            </div>
+          </div>
+        )}
+      </form>
+    </FullScreenPanel>
   );
 }

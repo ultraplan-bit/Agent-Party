@@ -445,8 +445,8 @@ describe("PiProviderForm", () => {
       api: "openai-completions",
       baseUrl: "https://api.example.com/v1",
       headers: {
-        "HTTP-Referer": "https://cc-switch.example",
-        "X-Title": "CC Switch",
+        "HTTP-Referer": "https://agent-party.example",
+        "X-Title": "Agent Party",
       },
       models: [completeModel("model-a", "Model A")],
     };
@@ -475,7 +475,7 @@ describe("PiProviderForm", () => {
       screen
         .getAllByLabelText("Value")
         .map((element) => element.getAttribute("value")),
-    ).toEqual(["https://cc-switch.example", "CC Switch"]);
+    ).toEqual(["https://agent-party.example", "Agent Party"]);
 
     fireEvent.click(
       screen.getByRole("button", { name: "Save existing headers" }),
@@ -504,7 +504,7 @@ describe("PiProviderForm", () => {
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(onSubmit.mock.calls[0][0]).toMatchObject({
-      providerKey: "cc-switch-kimi",
+      providerKey: "agent-party-kimi",
       name: "Kimi",
       presetCategory: "cn_official",
     });

@@ -6,7 +6,7 @@ use std::fs;
 
 use serde_json::json;
 
-use cc_switch_lib::{
+use agent_party_lib::{
     AppType, InstalledSkill, McpServer, McpService, ProfilePayload, ProfileScope, ProfileService,
     Prompt, PromptService, Provider, ProviderService, SkillApps, SkillService, NO_ACTIVE_PROMPT,
 };
@@ -172,7 +172,7 @@ fn profile_snapshot_apply_roundtrip_restores_configuration() {
         &state,
         "Project A",
         ProfileScope::Claude,
-        cc_switch_lib::ProfileTarget::Global,
+        agent_party_lib::ProfileTarget::Global,
     )
     .expect("create profile A");
     let payload: ProfilePayload =
@@ -312,7 +312,7 @@ fn shared_profile_sides_are_isolated_and_mergeable() {
         &state,
         "Shared Project",
         ProfileScope::Codex,
-        cc_switch_lib::ProfileTarget::Global,
+        agent_party_lib::ProfileTarget::Global,
     )
     .expect("create project from codex tab");
     let payload: ProfilePayload =
@@ -416,9 +416,9 @@ fn profile_apply_reports_dangling_references_and_continues() {
         "skills": { "claude": ["ghost-skill"] },
         "prompts": { "claude": "ghost-prompt" }
     });
-    let profile = cc_switch_lib::Profile {
+    let profile = agent_party_lib::Profile {
         id: "dangling-test".to_string(),
-        target: cc_switch_lib::ProfileTarget::Global,
+        target: agent_party_lib::ProfileTarget::Global,
         name: "Dangling".to_string(),
         payload: payload.to_string(),
         sort_order: None,
@@ -548,7 +548,7 @@ fn switching_profile_preserves_saved_drafts_until_explicit_resnapshot() {
         &state,
         "Project A",
         ProfileScope::Claude,
-        cc_switch_lib::ProfileTarget::Global,
+        agent_party_lib::ProfileTarget::Global,
     )
     .expect("create project A");
     let warnings = ProfileService::apply(&state, &project_a.id, ProfileScope::Claude)
@@ -565,7 +565,7 @@ fn switching_profile_preserves_saved_drafts_until_explicit_resnapshot() {
         &state,
         "Project B",
         ProfileScope::Claude,
-        cc_switch_lib::ProfileTarget::Global,
+        agent_party_lib::ProfileTarget::Global,
     )
     .expect("create project B");
 
@@ -688,7 +688,7 @@ fn applying_profile_without_prompt_preserves_external_edits_and_shared_library()
         &state,
         "No Prompt",
         ProfileScope::Claude,
-        cc_switch_lib::ProfileTarget::Global,
+        agent_party_lib::ProfileTarget::Global,
     )
     .expect("create profile");
     let payload: ProfilePayload =
@@ -744,7 +744,7 @@ fn snapshot_requires_explicit_import_when_instructions_differ_from_shared_librar
         &state,
         "Stale instructions",
         ProfileScope::Claude,
-        cc_switch_lib::ProfileTarget::Global,
+        agent_party_lib::ProfileTarget::Global,
     )
     .is_err());
     assert_eq!(state.db.get_all_profiles().unwrap().len(), before);
@@ -799,7 +799,7 @@ fn profile_switch_in_routing_mode_changes_the_route_only() {
     // 初始状态：custom1 + 路由模式
     ProviderService::switch(&state, AppType::Claude, "custom1").expect("switch to custom1");
     let rt = tokio::runtime::Runtime::new().expect("create tokio runtime");
-    rt.block_on(cc_switch_lib::mode::controller::enter(
+    rt.block_on(agent_party_lib::mode::controller::enter(
         &state,
         &AppType::Claude,
         false,
@@ -811,7 +811,7 @@ fn profile_switch_in_routing_mode_changes_the_route_only() {
         &state,
         "Custom2 Project",
         ProfileScope::Claude,
-        cc_switch_lib::ProfileTarget::Global,
+        agent_party_lib::ProfileTarget::Global,
     )
     .expect("create project");
     let mut project = state
@@ -836,17 +836,17 @@ fn profile_switch_in_routing_mode_changes_the_route_only() {
         "switching project should not warn: {warnings:?}"
     );
 
-    assert!(cc_switch_lib::mode::current::is_proxy(&AppType::Claude));
+    assert!(agent_party_lib::mode::current::is_proxy(&AppType::Claude));
     let (proxy_enabled_after, _) = state.db.get_proxy_flags_sync(&AppType::Claude);
     assert!(
         proxy_enabled_after,
         "routing mode is mirrored for old versions"
     );
     assert_eq!(
-        cc_switch_lib::mode::current::provider_for(
+        agent_party_lib::mode::current::provider_for(
             &state.db,
             &AppType::Claude,
-            cc_switch_lib::mode::current::Purpose::InUse,
+            agent_party_lib::mode::current::Purpose::InUse,
         )
         .expect("in-use provider")
         .as_deref(),
@@ -854,10 +854,10 @@ fn profile_switch_in_routing_mode_changes_the_route_only() {
         "the proxy should route to custom2"
     );
     assert_eq!(
-        cc_switch_lib::mode::current::provider_for(
+        agent_party_lib::mode::current::provider_for(
             &state.db,
             &AppType::Claude,
-            cc_switch_lib::mode::current::Purpose::Direct,
+            agent_party_lib::mode::current::Purpose::Direct,
         )
         .expect("direct provider")
         .as_deref(),
@@ -883,10 +883,10 @@ fn profile_switch_in_routing_mode_changes_the_route_only() {
         .expect("apply custom1 project");
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_eq!(
-        cc_switch_lib::mode::current::provider_for(
+        agent_party_lib::mode::current::provider_for(
             &state.db,
             &AppType::Claude,
-            cc_switch_lib::mode::current::Purpose::InUse,
+            agent_party_lib::mode::current::Purpose::InUse,
         )
         .expect("in-use provider")
         .as_deref(),
@@ -909,7 +909,7 @@ fn profile_switch_in_routing_mode_changes_the_route_only() {
     assert!(base_url(&settings_path)
         .expect("proxy base url")
         .starts_with("http://127.0.0.1:"));
-    rt.block_on(cc_switch_lib::mode::controller::exit(
+    rt.block_on(agent_party_lib::mode::controller::exit(
         &state,
         &AppType::Claude,
     ))
@@ -948,7 +948,7 @@ fn claude_desktop_profile_scope_is_independent() {
         &state,
         "Desktop Project",
         ProfileScope::ClaudeDesktop,
-        cc_switch_lib::ProfileTarget::Global,
+        agent_party_lib::ProfileTarget::Global,
     )
     .expect("create desktop profile");
     let payload: ProfilePayload =

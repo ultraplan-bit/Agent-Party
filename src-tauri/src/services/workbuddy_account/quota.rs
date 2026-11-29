@@ -14,7 +14,7 @@
 //! 同 WorkBuddy 的 `getEnterpriseUsage`；它要的 `X-Enterprise-Id` 头 WBIPC 不放行，后端按登录身份推得出）。规矩：
 //! - 只在 WorkBuddy 正在运行、且要查的正是它当前登着的号时查；别的号只给上次缓存的结果；
 //! - 不读 token、keyblob，不调用任何写操作 / 登出 / 续期接口；`ticket` 不进日志、不出这个模块；
-//! - 结果（套餐名、积分数和到期时间，不敏感）缓存进 CC Switch 自己的账号表，WorkBuddy 没运行时显示上次结果。
+//! - 结果（套餐名、积分数和到期时间，不敏感）缓存进 Agent Party 自己的账号表，WorkBuddy 没运行时显示上次结果。
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -458,7 +458,7 @@ async fn session<S: AsyncRead + AsyncWrite + Unpin>(
             "ticket_id": ticket_id(ticket),
             "client": {
                 "kind": "external",
-                "id": "cc-switch",
+                "id": "agent-party",
                 "version": env!("CARGO_PKG_VERSION"),
             },
         }),

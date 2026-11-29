@@ -199,7 +199,7 @@ export async function workbuddyAccountOpenApp(): Promise<void> {
   return invoke("workbuddy_account_open_app");
 }
 
-/** 一次经 WorkBuddy 查到的套餐与积分（缓存在 CC Switch 的账号表里）。 */
+/** 一次经 WorkBuddy 查到的套餐与积分（缓存在 Agent Party 的账号表里）。 */
 export interface WorkBuddyQuotaSnapshot {
   /** 套餐名（后端给的，如「体验版」）；没有时缺省 */
   planName?: string | null;

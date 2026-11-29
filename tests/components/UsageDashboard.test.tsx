@@ -277,9 +277,9 @@ describe("UsageDashboard", () => {
   });
 
   it("ignores a remembered tab or range it does not recognise", () => {
-    // 「设置」页签已经并进用量设置抽屉
-    localStorage.setItem("cc-switch.usage.tab", "settings");
-    localStorage.setItem("cc-switch.usage.rangePreset", "custom");
+    // 「设置」页签已经并进用量设置页
+    localStorage.setItem("agent-party.usage.tab", "settings");
+    localStorage.setItem("agent-party.usage.rangePreset", "custom");
     renderDashboard();
 
     expect(
@@ -290,7 +290,7 @@ describe("UsageDashboard", () => {
     );
   });
 
-  it("shows the saved refresh interval in the settings drawer", async () => {
+  it("shows the saved refresh interval in the settings page", async () => {
     const user = userEvent.setup();
     renderDashboard({ refreshIntervalMs: 5000 });
 
@@ -610,7 +610,7 @@ describe("UsageDashboard", () => {
     expect(usageApiMock.syncSessionUsage).not.toHaveBeenCalled();
   });
 
-  it("opens the request detail drawer from a log row", async () => {
+  it("opens the request detail page from a log row", async () => {
     const user = userEvent.setup();
     renderDashboard();
 
@@ -665,7 +665,7 @@ describe("UsageDashboard", () => {
     expect(columns).not.toContain("statusCode");
   });
 
-  it("puts display settings above the pricing entry in the settings drawer", async () => {
+  it("puts display settings above the pricing entry in the settings page", async () => {
     const user = userEvent.setup();
     renderDashboard({
       usageDisplay: { currency: "CNY" },
@@ -673,6 +673,10 @@ describe("UsageDashboard", () => {
     });
 
     await openSettings(user);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "usage.settings.title" }),
+    ).toBeInTheDocument();
     const display = await screen.findByRole("heading", {
       name: "usage.display.title",
     });
@@ -683,7 +687,7 @@ describe("UsageDashboard", () => {
     ).toBeTruthy();
     expect(screen.getByRole("textbox")).toHaveValue("6.8");
 
-    // 定价表是单独的二级页，打开时抽屉先关
+    // 定价表是单独的二级页，打开时先离开设置页
     expect(
       screen.queryByTestId("pricing-config-panel"),
     ).not.toBeInTheDocument();
@@ -737,7 +741,7 @@ describe("UsageDashboard", () => {
     expect(logsTab).toHaveFocus();
   });
 
-  it("toggles session scanning and links to routing settings from the settings drawer", async () => {
+  it("toggles session scanning and links to routing settings from the settings page", async () => {
     const user = userEvent.setup();
     const onSessionAutoSyncEnabledChange = vi.fn();
     const onOpenRoutingSettings = vi.fn();

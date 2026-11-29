@@ -1355,7 +1355,7 @@ describe("ProviderList Component", () => {
     const dictProvider = createProvider({
       id: "dict-provider",
       name: "Dict Provider",
-      settingsConfig: { _cc_source: "providers_dict" },
+      settingsConfig: { _agent_party_source: "providers_dict" },
     });
     const latestPresentation = () =>
       providerCardRenderSpy.mock.calls

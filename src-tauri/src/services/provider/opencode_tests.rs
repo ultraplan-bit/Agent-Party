@@ -24,7 +24,7 @@ impl Fixture {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let env = EnvVars::new()
-            .set("CC_SWITCH_TEST_HOME", dir.path())
+            .set("AGENT_PARTY_TEST_HOME", dir.path())
             .set("OPENCODE_DB", dir.path().join("opencode.db"));
         let previous_settings = get_settings();
         let config_dir = dir.path().join("opencode");

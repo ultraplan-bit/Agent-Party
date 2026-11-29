@@ -54,7 +54,7 @@ pub fn parse_env_file(content: &str) -> HashMap<String, String> {
 /// The value dotenv reads from the text after `=`: an unquoted value ends at `#`, and a value in
 /// `"`, `'` or `` ` `` loses the quotes (a comment may follow it).
 ///
-/// CC Switch writes values back as `KEY=value`, so a quoted value that dotenv would read
+/// Agent Party writes values back as `KEY=value`, so a quoted value that dotenv would read
 /// differently without its quotes stays as written.
 fn env_value(raw: &str) -> &str {
     let raw = raw.trim();

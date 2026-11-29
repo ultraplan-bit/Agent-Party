@@ -1,4 +1,4 @@
-use cc_switch_lib::{
+use agent_party_lib::{
     AppType, McpApps, McpServer, McpService, Prompt, PromptService, Provider, ProviderService,
 };
 use serde_json::json;
@@ -63,7 +63,7 @@ fn copilot_byok_cards_live_in_providers_json_and_official_cards_never_write() {
     let state = create_test_state().unwrap();
     let original = "{\n  \"model\": \"claude-sonnet-4.6\",\n  \"theme\": \"dark\"\n}";
     fs::write(home.path("settings.json"), original).unwrap();
-    // Copilot's own entries (e.g. Foundry Local) must survive CC Switch writes.
+    // Copilot's own entries (e.g. Foundry Local) must survive Agent Party writes.
     let foreign = json!({
         "providers": [{"name":"foundry","baseUrl":"http://localhost:5272/v1"}],
         "models": [{"id":"phi","provider":"foundry"}]
@@ -150,7 +150,7 @@ fn copilot_mcp_skills_and_prompts_follow_the_native_home() {
     reset_test_fs();
     let home = CopilotHome::new();
     let state = create_test_state().unwrap();
-    // An unmanaged native server must survive CC Switch writes.
+    // An unmanaged native server must survive Agent Party writes.
     fs::write(
         home.path("mcp-config.json"),
         json!({"mcpServers":{"native":{"type":"local","command":"node","args":["x.js"],"tools":["*"]}}})

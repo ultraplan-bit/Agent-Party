@@ -21,7 +21,7 @@ pub const UPDATE_READY_EVENT: &str = "app-update-ready";
 
 /// 启动后第一次检查的延迟：避开启动时的接管、导入等重活。
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(60);
-/// CC Switch 常驻托盘，一挂就是几天；只在启动时查一次，这个开关就形同虚设。
+/// Agent Party 常驻托盘，一挂就是几天；只在启动时查一次，这个开关就形同虚设。
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
 struct PendingUpdate {
@@ -44,6 +44,8 @@ pub struct ReadyUpdate {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AutoUpdateStatus {
+    /// 此构建已配置独立的更新源和签名公钥。
+    pub configured: bool,
     /// 这台机器能不能自动安装（便携版、Linux 非 AppImage 不行）。
     pub supported: bool,
     /// 自动下载开关（设备级）。前端查到新版本时据此立刻触发下载，不用等后台循环。
@@ -78,6 +80,26 @@ pub fn auto_install_supported() -> bool {
     !is_portable() && platform_supports_self_install()
 }
 
+fn updater_configured(config: Option<&serde_json::Value>) -> bool {
+    config
+        .and_then(|value| {
+            serde_json::from_value::<tauri_plugin_updater::Config>(value.clone()).ok()
+        })
+        .is_some_and(|config| !config.pubkey.trim().is_empty() && !config.endpoints.is_empty())
+}
+
+pub fn configured(app: &AppHandle) -> bool {
+    updater_configured(app.config().plugins.0.get("updater"))
+}
+
+pub fn require_configured(app: &AppHandle) -> Result<(), String> {
+    if configured(app) {
+        Ok(())
+    } else {
+        Err("此 Agent Party 构建尚未配置更新源和签名公钥 (This Agent Party build has no update source and signing public key configured).".to_string())
+    }
+}
+
 fn enabled() -> bool {
     crate::settings::get_settings().auto_update_enabled
 }
@@ -97,12 +119,14 @@ pub fn ready() -> Option<ReadyUpdate> {
     })
 }
 
-pub fn status(routing_in_use: bool) -> AutoUpdateStatus {
+pub fn status(app: &AppHandle, routing_in_use: bool) -> AutoUpdateStatus {
+    let configured = configured(app);
     AutoUpdateStatus {
-        supported: auto_install_supported(),
-        enabled: enabled(),
+        configured,
+        supported: configured && auto_install_supported(),
+        enabled: configured && enabled(),
         downloading: DOWNLOADING.load(Ordering::SeqCst),
-        ready: ready(),
+        ready: if configured { ready() } else { None },
         routing_in_use,
     }
 }
@@ -157,6 +181,7 @@ pub fn begin_install() -> Option<InstallGuard> {
 }
 
 pub fn build_updater(app: &AppHandle) -> Result<Updater, String> {
+    require_configured(app)?;
     let builder = app.updater_builder();
     // Windows 上 updater 以 `msiexec /passive /promptrestart` 安装 MSI。passive 没有模态框、
     // 未指定重启选项时，安装目录里有文件被占用，Windows Installer 会不经确认直接重启系统
@@ -224,10 +249,10 @@ pub async fn download_latest(app: &AppHandle) -> Result<Option<ReadyUpdate>, Str
 
 /// 开关打开时，启动一分钟后检查一次，之后每 6 小时一次。
 ///
-/// 开发构建不跑：dev 和正式版共用 `~/.cc-switch/settings.json`，开着开关的话每次 `pnpm dev`
+/// 开发构建不跑：dev 和正式版共用 `~/.agent-party/settings.json`，开着开关的话每次 `pnpm dev`
 /// 都会下一遍正式安装包，而 dev 二进制根本装不了。需要时在关于页手动触发。
 pub fn spawn_background_loop(app: AppHandle) {
-    if cfg!(debug_assertions) {
+    if cfg!(debug_assertions) || !configured(&app) {
         return;
     }
     tauri::async_runtime::spawn(async move {
@@ -246,6 +271,26 @@ pub fn spawn_background_loop(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn updating_requires_both_a_public_key_and_endpoints() {
+        use serde_json::json;
+        for config in [
+            None,
+            Some(json!({})),
+            Some(json!({"pubkey": "", "endpoints": []})),
+            Some(json!({"pubkey": "key", "endpoints": []})),
+            Some(json!({"pubkey": " ", "endpoints": ["https://example.com/latest.json"]})),
+            Some(json!({"pubkey": "key", "endpoints": [""]})),
+            Some(json!({"pubkey": "key", "endpoints": ["not a URL"]})),
+        ] {
+            assert!(!updater_configured(config.as_ref()));
+        }
+        assert!(updater_configured(Some(&json!({
+            "pubkey": "release-signing-public-key",
+            "endpoints": ["https://example.com/latest.json"]
+        }))));
+    }
 
     #[test]
     fn only_one_install_runs_at_a_time_and_failure_releases_it() {

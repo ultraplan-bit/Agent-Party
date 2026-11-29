@@ -1,6 +1,6 @@
 //! 用宿主的 xdg-open 打开链接与目录。
 //!
-//! AppImage 的 AppRun 会把挂载点（`$APPDIR`，如 `/tmp/.mount_CC-SwiXXXXX`）
+//! AppImage 的 AppRun 会把挂载点（`$APPDIR`，如 `/tmp/.mount_Agent-XXXXX`）
 //! 垫到 `PATH` 与 `LD_LIBRARY_PATH` 前面，注入一批指向挂载点的
 //! `PYTHONHOME` / `QT_PLUGIN_PATH` / `XDG_DATA_DIRS`，还会强制
 //! `GDK_BACKEND=x11`、`GTK_THEME`（为 AppImage 自己的 WebKit 打的补丁）。
@@ -240,7 +240,7 @@ mod appimage {
         use std::collections::HashMap;
         use std::os::unix::fs::PermissionsExt;
 
-        const MOUNT: &str = "/tmp/.mount_CC-SwifmjiFo";
+        const MOUNT: &str = "/tmp/.mount_Agent-fmjiFo";
 
         /// `Some(None)` = 被显式删除，`Some(Some(v))` = 被设为 v，`None` = 没碰。
         fn env_of(cmd: &Command, key: &str) -> Option<Option<OsString>> {
@@ -262,18 +262,21 @@ mod appimage {
         #[test]
         fn mount_root_needs_both_appimage_vars_and_an_absolute_appdir() {
             assert_eq!(
-                mount_root_from(Some("/home/u/CC.AppImage".into()), Some(MOUNT.into())),
+                mount_root_from(
+                    Some("/home/u/Agent-Party.AppImage".into()),
+                    Some(MOUNT.into())
+                ),
                 Some(PathBuf::from(MOUNT))
             );
             assert_eq!(
-                mount_root_from(Some("/home/u/CC.AppImage".into()), None),
+                mount_root_from(Some("/home/u/Agent-Party.AppImage".into()), None),
                 None
             );
             assert_eq!(mount_root_from(None, Some(MOUNT.into())), None);
             assert_eq!(mount_root_from(Some("".into()), Some(MOUNT.into())), None);
             assert_eq!(
                 mount_root_from(
-                    Some("/home/u/CC.AppImage".into()),
+                    Some("/home/u/Agent-Party.AppImage".into()),
                     Some("squashfs-root".into())
                 ),
                 None

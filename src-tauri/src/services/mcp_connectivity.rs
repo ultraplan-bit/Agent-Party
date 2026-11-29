@@ -46,7 +46,7 @@ static BATCHES: LazyLock<std::sync::Mutex<HashMap<String, AbortHandle>>> =
 pub enum ConnectivityStatus {
     Connected,
     /// The endpoint answered 401: reachable, but it wants the client's own
-    /// (often OAuth) sign-in, which CC Switch neither has nor reads.
+    /// (often OAuth) sign-in, which Agent Party neither has nor reads.
     AuthRequired,
     Failed,
 }
@@ -263,7 +263,7 @@ async fn handshake<T: Transport<RoleClient> + 'static>(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let client = ClientInfo {
         client_info: Implementation {
-            name: "cc-switch-connectivity".into(),
+            name: "agent-party-connectivity".into(),
             version: env!("CARGO_PKG_VERSION").into(),
             ..Default::default()
         },

@@ -1308,7 +1308,7 @@ mod tests {
         fn skills_zip_restore_respects_process_umask_and_duplicate_entries() {
             let temp = tempdir().unwrap();
             let umask = effective_umask(temp.path());
-            if let Ok(expected_octal) = std::env::var("CC_SWITCH_TEST_EXPECTED_UMASK") {
+            if let Ok(expected_octal) = std::env::var("AGENT_PARTY_TEST_EXPECTED_UMASK") {
                 let expected = u32::from_str_radix(&expected_octal, 8).unwrap();
                 assert_eq!(umask, expected, "child process umask mismatch");
             }
@@ -1433,7 +1433,7 @@ mod tests {
                     .arg(mask)
                     .arg(&test_exe)
                     .arg(target_test)
-                    .env("CC_SWITCH_TEST_EXPECTED_UMASK", mask)
+                    .env("AGENT_PARTY_TEST_EXPECTED_UMASK", mask)
                     .output()
                     .unwrap();
                 assert!(

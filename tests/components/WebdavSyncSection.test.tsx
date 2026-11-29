@@ -104,7 +104,7 @@ const baseConfig: WebDavSyncSettings = {
   baseUrl: "https://dav.example.com/dav/",
   username: "alice",
   password: "secret",
-  remoteRoot: "cc-switch-sync",
+  remoteRoot: "agent-party-sync",
   profile: "default",
   autoSync: false,
   status: {},
@@ -117,7 +117,7 @@ const baseS3Config: S3SyncSettings = {
   accessKeyId: "AKIDEXAMPLE",
   secretAccessKey: "s3-secret",
   endpoint: "",
-  remoteRoot: "cc-switch-sync",
+  remoteRoot: "agent-party-sync",
   profile: "default",
   autoSync: false,
   status: {},
@@ -132,7 +132,7 @@ const remoteSnapshot: RemoteSnapshotInfo = {
   dbCompatVersion: 7,
   compatible: true,
   artifacts: ["db.sql", "skills.zip"],
-  remotePath: "/cc-switch-sync/v2/db-v7/default",
+  remotePath: "/agent-party-sync/v2/db-v7/default",
 };
 
 function renderSection(config?: WebDavSyncSettings, s3Config?: S3SyncSettings) {
@@ -606,7 +606,7 @@ describe("WebdavSyncSection", () => {
       );
     });
     expect(
-      screen.getAllByText("/cc-switch-sync/v2/db-v7/default").length,
+      screen.getAllByText("/agent-party-sync/v2/db-v7/default").length,
     ).toBeGreaterThan(0);
     expect(
       screen.getByText("settings.webdavSync.confirmUpload.warning"),
@@ -634,7 +634,7 @@ describe("WebdavSyncSection", () => {
       screen.getByRole("button", { name: "settings.s3Sync.upload" }),
     );
     expect(
-      await screen.findByText("my-bucket/cc-switch-sync/v2/db-v7/default"),
+      await screen.findByText("my-bucket/agent-party-sync/v2/db-v7/default"),
     ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", {
@@ -658,7 +658,7 @@ describe("WebdavSyncSection", () => {
       );
     });
 
-    fireEvent.change(screen.getByPlaceholderText("cc-switch-sync"), {
+    fireEvent.change(screen.getByPlaceholderText("agent-party-sync"), {
       target: { value: "new-root" },
     });
     fireEvent.click(
@@ -805,10 +805,10 @@ describe("WebdavSyncSection", () => {
       enabled: true,
       autoSync: false,
       region: "auto",
-      bucket: "cc-switch",
+      bucket: "agent-party",
       accessKeyId: "key",
       secretAccessKey: "secret",
-      remoteRoot: "cc-switch-sync",
+      remoteRoot: "agent-party-sync",
       profile: "default",
       status: {},
     };

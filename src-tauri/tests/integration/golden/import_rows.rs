@@ -2,7 +2,7 @@
 //!
 //! 验证当前支持的导入路径写出的供应商字段和通用配置片段。
 
-use cc_switch_lib::{
+use agent_party_lib::{
     import_default_config_test_hook, import_provider_from_deeplink, parse_deeplink_url, AppType,
 };
 
@@ -33,8 +33,8 @@ fn deeplink_claude_rows() {
     import_deeplinks(
         AppType::Claude,
         &[
-            "ccswitch://v1/import?resource=provider&app=claude&name=Relay%20A&homepage=https%3A%2F%2Frelay-a.example&endpoint=https%3A%2F%2Fapi.relay-a.example%2Fanthropic,https%3A%2F%2Fbackup.relay-a.example&apiKey=sk-relay-a&model=claude-sonnet-4-5&haikuModel=claude-haiku-4-5&sonnetModel=claude-sonnet-4-5&opusModel=claude-opus-4-1&icon=anthropic&notes=imported%20from%20link",
-            "ccswitch://v1/import?resource=provider&app=claude&name=Relay%20B&homepage=https%3A%2F%2Frelay-b.example&endpoint=https%3A%2F%2Fapi.relay-b.example&apiKey=sk-relay-b",
+            "agentparty://v1/import?resource=provider&app=claude&name=Relay%20A&homepage=https%3A%2F%2Frelay-a.example&endpoint=https%3A%2F%2Fapi.relay-a.example%2Fanthropic,https%3A%2F%2Fbackup.relay-a.example&apiKey=sk-relay-a&model=claude-sonnet-4-5&haikuModel=claude-haiku-4-5&sonnetModel=claude-sonnet-4-5&opusModel=claude-opus-4-1&icon=anthropic&notes=imported%20from%20link",
+            "agentparty://v1/import?resource=provider&app=claude&name=Relay%20B&homepage=https%3A%2F%2Frelay-b.example&endpoint=https%3A%2F%2Fapi.relay-b.example&apiKey=sk-relay-b",
         ],
         "rows/deeplink-claude.txt",
     );
@@ -45,7 +45,7 @@ fn deeplink_codex_rows() {
     import_deeplinks(
         AppType::Codex,
         &[
-            "ccswitch://v1/import?resource=provider&app=codex&name=Relay%20Codex&homepage=https%3A%2F%2Frelay.example&endpoint=https%3A%2F%2Fapi.relay.example%2Fv1&apiKey=sk-relay-codex&model=gpt-5-codex&icon=openai",
+            "agentparty://v1/import?resource=provider&app=codex&name=Relay%20Codex&homepage=https%3A%2F%2Frelay.example&endpoint=https%3A%2F%2Fapi.relay.example%2Fv1&apiKey=sk-relay-codex&model=gpt-5-codex&icon=openai",
         ],
         "rows/deeplink-codex.txt",
     );
@@ -70,14 +70,14 @@ fn deeplink_codex_config_rows() {
             "base_url = \"https://api.relay.example/v1\"\n",
             "wire_api = \"responses\"\n",
             "requires_openai_auth = false\n",
-            "http_headers = { \"x-relay-client\" = \"cc-switch\" }\n",
+            "http_headers = { \"x-relay-client\" = \"agent-party\" }\n",
             "supports_websockets = true\n",
             "model_catalog_url = \"https://api.relay.example/v1/models?format=codex\"\n",
             "experimental_bearer_token = \"sk-relay-codex\"\n",
         )
     });
     let url = format!(
-        "ccswitch://v1/import?resource=provider&app=codex&name=Relay%20Codex%20Config&configFormat=json&config={}",
+        "agentparty://v1/import?resource=provider&app=codex&name=Relay%20Codex%20Config&configFormat=json&config={}",
         BASE64_URL_SAFE_NO_PAD.encode(config.to_string())
     );
     import_deeplinks(AppType::Codex, &[&url], "rows/deeplink-codex-config.txt");
@@ -88,7 +88,7 @@ fn deeplink_gemini_rows() {
     import_deeplinks(
         AppType::Gemini,
         &[
-            "ccswitch://v1/import?resource=provider&app=gemini&name=Relay%20Gemini&homepage=https%3A%2F%2Frelay.example&endpoint=https%3A%2F%2Fapi.relay.example&apiKey=g-relay&model=gemini-2.5-pro",
+            "agentparty://v1/import?resource=provider&app=gemini&name=Relay%20Gemini&homepage=https%3A%2F%2Frelay.example&endpoint=https%3A%2F%2Fapi.relay.example&apiKey=g-relay&model=gemini-2.5-pro",
         ],
         "rows/deeplink-gemini.txt",
     );
@@ -99,7 +99,7 @@ fn deeplink_grokbuild_rows() {
     import_deeplinks(
         AppType::GrokBuild,
         &[
-            "ccswitch://v1/import?resource=provider&app=grokbuild&name=Relay%20Grok&homepage=https%3A%2F%2Frelay.example&endpoint=https%3A%2F%2Fapi.relay.example%2Fv1&apiKey=xai-relay&model=grok-4.5",
+            "agentparty://v1/import?resource=provider&app=grokbuild&name=Relay%20Grok&homepage=https%3A%2F%2Frelay.example&endpoint=https%3A%2F%2Fapi.relay.example%2Fv1&apiKey=xai-relay&model=grok-4.5",
         ],
         "rows/deeplink-grokbuild.txt",
     );
@@ -122,7 +122,7 @@ fn deeplink_grokbuild_config_rows() {
         )
     });
     let url = format!(
-        "ccswitch://v1/import?resource=provider&app=grokbuild&name=Relay%20Grok%20Config&endpoint=https%3A%2F%2Fapi.relay.example%2Fv1&apiKey=xai-relay&configFormat=json&config={}",
+        "agentparty://v1/import?resource=provider&app=grokbuild&name=Relay%20Grok%20Config&endpoint=https%3A%2F%2Fapi.relay.example%2Fv1&apiKey=xai-relay&configFormat=json&config={}",
         BASE64_URL_SAFE_NO_PAD.encode(config.to_string())
     );
     import_deeplinks(

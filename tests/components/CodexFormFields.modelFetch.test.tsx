@@ -146,7 +146,7 @@ const fetchMockFor = (kind: ProviderKind) =>
       ? vi.mocked(fetchXaiOauthModels)
       : vi.mocked(fetchModelsForConfig);
 
-// 拉到列表后按钮改叫「选择模型」并自动打开选择弹窗（弹窗外的元素被设为 aria-hidden）。
+// 拉到列表后按钮改叫「选择模型」并自动打开模型选择页。
 const fetchButton = () =>
   screen.getAllByRole("button", {
     name: /^providerForm\.(fetchModels|modelPicker\.title)$/,
@@ -254,7 +254,11 @@ describe("Codex model-fetch lifecycle", () => {
       await waitFor(() => expect(fetchButton()).toBeEnabled());
       expect(screen.getByTestId("model-options")).toHaveTextContent("model-1");
       // 列表上的按钮拉取成功后直接打开选择弹窗，不再弹成功提示
-      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+      expect(
+        await screen.findByRole("region", {
+          name: "providerForm.modelPicker.title",
+        }),
+      ).toBeInTheDocument();
       expect(toast.success).not.toHaveBeenCalled();
       expect(showFetchModelsError).not.toHaveBeenCalled();
       if (kind === "copilot") {
@@ -589,7 +593,9 @@ describe("Codex model-fetch lifecycle", () => {
     render(<Harness {...props} />);
     fireEvent.click(fetchButton());
 
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("region", {
+      name: "providerForm.modelPicker.title",
+    });
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "model-1" }));
     fireEvent.click(
       within(dialog).getByRole("button", {
@@ -616,6 +622,8 @@ describe("Codex model-fetch lifecycle", () => {
         "providerForm.fetchModelsSuccess",
       ),
     );
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "providerForm.modelPicker.title" }),
+    ).not.toBeInTheDocument();
   });
 });

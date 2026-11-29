@@ -24,7 +24,7 @@ export interface AppCaps {
   additive: boolean;
   /** 在 Skills 面板里出现 */
   skills: boolean;
-  /** 由 CC Switch 管理 MCP。Claude Desktop、OpenClaw 不管；Pi 1.0 起内置 MCP（`~/.pi/agent/mcp.json`） */
+  /** 由 Agent Party 管理 MCP。Claude Desktop、OpenClaw 不管；Pi 1.0 起内置 MCP（`~/.pi/agent/mcp.json`） */
   mcp: boolean;
   /** 支持提示词。Claude Desktop 用 Claude Code 的；OpenClaw 在自己的「工作区」里管理 */
   prompts: boolean;

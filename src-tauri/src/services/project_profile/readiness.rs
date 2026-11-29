@@ -164,7 +164,7 @@ fn read_json(path: &Path) -> Result<Option<Value>, ()> {
 fn without_managed_connection(root: &Path, local: &mut Value) -> Result<(), ()> {
     let key = format!("{}\0claude", root.to_string_lossy());
     let path = crate::config::get_home_dir()
-        .join(".cc-switch/project-profile-manifests")
+        .join(".agent-party/project-profile-manifests")
         .join(format!(
             "{}.json",
             crate::live::engine::sha256_hex(key.as_bytes())
@@ -358,7 +358,7 @@ pub fn inspect(state: &AppState, project_root: Option<&Path>) -> InheritedConnec
 
 fn inspect_inner(state: &AppState, project_root: Option<&Path>) -> Result<InheritedConnection, ()> {
     let home = crate::config::get_home_dir();
-    let device: DeviceSettings = read_json(&home.join(".cc-switch/settings.json"))?
+    let device: DeviceSettings = read_json(&home.join(".agent-party/settings.json"))?
         .map(serde_json::from_value)
         .transpose()
         .map_err(|_| ())?
@@ -533,7 +533,7 @@ mod tests {
         assert_eq!(result.provider_name, None);
         assert!(!home
             .path()
-            .join(".cc-switch/project-profile-manifests")
+            .join(".agent-party/project-profile-manifests")
             .exists());
         assert!(!project.path().join(".claude").exists());
     }

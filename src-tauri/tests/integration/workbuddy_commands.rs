@@ -1,4 +1,4 @@
-use cc_switch_lib::{
+use agent_party_lib::{
     AppType, McpServer, McpService, Prompt, PromptService, Provider, ProviderService,
 };
 use serde_json::{json, Value};
@@ -32,7 +32,7 @@ fn workbuddy_providers_are_written_to_models_json_and_removed_cleanly() {
     let state = create_test_state().unwrap();
     let dir = ensure_test_home().join(".workbuddy");
     fs::create_dir_all(&dir).unwrap();
-    // WorkBuddy's own entries (no CC Switch marker) and the allow-list must survive.
+    // WorkBuddy's own entries (no Agent Party marker) and the allow-list must survive.
     fs::write(
         dir.join("models.json"),
         r#"{"models":[{"id":"mine","url":"https://x.test/v1/chat/completions"}],"availableModels":["mine"]}"#,
@@ -56,7 +56,7 @@ fn workbuddy_providers_are_written_to_models_json_and_removed_cleanly() {
         "https://api.deepseek.com/v1/chat/completions"
     );
     assert_eq!(models[1]["apiKey"], "test-key");
-    assert_eq!(models[1]["ccSwitchProviderId"], "ds");
+    assert_eq!(models[1]["agentPartyProviderId"], "ds");
     assert_eq!(doc["availableModels"], json!(["mine", "deepseek-chat"]));
     let saved = state
         .db

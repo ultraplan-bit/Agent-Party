@@ -167,7 +167,7 @@ pub struct InstalledSkill {
     pub updated_at: i64,
 }
 
-/// 未管理的 Skill（在应用目录中发现但未被 CC Switch 管理）
+/// 未管理的 Skill（在应用目录中发现但未被 Agent Party 管理）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UnmanagedSkill {
@@ -564,20 +564,20 @@ mod tests {
 
     /// 前后端共用的应用功能表：`tests/config/appSpecs.json` 从这里生成，前端
     /// `tests/config/appSpecs.test.ts` 拿它比对 `APP_SPECS`。改了 [`AppType::spec`] 后用
-    /// `CC_SWITCH_UPDATE_GOLDEN=1 cargo test app_specs_match_shared_fixture` 重新生成。
+    /// `AGENT_PARTY_UPDATE_GOLDEN=1 cargo test app_specs_match_shared_fixture` 重新生成。
     #[test]
     fn app_specs_match_shared_fixture() {
         let path =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/config/appSpecs.json");
         let specs: Vec<AppSpec> = AppType::all().map(|app| app.spec()).collect();
         let expected = serde_json::to_string_pretty(&specs).unwrap() + "\n";
-        if std::env::var_os("CC_SWITCH_UPDATE_GOLDEN").is_some() {
+        if std::env::var_os("AGENT_PARTY_UPDATE_GOLDEN").is_some() {
             std::fs::write(&path, &expected).unwrap();
         }
         let actual = std::fs::read_to_string(&path).unwrap();
         assert_eq!(
             actual, expected,
-            "tests/config/appSpecs.json 和 AppType::spec 不一致；确认改动后用 CC_SWITCH_UPDATE_GOLDEN=1 重新生成，再同步前端 APP_SPECS"
+            "tests/config/appSpecs.json 和 AppType::spec 不一致；确认改动后用 AGENT_PARTY_UPDATE_GOLDEN=1 重新生成，再同步前端 APP_SPECS"
         );
         for app in AppType::all() {
             assert_eq!(app.as_str().parse::<AppType>().unwrap(), app);

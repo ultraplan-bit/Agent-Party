@@ -500,7 +500,7 @@ impl ClaudeAccountManager {
         .unwrap_or_default()
     }
 
-    /// 从 CC Switch 删掉这个账号：删目录和钥匙串里的条目。不吊销、不登出，服务端的令牌到期自然失效。
+    /// 从 Agent Party 删掉这个账号：删目录和钥匙串里的条目。不吊销、不登出，服务端的令牌到期自然失效。
     pub async fn remove(&self, account_id: &str) -> Result<(), AppError> {
         let mut store = self.store.lock().await;
         let file = store_file_guard();

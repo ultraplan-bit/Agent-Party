@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   changelogUrl,
@@ -6,6 +8,8 @@ import {
   isNewerThanSeen,
   markSeen,
   resolveWhatsNewLanguage,
+  WHATS_NEW_ENTRIES,
+  WHATS_NEW_LANGUAGES,
   type WhatsNewEntry,
 } from "@/lib/whatsNew";
 
@@ -87,10 +91,22 @@ describe("language and links", () => {
     expect(resolveWhatsNewLanguage("fr")).toBe("en");
   });
 
-  it("links to the website changelog, Traditional Chinese uses the zh pages", () => {
+  it("links to project release notes and the Chinese changelog", () => {
     expect(changelogUrl("en", "4.0.2")).toBe(
-      "https://ccswitch.io/en/changelog/4.0.2",
+      "https://github.com/ultraplan-bit/cc-switch/blob/main/docs/release-notes/v4.0.2-en.md",
     );
-    expect(changelogUrl("zh-TW")).toBe("https://ccswitch.io/zh/changelog");
+    expect(changelogUrl("zh-TW")).toBe(
+      "https://github.com/ultraplan-bit/cc-switch/blob/main/CHANGELOG.md",
+    );
+    for (const language of WHATS_NEW_LANGUAGES) {
+      for (const version of [
+        undefined,
+        ...WHATS_NEW_ENTRIES.map((entry) => entry.version),
+      ]) {
+        const url = changelogUrl(language, version);
+        const file = new URL(url).pathname.split("/blob/main/")[1];
+        expect(existsSync(resolve(__dirname, "../..", file)), url).toBe(true);
+      }
+    }
   });
 });

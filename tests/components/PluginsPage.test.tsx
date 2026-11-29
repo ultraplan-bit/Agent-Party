@@ -270,7 +270,7 @@ describe("PluginsPage", () => {
 
   it("shows the cached installed list before the CLI answers", async () => {
     localStorage.setItem(
-      "cc-switch-cache:plugins:claude:installed",
+      "agent-party-cache:plugins:claude:installed",
       JSON.stringify([plugin({ name: "cached-plugin", id: "cached@m" })]),
     );
     const fresh = deferred<PluginEntry[]>();
@@ -286,7 +286,7 @@ describe("PluginsPage", () => {
     expect(screen.queryByText("cached-plugin")).not.toBeInTheDocument();
     expect(
       JSON.parse(
-        localStorage.getItem("cc-switch-cache:plugins:claude:installed")!,
+        localStorage.getItem("agent-party-cache:plugins:claude:installed")!,
       )[0].id,
     ).toBe("frontend-design@official");
   });
@@ -566,7 +566,7 @@ describe("PluginsPage", () => {
   it("shows loading again while retrying a failed read", async () => {
     // 有上次的结果时，重试中查询仍是 error 状态（没有结果才回到 pending）
     localStorage.setItem(
-      "cc-switch-cache:plugins:claude:installed",
+      "agent-party-cache:plugins:claude:installed",
       JSON.stringify([plugin({ name: "cached-plugin", id: "cached@m" })]),
     );
     m.listInstalled.mockRejectedValueOnce("Command timed out after 90s");

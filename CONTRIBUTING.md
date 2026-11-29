@@ -1,16 +1,16 @@
-# Contributing to CC Switch
+# Contributing to Agent Party
 
 > [中文版本](#贡献指南)
 
-Thank you for your interest in contributing to CC Switch! Please read our [Code of Conduct](./CODE_OF_CONDUCT.md) before participating.
+Thank you for your interest in contributing to Agent Party! Please read our [Code of Conduct](./CODE_OF_CONDUCT.md) before participating.
 
 ## How to Contribute
 
 There are many ways to contribute:
 
-- **Report bugs** — Found something broken? [Open a bug report](https://github.com/farion1231/cc-switch/issues/new?template=bug_report.yml).
-- **Suggest features** — Have an idea? [Submit a feature request](https://github.com/farion1231/cc-switch/issues/new?template=feature_request.yml).
-- **Improve docs** — Spot a typo or missing info? [Report a doc issue](https://github.com/farion1231/cc-switch/issues/new?template=doc_issue.yml).
+- **Report bugs** — Found something broken? [Open a bug report](https://github.com/ultraplan-bit/cc-switch/issues/new?template=bug_report.yml).
+- **Suggest features** — Have an idea? [Submit a feature request](https://github.com/ultraplan-bit/cc-switch/issues/new?template=feature_request.yml).
+- **Improve docs** — Spot a typo or missing info? [Report a doc issue](https://github.com/ultraplan-bit/cc-switch/issues/new?template=doc_issue.yml).
 - **Contribute code** — Fix bugs or implement features via pull requests.
 - **Translate** — Help us improve translations for Simplified Chinese, Traditional Chinese, English, German, Japanese, Korean, Turkish, and Russian.
 
@@ -71,13 +71,9 @@ cargo test some_test_name     # Run tests matching a name
 
 ### Local Build
 
-As its final step, `pnpm build` signs the auto-update bundles, which requires the release private key `TAURI_SIGNING_PRIVATE_KEY`. If you don't have the key locally, you can turn off updater bundle generation:
+Run `pnpm build` for local installers or `pnpm tauri build --debug` for a debug build. The default configuration disables updater artifacts, so local builds do not require a release signing key.
 
-```bash
-pnpm tauri build -c '{"bundle":{"createUpdaterArtifacts":false}}'
-```
-
-For a debug build, append `--debug` to the command above. This single-quote form works on macOS and Linux; on Windows, save `{"bundle":{"createUpdaterArtifacts":false}}` to a JSON file and pass it with `-c <file path>`.
+Before publishing signed updates for this project, configure the repository variable `TAURI_SIGNING_PUBLIC_KEY` and secret `TAURI_SIGNING_PRIVATE_KEY`. The release workflow uses this repository's GitHub release endpoint and fails if its signing configuration is missing. Configuring these values does not authorize publishing a release.
 
 ## Testing
 
@@ -85,10 +81,10 @@ For a debug build, append `--debug` to the command above. This single-quote form
 
 **Backend**: unit tests live next to the source (`#[cfg(test)]`), and integration tests are modules of the single test binary in `src-tauri/tests/integration/` (register new ones in its `main.rs`; every top-level file under `tests/` would link the whole app again). CI runs `cargo test` on Linux, macOS, and Windows.
 
-> **Isolate your real config**: some backend tests read and write directories such as `~/.cc-switch` and `~/.codex`. When running them locally, point `CC_SWITCH_TEST_HOME` at a temporary directory:
+> **Isolate your real config**: some backend tests read and write directories such as `~/.agent-party` and `~/.codex`. When running them locally, point `AGENT_PARTY_TEST_HOME` at a temporary directory:
 >
 > ```bash
-> CC_SWITCH_TEST_HOME="$(mktemp -d)" cargo test
+> AGENT_PARTY_TEST_HOME="$(mktemp -d)" cargo test
 > ```
 >
 > Set only this variable, not `HOME`: changing `HOME` also changes the default Cargo and rustup directories, which triggers a full rebuild.
@@ -102,7 +98,7 @@ Frontend (React + TypeScript)
   Components ── Hooks ── TanStack Query ── src/lib/api
                               │ Tauri IPC (invoke)
 Backend (Tauri 2 + Rust)
-  Commands ─► Services ─┬─► DAO ─► SQLite (~/.cc-switch/cc-switch.db)
+  Commands ─► Services ─┬─► DAO ─► SQLite (~/.agent-party/agent-party.db)
                         ├─► Live config writers (atomic write)
                         │     ~/.claude, ~/.codex, ~/.gemini, ...
                         └─► Local routing (proxy/): forwarding, format
@@ -111,8 +107,8 @@ Backend (Tauri 2 + Rust)
 
 ### Core Design
 
-- **SSOT** (single source of truth): providers, MCP, prompts, Skills, projects, usage, and other data are all stored in `~/.cc-switch/cc-switch.db` (SQLite)
-- **Device-level settings**: settings that belong to this machine only, such as directory overrides and backup policy, are stored in `~/.cc-switch/settings.json` and are not cloud-synced
+- **SSOT** (single source of truth): providers, MCP, prompts, Skills, projects, usage, and other data are all stored in `~/.agent-party/agent-party.db` (SQLite)
+- **Device-level settings**: settings that belong to this machine only, such as directory overrides and backup policy, are stored in `~/.agent-party/settings.json` and are not cloud-synced
 - **Two write modes**: for switch-mode tools (such as Claude Code and Codex), direct switching updates provider-owned fields in the live config while preserving unrelated settings, without backfilling the previous live config into the previous provider; for coexist-mode tools (such as OpenCode and Hermes), all providers coexist in a single live file and nothing is backfilled. Each tool's mode is the `additive` flag of its `AppSpec` in `src-tauri/src/app_config.rs`. The flag does not cover launch-only cards, which write no config file and only open a terminal with the card's settings: Antigravity CLI (`additive` is false, yet it is not switch-mode) and GitHub Copilot CLI's official sign-in card (Copilot is `additive`, but only its bring-your-own-model cards coexist)
 - **Atomic writes**: all live configs are written via "temp file + rename" to avoid corruption
 - **Concurrency safety**: the database connection is protected by a Mutex to avoid race conditions
@@ -155,11 +151,11 @@ Backend (Tauri 2 + Rust)
 │   │   ├── lib.rs            # Plugins, tray, command registration
 │   │   ├── commands/         # Tauri command layer (one file per domain)
 │   │   ├── services/         # Business logic layer
-│   │   ├── database/         # Schema and migrations (schema.rs), backup (backup.rs), DAO (dao/)
+│   │   ├── database/         # Current schema (schema.rs), backup (backup.rs), DAO (dao/)
 │   │   ├── proxy/            # Local routing: forwarding, format conversion, circuit breaking, billing
 │   │   ├── mcp/              # MCP sync for each tool
 │   │   ├── session_manager/  # Session scanning and terminal resume
-│   │   ├── deeplink/         # ccswitch:// protocol
+│   │   ├── deeplink/         # agentparty:// protocol
 │   │   └── *_config.rs, pi_config/  # Live config read/write for each tool
 │   └── tests/                # Backend integration tests
 ├── tests/                    # Frontend tests (vitest)
@@ -173,7 +169,7 @@ Backend (Tauri 2 + Rust)
 - **Frontend**: Prettier for formatting (`src/` only, default config), strict TypeScript (`pnpm typecheck`); the project does not use ESLint
 - **Backend**: `cargo fmt` for formatting, `cargo clippy --all-targets -- -D warnings` for linting
 - **Tauri 2 commands**: the command name is the Rust function name and stays snake_case; when calling `invoke` from the frontend, write argument names in camelCase (e.g., Rust `provider_id` becomes `providerId` on the frontend). Register new commands in `generate_handler!` in `src-tauri/src/lib.rs`, and put the frontend wrappers in `src/lib/api/`
-- **Rules the frontend mirrors from the backend** (constants, URL detection, app capabilities, languages): don't rely on a "keep in sync" comment. A Rust test writes the backend values to a JSON fixture in `tests/config/` and a vitest test compares the frontend copy with it, so changing one side alone fails a test. See `src-tauri/src/frontend_parity_tests.rs` and `tests/config/backendConstants.test.ts`; after an intended backend change, regenerate with `CC_SWITCH_UPDATE_GOLDEN=1 cargo test <test name>` and review the fixture diff
+- **Rules the frontend mirrors from the backend** (constants, URL detection, app capabilities, languages): don't rely on a "keep in sync" comment. A Rust test writes the backend values to a JSON fixture in `tests/config/` and a vitest test compares the frontend copy with it, so changing one side alone fails a test. See `src-tauri/src/frontend_parity_tests.rs` and `tests/config/backendConstants.test.ts`; after an intended backend change, regenerate with `AGENT_PARTY_UPDATE_GOLDEN=1 cargo test <test name>` and review the fixture diff
 
 Run the same checks as CI before submitting:
 
@@ -188,7 +184,7 @@ cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings &
 2. **Fork and branch** — Create a feature branch from `main` (e.g., `feat/my-feature` or `fix/issue-123`).
 3. **Keep PRs focused** — One feature or fix per PR. Avoid unrelated changes.
 4. **Follow the PR template** — Fill in the summary, related issue, and checklist.
-5. **Leave the database version to maintainers** — Don't change `SCHEMA_VERSION`; such PRs from non-collaborators are closed automatically. If your change truly needs a schema change, mention any one maintainer (`@farion1231`, `@funkpopo`, `@YUZHEthefool`, `@Owlbay` or `@SaladDay`) in the PR to explain why.
+5. **Discuss schema changes with the project maintainer** — Keep the current format initialization, reads, writes and validation consistent. Do not add legacy data migrations or fallback formats.
 
 ### PR Checklist
 
@@ -231,13 +227,13 @@ There are a great many relay and aggregator services, so to keep the preset list
 
 - **Accepted**: model vendors (e.g., DeepSeek, Moonshot AI, Zhipu AI) and cloud platforms that serve models under their own brand (e.g., Alibaba Cloud Bailian, Volcano Engine).
 - **Not included**: third-party relay and aggregator platforms.
-- **Everything else** still works through **Custom Provider** — a service does not need a preset to be usable in CC Switch.
+- **Everything else** still works through **Custom Provider** — a service does not need a preset to be usable in Agent Party.
 
 If you are unsure whether a service qualifies, open an issue before writing the PR.
 
 ## Internationalization (i18n)
 
-The CC Switch UI supports Simplified Chinese, Traditional Chinese, English, German, Japanese, Korean, Turkish, and Russian. When modifying user-facing text:
+The Agent Party UI supports Simplified Chinese, Traditional Chinese, English, German, Japanese, Korean, Turkish, and Russian. When modifying user-facing text:
 
 1. Update **all eight** locale files in `src/i18n/locales/`: `zh.json`, `zh-TW.json`, `en.json`, `de.json`, `ja.json`, `ko.json`, `tr.json`, `ru.json`. CI fails when a key is missing from any of them (`tests/config/localeParity.test.ts`). If you cannot write one of the languages, a careful machine translation is fine; say so in the PR description.
 2. Keep `{{variables}}`, `<1>` tags, file names, commands, and other technical literals unchanged in every language.
@@ -250,24 +246,24 @@ Tray texts are not in the JSON files: the native tray menu (`src-tauri/src/tray.
 
 ## Questions?
 
-- [Open a question](https://github.com/farion1231/cc-switch/issues/new?template=question.yml)
-- [GitHub Discussions](https://github.com/farion1231/cc-switch/discussions)
+- [Open a question](https://github.com/ultraplan-bit/cc-switch/issues/new?template=question.yml)
+- [GitHub Discussions](https://github.com/ultraplan-bit/cc-switch/discussions)
 
 ---
 
 # 贡献指南
 
-> [English Version](#contributing-to-cc-switch)
+> [English Version](#contributing-to-agent-party)
 
-感谢你对 CC Switch 的贡献兴趣！参与之前请阅读我们的[行为准则](./CODE_OF_CONDUCT.md)。
+感谢你对 Agent Party 的贡献兴趣！参与之前请阅读我们的[行为准则](./CODE_OF_CONDUCT.md)。
 
 ## 如何贡献
 
 你可以通过多种方式参与贡献：
 
-- **报告 Bug** — 发现问题？[提交 Bug 报告](https://github.com/farion1231/cc-switch/issues/new?template=bug_report.yml)。
-- **建议功能** — 有想法？[提交功能请求](https://github.com/farion1231/cc-switch/issues/new?template=feature_request.yml)。
-- **改进文档** — 发现错误或缺失？[报告文档问题](https://github.com/farion1231/cc-switch/issues/new?template=doc_issue.yml)。
+- **报告 Bug** — 发现问题？[提交 Bug 报告](https://github.com/ultraplan-bit/cc-switch/issues/new?template=bug_report.yml)。
+- **建议功能** — 有想法？[提交功能请求](https://github.com/ultraplan-bit/cc-switch/issues/new?template=feature_request.yml)。
+- **改进文档** — 发现错误或缺失？[报告文档问题](https://github.com/ultraplan-bit/cc-switch/issues/new?template=doc_issue.yml)。
 - **贡献代码** — 通过 Pull Request 修复 Bug 或实现新功能。
 - **翻译** — 帮助改进简体中文、繁体中文、英文、德文、日文、韩语、土耳其语和俄语的翻译。
 
@@ -342,10 +338,10 @@ pnpm tauri build -c '{"bundle":{"createUpdaterArtifacts":false}}'
 
 **后端**：单元测试写在源码旁边（`#[cfg(test)]`），集成测试是 `src-tauri/tests/integration/` 这一个测试二进制里的模块（新文件在它的 `main.rs` 里登记；`tests/` 顶层每多一个文件就要把整个应用再链接一遍）。CI 会在 Linux、macOS 和 Windows 上运行 `cargo test`。
 
-> **隔离真实配置**：部分后端测试会读写 `~/.cc-switch`、`~/.codex` 等目录。本地运行时，建议把 `CC_SWITCH_TEST_HOME` 指向一个临时目录：
+> **隔离真实配置**：部分后端测试会读写 `~/.agent-party`、`~/.codex` 等目录。本地运行时，建议把 `AGENT_PARTY_TEST_HOME` 指向一个临时目录：
 >
 > ```bash
-> CC_SWITCH_TEST_HOME="$(mktemp -d)" cargo test
+> AGENT_PARTY_TEST_HOME="$(mktemp -d)" cargo test
 > ```
 >
 > 只设置这个变量即可，不要改 `HOME`：改了 `HOME` 会连带改变 Cargo 和 rustup 的默认目录，导致全量重新编译。
@@ -359,7 +355,7 @@ Frontend (React + TypeScript)
   Components ── Hooks ── TanStack Query ── src/lib/api
                               │ Tauri IPC (invoke)
 Backend (Tauri 2 + Rust)
-  Commands ─► Services ─┬─► DAO ─► SQLite (~/.cc-switch/cc-switch.db)
+  Commands ─► Services ─┬─► DAO ─► SQLite (~/.agent-party/agent-party.db)
                         ├─► Live config writers (atomic write)
                         │     ~/.claude, ~/.codex, ~/.gemini, ...
                         └─► Local routing (proxy/): forwarding, format
@@ -368,8 +364,8 @@ Backend (Tauri 2 + Rust)
 
 ### 核心设计
 
-- **SSOT**（单一事实源）：供应商、MCP、提示词、Skills、项目和用量等数据都存储在 `~/.cc-switch/cc-switch.db`（SQLite）
-- **设备级设置**：目录覆盖、备份策略等只属于本机的设置存放在 `~/.cc-switch/settings.json`，不参与云同步
+- **SSOT**（单一事实源）：供应商、MCP、提示词、Skills、项目和用量等数据都存储在 `~/.agent-party/agent-party.db`（SQLite）
+- **设备级设置**：目录覆盖、备份策略等只属于本机的设置存放在 `~/.agent-party/settings.json`，不参与云同步
 - **两种写入模式**：切换式工具（如 Claude Code、Codex）在直连模式下切换时，只更新 live 配置中归供应商所有的字段，保留其他设置，不再把原 live 配置回填到原供应商；共存式工具（如 OpenCode、Hermes）的所有供应商共存于同一个 live 文件，不做回填。每个工具属于哪种，以 `src-tauri/src/app_config.rs` 里它的 `AppSpec` 的 `additive` 字段为准。这个字段不涵盖启动式卡片（不写配置文件，只带着卡片参数打开终端）：Antigravity CLI（`additive` 为 false，但不是切换式），以及 GitHub Copilot CLI 的官方登录卡（Copilot 的 `additive` 为 true，但只有自带模型卡是共存式）
 - **原子写入**：所有 live 配置都通过“临时文件 + 重命名”写入，避免配置损坏
 - **并发安全**：数据库连接由 Mutex 保护，避免竞态条件
@@ -416,7 +412,7 @@ Backend (Tauri 2 + Rust)
 │   │   ├── proxy/            # 本地路由：转发、格式转换、熔断、计费
 │   │   ├── mcp/              # 各工具的 MCP 同步
 │   │   ├── session_manager/  # 会话扫描与终端恢复
-│   │   ├── deeplink/         # ccswitch:// 协议
+│   │   ├── deeplink/         # agentparty:// 协议
 │   │   └── *_config.rs、pi_config/  # 各工具 live 配置的读写
 │   └── tests/                # 后端集成测试
 ├── tests/                    # 前端测试（vitest）
@@ -430,7 +426,7 @@ Backend (Tauri 2 + Rust)
 - **前端**：Prettier 格式化（仅 `src/`，使用默认配置）、严格 TypeScript（`pnpm typecheck`）；项目没有使用 ESLint
 - **后端**：`cargo fmt` 格式化，`cargo clippy --all-targets -- -D warnings` 检查
 - **Tauri 2 命令**：命令名就是 Rust 函数名，保持 snake_case；前端 `invoke` 传参时，参数名要写成 camelCase（例如 Rust 的 `provider_id` 在前端写成 `providerId`）。新命令需要在 `src-tauri/src/lib.rs` 的 `generate_handler!` 中注册，前端封装放在 `src/lib/api/`
-- **前端照抄后端的规则**（常量、URL 识别、应用能力、语言列表）：不要只靠“改一边要改另一边”的注释。由 Rust 测试把后端的值写进 `tests/config/` 下的 JSON fixture，再由 vitest 测试把前端那份和它比对，只改一边测试就会失败。参考 `src-tauri/src/frontend_parity_tests.rs` 和 `tests/config/backendConstants.test.ts`；后端有意改动后，用 `CC_SWITCH_UPDATE_GOLDEN=1 cargo test <测试名>` 重新生成，再审 fixture 的 diff
+- **前端照抄后端的规则**（常量、URL 识别、应用能力、语言列表）：不要只靠“改一边要改另一边”的注释。由 Rust 测试把后端的值写进 `tests/config/` 下的 JSON fixture，再由 vitest 测试把前端那份和它比对，只改一边测试就会失败。参考 `src-tauri/src/frontend_parity_tests.rs` 和 `tests/config/backendConstants.test.ts`；后端有意改动后，用 `AGENT_PARTY_UPDATE_GOLDEN=1 cargo test <测试名>` 重新生成，再审 fixture 的 diff
 
 提交前运行与 CI 相同的检查：
 
@@ -445,7 +441,7 @@ cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings &
 2. **Fork 并创建分支** — 从 `main` 创建功能分支（如 `feat/my-feature` 或 `fix/issue-123`）。
 3. **保持 PR 专注** — 每个 PR 只做一件事，避免无关改动。
 4. **遵循 PR 模板** — 填写概述、关联 Issue 和检查清单。
-5. **数据库版本交给维护者** — 请勿修改 `SCHEMA_VERSION`，非协作者的此类 PR 会被自动关闭。如确需改动数据库结构，请在 PR 中 @ 任意一位维护者（`@farion1231`、`@funkpopo`、`@YUZHEthefool`、`@Owlbay`、`@SaladDay`）说明原因。
+5. **数据结构改动先与本项目维护者讨论** — 同步维护当前格式的初始化、读写和校验，不新增旧数据迁移或回退格式。
 
 ### PR 检查清单
 
@@ -488,13 +484,13 @@ chore(deps): update dependencies
 
 - **可以收录**：模型原厂（如 DeepSeek、月之暗面、智谱）和以自有品牌提供模型服务的云平台（如阿里云百炼、火山引擎）。
 - **不收录**：第三方中转站和聚合平台。
-- **其余服务**照样可以通过「**自定义供应商**」接入——没有预设也不影响在 CC Switch 里使用。
+- **其余服务**照样可以通过「**自定义供应商**」接入——没有预设也不影响在 Agent Party 里使用。
 
 拿不准某个服务是否符合条件时，请先开 Issue 再写 PR。
 
 ## 国际化（i18n）
 
-CC Switch 的界面支持简体中文、繁体中文、英文、德文、日文、韩语、土耳其语和俄语。修改用户可见文本时：
+Agent Party 的界面支持简体中文、繁体中文、英文、德文、日文、韩语、土耳其语和俄语。修改用户可见文本时：
 
 1. **八个**语言文件都要改，都在 `src/i18n/locales/`：`zh.json`、`zh-TW.json`、`en.json`、`de.json`、`ja.json`、`ko.json`、`tr.json`、`ru.json`。任何一个缺 key，CI 都会失败（`tests/config/localeParity.test.ts`）。不会写的语言可以用认真校对过的机器翻译，在 PR 说明里注明即可。
 2. 每种语言都要原样保留 `{{变量}}`、`<1>` 标签、文件名、命令等技术字面量。
@@ -507,5 +503,5 @@ CC Switch 的界面支持简体中文、繁体中文、英文、德文、日文�
 
 ## 有疑问？
 
-- [提问](https://github.com/farion1231/cc-switch/issues/new?template=question.yml)
-- [GitHub 讨论区](https://github.com/farion1231/cc-switch/discussions)
+- [提问](https://github.com/ultraplan-bit/cc-switch/issues/new?template=question.yml)
+- [GitHub 讨论区](https://github.com/ultraplan-bit/cc-switch/discussions)

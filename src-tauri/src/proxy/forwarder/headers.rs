@@ -103,7 +103,7 @@ pub(super) fn is_codex_client_fingerprint_header(key_str: &str) -> bool {
 /// continue to receive a clean client fingerprint.
 ///
 /// Any other Codex request to a third party (`codex_unmanaged_upstream`: Codex and
-/// not a CC Switch-managed ChatGPT account) drops only the ChatGPT account identity
+/// not a Agent Party-managed ChatGPT account) drops only the ChatGPT account identity
 /// ([`is_chatgpt_identity_header`]): the client may be the built-in `openai`
 /// provider carrying the user's ChatGPT login. Session and client headers stay,
 /// so requests from a plain custom table are unchanged.

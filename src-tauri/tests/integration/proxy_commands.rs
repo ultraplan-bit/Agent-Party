@@ -1,4 +1,4 @@
-use cc_switch_lib::{
+use agent_party_lib::{
     get_pricing_model_source_test_hook, set_pricing_model_source_test_hook, AppError, AppType,
 };
 

@@ -33,7 +33,7 @@
     ]
   },
   "hermesProviderSource": {
-    "field": "_cc_source",
+    "field": "_agent_party_source",
     "customList": "custom_providers",
     "dict": "providers_dict"
   },

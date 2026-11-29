@@ -2,13 +2,13 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use cc_switch_lib::{AppState, AppType, McpApps, McpServer, Provider};
+use agent_party_lib::{AppState, AppType, McpApps, McpServer, Provider};
 
 use crate::support::ensure_test_home;
 
-const UPDATE_ENV: &str = "CC_SWITCH_UPDATE_GOLDEN";
+const UPDATE_ENV: &str = "AGENT_PARTY_UPDATE_GOLDEN";
 
-/// 按字节比对 `snapshots/<name>`；设了 `CC_SWITCH_UPDATE_GOLDEN` 时改为写入。
+/// 按字节比对 `snapshots/<name>`；设了 `AGENT_PARTY_UPDATE_GOLDEN` 时改为写入。
 ///
 /// 快照扩展名只用 `.json` / `.toml` / `.txt`：`.gitattributes` 对它们固定 `eol=lf`，
 /// Windows 上 checkout 出来不会变成 CRLF。
@@ -65,7 +65,7 @@ pub fn write_home_file(rel: &str, content: &str) -> PathBuf {
 /// 读之前先删完切换给开着的 Claude Code 会话写的空值墓碑（它们几秒后才删），读到的是
 /// 落定的文件。
 pub fn read_home_file(rel: &str) -> String {
-    cc_switch_lib::settle_claude_tombstones().expect("settle claude tombstones");
+    agent_party_lib::settle_claude_tombstones().expect("settle claude tombstones");
     std::fs::read_to_string(home().join(rel)).unwrap_or_else(|e| panic!("read {rel}: {e}"))
 }
 
@@ -194,7 +194,7 @@ fn opt_text<T: ToString>(value: Option<T>) -> String {
 }
 
 fn open_db_read_only() -> rusqlite::Connection {
-    let path = home().join(".cc-switch").join("cc-switch.db");
+    let path = home().join(".agent-party").join("agent-party.db");
     rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
         .unwrap_or_else(|e| panic!("open {}: {e}", path.display()))
 }

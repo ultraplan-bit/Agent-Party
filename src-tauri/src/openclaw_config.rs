@@ -923,7 +923,7 @@ mod tests {
         let config_path = openclaw_dir.join("openclaw.json");
         fs::write(&config_path, source).unwrap();
         let env = crate::test_support::EnvVars::new()
-            .set("CC_SWITCH_TEST_HOME", temp.path())
+            .set("AGENT_PARTY_TEST_HOME", temp.path())
             .set("HOME", temp.path());
         let result = test(&config_path);
         drop(env);

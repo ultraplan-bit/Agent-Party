@@ -1,5 +1,7 @@
 # 上游审阅记录
 
+当前产品名为 Agent Party，独立维护者为 ultraplan-bit。仓库网址暂未改名；下文保留真实来源链接与提交位置。本文中的产品标识符已统一为当前名称，历史原文以对应提交为准。
+
 ## 2026-11-28：安全、数据保护与兼容性修复已吸收
 
 - 用户授权：选择性吸收上一轮审阅中适合本项目的修复；完成验证后，用户于 2026-11-28 明确授权合并，按项目约定提交、合入 `main` 并推送 `origin/main`。
@@ -16,7 +18,7 @@
 | `536eb802` | Claude/WorkBuddy/Antigravity 不可读账号文件先改名保存 | 不引入 CodeBuddy；补强保留失败时禁止持久化空表，覆盖 Windows 文件占用路径。 |
 | `d187cc0e` | OpenClaw 写配置保留完整 JSONC 块注释 | 复用本项目已有 JSONC 解析器；保留非 ASCII 文件尾注释测试。 |
 | `01441512` → `078ea4a8` | shell 环境变量只删除选中行，保留原换行及其他同名行 | 沿用上游按行号校验和自下而上删除；核心行为为 Unix 平台。 |
-| `1a3d75f1` | Hermes 测试目录遵循 `CC_SWITCH_TEST_HOME` | 在本轮后端测试前实施；保留运行时显式目录覆盖。 |
+| `1a3d75f1` | Hermes 测试目录遵循 `AGENT_PARTY_TEST_HOME` | 在本轮后端测试前实施；保留运行时显式目录覆盖。 |
 | `60bb09b6` | 清除第三方 Key 残留时保留 Codex 暂存 OAuth | 保留真正登出及官方/第三方往返原有回归。 |
 | `84e4612c` → `8b045ff7` | SSE 按单事件限量；转换器 64 MiB 上限并明确失败 | 各协议转换器、历史旁路读取与 JSON fallback 一起适配。 |
 | `1fba4e16` | 原生第三方 Responses 并行工具结果重排 | 保持官方透传、用户轮次及 reasoning 顺序。 |
@@ -32,7 +34,7 @@
 
 - TypeScript、Prettier、Knip 与前端生产构建已通过；构建仍有现有大 chunk 提示。
 - 前端完整 Vitest：347 个文件、4,477 项测试全部通过（`corepack pnpm test:unit --maxWorkers=2 --minWorkers=1`）。
-- Rust `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 全部通过。完整 `cargo test -- --test-threads=4`：5,164 项单元测试 + 218 项集成测试通过，共 5,382 项通过，11 项原有忽略，零失败；测试使用独立 `CC_SWITCH_TEST_HOME`。
+- Rust `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 全部通过。完整 `cargo test -- --test-threads=4`：5,164 项单元测试 + 218 项集成测试通过，共 5,382 项通过，11 项原有忽略，零失败；测试使用独立 `AGENT_PARTY_TEST_HOME`。
 - 新增账号保留失败、项目 Profile SQL 往返、同连接 Host 检查、CONNECT 状态解析和 Gemini 定向清理回归均通过；`git diff --check` 通过。
 - 当前验证主机为 Windows；Linux/macOS 的文件权限、umask、shell 删除分支以及真实 GUI 下 agy 控制台闪烁尚不能由本机自动测试确认。
 
@@ -42,8 +44,8 @@
 
 ## 2026-11-27：首次记录，尚未吸收
 
-- 本项目：`origin`，`ultraplan-bit/cc-switch`；基于本项目 `main` 的 `94b68ae9b14eec13f37f4986ddb92c233e1a691e`。
-- 上游：`upstream`，`farion1231/cc-switch`，主分支 `main`；本次新增该 remote，仅用于读取。
+- 本项目：`origin`，[本项目仓库](https://github.com/ultraplan-bit/cc-switch)；基于本项目 `main` 的 `94b68ae9b14eec13f37f4986ddb92c233e1a691e`。
+- 上游：`upstream`，[原始上游仓库](https://github.com/farion1231/cc-switch)，主分支 `main`；本次新增该 remote，仅用于读取。
 - 共同祖先：`92f61db17543fe2e2d0490fe5b4515eed92a1b2d`。此前未发现单独的上游审阅记录。
 - 本轮审阅截至：`3cd481c0ba447cca53d3053d2d2c179e1bd18e7e`，提交时间为北京时间 2026-11-27 22:59:15。
 - 范围：共同祖先之后的 111 个上游提交。本项目另有 8 个独有提交。
@@ -73,7 +75,7 @@
 | `536eb802`（正式版之后） | 账号文件无法解析时先保留原文件，避免随后空表保存覆盖 Claude、WorkBuddy、Antigravity 账号。建议补强后移植。 | 本项目没有 CodeBuddy，不能照搬全部文件。上游改名失败后仍返回空表，保护并不完整；应使保留失败阻止后续覆盖，并补充该失败路径测试。已有损坏文件保留测试可移植。 |
 | `d187cc0e` | OpenClaw 写配置时保留完整块注释，避免丢失 `*/` 结尾而破坏 JSONC。 | 边界清晰，无新增依赖，与本项目修改无直接文件重叠。验证配置可重新解析、非 ASCII 注释和文件末尾注释。 |
 | `01441512` + `078ea4a8`（后者在正式版之后） | 删除 shell 环境变量时保留原行尾，并只删除用户选择的那一行。 | 必须组合采用；验证重复变量、同文件多行、自下而上删除、失效行号、CRLF/LF/无末尾换行。不是完整的并发编辑保护；主要行为需 Unix 验证。 |
-| `1a3d75f1`（正式版之后） | 测试中的 Hermes 目录遵循 `CC_SWITCH_TEST_HOME`，避免环境变量把测试引向真实目录。 | 建议在下一轮大规模后端测试之前采用。验证 HERMES_HOME/LOCALAPPDATA 已设置时仍落在隔离目录；保持正常运行时的目录优先级。 |
+| `1a3d75f1`（正式版之后） | 测试中的 Hermes 目录遵循 `AGENT_PARTY_TEST_HOME`，避免环境变量把测试引向真实目录。 | 建议在下一轮大规模后端测试之前采用。验证 HERMES_HOME/LOCALAPPDATA 已设置时仍落在隔离目录；保持正常运行时的目录优先级。 |
 
 ## 建议第二批：兼容性和明确的功能修复
 

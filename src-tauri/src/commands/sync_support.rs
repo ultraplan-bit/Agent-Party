@@ -296,7 +296,7 @@ mod tests {
             base_url: "https://dav.example.com/dav/".to_string(),
             username: "alice".to_string(),
             password: "secret".to_string(),
-            remote_root: "cc-switch-sync".to_string(),
+            remote_root: "agent-party-sync".to_string(),
             profile: "default".to_string(),
             ..WebDavSyncSettings::default()
         }
@@ -315,12 +315,12 @@ mod tests {
 
     fn use_test_home<B: SyncBackend>(name: &str) {
         let test_home = std::env::temp_dir().join(format!(
-            "cc-switch-{}-sync-{name}-test",
+            "agent-party-{}-sync-{name}-test",
             B::NAME.to_lowercase()
         ));
         let _ = std::fs::remove_dir_all(&test_home);
         std::fs::create_dir_all(&test_home).expect("create test home");
-        std::env::set_var("CC_SWITCH_TEST_HOME", &test_home);
+        std::env::set_var("AGENT_PARTY_TEST_HOME", &test_home);
         crate::settings::update_settings(AppSettings::default()).expect("reset settings");
     }
 

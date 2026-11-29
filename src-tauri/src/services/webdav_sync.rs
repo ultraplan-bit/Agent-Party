@@ -307,32 +307,32 @@ mod tests {
         assert!(result.unwrap().unwrap().is_none());
         assert_eq!(
             *requests.lock().unwrap(),
-            ["/dav/cc-switch-sync/v2/db-v7/default/manifest.json"]
+            ["/dav/agent-party-sync/v2/db-v7/default/manifest.json"]
         );
     }
 
     #[test]
     fn remote_dir_segments_uses_current_layout() {
         let settings = WebDavSyncSettings {
-            remote_root: "cc-switch-sync".to_string(),
+            remote_root: "agent-party-sync".to_string(),
             profile: "default".to_string(),
             ..WebDavSyncSettings::default()
         };
         let segs = remote_dir_segments(&settings);
-        assert_eq!(segs, vec!["cc-switch-sync", "v2", "db-v7", "default"]);
+        assert_eq!(segs, vec!["agent-party-sync", "v2", "db-v7", "default"]);
     }
 
     #[test]
     fn current_manifest_url_uses_versioned_directory() {
         let settings = WebDavSyncSettings {
             base_url: "https://dav.example.com/dav".to_string(),
-            remote_root: "cc-switch-sync".to_string(),
+            remote_root: "agent-party-sync".to_string(),
             profile: "default".to_string(),
             ..WebDavSyncSettings::default()
         };
         assert_eq!(
             remote_file_url(&settings, REMOTE_MANIFEST).unwrap(),
-            "https://dav.example.com/dav/cc-switch-sync/v2/db-v7/default/manifest.json"
+            "https://dav.example.com/dav/agent-party-sync/v2/db-v7/default/manifest.json"
         );
     }
 }

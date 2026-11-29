@@ -1,7 +1,7 @@
 //! Read-only Codex session group hints after switching connections.
 
 use crate::codex_config::{
-    get_codex_config_dir, read_codex_config_text, CC_SWITCH_CODEX_MODEL_PROVIDER_ID,
+    get_codex_config_dir, read_codex_config_text, AGENT_PARTY_CODEX_MODEL_PROVIDER_ID,
 };
 use toml_edit::DocumentMut;
 
@@ -40,7 +40,7 @@ fn codex_config_text_history_bucket(config_text: &str) -> Option<String> {
 }
 
 /// 切换完成后判断要不要提示：开关关着、新会话从 openai 换到 custom（或反过来），并且
-/// 原来那组确实有线程。只看 CC Switch 自己会写的这两组。
+/// 原来那组确实有线程。只看 Agent Party 自己会写的这两组。
 pub fn codex_history_split_hint(previous_bucket: Option<&str>) -> Option<CodexHistorySplitHint> {
     if crate::settings::unify_codex_session_history() {
         return None;
@@ -62,7 +62,7 @@ fn codex_history_split_hint_for(
 ) -> Option<CodexHistorySplitHint> {
     let is_managed = |bucket: &str| {
         bucket == OFFICIAL_OPENAI_CODEX_MODEL_PROVIDER_ID
-            || bucket == CC_SWITCH_CODEX_MODEL_PROVIDER_ID
+            || bucket == AGENT_PARTY_CODEX_MODEL_PROVIDER_ID
     };
     let current_bucket = codex_config_text_history_bucket(config_text)?;
     if previous_bucket == current_bucket

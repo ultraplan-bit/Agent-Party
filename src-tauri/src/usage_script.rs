@@ -279,7 +279,7 @@ async fn read_response_text_limited(
 
 /// 发送 HTTP 请求
 async fn send_http_request(config: &RequestConfig, timeout_secs: u64) -> Result<String, AppError> {
-    // 禁止用量脚本访问 CC Switch 自身的本地代理监听端口，防止回打消耗其他供应商额度
+    // 禁止用量脚本访问 Agent Party 自身的本地代理监听端口，防止回打消耗其他供应商额度
     for (listen_address, listen_port) in crate::proxy::http_client::active_proxy_listeners() {
         crate::proxy::upstream_guard::reject_self_forwarding(
             &config.url,
@@ -290,8 +290,8 @@ async fn send_http_request(config: &RequestConfig, timeout_secs: u64) -> Result<
         .map_err(|_| {
             AppError::localized(
                 "usage_script.self_forwarding_blocked",
-                "请求地址不能指向 CC Switch 自身代理端口",
-                "Request URL cannot target CC Switch's own proxy listener",
+                "请求地址不能指向 Agent Party 自身代理端口",
+                "Request URL cannot target Agent Party's own proxy listener",
             )
         })?;
     }

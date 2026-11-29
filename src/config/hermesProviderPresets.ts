@@ -12,13 +12,13 @@ import type { PresetFamilyFields } from "./presetFamilies";
  * `PROVIDER_SOURCE_FIELD` / `PROVIDER_SOURCE_CUSTOM_LIST` / `PROVIDER_SOURCE_DICT`;
  * tests/config/backendConstants.test.ts checks both.
  */
-export const HERMES_PROVIDER_SOURCE_FIELD = "_cc_source";
+export const HERMES_PROVIDER_SOURCE_FIELD = "_agent_party_source";
 export const HERMES_PROVIDER_SOURCE_CUSTOM_LIST = "custom_providers";
 export const HERMES_PROVIDER_SOURCE_DICT = "providers_dict";
 
 /**
  * True when the provider was sourced from Hermes' v12+ `providers:` dict —
- * CC Switch renders those read-only and routes edits to Hermes Web UI.
+ * Agent Party renders those read-only and routes edits to Hermes Web UI.
  */
 export function isHermesReadOnlyProvider(settingsConfig: unknown): boolean {
   if (!settingsConfig || typeof settingsConfig !== "object") {
@@ -2275,9 +2275,9 @@ export const hermesProviderPresets: HermesProviderPreset[] = [
     websiteUrl: "https://platform.minimax.cn",
     apiKeyUrl: "https://platform.minimax.cn/subscribe/token-plan",
     // `minimax` / `minimax-cn` are Hermes built-ins that shadow custom_providers
-    providerKey: "cc-switch-minimax",
+    providerKey: "agent-party-minimax",
     settingsConfig: {
-      name: "cc-switch-minimax",
+      name: "agent-party-minimax",
       base_url: "https://api.minimax.cn/v1",
       api_key: "",
       api_mode: "chat_completions",
@@ -2290,7 +2290,7 @@ export const hermesProviderPresets: HermesProviderPreset[] = [
     icon: "minimax",
     iconColor: "#FF6B6B",
     suggestedDefaults: {
-      model: { default: "MiniMax-M3.1-Flash", provider: "cc-switch-minimax" },
+      model: { default: "MiniMax-M3.1-Flash", provider: "agent-party-minimax" },
     },
   },
   {
@@ -2299,9 +2299,9 @@ export const hermesProviderPresets: HermesProviderPreset[] = [
     regionKey: "intl",
     websiteUrl: "https://platform.minimax.io",
     apiKeyUrl: "https://platform.minimax.io/subscribe/coding-plan",
-    providerKey: "cc-switch-minimax-en",
+    providerKey: "agent-party-minimax-en",
     settingsConfig: {
-      name: "cc-switch-minimax-en",
+      name: "agent-party-minimax-en",
       base_url: "https://api.minimax.io/v1",
       api_key: "",
       api_mode: "chat_completions",
@@ -2316,7 +2316,7 @@ export const hermesProviderPresets: HermesProviderPreset[] = [
     suggestedDefaults: {
       model: {
         default: "MiniMax-M3.1-Flash",
-        provider: "cc-switch-minimax-en",
+        provider: "agent-party-minimax-en",
       },
     },
   },

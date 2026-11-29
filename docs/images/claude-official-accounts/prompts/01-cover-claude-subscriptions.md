@@ -16,9 +16,9 @@ source: ../../../guides/claude-official-accounts-guide-zh.md
 
 Create one polished editorial cover image for a Chinese software tutorial on X. Wide landscape 5:2 aspect ratio, ideally 2500 × 1000 pixels. Full bleed opaque background. Deliver a finished raster image.
 
-Article title verbatim: 使用 CC Switch 切换多个 Claude 官方订阅以及合规问题
+Article title verbatim: 使用 Agent Party 切换多个 Claude 官方订阅以及合规问题
 
-The article introduces CC Switch account management for Claude Code: selecting between personal subscription accounts, starting account-specific terminals, viewing usage, and discussing compliance boundaries. Depict account selection and local developer workflow. Do not visually imply Anthropic certification or guaranteed account safety.
+The article introduces Agent Party account management for Claude Code: selecting between personal subscription accounts, starting account-specific terminals, viewing usage, and discussing compliance boundaries. Depict account selection and local developer workflow. Do not visually imply Anthropic certification or guaranteed account safety.
 
 ## Art direction
 
@@ -30,7 +30,7 @@ Use a carefully balanced horizontal composition with a dominant typographic zone
 
 Left: exceptionally readable Simplified Chinese typography in a confident, clean modern sans-serif. Render the exact source title with tasteful line breaks and hierarchy:
 
-使用 CC Switch
+使用 Agent Party
 切换多个 Claude
 官方订阅
 以及合规问题

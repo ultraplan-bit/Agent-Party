@@ -88,7 +88,9 @@ describe("OpenCodeFormFields", () => {
 
     fireEvent.click(screen.getByRole("button", { name: FETCH }));
 
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("region", {
+      name: "providerForm.modelPicker.title",
+    });
     const checkbox = within(dialog).getByRole("checkbox", {
       name: "vendor/model-a",
     });
@@ -99,10 +101,16 @@ describe("OpenCodeFormFields", () => {
     expect(props.onModelsChange).toHaveBeenCalledWith({
       "vendor/model-a": { name: "vendor/model-a" },
     });
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    // 拉过之后按钮直接打开弹窗，不再请求
+    expect(
+      screen.queryByRole("region", { name: "providerForm.modelPicker.title" }),
+    ).not.toBeInTheDocument();
+    // 拉过之后按钮直接打开选择页，不再请求
     fireEvent.click(screen.getByRole("button", { name: PICK }));
-    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("region", {
+        name: "providerForm.modelPicker.title",
+      }),
+    ).toBeInTheDocument();
     expect(fetchModelsForConfig).toHaveBeenCalledTimes(1);
   });
 
@@ -135,7 +143,9 @@ describe("OpenCodeFormFields", () => {
     const { props } = renderOpenCodeForm({ models: {}, presetModelSources });
     fireEvent.click(screen.getByRole("button", { name: FETCH }));
 
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("region", {
+      name: "providerForm.modelPicker.title",
+    });
     expect(
       within(dialog).getByText(
         "256K · providerForm.modelPicker.reasoning · providerForm.modelPicker.image",
@@ -173,7 +183,9 @@ describe("OpenCodeFormFields", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: FETCH }));
 
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("region", {
+      name: "providerForm.modelPicker.title",
+    });
     const existing = within(dialog).getByRole("checkbox", { name: "kimi-k2" });
     expect(existing).toBeChecked();
     expect(existing).toBeEnabled();
@@ -205,29 +217,40 @@ describe("OpenCodeFormFields", () => {
     });
   });
 
-  it("discards unchecked and checked models when the picker is cancelled", async () => {
-    vi.mocked(fetchModelsForConfig).mockResolvedValue([
-      { id: "kimi-k2", ownedBy: null },
-      { id: "model-a", ownedBy: null },
-    ]);
-    const { props } = renderOpenCodeForm();
-    fireEvent.click(screen.getByRole("button", { name: FETCH }));
+  it.each([CANCEL, "common.back"])(
+    "discards unchecked and checked models when leaving with %s",
+    async (leaveLabel) => {
+      vi.mocked(fetchModelsForConfig).mockResolvedValue([
+        { id: "kimi-k2", ownedBy: null },
+        { id: "model-a", ownedBy: null },
+      ]);
+      const { props } = renderOpenCodeForm();
+      fireEvent.click(screen.getByRole("button", { name: FETCH }));
 
-    let dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("checkbox", { name: "kimi-k2" }));
-    fireEvent.click(within(dialog).getByRole("checkbox", { name: "model-a" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: CANCEL }));
-    expect(props.onModelsChange).not.toHaveBeenCalled();
+      let dialog = await screen.findByRole("region", {
+        name: "providerForm.modelPicker.title",
+      });
+      fireEvent.click(
+        within(dialog).getByRole("checkbox", { name: "kimi-k2" }),
+      );
+      fireEvent.click(
+        within(dialog).getByRole("checkbox", { name: "model-a" }),
+      );
+      fireEvent.click(within(dialog).getByRole("button", { name: leaveLabel }));
+      expect(props.onModelsChange).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: PICK }));
-    dialog = await screen.findByRole("dialog");
-    expect(
-      within(dialog).getByRole("checkbox", { name: "kimi-k2" }),
-    ).toBeChecked();
-    expect(
-      within(dialog).getByRole("checkbox", { name: "model-a" }),
-    ).not.toBeChecked();
-  });
+      fireEvent.click(screen.getByRole("button", { name: PICK }));
+      dialog = await screen.findByRole("region", {
+        name: "providerForm.modelPicker.title",
+      });
+      expect(
+        within(dialog).getByRole("checkbox", { name: "kimi-k2" }),
+      ).toBeChecked();
+      expect(
+        within(dialog).getByRole("checkbox", { name: "model-a" }),
+      ).not.toBeChecked();
+    },
+  );
 
   it("does not submit the provider form when Enter is pressed in the model search", async () => {
     vi.mocked(fetchModelsForConfig).mockResolvedValue([
@@ -250,7 +273,9 @@ describe("OpenCodeFormFields", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: FETCH }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("region", {
+      name: "providerForm.modelPicker.title",
+    });
     await user.click(within(dialog).getByRole("checkbox", { name: "model-a" }));
     await user.type(
       within(dialog).getByRole("textbox", { name: SEARCH }),
@@ -264,6 +289,14 @@ describe("OpenCodeFormFields", () => {
     expect(props.onModelsChange).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByRole("button", { name: CANCEL }));
+    await user.click(screen.getByRole("button", { name: PICK }));
+    const reopened = screen.getByRole("region", { name: PICK });
+    await user.click(
+      within(reopened).getByRole("checkbox", { name: "model-a" }),
+    );
+    await user.click(within(reopened).getByRole("button", { name: APPLY }));
+    expect(props.onModelsChange).toHaveBeenCalledOnce();
+    expect(onSubmit).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "save" }));
     expect(onSubmit).toHaveBeenCalledTimes(1);
 
@@ -282,7 +315,9 @@ describe("OpenCodeFormFields", () => {
       ]);
       const { props, rerender } = renderOpenCodeForm();
       fireEvent.click(screen.getByRole("button", { name: FETCH }));
-      const dialog = await screen.findByRole("dialog");
+      const dialog = await screen.findByRole("region", {
+        name: "providerForm.modelPicker.title",
+      });
       fireEvent.click(within(dialog).getByRole("button", { name: CANCEL }));
 
       rerender(
@@ -300,7 +335,11 @@ describe("OpenCodeFormFields", () => {
       fireEvent.click(screen.getByRole("button", { name: FETCH }));
       expect(fetchModelsForConfig).toHaveBeenCalledTimes(2);
       expect(
-        within(await screen.findByRole("dialog")).getByRole("checkbox", {
+        within(
+          await screen.findByRole("region", {
+            name: "providerForm.modelPicker.title",
+          }),
+        ).getByRole("checkbox", {
           name: "old-model",
         }),
       ).not.toBeChecked();
@@ -341,13 +380,17 @@ describe("OpenCodeFormFields", () => {
     await act(async () => {
       resolveOld([{ id: "old-model", ownedBy: null }]);
     });
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "providerForm.modelPicker.title" }),
+    ).not.toBeInTheDocument();
     expect(fetchButton).toBeDisabled();
 
     await act(async () => {
       resolveNew([{ id: "new-model", ownedBy: null }]);
     });
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("region", {
+      name: "providerForm.modelPicker.title",
+    });
     expect(
       within(dialog).getByRole("checkbox", { name: "new-model" }),
     ).toBeEnabled();
@@ -386,7 +429,7 @@ describe("OpenCodeFormFields", () => {
   it("passes a User-Agent provider header as the model fetch user agent", async () => {
     vi.mocked(fetchModelsForConfig).mockResolvedValue([]);
     renderOpenCodeForm({
-      headers: { "User-Agent": "cc-switch-test" },
+      headers: { "User-Agent": "agent-party-test" },
     });
 
     fireEvent.click(
@@ -399,8 +442,8 @@ describe("OpenCodeFormFields", () => {
       "sk-test",
       undefined,
       undefined,
-      "cc-switch-test",
-      { requestHeaders: { "User-Agent": "cc-switch-test" } },
+      "agent-party-test",
+      { requestHeaders: { "User-Agent": "agent-party-test" } },
     );
   });
 
@@ -433,10 +476,12 @@ describe("OpenCodeFormFields", () => {
       { id: "old-model", ownedBy: null },
     ]);
     const { props, rerender } = renderOpenCodeForm({
-      headers: { "X-Title": "CC Switch" },
+      headers: { "X-Title": "Agent Party" },
     });
     fireEvent.click(screen.getByRole("button", { name: FETCH }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("region", {
+      name: "providerForm.modelPicker.title",
+    });
     fireEvent.click(within(dialog).getByRole("button", { name: CANCEL }));
 
     rerender(
@@ -458,7 +503,9 @@ describe("OpenCodeFormFields", () => {
     ]);
     const { props, rerender } = renderOpenCodeForm({ headers: {} });
     fireEvent.click(screen.getByRole("button", { name: FETCH }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("region", {
+      name: "providerForm.modelPicker.title",
+    });
 
     // Forms without custom headers may pass a fresh {} on every render.
     rerender(
@@ -497,7 +544,11 @@ describe("OpenCodeFormFields", () => {
       resolveFetch([{ id: "new-model", ownedBy: null }]);
     });
     expect(
-      within(await screen.findByRole("dialog")).getByRole("checkbox", {
+      within(
+        await screen.findByRole("region", {
+          name: "providerForm.modelPicker.title",
+        }),
+      ).getByRole("checkbox", {
         name: "new-model",
       }),
     ).toBeEnabled();
@@ -511,7 +562,9 @@ describe("OpenCodeFormFields", () => {
       ]);
       const { props } = renderOpenCodeForm();
       fireEvent.click(screen.getByRole("button", { name: FETCH }));
-      const dialog = await screen.findByRole("dialog");
+      const dialog = await screen.findByRole("region", {
+        name: "providerForm.modelPicker.title",
+      });
       fireEvent.click(
         within(dialog).getByRole("checkbox", { name: "old-model" }),
       );
@@ -540,27 +593,27 @@ describe("OpenCodeFormFields", () => {
   it("surfaces existing provider headers", () => {
     renderOpenCodeForm({
       headers: {
-        "HTTP-Referer": "https://cc-switch.app",
-        "X-Title": "CC Switch",
+        "HTTP-Referer": "https://agent-party.example",
+        "X-Title": "Agent Party",
       },
     });
 
     expect(screen.getByDisplayValue("HTTP-Referer")).toBeInTheDocument();
     expect(
-      screen.getByDisplayValue("https://cc-switch.app"),
+      screen.getByDisplayValue("https://agent-party.example"),
     ).toBeInTheDocument();
     expect(screen.getByDisplayValue("X-Title")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("CC Switch")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Agent Party")).toBeInTheDocument();
   });
 
   it("updates provider headers", () => {
     const onHeadersChange = vi.fn();
     renderOpenCodeForm({
-      headers: { "X-Title": "CC Switch" },
+      headers: { "X-Title": "Agent Party" },
       onHeadersChange,
     });
 
-    fireEvent.change(screen.getByDisplayValue("CC Switch"), {
+    fireEvent.change(screen.getByDisplayValue("Agent Party"), {
       target: { value: "OpenCode" },
     });
 
@@ -591,7 +644,7 @@ describe("OpenCodeFormFields", () => {
   it("removes provider headers", () => {
     const onHeadersChange = vi.fn();
     renderOpenCodeForm({
-      headers: { "X-Title": "CC Switch" },
+      headers: { "X-Title": "Agent Party" },
       onHeadersChange,
     });
 
@@ -618,7 +671,7 @@ describe("OpenCodeFormFields", () => {
   it("restores an existing header name when it is cleared", () => {
     const onHeadersChange = vi.fn();
     renderOpenCodeForm({
-      headers: { "X-Title": "CC Switch" },
+      headers: { "X-Title": "Agent Party" },
       onHeadersChange,
     });
 

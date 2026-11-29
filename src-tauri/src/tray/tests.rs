@@ -148,7 +148,7 @@ fn the_tray_still_builds_when_the_provider_in_use_is_unreadable() {
     use std::sync::Arc;
     let home = tempfile::tempdir().unwrap();
     let _env = crate::test_support::EnvVars::new()
-        .set("CC_SWITCH_TEST_HOME", home.path())
+        .set("AGENT_PARTY_TEST_HOME", home.path())
         .set("HOME", home.path());
     crate::settings::reload_settings().unwrap();
     let state = AppState::new(Arc::new(crate::database::Database::memory().unwrap()));
@@ -208,7 +208,7 @@ fn the_tray_still_builds_when_the_provider_in_use_is_unreadable() {
 
 #[test]
 fn tray_id_is_unique_to_app() {
-    assert_eq!(TRAY_ID, "cc-switch");
+    assert_eq!(TRAY_ID, "agent-party");
     assert_ne!(TRAY_ID, "main");
 }
 
@@ -233,7 +233,7 @@ fn tray_lists_switch_apps_in_sidebar_order_without_additive_apps() {
 /// 前端 `src/i18n/languages.ts` 的语言表和系统区域识别对照
 /// `tests/config/languages.json`，这份文件由这里生成。改了 `settings::LANGUAGES`
 /// 或 [`map_locale_to_tray_language`] 后用
-/// `CC_SWITCH_UPDATE_GOLDEN=1 cargo test languages_match_shared_fixture` 重新生成。
+/// `AGENT_PARTY_UPDATE_GOLDEN=1 cargo test languages_match_shared_fixture` 重新生成。
 #[test]
 fn languages_match_shared_fixture() {
     const LOCALES: &[&str] = &[
@@ -286,13 +286,13 @@ fn languages_match_shared_fixture() {
     }))
     .unwrap()
         + "\n";
-    if std::env::var_os("CC_SWITCH_UPDATE_GOLDEN").is_some() {
+    if std::env::var_os("AGENT_PARTY_UPDATE_GOLDEN").is_some() {
         std::fs::write(&path, &expected).unwrap();
     }
     let actual = std::fs::read_to_string(&path).unwrap();
     assert_eq!(
         actual, expected,
-        "tests/config/languages.json 和后端语言表不一致；确认改动后用 CC_SWITCH_UPDATE_GOLDEN=1 重新生成，再同步 src/i18n/languages.ts"
+        "tests/config/languages.json 和后端语言表不一致；确认改动后用 AGENT_PARTY_UPDATE_GOLDEN=1 重新生成，再同步 src/i18n/languages.ts"
     );
     for &language in crate::settings::LANGUAGES {
         assert_eq!(map_locale_to_tray_language(language), language);
@@ -1538,7 +1538,7 @@ fn downloaded_update_adds_install_item_right_below_open_main() {
     };
     let entries = build_menu_model(&zh(), &status, &[], false, now());
     let texts = texts_of(&entries);
-    assert_eq!(texts[0], "打开 CC Switch");
+    assert_eq!(texts[0], "打开 Agent Party");
     assert_eq!(texts[1], "重启并更新到 v4.1.0");
     assert!(matches!(
         &entries[1],
@@ -1565,7 +1565,7 @@ fn children_of(menu: &[TrayEntry], app: &AppType) -> Vec<TrayEntry> {
 }
 
 #[test]
-fn top_level_order_is_open_apps_lightweight_website_quit() {
+fn top_level_order_is_open_apps_lightweight_project_quit() {
     let apps = [
         snapshot(
             AppType::Claude,
@@ -1578,15 +1578,15 @@ fn top_level_order_is_open_apps_lightweight_website_quit() {
     assert_eq!(
         texts_of(&menu),
         [
-            "打开 CC Switch",
+            "打开 Agent Party",
             "---",
             "Claude Code · Kimi For Coding",
             "Grok Build · 添加供应商…",
             "---",
             "轻量模式",
             "---",
-            "打开官方网站",
-            "退出 CC Switch",
+            "打开项目仓库",
+            "退出 Agent Party",
         ]
     );
     assert!(matches!(&menu[3], TrayEntry::Item { id, .. } if id == "nav:add:grokbuild"));
@@ -1771,7 +1771,7 @@ fn service_down_shows_the_problem_row_and_needs_attention_instead_of_quota() {
         matches!(&menu[0], TrayEntry::Item { id, enabled: true, .. } if id == "nav:settings:routing")
     );
     assert_eq!(text_of(&menu[1]), "---");
-    assert_eq!(text_of(&menu[2]), "打开 CC Switch");
+    assert_eq!(text_of(&menu[2]), "打开 Agent Party");
     assert_eq!(
         text_of(&menu[4]),
         "Claude Desktop · 路由 · Kimi For Coding · 需要处理"
@@ -1800,7 +1800,7 @@ fn problem_area_keeps_two_rows_then_says_how_many_more() {
         [
             "路由服务没在运行（端口 15721）",
             "Claude Code：上次的路由没能接上，已回到直连",
-            "还有 1 个问题，打开 CC Switch 查看",
+            "还有 1 个问题，打开 Agent Party 查看",
             "---"
         ]
     );
@@ -1943,11 +1943,11 @@ fn quit_says_the_routing_service_stops_only_while_it_is_in_use() {
             other => panic!("last entry is not quit: {other:?}"),
         }
     };
-    assert_eq!(quit_text(&zh(), false), "退出 CC Switch");
-    assert_eq!(quit_text(&zh(), true), "退出 CC Switch（路由服务会停止）");
+    assert_eq!(quit_text(&zh(), false), "退出 Agent Party");
+    assert_eq!(quit_text(&zh(), true), "退出 Agent Party（路由服务会停止）");
     assert_eq!(
         quit_text(&en(), true),
-        "Quit CC Switch (stops the routing service)"
+        "Quit Agent Party (stops the routing service)"
     );
     for &language in crate::settings::LANGUAGES {
         let texts = TrayTexts::from_language(language);
@@ -1973,7 +1973,7 @@ fn quit_says_the_routing_service_stops_only_while_it_is_in_use() {
 
 #[test]
 fn tooltip_names_the_first_problem_and_is_plain_otherwise() {
-    assert_eq!(tray_tooltip(&zh(), &[]), "CC Switch");
+    assert_eq!(tray_tooltip(&zh(), &[]), "Agent Party");
     let problems = [
         TrayProblem::ServiceDown { port: 15721 },
         TrayProblem::SwitchFailed {
@@ -1983,7 +1983,7 @@ fn tooltip_names_the_first_problem_and_is_plain_otherwise() {
     ];
     assert_eq!(
         tray_tooltip(&zh(), &problems),
-        "CC Switch · 需要处理：路由服务没在运行（端口 15721）"
+        "Agent Party · 需要处理：路由服务没在运行（端口 15721）"
     );
     let long = [TrayProblem::SwitchFailed {
         app: AppType::Codex,
@@ -2076,7 +2076,7 @@ fn feedback_row_is_a_grey_line_after_the_problems() {
             "路由服务没在运行（端口 15721）",
             "Codex 已切换到 DeepSeek，重启 Codex 后生效",
             "---",
-            "打开 CC Switch",
+            "打开 Agent Party",
         ]
     );
     assert!(matches!(&menu[1], TrayEntry::Item { enabled: false, .. }));
@@ -2094,7 +2094,7 @@ fn feedback_row_is_a_grey_line_after_the_problems() {
         [
             "Codex 的默认供应商改为 Kimi For Coding，重启 Codex 后生效",
             "---",
-            "打开 CC Switch",
+            "打开 Agent Party",
         ]
     );
     assert_eq!(

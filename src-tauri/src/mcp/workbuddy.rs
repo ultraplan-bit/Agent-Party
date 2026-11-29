@@ -180,7 +180,7 @@ fn transport_spec(spec: &Value) -> Value {
     spec
 }
 
-/// 补齐 `type`：WorkBuddy 和 CC Switch 都用 `stdio` / `http` / `sse`；`streamable-http`
+/// 补齐 `type`：WorkBuddy 和 Agent Party 都用 `stdio` / `http` / `sse`；`streamable-http`
 /// 是同一种传输的别名。
 fn unified_spec(native: &Value) -> Value {
     let mut spec = native.clone();

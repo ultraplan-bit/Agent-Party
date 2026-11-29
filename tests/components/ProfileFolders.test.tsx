@@ -171,7 +171,7 @@ let projects: ProfilesResponse["projects"];
 let availableProviders: Record<string, Provider>;
 
 beforeEach(() => {
-  localStorage.removeItem("cc-switch:profiles:location:v2");
+  localStorage.removeItem("agent-party:profiles:location:v2");
   Object.values(mocks).forEach((mock) => mock.mockReset());
   profiles = [];
   projects = [];
@@ -699,7 +699,9 @@ describe("ProfilesPage", () => {
           name: "profiles.createFromCurrent",
         }),
       );
-      const dialog = within(screen.getByRole("dialog"));
+      const dialog = within(
+        screen.getByRole("region", { name: "profiles.createFromCurrent" }),
+      );
       if (target === "global")
         expect(
           dialog.queryByRole("radio", {
@@ -765,7 +767,7 @@ describe("ProfilesPage", () => {
     },
   );
 
-  it("keeps Claude Desktop global and closes an unfinished create dialog directly", async () => {
+  it("keeps Claude Desktop global and returns from an unfinished create page without saving", async () => {
     renderWithQueryClient(<ProfilesPage activeApp="claude-desktop" />);
     expect(
       screen.queryByRole("button", { name: "profiles.scope.project" }),
@@ -779,12 +781,17 @@ describe("ProfilesPage", () => {
     fireEvent.change(screen.getByPlaceholderText("profiles.namePlaceholder"), {
       target: { value: "draft" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "common.back" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("region", { name: "profiles.createFromCurrent" }),
+      ).not.toBeInTheDocument(),
+    );
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
-  it("keeps the original Agent, target and connection directory while a create dialog is open", async () => {
+  it("keeps the original Agent, target and connection directory while a create page is open", async () => {
     projects = [
       { path: "/projects/original", available: true, deployed: {} },
       { path: "/projects/other", available: true, deployed: {} },
@@ -874,7 +881,7 @@ describe("ProfilesPage", () => {
 describe("direct profile configuration editing", () => {
   it("uses the remembered connection directory only while the project registry is loading", () => {
     localStorage.setItem(
-      "cc-switch:profiles:location:v2",
+      "agent-party:profiles:location:v2",
       JSON.stringify({ claude: { mode: "global", path: "/removed" } }),
     );
     const { result, rerender } = renderHook(

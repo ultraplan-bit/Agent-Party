@@ -1,11 +1,11 @@
-//! WorkBuddy 桌面端的官方账号：在 CC Switch 里收录、切换。
+//! WorkBuddy 桌面端的官方账号：在 Agent Party 里收录、切换。
 //!
 //! WorkBuddy（Electron）由桌面端自己完成登录（微信 / 企业微信 / 腾讯云账号，私有接口），
-//! CC Switch 发起不了登录，只能把桌面端已经登好的那份凭据「拍快照」，以后再还原回去。
+//! Agent Party 发起不了登录，只能把桌面端已经登好的那份凭据「拍快照」，以后再还原回去。
 //!
 //! 凭据是一组文件，必须一起存、一起还原：
 //! - `<auth 目录>/workbuddy-desktop.info`：登录会话（`account` / `auth` / `accounts` …）。
-//!   敏感字段是 WorkBuddy 的字段级加密信封 `{"$wbEncrypted":1,"envelope":"…"}`，CC Switch
+//!   敏感字段是 WorkBuddy 的字段级加密信封 `{"$wbEncrypted":1,"envelope":"…"}`，Agent Party
 //!   不解密，只读明文字段做展示（uid、类型、到期时间）；整份按字节原样保存。
 //! - `<auth 目录>/workbuddy-desktop.info.<hash>.observation.json`：WorkBuddy 的登录观测记录。
 //! - `~/.workbuddy/keyblob`：解密上面那些信封用的密钥包，可能会轮换，所以跟 `.info` 绑在一起。
@@ -16,11 +16,11 @@
 //!
 //! 几条规矩：
 //! - 快照只在本机有效：加密信封依赖 keyblob 和系统级保护，换台电脑大概率解不开。
-//!   账号表存在 CC Switch 配置目录（`workbuddy_accounts.json`，0600），不参与云同步。
+//!   账号表存在 Agent Party 配置目录（`workbuddy_accounts.json`，0600），不参与云同步。
 //! - 切换前 WorkBuddy 必须已退出：运行中的 WorkBuddy 会 fs.watch 这些文件并回写覆盖。
 //! - 切换前先把当前那组文件收回到当前账号的副本（WorkBuddy 可能已经刷新过 token）。
 //!   认不出账号的整组原样暂存到 `workbuddy-login-stash.json`，切走也不会丢。
-//! - 从 CC Switch 删账号只删自己的副本，不替 WorkBuddy 登出。
+//! - 从 Agent Party 删账号只删自己的副本，不替 WorkBuddy 登出。
 //! - 只管 `workbuddy-desktop`：不要和 WorkBuddy AI（`workbuddy-desktop-ai.info`、
 //!   `~/.workbuddy-ai`）或 CodeBuddy（`Tencent-Cloud.coding-copilot.info`）混淆。
 //! - 额度只能经运行中的 WorkBuddy 的本地 IPC 只读查当前登着的号，结果缓存进账号表（见 [`quota`]）。
@@ -373,7 +373,7 @@ impl WorkBuddyAccountManager {
 
     /// 列出账号，并把 WorkBuddy 当前登着的那个号自动收录进来（没收录过就加，已收录就把
     /// 快照更新成最新——WorkBuddy 会刷新 token）。用户删过的号不会被自动加回来。只写
-    /// CC Switch 自己的账号表，绝不碰 WorkBuddy 的凭据文件。
+    /// Agent Party 自己的账号表，绝不碰 WorkBuddy 的凭据文件。
     pub fn status(&self) -> Result<WorkBuddyAccountStatus, AppError> {
         let mut store = self.lock();
         let current = match self.read_live() {
@@ -616,7 +616,7 @@ impl WorkBuddyAccountManager {
         Ok(captured)
     }
 
-    /// 只删 CC Switch 里的副本，不碰 WorkBuddy 的文件。记进 `dismissed`，这样即便它正是
+    /// 只删 Agent Party 里的副本，不碰 WorkBuddy 的文件。记进 `dismissed`，这样即便它正是
     /// WorkBuddy 当前登着的号，也不会被自动收录马上加回来（想找回点「收录当前登录」即可）。
     pub fn remove(&self, account_id: &str) -> Result<(), AppError> {
         let mut store = self.lock();
@@ -1154,7 +1154,7 @@ fn ps_lines() -> Vec<String> {
 }
 
 /// `ps` 的一行是不是 WorkBuddy 的进程：路径里有一段正好叫 `WorkBuddy.app`（别把
-/// `CC Switch Dev WorkBuddy.app` 这类名字算进去），或进程名就是 workbuddy。
+/// `Agent Party Dev WorkBuddy.app` 这类名字算进去），或进程名就是 workbuddy。
 #[cfg_attr(not(unix), allow(dead_code))]
 fn is_workbuddy_process(line: &str) -> bool {
     let path = Path::new(line.trim());

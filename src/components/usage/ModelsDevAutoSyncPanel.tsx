@@ -13,14 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -56,18 +49,17 @@ import {
 import { usageKeys } from "@/lib/query/usage";
 import { formatRelativeTime } from "./format";
 import type { ModelsDevSyncConfig, ModelsDevSyncState } from "@/types/usage";
-import { isTextEditableTarget } from "@/utils/domUtils";
 
 const DEFAULT_VISIBLE_ROWS = 80;
 const MAX_VISIBLE_ROWS = 300;
 
-interface AutoSyncDialogProps {
+interface AutoSyncPageProps {
   state: ModelsDevSyncState;
   onClose: () => void;
   onSaved: (state: ModelsDevSyncState) => void;
 }
 
-function AutoSyncDialog({ state, onClose, onSaved }: AutoSyncDialogProps) {
+function AutoSyncPage({ state, onClose, onSaved }: AutoSyncPageProps) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [providerFilter, setProviderFilter] = useState("all");
@@ -213,63 +205,81 @@ function AutoSyncDialog({ state, onClose, onSaved }: AutoSyncDialogProps) {
     ] as const;
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !isSaving && onClose()}>
-      <DialogContent
-        zIndex="top"
-        className="max-w-4xl h-[84vh]"
-        onEscapeKeyDown={(event) => {
-          if (isTextEditableTarget(event.target)) event.preventDefault();
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>
-            {t("usage.modelsDevAutoSync.configureTitle")}
-          </DialogTitle>
-          <DialogDescription>
-            {t("usage.modelsDevAutoSync.configureDescription")}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="flex flex-1 min-h-0 flex-col gap-3 px-6 py-4">
-          <div className="flex items-center justify-between gap-4 rounded-panel border border-border bg-subtle px-3 py-2.5">
-            <div>
-              <div className="text-body font-medium">
-                {t("usage.modelsDevAutoSync.commonModels")}
-              </div>
-              <div className="text-caption text-fg-2">
-                {t("usage.modelsDevAutoSync.commonModelsDescription", {
-                  count: commonModelKeys.size,
-                })}
-              </div>
+    <FullScreenPanel
+      isOpen
+      title={t("usage.modelsDevAutoSync.configureTitle")}
+      onClose={() => {
+        if (!isSaving) onClose();
+      }}
+      trackUnsavedChanges
+      contentClassName="flex h-full min-h-0 flex-col gap-4 space-y-0"
+      footer={
+        <>
+          <Button
+            variant="neutral"
+            size="regular"
+            onClick={onClose}
+            disabled={isSaving}
+          >
+            {t("common.cancel")}
+          </Button>
+          <Button
+            variant="solid"
+            size="regular"
+            onClick={save}
+            disabled={isSaving || isLoading || !!error}
+          >
+            {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
+            {t("common.save")}
+          </Button>
+        </>
+      }
+    >
+      <p className="m-0 shrink-0 text-body text-fg-2">
+        {t("usage.modelsDevAutoSync.configureDescription")}
+      </p>
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <div className="flex items-center justify-between gap-4 rounded-panel border border-border bg-subtle px-3 py-2.5">
+          <div>
+            <div className="text-body font-medium">
+              {t("usage.modelsDevAutoSync.commonModels")}
             </div>
-            <Switch
-              checked={includeCommonModels}
-              onCheckedChange={setIncludeCommonModels}
-              aria-label={t("usage.modelsDevAutoSync.commonModels")}
-            />
+            <div className="text-caption text-fg-2">
+              {t("usage.modelsDevAutoSync.commonModelsDescription", {
+                count: commonModelKeys.size,
+              })}
+            </div>
           </div>
+          <Switch
+            checked={includeCommonModels}
+            onCheckedChange={setIncludeCommonModels}
+            disabled={isSaving}
+            aria-label={t("usage.modelsDevAutoSync.commonModels")}
+          />
+        </div>
 
-          {isLoading ? (
-            <div className="flex flex-1 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-fg-3" />
-            </div>
-          ) : error ? (
-            <Notice
-              tone="danger"
-              title={`${t("usage.modelsDevLoadError")}: ${String(error)}`}
-              actions={
-                <Button
-                  variant="neutral"
-                  size="compact"
-                  onClick={() => refetch()}
-                >
-                  {t("usage.modelsDevRetry")}
-                </Button>
-              }
-            />
-          ) : (
-            <>
-              <div className="flex items-center gap-2">
+        {isLoading ? (
+          <div className="flex flex-1 items-center justify-center">
+            <Loader2 className="h-6 w-6 animate-spin text-fg-3" />
+          </div>
+        ) : error ? (
+          <Notice
+            tone="danger"
+            title={`${t("usage.modelsDevLoadError")}: ${String(error)}`}
+            actions={
+              <Button
+                variant="neutral"
+                size="compact"
+                onClick={() => refetch()}
+              >
+                {t("usage.modelsDevRetry")}
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <div data-unsaved-ignore>
                 <Select
                   value={providerFilter}
                   onValueChange={setProviderFilter}
@@ -277,7 +287,10 @@ function AutoSyncDialog({ state, onClose, onSaved }: AutoSyncDialogProps) {
                   <SelectTrigger className="w-48 shrink-0">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent className="z-[120] max-h-[min(24rem,var(--radix-select-content-available-height))]">
+                  <SelectContent
+                    data-unsaved-ignore
+                    className="z-[120] max-h-[min(24rem,var(--radix-select-content-available-height))]"
+                  >
                     <SelectItem value="all">
                       {t("usage.modelsDevAllProviders")}
                     </SelectItem>
@@ -288,64 +301,69 @@ function AutoSyncDialog({ state, onClose, onSaved }: AutoSyncDialogProps) {
                     ))}
                   </SelectContent>
                 </Select>
-                <div className="relative flex-1">
-                  <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-2" />
-                  <Input
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder={t("usage.modelsDevSearchPlaceholder")}
-                    className="pl-8"
-                  />
+              </div>
+              <div className="relative min-w-48 flex-1" data-unsaved-ignore>
+                <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-2" />
+                <Input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder={t("usage.modelsDevSearchPlaceholder")}
+                  className="pl-8"
+                />
+              </div>
+              <Button
+                variant="neutral"
+                size="compact"
+                onClick={selectFiltered}
+                disabled={isSaving || filtered.length === 0}
+                data-unsaved-edit
+              >
+                {t("usage.modelsDevAutoSync.selectFiltered", {
+                  count: filtered.length,
+                })}
+              </Button>
+              <Button
+                variant="neutral"
+                size="compact"
+                onClick={clearFiltered}
+                disabled={isSaving || filtered.length === 0}
+                data-unsaved-edit
+              >
+                {t("usage.modelsDevAutoSync.clearFiltered")}
+              </Button>
+            </div>
+
+            <div className="flex items-center justify-between text-caption text-fg-2">
+              <span>
+                {t("usage.modelsDevAutoSync.selectedCount", {
+                  count: effectiveSelectedKeys.size,
+                })}
+              </span>
+              <span>{t("usage.modelsDevAutoSync.selectionHint")}</span>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto rounded-panel border border-border">
+              {filtered.length === 0 ? (
+                <div className="flex h-full items-center justify-center py-8 text-body text-fg-2">
+                  {t("usage.modelsDevNoResults")}
                 </div>
-                <Button
-                  variant="neutral"
-                  size="compact"
-                  onClick={selectFiltered}
-                  disabled={filtered.length === 0}
-                >
-                  {t("usage.modelsDevAutoSync.selectFiltered", {
-                    count: filtered.length,
-                  })}
-                </Button>
-                <Button
-                  variant="neutral"
-                  size="compact"
-                  onClick={clearFiltered}
-                  disabled={filtered.length === 0}
-                >
-                  {t("usage.modelsDevAutoSync.clearFiltered")}
-                </Button>
-              </div>
-
-              <div className="flex items-center justify-between text-caption text-fg-2">
-                <span>
-                  {t("usage.modelsDevAutoSync.selectedCount", {
-                    count: effectiveSelectedKeys.size,
-                  })}
-                </span>
-                <span>{t("usage.modelsDevAutoSync.selectionHint")}</span>
-              </div>
-
-              <div className="flex-1 min-h-0 overflow-y-auto rounded-panel border border-border">
-                {filtered.length === 0 ? (
-                  <div className="flex h-full items-center justify-center py-8 text-body text-fg-2">
-                    {t("usage.modelsDevNoResults")}
-                  </div>
-                ) : (
-                  <div className="divide-y divide-border">
-                    {visible.map((entry) => {
-                      const selected = effectiveSelectedKeys.has(entry.key);
-                      const common = commonModelKeys.has(entry.key);
-                      return (
-                        <button
-                          key={entry.key}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => toggleEntry(entry)}
-                          className={`flex w-full items-center gap-3 px-3 py-2 text-left ${
-                            selected ? "bg-selected" : "hover:bg-subtle"
-                          }`}
-                        >
+              ) : (
+                <div className="divide-y divide-border">
+                  {visible.map((entry) => {
+                    const selected = effectiveSelectedKeys.has(entry.key);
+                    const common = commonModelKeys.has(entry.key);
+                    return (
+                      <button
+                        key={entry.key}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => toggleEntry(entry)}
+                        disabled={isSaving}
+                        className={`flex w-full flex-wrap items-center gap-3 px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+                          selected ? "bg-selected" : "hover:bg-subtle"
+                        }`}
+                      >
+                        <div className="flex min-w-0 flex-[1_1_22rem] items-center gap-3">
                           <span
                             className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
                               selected
@@ -381,62 +399,42 @@ function AutoSyncDialog({ state, onClose, onSaved }: AutoSyncDialogProps) {
                               {entry.normalizedId}
                             </div>
                           </div>
-                          <div className="flex shrink-0 gap-3 text-right">
-                            {priceColumns(entry).map((column) => (
-                              <div key={column.label} className="w-16">
-                                <div className="text-badge text-fg-2">
-                                  {column.label}
-                                </div>
-                                <div className="font-mono text-caption">
-                                  ${formatPrice(column.value)}
-                                </div>
+                        </div>
+                        <div className="ms-auto flex shrink-0 flex-wrap gap-3 text-right">
+                          {priceColumns(entry).map((column) => (
+                            <div key={column.label} className="w-16">
+                              <div className="text-badge text-fg-2">
+                                {column.label}
                               </div>
-                            ))}
-                          </div>
-                        </button>
-                      );
-                    })}
-                    {filtered.length > visible.length && (
-                      <div className="px-3 py-2 text-center text-caption text-fg-2">
-                        {isFiltering
-                          ? t("usage.modelsDevTruncated", {
-                              shown: visible.length,
-                              total: filtered.length,
-                            })
-                          : t("usage.modelsDevDefaultHint", {
-                              shown: visible.length,
-                              total: filtered.length,
-                            })}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-
-        <DialogFooter>
-          <Button
-            variant="neutral"
-            size="regular"
-            onClick={onClose}
-            disabled={isSaving}
-          >
-            {t("common.cancel")}
-          </Button>
-          <Button
-            variant="solid"
-            size="regular"
-            onClick={save}
-            disabled={isSaving || isLoading || !!error}
-          >
-            {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-            {t("common.save")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+                              <div className="font-mono text-caption">
+                                ${formatPrice(column.value)}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </button>
+                    );
+                  })}
+                  {filtered.length > visible.length && (
+                    <div className="px-3 py-2 text-center text-caption text-fg-2">
+                      {isFiltering
+                        ? t("usage.modelsDevTruncated", {
+                            shown: visible.length,
+                            total: filtered.length,
+                          })
+                        : t("usage.modelsDevDefaultHint", {
+                            shown: visible.length,
+                            total: filtered.length,
+                          })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </FullScreenPanel>
   );
 }
 
@@ -447,7 +445,7 @@ function AutoSyncDialog({ state, onClose, onSaved }: AutoSyncDialogProps) {
 export function ModelsDevAutoSyncPanel() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isSelectionOpen, setIsSelectionOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isReloading, setIsReloading] = useState(false);
@@ -622,7 +620,7 @@ export function ModelsDevAutoSyncPanel() {
               type="button"
               variant="quiet"
               size="compact"
-              onClick={() => setIsDialogOpen(true)}
+              onClick={() => setIsSelectionOpen(true)}
             >
               {t("usage.modelsDevAutoSync.configure")}
             </Button>
@@ -699,10 +697,10 @@ export function ModelsDevAutoSyncPanel() {
         )}
       </div>
 
-      {isDialogOpen && (
-        <AutoSyncDialog
+      {isSelectionOpen && (
+        <AutoSyncPage
           state={data}
-          onClose={() => setIsDialogOpen(false)}
+          onClose={() => setIsSelectionOpen(false)}
           onSaved={updateCachedState}
         />
       )}

@@ -57,20 +57,20 @@ pub(crate) fn lock_file_operation(lock: &Mutex<()>) -> MutexGuard<'_, ()> {
 
 #[cfg(test)]
 pub(crate) fn in_isolated_process(test_name: &str) -> bool {
-    const CHILD: &str = "CC_SWITCH_LOCK_TEST_CHILD";
+    const CHILD: &str = "AGENT_PARTY_LOCK_TEST_CHILD";
     if std::env::var(CHILD).as_deref() == Ok(test_name) {
         return true;
     }
     // Poisoning a process-wide lock must not race unrelated tests in the same
     // binary. Give the child an isolated home as well as isolated static locks.
     let home = tempfile::tempdir().unwrap();
-    let config = home.path().join(".cc-switch");
+    let config = home.path().join(".agent-party");
     std::fs::create_dir_all(&config).unwrap();
-    std::fs::write(config.join("cc-switch.db"), []).unwrap();
+    std::fs::write(config.join("agent-party.db"), []).unwrap();
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args([test_name, "--exact", "--nocapture", "--test-threads=1"])
         .env(CHILD, test_name)
-        .env("CC_SWITCH_TEST_HOME", home.path())
+        .env("AGENT_PARTY_TEST_HOME", home.path())
         .output()
         .unwrap();
     let stdout = String::from_utf8_lossy(&output.stdout);
