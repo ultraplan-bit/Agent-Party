@@ -146,6 +146,26 @@ const rowNames = () =>
     .getAllByRole("listitem")
     .map((item) => item.querySelector("span[title].truncate")?.textContent);
 
+async function openUsage(index = 0) {
+  await userEvent.click(
+    screen.getAllByRole("button", { name: "resourceUsage.buttonAria" })[index],
+  );
+  return screen.findByRole("dialog");
+}
+
+async function startBulk(app = "codex") {
+  await userEvent.click(
+    screen.getByRole("button", { name: "resourceUsage.batch" }),
+  );
+  await userEvent.click(
+    screen.getByRole("checkbox", { name: "resourceUsage.selectAll" }),
+  );
+  await userEvent.selectOptions(
+    screen.getByRole("combobox", { name: "resourceUsage.globalTarget" }),
+    app,
+  );
+}
+
 describe("UnifiedMcpPanel", () => {
   beforeEach(() => {
     mocks.serversMap = {};
@@ -279,7 +299,7 @@ describe("UnifiedMcpPanel", () => {
       screen.queryByRole("img", { name: "mcpPage.connection.checking" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("img", { name: "mcpPage.connection.disabled" }),
+      screen.getByRole("img", { name: "resourceUsage.noGlobal" }),
     ).toHaveClass("bg-fg-3");
   });
 
@@ -339,47 +359,78 @@ describe("UnifiedMcpPanel", () => {
     expect(screen.queryByText("mcpPage.emptyTitle")).not.toBeInTheDocument();
   });
 
-  it("only renders columns for apps shown on the Apps page", () => {
+  it("keeps global switches and selection controls out of the resource list", async () => {
     mocks.serversMap = { alpha: makeServer("alpha") };
     renderPanel();
-    const header = screen.getByTestId("mcp-matrix");
-    expect(
-      within(header).getAllByRole("button", { name: /appMatrix.columnAria/ }),
-    ).toHaveLength(3);
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("mcp-matrix")).not.toBeInTheDocument();
+    const drawer = await openUsage();
+    expect(within(drawer).getAllByRole("switch")).toHaveLength(3);
   });
 
-  it("highlights a column for its cells but shows the app name only when hovering the header", async () => {
-    const user = userEvent.setup();
-    mocks.serversMap = { alpha: makeServer("alpha") };
-    renderPanel();
-    const columns = screen.getAllByRole("button", {
-      name: /appMatrix.columnAria/,
+  it("changes only the chosen Agent's global deployment from usage details", async () => {
+    const onBlocked = vi.fn();
+    mocks.serversMap = {
+      alpha: makeServer("alpha", { apps: { claude: true } }),
+    };
+    renderPanel(onBlocked);
+    const drawer = await openUsage();
+    expect(onBlocked).toHaveBeenLastCalledWith(true);
+    await userEvent.click(within(drawer).getAllByRole("switch")[1]);
+    expect(mocks.toggle).toHaveBeenCalledTimes(1);
+    expect(mocks.toggle).toHaveBeenCalledWith({
+      serverId: "alpha",
+      app: "codex",
+      enabled: true,
     });
-    const cell = screen.getAllByRole("button", { name: /appMatrix.cell/ })[1];
-    act(() => cell.focus());
-    expect(columns[1]).toHaveAttribute("data-highlighted");
-    expect(screen.queryByTestId("matrix-column-name")).not.toBeInTheDocument();
-    act(() => cell.blur());
-    expect(columns[1]).not.toHaveAttribute("data-highlighted");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(onBlocked).toHaveBeenLastCalledWith(false));
+  });
 
-    await user.hover(cell);
-    expect(columns[1]).toHaveAttribute("data-highlighted");
-    expect(screen.queryByTestId("matrix-column-name")).not.toBeInTheDocument();
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "appMatrix.cell.off",
+  it("requires explicit batch selection and clears it when batch mode ends", async () => {
+    mocks.serversMap = { alpha: makeServer("alpha"), beta: makeServer("beta") };
+    renderPanel();
+    await userEvent.click(
+      screen.getByRole("button", { name: "resourceUsage.batch" }),
     );
-    await user.click(cell);
-    expect(screen.queryByTestId("matrix-column-name")).not.toBeInTheDocument();
-
-    await user.hover(columns[1]);
-    expect(screen.getByTestId("matrix-column-name")).toHaveTextContent("Codex");
-    await user.unhover(columns[1]);
-    expect(screen.queryByTestId("matrix-column-name")).not.toBeInTheDocument();
-
-    await user.hover(columns[1]);
-    await user.hover(cell);
-    expect(columns[1]).toHaveAttribute("data-highlighted");
-    expect(screen.queryByTestId("matrix-column-name")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "resourceUsage.enableGlobal" }),
+    ).toBeDisabled();
+    await userEvent.click(
+      screen.getAllByRole("checkbox", {
+        name: "resourceUsage.selectResource",
+      })[1],
+    );
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", { name: "resourceUsage.globalTarget" }),
+      "codex",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "resourceUsage.enableGlobal" }),
+    );
+    await waitFor(() =>
+      expect(mocks.bulkToggle).toHaveBeenCalledWith({
+        serverIds: ["beta"],
+        app: "codex",
+        enabled: true,
+      }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "resourceUsage.finishBatch" }),
+    );
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "resourceUsage.batch" }),
+    );
+    expect(
+      screen.getByRole("button", { name: "resourceUsage.enableGlobal" }),
+    ).toBeDisabled();
+    expect(
+      screen
+        .getAllByRole("checkbox")
+        .every((checkbox) => checkbox.getAttribute("aria-checked") !== "true"),
+    ).toBe(true);
   });
 
   it("bulk-enables only the rows left by the search and offers undo", async () => {
@@ -393,13 +444,9 @@ describe("UnifiedMcpPanel", () => {
       screen.getByRole("textbox", { name: "mcp.unifiedPanel.searchAriaLabel" }),
       "alpha",
     );
-    const codexColumn = screen.getAllByRole("button", {
-      name: /appMatrix.columnAria/,
-    })[1];
-    await userEvent.click(codexColumn);
-    expect(screen.getByText("appMatrix.pop.scopeSearch")).toBeInTheDocument();
+    await startBulk();
     await userEvent.click(
-      screen.getByRole("button", { name: "appMatrix.pop.enableRest" }),
+      screen.getByRole("button", { name: "resourceUsage.enableGlobal" }),
     );
 
     await waitFor(() => expect(mocks.bulkToggle).toHaveBeenCalledTimes(1));
@@ -412,7 +459,7 @@ describe("UnifiedMcpPanel", () => {
     const [, options] = mocks.toastSuccess.mock.calls[0];
     expect(options.action.label).toBe("appMatrix.undo");
 
-    options.action.onClick();
+    act(() => options.action.onClick());
     await waitFor(() => expect(mocks.bulkToggle).toHaveBeenCalledTimes(2));
     expect(mocks.bulkToggle).toHaveBeenLastCalledWith({
       serverIds: ["alpha-one"],
@@ -434,11 +481,9 @@ describe("UnifiedMcpPanel", () => {
       failed: failedIds.map((item) => ({ item, error: "write failed" })),
     }));
     renderPanel();
+    await startBulk();
     await userEvent.click(
-      screen.getAllByRole("button", { name: /appMatrix.columnAria/ })[1],
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "appMatrix.pop.enableRest" }),
+      screen.getByRole("button", { name: "resourceUsage.enableGlobal" }),
     );
 
     const expected = level === "error" ? mocks.toastError : mocks.toastWarning;
@@ -452,7 +497,7 @@ describe("UnifiedMcpPanel", () => {
     expect(Boolean(expected.mock.calls[0][1].action)).toBe(level === "warning");
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
     expect(
-      screen.getAllByRole("button", { name: "appMatrix.cell.fail" }),
+      screen.getAllByRole("button", { name: "mcpPage.rowRetryAria" }),
     ).toHaveLength(failedIds.length);
   });
 
@@ -464,11 +509,9 @@ describe("UnifiedMcpPanel", () => {
         beta: makeServer("beta"),
       };
       renderPanel();
+      await startBulk();
       await userEvent.click(
-        screen.getAllByRole("button", { name: /appMatrix.columnAria/ })[1],
-      );
-      await userEvent.click(
-        screen.getByRole("button", { name: "appMatrix.pop.enableRest" }),
+        screen.getByRole("button", { name: "resourceUsage.enableGlobal" }),
       );
       await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledTimes(1));
       const [, options] = mocks.toastSuccess.mock.calls[0];
@@ -524,9 +567,8 @@ describe("UnifiedMcpPanel", () => {
     mocks.toggle.mockRejectedValueOnce(new Error("config.toml line 12"));
     renderPanel();
 
-    await userEvent.click(
-      screen.getAllByRole("button", { name: "appMatrix.cell.off" })[1],
-    );
+    const drawer = await openUsage();
+    await userEvent.click(within(drawer).getAllByRole("switch")[1]);
     await waitFor(() =>
       expect(screen.getByText("mcpPage.failNoticeTitle")).toBeInTheDocument(),
     );
@@ -535,11 +577,9 @@ describe("UnifiedMcpPanel", () => {
       app: "codex",
       enabled: true,
     });
-    const failCell = screen.getByRole("button", {
-      name: "appMatrix.cell.fail",
-    });
-
-    await userEvent.click(failCell);
+    await userEvent.click(
+      within(drawer).getByRole("button", { name: "common.retry" }),
+    );
     await waitFor(() => expect(mocks.toggle).toHaveBeenCalledTimes(2));
     expect(mocks.toggle).toHaveBeenLastCalledWith({
       serverId: "serena",
@@ -553,18 +593,45 @@ describe("UnifiedMcpPanel", () => {
     );
   });
 
+  it("lets the switch cancel a persisted enable after the native write fails", async () => {
+    mocks.serversMap = { serena: makeServer("serena") };
+    mocks.toggle.mockImplementationOnce(async () => {
+      // Claude/Codex persist the requested flag before synchronizing native files.
+      mocks.serversMap.serena.apps.codex = true;
+      throw new Error("config.toml line 12");
+    });
+    renderPanel();
+    const drawer = await openUsage();
+    const toggle = within(drawer).getAllByRole("switch")[1];
+    await userEvent.click(toggle);
+    expect(await within(drawer).findByRole("alert")).toHaveTextContent(
+      "config.toml line 12",
+    );
+    expect(toggle).toBeChecked();
+    await userEvent.click(toggle);
+    await waitFor(() =>
+      expect(mocks.toggle).toHaveBeenLastCalledWith({
+        serverId: "serena",
+        app: "codex",
+        enabled: false,
+      }),
+    );
+    expect(mocks.toggle).toHaveBeenCalledTimes(2);
+  });
+
   it("retries a failed app from the notice by resyncing that app", async () => {
     mocks.serversMap = { serena: makeServer("serena") };
     mocks.toggle.mockRejectedValueOnce(new Error("config.toml line 12"));
     renderPanel();
 
-    await userEvent.click(
-      screen.getAllByRole("button", { name: "appMatrix.cell.off" })[1],
-    );
+    const drawer = await openUsage();
+    await userEvent.click(within(drawer).getAllByRole("switch")[1]);
     await waitFor(() =>
       expect(screen.getByText("mcpPage.failNoticeTitle")).toBeInTheDocument(),
     );
 
+    await userEvent.keyboard("{Escape}");
+    await waitForOverlayTransition();
     await userEvent.click(screen.getByRole("button", { name: "common.retry" }));
 
     await waitFor(() => expect(mocks.resync).toHaveBeenCalledWith(["codex"]));
@@ -589,13 +656,14 @@ describe("UnifiedMcpPanel", () => {
     mocks.toggle.mockRejectedValueOnce(new Error("models.yml line 3"));
     renderPanel();
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "appMatrix.cell.off" }),
-    );
+    const drawer = await openUsage();
+    await userEvent.click(within(drawer).getByRole("switch"));
     await waitFor(() =>
       expect(screen.getByText("mcpPage.failNoticeTitle")).toBeInTheDocument(),
     );
 
+    await userEvent.keyboard("{Escape}");
+    await waitForOverlayTransition();
     await userEvent.click(screen.getByRole("button", { name: "common.retry" }));
 
     await waitFor(() =>
@@ -609,27 +677,18 @@ describe("UnifiedMcpPanel", () => {
     expect(mocks.resync).not.toHaveBeenCalled();
   });
 
-  it("explains Oh My Pi's discovery in its column popover only", async () => {
+  it("explains Oh My Pi's discovery in usage details only", async () => {
     const openExternal = vi
       .spyOn(settingsApi, "openExternal")
       .mockResolvedValue(undefined);
     mocks.visibleApps = ["codex", "omp"];
     mocks.serversMap = { serena: makeServer("serena") };
     renderPanel();
-    const [codexColumn, ompColumn] = screen.getAllByRole("button", {
-      name: /appMatrix.columnAria/,
-    });
-
-    await userEvent.click(codexColumn);
     expect(
       screen.queryByRole("button", { name: "appMatrix.ompDiscovery.docsLink" }),
     ).not.toBeInTheDocument();
-    await userEvent.keyboard("{Escape}");
-
-    await userEvent.click(ompColumn);
-    expect(
-      screen.getByRole("button", { name: "appMatrix.ompDiscovery.title" }),
-    ).toBeInTheDocument();
+    await openUsage();
+    expect(screen.getByText("appMatrix.ompDiscovery.help")).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", { name: "appMatrix.ompDiscovery.docsLink" }),
     );
@@ -647,9 +706,10 @@ describe("UnifiedMcpPanel", () => {
     ]);
     renderPanel();
 
-    await userEvent.click(
-      screen.getAllByRole("button", { name: "appMatrix.cell.off" })[1],
-    );
+    const drawer = await openUsage();
+    await userEvent.click(within(drawer).getAllByRole("switch")[1]);
+    await userEvent.keyboard("{Escape}");
+    await waitForOverlayTransition();
     await userEvent.click(
       await screen.findByRole("button", { name: "common.retry" }),
     );

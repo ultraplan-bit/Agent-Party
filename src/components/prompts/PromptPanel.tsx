@@ -14,7 +14,7 @@ import {
   PromptLibrary,
   filterPromptEntries,
 } from "./PromptLibrary";
-import { PromptDistributionDialog } from "./PromptDistributionDialog";
+import { PromptUsageSheet } from "./PromptUsageSheet";
 import { PromptPageFrame } from "./PromptPageFrame";
 import {
   PI_PROMPT_SAVE_MUTATION_KEY,
@@ -49,7 +49,8 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
     id?: string;
     prompt?: Prompt;
   } | null>(null);
-  const [distributing, setDistributing] = useState<Prompt | null>(null);
+  const [usageId, setUsageId] = useState<string | null>(null);
+  const usagePrompt = usageId ? prompts[usageId] : undefined;
   const [deleting, setDeleting] = useState<Prompt | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -64,7 +65,7 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
     pending ||
     nativeSaving ||
     nativeEditing ||
-    Boolean(editing || distributing || deleting || removing);
+    Boolean(editing || usagePrompt || deleting || removing);
   const loading = library.isPending;
   const controlsDisabled =
     blocked || loading || (library.isError && !library.data);
@@ -253,7 +254,7 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
       target={
         activeTab === "library" && available
           ? {
-              label: t("prompts.library.targetFile"),
+              label: t("resourceUsage.globalTitle"),
               path: snapshot?.displayPath ?? fileName,
             }
           : null
@@ -373,13 +374,8 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
           searchQuery={search}
           listLabel={t("prompts.library.title")}
           disabled={controlsDisabled}
-          applyDisabled={apps.length === 0}
-          appliedPromptId={snapshot?.appliedPromptId}
-          matchesLibrary={snapshot?.matchesLibrary}
           onClearSearch={() => setSearch("")}
-          onApply={(id) => {
-            if (apps.length > 0) setDistributing(prompts[id]);
-          }}
+          onUsage={setUsageId}
           onEdit={(id) => setEditing({ id, prompt: prompts[id] })}
           onDelete={(id) => setDeleting(prompts[id])}
           onCopyContent={(id) => void copyContent(id)}
@@ -394,15 +390,12 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
           onClose={() => setEditing(null)}
         />
       )}
-      {distributing && (
-        <PromptDistributionDialog
-          prompt={distributing}
+      {usagePrompt && (
+        <PromptUsageSheet
+          prompt={usagePrompt}
           apps={apps}
           initialApp={appId}
-          onClose={() => setDistributing(null)}
-          onApplied={() => {
-            void actions.refresh();
-          }}
+          onClose={() => setUsageId(null)}
         />
       )}
       <ConfirmDialog

@@ -1,6 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { MoreHorizontal, Pencil } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -17,31 +17,24 @@ import { promptMenuContentClass, promptMenuItemClass } from "./PromptPageFrame";
 interface PromptListItemProps {
   id: string;
   prompt: Prompt;
-  /** Last applied document for the selected target. */
-  active: boolean;
-  pendingUpdate?: boolean;
   /** 第二行：说明（没有就用正文第一行）· 大小 · 更新时间 */
   detail: string;
   first: boolean;
   disabled?: boolean;
-  applyDisabled?: boolean;
-  onApply: (id: string) => void;
+  onUsage: (id: string) => void;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
   onCopyContent?: (id: string) => void;
 }
 
-/** Shared document row with explicit distribution action. */
+/** Shared document row; deployment details are shown on demand. */
 const PromptListItem: React.FC<PromptListItemProps> = ({
   id,
   prompt,
-  active,
-  pendingUpdate,
   detail,
   first,
   disabled = false,
-  applyDisabled = false,
-  onApply,
+  onUsage,
   onEdit,
   onDelete,
   onCopyContent,
@@ -60,26 +53,20 @@ const PromptListItem: React.FC<PromptListItemProps> = ({
       className={cn(
         "flex h-[60px] cursor-pointer items-center gap-3 pe-2 ps-4 transition-colors duration-150 hover:bg-subtle",
         !first && "border-t border-border",
-        active && "bg-subtle",
       )}
     >
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span
+          <button
+            type="button"
+            disabled={disabled}
+            aria-label={t("prompts.editAria", { name: prompt.name })}
+            onClick={() => onEdit(id)}
             title={prompt.name}
-            className="min-w-0 truncate text-body font-medium text-fg-1"
+            className="min-w-0 truncate rounded-control text-start text-body font-medium text-fg-1 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           >
             {prompt.name}
-          </span>
-          {active ? (
-            <span className="inline-flex h-[18px] shrink-0 items-center whitespace-nowrap rounded-full bg-success-soft px-[7px] text-badge text-success-text">
-              {t(
-                pendingUpdate
-                  ? "prompts.library.pending"
-                  : "prompts.library.applied",
-              )}
-            </span>
-          ) : null}
+          </button>
         </div>
         <span
           title={detail}
@@ -93,29 +80,17 @@ const PromptListItem: React.FC<PromptListItemProps> = ({
         type="button"
         variant="neutral"
         size="compact"
-        disabled={disabled || applyDisabled}
-        aria-label={t("prompts.library.applyAria", {
+        disabled={disabled}
+        aria-label={t("resourceUsage.buttonAria", {
           name: prompt.name,
         })}
-        onClick={() => onApply(id)}
+        onClick={() => onUsage(id)}
         className="min-w-14 shrink-0"
       >
-        {t(active ? "prompts.library.reapply" : "prompts.library.distribute")}
+        {t("resourceUsage.button")}
       </Button>
 
       <div className="flex shrink-0 gap-1">
-        <HoverTip content={t("common.edit")}>
-          <Button
-            type="button"
-            variant="quiet"
-            size="icon-compact"
-            disabled={disabled}
-            aria-label={t("prompts.editAria", { name: prompt.name })}
-            onClick={() => onEdit(id)}
-          >
-            <Pencil className="h-[15px] w-[15px]" strokeWidth={1.5} />
-          </Button>
-        </HoverTip>
         <DropdownMenu modal={false}>
           <HoverTip content={t("common.more")}>
             <DropdownMenuTrigger asChild>

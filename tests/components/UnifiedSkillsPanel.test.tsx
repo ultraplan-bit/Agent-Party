@@ -3,9 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import i18n from "i18next";
 import en from "@/i18n/locales/en.json";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import UnifiedSkillsPanel from "@/components/skills/UnifiedSkillsPanel";
-import { settingsApi, skillsApi } from "@/lib/api";
+import { profilesApi, settingsApi, skillsApi } from "@/lib/api";
 import type {
   InstalledSkill,
   SkillBackupEntry,
@@ -164,10 +165,43 @@ const makeSkill = (overrides: Overrides = {}): InstalledSkill => {
 
 const renderPanel = (
   props: React.ComponentProps<typeof UnifiedSkillsPanel> = {},
-) => render(<UnifiedSkillsPanel {...props} />);
+) => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const wrap = (content: React.ReactNode) => (
+    <QueryClientProvider client={client}>{content}</QueryClientProvider>
+  );
+  const result = render(wrap(<UnifiedSkillsPanel {...props} />));
+  return {
+    ...result,
+    rerender: (content: React.ReactNode) => result.rerender(wrap(content)),
+  };
+};
 
-const columns = () =>
-  screen.getAllByRole("button", { name: /appMatrix.columnAria/ });
+async function enterBatch() {
+  await userEvent.click(
+    screen.getByRole("button", { name: "resourceUsage.batch" }),
+  );
+}
+
+async function bulkAll(app: string, enabled: boolean) {
+  await enterBatch();
+  await userEvent.click(
+    screen.getByRole("checkbox", { name: "skillsPage.selectAllAria" }),
+  );
+  await openMenu(
+    enabled ? "skillsPage.bulk.enableTo" : "skillsPage.bulk.disable",
+    app,
+  );
+}
+
+async function openUsage(index = 0) {
+  await userEvent.click(
+    screen.getAllByRole("button", { name: "resourceUsage.buttonAria" })[index],
+  );
+  return await screen.findByRole("dialog");
+}
 
 async function openMenu(trigger: string, item: string) {
   await waitForOverlayTransition();
@@ -177,6 +211,12 @@ async function openMenu(trigger: string, item: string) {
 
 describe("UnifiedSkillsPanel", () => {
   beforeEach(() => {
+    vi.spyOn(profilesApi, "list").mockResolvedValue({
+      profiles: [],
+      current: { claude: null, claudeDesktop: null, codex: null },
+      globalState: { claude: null, claudeDesktop: null, codex: null },
+      projects: [],
+    });
     localStorage.removeItem("cc-switch:skills:install-to");
     m.installed = [];
     m.backups = [];
@@ -221,21 +261,20 @@ describe("UnifiedSkillsPanel", () => {
     }
   });
 
-  it("always shows the Pi column and toggles it like the other apps", async () => {
+  it("keeps global switches in usage details and toggles Pi there", async () => {
     m.installed = [makeSkill({ apps: { claude: true, pi: true } })];
     renderPanel();
-    expect(columns()).toHaveLength(3);
-    // Pi 列头的说明走 HoverTip（悬停即显），不再用原生 title
-    expect(columns()[2]).not.toHaveAttribute("title");
-    await userEvent.hover(columns()[2]);
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(
-      (await screen.findAllByText("skillsPage.piColumnTitle")).length,
-    ).toBeGreaterThan(0);
-    await userEvent.unhover(columns()[2]);
-
-    const cells = screen.getAllByRole("button", { name: /appMatrix.cell/ });
-    expect(cells[2]).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(cells[2]);
+      screen.queryByRole("button", { name: /appMatrix.columnAria/ }),
+    ).not.toBeInTheDocument();
+    const dialog = await openUsage();
+    expect(within(dialog).getAllByRole("switch")).toHaveLength(3);
+    expect(within(dialog).getByText("skillsPage.piHelp")).toBeInTheDocument();
+    const toggle = within(dialog).getAllByRole("switch")[2];
+    expect(toggle).toBeChecked();
+    await userEvent.click(toggle);
     await waitFor(() =>
       expect(m.toggle).toHaveBeenCalledWith({
         id: "owner/repo:alpha-skill",
@@ -245,11 +284,45 @@ describe("UnifiedSkillsPanel", () => {
     );
   });
 
-  it("hides the Pi column only when Pi is hidden on the Apps page", () => {
+  it("offers only available Agents in usage details", async () => {
     m.visibleApps = ["claude", "codex"];
     m.installed = [makeSkill()];
     renderPanel();
-    expect(columns()).toHaveLength(2);
+    const dialog = await openUsage();
+    expect(within(dialog).getAllByRole("switch")).toHaveLength(2);
+    expect(within(dialog).queryByText("Pi")).not.toBeInTheDocument();
+  });
+
+  it("keeps the drawer current when global state or available Agents change", async () => {
+    m.installed = [makeSkill({ apps: { claude: true, codex: false } })];
+    const { rerender } = renderPanel();
+    const dialog = await openUsage();
+    expect(within(dialog).getAllByRole("switch")[0]).toBeChecked();
+    expect(within(dialog).getAllByRole("switch")[1]).not.toBeChecked();
+
+    m.installed = [makeSkill({ apps: { claude: false, codex: true } })];
+    rerender(<UnifiedSkillsPanel />);
+    expect(within(dialog).getAllByRole("switch")[0]).not.toBeChecked();
+    expect(within(dialog).getAllByRole("switch")[1]).toBeChecked();
+
+    m.visibleApps = ["claude"];
+    rerender(<UnifiedSkillsPanel />);
+    expect(within(dialog).getAllByRole("switch")).toHaveLength(1);
+    expect(within(dialog).queryByText("Codex")).not.toBeInTheDocument();
+    expect(m.toggle).not.toHaveBeenCalled();
+  });
+
+  it("blocks page navigation while usage details are open and restores it on close", async () => {
+    m.installed = [makeSkill()];
+    const onNavigation = vi.fn();
+    renderPanel({ onNavigationBlockedChange: onNavigation });
+    expect(onNavigation).toHaveBeenLastCalledWith(false);
+    const dialog = await openUsage();
+    expect(onNavigation).toHaveBeenLastCalledWith(true);
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "common.close" }),
+    );
+    expect(onNavigation).toHaveBeenLastCalledWith(false);
   });
 
   it("clears an Agent filter when that Agent becomes unavailable", async () => {
@@ -258,15 +331,18 @@ describe("UnifiedSkillsPanel", () => {
       makeSkill({ id: "beta", name: "Beta", apps: { claude: true } }),
     ];
     const { rerender } = renderPanel();
-    await userEvent.click(columns()[1]);
     await userEvent.click(
-      screen.getByRole("button", { name: "skillsPage.pop.onlyApp" }),
+      screen.getByRole("button", { name: "skillsPage.filter.all" }),
+    );
+    await userEvent.click(
+      screen.getAllByRole("menuitem", {
+        name: "resourceUsage.filterGlobal",
+      })[1],
     );
     expect(screen.queryByText("Beta")).not.toBeInTheDocument();
     m.visibleApps = ["claude"];
     rerender(<UnifiedSkillsPanel />);
     expect(screen.getByText("Beta")).toBeInTheDocument();
-    expect(columns()).toHaveLength(1);
     expect(m.toggle).not.toHaveBeenCalled();
   });
 
@@ -288,17 +364,14 @@ describe("UnifiedSkillsPanel", () => {
     ).toBeInTheDocument();
   });
 
-  it("bulk-enables only the disabled Skills in a column and offers undo", async () => {
+  it("bulk-enables only disabled selected Skills and offers undo", async () => {
     m.installed = [
       makeSkill({ id: "a", name: "A", apps: { codex: true } }),
       makeSkill({ id: "b", name: "B" }),
       makeSkill({ id: "c", name: "C" }),
     ];
     renderPanel();
-    await userEvent.click(columns()[1]);
-    await userEvent.click(
-      screen.getByRole("button", { name: "appMatrix.pop.enableRest" }),
-    );
+    await bulkAll("Codex", true);
     await waitFor(() =>
       expect(m.bulkToggle).toHaveBeenCalledWith({
         ids: ["b", "c"],
@@ -334,14 +407,7 @@ describe("UnifiedSkillsPanel", () => {
         })),
       });
       renderPanel();
-      await userEvent.click(columns()[0]);
-      await userEvent.click(
-        screen.getByRole("button", {
-          name: enabled
-            ? "appMatrix.pop.enableRest"
-            : "appMatrix.pop.disableAll",
-        }),
-      );
+      await bulkAll("Hermes", enabled);
       await waitFor(() =>
         expect(m.toastError).toHaveBeenCalledWith(
           expect.stringContaining("appMatrix.toast.partialFail"),
@@ -354,14 +420,14 @@ describe("UnifiedSkillsPanel", () => {
         enabled,
       });
       expect(
-        screen.getAllByRole("button", { name: "appMatrix.cell.fail" }),
+        screen.getAllByRole("button", { name: "skillsPage.fixSync" }),
       ).toHaveLength(2);
       expect(m.toastSuccess).not.toHaveBeenCalled();
       expect(m.toastWarning).not.toHaveBeenCalled();
     },
   );
 
-  it("marks partial bulk failures in the matrix", async () => {
+  it("marks partial bulk failures in the list and opens details to retry", async () => {
     m.installed = [
       makeSkill({ id: "a", name: "A" }),
       makeSkill({ id: "b", name: "B" }),
@@ -371,13 +437,10 @@ describe("UnifiedSkillsPanel", () => {
       failed: [{ item: "b", error: new Error("symlink failed") }],
     });
     renderPanel();
-    await userEvent.click(columns()[0]);
-    await userEvent.click(
-      screen.getByRole("button", { name: "appMatrix.pop.enableRest" }),
-    );
+    await bulkAll("Claude Code", true);
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: "appMatrix.cell.fail" }),
+        screen.getByRole("button", { name: "skillsPage.fixSync" }),
       ).toBeInTheDocument(),
     );
     expect(screen.getByText(/skillsPage.rowFail/)).toBeInTheDocument();
@@ -405,7 +468,7 @@ describe("UnifiedSkillsPanel", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "skillsPage.fixSync" }),
     );
-    expect(screen.getByTestId("storage-sheet")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveTextContent("symlink failed");
   });
 
   describe.each([true, false])("bulk undo feedback (enabled=%s)", (enabled) => {
@@ -426,17 +489,10 @@ describe("UnifiedSkillsPanel", () => {
     });
 
     it.each(["success", "partial", "total", "rejected"] as const)(
-      "reports %s undo results and preserves failed-cell retries",
+      "reports %s undo results and preserves retries in usage details",
       async (outcome) => {
         renderPanel();
-        await userEvent.click(columns()[0]);
-        await userEvent.click(
-          screen.getByRole("button", {
-            name: enabled
-              ? "appMatrix.pop.enableRest"
-              : "appMatrix.pop.disableAll",
-          }),
-        );
+        await bulkAll("Hermes", enabled);
         await waitFor(() => expect(m.toastSuccess).toHaveBeenCalledTimes(1));
         const [, options] = m.toastSuccess.mock.calls[0];
         m.toastSuccess.mockClear();
@@ -483,13 +539,18 @@ describe("UnifiedSkillsPanel", () => {
           enabled: !enabled,
         });
         const failedCells = screen.queryAllByRole("button", {
-          name: "appMatrix.cell.fail",
+          name: "skillsPage.fixSync",
         });
         expect(failedCells).toHaveLength(failedIds.length);
 
         if (failedIds.length > 0) {
           // Undo releases the write lock and retry keeps the inverse target.
           await userEvent.click(failedCells[0]);
+          await userEvent.click(
+            within(screen.getByRole("dialog")).getByRole("button", {
+              name: "common.retry",
+            }),
+          );
           await waitFor(() =>
             expect(m.toggle).toHaveBeenCalledWith({
               id: failedIds[0],
@@ -499,8 +560,8 @@ describe("UnifiedSkillsPanel", () => {
           );
           await waitFor(() =>
             expect(
-              screen.queryAllByRole("button", { name: "appMatrix.cell.fail" }),
-            ).toHaveLength(failedIds.length - 1),
+              within(screen.getByRole("dialog")).queryByText("undo failed"),
+            ).not.toBeInTheDocument(),
           );
         }
       },
@@ -514,6 +575,7 @@ describe("UnifiedSkillsPanel", () => {
       makeSkill({ id: "c", name: "C" }),
     ];
     renderPanel();
+    await enterBatch();
     const picks = screen.getAllByRole("checkbox", {
       name: "skillsPage.selectAria",
     });
@@ -541,6 +603,7 @@ describe("UnifiedSkillsPanel", () => {
       makeSkill({ id: "b", name: "B", apps: { codex: true } }),
     ];
     renderPanel();
+    await enterBatch();
     await userEvent.click(
       screen.getAllByRole("checkbox", { name: "skillsPage.selectAria" })[1],
     );
@@ -565,6 +628,7 @@ describe("UnifiedSkillsPanel", () => {
       makeSkill({ id: "b", name: "B" }),
     ];
     renderPanel();
+    await enterBatch();
     const all = screen.getByRole("checkbox", {
       name: "skillsPage.selectAllAria",
     }) as HTMLInputElement;
@@ -632,6 +696,7 @@ describe("UnifiedSkillsPanel", () => {
     await openMenu("skillsPage.filter.all", "skillsPage.filter.updates");
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     // 筛选按钮在工具栏，选中行时也一直看得见
+    await enterBatch();
     await userEvent.click(
       screen.getByRole("checkbox", { name: "skillsPage.selectAria" }),
     );
@@ -736,39 +801,26 @@ describe("UnifiedSkillsPanel", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("highlights a column for its cells but shows the app name only when hovering the header", async () => {
-    const user = userEvent.setup();
+  it("shows selection only in batch mode and clears it when finished", async () => {
     m.installed = [makeSkill({ apps: { claude: true } })];
     renderPanel();
-    const cells = screen.getAllByRole("button", { name: /appMatrix.cell/ });
-    // 开 / 关是同一个方框，只换填充
-    expect(cells[0]).toHaveAttribute("data-state", "on");
-    expect(cells[1]).toHaveAttribute("data-state", "off");
-    expect(cells[0].className).toBe(cells[1].className);
-
-    expect(screen.queryByTestId("matrix-column-name")).not.toBeInTheDocument();
-    await user.hover(cells[1]);
-    expect(columns()[1]).toHaveAttribute("data-highlighted");
-    expect(columns()[0]).not.toHaveAttribute("data-highlighted");
-    expect(screen.queryByTestId("matrix-column-name")).not.toBeInTheDocument();
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "appMatrix.cell.off",
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    await enterBatch();
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: "skillsPage.selectAria" }),
     );
-    await user.click(cells[1]);
-    expect(screen.queryByTestId("matrix-column-name")).not.toBeInTheDocument();
-    await user.unhover(cells[1]);
-    expect(columns()[1]).not.toHaveAttribute("data-highlighted");
-    expect(screen.queryByTestId("matrix-column-name")).not.toBeInTheDocument();
-
-    await user.hover(columns()[1]);
-    expect(screen.getByTestId("matrix-column-name")).toHaveTextContent("Codex");
-    await user.unhover(columns()[1]);
-    expect(screen.queryByTestId("matrix-column-name")).not.toBeInTheDocument();
-
-    await user.hover(columns()[1]);
-    await user.hover(cells[1]);
-    expect(columns()[1]).toHaveAttribute("data-highlighted");
-    expect(screen.queryByTestId("matrix-column-name")).not.toBeInTheDocument();
+    expect(screen.getByText("skillsPage.bulk.selected")).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "resourceUsage.finishBatch" }),
+    );
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("skillsPage.bulk.selected"),
+    ).not.toBeInTheDocument();
+    await enterBatch();
+    expect(
+      screen.getByRole("checkbox", { name: "skillsPage.selectAria" }),
+    ).not.toBeChecked();
   });
 
   it("ignores a second check-update click while one is running", async () => {
@@ -995,7 +1047,7 @@ describe("UnifiedSkillsPanel", () => {
     // 外观上的禁用晚 300ms 出现（useDelayedFlag），拦截本身是立即的
     await waitFor(() =>
       expect(
-        screen.getAllByRole("button", { name: /appMatrix.cell/ })[0],
+        screen.getByRole("button", { name: "resourceUsage.buttonAria" }),
       ).toBeDisabled(),
     );
   });
