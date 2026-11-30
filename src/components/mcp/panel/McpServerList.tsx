@@ -1,0 +1,401 @@
+import { useTranslation } from "react-i18next";
+import { Download, MoreHorizontal, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { HelpTip } from "@/components/ui/help-tip";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { HoverTip } from "@/components/ui/hover-tip";
+import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
+import { mcpPresets } from "@/config/mcpPresets";
+import { extractErrorMessage } from "@/utils/errorUtils";
+import { cn } from "@/lib/utils";
+import { summaryOf } from "../mcpDraft";
+import { failKey } from "./mcpPanelState";
+import type { McpPanelState } from "./useMcpPanelState";
+import type { McpPanelActions } from "./useMcpPanelActions";
+export function McpServerList({
+  state,
+  actions,
+}: {
+  state: Pick<
+    McpPanelState,
+    | "appIds"
+    | "setDeleteId"
+    | "searchQuery"
+    | "setSearchQuery"
+    | "setUsageId"
+    | "batchMode"
+    | "selected"
+    | "setSelected"
+    | "fails"
+    | "isLoading"
+    | "isError"
+    | "loadError"
+    | "refetch"
+    | "connectivity"
+    | "interactionBlocked"
+    | "controlsDisabled"
+    | "filteredServerEntries"
+    | "listSeparator"
+    | "hasServers"
+  >;
+  actions: Pick<
+    McpPanelActions,
+    | "writeOne"
+    | "handleRowAll"
+    | "openAdd"
+    | "openEdit"
+    | "handleImport"
+    | "copyJson"
+    | "openDocs"
+  >;
+}) {
+  const { t } = useTranslation();
+  const {
+    appIds,
+    setDeleteId,
+    searchQuery,
+    setSearchQuery,
+    setUsageId,
+    batchMode,
+    selected,
+    setSelected,
+    fails,
+    isLoading,
+    isError,
+    loadError,
+    refetch,
+    connectivity,
+    interactionBlocked,
+    controlsDisabled,
+    filteredServerEntries,
+    listSeparator,
+    hasServers,
+  } = state;
+  const {
+    writeOne,
+    handleRowAll,
+    openAdd,
+    openEdit,
+    handleImport,
+    copyJson,
+    openDocs,
+  } = actions;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col px-6 pb-5">
+      {isLoading ? (
+        <div className="py-12 text-center text-body text-fg-2">
+          {t("mcp.loading")}
+        </div>
+      ) : isError ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-10 pb-12 text-center">
+          <h2 className="m-0 text-section">{t("mcpPage.loadFailed")}</h2>
+          <code className="max-w-[520px] rounded-[8px] bg-subtle px-3 py-2 text-left font-mono text-caption text-fg-2 [overflow-wrap:anywhere]">
+            {extractErrorMessage(loadError) || String(loadError)}
+          </code>
+          <p className="m-0 text-body text-fg-2">
+            {t("mcpPage.noFilesChanged")}
+          </p>
+          <Button
+            type="button"
+            variant="neutral"
+            size="regular"
+            className="mt-1"
+            onClick={() => void refetch()}
+          >
+            {t("common.retry")}
+          </Button>
+        </div>
+      ) : !hasServers ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-10 pb-12 text-center">
+          <h2 className="m-0 text-section">{t("mcpPage.emptyTitle")}</h2>
+          <div className="flex items-center gap-0.5">
+            <p className="m-0 text-body text-fg-2">{t("mcpPage.emptyBody")}</p>
+            <HelpTip title={t("mcpPage.importHelpTitle")} align="end">
+              {t("mcpPage.importHelp")}
+            </HelpTip>
+          </div>
+          <div className="mt-2 flex gap-2">
+            <Button
+              type="button"
+              variant="neutral"
+              size="regular"
+              disabled={controlsDisabled || appIds.length === 0}
+              onClick={() => void handleImport()}
+            >
+              <Download className="h-3.5 w-3.5" strokeWidth={2} />
+              {t("mcpPage.importFromApps")}
+            </Button>
+            <Button
+              type="button"
+              variant="neutral"
+              size="regular"
+              disabled={controlsDisabled}
+              onClick={openAdd}
+            >
+              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+              {t("mcpPage.add")}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div
+          data-testid="mcp-resources"
+          className="min-h-0 overflow-y-auto scroll-stable rounded-panel border border-border bg-surface"
+        >
+          {filteredServerEntries.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 px-6 py-8 text-center">
+              <span className="text-body text-fg-2">
+                {t("mcpPage.noMatch", { query: searchQuery.trim() })}
+              </span>
+              <Button
+                type="button"
+                variant="neutral"
+                size="regular"
+                onClick={() => setSearchQuery("")}
+              >
+                {t("mcpPage.clearSearch")}
+              </Button>
+            </div>
+          ) : (
+            <ul
+              aria-label={t("mcpPage.listLabel")}
+              className="m-0 list-none p-0"
+            >
+              {filteredServerEntries.map(([id, server], index) => {
+                const enabled = appIds.some((app) => server.apps[app]);
+                const connection = enabled
+                  ? (connectivity.states[id] ?? "unchecked")
+                  : "disabled";
+                const connectionLabel = t(
+                  connection === "disabled"
+                    ? "resourceUsage.noGlobal"
+                    : `mcpPage.connection.${connection}`,
+                );
+                const rowFailedApps = appIds.filter(
+                  (app) => fails[failKey(id, app)],
+                );
+                const summary = summaryOf(server.server);
+                const failedNames = rowFailedApps
+                  .map((app) => APP_DISPLAY_NAME[app])
+                  .join(listSeparator);
+                const hasDocs = Boolean(
+                  server.docs ||
+                    server.homepage ||
+                    mcpPresets.find((item) => item.id === id)?.docs,
+                );
+                const displayName = server.name?.trim() || id;
+                const hasCustomName = Boolean(
+                  server.name?.trim() && server.name.trim() !== id,
+                );
+                return (
+                  <li
+                    key={id}
+                    className={cn(
+                      "flex min-h-16 items-center gap-2 px-3 py-2 transition-colors duration-150 hover:bg-subtle",
+                      index > 0 && "border-t border-border",
+                    )}
+                  >
+                    {batchMode && (
+                      <Checkbox
+                        aria-label={t("resourceUsage.selectResource", {
+                          name: displayName,
+                        })}
+                        checked={selected.has(id)}
+                        disabled={controlsDisabled}
+                        onCheckedChange={(checked) =>
+                          setSelected((current) => {
+                            const next = new Set(current);
+                            if (checked) next.add(id);
+                            else next.delete(id);
+                            return next;
+                          })
+                        }
+                      />
+                    )}
+                    <div className="flex min-w-0 flex-1 flex-col pe-3">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span
+                          role="img"
+                          aria-label={connectionLabel}
+                          title={connectionLabel}
+                          className={cn(
+                            "h-2 w-2 shrink-0 rounded-full",
+                            connection === "connected"
+                              ? "bg-success"
+                              : connection === "authRequired"
+                                ? "bg-warning"
+                                : connection === "disconnected"
+                                  ? "bg-danger"
+                                  : connection === "checking"
+                                    ? "animate-pulse bg-fg-3"
+                                    : "bg-fg-3",
+                          )}
+                        />
+                        <button
+                          type="button"
+                          aria-label={t("mcpPage.editAria", { id })}
+                          disabled={controlsDisabled}
+                          onClick={() => openEdit(id)}
+                          className="min-w-0 truncate text-start text-body font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <span title={displayName} className="truncate">
+                            {displayName}
+                          </span>
+                        </button>
+                        {hasCustomName && (
+                          <span
+                            title={id}
+                            className="min-w-0 shrink truncate font-mono text-caption text-fg-3"
+                          >
+                            {id}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex min-w-0 items-center text-caption text-fg-2">
+                        <span
+                          title={server.description || summary}
+                          className={cn(
+                            "min-w-0 truncate",
+                            !server.description && "font-mono",
+                          )}
+                        >
+                          {server.description || summary}
+                        </span>
+                        {rowFailedApps.length > 0 && (
+                          <span className="ms-2.5 shrink-0 whitespace-nowrap text-warning-text">
+                            {t("mcpPage.rowFail", {
+                              apps: failedNames,
+                            })}
+                            {" · "}
+                            <button
+                              type="button"
+                              className="font-medium underline underline-offset-[3px]"
+                              aria-label={t("mcpPage.rowRetryAria", {
+                                id,
+                                apps: failedNames,
+                              })}
+                              disabled={controlsDisabled}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                const app = rowFailedApps[0];
+                                void writeOne(
+                                  id,
+                                  app,
+                                  fails[failKey(id, app)].desired,
+                                );
+                              }}
+                            >
+                              {t("common.retry")}
+                            </button>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="quiet"
+                      size="compact"
+                      className="shrink-0"
+                      aria-label={t("resourceUsage.buttonAria", {
+                        name: displayName,
+                      })}
+                      disabled={controlsDisabled}
+                      onClick={() => {
+                        if (!interactionBlocked) setUsageId(id);
+                      }}
+                    >
+                      {t("resourceUsage.button")}
+                    </Button>
+                    <div
+                      className="flex shrink-0 justify-end"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <DropdownMenu>
+                        <HoverTip content={t("common.more")}>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="quiet"
+                              size="icon-compact"
+                              aria-label={t("mcpPage.rowMoreAria", {
+                                id,
+                              })}
+                              disabled={controlsDisabled}
+                            >
+                              <MoreHorizontal
+                                className="h-[15px] w-[15px]"
+                                strokeWidth={1.5}
+                              />
+                            </Button>
+                          </DropdownMenuTrigger>
+                        </HoverTip>
+                        <DropdownMenuContent
+                          align="end"
+                          className="min-w-[200px]"
+                        >
+                          {enabled && (
+                            <DropdownMenuItem
+                              disabled={connection === "checking"}
+                              onSelect={() => connectivity.checkServer(id)}
+                            >
+                              {t("mcpPage.testConnection")}
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              void copyJson(
+                                { [id]: server },
+                                t("mcpPage.toast.copiedOne", { id }),
+                              )
+                            }
+                          >
+                            {t("mcpPage.copyJson")}
+                          </DropdownMenuItem>
+                          {hasDocs && (
+                            <DropdownMenuItem
+                              onSelect={() => void openDocs(server, id)}
+                            >
+                              {t("mcpPage.openDocs")}
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem
+                            disabled={appIds.length === 0}
+                            onSelect={() => void handleRowAll(id, server, true)}
+                          >
+                            {t("resourceUsage.enableAllGlobal")}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={appIds.length === 0}
+                            onSelect={() =>
+                              void handleRowAll(id, server, false)
+                            }
+                          >
+                            {t("resourceUsage.disableAllGlobal")}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className="text-danger-text focus:text-danger-text"
+                            onSelect={() => setDeleteId(id)}
+                          >
+                            {t("mcpPage.deleteEllipsis")}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

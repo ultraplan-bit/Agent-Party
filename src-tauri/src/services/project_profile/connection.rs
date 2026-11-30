@@ -1,6 +1,21 @@
 //! Claude project connections are deployed together; credentials stay out of Profile payloads.
 
-use super::*;
+use super::documents::ClaudeSettingsDocument;
+use super::files::{
+    ensure_project_parent, ensure_regular_target, read_optional, text_hash, write_if_unchanged,
+    ProjectFileUndo,
+};
+use super::manifest::ProjectManifest;
+use super::models::{plan_model_field_op, ModelOperation};
+use super::{ProjectDeployConflict, CLAUDE_PROJECT_SETTINGS};
+use crate::app_config::AppType;
+use crate::error::AppError;
+use crate::services::profile::ProfilePayload;
+use crate::store::AppState;
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+use std::path::Path;
+
 use crate::live::floor;
 use crate::provider::{AuthBindingSource, Provider};
 use crate::services::profile::{native_config, ClaudeProjectConnection};

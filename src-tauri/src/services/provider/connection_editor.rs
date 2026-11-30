@@ -99,7 +99,7 @@ pub(super) fn save(
             "此 Agent 尚未支持独立供应商连接".into(),
         ));
     }
-    let _profile_guard = futures::executor::block_on(crate::commands::PROFILE_LOCK.lock());
+    let _profile_guard = futures::executor::block_on(crate::services::profile::PROFILE_LOCK.lock());
     let _guard = crate::mode::controller::lock_settled_blocking(state, &app)?;
     let stored = state.db.get_provider_by_id(&provider.id, &app)?;
     if adding {

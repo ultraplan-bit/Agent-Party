@@ -22,7 +22,7 @@ Das Standardverzeichnis `~/.agent-party` enthält `agent-party.db`, `settings.js
 
 ## Dokumentation
 
-[Handbuch](docs/user-manual/en/README.md) · [Mitwirken](CONTRIBUTING.md) · [Sicherheit](SECURITY.md) · [Änderungsverlauf](CHANGELOG.md)
+[Dokumentationsübersicht](docs/README.md) · [Handbuch](docs/user-manual/en/README.md) · [Mitwirken](CONTRIBUTING.md) · [Sicherheit](SECURITY.md) · [Änderungsverlauf](CHANGELOG.md)
 
 ## Projekt und Herkunft
 

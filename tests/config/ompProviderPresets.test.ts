@@ -57,7 +57,7 @@ describe("Oh My Pi provider preset translation", () => {
 
   it("only offers protocols omp's models.yml schema accepts", () => {
     // omp rejects the whole models.yml when one provider names an unknown `api`.
-    const rust = readFileSync("src-tauri/src/omp_config.rs", "utf8");
+    const rust = readFileSync("src-tauri/src/omp_config/validation.rs", "utf8");
     const apis = rust.match(/const APIS: &\[&str\] = &\[([^\]]*)\];/)![1];
     const accepted = [...apis.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
     expect(accepted).toContain("openai-completions");

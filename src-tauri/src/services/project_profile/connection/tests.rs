@@ -3,8 +3,9 @@ use crate::app_config::AppType;
 use crate::database::{Database, Profile};
 use crate::provider::{AuthBinding, AuthBindingSource, Provider, ProviderMeta};
 use crate::services::profile::{ClaudeProjectConnection, ProfilePayload, ProfileScope};
+use crate::services::project_profile::manifest::manifest_path;
 use crate::services::project_profile::{
-    manifest_path, test_projects, ConflictResolution, ProjectDeployResult, CLAUDE_PROJECT_SETTINGS,
+    test_projects, ConflictResolution, ProjectDeployResult, CLAUDE_PROJECT_SETTINGS,
 };
 use crate::store::AppState;
 use crate::test_support::TempUserHome;
@@ -534,7 +535,7 @@ fn failed_settings_rollback_keeps_credential_git_protection() {
         &json!({"env":{"ANTHROPIC_AUTH_TOKEN":"new-test-secret"}}),
     );
     let path = root.join(CLAUDE_PROJECT_SETTINGS);
-    undo.push(crate::services::project_profile::ProjectFileUndo {
+    undo.push(crate::services::project_profile::files::ProjectFileUndo {
         applied_hash: Some(crate::live::engine::sha256_hex(&fs::read(&path).unwrap())),
         path: path.clone(),
         original: None,
@@ -543,7 +544,7 @@ fn failed_settings_rollback_keeps_credential_git_protection() {
     let mut edited = read_local(&root);
     edited["userField"] = json!(true);
     write_local(&root, &edited);
-    assert!(!crate::services::project_profile::rollback_project_files(&undo).is_empty());
+    assert!(!crate::services::project_profile::files::rollback_project_files(&undo).is_empty());
     assert_eq!(read_local(&root), edited);
     git(
         &root,

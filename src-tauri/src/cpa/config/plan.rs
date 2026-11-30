@@ -1,0 +1,281 @@
+//! 路由、故障转移和聚合计划的显式构建。
+
+use super::connection::connection;
+use super::models::{
+    check_model, codex_models, model_snapshot, route_models, validate_usage_targets,
+};
+use super::validation::check_app;
+use super::CpaPlan;
+use crate::app_config::AppType;
+use crate::mode::stack::{self, Member};
+use crate::provider::Provider;
+use crate::proxy::model_mapper::{strip_one_m_suffix_for_upstream, ModelMapping};
+use serde_json::{json, Map, Value};
+use std::collections::{HashMap, HashSet};
+
+impl CpaPlan {
+    /// A single selected provider, with the models explicitly declared in its row.
+    pub fn route(app: &AppType, provider: &Provider) -> Result<Self, String> {
+        let mappings = route_models(app, provider)?;
+        Self::build(app, &[(provider, mappings)], false, 0)
+    }
+
+    /// Register one previously unseen plain model against this plan's provider
+    /// snapshots. Never reinterpret a missing aggregate ID as a plain model.
+    /// Callers publish a new kernel before using the extended plan; existing
+    /// requests retain the previous plan and its usage attribution snapshots.
+    pub fn include_requested_model(&mut self, requested: &str) -> Result<bool, String> {
+        if self.models.iter().any(|model| model.alias == requested) {
+            return Ok(false);
+        }
+        check_model(requested)?;
+        if requested.starts_with("ccs-") || requested.starts_with("claude-fable-ccs-") {
+            return Err("CPA: the aggregate model is not present in the current plan".into());
+        }
+        if self.temporary_aliases.len() >= 128 {
+            return Err(
+                "CPA: too many temporary model aliases; select or save a declared model".into(),
+            );
+        }
+        let mut additions = Vec::with_capacity(self.request_providers.len());
+        for (index, provider) in self.request_providers.iter().enumerate() {
+            let upstream = match self.app {
+                AppType::Claude => ModelMapping::from_provider(provider).map_model(requested),
+                AppType::Codex if index > 0 => {
+                    crate::proxy::model_mapper::map_codex_failover_model(
+                        json!({"model": requested}),
+                        provider,
+                    )["model"]
+                        .as_str()
+                        .unwrap_or(requested)
+                        .to_string()
+                }
+                AppType::ClaudeDesktop => crate::claude_desktop_config::map_proxy_request_model(
+                    json!({"model":requested}),
+                    provider,
+                )
+                .map_err(|_| "CPA: the requested Desktop model has no configured route")?["model"]
+                    .as_str()
+                    .ok_or("CPA: Desktop model route is invalid")?
+                    .to_string(),
+                _ => requested.to_string(),
+            };
+            let upstream = strip_one_m_suffix_for_upstream(&upstream)
+                .trim()
+                .to_string();
+            check_model(&upstream)?;
+            let connection = connection(&self.app, provider)?;
+            additions.push(model_snapshot(
+                &self.app,
+                provider,
+                &connection,
+                upstream,
+                requested.to_string(),
+            ));
+        }
+        // Validate the complete extension before changing either public model
+        // attribution or the secret configuration map.
+        let mut next_groups = self.groups.clone();
+        validate_usage_targets(&additions)?;
+        for model in &additions {
+            let name = format!("{}:{}", self.app.as_str(), model.provider_id);
+            let group = next_groups[&model.protocol]
+                .as_array_mut()
+                .and_then(|groups| groups.iter_mut().find(|group| group["name"] == name))
+                .ok_or("CPA: the requested model has no provider group")?;
+            group["models"]
+                .as_array_mut()
+                .ok_or("CPA: invalid provider model list")?
+                .push(
+                    json!({"name":model.upstream_model,"alias":model.alias,"force-mapping":true}),
+                );
+        }
+        self.groups = next_groups;
+        self.models.extend(additions);
+        self.temporary_aliases.insert(requested.to_string());
+        Ok(true)
+    }
+
+    /// The same client alias can resolve to each queued provider's own model.
+    /// CPA selects the highest-priority healthy credential and owns retries.
+    pub fn route_with_failover(
+        app: &AppType,
+        primary: &Provider,
+        fallbacks: &[Provider],
+        retries: u32,
+    ) -> Result<Self, String> {
+        let primary_models = route_models(app, primary)?;
+        let mut entries = vec![(primary, primary_models.clone())];
+        let mut ids = HashSet::from([primary.id.as_str()]);
+        for provider in fallbacks {
+            if !ids.insert(provider.id.as_str()) {
+                return Err("CPA: duplicate provider in the failover queue".into());
+            }
+            let own_models = route_models(app, provider)?;
+            let mappings = primary_models
+                .iter()
+                .map(|(_, alias)| {
+                    let upstream = if matches!(app, AppType::Claude) {
+                        ModelMapping::from_provider(provider).map_model(alias)
+                    } else if app == &AppType::Codex {
+                        crate::proxy::model_mapper::map_codex_failover_model(
+                            json!({"model":alias}),
+                            provider,
+                        )["model"]
+                            .as_str()
+                            .unwrap_or(alias)
+                            .to_string()
+                    } else {
+                        own_models
+                            .iter()
+                            .find(|(_, own_alias)| own_alias == alias)
+                            .or_else(|| own_models.first())
+                            .map(|(model, _)| model.clone())
+                            .ok_or("CPA: fallback provider has no model mapping")?
+                    };
+                    Ok((upstream, alias.clone()))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            entries.push((provider, mappings));
+        }
+        Self::build(app, &entries, true, retries)
+    }
+
+    /// Explicit aliases bind each published model to exactly one provider.
+    /// The default provider additionally owns the unprefixed route models.
+    pub fn stack(
+        app: &AppType,
+        default_provider_id: &str,
+        members: &[Member],
+    ) -> Result<Self, String> {
+        check_app(app)?;
+        let mut ids = HashSet::new();
+        let mut keys = HashSet::new();
+        let mut entries = Vec::with_capacity(members.len());
+        for member in members {
+            if !ids.insert(member.provider.id.as_str()) {
+                return Err("CPA POC: duplicate Stack provider".into());
+            }
+            if member.key.is_empty()
+                || member.key.len() > 24
+                || member.key.contains("--")
+                || !member
+                    .key
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+                || !keys.insert(member.key.as_str())
+            {
+                return Err("CPA POC: invalid or duplicate Stack key".into());
+            }
+            let mut mappings = if member.provider.id == default_provider_id {
+                route_models(app, &member.provider)?
+            } else {
+                Vec::new()
+            };
+            match app {
+                AppType::Claude => mappings.extend(
+                    stack::claude_models(&member.key, &member.provider)
+                        .into_iter()
+                        .map(|model| (model.upstream, model.id)),
+                ),
+                AppType::Codex => {
+                    mappings.extend(codex_models(&member.provider)?.into_iter().map(|model| {
+                        let alias = stack::encode(app, &member.key, &model, false);
+                        (model, alias)
+                    }))
+                }
+                AppType::ClaudeDesktop => mappings.extend(
+                    stack::desktop_models(&member.key, &member.provider)
+                        .into_iter()
+                        .map(|model| (model.upstream, model.id)),
+                ),
+                _ => return Err("CPA: this Agent does not support aggregate model catalogs".into()),
+            }
+            entries.push((&member.provider, mappings));
+        }
+        if !ids.contains(default_provider_id) {
+            return Err("CPA POC: the default provider must be a Stack member".into());
+        }
+        let mut plan = Self::build(app, &entries, false, 0)?;
+        // Plain unknown models in Stack mode belong only to its selected default.
+        plan.request_providers
+            .retain(|provider| provider.id == default_provider_id);
+        Ok(plan)
+    }
+
+    pub(super) fn build(
+        app: &AppType,
+        entries: &[(&Provider, Vec<(String, String)>)],
+        failover: bool,
+        retries: u32,
+    ) -> Result<Self, String> {
+        check_app(app)?;
+        let mut aliases = HashMap::<String, HashMap<String, String>>::new();
+        let mut models = Vec::new();
+        let mut groups = Map::new();
+        for (index, (provider, mappings)) in entries.iter().enumerate() {
+            let connection = connection(app, provider)?;
+            let mut group_models = Vec::new();
+            for (upstream, alias) in mappings {
+                let upstream = strip_one_m_suffix_for_upstream(upstream).trim();
+                check_model(upstream)?;
+                check_model(alias)?;
+                let owners = aliases.entry(alias.clone()).or_default();
+                if let Some(previous) = owners.get(&provider.id) {
+                    if previous != upstream {
+                        return Err("CPA POC: a model alias resolves to multiple targets".into());
+                    }
+                    continue;
+                }
+                if !failover && !owners.is_empty() {
+                    return Err("CPA: a Stack alias cannot resolve to multiple providers".into());
+                }
+                owners.insert(provider.id.clone(), upstream.to_string());
+                models.push(model_snapshot(
+                    app,
+                    provider,
+                    &connection,
+                    upstream.to_string(),
+                    alias.clone(),
+                ));
+                group_models
+                    .push(json!({ "name": upstream, "alias": alias, "force-mapping": true }));
+            }
+            let mut key = json!({ "api-key": connection.api_key });
+            if connection.protocol == "codex" {
+                key["disable-codex-cloaking"] = json!(true);
+            }
+            let priority = 1000i64
+                .checked_sub(i64::try_from(index).map_err(|_| "CPA: too many providers")?)
+                .ok_or("CPA: too many providers")?;
+            groups
+                .entry(connection.protocol.to_string())
+                .or_insert_with(|| json!([]))
+                .as_array_mut()
+                .expect("group array")
+                .push(json!({
+                    "name": format!("{}:{}", app.as_str(), provider.id),
+                    "base-url": connection.base_url,
+                    "models": group_models,
+                    "keys": [key],
+                    "priority": if failover {priority} else {1000},
+                    "request-retry": retries,
+                    "headers": connection.headers,
+                    "proxy-url": crate::proxy::http_client::proxy_url_for(&connection.base_url).unwrap_or_else(|| "direct".into())
+                }));
+        }
+        validate_usage_targets(&models)?;
+        Ok(Self {
+            app: app.clone(),
+            models,
+            request_retries: retries,
+            max_retry_credentials: if failover { entries.len() } else { 1 },
+            groups: Value::Object(groups),
+            request_providers: entries
+                .iter()
+                .map(|(provider, _)| (*provider).clone())
+                .collect(),
+            temporary_aliases: HashSet::new(),
+        })
+    }
+}

@@ -3,6 +3,22 @@
 //! preinstall 都会拒绝；没有自带检查的包则会被 npm 照装、装完跑不起来。所以「应用」页
 //! 提前标出来、不给升级按钮，执行升级前再查一次。认不出、查不到时一律放行。
 
+use crate::tool_runtime::discovery::resolve_path_default;
+#[cfg(not(target_os = "windows"))]
+use crate::tool_runtime::environment::effective_path_os;
+#[cfg(target_os = "windows")]
+use crate::tool_runtime::environment::effective_path_string;
+#[cfg(not(target_os = "windows"))]
+use crate::tool_runtime::environment::prepend_search_dir_to_path;
+#[cfg(target_os = "windows")]
+use crate::tool_runtime::environment::wsl_distro_for_tool;
+use crate::tool_runtime::local_version::run_probe_version_command;
+use crate::tool_runtime::local_version::INSTALL_PROBE_TIMEOUT;
+use crate::tool_runtime::local_version::VERSION_RE;
+use crate::tool_runtime::output::decode_command_output;
+use crate::tool_runtime::process::CommandDeadline;
+use crate::tool_runtime::registry::tool_spec;
+
 use super::*;
 
 /// 新版本要求的 Node 和升级会用到的 Node 对不上。

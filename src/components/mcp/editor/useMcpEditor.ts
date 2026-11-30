@@ -1,0 +1,494 @@
+import { useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { toast } from "@/lib/toast";
+import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
+import type { McpServer, McpServerSpec } from "@/types";
+import { mcpPresets, getMcpPresetWithDescription } from "@/config/mcpPresets";
+import {
+  extractErrorMessage,
+  translateMcpBackendError,
+} from "@/utils/errorUtils";
+import { useUpsertMcpServer } from "@/hooks/useMcp";
+import {
+  connectionOf,
+  jsonTextOf,
+  parseJsonText,
+  recognizePaste,
+  secretCountOf,
+  specOf,
+  transportOf,
+  uniqueId,
+  validateDraft,
+  type JsonParseError,
+  type KeyValueRow,
+  type McpDraftConnection,
+  type McpDraftErrors,
+  type PasteFormat,
+} from "../mcpDraft";
+import { APP_IDS_WITH, type AppIdWith } from "@/config/appSpecs";
+import {
+  AppsState,
+  SSE_AS_HTTP_APPS,
+  SSE_REJECTED_APPS,
+  MetaDraft,
+  BatchItem,
+  McpFormModalProps,
+  emptyMeta,
+  metaOf,
+  appsOf,
+} from "./mcpEditorTypes";
+export function useMcpEditor({
+  editingId,
+  initialData,
+  existingServers = {},
+  visibleAppIds = APP_IDS_WITH.mcp,
+  onSave,
+}: Omit<McpFormModalProps, "onClose">) {
+  const { t } = useTranslation();
+  const upsertMutation = useUpsertMcpServer();
+  const isEdit = Boolean(editingId);
+  const existingIds = useMemo(
+    () => Object.keys(existingServers),
+    [existingServers],
+  );
+
+  const [name, setName] = useState(editingId ?? "");
+  const [conn, setConn] = useState<McpDraftConnection>(() =>
+    connectionOf(initialData?.server ?? { type: "stdio" }),
+  );
+  const [apps, setApps] = useState<AppsState>(() =>
+    appsOf(initialData, visibleAppIds),
+  );
+  const [meta, setMeta] = useState<MetaDraft>(() => metaOf(initialData));
+  const [metaOpen, setMetaOpen] = useState(false);
+  const [tab, setTab] = useState<"form" | "json">("form");
+  const [jsonText, setJsonText] = useState("");
+  const [jsonError, setJsonError] = useState<JsonParseError | null>(null);
+  const [revealJson, setRevealJson] = useState(false);
+  const [revealed, setRevealed] = useState<Record<string, boolean>>({});
+  const [attempted, setAttempted] = useState(false);
+  const [template, setTemplate] = useState<string | null>(null);
+  const [pasteText, setPasteText] = useState("");
+  const [paste, setPaste] = useState<
+    | { ok: true; format: PasteFormat; name: string; count: number }
+    | { ok: false }
+    | null
+  >(null);
+  const [batch, setBatch] = useState<{
+    format: PasteFormat;
+    items: BatchItem[];
+  } | null>(null);
+  const [batchError, setBatchError] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+
+  const errors: McpDraftErrors = useMemo(
+    () =>
+      validateDraft(name, conn, {
+        checkName: !isEdit,
+        existingIds,
+      }),
+    [conn, existingIds, isEdit, name],
+  );
+  // 重名即时提示（R6）；其他错误点了「添加 / 保存」才出现
+  const visibleErrors: McpDraftErrors = attempted
+    ? errors
+    : errors.name === "nameExists"
+      ? { name: errors.name }
+      : {};
+
+  // JSON 页签里的改动要到切回表单才进草稿，这里按当前文字判断
+  const isSse = useMemo(() => {
+    if (tab === "json") {
+      const parsed = parseJsonText(jsonText, conn);
+      return parsed.ok && transportOf(parsed.spec) === "sse";
+    }
+    return conn.transport === "sse";
+  }, [conn, jsonText, tab]);
+  // 隐藏的应用编辑时原样保留、照样写入，所以按全部启用状态判断
+  const sseAppsIn = (list: readonly AppIdWith<"mcp">[]) =>
+    isSse && !batch ? list.filter((app) => apps[app]) : [];
+  const sseAsHttpApps = sseAppsIn(SSE_AS_HTTP_APPS);
+  const sseRejectedApps = sseAppsIn(SSE_REJECTED_APPS);
+  const appNames = (list: AppIdWith<"mcp">[]) =>
+    list.map((app) => APP_DISPLAY_NAME[app]).join(t("mcpPage.listSeparator"));
+
+  const fieldErrorText = (code?: string) => {
+    if (!code) return "";
+    return t(`mcpPage.drawer.errors.${code}`, { name: name.trim() });
+  };
+
+  const formatLabel = (format: PasteFormat) =>
+    t(`mcpPage.drawer.pasteFormats.${format}`);
+
+  // ─── 模板 / 粘贴 ─────────────────────────────────────────────────────
+  const pickTemplate = (id: string) => {
+    const preset = mcpPresets.find((item) => item.id === id);
+    if (!preset) return;
+    const withDesc = getMcpPresetWithDescription(preset, t);
+    setTemplate(id);
+    setName(uniqueId(preset.id, existingIds));
+    setConn(connectionOf(withDesc.server));
+    setMeta({
+      name: withDesc.name && withDesc.name !== preset.id ? withDesc.name : "",
+      description: withDesc.description ?? "",
+      tags: (withDesc.tags ?? []).join(", "),
+      homepage: withDesc.homepage ?? "",
+      docs: withDesc.docs ?? "",
+    });
+    setBatch(null);
+    setPaste(null);
+    setTab("form");
+    setJsonError(null);
+    setAttempted(false);
+  };
+
+  const handlePaste = (text: string) => {
+    const result = recognizePaste(text);
+    if (!result) {
+      setPasteText(text);
+      setPaste(null);
+      return;
+    }
+    if (!result.ok) {
+      setPasteText(text);
+      setPaste({ ok: false });
+      return;
+    }
+    // 识别成功就清空输入框：凭据不留在明文框里，内容进表单或批量列表
+    setPasteText("");
+    setTemplate(null);
+    if (result.items.length === 1) {
+      const [item] = result.items;
+      setName(item.name);
+      setConn(connectionOf(item.spec));
+      setMeta(emptyMeta());
+      setBatch(null);
+      setTab("form");
+      setJsonError(null);
+      setAttempted(false);
+      setRevealed({});
+      setPaste({
+        ok: true,
+        format: result.format,
+        name: item.name,
+        count: 1,
+      });
+      return;
+    }
+    setBatch({
+      format: result.format,
+      items: result.items.map((item) => {
+        const exists = existingIds.includes(item.name);
+        return { ...item, exists, include: !exists };
+      }),
+    });
+    setBatchError(false);
+    setPaste({
+      ok: true,
+      format: result.format,
+      name: "",
+      count: result.items.length,
+    });
+  };
+
+  // ─── 表单 ⇄ JSON ─────────────────────────────────────────────────────
+  const switchTab = (next: "form" | "json") => {
+    if (next === tab) return;
+    if (next === "json") {
+      setJsonText(jsonTextOf(conn, revealJson));
+      setJsonError(null);
+      setTab("json");
+      return;
+    }
+    const parsed = parseJsonText(jsonText, conn);
+    if (!parsed.ok) {
+      setJsonError(parsed.error);
+      return;
+    }
+    setConn(connectionOf(parsed.spec));
+    setJsonError(null);
+    setTab("form");
+  };
+
+  const handleJsonChange = (text: string) => {
+    setJsonText(text);
+    const parsed = parseJsonText(text, conn);
+    setJsonError(parsed.ok ? null : parsed.error);
+  };
+
+  const toggleRevealJson = () => {
+    // 先把当前文字里的改动收进草稿，再换显示方式
+    const parsed = parseJsonText(jsonText, conn);
+    const base = parsed.ok ? connectionOf(parsed.spec) : conn;
+    if (parsed.ok) setConn(base);
+    const next = !revealJson;
+    setRevealJson(next);
+    setJsonText(jsonTextOf(base, next));
+  };
+
+  const jsonErrorText = (error: JsonParseError) =>
+    error.kind === "notObject"
+      ? t("mcpPage.drawer.jsonNotObject")
+      : error.kind === "maskedUnknown"
+        ? t("mcpPage.drawer.jsonMaskedUnknown", { key: error.key })
+        : error.line
+          ? t("mcpPage.drawer.jsonSyntaxLine", { line: error.line })
+          : t("mcpPage.drawer.jsonSyntax");
+
+  // ─── 连接字段编辑 ───────────────────────────────────────────────────
+  const patchConn = (patch: Partial<McpDraftConnection>) =>
+    setConn((prev) => ({ ...prev, ...patch }));
+
+  const updateRows = (
+    field: "env" | "headers",
+    updater: (rows: KeyValueRow[]) => KeyValueRow[],
+  ) => setConn((prev) => ({ ...prev, [field]: updater(prev[field]) }));
+
+  // ─── 提交 ───────────────────────────────────────────────────────────
+  const focusSoon = (id: string) =>
+    window.setTimeout(() => document.getElementById(id)?.focus(), 0);
+
+  const buildEntry = (
+    id: string,
+    spec: McpServerSpec,
+    base?: McpServer,
+    metaDraft?: MetaDraft,
+  ): McpServer => {
+    // 只用「写入到」里能看到的勾选覆盖原值：隐藏只影响界面，覆盖已有服务器时隐藏
+    // 应用的开关原样带回，否则会被当成关掉、从那些应用的配置里删掉；不支持 MCP 的
+    // 应用（OpenClaw 等）沿用原值，新建时为 false
+    const visibleApps = Object.fromEntries(
+      visibleAppIds.map((app) => [app, apps[app]]),
+    );
+    const entry: McpServer = {
+      ...(base ? { ...base } : {}),
+      id,
+      name: id,
+      server: spec,
+      apps: {
+        openclaw: false,
+        ...(base?.apps ?? appsOf(undefined, [])),
+        ...visibleApps,
+      } as McpServer["apps"],
+    };
+    if (!metaDraft) {
+      entry.name = base?.name || id;
+      return entry;
+    }
+    entry.name = metaDraft.name.trim() || id;
+    const assign = (key: "description" | "homepage" | "docs") => {
+      const value = metaDraft[key].trim();
+      if (value) entry[key] = value;
+      else delete entry[key];
+    };
+    assign("description");
+    assign("homepage");
+    assign("docs");
+    const tags = metaDraft.tags
+      .split(/[,，]/)
+      .map((tag) => tag.trim())
+      .filter(Boolean);
+    if (tags.length) entry.tags = tags;
+    else delete entry.tags;
+    return entry;
+  };
+
+  const reportSaveError = (error: unknown) => {
+    const detail = extractErrorMessage(error);
+    const mapped = translateMcpBackendError(detail, t);
+    toast.error(mapped || detail || t("mcp.error.saveFailed"), {
+      duration: 6000,
+    });
+  };
+
+  const submitBatch = async () => {
+    if (!batch) return;
+    const chosen = batch.items.filter((item) => item.include);
+    if (chosen.length === 0) {
+      setBatchError(true);
+      return;
+    }
+    savingRef.current = true;
+    setSaving(true);
+    let added = 0;
+    let replaced = 0;
+    const failed: string[] = [];
+    try {
+      for (const item of chosen) {
+        const base = item.exists ? existingServers[item.name] : undefined;
+        try {
+          await upsertMutation.mutateAsync(
+            buildEntry(item.name, item.spec, base),
+          );
+          if (item.exists) replaced += 1;
+          else added += 1;
+        } catch (error) {
+          failed.push(item.name);
+          reportSaveError(error);
+        }
+      }
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+    if (added + replaced > 0) {
+      toast.success(
+        replaced
+          ? t("mcpPage.toast.batchAddedReplaced", {
+              count: added,
+              replaced,
+            })
+          : t("mcpPage.toast.batchAdded", { count: added }),
+        { closeButton: true },
+      );
+    }
+    if (failed.length === 0) await onSave();
+  };
+
+  const submitSingle = async () => {
+    let current = conn;
+    if (tab === "json") {
+      const parsed = parseJsonText(jsonText, conn);
+      if (!parsed.ok) {
+        setJsonError(parsed.error);
+        focusSoon("mcp-json");
+        return;
+      }
+      current = connectionOf(parsed.spec);
+      setConn(current);
+    }
+    const errs = validateDraft(name, current, {
+      checkName: !isEdit,
+      existingIds,
+    });
+    setAttempted(true);
+    if (errs.name || errs.command || errs.url) {
+      if (tab === "json" && !errs.name) {
+        setJsonError(null);
+        setTab("form");
+      }
+      focusSoon(errs.name ? "mcp-name" : errs.command ? "mcp-cmd" : "mcp-url");
+      return;
+    }
+    const id = isEdit ? (editingId as string) : name.trim();
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      await upsertMutation.mutateAsync(
+        buildEntry(id, specOf(current), initialData, meta),
+      );
+      toast.success(
+        isEdit
+          ? t("mcpPage.toast.saved", { id })
+          : t("mcpPage.toast.added", { id }),
+        { closeButton: true },
+      );
+      await onSave();
+    } catch (error) {
+      reportSaveError(error);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  const handleSubmit = () => {
+    if (savingRef.current) return;
+    void (batch ? submitBatch() : submitSingle());
+  };
+
+  // ─── 渲染 ───────────────────────────────────────────────────────────
+  const title = isEdit
+    ? t("mcpPage.drawer.editTitle")
+    : t("mcpPage.drawer.addTitle");
+
+  const batchChosen = batch?.items.filter((item) => item.include) ?? [];
+  const batchNew = batchChosen.filter((item) => !item.exists).length;
+  const batchOver = batchChosen.length - batchNew;
+  const submitLabel = batch
+    ? batchChosen.length === 0
+      ? t("common.add")
+      : batchOver
+        ? t("mcpPage.drawer.addManyReplace", {
+            count: batchNew,
+            replaced: batchOver,
+          })
+        : t("mcpPage.drawer.addMany", { count: batchNew })
+    : isEdit
+      ? t("common.save")
+      : t("common.add");
+  const extraKeys = Object.keys(conn.extra);
+  const hasSecrets = secretCountOf(conn) > 0;
+  return {
+    upsertMutation,
+    isEdit,
+    existingIds,
+    name,
+    setName,
+    conn,
+    setConn,
+    apps,
+    setApps,
+    meta,
+    setMeta,
+    metaOpen,
+    setMetaOpen,
+    tab,
+    setTab,
+    jsonText,
+    setJsonText,
+    jsonError,
+    setJsonError,
+    revealJson,
+    setRevealJson,
+    revealed,
+    setRevealed,
+    attempted,
+    setAttempted,
+    template,
+    setTemplate,
+    pasteText,
+    setPasteText,
+    paste,
+    setPaste,
+    batch,
+    setBatch,
+    batchError,
+    setBatchError,
+    saving,
+    setSaving,
+    savingRef,
+    errors,
+    visibleErrors,
+    isSse,
+    sseAppsIn,
+    sseAsHttpApps,
+    sseRejectedApps,
+    appNames,
+    fieldErrorText,
+    formatLabel,
+    pickTemplate,
+    handlePaste,
+    switchTab,
+    handleJsonChange,
+    toggleRevealJson,
+    jsonErrorText,
+    patchConn,
+    updateRows,
+    focusSoon,
+    buildEntry,
+    reportSaveError,
+    submitBatch,
+    submitSingle,
+    handleSubmit,
+    title,
+    batchChosen,
+    batchNew,
+    batchOver,
+    submitLabel,
+    extraKeys,
+    hasSecrets,
+  };
+}
+export type McpEditor = ReturnType<typeof useMcpEditor>;

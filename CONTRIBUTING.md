@@ -108,6 +108,7 @@ Backend (Tauri 2 + Rust)
 ### Core Design
 
 - **SSOT** (single source of truth): providers, MCP, prompts, Skills, projects, usage, and other data are all stored in `~/.agent-party/agent-party.db` (SQLite)
+- **Current database format**: schema version 31. Empty databases initialize the current tables. Startup initializes the default Skill repositories once, preserving existing selections and the initialization marker; existing databases must use the current format. Unsupported versions fail explicitly without migration, backfill, deletion, or replacement.
 - **Device-level settings**: settings that belong to this machine only, such as directory overrides and backup policy, are stored in `~/.agent-party/settings.json` and are not cloud-synced
 - **Two write modes**: for switch-mode tools (such as Claude Code and Codex), direct switching updates provider-owned fields in the live config while preserving unrelated settings, without backfilling the previous live config into the previous provider; for coexist-mode tools (such as OpenCode and Hermes), all providers coexist in a single live file and nothing is backfilled. Each tool's mode is the `additive` flag of its `AppSpec` in `src-tauri/src/app_config.rs`. The flag does not cover launch-only cards, which write no config file and only open a terminal with the card's settings: Antigravity CLI (`additive` is false, yet it is not switch-mode) and GitHub Copilot CLI's official sign-in card (Copilot is `additive`, but only its bring-your-own-model cards coexist)
 - **Atomic writes**: all live configs are written via "temp file + rename" to avoid corruption
@@ -117,12 +118,20 @@ Backend (Tauri 2 + Rust)
 
 ### Core Components
 
+- **Application shell**: `src/App.tsx` composes pages and dialogs; `src/components/shell/` owns page layout, while `src/hooks/useApp*.ts` owns startup, navigation, native window behavior, and backend event subscriptions.
+- **Provider editor**: `ProviderForm.tsx` coordinates the draft and save flow; its adjacent Agent editor hooks, field components, and `helpers/providerForm*.ts` separate editing, validation, and payload construction.
+- **Pi / OMP editor**: `forms/PiProviderForm.tsx` composes the form; `forms/pi/` owns configuration drafts, model editing, native JSON/YAML synchronization, and submission validation.
 - **ProviderService**: provider CRUD, switching, live config writes, and sorting
 - **McpService**: MCP server management, importing from each tool, and syncing to live files
 - **SkillService / PromptService**: installing and syncing Skills, and each tool's prompt files
 - **ProfileService**: saving and switching project snapshots
+- **Profile operations**: `services/profile/` separates payloads, model configuration, snapshots, editing, and application. Its shared mutation lock coordinates command, tray, and connection-edit entry points.
+- **Project profile deployment**: `services/project_profile/` groups model selection, instructions, MCP, Skills, file safety, and deployment planning; `deploy.rs` keeps the apply order and rollback orchestration together. Tests live under the corresponding feature's `tests/` directory.
+- **Tool runtime**: `tool_runtime/` owns CLI discovery, local version probes, process execution, shell/environment handling, and output decoding. Commands retain application-facing tool management and installation policy.
 - **ProxyService**: starting and stopping the local routing service, and toggling local routing per tool
 - **session_manager module**: scanning, browsing, and resuming each tool's session history
+- **Codex sessions**: `session_manager/providers/codex/` separates scanning and titles from rollout parsing. The parser keeps one state owner while message and tool handlers live in dedicated modules.
+- **Usage statistics**: `services/usage_stats/` separates summaries, trends, breakdowns, request logs, filters, deduplication, and pricing. Request counts retain their connection-scoped cache, and SQL filters are shared by the relevant queries.
 - **SpeedtestService**: endpoint latency testing
 - **database/backup.rs**: database import/export and backup rotation
 
@@ -145,6 +154,7 @@ Backend (Tauri 2 + Rust)
 │   ├── lib/api/              # Tauri invoke wrappers (lib/query/ holds the TanStack Query config)
 │   ├── i18n/locales/         # UI strings (zh / zh-TW / en / de / ja / ko / tr / ru)
 │   ├── icons/                # Provider icons (index is maintained by hand)
+│   ├── types.ts              # Public re-exports of domain types
 │   └── types/ utils/ contexts/
 ├── src-tauri/                # Backend (Rust)
 │   ├── src/
@@ -159,7 +169,7 @@ Backend (Tauri 2 + Rust)
 │   │   └── *_config.rs, pi_config/  # Live config read/write for each tool
 │   └── tests/                # Backend integration tests
 ├── tests/                    # Frontend tests (vitest)
-├── docs/                     # User manual, guides, release notes
+├── docs/                     # Documentation index, manuals, guides, integrations, design, archive
 ├── flatpak/                  # Flatpak manifest and build notes
 └── assets/                   # Screenshots and partner assets
 ```
@@ -177,6 +187,16 @@ Run the same checks as CI before submitting:
 pnpm typecheck && pnpm format:check && pnpm test:unit && pnpm build:renderer
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --features test-hooks
 ```
+
+### File Responsibilities and Size
+
+- Give each production file a clear responsibility: page composition, a domain operation, state/cache coordination, or an external boundary. Keep Agent-specific behavior with that Agent and reuse existing shared helpers before adding abstractions.
+- Keep dependencies directed from Commands to Services. Shared operation locks belong to the owning service; process discovery and execution belong to the runtime layer. Production services must not obtain these facilities by importing command handlers or command modules.
+- Keep ordinary production files around 300–600 lines where practical; smaller files are welcome. Review files above 800 lines for a useful split. These are review signals, not hard limits or a reason to split a cohesive function.
+- Split along behavior and dependencies, so each extracted module can be understood and verified on its own. Do not divide files into numbered parts, move code behind broad context objects, or add forwarding layers just to meet a line count.
+- Preset catalogs, translations, fixtures, generated code, and other declarative data are exceptions. Keep their format and generation source clear instead of mechanically fragmenting them.
+- Organize tests by behavior or scenario. Share only genuinely reusable setup, preserve regression coverage, and keep Rust integration modules registered in the existing test binary.
+- Use the [documentation index](docs/README.md) for document placement. Keep root README, contribution, governance, license, changelog, and upstream files at the root; keep component and fixture READMEs beside their code. Build artifacts belong in ignored output directories such as `dist/` and `release/`.
 
 ## Pull Request Guidelines
 
@@ -365,6 +385,7 @@ Backend (Tauri 2 + Rust)
 ### 核心设计
 
 - **SSOT**（单一事实源）：供应商、MCP、提示词、Skills、项目和用量等数据都存储在 `~/.agent-party/agent-party.db`（SQLite）
+- **当前数据库格式**：Schema 版本为 31。空数据库初始化当前表结构；启动时按既有标记首次初始化默认 Skill 库源，保留已有仓库选择，已初始化后删空不会补建。已有数据库只接受当前格式。不支持的版本明确报错，不迁移、回填、删除或覆盖。
 - **设备级设置**：目录覆盖、备份策略等只属于本机的设置存放在 `~/.agent-party/settings.json`，不参与云同步
 - **两种写入模式**：切换式工具（如 Claude Code、Codex）在直连模式下切换时，只更新 live 配置中归供应商所有的字段，保留其他设置，不再把原 live 配置回填到原供应商；共存式工具（如 OpenCode、Hermes）的所有供应商共存于同一个 live 文件，不做回填。每个工具属于哪种，以 `src-tauri/src/app_config.rs` 里它的 `AppSpec` 的 `additive` 字段为准。这个字段不涵盖启动式卡片（不写配置文件，只带着卡片参数打开终端）：Antigravity CLI（`additive` 为 false，但不是切换式），以及 GitHub Copilot CLI 的官方登录卡（Copilot 的 `additive` 为 true，但只有自带模型卡是共存式）
 - **原子写入**：所有 live 配置都通过“临时文件 + 重命名”写入，避免配置损坏
@@ -374,12 +395,20 @@ Backend (Tauri 2 + Rust)
 
 ### 核心组件
 
+- **应用外壳**：`src/App.tsx` 组合页面与弹窗；`src/components/shell/` 负责页面布局，`src/hooks/useApp*.ts` 分别负责启动、导航、原生窗口行为和后端事件订阅。
+- **供应商编辑器**：`ProviderForm.tsx` 协调草稿与保存流程；相邻的 Agent 编辑 Hook、字段组件和 `helpers/providerForm*.ts` 分别负责编辑、校验与保存数据构建。
+- **Pi / OMP 编辑器**：`forms/PiProviderForm.tsx` 组合表单；`forms/pi/` 分别负责配置草稿、模型编辑、原生 JSON/YAML 同步与提交校验。
 - **ProviderService**：供应商增删改查、切换、写入 live 配置、排序
 - **McpService**：MCP 服务器管理、从各工具导入、同步到 live 文件
 - **SkillService / PromptService**：Skills 的安装与同步、各工具的提示词文件
 - **ProfileService**：项目快照的保存与切换
+- **方案操作**：`services/profile/` 分别管理载荷、模型配置、快照、编辑与应用；共享变更锁统一协调命令、托盘和连接编辑入口。
+- **项目方案部署**：`services/project_profile/` 按模型选择、指令、MCP、Skills、文件安全和部署计划组织；`deploy.rs` 集中维护应用顺序与回滚流程。测试放在对应功能的 `tests/` 目录中。
+- **工具运行时**：`tool_runtime/` 负责 CLI 发现、本地版本探测、进程执行、Shell 与环境处理、输出解码；命令层保留面向应用的工具管理和安装策略。
 - **ProxyService**：本地路由服务的启停，以及各工具本地路由的开关
 - **session_manager 模块**：各工具会话历史的扫描、浏览与恢复
+- **Codex 会话**：`session_manager/providers/codex/` 将扫描、标题读取与 rollout 解析分开；解析器集中持有状态，消息和工具处理分别放在对应模块。
+- **用量统计**：`services/usage_stats/` 分别负责汇总、趋势、分组、请求日志、筛选、去重与定价；请求计数继续使用连接级缓存，相关查询共用 SQL 筛选条件。
 - **SpeedtestService**：端点延迟测速
 - **database/backup.rs**：数据库导入导出与备份轮换
 
@@ -402,6 +431,7 @@ Backend (Tauri 2 + Rust)
 │   ├── lib/api/              # Tauri invoke 封装（lib/query/ 为 TanStack Query 配置）
 │   ├── i18n/locales/         # 界面文案（zh / zh-TW / en / de / ja / ko / tr / ru）
 │   ├── icons/                # 供应商图标（索引需手工维护）
+│   ├── types.ts              # 领域类型的公共聚合出口
 │   └── types/ utils/ contexts/
 ├── src-tauri/                # 后端（Rust）
 │   ├── src/
@@ -416,7 +446,7 @@ Backend (Tauri 2 + Rust)
 │   │   └── *_config.rs、pi_config/  # 各工具 live 配置的读写
 │   └── tests/                # 后端集成测试
 ├── tests/                    # 前端测试（vitest）
-├── docs/                     # 用户手册、使用攻略、发布说明
+├── docs/                     # 文档导航、手册、指南、接入说明、设计与归档
 ├── flatpak/                  # Flatpak 打包清单与构建说明
 └── assets/                   # 截图与合作伙伴素材
 ```
@@ -434,6 +464,16 @@ Backend (Tauri 2 + Rust)
 pnpm typecheck && pnpm format:check && pnpm test:unit && pnpm build:renderer
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --features test-hooks
 ```
+
+### 文件职责与规模
+
+- 每个生产代码文件应有明确职责，例如页面组合、领域操作、状态与缓存协调或外部接口边界。Agent 专属行为就近维护，新增抽象前先复用已有共享函数。
+- 保持 Commands → Services 的依赖方向。共享操作锁归所属服务管理，进程发现与执行归运行时模块管理；生产服务不得通过导入命令处理函数或命令模块来取得这些能力。
+- 常规生产代码文件优先控制在约 300–600 行，更小的文件也可以；超过 800 行时评估是否存在合理拆分点。这是审阅信号，不是硬性限制，也不是拆散完整函数的理由。
+- 沿行为和依赖边界拆分，使提取后的模块能够独立理解和验证。禁止为了行数机械分成编号文件、传递庞大上下文对象或增加纯转发层。
+- 预设目录、翻译、fixture、生成代码等声明式数据可以例外；明确其格式和生成来源，不机械切碎数据。
+- 测试按行为或场景分组，只共享确实复用的准备逻辑，保留有效回归覆盖；Rust 集成测试继续登记在现有测试二进制中。
+- 文档归类见 [文档导航](docs/README.md)。根 README、贡献说明、治理与许可文件、变更日志和上游记录保留在根目录；组件与 fixture README 留在代码旁。构建产物放在 `dist/`、`release/` 等已忽略的输出目录。
 
 ## Pull Request 指南
 

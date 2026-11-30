@@ -22,7 +22,7 @@ pnpm dev
 
 ## ドキュメント
 
-[ユーザーマニュアル](docs/user-manual/ja/README.md) · [開発への参加](CONTRIBUTING.md) · [セキュリティ](SECURITY.md) · [変更履歴](CHANGELOG.md)
+[ドキュメント一覧](docs/README.md) · [ユーザーマニュアル](docs/user-manual/ja/README.md) · [開発への参加](CONTRIBUTING.md) · [セキュリティ](SECURITY.md) · [変更履歴](CHANGELOG.md)
 
 ## プロジェクトと帰属
 

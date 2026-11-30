@@ -1,0 +1,290 @@
+import { type ComponentProps } from "react";
+import { useWatch, type Control } from "react-hook-form";
+import { useTranslation } from "react-i18next";
+import { FormField, FormItem, FormMessage } from "@/components/ui/form";
+import { type ProviderFormData } from "@/lib/schemas/provider";
+import type { ProviderCategory } from "@/types";
+import { usesGeminiStyleForm } from "@/config/appConfig";
+import CodexConfigEditor from "./CodexConfigEditor";
+import { CommonConfigEditor } from "./CommonConfigEditor";
+import { ConnectionConfigEditor } from "./ConnectionConfigEditor";
+import GeminiConfigEditor from "./GeminiConfigEditor";
+import JsonEditor from "@/components/JsonEditor";
+import { Label } from "@/components/ui/label";
+import { useOmoDraftState, useOpenclawFormState } from "./hooks";
+
+import type { ProviderFormProps } from "./providerFormTypes";
+import type { UseFormReturn } from "react-hook-form";
+import type { useCodexProviderEditor } from "./hooks/useCodexProviderEditor";
+import type { useGeminiProviderEditor } from "./hooks/useGeminiProviderEditor";
+/**
+ * Codex 配置编辑器要显示供应商名称。名称用 useWatch 在这里读：在 ProviderForm 里
+ * form.watch("name") 会让整张表单跟着名称框的每次按键重渲染。
+ */
+function CodexConfigEditorWithName({
+  control,
+  ...props
+}: Omit<ComponentProps<typeof CodexConfigEditor>, "providerName"> & {
+  control: Control<ProviderFormData>;
+}) {
+  const providerName = useWatch({ control, name: "name" });
+  return <CodexConfigEditor {...props} providerName={providerName} />;
+}
+
+function ConnectionConfigEditorWithName({
+  control,
+  ...props
+}: Omit<ComponentProps<typeof ConnectionConfigEditor>, "providerName"> & {
+  control: Control<ProviderFormData>;
+}) {
+  const providerName = useWatch({ control, name: "name" });
+  return <ConnectionConfigEditor {...props} providerName={providerName} />;
+}
+
+interface Props extends Pick<ProviderFormProps, "appId" | "inactiveFields"> {
+  form: UseFormReturn<ProviderFormData>;
+  category: ProviderCategory | undefined;
+  connectionsOnly: boolean;
+  useStackLayout: boolean;
+  codexEditor: Pick<
+    ReturnType<typeof useCodexProviderEditor>,
+    | "codexAuth"
+    | "codexConfig"
+    | "setCodexAuth"
+    | "handleCodexConfigChange"
+    | "codexAuthError"
+    | "codexConfigError"
+  >;
+  geminiEditor: Pick<
+    ReturnType<typeof useGeminiProviderEditor>,
+    | "geminiEnv"
+    | "geminiConfig"
+    | "handleGeminiEnvChange"
+    | "handleGeminiConfigChange"
+    | "envError"
+    | "geminiConfigError"
+  >;
+  isDarkMode: boolean;
+  isProxyTakeover: boolean;
+  setConnectionConfigValid: (valid: boolean) => void;
+  handleSettingsConfigChange: (value: string) => void;
+  isNativeOpencode: boolean;
+  omoDraft: Pick<ReturnType<typeof useOmoDraftState>, "mergedOmoJsonPreview">;
+  openclawForm: Pick<
+    ReturnType<typeof useOpenclawFormState>,
+    "syncOpenclawUserAgentFromConfig"
+  >;
+}
+export function ProviderConfigEditors({
+  form,
+  appId,
+  category,
+  connectionsOnly,
+  useStackLayout,
+  codexEditor,
+  geminiEditor,
+  isDarkMode,
+  isProxyTakeover,
+  inactiveFields,
+  setConnectionConfigValid,
+  handleSettingsConfigChange,
+  isNativeOpencode,
+  omoDraft,
+  openclawForm,
+}: Props) {
+  const { t } = useTranslation();
+  const {
+    codexAuth,
+    codexConfig,
+    setCodexAuth,
+    handleCodexConfigChange,
+    codexAuthError,
+    codexConfigError,
+  } = codexEditor;
+  const {
+    geminiEnv,
+    geminiConfig,
+    handleGeminiEnvChange,
+    handleGeminiConfigChange,
+    envError,
+    geminiConfigError,
+  } = geminiEditor;
+  const settingsConfigErrorField = (
+    <FormField
+      control={form.control}
+      name="settingsConfig"
+      render={() => (
+        <FormItem className="space-y-0">
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  );
+
+  return (
+    <>
+      {" "}
+      {/* 配置编辑器：Codex、Claude、Gemini 分别使用不同的编辑器 */}
+      {connectionsOnly &&
+      !useStackLayout &&
+      (appId === "claude" || appId === "codex") ? (
+        <>
+          <ConnectionConfigEditorWithName
+            control={form.control}
+            app={appId}
+            showRemoteCompaction={category !== "official"}
+            value={
+              appId === "codex"
+                ? {
+                    auth: JSON.parse(codexAuth || "{}"),
+                    config: codexConfig,
+                  }
+                : JSON.parse(form.getValues("settingsConfig") || "{}")
+            }
+            onChange={(settings) => {
+              if (appId === "codex") {
+                setCodexAuth(JSON.stringify(settings.auth ?? {}, null, 2));
+                handleCodexConfigChange(String(settings.config ?? ""));
+              } else {
+                handleSettingsConfigChange(JSON.stringify(settings, null, 2));
+              }
+            }}
+            onValidityChange={setConnectionConfigValid}
+            darkMode={isDarkMode}
+          />
+          {settingsConfigErrorField}
+        </>
+      ) : useStackLayout ? (
+        settingsConfigErrorField
+      ) : appId === "codex" ? (
+        <>
+          <CodexConfigEditorWithName
+            control={form.control}
+            authValue={codexAuth}
+            configValue={codexConfig}
+            showRemoteCompaction={category !== "official"}
+            isProxyTakeover={isProxyTakeover}
+            onAuthChange={setCodexAuth}
+            onConfigChange={handleCodexConfigChange}
+            authError={codexAuthError}
+            configError={codexConfigError}
+            inactiveFields={inactiveFields}
+          />
+          {settingsConfigErrorField}
+        </>
+      ) : usesGeminiStyleForm(appId) ? (
+        <>
+          <GeminiConfigEditor
+            isAgy={appId === "agy"}
+            envValue={geminiEnv}
+            configValue={geminiConfig}
+            onEnvChange={handleGeminiEnvChange}
+            onConfigChange={handleGeminiConfigChange}
+            envError={envError}
+            configError={geminiConfigError}
+            inactiveFields={inactiveFields}
+          />
+          {settingsConfigErrorField}
+        </>
+      ) : appId === "opencode" &&
+        (category === "omo" || category === "omo-slim") ? (
+        <div className="space-y-2">
+          <Label>{t("provider.configJson")}</Label>
+          <JsonEditor
+            value={omoDraft.mergedOmoJsonPreview}
+            onChange={() => {}}
+            rows={3}
+            showValidation={false}
+            language="json"
+            darkMode={isDarkMode}
+          />
+        </div>
+      ) : appId === "opencode" &&
+        category !== "omo" &&
+        category !== "omo-slim" ? (
+        <>
+          <div className="space-y-2">
+            <Label htmlFor="settingsConfig">{t("provider.configJson")}</Label>
+            {isNativeOpencode && (
+              <p className="text-sm text-fg-2">
+                {t("opencode.nativeConfigHint")}
+              </p>
+            )}
+            <JsonEditor
+              value={form.getValues("settingsConfig")}
+              onChange={handleSettingsConfigChange}
+              placeholder={
+                isNativeOpencode
+                  ? "{}"
+                  : `{
+  "npm": "@ai-sdk/openai-compatible",
+  "options": {
+    "baseURL": "https://your-api-endpoint.com",
+    "apiKey": "your-api-key-here"
+  },
+  "models": {}
+}`
+              }
+              rows={3}
+              showValidation={true}
+              language="json"
+              darkMode={isDarkMode}
+            />
+          </div>
+          {settingsConfigErrorField}
+        </>
+      ) : appId === "openclaw" || appId === "hermes" ? (
+        <>
+          <div className="space-y-2">
+            <Label htmlFor="settingsConfig">{t("provider.configJson")}</Label>
+            <JsonEditor
+              value={form.getValues("settingsConfig")}
+              onChange={(config) => {
+                handleSettingsConfigChange(config);
+                if (appId === "openclaw") {
+                  openclawForm.syncOpenclawUserAgentFromConfig(config);
+                }
+              }}
+              placeholder={
+                appId === "hermes"
+                  ? `{
+  "name": "my-provider",
+  "base_url": "https://api.example.com/v1",
+  "api_key": ""
+}`
+                  : `{
+  "baseUrl": "https://api.example.com/v1",
+  "apiKey": "your-api-key-here",
+  "api": "openai-completions",
+  "models": []
+}`
+              }
+              rows={3}
+              showValidation={true}
+              language="json"
+              darkMode={isDarkMode}
+            />
+          </div>
+          <FormField
+            control={form.control}
+            name="settingsConfig"
+            render={() => (
+              <FormItem className="space-y-0">
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </>
+      ) : (
+        <>
+          <CommonConfigEditor
+            value={form.getValues("settingsConfig")}
+            onChange={handleSettingsConfigChange}
+            inactiveFields={inactiveFields}
+          />
+          {settingsConfigErrorField}
+        </>
+      )}
+    </>
+  );
+}

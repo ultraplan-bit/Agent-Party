@@ -110,11 +110,3 @@ where
         .map_err(|error| format!("数据库任务失败: {error}"))?
         .map_err(Into::into)
 }
-
-#[cfg(not(target_os = "windows"))]
-pub(crate) use misc::tool_discovery::{cached_login_shell_path, merge_path_segments};
-pub(crate) use misc::tool_process::{
-    detected_tool_command, is_safe_tool_command_arg, locate_detected_tool,
-    run_detected_tool_command_with_timeout, terminate_child_tree,
-};
-pub(crate) use misc::tool_version::local_tool_version;

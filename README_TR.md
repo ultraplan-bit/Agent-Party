@@ -22,7 +22,7 @@ Varsayılan veri dizini `~/.agent-party`; `agent-party.db`, `settings.json`, gü
 
 ## Belgeler
 
-[Kullanım kılavuzu](docs/user-manual/en/README.md) · [Katkı rehberi](CONTRIBUTING.md) · [Güvenlik](SECURITY.md) · [Değişiklik geçmişi](CHANGELOG.md)
+[Belge dizini](docs/README.md) · [Kullanım kılavuzu](docs/user-manual/en/README.md) · [Katkı rehberi](CONTRIBUTING.md) · [Güvenlik](SECURITY.md) · [Değişiklik geçmişi](CHANGELOG.md)
 
 ## Proje ve kaynak
 

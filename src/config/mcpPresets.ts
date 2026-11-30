@@ -1,7 +1,7 @@
 import { McpServer, McpServerSpec } from "../types";
 import { isWindows } from "@/lib/platform";
 
-export type McpPreset = Omit<McpServer, "enabled" | "description">;
+export type McpPreset = Omit<McpServer, "apps" | "description">;
 
 // 创建跨平台 npx 命令配置
 // Windows 需要使用 cmd /c wrapper 来执行 npx.cmd
@@ -25,8 +25,7 @@ const createNpxCommand = (
 
 // 预设 MCP（逻辑简化版）：
 // - 仅包含最常用、可快速落地的 stdio 模式示例
-// - 不涉及分类/模板/测速等复杂逻辑，默认以 disabled 形式"回种"到 config.json
-// - 用户可在 MCP 面板中一键启用/编辑
+// - 用户选择后填入草稿，保存时使用表单选择的 Agent 启用状态
 // - description 字段使用国际化 key，在使用时通过 t() 函数获取翻译
 export const mcpPresets: McpPreset[] = [
   {
@@ -95,10 +94,10 @@ export const mcpPresets: McpPreset[] = [
 export const getMcpPresetWithDescription = (
   preset: McpPreset,
   t: (key: string) => string,
-): McpServer => {
+): Omit<McpServer, "apps"> => {
   const descriptionKey = `mcp.presets.${preset.id}.description`;
   return {
     ...preset,
     description: t(descriptionKey),
-  } as McpServer;
+  };
 };

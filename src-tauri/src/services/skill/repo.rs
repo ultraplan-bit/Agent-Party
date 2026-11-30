@@ -582,3 +582,66 @@ impl SkillService {
         }
     }
 }
+
+impl SkillService {
+    /// 构建 Skill 文档 URL（指向仓库中的 SKILL.md 文件）
+    ///
+    /// 坐标不合法时返回 None：这个值会存进 `readme_url`，前端「查看文档」用
+    /// `openExternal` 直接打开，恶意 branch 能把它指到该主机上的任意路径。
+    pub(super) fn build_skill_doc_url(
+        platform: RepoPlatform,
+        host: &str,
+        owner: &str,
+        repo: &str,
+        branch: &str,
+        doc_path: &str,
+    ) -> Option<String> {
+        if Self::validate_repo_coords(host, owner, repo, branch).is_err() {
+            log::warn!("跳过非法仓库坐标的文档链接: {host}/{owner}/{repo}@{branch}");
+            return None;
+        }
+        // 主机才是准绳：`github.com` 不管传进来什么平台都按 GitHub 拼
+        Some(if host == GITHUB_HOST {
+            format!("https://github.com/{owner}/{repo}/blob/{branch}/{doc_path}")
+        } else if platform == RepoPlatform::Gitea {
+            format!("https://{host}/{owner}/{repo}/src/branch/{branch}/{doc_path}")
+        } else {
+            format!("https://{host}/{owner}/{repo}/-/blob/{branch}/{doc_path}")
+        })
+    }
+
+    /// 从旧 readme_url 中提取仓库内文档路径，兼容 GitHub 的 `blob` / `tree`、
+    /// GitLab 的 `-/blob`、Gitea 的 `src/branch`
+    pub(super) fn extract_doc_path_from_url(url: &str) -> Option<String> {
+        let (_, path) = Self::doc_url_ref_and_path(url)?.split_once('/')?;
+        if path.is_empty() {
+            return None;
+        }
+        Some(path.to_string())
+    }
+
+    /// 文档链接里平台标记之后的部分：`<分支>/<仓库内路径>`。
+    pub(super) fn doc_url_ref_and_path(url: &str) -> Option<&str> {
+        // GitLab 的地址是 `…/-/blob/…`，先认它：分组可以嵌套、分组名本身可以叫
+        // blob / tree，只有 `/-/` 能说明项目路径到哪里结束。
+        for marker in ["/-/blob/", "/-/tree/"] {
+            if let Some((_, tail)) = url.split_once(marker) {
+                return Some(tail);
+            }
+        }
+        // GitHub 与 Gitea 的仓库固定是 `主机/owner/repo` 三段，标记紧跟其后。按位置认，
+        // 不在整条地址里搜：仓库可以叫 `tree`，仓库里也可以有 `blob/`、`src/branch/` 目录。
+        let anchored = url.split_once("://").and_then(|(_, rest)| {
+            let after_repo = rest.splitn(4, '/').nth(3)?;
+            ["src/branch/", "blob/", "tree/"]
+                .into_iter()
+                .find_map(|marker| after_repo.strip_prefix(marker))
+        });
+        // 都对不上的旧地址（比如不带 `/-/` 的老式 GitLab 链接）沿用原来的搜法
+        anchored.or_else(|| {
+            ["/blob/", "/tree/"]
+                .into_iter()
+                .find_map(|marker| url.split_once(marker).map(|(_, tail)| tail))
+        })
+    }
+}

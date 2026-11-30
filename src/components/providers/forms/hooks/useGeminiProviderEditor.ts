@@ -1,0 +1,133 @@
+import { useEffect, useCallback, useRef } from "react";
+import { type ProviderFormData } from "@/lib/schemas/provider";
+import { usesGeminiStyleForm } from "@/config/appConfig";
+import { useDraftEditorProjection, useGeminiConfigState } from "../hooks";
+
+import type { ProviderFormProps } from "../providerFormTypes";
+import type { UseFormReturn } from "react-hook-form";
+import { asRecord } from "../helpers/providerFormNormalization";
+
+interface Options extends Pick<ProviderFormProps, "appId" | "initialData"> {
+  selectedPresetId: string | null;
+  projectDraft: ReturnType<typeof useDraftEditorProjection>["projectDraft"];
+  form: UseFormReturn<ProviderFormData>;
+  handleSettingsConfigChange: (config: string) => void;
+}
+export function useGeminiProviderEditor({
+  appId,
+  initialData,
+  selectedPresetId,
+  projectDraft,
+  form,
+  handleSettingsConfigChange,
+}: Options) {
+  const {
+    geminiEnv,
+    geminiConfig,
+    geminiApiKey,
+    geminiBaseUrl,
+    geminiModel,
+    envError,
+    configError: geminiConfigError,
+    handleGeminiApiKeyChange: originalHandleGeminiApiKeyChange,
+    handleGeminiBaseUrlChange: originalHandleGeminiBaseUrlChange,
+    handleGeminiModelChange: originalHandleGeminiModelChange,
+    handleGeminiEnvChange,
+    handleGeminiConfigChange,
+    resetGeminiConfig,
+    envStringToObj,
+  } = useGeminiConfigState({
+    initialData: usesGeminiStyleForm(appId) ? initialData : undefined,
+    preferConfigModel: appId === "agy",
+  });
+
+  const projectGeminiDraft = useCallback(
+    (
+      env: Record<string, unknown>,
+      config: Record<string, unknown>,
+      category?: string,
+    ) =>
+      projectDraft({ env, config }, category, (shown) =>
+        resetGeminiConfig(asRecord(shown.env), asRecord(shown.config)),
+      ),
+    [projectDraft, resetGeminiConfig],
+  );
+  // resetGeminiConfig 随编辑内容变，不能放进下面的依赖，否则每次编辑都会重新投影、冲掉
+  // 输入；只在打开和切回「自定义」时投影。
+  const projectGeminiDraftRef = useRef(projectGeminiDraft);
+  projectGeminiDraftRef.current = projectGeminiDraft;
+
+  useEffect(() => {
+    if (
+      usesGeminiStyleForm(appId) &&
+      !initialData &&
+      selectedPresetId === "custom"
+    ) {
+      projectGeminiDraftRef.current({}, {});
+    }
+  }, [appId, initialData, selectedPresetId]);
+
+  const updateGeminiEnvField = useCallback(
+    (
+      key: "GEMINI_API_KEY" | "GOOGLE_GEMINI_BASE_URL" | "GEMINI_MODEL",
+      value: string,
+    ) => {
+      try {
+        const config = JSON.parse(form.getValues("settingsConfig") || "{}") as {
+          env?: Record<string, unknown>;
+        };
+        if (!config.env || typeof config.env !== "object") {
+          config.env = {};
+        }
+        config.env[key] = value;
+        handleSettingsConfigChange(JSON.stringify(config, null, 2));
+      } catch {}
+    },
+    [form, handleSettingsConfigChange],
+  );
+
+  const handleGeminiApiKeyChange = useCallback(
+    (key: string) => {
+      originalHandleGeminiApiKeyChange(key);
+      updateGeminiEnvField("GEMINI_API_KEY", key.trim());
+    },
+    [originalHandleGeminiApiKeyChange, updateGeminiEnvField],
+  );
+
+  const handleGeminiBaseUrlChange = useCallback(
+    (url: string) => {
+      originalHandleGeminiBaseUrlChange(url);
+      updateGeminiEnvField(
+        "GOOGLE_GEMINI_BASE_URL",
+        url.trim().replace(/\/+$/, ""),
+      );
+    },
+    [originalHandleGeminiBaseUrlChange, updateGeminiEnvField],
+  );
+
+  const handleGeminiModelChange = useCallback(
+    (model: string) => {
+      originalHandleGeminiModelChange(model);
+      updateGeminiEnvField("GEMINI_MODEL", model.trim());
+    },
+    [originalHandleGeminiModelChange, updateGeminiEnvField],
+  );
+
+  return {
+    geminiEnv,
+    geminiConfig,
+    geminiApiKey,
+    geminiBaseUrl,
+    geminiModel,
+    envError,
+    geminiConfigError,
+    handleGeminiApiKeyChange,
+    handleGeminiBaseUrlChange,
+    handleGeminiModelChange,
+    handleGeminiEnvChange,
+    handleGeminiConfigChange,
+    resetGeminiConfig,
+    envStringToObj,
+    projectGeminiDraft,
+  };
+}

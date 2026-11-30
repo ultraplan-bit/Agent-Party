@@ -1,5 +1,9 @@
 //! 代理契约里的凭据和模型别名（从旧的接管字段测试迁过来：#3784、#4919、#1049）。
+use super::claude_contract::claude_contract;
 use super::*;
+use crate::live::project::claude::{direct_patch, PROXY_TOKEN_PLACEHOLDER};
+use crate::mode::stack::StackModel;
+
 use crate::provider::ProviderMeta;
 use serde_json::Map;
 use std::path::Path;

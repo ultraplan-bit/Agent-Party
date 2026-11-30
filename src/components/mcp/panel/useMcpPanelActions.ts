@@ -1,0 +1,410 @@
+import { useTranslation } from "react-i18next";
+import { toast } from "@/lib/toast";
+import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
+import type { McpServer } from "@/types";
+import { type McpAppSyncOutcome } from "@/lib/api/mcp";
+import { mcpPresets } from "@/config/mcpPresets";
+import { settingsApi } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
+import {
+  extractErrorMessage,
+  translateMcpBackendError,
+} from "@/utils/errorUtils";
+import { showUndoToast } from "../AppMatrix";
+import { type AppIdWith, appHas } from "@/config/appSpecs";
+import { WRITE_THEN_SAVE_APPS, failKey } from "./mcpPanelState";
+import type { McpPanelState } from "./useMcpPanelState";
+export function useMcpPanelActions(
+  state: Pick<
+    McpPanelState,
+    | "appIds"
+    | "setDrawer"
+    | "deleteId"
+    | "setDeleteId"
+    | "setImportReport"
+    | "setImportFilesOpen"
+    | "usageId"
+    | "batchMode"
+    | "fails"
+    | "setFails"
+    | "setAppFails"
+    | "writeLockRef"
+    | "serversMap"
+    | "refetch"
+    | "toggleAppMutation"
+    | "bulkToggleAppMutation"
+    | "deleteServerMutation"
+    | "importMutation"
+    | "resyncMutation"
+    | "interactionBlocked"
+    | "beginWrite"
+    | "endWrite"
+    | "selectedEntries"
+    | "noun"
+  >,
+) {
+  const { t } = useTranslation();
+  const {
+    appIds,
+    setDrawer,
+    deleteId,
+    setDeleteId,
+    setImportReport,
+    setImportFilesOpen,
+    usageId,
+    batchMode,
+    fails,
+    setFails,
+    setAppFails,
+    writeLockRef,
+    serversMap,
+    refetch,
+    toggleAppMutation,
+    bulkToggleAppMutation,
+    deleteServerMutation,
+    importMutation,
+    resyncMutation,
+    interactionBlocked,
+    beginWrite,
+    endWrite,
+    selectedEntries,
+    noun,
+  } = state;
+  const recordResult = (
+    id: string,
+    app: AppIdWith<"mcp">,
+    desired: boolean,
+    error?: unknown,
+  ) => {
+    setFails((prev) => {
+      const next = { ...prev };
+      const key = failKey(id, app);
+      if (error === undefined) delete next[key];
+      else {
+        const detail = extractErrorMessage(error);
+        next[key] = {
+          desired,
+          error: translateMcpBackendError(detail, t) || detail,
+        };
+      }
+      return next;
+    });
+  };
+
+  const writeOne = async (
+    id: string,
+    app: AppIdWith<"mcp">,
+    enabled: boolean,
+  ) => {
+    if (!appIds.includes(app) || !beginWrite(usageId === id)) return;
+    try {
+      await toggleAppMutation.mutateAsync({ serverId: id, app, enabled });
+      recordResult(id, app, enabled);
+    } catch (error) {
+      recordResult(id, app, enabled, error);
+    } finally {
+      endWrite();
+    }
+  };
+
+  /** 依次写一组（服务器, 应用）；返回成功写入的那些 */
+  const writeMany = async (
+    pairs: Array<{ id: string; app: AppIdWith<"mcp"> }>,
+    enabled: boolean,
+  ) => {
+    const byApp = new Map<AppIdWith<"mcp">, string[]>();
+    for (const pair of pairs) {
+      byApp.set(pair.app, [...(byApp.get(pair.app) ?? []), pair.id]);
+    }
+    const succeeded: Array<{ id: string; app: AppIdWith<"mcp"> }> = [];
+    let failed = 0;
+    for (const [app, ids] of byApp) {
+      try {
+        const result = await bulkToggleAppMutation.mutateAsync({
+          serverIds: ids,
+          app,
+          enabled,
+        });
+        for (const id of result.succeeded) {
+          recordResult(id, app, enabled);
+          succeeded.push({ id, app });
+        }
+        for (const failure of result.failed) {
+          failed += 1;
+          recordResult(failure.item, app, enabled, failure.error);
+        }
+      } catch (error) {
+        failed += ids.length;
+        for (const id of ids) recordResult(id, app, enabled, error);
+      }
+    }
+    return { succeeded, failed };
+  };
+
+  /**
+   * 记下重新同步的逐应用结果。成功的应用清掉它的失败记录——数据库里的开关已经写进去了；
+   * MiniMax Code 例外：它写失败时开关没有入库，重新同步补不上，行上的失败要留着按想要的值重试。
+   */
+  const applyResyncOutcomes = (outcomes: McpAppSyncOutcome[]) => {
+    const okApps = new Set<AppIdWith<"mcp">>();
+    const failedApps: Partial<Record<AppIdWith<"mcp">, string>> = {};
+    for (const outcome of outcomes) {
+      if (!appHas(outcome.app, "mcp")) continue;
+      if (outcome.ok) okApps.add(outcome.app);
+      else failedApps[outcome.app] = outcome.error || t("common.error");
+    }
+    setAppFails((prev) => {
+      const next = { ...prev, ...failedApps };
+      for (const app of okApps) delete next[app];
+      return next;
+    });
+    setFails((prev) => {
+      const next = { ...prev };
+      for (const key of Object.keys(next)) {
+        const app = key.split("\u0000")[1] as AppIdWith<"mcp">;
+        if (okApps.has(app) && !WRITE_THEN_SAVE_APPS.has(app)) delete next[key];
+      }
+      return next;
+    });
+    return outcomes.filter((outcome) => !outcome.ok);
+  };
+
+  const rowFailsFor = (app: AppIdWith<"mcp">) =>
+    Object.entries(fails).filter(([key]) => key.endsWith(`\u0000${app}`));
+
+  const retryApp = async (app: AppIdWith<"mcp">) => {
+    if (!beginWrite()) return;
+    try {
+      const entries = rowFailsFor(app);
+      let ok = true;
+      if (WRITE_THEN_SAVE_APPS.has(app) && entries.length > 0) {
+        // MiniMax Code / Pi 写失败时开关没入库：按每行想要的值再写一次
+        for (const [key, failure] of entries) {
+          const id = key.split("\u0000")[0];
+          const { failed } = await writeMany([{ id, app }], failure.desired);
+          if (failed) ok = false;
+        }
+      } else {
+        // 其余应用的开关已经入库：按这里的开关把这个应用整个重写一遍
+        try {
+          const outcomes = await resyncMutation.mutateAsync([app]);
+          ok = applyResyncOutcomes(outcomes).length === 0;
+        } catch (error) {
+          ok = false;
+          setAppFails((prev) => ({
+            ...prev,
+            [app]: extractErrorMessage(error) || String(error),
+          }));
+        }
+      }
+      if (ok) {
+        toast.success(
+          t("mcpPage.toast.written", { app: APP_DISPLAY_NAME[app] }),
+          { closeButton: true },
+        );
+      }
+    } finally {
+      endWrite();
+    }
+  };
+
+  const handleResyncAll = async () => {
+    if (appIds.length === 0 || !beginWrite()) return;
+    try {
+      const outcomes = await resyncMutation.mutateAsync(appIds);
+      const failed = applyResyncOutcomes(outcomes);
+      if (failed.length === 0) {
+        toast.success(t("mcpPage.toast.resynced", { count: outcomes.length }), {
+          closeButton: true,
+        });
+      } else {
+        toast.warning(
+          t("mcpPage.toast.resyncPartial", {
+            count: failed.length,
+            apps: failed
+              .map((outcome) =>
+                appHas(outcome.app, "mcp")
+                  ? APP_DISPLAY_NAME[outcome.app]
+                  : outcome.app,
+              )
+              .join(t("mcpPage.listSeparator")),
+          }),
+          { closeButton: true },
+        );
+      }
+    } catch (error) {
+      toast.error(t("common.error"), {
+        description: extractErrorMessage(error) || String(error),
+      });
+    } finally {
+      endWrite();
+    }
+  };
+
+  const handleBulk = async (app: AppIdWith<"mcp">, enabled: boolean) => {
+    if (!batchMode || !appIds.includes(app) || !beginWrite()) return;
+    try {
+      const targets = selectedEntries
+        .filter(([, server]) => Boolean(server.apps[app]) !== enabled)
+        .map(([id]) => ({ id, app }));
+      if (targets.length === 0) return;
+      const { succeeded, failed } = await writeMany(targets, enabled);
+      const appName = APP_DISPLAY_NAME[app];
+      let text = enabled
+        ? t("appMatrix.toast.enabled", {
+            app: appName,
+            count: succeeded.length,
+            noun,
+          })
+        : t("appMatrix.toast.disabled", {
+            app: appName,
+            count: succeeded.length,
+            noun,
+          });
+      if (failed) text += t("appMatrix.toast.partialFail", { count: failed });
+      showUndoToast(
+        text,
+        t("appMatrix.undo"),
+        succeeded.length
+          ? () => {
+              void (async () => {
+                if (!beginWrite()) return;
+                try {
+                  const result = await writeMany(succeeded, !enabled);
+                  if (result.failed) {
+                    toast[result.succeeded.length ? "warning" : "error"](
+                      t("common.bulkToggleFailed", { count: result.failed }),
+                      { closeButton: true },
+                    );
+                  } else {
+                    toast.success(t("appMatrix.toast.undone"), {
+                      closeButton: true,
+                    });
+                  }
+                } finally {
+                  endWrite();
+                }
+              })();
+            }
+          : undefined,
+        failed ? (succeeded.length ? "warning" : "error") : "success",
+      );
+    } finally {
+      endWrite();
+    }
+  };
+
+  const handleRowAll = async (id: string, server: McpServer, on: boolean) => {
+    if (!beginWrite()) return;
+    try {
+      const targets = appIds
+        .filter((app) => Boolean(server.apps[app]) !== on)
+        .map((app) => ({ id, app }));
+      if (targets.length === 0) return;
+      const { failed } = await writeMany(targets, on);
+      if (!failed) {
+        toast.success(
+          on
+            ? t("mcpPage.toast.rowAllOn", { id, count: appIds.length })
+            : t("mcpPage.toast.rowAllOff", { id }),
+          { closeButton: true },
+        );
+      }
+    } finally {
+      endWrite();
+    }
+  };
+
+  // ─── 其他操作 ───────────────────────────────────────────────────────
+  const openAdd = () => {
+    if (writeLockRef.current || interactionBlocked) return;
+    setDrawer({ mode: "add" });
+  };
+
+  const openEdit = (id: string) => {
+    if (writeLockRef.current || interactionBlocked) return;
+    setDrawer({ mode: "edit", id });
+  };
+
+  const handleImport = async () => {
+    if (appIds.length === 0 || !beginWrite()) return;
+    const before = new Set(Object.keys(serversMap ?? {}));
+    let error: string | undefined;
+    try {
+      await importMutation.mutateAsync(appIds);
+    } catch (err) {
+      // 后端是 best-effort：部分应用读失败时其余的已经入库
+      error = extractErrorMessage(err) || String(err);
+    }
+    try {
+      const { data } = await refetch();
+      const added = Object.keys(data ?? {})
+        .filter((id) => !before.has(id))
+        .sort();
+      setImportFilesOpen(false);
+      setImportReport({ added, hadExisting: before.size > 0, error });
+    } finally {
+      endWrite();
+    }
+  };
+
+  const copyJson = async (servers: Record<string, McpServer>, text: string) => {
+    const mcpServers = Object.fromEntries(
+      Object.entries(servers).map(([id, server]) => [id, server.server]),
+    );
+    try {
+      await copyText(JSON.stringify({ mcpServers }, null, 2));
+      toast.success(text, { closeButton: true });
+    } catch (error) {
+      toast.error(t("common.error"), { description: String(error) });
+    }
+  };
+
+  const openDocs = async (server: McpServer, id: string) => {
+    const preset = mcpPresets.find((item) => item.id === id);
+    const url =
+      server.docs || preset?.docs || server.homepage || preset?.homepage;
+    if (!url) return;
+    try {
+      await settingsApi.openExternal(url);
+    } catch {
+      // ignore
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteId || !beginWrite(true)) return;
+    const id = deleteId;
+    try {
+      await deleteServerMutation.mutateAsync(id);
+      setDeleteId(null);
+      setDrawer(null);
+      setFails((prev) =>
+        Object.fromEntries(
+          Object.entries(prev).filter(
+            ([key]) => !key.startsWith(`${id}\u0000`),
+          ),
+        ),
+      );
+      toast.success(t("mcpPage.toast.deleted", { id }), { closeButton: true });
+    } catch (error) {
+      toast.error(t("common.error"), { description: String(error) });
+    } finally {
+      endWrite();
+    }
+  };
+  return {
+    writeOne,
+    retryApp,
+    handleResyncAll,
+    handleBulk,
+    handleRowAll,
+    openAdd,
+    openEdit,
+    handleImport,
+    copyJson,
+    openDocs,
+    confirmDelete,
+  };
+}
+export type McpPanelActions = ReturnType<typeof useMcpPanelActions>;

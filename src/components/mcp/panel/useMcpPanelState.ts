@@ -1,0 +1,246 @@
+import React, { useMemo, useRef, useState } from "react";
+import { useDelayedFlag } from "@/hooks/useDelayedFlag";
+import { useMcpConnectivity } from "@/hooks/useMcpConnectivity";
+import { useTranslation } from "react-i18next";
+import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
+import { useIsMutating } from "@tanstack/react-query";
+import {
+  MCP_UPSERT_MUTATION_KEY,
+  useAllMcpServers,
+  useBulkToggleMcpApp,
+  useDeleteMcpServer,
+  useImportMcpFromApps,
+  useResyncMcpToApps,
+  useToggleMcpApp,
+} from "@/hooks/useMcp";
+import type { McpServer } from "@/types";
+import { useVisibleAppIds } from "../useVisibleAppIds";
+import { APP_IDS_WITH, type AppIdWith } from "@/config/appSpecs";
+import {
+  getMcpSearchText,
+  WriteFailure,
+  UnifiedMcpPanelProps,
+  ImportReport,
+} from "./mcpPanelState";
+export function useMcpPanelState({
+  onInteractionBlockedChange,
+}: UnifiedMcpPanelProps) {
+  const { t } = useTranslation();
+  const appIds = useVisibleAppIds(APP_IDS_WITH.mcp);
+  const [drawer, setDrawer] = useState<
+    { mode: "add" } | { mode: "edit"; id: string } | null
+  >(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [importReport, setImportReport] = useState<ImportReport | null>(null);
+  const [importFilesOpen, setImportFilesOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [usageId, setUsageId] = useState<string | null>(null);
+  const [batchMode, setBatchMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [batchApp, setBatchApp] = useState<AppIdWith<"mcp"> | null>(null);
+  const selectedApp =
+    batchApp && appIds.includes(batchApp) ? batchApp : appIds[0];
+  const [fails, setFails] = useState<Record<string, WriteFailure>>({});
+  /** 整个应用重新同步失败（「重新同步到各应用」或通知条「重试」），不对应某一行 */
+  const [appFails, setAppFails] = useState<
+    Partial<Record<AppIdWith<"mcp">, string>>
+  >({});
+  const [writePending, setWritePending] = useState(false);
+  const writeLockRef = useRef(false);
+
+  const {
+    data: serversMap,
+    isLoading,
+    isError,
+    error: loadError,
+    refetch,
+  } = useAllMcpServers();
+  const connectivityServers = useMemo(
+    () =>
+      isError || !serversMap
+        ? undefined
+        : Object.fromEntries(
+            Object.entries(serversMap).filter(([, server]) =>
+              appIds.some((app) => server.apps[app]),
+            ),
+          ),
+    [appIds, isError, serversMap],
+  );
+  const connectivity = useMcpConnectivity(connectivityServers);
+  const toggleAppMutation = useToggleMcpApp();
+  const bulkToggleAppMutation = useBulkToggleMcpApp();
+  const deleteServerMutation = useDeleteMcpServer();
+  const importMutation = useImportMcpFromApps();
+  const resyncMutation = useResyncMcpToApps();
+
+  const mutationPending =
+    toggleAppMutation.isPending ||
+    bulkToggleAppMutation.isPending ||
+    deleteServerMutation.isPending ||
+    importMutation.isPending ||
+    resyncMutation.isPending;
+  const dialogOpen =
+    drawer !== null ||
+    deleteId !== null ||
+    importReport !== null ||
+    usageId !== null;
+  const interactionBlocked = writePending || mutationPending || dialogOpen;
+  // 外观上的禁用晚 300ms 才出现，快速写入时不让整页按钮闪一下变灰。
+  // 写入本身仍由写锁（writeLockRef / interactionBlocked）拦着。
+  const controlsDisabled = useDelayedFlag(interactionBlocked);
+
+  // 编辑页自己的保存不在 mutationPending 里，按 mutation key 单独看
+  const editorSaving =
+    useIsMutating({ mutationKey: MCP_UPSERT_MUTATION_KEY }) > 0;
+  // 报给外壳的导航锁不算编辑页：编辑页只盖住内容区，离开页面就关掉它（同供应商编辑页）；
+  // 写入进行中（含编辑页自己的保存）仍锁
+  const navigationBlocked =
+    writePending ||
+    mutationPending ||
+    editorSaving ||
+    deleteId !== null ||
+    importReport !== null ||
+    usageId !== null;
+  React.useEffect(() => {
+    onInteractionBlockedChange?.(navigationBlocked);
+  }, [navigationBlocked, onInteractionBlockedChange]);
+
+  React.useEffect(
+    () => () => onInteractionBlockedChange?.(false),
+    [onInteractionBlockedChange],
+  );
+
+  const beginWrite = (allowOpenDialog = false) => {
+    if (
+      writeLockRef.current ||
+      mutationPending ||
+      (!allowOpenDialog && dialogOpen)
+    ) {
+      return false;
+    }
+    writeLockRef.current = true;
+    setWritePending(true);
+    return true;
+  };
+
+  const endWrite = () => {
+    writeLockRef.current = false;
+    setWritePending(false);
+  };
+
+  const serverEntries = useMemo((): Array<[string, McpServer]> => {
+    if (!serversMap) return [];
+    return Object.entries(serversMap);
+  }, [serversMap]);
+
+  const normalizedSearchQuery = searchQuery.trim().toLowerCase();
+  const filteredServerEntries = useMemo(() => {
+    if (!normalizedSearchQuery) return serverEntries;
+    return serverEntries.filter(([id, server]) =>
+      getMcpSearchText(id, server).includes(normalizedSearchQuery),
+    );
+  }, [normalizedSearchQuery, serverEntries]);
+
+  const selectedEntries = serverEntries.filter(([id]) => selected.has(id));
+  const visibleSelected = filteredServerEntries.filter(([id]) =>
+    selected.has(id),
+  ).length;
+  const usageTarget = usageId ? serversMap?.[usageId] : undefined;
+
+  React.useEffect(() => {
+    if (usageId && !usageTarget && !isLoading) setUsageId(null);
+  }, [usageId, usageTarget, isLoading]);
+
+  const noun = t("mcpPage.noun");
+
+  const failedApps = useMemo(() => {
+    const map = new Map<AppIdWith<"mcp">, string>();
+    for (const [key, failure] of Object.entries(fails)) {
+      const app = key.split("\u0000")[1] as AppIdWith<"mcp">;
+      if (!appIds.includes(app)) continue;
+      if (!serversMap?.[key.split("\u0000")[0]]) continue;
+      if (!map.has(app)) map.set(app, failure.error);
+    }
+    for (const app of appIds) {
+      const error = appFails[app];
+      if (error !== undefined) map.set(app, error);
+    }
+    return map;
+  }, [appIds, fails, appFails, serversMap]);
+
+  const enabledNames = (server: McpServer) =>
+    APP_IDS_WITH.mcp
+      .filter((app) => server.apps[app])
+      .map((app) => APP_DISPLAY_NAME[app]);
+
+  const deleteTarget = deleteId ? serversMap?.[deleteId] : undefined;
+  const deleteApps = deleteTarget ? enabledNames(deleteTarget) : [];
+  const listSeparator = t("mcpPage.listSeparator");
+
+  const hasServers = serverEntries.length > 0;
+  const showList = !isLoading && !isError && hasServers;
+  return {
+    appIds,
+    drawer,
+    setDrawer,
+    deleteId,
+    setDeleteId,
+    importReport,
+    setImportReport,
+    importFilesOpen,
+    setImportFilesOpen,
+    searchQuery,
+    setSearchQuery,
+    usageId,
+    setUsageId,
+    batchMode,
+    setBatchMode,
+    selected,
+    setSelected,
+    batchApp,
+    setBatchApp,
+    selectedApp,
+    fails,
+    setFails,
+    appFails,
+    setAppFails,
+    writePending,
+    setWritePending,
+    writeLockRef,
+    serversMap,
+    isLoading,
+    isError,
+    loadError,
+    refetch,
+    connectivityServers,
+    connectivity,
+    toggleAppMutation,
+    bulkToggleAppMutation,
+    deleteServerMutation,
+    importMutation,
+    resyncMutation,
+    mutationPending,
+    dialogOpen,
+    interactionBlocked,
+    controlsDisabled,
+    editorSaving,
+    navigationBlocked,
+    beginWrite,
+    endWrite,
+    serverEntries,
+    normalizedSearchQuery,
+    filteredServerEntries,
+    selectedEntries,
+    visibleSelected,
+    usageTarget,
+    noun,
+    failedApps,
+    enabledNames,
+    deleteTarget,
+    deleteApps,
+    listSeparator,
+    hasServers,
+    showList,
+  };
+}
+export type McpPanelState = ReturnType<typeof useMcpPanelState>;

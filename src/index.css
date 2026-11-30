@@ -29,7 +29,7 @@
 
     --border: 240 10.2% 90.4%;
     --input: 240 10.2% 90.4%;
-    /* 焦点环 = 主题色 #F97316（docs/design-system.html） */
+    /* 焦点环 = 主题色 #F97316（docs/design/design-system.html） */
     --ring: 24.6 95% 53.1%;
 
     --radius: 0.5rem;
@@ -233,7 +233,7 @@
   }
 }
 
-/* 勾选框 / 单选框（docs/design-system.html「开关 · 勾选」）：不用系统原生外观（各处边框、圆角、深色模式都不一样），
+/* 勾选框 / 单选框（docs/design/design-system.html「开关 · 勾选」）：不用系统原生外观（各处边框、圆角、深色模式都不一样），
    统一画成 16px、1.5px border-strong 描边；选中 = 主题色底 + 反色勾（单选 = 粗主题色圈）。
    原生 <input type="checkbox|radio"> 加 ui-checkbox / ui-radio 即可，Checkbox 组件已经带上。 */
 @layer components {

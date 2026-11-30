@@ -1,0 +1,282 @@
+import { useTranslation } from "react-i18next";
+import {
+  ResourceGlobalToggle,
+  ResourceUsageSheet,
+} from "@/components/resources/ResourceUsageSheet";
+import { V7ConfirmDialog } from "@/components/mcp/formBits";
+import { SkillImportDialog } from "../SkillImportDialog";
+import { SkillRestoreDialog } from "../SkillRestoreDialog";
+import { SkillsStorageSheet } from "../SkillsStorageSheet";
+import { BACKUP_DIR, failKey } from "./types";
+import type { SkillsPanelState } from "./useSkillsPanelState";
+import type { SkillWriteActions } from "./useSkillWriteActions";
+import type { SkillTransferActions } from "./useSkillTransferActions";
+import { RepoManagerContainer } from "./SkillRepoManager";
+export function SkillsPanelDialogs({
+  state,
+  writes,
+  transfers,
+}: {
+  state: Pick<
+    SkillsPanelState,
+    | "appIds"
+    | "targets"
+    | "setUsageId"
+    | "fails"
+    | "confirm"
+    | "setConfirm"
+    | "importOpen"
+    | "setImportOpen"
+    | "restoreOpen"
+    | "setRestoreOpen"
+    | "storageOpen"
+    | "setStorageOpen"
+    | "repoManagerOpen"
+    | "setRepoManagerOpen"
+    | "writePending"
+    | "isUpdatingMany"
+    | "writeLockRef"
+    | "checkUpdatesLockRef"
+    | "skillBackups"
+    | "isFetchingSkillBackups"
+    | "deleteBackupMutation"
+    | "restoreBackupMutation"
+    | "unmanagedSkills"
+    | "importMutation"
+    | "isCheckingUpdates"
+    | "mutationPending"
+    | "names"
+    | "installedSkills"
+    | "usageSkill"
+    | "applicableSkillUpdates"
+    | "nUpdates"
+    | "uninstallTargets"
+  >;
+  writes: Pick<SkillWriteActions, "writeOne" | "uninstallIds" | "updateIds">;
+  transfers: Pick<
+    SkillTransferActions,
+    | "handleImport"
+    | "handleRestoreFromBackup"
+    | "confirmDeleteBackup"
+    | "openDocs"
+  >;
+}) {
+  const { t } = useTranslation();
+  const {
+    appIds,
+    targets,
+    setUsageId,
+    fails,
+    confirm,
+    setConfirm,
+    importOpen,
+    setImportOpen,
+    restoreOpen,
+    setRestoreOpen,
+    storageOpen,
+    setStorageOpen,
+    repoManagerOpen,
+    setRepoManagerOpen,
+    writePending,
+    isUpdatingMany,
+    writeLockRef,
+    checkUpdatesLockRef,
+    skillBackups,
+    isFetchingSkillBackups,
+    deleteBackupMutation,
+    restoreBackupMutation,
+    unmanagedSkills,
+    importMutation,
+    isCheckingUpdates,
+    mutationPending,
+    names,
+    installedSkills,
+    usageSkill,
+    applicableSkillUpdates,
+    nUpdates,
+    uninstallTargets,
+  } = state;
+  const { writeOne, uninstallIds, updateIds } = writes;
+  const {
+    handleImport,
+    handleRestoreFromBackup,
+    confirmDeleteBackup,
+    openDocs,
+  } = transfers;
+  return (
+    <>
+      <V7ConfirmDialog
+        open={confirm?.kind === "uninstall"}
+        // 卸载前会备份、能从备份恢复：可恢复操作，不用红色确认键
+        danger={false}
+        title={
+          uninstallTargets.length === 1
+            ? t("skillsPage.confirm.uninstallOne", {
+                name: uninstallTargets[0].name,
+              })
+            : t("skillsPage.confirm.uninstallMany", {
+                count: uninstallTargets.length,
+              })
+        }
+        body={t("skillsPage.confirm.uninstallBody", { path: BACKUP_DIR })}
+        confirmLabel={
+          uninstallTargets.length === 1
+            ? t("skills.uninstall")
+            : t("skillsPage.confirm.uninstallManyButton", {
+                count: uninstallTargets.length,
+              })
+        }
+        pending={writePending}
+        onConfirm={() =>
+          confirm?.kind === "uninstall" && void uninstallIds(confirm.ids)
+        }
+        onCancel={() => setConfirm(null)}
+      />
+
+      <V7ConfirmDialog
+        open={confirm?.kind === "updateAll"}
+        danger={false}
+        title={t("skillsPage.confirm.updateAll", { count: nUpdates })}
+        body={t("skillsPage.confirm.updateBody", { path: BACKUP_DIR })}
+        details={
+          <ul
+            aria-label={t("skillsPage.confirm.updateListAria")}
+            className="max-h-60 divide-y divide-border overflow-y-auto rounded-control border border-border"
+          >
+            {applicableSkillUpdates.map((update) => {
+              const skill = installedSkills.find(
+                (item) => item.id === update.id,
+              );
+              const repo =
+                skill?.repoOwner && skill.repoName
+                  ? `${skill.repoOwner}/${skill.repoName}`
+                  : null;
+              return (
+                <li
+                  key={update.id}
+                  className="flex items-baseline gap-2 px-3 py-2 text-body"
+                >
+                  <span className="min-w-0 truncate font-medium text-fg-1">
+                    {skill?.name ?? update.name}
+                  </span>
+                  {repo && skill && (
+                    // 和列表行的来源链接一样：有 README 地址开 README，否则开仓库首页
+                    <button
+                      type="button"
+                      onClick={() => void openDocs(skill)}
+                      className="ms-auto shrink-0 rounded-sm font-mono text-caption text-fg-3 underline decoration-border-strong underline-offset-[3px] hover:text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {repo}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        }
+        confirmLabel={t("skillsPage.confirm.updateAllButton", {
+          count: nUpdates,
+        })}
+        pending={writePending || isUpdatingMany}
+        onConfirm={() =>
+          void updateIds(
+            applicableSkillUpdates.map((update) => update.id),
+            true,
+          )
+        }
+        onCancel={() => setConfirm(null)}
+      />
+
+      {importOpen && unmanagedSkills && (
+        <SkillImportDialog
+          skills={unmanagedSkills}
+          visibleAppIds={appIds}
+          isImporting={importMutation.isPending}
+          onImport={(imports) => void handleImport(imports)}
+          onClose={() => setImportOpen(false)}
+        />
+      )}
+
+      <SkillRestoreDialog
+        open={restoreOpen}
+        backups={skillBackups}
+        isLoading={isFetchingSkillBackups}
+        isRestoring={restoreBackupMutation.isPending}
+        isDeleting={deleteBackupMutation.isPending}
+        targetsLabel={names(targets)}
+        libraryOnly={targets.length === 0}
+        onRestore={(backupId) => void handleRestoreFromBackup(backupId)}
+        onDelete={(backup) => {
+          if (checkUpdatesLockRef.current || writeLockRef.current) return;
+          setConfirm({ kind: "deleteBackup", backup });
+        }}
+        onClose={() => setRestoreOpen(false)}
+      />
+
+      <V7ConfirmDialog
+        open={confirm?.kind === "deleteBackup"}
+        title={t("skills.restoreFromBackup.deleteConfirmTitle")}
+        body={
+          confirm?.kind === "deleteBackup"
+            ? t("skills.restoreFromBackup.deleteConfirmMessage", {
+                name: confirm.backup.skill.name,
+              })
+            : ""
+        }
+        confirmLabel={t("skills.restoreFromBackup.delete")}
+        pending={writePending}
+        onConfirm={() =>
+          confirm?.kind === "deleteBackup" &&
+          void confirmDeleteBackup(confirm.backup)
+        }
+        onCancel={() => setConfirm(null)}
+      />
+
+      <SkillsStorageSheet open={storageOpen} onOpenChange={setStorageOpen} />
+
+      {usageSkill && (
+        <ResourceUsageSheet
+          resource={{ kind: "skill", id: usageSkill.id, name: usageSkill.name }}
+          apps={appIds}
+          open
+          busy={writePending || mutationPending}
+          onOpenChange={(open) => {
+            if (!open) setUsageId(null);
+          }}
+        >
+          {appIds.map((app) => {
+            const failure = fails[failKey(usageSkill.id, app)];
+            return (
+              <ResourceGlobalToggle
+                key={app}
+                app={app}
+                enabled={Boolean(usageSkill.apps[app])}
+                disabled={writePending || mutationPending || isCheckingUpdates}
+                error={failure?.error}
+                onToggle={(enabled) =>
+                  void writeOne(usageSkill.id, app, enabled)
+                }
+                onRetry={
+                  failure
+                    ? () => void writeOne(usageSkill.id, app, failure.desired)
+                    : undefined
+                }
+                note={
+                  app === "pi"
+                    ? t("skillsPage.piHelp")
+                    : app === "omp"
+                      ? t("appMatrix.ompDiscovery.help")
+                      : undefined
+                }
+              />
+            );
+          })}
+        </ResourceUsageSheet>
+      )}
+
+      {repoManagerOpen && (
+        <RepoManagerContainer onClose={() => setRepoManagerOpen(false)} />
+      )}
+    </>
+  );
+}

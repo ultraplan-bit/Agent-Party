@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{connection, ProjectManifest, CLAUDE_PROJECT_SETTINGS};
+use super::{connection, manifest::ProjectManifest, CLAUDE_PROJECT_SETTINGS};
 use crate::app_config::AppType;
 use crate::live::floor::CLAUDE_PROTOCOL_SELECTORS;
 use crate::services::claude_account::snapshot::store::{CredentialStore, FileStore, Slot};
@@ -639,7 +639,7 @@ mod tests {
         let local_path = root.join(CLAUDE_PROJECT_SETTINGS);
         let local = json!({"env":{"ANTHROPIC_BASE_URL":"https://removed.example","ANTHROPIC_AUTH_TOKEN":"removed-secret"}});
         write(&local_path, local.clone());
-        let mut manifest = super::super::load_manifest(&root, "claude").unwrap();
+        let mut manifest = super::super::manifest::load_manifest(&root, "claude").unwrap();
         for key in ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"] {
             manifest.claude_connection_hashes.insert(
                 format!("env.{key}"),
@@ -650,7 +650,7 @@ mod tests {
                 ),
             );
         }
-        super::super::save_manifest(&root, "claude", &manifest).unwrap();
+        super::super::manifest::save_manifest(&root, "claude", &manifest).unwrap();
         let original = fs::read(&local_path).unwrap();
         assert_eq!(
             inspect(&state, Some(&root)).status,

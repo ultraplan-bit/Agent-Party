@@ -6,9 +6,9 @@ import { describe, expect, it } from "vitest";
 const ROOT = path.resolve(__dirname, "../..");
 
 function registeredCommands(): string[] {
-  const lib = readFileSync(path.join(ROOT, "src-tauri/src/lib.rs"), "utf8");
+  const lib = readFileSync(path.join(ROOT, "src-tauri/src/ipc.rs"), "utf8");
   const handler = lib.match(/generate_handler!\[([\s\S]*?)\]\)/);
-  if (!handler) throw new Error("generate_handler! not found in lib.rs");
+  if (!handler) throw new Error("generate_handler! not found in ipc.rs");
   return [...handler[1].matchAll(/^\s*([\w:]+),?\s*$/gm)].map(
     (m) => m[1].split("::").pop()!,
   );

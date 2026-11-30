@@ -6,6 +6,8 @@
 
 use serde_json::Value;
 
+use super::claude::*;
+use super::codex::*;
 use super::*;
 
 macro_rules! fixture {

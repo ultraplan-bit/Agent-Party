@@ -425,7 +425,7 @@ fn profile_and_universal_mutations_wait_for_their_serial_locks() {
     }
 
     let profile = while_serialized(
-        &super::profile::PROFILE_LOCK,
+        &crate::services::profile::PROFILE_LOCK,
         "create_profile",
         super::create_profile(
             app.state(),
@@ -437,7 +437,7 @@ fn profile_and_universal_mutations_wait_for_their_serial_locks() {
     )
     .unwrap();
     while_serialized(
-        &super::profile::PROFILE_LOCK,
+        &crate::services::profile::PROFILE_LOCK,
         "delete_profile",
         super::delete_profile(app.state(), profile.id, "claude".into()),
     )

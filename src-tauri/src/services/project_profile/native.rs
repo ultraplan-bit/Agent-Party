@@ -1,4 +1,27 @@
-use super::*;
+use super::documents::{ClaudeSettingsDocument, ProjectMcpDocument};
+use super::files::{ensure_project_parent, ensure_regular_target, read_optional, ProjectFileUndo};
+use super::manifest::{save_manifest, ProjectManifest};
+use super::models::{plan_model_field_op, ModelOperation};
+#[cfg(test)]
+use super::ProjectDeployResult;
+use super::{ConflictResolution, CLAUDE_PROJECT_SETTINGS};
+use crate::app_config::AppType;
+#[cfg(test)]
+use crate::database::Database;
+use crate::error::AppError;
+#[cfg(test)]
+use crate::services::profile::ProfilePayload;
+#[cfg(test)]
+use crate::services::profile::ProfileScope;
+#[cfg(test)]
+use crate::store::AppState;
+#[cfg(test)]
+use serde_json::Value;
+use std::collections::HashSet;
+#[cfg(test)]
+use std::fs;
+use std::path::Path;
+
 use crate::services::profile::native_config::{self, NativeDocument, NativeEntries, NativeEntry};
 
 pub(super) struct NativeOperation {

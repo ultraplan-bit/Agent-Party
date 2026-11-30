@@ -22,7 +22,7 @@ pnpm dev
 
 ## 文件
 
-[使用手冊](docs/user-manual/zh/README.md) · [貢獻指南](CONTRIBUTING.md) · [安全政策](SECURITY.md) · [歷史變更](CHANGELOG.md)
+[文件導覽](docs/README.md) · [使用手冊](docs/user-manual/zh/README.md) · [貢獻指南](CONTRIBUTING.md) · [安全政策](SECURITY.md) · [歷史變更](CHANGELOG.md)
 
 ## 專案與來源
 

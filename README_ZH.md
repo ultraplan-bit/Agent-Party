@@ -20,11 +20,11 @@ pnpm dev
 
 默认数据目录为 `~/.agent-party`，包含 `agent-party.db`、`settings.json`、日志和托管资源；安装版与便携版都默认使用此目录，可在设置中覆盖数据位置；本机设置仍保存在用户主目录。深链接协议为 `agentparty://`。不会自动迁移或覆盖其他应用的既有目录。
 
-路由与聚合使用 CPA 内核，在「设置 → 本地路由」安装固定版本后使用。当前内核安装支持 Windows x64；API Key、协议及尚未支持的托管账号范围见 [CPA 接入说明](docs/cpa-kernel-integration-zh.md)。
+路由与聚合使用 CPA 内核，在「设置 → 本地路由」安装固定版本后使用。当前内核安装支持 Windows x64；API Key、协议及尚未支持的托管账号范围见 [CPA 接入说明](docs/integrations/cpa-kernel-integration-zh.md)。
 
 ## 文档
 
-[用户手册](docs/user-manual/zh/README.md) · [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [历史变更](CHANGELOG.md)
+[文档导航](docs/README.md) · [用户手册](docs/user-manual/zh/README.md) · [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [历史变更](CHANGELOG.md)
 
 ## 项目与来源
 

@@ -1,5 +1,6 @@
 node_modules/
 dist/
+# Local installer and portable-package output
 release/
 .DS_Store
 *.log

@@ -1,0 +1,90 @@
+import React from "react";
+import type { AppId } from "@/lib/api/types";
+import type { DiscoverableSkill } from "@/lib/api/skills";
+import { GITHUB_HOST, repoWebUrl } from "../repoUrl";
+
+/** 发现列表每行高度（h-14），虚拟化按这个算 */
+export const ROW_HEIGHT = 56;
+
+export type SkillsPageSource = "repos" | "skillssh";
+
+type InstallRunner = <T extends { id: string }>(
+  install: (firstApp: AppId | null) => Promise<T[]>,
+  apps?: AppId[],
+) => Promise<{
+  installed: T[];
+  failures: Array<{ id: string; app: AppId; error: unknown }>;
+}>;
+
+export const SKILLSSH_PAGE_SIZE = 20;
+
+export interface SkillsPageProps {
+  /**
+   * 「已安装 / 发现」页签（由外层渲染，两段共用一条页签行）；
+   * 传入的内容放在页签行右侧（安装到、搜索）。
+   */
+  renderViewTabs: (trailing: React.ReactNode) => React.ReactNode;
+  visibleAppIds: AppId[];
+  installTargets: AppId[];
+  onInstallTargetsChange: (apps: AppId[]) => void;
+  installTo: InstallRunner;
+  /** 「已安装 · 3 个应用 ›」：切到已安装段并定位到那一行 */
+  onShowInstalled: (skillId: string) => void;
+  onOpenRepoManager: () => void;
+  /** 安装后有应用没能启用：交给已安装段标 ⚠ */
+  onEnableFailures: (
+    failures: Array<{ id: string; app: AppId; error: unknown }>,
+  ) => void;
+  initialQuery?: string;
+}
+
+export interface DiscoverRow {
+  key: string;
+  name: string;
+  directory: string;
+  description: string;
+  repoOwner: string;
+  repoName: string;
+  installs?: number;
+  skill: DiscoverableSkill;
+}
+
+/** 发现行的文档地址：优先 SKILL.md 所在目录，缺省回落到仓库首页 */
+export function discoverDocsUrl(row: DiscoverRow): string | undefined {
+  if (row.skill.readmeUrl) return row.skill.readmeUrl;
+  if (row.repoOwner && row.repoName) {
+    return repoWebUrl({
+      host: row.skill.repoHost,
+      owner: row.repoOwner,
+      name: row.repoName,
+    });
+  }
+  return undefined;
+}
+
+/**
+ * 主机也算进去：仓库只按 owner/name 定位，同一路径换了主机（GitHub → GitLab）后，
+ * 之前装的那个不是同一个技能。后端把这种情况当目录冲突，这里对不上键就会落到
+ * `installedByDir` 给出同样的「目录被占用」。
+ */
+export function installedKey(
+  directory: string,
+  owner?: string,
+  name?: string,
+  host?: string,
+) {
+  const dir = directory.split(/[/\\]/).pop()?.toLowerCase() ?? "";
+  const repo = owner && name ? `${host || GITHUB_HOST}/${owner}/${name}` : "";
+  return `${dir}:${repo.toLowerCase()}`;
+}
+
+export function formatInstalls(count: number, locale: string): string {
+  try {
+    return new Intl.NumberFormat(locale, {
+      notation: "compact",
+      maximumFractionDigits: 1,
+    }).format(count);
+  } catch {
+    return String(count);
+  }
+}

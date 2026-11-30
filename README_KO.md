@@ -22,7 +22,7 @@ pnpm dev
 
 ## 문서
 
-[사용 설명서](docs/user-manual/en/README.md) · [기여 안내](CONTRIBUTING.md) · [보안](SECURITY.md) · [변경 이력](CHANGELOG.md)
+[문서 목록](docs/README.md) · [사용 설명서](docs/user-manual/en/README.md) · [기여 안내](CONTRIBUTING.md) · [보안](SECURITY.md) · [변경 이력](CHANGELOG.md)
 
 ## 프로젝트와 출처
 

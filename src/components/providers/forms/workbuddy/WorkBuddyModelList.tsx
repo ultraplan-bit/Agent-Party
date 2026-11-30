@@ -1,0 +1,364 @@
+import { useTranslation } from "react-i18next";
+import { ChevronRight, Plus, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { FormLabel } from "@/components/ui/form";
+import { HelpTip } from "@/components/ui/help-tip";
+import { HoverTip } from "@/components/ui/hover-tip";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
+import { piPresetModelSources } from "@/config/presetModelMetadata";
+import {
+  WORKBUDDY_EFFORTS,
+  setWorkBuddyCanDisableThinking,
+  setWorkBuddyEffort,
+} from "@/config/workbuddyProviderPresets";
+import { REQUIRED_LABEL } from "../BasicFormFields";
+import { FetchedModelPicker } from "../FetchedModelPicker";
+import { ModelDropdown } from "../shared";
+import { CAPABILITIES, parseTokens } from "./workbuddyFormData";
+import type { WorkBuddyProviderDraft } from "./useWorkBuddyProviderDraft";
+export function WorkBuddyModelList({
+  draft,
+}: {
+  draft: Pick<
+    WorkBuddyProviderDraft,
+    | "config"
+    | "models"
+    | "modelIds"
+    | "ownerLabel"
+    | "takenBy"
+    | "skippedModels"
+    | "configRef"
+    | "commitModels"
+    | "replaceModel"
+    | "updateModel"
+    | "expandedModels"
+    | "toggleModelExpand"
+    | "removeModel"
+    | "baseUrl"
+    | "fetchedModels"
+    | "isFetchingModels"
+    | "handleFetchModels"
+    | "fillModelMetadataFor"
+    | "applyFetchedModels"
+  >;
+}) {
+  const { t } = useTranslation();
+  const {
+    config,
+    models,
+    modelIds,
+    ownerLabel,
+    takenBy,
+    skippedModels,
+    configRef,
+    commitModels,
+    replaceModel,
+    updateModel,
+    expandedModels,
+    toggleModelExpand,
+    removeModel,
+    baseUrl,
+    fetchedModels,
+    isFetchingModels,
+    handleFetchModels,
+    fillModelMetadataFor,
+    applyFetchedModels,
+  } = draft;
+  return (
+    <div className="space-y-3 border-l border-border pl-3">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-1">
+          <FormLabel>{t("opencode.models")}</FormLabel>
+          <HelpTip title={t("opencode.models")}>
+            {t("workbuddy.form.modelsHint")}
+          </HelpTip>
+        </div>
+        <div className="flex gap-1">
+          <FetchedModelPicker
+            models={fetchedModels}
+            configuredModelIds={modelIds}
+            onApply={applyFetchedModels}
+            onFetch={handleFetchModels}
+            isFetching={isFetchingModels}
+            metadataSource={{
+              baseUrl,
+              presets: piPresetModelSources,
+            }}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 gap-1"
+            onClick={() =>
+              commitModels([
+                ...configRef.current.models,
+                {
+                  id: "",
+                  supportsToolCall: true,
+                  supportsImages: false,
+                },
+              ])
+            }
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {t("opencode.addModel")}
+          </Button>
+        </div>
+      </div>
+      {skippedModels.length > 0 && (
+        <p role="status" className="text-xs text-fg-2">
+          {t("workbuddy.form.presetModelsSkipped", {
+            models: skippedModels.join(", "),
+          })}
+        </p>
+      )}
+      {models.length === 0 ? (
+        <p role="status" className="py-2 text-sm text-fg-2">
+          {t("opencode.noModels")}
+        </p>
+      ) : (
+        <div className="space-y-2">
+          <div className="mb-1 flex items-center gap-2 px-1 text-xs text-fg-2">
+            <span className="w-9" />
+            <span className={cn("flex-1", REQUIRED_LABEL)}>
+              {t("opencode.modelId")}
+            </span>
+            <span className="flex-1">{t("opencode.modelName")}</span>
+            <span className="w-9" />
+          </div>
+          {models.map((model, index) => {
+            const taken = takenBy(model.id.trim());
+            return (
+              <div key={index} className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => toggleModelExpand(index)}
+                    aria-label={t("opencode.toggleModelDetails")}
+                    aria-expanded={expandedModels.has(index)}
+                    className="h-9 w-9 shrink-0"
+                  >
+                    <ChevronRight
+                      className={cn(
+                        "h-4 w-4 transition-transform motion-reduce:transition-none",
+                        expandedModels.has(index) && "rotate-90",
+                      )}
+                    />
+                  </Button>
+                  <div className="flex min-w-0 flex-1 gap-1">
+                    <Input
+                      id={`workbuddy-model-id-${index}`}
+                      value={model.id}
+                      onChange={(event) =>
+                        updateModel(index, { id: event.target.value })
+                      }
+                      placeholder="model-id"
+                      aria-label={t("opencode.modelId")}
+                      aria-required
+                      aria-invalid={taken ? true : undefined}
+                      aria-describedby={
+                        taken ? `workbuddy-model-taken-${index}` : undefined
+                      }
+                      autoComplete="off"
+                      className={cn(
+                        "min-w-0 flex-1",
+                        taken && "border-destructive",
+                      )}
+                    />
+                    {fetchedModels.length > 0 && (
+                      <ModelDropdown
+                        models={fetchedModels}
+                        onSelect={(id) => {
+                          updateModel(index, { id });
+                          fillModelMetadataFor(id);
+                        }}
+                      />
+                    )}
+                  </div>
+                  <Input
+                    id={`workbuddy-model-name-${index}`}
+                    value={model.name ?? ""}
+                    onChange={(event) =>
+                      updateModel(index, {
+                        name: event.target.value || undefined,
+                      })
+                    }
+                    // 留空时写入用厂商标签，WorkBuddy 菜单显示「厂商:模型 ID」
+                    placeholder={
+                      config.vendor?.trim() || t("opencode.modelName")
+                    }
+                    aria-label={t("opencode.modelName")}
+                    autoComplete="off"
+                    className="min-w-0 flex-1"
+                  />
+                  <HoverTip content={t("common.delete")}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={t("common.delete")}
+                      className="h-9 w-9 shrink-0 text-fg-2 hover:text-destructive"
+                      onClick={() => removeModel(index)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </HoverTip>
+                </div>
+                {taken && (
+                  <p
+                    id={`workbuddy-model-taken-${index}`}
+                    className="ml-11 text-xs text-destructive"
+                  >
+                    {t("workbuddy.form.modelIdTaken", {
+                      owner: ownerLabel(taken.owner),
+                    })}
+                  </p>
+                )}
+                {expandedModels.has(index) && (
+                  <div className="ml-9 grid gap-3 border-l-2 border-muted pl-4 sm:grid-cols-2">
+                    <div className="flex min-h-9 flex-wrap items-center gap-x-8 gap-y-2 sm:col-span-2">
+                      {CAPABILITIES.map(([capability, label]) => (
+                        <div
+                          key={capability}
+                          className="flex items-center gap-2.5"
+                        >
+                          <Label
+                            htmlFor={`workbuddy-model-${capability}-${index}`}
+                            className="cursor-pointer"
+                          >
+                            {t(label)}
+                          </Label>
+                          <Switch
+                            id={`workbuddy-model-${capability}-${index}`}
+                            checked={model[capability] === true}
+                            onCheckedChange={(checked) =>
+                              updateModel(index, {
+                                [capability]: checked,
+                              })
+                            }
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    {model.supportsReasoning === true && (
+                      <div className="space-y-2 sm:col-span-2">
+                        <div className="flex items-center gap-1">
+                          <Label id={`workbuddy-model-efforts-${index}`}>
+                            {t("workbuddy.form.thinkingEfforts")}
+                          </Label>
+                          <HelpTip title={t("workbuddy.form.thinkingEfforts")}>
+                            {t("workbuddy.form.thinkingEffortsHint")}
+                          </HelpTip>
+                        </div>
+                        <div
+                          role="group"
+                          aria-labelledby={`workbuddy-model-efforts-${index}`}
+                          className="flex flex-wrap items-center gap-1.5"
+                        >
+                          {WORKBUDDY_EFFORTS.map((effort) => {
+                            const selected =
+                              Array.isArray(
+                                model.reasoning?.supportedEfforts,
+                              ) &&
+                              model.reasoning.supportedEfforts.includes(effort);
+                            return (
+                              <Button
+                                key={effort}
+                                type="button"
+                                size="sm"
+                                variant={selected ? "secondary" : "outline"}
+                                aria-pressed={selected}
+                                className="h-7"
+                                onClick={() =>
+                                  replaceModel(index, (current) =>
+                                    setWorkBuddyEffort(
+                                      current,
+                                      effort,
+                                      !selected,
+                                    ),
+                                  )
+                                }
+                              >
+                                {t(`pi.form.thinkingLevels.${effort}`)}
+                              </Button>
+                            );
+                          })}
+                        </div>
+                        {model.reasoning && (
+                          <div className="flex items-center gap-2.5">
+                            <Label
+                              htmlFor={`workbuddy-model-can-disable-${index}`}
+                              className="cursor-pointer"
+                            >
+                              {t("workbuddy.form.canDisableThinking")}
+                            </Label>
+                            <Switch
+                              id={`workbuddy-model-can-disable-${index}`}
+                              checked={
+                                model.reasoning.canDisableThinking === true
+                              }
+                              onCheckedChange={(checked) =>
+                                replaceModel(index, (current) =>
+                                  setWorkBuddyCanDisableThinking(
+                                    current,
+                                    checked,
+                                  ),
+                                )
+                              }
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    <div className="space-y-2">
+                      <Label htmlFor={`workbuddy-model-input-${index}`}>
+                        {t("workbuddy.form.maxInputTokens")}
+                      </Label>
+                      <Input
+                        id={`workbuddy-model-input-${index}`}
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={model.maxInputTokens ?? ""}
+                        onChange={(event) =>
+                          updateModel(index, {
+                            maxInputTokens: parseTokens(event.target.value),
+                          })
+                        }
+                        placeholder="128000"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor={`workbuddy-model-output-${index}`}>
+                        {t("workbuddy.form.maxOutputTokens")}
+                      </Label>
+                      <Input
+                        id={`workbuddy-model-output-${index}`}
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={model.maxOutputTokens ?? ""}
+                        onChange={(event) =>
+                          updateModel(index, {
+                            maxOutputTokens: parseTokens(event.target.value),
+                          })
+                        }
+                        placeholder="16384"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

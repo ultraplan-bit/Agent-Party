@@ -67,8 +67,9 @@ jobs:
               - "README*.md"
             frontend_contracts:
               - "src-tauri/src/lib.rs"
-              - "src-tauri/src/omp_config.rs"
-              - "src-tauri/src/services/usage_stats.rs"
+              - "src-tauri/src/ipc.rs"
+              - "src-tauri/src/omp_config/validation.rs"
+              - "src-tauri/src/services/usage_stats/filters.rs"
             backend:
               - "src-tauri/**"
               - "tests/config/*.json"

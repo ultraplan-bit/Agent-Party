@@ -1,0 +1,351 @@
+use super::records::{LStr, RawItem, RawSource};
+use super::text::tag_content;
+use crate::session_manager::model::{
+    DiffFile, DiffOp, DiffSummary, ImageRef, ImageSource, MessageMeta, SessionBlock, ToolKind,
+    ToolStatus,
+};
+use crate::session_manager::providers::blocks::{
+    estimate_base64_size, first_string_field, line_change_counts, normalize_tool, one_line_title,
+    preview, preview_chars, refine_shell_kind, split_mcp_name, title_agent, title_ask, title_mcp,
+    title_other, title_path, title_read, title_search, title_shell, title_todo, title_web,
+    NormalizedTool, ToolSource, INPUT_PREVIEW_CHARS, THINKING_PREVIEW_CHARS,
+};
+use crate::session_manager::providers::utils::JsonlSpan;
+use serde_json::Value;
+
+pub(super) fn thinking_block(
+    item: &RawItem<'_>,
+    kind: &str,
+    index: usize,
+    duration_ms: Option<u64>,
+    line: JsonlSpan,
+) -> Option<SessionBlock> {
+    let text = item.thinking.as_str().unwrap_or_default();
+    let has_signature = item.signature.as_str().is_some_and(|s| !s.is_empty());
+    let redacted = kind == "redacted_thinking" || (text.trim().is_empty() && has_signature);
+    if text.trim().is_empty() && !redacted {
+        return None;
+    }
+    let p = preview_chars(text, THINKING_PREVIEW_CHARS);
+    Some(SessionBlock::Thinking {
+        text: p.text,
+        summary: None,
+        redacted,
+        duration_ms,
+        full: p
+            .truncated
+            .then(|| line.content_ref(format!("/message/content/{index}/thinking"))),
+    })
+}
+
+pub(super) fn tool_call_block(item: RawItem<'_>, index: usize, line: JsonlSpan) -> SessionBlock {
+    let id = item.id.as_str().unwrap_or_default().to_string();
+    let raw_name = item.name.as_str().unwrap_or("unknown").to_string();
+    let input = item.input.unwrap_or(Value::Null);
+    let input_json = if input.is_null() {
+        String::new()
+    } else {
+        serde_json::to_string(&input).unwrap_or_default()
+    };
+    let p = preview_chars(&input_json, INPUT_PREVIEW_CHARS);
+    let normalized = normalize_tool(ToolSource::Claude, &raw_name, None);
+    let (kind, title, detail) = claude_tool_title(&raw_name, &normalized, &input);
+    let diff = input_diff(&raw_name, &input);
+
+    SessionBlock::ToolCall {
+        id,
+        raw_name,
+        kind,
+        title,
+        detail,
+        server: normalized.server,
+        input_preview: p.text,
+        input_total_len: p.total_len,
+        // 指向参数对象（不是字符串），取全文时由命令层序列化
+        input_full: p
+            .truncated
+            .then(|| line.content_ref(format!("/message/content/{index}/input"))),
+        diff,
+        by_user: false,
+    }
+}
+
+/// Claude Code desktop 标记章节的 MCP 工具名（完整名形如 `mcp__ccd_session__mark_chapter`）。
+/// 前端 `turns.ts` 的 `MARK_CHAPTER_TOOL` 与此一致。
+const MARK_CHAPTER_TOOL: &str = "mark_chapter";
+
+/// 按 §3.3 提炼 Claude 工具的 kind（Bash 细化为 search）、标题与次要信息。
+pub(super) fn claude_tool_title(
+    raw_name: &str,
+    normalized: &NormalizedTool,
+    input: &Value,
+) -> (ToolKind, String, Option<String>) {
+    let s = |key: &str| {
+        input
+            .get(key)
+            .and_then(Value::as_str)
+            .filter(|v| !v.trim().is_empty())
+    };
+    let kind = normalized.kind;
+
+    if kind == ToolKind::Mcp {
+        let (server, tool) = split_mcp_name(raw_name)
+            .unwrap_or((normalized.server.as_deref().unwrap_or_default(), raw_name));
+        // Claude Code desktop 的章节标记：标题就是章节名，阅读页据此渲染成章节而不是普通步骤。
+        // 只认工具名，不认 server（`ccd_session` 是桌面端内部名，可能改）
+        if tool == MARK_CHAPTER_TOOL {
+            if let Some(title) = s("title") {
+                return (
+                    kind,
+                    one_line_title(title),
+                    s("summary").map(one_line_title),
+                );
+            }
+        }
+        return (kind, title_mcp(server, tool), first_string_field(input));
+    }
+
+    match raw_name {
+        "Bash" => {
+            let command = s("command").unwrap_or_default();
+            (
+                refine_shell_kind(command),
+                title_shell(command),
+                s("description").map(one_line_title),
+            )
+        }
+        "Read" => {
+            let u = |key: &str| input.get(key).and_then(Value::as_u64);
+            let (title, detail) =
+                title_read(s("file_path").unwrap_or_default(), u("offset"), u("limit"));
+            (kind, title, detail)
+        }
+        "Grep" => (
+            kind,
+            title_search(
+                s("pattern").unwrap_or_default(),
+                s("path").or_else(|| s("glob")),
+            ),
+            s("output_mode").map(str::to_string),
+        ),
+        "Glob" => (
+            kind,
+            title_search(s("pattern").unwrap_or_default(), s("path")),
+            None,
+        ),
+        "ToolSearch" => (
+            kind,
+            title_search(s("query").unwrap_or_default(), None),
+            None,
+        ),
+        "Edit" | "MultiEdit" | "Write" => {
+            (kind, title_path(s("file_path").unwrap_or_default()), None)
+        }
+        "NotebookEdit" => (
+            kind,
+            title_path(s("notebook_path").unwrap_or_default()),
+            None,
+        ),
+        "WebFetch" => (kind, title_web(&[s("url").unwrap_or_default()]), None),
+        "WebSearch" => (kind, title_web(&[s("query").unwrap_or_default()]), None),
+        "Agent" | "Task" => (
+            kind,
+            title_agent(s("description").or_else(|| s("prompt")).unwrap_or_default()),
+            s("model").map(str::to_string),
+        ),
+        "AskUserQuestion" => {
+            let question = input
+                .get("questions")
+                .and_then(Value::as_array)
+                .and_then(|qs| qs.first())
+                .and_then(|q| q.get("question"))
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            (kind, title_ask(question), None)
+        }
+        "TodoWrite" => {
+            let count = input
+                .get("todos")
+                .and_then(Value::as_array)
+                .map_or(0, Vec::len);
+            (kind, title_todo(count), None)
+        }
+        _ if kind == ToolKind::Agent => (
+            kind,
+            first_string_field(input).unwrap_or_else(|| title_other(raw_name)),
+            None,
+        ),
+        _ => (kind, title_other(raw_name), first_string_field(input)),
+    }
+}
+
+/// 从工具参数估算的 diff；结果记录到来后用 `structuredPatch` 修正（见 `backfill_call`）。
+pub(super) fn input_diff(raw_name: &str, input: &Value) -> Option<DiffSummary> {
+    fn s<'v>(value: &'v Value, key: &str) -> &'v str {
+        value.get(key).and_then(Value::as_str).unwrap_or_default()
+    }
+    let path = s(input, "file_path");
+    let (op, added, removed) = match raw_name {
+        "Edit" => {
+            let (added, removed) =
+                line_change_counts(s(input, "old_string"), s(input, "new_string"));
+            (DiffOp::Update, added, removed)
+        }
+        "MultiEdit" => {
+            let edits = input.get("edits").and_then(Value::as_array)?;
+            edits
+                .iter()
+                .fold((DiffOp::Update, 0, 0), |(op, a, r), edit| {
+                    let (added, removed) =
+                        line_change_counts(s(edit, "old_string"), s(edit, "new_string"));
+                    (op, a + added, r + removed)
+                })
+        }
+        "Write" => {
+            let lines = u32::try_from(s(input, "content").lines().count()).unwrap_or(u32::MAX);
+            (DiffOp::Add, lines, 0)
+        }
+        _ => return None,
+    };
+    if path.is_empty() {
+        return None;
+    }
+    Some(DiffSummary {
+        files: vec![DiffFile {
+            path: path.to_string(),
+            op,
+            added,
+            removed,
+        }],
+        added,
+        removed,
+        full: None,
+    })
+}
+
+pub(super) fn image_ref(
+    source: Option<&RawSource<'_>>,
+    pointer: String,
+    line: JsonlSpan,
+) -> Option<ImageRef> {
+    let source = source?;
+    if source.kind.as_str() != Some("base64") {
+        return None;
+    }
+    let data = source.data.as_str()?;
+    Some(ImageRef {
+        source: ImageSource::Inline {
+            content: line.content_ref(pointer),
+        },
+        media_type: source
+            .media_type
+            .as_str()
+            .unwrap_or("application/octet-stream")
+            .to_string(),
+        size: estimate_base64_size(data.len()),
+        alt: None,
+    })
+}
+
+/// 用户 `!cmd`：`<bash-input>cmd</bash-input><bash-stdout>…</bash-stdout><bash-stderr>…</bash-stderr>`
+pub(super) fn user_bash_blocks(text: &str, uuid: Option<&str>) -> Vec<SessionBlock> {
+    let command = tag_content(text, "bash-input").unwrap_or_default();
+    let id = format!("user-bash-{}", uuid.unwrap_or_default());
+    let input = preview_chars(command, INPUT_PREVIEW_CHARS);
+    let mut blocks = vec![SessionBlock::ToolCall {
+        id: id.clone(),
+        raw_name: "Bash".to_string(),
+        kind: refine_shell_kind(command),
+        title: title_shell(command),
+        detail: None,
+        server: None,
+        input_preview: input.text,
+        input_total_len: input.total_len,
+        input_full: None,
+        diff: None,
+        by_user: true,
+    }];
+
+    let stdout = tag_content(text, "bash-stdout");
+    let stderr = tag_content(text, "bash-stderr");
+    if stdout.is_some() || stderr.is_some() {
+        let stdout = stdout.unwrap_or_default().trim_end();
+        let stderr = stderr.unwrap_or_default().trim_end();
+        let output = match (stdout.is_empty(), stderr.is_empty()) {
+            (_, true) => stdout.to_string(),
+            (true, false) => stderr.to_string(),
+            (false, false) => format!("{stdout}\n{stderr}"),
+        };
+        let p = preview(&output);
+        blocks.push(SessionBlock::ToolResult {
+            call_id: id,
+            // 只有 stderr 不代表失败，状态未知
+            status: if stderr.is_empty() {
+                ToolStatus::Success
+            } else {
+                ToolStatus::Unknown
+            },
+            preview: p.text,
+            total_len: p.total_len,
+            line_count: p.line_count,
+            truncated: p.truncated,
+            full: None,
+            exit_code: None,
+            duration_ms: None,
+            images: Vec::new(),
+            saved_path: None,
+        });
+    }
+    blocks
+}
+
+pub(super) fn message_meta(
+    model: &LStr<'_>,
+    usage: Option<&Value>,
+    stop_reason: &LStr<'_>,
+) -> Option<MessageMeta> {
+    // 0 视为缺省，省掉序列化体积
+    let tokens = |key: &str| {
+        usage
+            .and_then(|u| u.get(key))
+            .and_then(Value::as_u64)
+            .filter(|n| *n > 0)
+    };
+    let meta = MessageMeta {
+        model: model
+            .as_str()
+            .filter(|m| !m.is_empty() && *m != "<synthetic>")
+            .map(str::to_string),
+        input_tokens: tokens("input_tokens"),
+        output_tokens: tokens("output_tokens"),
+        cache_read_tokens: tokens("cache_read_input_tokens"),
+        cache_write_tokens: tokens("cache_creation_input_tokens"),
+        stop_reason: stop_reason.as_str().map(str::to_string),
+        ..MessageMeta::default()
+    };
+    (meta != MessageMeta::default()).then_some(meta)
+}
+
+/// 同一回复拆成的多条记录：后到的非空字段覆盖先前的（usage 以最后一块为准）。
+pub(super) fn merge_meta(target: &mut Option<MessageMeta>, next: Option<MessageMeta>) {
+    let Some(next) = next else { return };
+    let Some(current) = target.as_mut() else {
+        *target = Some(next);
+        return;
+    };
+    macro_rules! take {
+        ($($field:ident),*) => {$(
+            if next.$field.is_some() {
+                current.$field = next.$field;
+            }
+        )*};
+    }
+    take!(
+        model,
+        input_tokens,
+        output_tokens,
+        cache_read_tokens,
+        cache_write_tokens,
+        stop_reason
+    );
+}

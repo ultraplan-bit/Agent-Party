@@ -148,11 +148,12 @@ async fn connect(
             if !spec.env.contains_key("PATH") {
                 // GUI launches can inherit only launchd's minimal PATH. The
                 // login-shell PATH is resolved once per process, off the executor.
-                let login_path =
-                    tokio::task::spawn_blocking(crate::commands::cached_login_shell_path)
-                        .await
-                        .ok()
-                        .flatten();
+                let login_path = tokio::task::spawn_blocking(
+                    crate::tool_runtime::environment::cached_login_shell_path,
+                )
+                .await
+                .ok()
+                .flatten();
                 let inherited = std::env::var("PATH").unwrap_or_default();
                 apply_login_shell_path(&mut command, login_path.as_deref(), &inherited);
             }
@@ -238,7 +239,7 @@ fn apply_login_shell_path(command: &mut Command, login_path: Option<&str>, inher
     if let Some(login_path) = login_path {
         command.env(
             "PATH",
-            crate::commands::merge_path_segments(login_path, inherited),
+            crate::tool_runtime::environment::merge_path_segments(login_path, inherited),
         );
     }
 }

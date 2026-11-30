@@ -1,0 +1,68 @@
+import type { McpServer } from "@/types";
+import { type PastedServer } from "../mcpDraft";
+import { APP_IDS_WITH, type AppIdWith } from "@/config/appSpecs";
+export type AppsState = Record<AppIdWith<"mcp">, boolean>;
+
+/**
+ * 不支持 SSE 的应用。Codex 的 `[mcp_servers.*]` 只有 stdio / Streamable HTTP，
+ * 写进去的 SSE 地址会被当成 Streamable HTTP 连接（#8882）；Pi、Antigravity 的
+ * 写入直接拒绝 SSE（`mcp/pi.rs`、`mcp/agy.rs`）。
+ */
+export const SSE_AS_HTTP_APPS: readonly AppIdWith<"mcp">[] = ["codex"];
+export const SSE_REJECTED_APPS: readonly AppIdWith<"mcp">[] = ["pi", "agy"];
+
+export interface MetaDraft {
+  name: string;
+  description: string;
+  tags: string;
+  homepage: string;
+  docs: string;
+}
+
+export interface BatchItem extends PastedServer {
+  exists: boolean;
+  include: boolean;
+}
+
+export interface McpFormModalProps {
+  /** 编辑时传：服务器的键名（不能改） */
+  editingId?: string;
+  initialData?: McpServer;
+  /** 现有全部服务器（查重、批量覆盖用） */
+  existingServers?: Record<string, McpServer>;
+  /** 「写入到」里列出的应用（应用页里设为显示的） */
+  visibleAppIds?: AppIdWith<"mcp">[];
+  onSave: () => void | Promise<void>;
+  onClose: () => void;
+}
+
+export const emptyMeta = (): MetaDraft => ({
+  name: "",
+  description: "",
+  tags: "",
+  homepage: "",
+  docs: "",
+});
+
+export function metaOf(server?: McpServer): MetaDraft {
+  if (!server) return emptyMeta();
+  return {
+    // 显示名和键名一样时不必重复填
+    name: server.name && server.name !== server.id ? server.name : "",
+    description: server.description ?? "",
+    tags: (server.tags ?? []).join(", "),
+    homepage: server.homepage ?? "",
+    docs: server.docs ?? "",
+  };
+}
+
+export function appsOf(
+  server: McpServer | undefined,
+  defaults: readonly AppIdWith<"mcp">[],
+): AppsState {
+  const out = {} as AppsState;
+  for (const app of APP_IDS_WITH.mcp) {
+    out[app] = server ? Boolean(server.apps?.[app]) : defaults.includes(app);
+  }
+  return out;
+}

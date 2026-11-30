@@ -12,8 +12,11 @@
 //! ```text
 //! database/
 //! ├── mod.rs        - Database 结构体 + 初始化
-//! ├── schema.rs     - 表结构定义 + 格式校验
-//! ├── backup.rs     - SQL 导入导出 + 快照备份
+//! ├── schema.rs     - 首次初始化 + 格式校验
+//! ├── schema/       - 当前表结构 + 结构回归测试
+//! ├── model_pricing/ - 按模型来源分组的内置定价
+//! ├── backup.rs     - 备份锁 + 完整性校验
+//! ├── backup/       - SQL 导入导出 + 快照备份 + 回归测试
 //! └── dao/          - 数据访问对象
 //!     ├── providers.rs
 //!     ├── mcp.rs
@@ -24,6 +27,7 @@
 
 pub(crate) mod backup;
 mod dao;
+mod model_pricing;
 mod schema;
 
 #[cfg(test)]
@@ -49,7 +53,7 @@ use std::sync::{Mutex, MutexGuard};
 
 /// 当前 Schema 版本号
 /// 当前格式唯一受支持；格式变化递增版本，不提供旧版本升级路径。
-/// 31 同时包含 Profile 用途和统一提示词结构，拒绝两个任务分支各自的 30 格式。
+/// 31 包含 Profile 用途和统一提示词结构；本次职责拆分保持主线格式不变。
 pub(crate) const SCHEMA_VERSION: i32 = 31;
 
 /// 安全地序列化 JSON，避免 unwrap panic

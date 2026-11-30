@@ -1,6 +1,6 @@
 //! 连通检测日志 DAO
 //!
-//! 连通检测已不再写日志；`stream_check_logs` 表只为兼容旧库保留，这里只负责清理残留行。
+//! 当前主线格式中的连通检测记录保留策略；本模块只执行既有的定期清理。
 
 use crate::database::{lock_conn, Database};
 use crate::error::AppError;

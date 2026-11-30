@@ -136,6 +136,10 @@ mod tests {
         for entry in fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
             if path.is_dir() {
+                // 拆出的测试模块遵循 tests/ 目录约定；其余目录仍检查生产规则。
+                if path.file_name().is_some_and(|name| name == "tests") {
+                    continue;
+                }
                 scan(&path, root, hits);
                 continue;
             }
@@ -175,6 +179,31 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn scan_excludes_test_directories_but_checks_neighboring_modules() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let test_dir = root.join("provider/tests/nested");
+        let helper_dir = root.join("provider/test_helpers");
+        fs::create_dir_all(&test_dir).unwrap();
+        fs::create_dir_all(&helper_dir).unwrap();
+        let direct_read = "db.get_current_provider(&app);\n";
+        fs::write(test_dir.join("fixture.rs"), direct_read).unwrap();
+        fs::write(helper_dir.join("fixture.rs"), direct_read).unwrap();
+        fs::write(root.join("provider/service.rs"), direct_read).unwrap();
+
+        let mut hits = Vec::new();
+        scan(root, root, &mut hits);
+        hits.sort();
+        assert_eq!(
+            hits,
+            [
+                "provider/service.rs:1: db.get_current_provider(&app);",
+                "provider/test_helpers/fixture.rs:1: db.get_current_provider(&app);",
+            ]
+        );
     }
 
     #[test]

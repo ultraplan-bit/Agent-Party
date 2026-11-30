@@ -39,9 +39,8 @@ pub(crate) fn projection(provider: &Provider) -> Result<GrokProjection, AppError
     GrokProjection::of(&provider.settings_config, is_official(provider))
 }
 
-/// 上次写进 live 的表。有写入记录就按记录；这台设备上新版还没写过（刚从旧版升级）时，
-/// 按旧版的写法推断：旧版把 `live_owner` 的行整份写进 live，它的 `models.default` 指的就是
-/// Agent Party 的表。用户的其他表旧版也会原样写回，但证明不了是 Agent Party 的，不删。
+/// 已有写入记录优先；首次应用主动导入的当前供应商时，按合法投影取得其模型表。
+/// 无法解析当前供应商时返回错误，不根据旧字段猜测并删除用户的表。
 pub(crate) fn retired_tables(
     store: &DeviceStore,
     live_owner: Option<&Provider>,
@@ -52,29 +51,11 @@ pub(crate) fn retired_tables(
     let Some(owner) = live_owner.filter(|owner| !is_official(owner)) else {
         return Ok(Vec::new());
     };
-    if let Ok(projection) = projection(owner) {
-        return Ok(projection.written_tables());
-    }
-    // 行本身过不了校验（比如旧版回填把默认模型改成了内置的），就按行里写的名字删。
-    Ok(owner
-        .settings_config
-        .get("config")
-        .and_then(|config| config.as_str())
-        .and_then(|text| text.parse::<toml_edit::DocumentMut>().ok())
-        .and_then(|doc| {
-            doc.get("models")
-                .and_then(|models| models.get("default"))
-                .and_then(toml_edit::Item::as_str)
-                .map(str::trim)
-                .filter(|name| !name.is_empty())
-                .map(str::to_string)
-        })
-        .into_iter()
-        .collect())
+    Ok(projection(owner)?.written_tables())
 }
 
 /// 切到 `target`：同一个操作里写 live、改指针、记下写的表。`live_owner` 是 live 现在
-/// 对应的供应商（直连指针那家），只在没有写入记录时用来推断旧版写的表。
+/// 对应的供应商（直连指针那家），只在没有写入记录时用来定位当前导入供应商的表。
 pub(crate) fn switch_to(
     db: &Database,
     live_owner: Option<&Provider>,

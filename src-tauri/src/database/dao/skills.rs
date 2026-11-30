@@ -178,14 +178,6 @@ impl Database {
         Ok(affected > 0)
     }
 
-    /// 清空所有 Skills（用于迁移）
-    pub fn clear_skills(&self) -> Result<(), AppError> {
-        let conn = lock_conn!(self.conn);
-        conn.execute("DELETE FROM skills", [])
-            .map_err(|e| AppError::Database(e.to_string()))?;
-        Ok(())
-    }
-
     /// 更新 Skill 的应用启用状态
     pub fn update_skill_apps(&self, id: &str, apps: &SkillApps) -> Result<bool, AppError> {
         let conn = lock_conn!(self.conn);
@@ -275,7 +267,7 @@ impl Database {
             return Ok(0);
         }
 
-        // 兼容升级前已经存在的用户选择，并记录初始化状态，避免以后删空后恢复默认值。
+        // 保留当前库中已有的仓库选择，记录首次初始化状态，避免删空后恢复默认值。
         if !self.get_skill_repos()?.is_empty() {
             self.set_setting(INITIALIZED_KEY, "true")?;
             return Ok(0);

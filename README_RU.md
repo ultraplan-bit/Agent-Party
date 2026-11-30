@@ -22,7 +22,7 @@ pnpm dev
 
 ## Документация
 
-[Руководство](docs/user-manual/en/README.md) · [Участие в разработке](CONTRIBUTING.md) · [Безопасность](SECURITY.md) · [История изменений](CHANGELOG.md)
+[Обзор документации](docs/README.md) · [Руководство](docs/user-manual/en/README.md) · [Участие в разработке](CONTRIBUTING.md) · [Безопасность](SECURITY.md) · [История изменений](CHANGELOG.md)
 
 ## Проект и происхождение
 
