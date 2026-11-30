@@ -8,13 +8,13 @@ const ROOT = path.resolve(__dirname, "../..");
 
 const READMES = [
   ["README.md", "English"],
-  ["README_ZH.md", "简体中文"],
-  ["README_ZH-TW.md", "繁體中文"],
-  ["README_JA.md", "日本語"],
-  ["README_KO.md", "한국어"],
-  ["README_TR.md", "Türkçe"],
-  ["README_RU.md", "Русский"],
-  ["README_DE.md", "Deutsch"],
+  ["docs/project-readmes/README_ZH.md", "简体中文"],
+  ["docs/project-readmes/README_ZH-TW.md", "繁體中文"],
+  ["docs/project-readmes/README_JA.md", "日本語"],
+  ["docs/project-readmes/README_KO.md", "한국어"],
+  ["docs/project-readmes/README_TR.md", "Türkçe"],
+  ["docs/project-readmes/README_RU.md", "Русский"],
+  ["docs/project-readmes/README_DE.md", "Deutsch"],
 ] as const;
 
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
@@ -22,9 +22,11 @@ const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
 const headingLevels = (text: string) =>
   [...text.matchAll(/^(#{1,4}) /gm)].map((m) => m[1].length);
 
-const htmlLinks = (text: string) =>
+const htmlLinks = (text: string, file: string) =>
   [...text.matchAll(/(?:href|src)="([^"]+)"/g)].map((m) =>
-    m[1].replace(/^(assets\/release-notes\/.+)-zh(\.png)$/, "$1-en$2"),
+    path.posix
+      .normalize(path.posix.join(path.posix.dirname(file), m[1]))
+      .replace(/^(assets\/release-notes\/.+)-zh(\.png)$/, "$1-en$2"),
   );
 
 const english = read("README.md");
@@ -39,16 +41,15 @@ describe.each(READMES)("%s", (file) => {
   it("links every other README from its language switcher", () => {
     const switcher = text
       .split("\n")
-      .find(
-        (line) => line.includes("(CHANGELOG.md)") && line.includes("README"),
-      );
+      .find((line) => line.includes("CHANGELOG.md") && line.includes("README"));
     expect(switcher, "language switcher line").toBeDefined();
     for (const [other, name] of READMES) {
       if (other === file) {
         expect(switcher).toContain(name);
         expect(switcher).not.toContain(`(${other})`);
       } else {
-        expect(switcher).toContain(`[${name}](${other})`);
+        const target = path.posix.relative(path.posix.dirname(file), other);
+        expect(switcher).toContain(`[${name}](${target})`);
       }
     }
   });
@@ -58,6 +59,6 @@ describe.each(READMES)("%s", (file) => {
   });
 
   it("keeps every HTML link and image in the same order as the English README", () => {
-    expect(htmlLinks(text)).toEqual(htmlLinks(english));
+    expect(htmlLinks(text, file)).toEqual(htmlLinks(english, "README.md"));
   });
 });

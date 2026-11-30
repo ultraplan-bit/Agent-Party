@@ -1,6 +1,6 @@
 # Agent Party
 
-English | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [Changelog](CHANGELOG.md)
+English | [简体中文](docs/project-readmes/README_ZH.md) | [繁體中文](docs/project-readmes/README_ZH-TW.md) | [日本語](docs/project-readmes/README_JA.md) | [한국어](docs/project-readmes/README_KO.md) | [Türkçe](docs/project-readmes/README_TR.md) | [Русский](docs/project-readmes/README_RU.md) | [Deutsch](docs/project-readmes/README_DE.md) | [Changelog](CHANGELOG.md)
 
 Agent Party is a desktop app for managing AI agents, API providers, MCP servers, skills, prompts, projects, sessions, and usage. It supports direct connections and local routing for supported agents.
 

@@ -1,12 +1,12 @@
 # Agent Party
 
-[English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | Русский | [Deutsch](README_DE.md) | [История изменений](CHANGELOG.md)
+[English](../../README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | Русский | [Deutsch](README_DE.md) | [История изменений](../../CHANGELOG.md)
 
 Agent Party — настольное приложение для управления ИИ-агентами, API-провайдерами, MCP, навыками, промптами, проектами, сеансами и статистикой использования. Для поддерживаемых агентов доступны прямое подключение и локальная маршрутизация.
 
 ## Сборка из исходного кода
 
-Установите Node.js, pnpm, Rust и системные зависимости согласно [CONTRIBUTING.md](CONTRIBUTING.md), затем выполните:
+Установите Node.js, pnpm, Rust и системные зависимости согласно [CONTRIBUTING.md](../../CONTRIBUTING.md), затем выполните:
 
 ```bash
 corepack enable
@@ -22,8 +22,8 @@ pnpm dev
 
 ## Документация
 
-[Обзор документации](docs/README.md) · [Руководство](docs/user-manual/en/README.md) · [Участие в разработке](CONTRIBUTING.md) · [Безопасность](SECURITY.md) · [История изменений](CHANGELOG.md)
+[Обзор документации](../README.md) · [Руководство](../user-manual/en/README.md) · [Участие в разработке](../../CONTRIBUTING.md) · [Безопасность](../../SECURITY.md) · [История изменений](../../CHANGELOG.md)
 
 ## Проект и происхождение
 
-Agent Party независимо поддерживается [ultraplan-bit](https://github.com/ultraplan-bit/cc-switch). Проект основан на [исходном проекте](https://github.com/farion1231/cc-switch), с самостоятельной разработкой управления настройками, Profile, развёртывания ресурсов и обработки данных. Это не официальный выпуск исходного проекта. Оригинальная лицензия MIT и уведомление об авторских правах Jason Young сохранены в [LICENSE](LICENSE). История происхождения приведена в [UPSTREAM.md](UPSTREAM.md). URL репозитория будет переименован отдельно.
+Agent Party независимо поддерживается [ultraplan-bit](https://github.com/ultraplan-bit/cc-switch). Проект основан на [исходном проекте](https://github.com/farion1231/cc-switch), с самостоятельной разработкой управления настройками, Profile, развёртывания ресурсов и обработки данных. Это не официальный выпуск исходного проекта. Оригинальная лицензия MIT и уведомление об авторских правах Jason Young сохранены в [LICENSE](../../LICENSE). История происхождения приведена в [UPSTREAM.md](../../UPSTREAM.md). URL репозитория будет переименован отдельно.

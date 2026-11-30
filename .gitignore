@@ -20,7 +20,8 @@ GEMINI.md
 /.vscode
 vitest-report.json
 nul
-agent-project-profile-task-list.md
+# Local task notes and scratch documentation
+/docs/local/
 # Flatpak build artifacts
 flatpak/agent-party.deb
 flatpak-build/

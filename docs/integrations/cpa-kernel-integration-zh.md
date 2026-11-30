@@ -53,7 +53,7 @@ CPA 的用量队列按读取即消费处理。Agent Party 只保留白名单计�
 
 2026-11-29 验证：38 项 CPA 定向检查全部通过，包含真实 CPA 内核的 Claude/Codex 原生和跨协议请求、SSE、工具参数、五个 Agent 的 API Key 协议、模型/凭据归属、桌面路由/聚合/故障切换、原生文件恢复、用量归档、失败重放和 Windows 目录权限。
 
-全量后端单元回归首跑 3395 通过、4 失败、15 忽略。4 项失败是 Windows 沙箱符号链接权限和 PATH 环境造成，使用同一测试二进制在正常权限下逐项复跑全部通过；不将首跑记录改写为全绿。集成套件在正常权限下完整复跑 209 项全部通过。Clippy `--all-targets --features test-hooks -- -D warnings` 通过。日志分别为 `cpa-verified-tests.log`、`cpa-backend-unit.log`、`cpa-integration-rerun.log`、`cpa-clippy-final.log`。
+全量后端单元回归首跑 3395 通过、4 失败、15 忽略。4 项失败是 Windows 沙箱符号链接权限和 PATH 环境造成，使用同一测试二进制在正常权限下逐项复跑全部通过；不将首跑记录改写为全绿。集成套件在正常权限下完整复跑 209 项全部通过。Clippy `--all-targets --features test-hooks -- -D warnings` 通过。上述验证的原始日志仅为本地临时产物，保留时统一归档到 `release/logs/`，不随仓库分发。
 
 前端类型检查、13 项相关组件检查、51 项语言检查、Knip 和生产构建已通过。尚未完成真实 Agent CLI、真实模型 API、托管账号及发布安装包的端到端验收。非 Windows x64 内核安装、跨平台打包及 OAuth/云认证仍是后续工作。
 

@@ -65,6 +65,7 @@ jobs:
               - ".github/workflows/release.yml"
             readme:
               - "README*.md"
+              - "docs/project-readmes/README*.md"
             frontend_contracts:
               - "src-tauri/src/lib.rs"
               - "src-tauri/src/ipc.rs"
@@ -199,7 +200,7 @@ jobs:
       - name: Unit tests
         run: pnpm test:unit --project=jsdom --shard=${{ matrix.shard }}/2
 
-  # 只改 README*.md 时不触发整套前端检查，单独跑多语言 README 一致性测试。
+  # 只改项目 README 时不触发整套前端检查，单独跑多语言 README 一致性测试。
   readme-parity:
     name: README Parity
     runs-on: ubuntu-latest

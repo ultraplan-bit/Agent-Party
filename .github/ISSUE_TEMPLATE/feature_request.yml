@@ -11,7 +11,7 @@ body:
       options:
         - label: |
             I have read the [project documentation](https://github.com/ultraplan-bit/cc-switch/blob/main/README.md).
-            我已阅读[项目文档](https://github.com/ultraplan-bit/cc-switch/blob/main/README_ZH.md)。
+            我已阅读[项目文档](https://github.com/ultraplan-bit/cc-switch/blob/main/docs/project-readmes/README_ZH.md)。
           required: true
         - label: |
             I have searched for [existing issues](https://github.com/ultraplan-bit/cc-switch/issues), including closed ones.

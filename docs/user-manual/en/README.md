@@ -110,9 +110,9 @@
 
 - Documentation version: v4.0.4
 - Last updated: 2026-10-07
-- Applicable to Agent Party v4.0.4+
+- Content baseline: Agent Party v4.0.4. Later releases may differ; see the [release notes](../../release-notes/) for changes after this manual was last updated.
 
-### Recent Major Changes (v4.0)
+### Major Changes in v4.0
 
 - **Redesigned interface**: the top navigation is replaced by a left sidebar, with separate pages for Usage, Accounts, MCP, Skills, Prompts, Sessions, and Apps; Settings is split into six groups: General, App config, Local routing, Network, Data, About — see [1.3 Interface Overview](./1-getting-started/1.3-interface.md) and [1.5 Personalization](./1-getting-started/1.5-settings.md)
 - **Three connection modes: Direct / Routing / Aggregation**: chosen at the top of each app page; going back to direct is one step — see [2.2 Switch Provider](./2-providers/2.2-switch.md)

@@ -12,9 +12,9 @@
 
 ## Version / 版本 / バージョン
 
-- Documentation version: v3.16.0
-- Last updated: 2026-05-29
-- Compatible with Agent Party v3.16.0+
+- Manual content baseline: v4.0.4 (see the language-specific indexes).
+- Later application changes are recorded in the [release notes](../release-notes/); this baseline does not claim compatibility with every later release.
+- The language-specific indexes contain the localized contents and their update notes.
 
 ## Links
 

@@ -1,12 +1,12 @@
 # Agent Party
 
-[English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | 한국어 | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [변경 이력](CHANGELOG.md)
+[English](../../README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | 한국어 | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [변경 이력](../../CHANGELOG.md)
 
 Agent Party는 AI 에이전트, API 제공자, MCP, 스킬, 프롬프트, 프로젝트, 세션 및 사용량을 관리하는 데스크톱 앱입니다. 지원하는 에이전트에서 직접 연결과 로컬 라우팅을 사용할 수 있습니다.
 
 ## 소스에서 빌드
 
-[CONTRIBUTING.md](CONTRIBUTING.md)에 명시된 Node.js, pnpm, Rust 및 시스템 의존성을 설치한 뒤 실행하세요.
+[CONTRIBUTING.md](../../CONTRIBUTING.md)에 명시된 Node.js, pnpm, Rust 및 시스템 의존성을 설치한 뒤 실행하세요.
 
 ```bash
 corepack enable
@@ -22,8 +22,8 @@ pnpm dev
 
 ## 문서
 
-[문서 목록](docs/README.md) · [사용 설명서](docs/user-manual/en/README.md) · [기여 안내](CONTRIBUTING.md) · [보안](SECURITY.md) · [변경 이력](CHANGELOG.md)
+[문서 목록](../README.md) · [사용 설명서](../user-manual/en/README.md) · [기여 안내](../../CONTRIBUTING.md) · [보안](../../SECURITY.md) · [변경 이력](../../CHANGELOG.md)
 
 ## 프로젝트와 출처
 
-Agent Party는 [ultraplan-bit](https://github.com/ultraplan-bit/cc-switch)가 독립적으로 관리합니다. [상위 프로젝트](https://github.com/farion1231/cc-switch)에서 시작하여 설정 관리, Profile, 리소스 배포 및 데이터 처리를 독자적으로 개발하며 상위 프로젝트의 공식 배포판이 아닙니다. 원래 MIT 라이선스와 Jason Young의 저작권 표시는 [LICENSE](LICENSE)에 보존되어 있습니다. 출처 기록은 [UPSTREAM.md](UPSTREAM.md)를 참조하세요. 저장소 URL은 이후 별도로 변경합니다.
+Agent Party는 [ultraplan-bit](https://github.com/ultraplan-bit/cc-switch)가 독립적으로 관리합니다. [상위 프로젝트](https://github.com/farion1231/cc-switch)에서 시작하여 설정 관리, Profile, 리소스 배포 및 데이터 처리를 독자적으로 개발하며 상위 프로젝트의 공식 배포판이 아닙니다. 원래 MIT 라이선스와 Jason Young의 저작권 표시는 [LICENSE](../../LICENSE)에 보존되어 있습니다. 출처 기록은 [UPSTREAM.md](../../UPSTREAM.md)를 참조하세요. 저장소 URL은 이후 별도로 변경합니다.

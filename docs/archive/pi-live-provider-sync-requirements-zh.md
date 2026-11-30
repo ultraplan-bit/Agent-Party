@@ -1,5 +1,7 @@
 # Pi 显式供应商同步需求
 
+> 历史需求归档：本文保留早期问题、设计目标与验收场景，背景中的“当前”指提出需求时。现行行为以 [Pi 原生契约与实现边界](../integrations/pi-native-contract-zh.md) 为准。
+
 ## 背景
 
 Pi 会读取 `~/.pi/agent/models.json` 中的 `providers`，并把同名显式供应商配置与自己的内置供应商、内置模型合并。当前 Agent Party 会跳过 `anthropic`、`openai`、`deepseek` 等 Pi 内置供应商 ID，导致 Pi 已经加载了显式配置，但 Agent Party 页面没有对应的已启用卡片，也无法正常移除、编辑或重新启用。

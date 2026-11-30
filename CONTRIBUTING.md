@@ -196,7 +196,7 @@ cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings &
 - Split along behavior and dependencies, so each extracted module can be understood and verified on its own. Do not divide files into numbered parts, move code behind broad context objects, or add forwarding layers just to meet a line count.
 - Preset catalogs, translations, fixtures, generated code, and other declarative data are exceptions. Keep their format and generation source clear instead of mechanically fragmenting them.
 - Organize tests by behavior or scenario. Share only genuinely reusable setup, preserve regression coverage, and keep Rust integration modules registered in the existing test binary.
-- Use the [documentation index](docs/README.md) for document placement. Keep root README, contribution, governance, license, changelog, and upstream files at the root; keep component and fixture READMEs beside their code. Build artifacts belong in ignored output directories such as `dist/` and `release/`.
+- Use the [documentation index](docs/README.md) for document placement. Keep root README, contribution, governance, license, changelog, and upstream files at the root; keep component and fixture READMEs beside their code. Build artifacts belong in ignored output directories such as `dist/` and `release/`. Save temporary build/test logs under `release/logs/` and local task notes under `docs/local/` (both ignored); remove disposable logs when the task is complete.
 
 ## Pull Request Guidelines
 
@@ -473,7 +473,7 @@ cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings &
 - 沿行为和依赖边界拆分，使提取后的模块能够独立理解和验证。禁止为了行数机械分成编号文件、传递庞大上下文对象或增加纯转发层。
 - 预设目录、翻译、fixture、生成代码等声明式数据可以例外；明确其格式和生成来源，不机械切碎数据。
 - 测试按行为或场景分组，只共享确实复用的准备逻辑，保留有效回归覆盖；Rust 集成测试继续登记在现有测试二进制中。
-- 文档归类见 [文档导航](docs/README.md)。根 README、贡献说明、治理与许可文件、变更日志和上游记录保留在根目录；组件与 fixture README 留在代码旁。构建产物放在 `dist/`、`release/` 等已忽略的输出目录。
+- 文档归类见 [文档导航](docs/README.md)。根 README、贡献说明、治理与许可文件、变更日志和上游记录保留在根目录；组件与 fixture README 留在代码旁。构建产物放在 `dist/`、`release/` 等已忽略的输出目录。临时构建/测试日志统一放在 `release/logs/`，本地任务笔记放在 `docs/local/`（两者均不入库）；任务完成后清理无需保留的日志。
 
 ## Pull Request 指南
 
