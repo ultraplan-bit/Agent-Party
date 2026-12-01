@@ -44,6 +44,7 @@ mod grok_config;
 pub mod hermes_config;
 mod host_open;
 mod init_status;
+mod json_config;
 mod jsonc_document;
 mod kimi_config;
 mod kimi_session;

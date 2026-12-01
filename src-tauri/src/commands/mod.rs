@@ -5,7 +5,7 @@ mod claude_account;
 mod codex_oauth;
 mod coding_plan;
 mod config;
-mod copilot;
+pub(crate) mod copilot;
 mod custom_icon;
 mod deeplink;
 mod dsh;
@@ -35,7 +35,7 @@ mod stream_check;
 mod subscription;
 mod sync_support;
 mod terminal_launch;
-mod xai_oauth;
+pub(crate) mod xai_oauth;
 
 mod s3_sync;
 mod usage;

@@ -60,3 +60,24 @@
 - 本轮移动的文档及其相对链接已核对。macOS/Linux 未实际构建，真实 Agent/API 的人工验收仍独立保留。
 
 本次合并交付现有批次，不代表后续可维护性审阅全部完成：盘点仍有 27 个超过 800 行的生产文件，需要按职责与依赖逐项判断是否继续拆分。
+
+## 2026-12-01 剩余大文件：第一批（会话用量、供应商命令、深链接、Profile 编辑器）
+
+在 `main`（`3f2fab28`）的基础上新开 `refactor/session-usage-claude` 任务分支，按审阅清单“先职责混杂、先例明确”的顺序处理四项，未提交、合并或推送，等待验收。
+
+- **会话用量（Claude 路径）**：`services/session_usage.rs` 2,530 → 122 行门面，拆为 `common.rs`（同步结果、游标读写、计时校验、成本列、解析器共用）、`timing.rs`（对话链与耗时估算）、`claude.rs`（Claude 解析/文件扫描/增量同步）、`claude/persistence.rs`（字节游标、去重/补全、定价列），测试迁到 `tests.rs` 并保持入口注册。沿用既有 `session_usage_codex` 目录范式。
+- **供应商命令层**：`commands/provider.rs` 1,409 → 1,019 行，用量查询编排（Copilot / Coding Plan / 余额 / 官方订阅 / JS 脚本）下沉到 `services/provider/usage_query.rs`，命令层只保留 Tauri 适配（emit / 缓存 / 托盘）；凭据解析测试随逻辑迁入服务模块。
+- **深链接导入**：`deeplink/provider.rs` 1,732 → 502 行，拆为 `provider/build.rs`（各应用 settings 构造）、`provider/merge.rs`（外部配置合并/解析）、`provider/meta.rs`（用量脚本 meta）；`ApiFormat`、值与输入校验留在门面。106 项 deeplink 测试未作改动即通过。
+- **Profile 编辑器**：`ProfileEditPanel.tsx` 961 → 562 行，四个页签拆为 `profiles/sections/Profile{Models,Behavior,Resources,Instructions}Section.tsx`。保持页签始终挂载（用 `hidden` 而非条件渲染），以兼容依赖隐藏节点查询的既有测试。
+- **抽取重复**：`claude_mcp.rs` 与 `gemini_mcp.rs` 逐字相同的 `read_json_value`/`write_json_value` 收敛为 `src/json_config.rs` 的 `read_json_or_empty`/`write_json_pretty`。
+
+验证：Rust `cargo check`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过；相关领域定向测试 680 项通过（会话用量、供应商、deeplink、MCP、JSON 配置、Profile）。唯一失败为 `session_usage_grokbuild` 的符号链接夹具（Windows 无建链特权，`os error 1314`），在原代码同样失败，属环境限制。前端因顶层 `node_modules` 软链接缺失无法运行 `tsc`/`Vitest`：已核对四个 section 与主文件无未使用导入/局部变量，`Prettier --check` 与 `git diff --check` 通过，DOM 结构与 `hidden`/`data-unsaved-ignore` 位置与原实现一致；前端类型与组件测试需在依赖完整的环境复跑。盘点从 27 个超 800 行文件降到 24 个。
+
+## 2026-12-01 剩余大文件：第二批（供应商 live 同步、Pi 会话导入）
+
+同一任务分支继续处理两个职责混杂的大文件，未提交、合并或推送。
+
+- **供应商 live 同步**：`services/provider/live.rs` 1,399 → 789 行。拆出 `live/imports.rs`（首次/手动导入默认配置，及启动判定）、`live/additive.rs`（OpenCode/OpenClaw/Hermes 批量导入与删除 live 条目）、`live/codex_auth.rs`（托管 Codex `auth.json` 构造）；门面保留 live 写分发、快照、DSH 初始化与 `sync_current_to_live`，并重导出对外函数。
+- **Pi 会话导入**：`services/session_usage_pi.rs` 1,300 → 174 行门面。拆出 `types.rs`（解析结果、同步状态、请求身份、子会话作用域与 revision 编解码）、`parser.rs`（JSONL 解析、用量记录、`request_id` 合成）、`sync.rs`（目录遍历、增量、游标与去重落库）。沿用 `session_usage_codex` 的目录范式。
+
+验证：`cargo check`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过；跨会话用量、供应商、Profile、MCP、deeplink、供应商命令的定向测试 666 项通过。唯一失败仍是 `session_usage_grokbuild` 的符号链接夹具（Windows 无建链特权，原代码同样失败）。盘点从 24 个超 800 行文件降到 22 个。前端本轮未改动，沿用上一批的限制说明。

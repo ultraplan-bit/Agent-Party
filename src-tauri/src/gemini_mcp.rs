@@ -1,32 +1,13 @@
 use serde_json::{Map, Value};
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use crate::config::atomic_write;
 use crate::error::AppError;
 use crate::gemini_config::get_gemini_settings_path;
+use crate::json_config::{read_json_or_empty, write_json_pretty};
 
 /// 获取 Gemini MCP 配置文件路径（~/.gemini/settings.json）
 fn user_config_path() -> PathBuf {
     get_gemini_settings_path()
-}
-
-fn read_json_value(path: &Path) -> Result<Value, AppError> {
-    if !path.exists() {
-        return Ok(serde_json::json!({}));
-    }
-    let content = fs::read_to_string(path).map_err(|e| AppError::io(path, e))?;
-    let value: Value = serde_json::from_str(&content).map_err(|e| AppError::json(path, e))?;
-    Ok(value)
-}
-
-fn write_json_value(path: &Path, value: &Value) -> Result<(), AppError> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| AppError::io(parent, e))?;
-    }
-    let json =
-        serde_json::to_string_pretty(value).map_err(|e| AppError::JsonSerialize { source: e })?;
-    atomic_write(path, json.as_bytes())
 }
 
 /// 读取 Gemini settings.json 中的 mcpServers 映射
@@ -41,7 +22,7 @@ pub fn read_mcp_servers_map() -> Result<std::collections::HashMap<String, Value>
         return Ok(std::collections::HashMap::new());
     }
 
-    let root = read_json_value(&path)?;
+    let root = read_json_or_empty(&path)?;
     let mut servers: std::collections::HashMap<String, Value> = root
         .get("mcpServers")
         .and_then(|v| v.as_object())
@@ -78,7 +59,7 @@ pub fn set_mcp_servers_map(
 ) -> Result<(), AppError> {
     let path = user_config_path();
     let mut root = if path.exists() {
-        read_json_value(&path)?
+        read_json_or_empty(&path)?
     } else {
         serde_json::json!({})
     };
@@ -162,6 +143,6 @@ pub fn set_mcp_servers_map(
         obj.insert("mcpServers".into(), Value::Object(out));
     }
 
-    write_json_value(&path, &root)?;
+    write_json_pretty(&path, &root)?;
     Ok(())
 }

@@ -2,8 +2,9 @@ use serde_json::{Map, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::config::{atomic_write, get_claude_mcp_path, is_wsl_path};
+use crate::config::{get_claude_mcp_path, is_wsl_path};
 use crate::error::AppError;
+use crate::json_config::{read_json_or_empty, write_json_pretty};
 
 /// 需要在 Windows 上用 cmd /c 包装的命令
 /// 这些命令在 Windows 上实际是 .cmd 批处理文件，需要通过 cmd /c 来执行
@@ -67,24 +68,6 @@ fn user_config_path() -> PathBuf {
     get_claude_mcp_path()
 }
 
-fn read_json_value(path: &Path) -> Result<Value, AppError> {
-    if !path.exists() {
-        return Ok(serde_json::json!({}));
-    }
-    let content = fs::read_to_string(path).map_err(|e| AppError::io(path, e))?;
-    let value: Value = serde_json::from_str(&content).map_err(|e| AppError::json(path, e))?;
-    Ok(value)
-}
-
-fn write_json_value(path: &Path, value: &Value) -> Result<(), AppError> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| AppError::io(parent, e))?;
-    }
-    let json =
-        serde_json::to_string_pretty(value).map_err(|e| AppError::JsonSerialize { source: e })?;
-    atomic_write(path, json.as_bytes())
-}
-
 pub fn read_mcp_json() -> Result<Option<String>, AppError> {
     let path = user_config_path();
     if !path.exists() {
@@ -99,7 +82,7 @@ pub fn read_mcp_json() -> Result<Option<String>, AppError> {
 pub fn set_has_completed_onboarding() -> Result<bool, AppError> {
     let path = user_config_path();
     let mut root = if path.exists() {
-        read_json_value(&path)?
+        read_json_or_empty(&path)?
     } else {
         serde_json::json!({})
     };
@@ -117,7 +100,7 @@ pub fn set_has_completed_onboarding() -> Result<bool, AppError> {
     }
 
     obj.insert("hasCompletedOnboarding".into(), Value::Bool(true));
-    write_json_value(&path, &root)?;
+    write_json_pretty(&path, &root)?;
     Ok(true)
 }
 
@@ -129,7 +112,7 @@ pub fn clear_has_completed_onboarding() -> Result<bool, AppError> {
         return Ok(false);
     }
 
-    let mut root = read_json_value(&path)?;
+    let mut root = read_json_or_empty(&path)?;
     let obj = root
         .as_object_mut()
         .ok_or_else(|| AppError::Config("~/.claude.json 根必须是对象".into()))?;
@@ -139,7 +122,7 @@ pub fn clear_has_completed_onboarding() -> Result<bool, AppError> {
         return Ok(false);
     }
 
-    write_json_value(&path, &root)?;
+    write_json_pretty(&path, &root)?;
     Ok(true)
 }
 
@@ -150,7 +133,7 @@ pub fn read_mcp_servers_map() -> Result<std::collections::HashMap<String, Value>
         return Ok(std::collections::HashMap::new());
     }
 
-    let root = read_json_value(&path)?;
+    let root = read_json_or_empty(&path)?;
     let servers = root
         .get("mcpServers")
         .and_then(|v| v.as_object())
@@ -167,7 +150,7 @@ pub fn set_mcp_servers_map(
 ) -> Result<(), AppError> {
     let path = user_config_path();
     let mut root = if path.exists() {
-        read_json_value(&path)?
+        read_json_or_empty(&path)?
     } else {
         serde_json::json!({})
     };
@@ -219,7 +202,7 @@ pub fn set_mcp_servers_map(
         obj.insert("mcpServers".into(), Value::Object(out));
     }
 
-    write_json_value(&path, &root)?;
+    write_json_pretty(&path, &root)?;
     Ok(())
 }
 

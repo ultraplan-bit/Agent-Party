@@ -2,15 +2,14 @@ import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { parse as parseToml } from "smol-toml";
-import { CommonConfigEditor } from "@/components/providers/forms/CommonConfigEditor";
-import { CodexConfigSection } from "@/components/providers/forms/CodexConfigSections";
 import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { PageTabs } from "@/components/ui/page-tabs";
-import { Switch } from "@/components/ui/switch";
+import { ProfileBehaviorSection } from "./sections/ProfileBehaviorSection";
+import { ProfileInstructionsSection } from "./sections/ProfileInstructionsSection";
+import { ProfileModelsSection } from "./sections/ProfileModelsSection";
+import { ProfileResourcesSection } from "./sections/ProfileResourcesSection";
 import { providersApi, promptsApi } from "@/lib/api";
 import { promptKeys } from "@/lib/query/prompts";
 import { useAllMcpServers } from "@/hooks/useMcp";
@@ -22,10 +21,7 @@ import type { Prompt } from "@/lib/api/prompts";
 import type { InstalledSkill } from "@/lib/api/skills";
 import type { McpServersMap, Provider } from "@/types";
 import { extractErrorMessage } from "@/utils/errorUtils";
-import {
-  ProfileModelFields,
-  providerModelDefaults,
-} from "./ProfileModelFields";
+import { providerModelDefaults } from "./ProfileModelFields";
 import { followsGlobalResources } from "./scope";
 
 const ProfileAddProvider = lazy(() => import("./ProfileAddProvider"));
@@ -500,453 +496,58 @@ function ProfileEditForm({
             role="tabpanel"
             aria-labelledby={`${id}-tab-${tab}`}
           >
-            <div hidden={tab !== "models"} className="space-y-6">
-              <div className="grid gap-4 rounded-panel border border-border bg-surface p-4 sm:grid-cols-2">
-                <label className="space-y-2 text-sm">
-                  <span>{t("profiles.editor.name")}</span>
-                  <Input
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    autoFocus
-                  />
-                </label>
-                <label className="space-y-2 text-sm">
-                  <span>
-                    {t(
-                      project && !projectDirect
-                        ? "profiles.editor.projectModelProvider"
-                        : "profiles.editor.provider",
-                    )}
-                  </span>
-                  <select
-                    ref={providerSelect}
-                    className={selectClass}
-                    value={config.providerId ?? ""}
-                    aria-invalid={missingProjectProvider || undefined}
-                    aria-describedby={
-                      missingProjectProvider
-                        ? `${id}-provider-error`
-                        : undefined
-                    }
-                    onChange={(event) => {
-                      const providerId = event.target.value || null;
-                      setConfig((current) => ({
-                        ...current,
-                        providerId,
-                      }));
-                    }}
-                  >
-                    <option value="">
-                      {t(
-                        projectDirect
-                          ? "profiles.editor.projectConnectionProviderPlaceholder"
-                          : "profiles.editor.inheritProvider",
-                      )}
-                    </option>
-                    {config.providerId && !providers[config.providerId] && (
-                      <option value={config.providerId}>
-                        {t("profiles.editor.missing", {
-                          id: config.providerId,
-                        })}
-                      </option>
-                    )}
-                    {Object.values(providers).map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {missingProjectProvider && (
-                  <p
-                    id={`${id}-provider-error`}
-                    role="alert"
-                    className="text-sm text-danger-text sm:col-span-2"
-                  >
-                    {t("profiles.editor.projectConnectionProviderRequired")}
-                  </p>
-                )}
-                {!projectDirect && (
-                  <p className="text-xs leading-relaxed text-fg-2 sm:col-span-2">
-                    {t(
-                      project
-                        ? "profiles.editor.projectModelProviderHint"
-                        : "profiles.editor.providerReferenceHint",
-                    )}
-                  </p>
-                )}
-                {project && scope === "claude" && (
-                  <div className="space-y-2 sm:col-span-2">
-                    <h2 className="text-sm font-medium">
-                      {t("profiles.connection.section", {
-                        defaultValue: "API 接入",
-                      })}
-                    </h2>
-                    <label className="block space-y-2 text-sm">
-                      <span>{t("profiles.editor.projectConnection")}</span>
-                      <select
-                        className={selectClass}
-                        value={config.claudeProjectConnection ?? "inherit"}
-                        aria-describedby={`${id}-project-connection-hint`}
-                        onChange={(event) =>
-                          setConfig((current) => ({
-                            ...current,
-                            claudeProjectConnection:
-                              event.target.value === "direct"
-                                ? "direct"
-                                : "inherit",
-                          }))
-                        }
-                      >
-                        <option value="inherit">
-                          {t("profiles.editor.projectConnectionInherit")}
-                        </option>
-                        <option value="direct">
-                          {t("profiles.editor.projectConnectionDirect")}
-                        </option>
-                      </select>
-                    </label>
-                    <p
-                      id={`${id}-project-connection-hint`}
-                      className="text-xs leading-relaxed text-fg-2"
-                    >
-                      {t(
-                        projectDirect
-                          ? "profiles.editor.projectConnectionDirectHint"
-                          : "profiles.editor.projectConnectionInheritHint",
-                      )}
-                    </p>
-                    {projectDirect && (
-                      <p className="text-xs leading-relaxed text-fg-2">
-                        {t("profiles.editor.projectConnectionCredentialsHint")}
-                      </p>
-                    )}
-                    {!projectDirect && (
-                      <div
-                        role="status"
-                        className={`space-y-2 rounded-control p-3 text-sm ${
-                          connectionStatus.data?.status === "missing"
-                            ? "bg-warning-soft text-warning-text"
-                            : "bg-subtle text-fg-2"
-                        }`}
-                      >
-                        <p className="font-medium">
-                          {checkingConnection
-                            ? t("common.loading")
-                            : connectionStatus.data?.status === "configured"
-                              ? t("profiles.connection.configured", {
-                                  defaultValue: "已检测到连接配置",
-                                })
-                              : connectionStatus.data?.status === "missing"
-                                ? t("profiles.connection.missing", {
-                                    defaultValue: "尚未配置 API 接入",
-                                  })
-                                : t("profiles.connection.unknown", {
-                                    defaultValue: "连接状态待确认",
-                                  })}
-                        </p>
-                        {connectionStatus.data?.status === "configured" ? (
-                          <p>
-                            {connectionStatus.data.source &&
-                              t(
-                                `profiles.connection.sources.${connectionStatus.data.source}`,
-                              )}
-                            {connectionStatus.data.providerName &&
-                              ` · ${connectionStatus.data.providerName}`}
-                          </p>
-                        ) : !checkingConnection ? (
-                          <p className="text-xs leading-relaxed">
-                            {t(
-                              connectionStatus.data?.status === "missing"
-                                ? "profiles.connection.missingHint"
-                                : "profiles.connection.unknownHint",
-                              {
-                                defaultValue:
-                                  connectionStatus.data?.status === "missing"
-                                    ? "仅设置模型还不能发送请求。可以选择项目供应商，也可以先保存方案。"
-                                    : "暂时无法确认可继承连接，请检查 Claude Code 的登录或配置。",
-                              },
-                            )}
-                          </p>
-                        ) : null}
-                        <div className="flex flex-wrap gap-2">
-                          {connectionStatus.data?.status === "missing" && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              onClick={chooseProjectProvider}
-                            >
-                              {t("profiles.connection.chooseProvider", {
-                                defaultValue: "选择项目供应商",
-                              })}
-                            </Button>
-                          )}
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={connectionStatus.isFetching}
-                            onClick={() => void connectionStatus.refetch()}
-                          >
-                            {t("common.retry")}
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-                    {Object.keys(providers).length === 0 && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setAddingProvider(true)}
-                      >
-                        {t("profiles.connection.addProvider", {
-                          defaultValue: "添加供应商",
-                        })}
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </div>
-              {scope !== "claude-desktop" && (
-                <ProfileModelFields
-                  key={`${scope}:${provider?.id ?? "inherit"}`}
-                  provider={provider}
-                  scope={scope}
-                  config={config}
-                  setConfig={setConfig}
-                />
-              )}
-            </div>
-            <div
+            <ProfileModelsSection
+              hidden={tab !== "models"}
+              id={id}
+              scope={scope}
+              project={project}
+              projectDirect={projectDirect}
+              missingProjectProvider={missingProjectProvider}
+              checkingConnection={checkingConnection}
+              name={name}
+              setName={setName}
+              config={config}
+              setConfig={setConfig}
+              providers={providers}
+              provider={provider}
+              providerSelect={providerSelect}
+              connectionStatus={connectionStatus}
+              selectClass={selectClass}
+              onChooseProjectProvider={chooseProjectProvider}
+              onAddProvider={() => setAddingProvider(true)}
+            />
+            <ProfileBehaviorSection
               hidden={tab !== "behavior"}
-              className="space-y-4 rounded-panel border border-border bg-surface p-4"
-            >
-              {scope === "codex" ? (
-                <CodexConfigSection
-                  context="profile"
-                  value={config.nativeConfig ?? ""}
-                  onChange={(nativeConfig) =>
-                    setConfig((current) => ({ ...current, nativeConfig }))
-                  }
-                />
-              ) : (
-                <CommonConfigEditor
-                  context="profile"
-                  showQuickToggles={scope === "claude"}
-                  value={config.nativeConfig ?? "{}"}
-                  onChange={(nativeConfig) =>
-                    setConfig((current) => ({ ...current, nativeConfig }))
-                  }
-                />
-              )}
-            </div>
+              scope={scope}
+              config={config}
+              setConfig={setConfig}
+            />
             {scope !== "claude-desktop" && (
-              <div hidden={tab !== "resources"} className="space-y-5">
-                <label className="flex cursor-pointer items-start gap-3 rounded-panel border border-border bg-surface p-4 text-sm">
-                  <Switch
-                    className="mt-0.5"
-                    checked={!config.followGlobalResources}
-                    onCheckedChange={(managed) =>
-                      setConfig((current) => ({
-                        ...current,
-                        followGlobalResources: !managed,
-                      }))
-                    }
-                    aria-label={t("profiles.editor.manageResources")}
-                  />
-                  <span className="min-w-0 space-y-1">
-                    <span className="block font-medium">
-                      {t("profiles.editor.manageResources")}
-                    </span>
-                    <span className="block text-xs leading-relaxed text-fg-2">
-                      {t(
-                        config.followGlobalResources
-                          ? project
-                            ? "profiles.editor.projectResourcesFollowHint"
-                            : "profiles.editor.resourcesFollowHint"
-                          : project
-                            ? "profiles.editor.projectResourcesManagedHint"
-                            : "profiles.editor.resourcesManagedHint",
-                      )}
-                    </span>
-                  </span>
-                </label>
-                <div data-unsaved-ignore hidden={config.followGlobalResources}>
-                  <Input
-                    aria-label={t("profiles.editor.searchResources")}
-                    placeholder={t("profiles.editor.searchResources")}
-                    value={resourceSearch}
-                    onChange={(event) => setResourceSearch(event.target.value)}
-                  />
-                </div>
-                <div
-                  className="grid gap-5 lg:grid-cols-2"
-                  hidden={config.followGlobalResources}
-                >
-                  {resources.map(({ key, kind, label, available }) => {
-                    const selected = config[key];
-                    const availableIds = new Set(
-                      available.map((item) => item.id),
-                    );
-                    const missingIds = [
-                      ...new Set([
-                        ...(profile.payload[kind][scope] ?? []),
-                        ...selected,
-                      ]),
-                    ].filter((resourceId) => !availableIds.has(resourceId));
-                    const entries = [
-                      ...available.map((item) => ({
-                        id: item.id,
-                        name: item.name,
-                        description: item.description,
-                        missing: false,
-                      })),
-                      ...missingIds.map((resourceId) => ({
-                        id: resourceId,
-                        name:
-                          profile.payload.resourceNames?.[scope]?.[kind]?.[
-                            resourceId
-                          ] || resourceId,
-                        description: undefined,
-                        missing: true,
-                      })),
-                    ];
-                    const search = resourceSearch.trim().toLocaleLowerCase();
-                    const visible = entries.filter(
-                      (item) =>
-                        !search ||
-                        `${item.name} ${item.id} ${item.description ?? ""}`
-                          .toLocaleLowerCase()
-                          .includes(search),
-                    );
-                    return (
-                      <fieldset
-                        key={key}
-                        className="min-w-0 rounded-panel border border-border p-4"
-                      >
-                        <legend className="px-1 text-sm font-medium">
-                          {label} ·{" "}
-                          {t("profiles.editor.selectedCount", {
-                            count: selected.length,
-                          })}
-                        </legend>
-                        {missingIds.length > 0 && (
-                          <p className="mb-3 text-xs text-fg-2">
-                            {t("profiles.editor.missingResourcesHint")}
-                          </p>
-                        )}
-                        {visible.length === 0 && (
-                          <p className="py-4 text-sm text-fg-2">
-                            {t(
-                              entries.length
-                                ? "profiles.editor.noMatchingResources"
-                                : "profiles.editor.emptyResources",
-                            )}
-                          </p>
-                        )}
-                        <div className="max-h-[50vh] space-y-2 overflow-y-auto">
-                          {visible.map((resource) => (
-                            <label
-                              key={resource.id}
-                              className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-control border px-3 py-2.5 text-sm ${selected.includes(resource.id) ? "border-primary/30 bg-primary/5" : "border-border hover:bg-muted/40"}`}
-                            >
-                              <Checkbox
-                                className="mt-0.5"
-                                checked={selected.includes(resource.id)}
-                                onCheckedChange={(checked) =>
-                                  toggleResource(
-                                    key,
-                                    resource.id,
-                                    checked === true,
-                                  )
-                                }
-                              />
-                              <span className="min-w-0">
-                                <span className="block break-words font-medium">
-                                  {resource.name}
-                                </span>
-                                {resource.description && (
-                                  <span className="mt-1 line-clamp-2 block text-xs text-fg-2">
-                                    {resource.description}
-                                  </span>
-                                )}
-                                {resource.missing && (
-                                  <span className="block break-all text-xs text-fg-2">
-                                    {t("profiles.editor.unavailable")}
-                                    {resource.name !== resource.id &&
-                                      ` (${resource.id})`}
-                                  </span>
-                                )}
-                              </span>
-                            </label>
-                          ))}
-                        </div>
-                      </fieldset>
-                    );
-                  })}
-                </div>
-              </div>
+              <ProfileResourcesSection
+                hidden={tab !== "resources"}
+                profile={profile}
+                scope={scope}
+                project={project}
+                config={config}
+                setConfig={setConfig}
+                resourceSearch={resourceSearch}
+                setResourceSearch={setResourceSearch}
+                resources={resources}
+                toggleResource={toggleResource}
+              />
             )}
             {scope !== "claude-desktop" && (
-              <div hidden={tab !== "instructions"} className="space-y-4">
-                {config.followGlobalResources && (
-                  <p className="flex flex-wrap items-center gap-2 text-sm text-fg-2">
-                    <span>{t("profiles.editor.instructionsFollowHint")}</span>
-                    <Button
-                      type="button"
-                      variant="link"
-                      size="sm"
-                      onClick={() => setTab("resources")}
-                    >
-                      {t("profiles.editor.resourcesTab")}
-                    </Button>
-                  </p>
-                )}
-                <label
-                  className="block space-y-2 text-sm"
-                  hidden={config.followGlobalResources}
-                >
-                  <span>{t("profiles.editor.prompt")}</span>
-                  <select
-                    className={selectClass}
-                    value={config.promptId ?? ""}
-                    onChange={(event) =>
-                      setConfig((current) => ({
-                        ...current,
-                        promptId: event.target.value || null,
-                      }))
-                    }
-                  >
-                    <option value="">{t("profiles.editor.noPrompt")}</option>
-                    {missingPromptId && (
-                      <option value={missingPromptId}>
-                        {missingPromptName
-                          ? `${missingPromptName} (${missingPromptId}) · ${t("profiles.editor.unavailable")}`
-                          : t("profiles.editor.missing", {
-                              id: missingPromptId,
-                            })}
-                      </option>
-                    )}
-                    {Object.values(prompts).map((prompt) => (
-                      <option key={prompt.id} value={prompt.id}>
-                        {prompt.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <p
-                  className="text-sm text-fg-2"
-                  hidden={config.followGlobalResources}
-                >
-                  {t("profiles.editor.instructionHint")}
-                </p>
-                {selectedPrompt && !config.followGlobalResources && (
-                  <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-panel border border-border bg-surface p-4 font-mono text-xs leading-relaxed">
-                    {selectedPrompt.content}
-                  </pre>
-                )}
-              </div>
+              <ProfileInstructionsSection
+                hidden={tab !== "instructions"}
+                config={config}
+                setConfig={setConfig}
+                prompts={prompts}
+                selectedPrompt={selectedPrompt}
+                missingPromptId={missingPromptId}
+                missingPromptName={missingPromptName}
+                selectClass={selectClass}
+                onOpenResources={() => setTab("resources")}
+              />
             )}
           </div>
           {error && (

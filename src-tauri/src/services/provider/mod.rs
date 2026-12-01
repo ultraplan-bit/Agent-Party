@@ -37,6 +37,7 @@ mod switch;
 mod universal;
 mod update;
 mod usage;
+pub(crate) mod usage_query;
 mod validation;
 
 use serde::Deserialize;
