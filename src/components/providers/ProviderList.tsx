@@ -269,8 +269,7 @@ export function ProviderList({
       // Tauri invoke 的 reject 值是后端序列化出的纯字符串而非 Error 对象，
       // 取 .message 只会得到 undefined（空 toast）。
       toast.error(extractErrorMessage(error) || t("settings.importFailed"));
-      // 导入失败前也可能已产生需要上屏的副作用：GrokBuild 官方登录态下点
-      // 导入，命令层会先补种官方条目、随后才因 live 不可导入而报错。
+      // 批量导入可能在后续条目失败前已保存部分供应商，刷新已完成的结果。
       queryClient.invalidateQueries({ queryKey: ["providers", appId] });
     },
   });

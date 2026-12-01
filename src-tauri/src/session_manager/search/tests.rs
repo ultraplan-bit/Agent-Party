@@ -1,5 +1,8 @@
+use super::index::{INDEX_VERSION, MAX_HIT_ROWS, MAX_SNIPPETS_PER_SESSION};
+use super::text::{make_highlighted_snippet, make_snippet, MAX_ROW_CHARS};
 use super::*;
-use crate::session_manager::model::EventKind;
+use crate::session_manager::model::{EventKind, SessionBlock};
+use rusqlite::Connection;
 
 fn fp(len: i64) -> StoredFingerprint {
     StoredFingerprint {

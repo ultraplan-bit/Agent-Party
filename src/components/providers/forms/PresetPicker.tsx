@@ -1,0 +1,474 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
+import { Search, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ProviderIconBox } from "@/components/ProviderIconBox";
+import type { AppId } from "@/lib/api";
+import {
+  universalProviderPresets,
+  type UniversalProviderPreset,
+} from "@/config/universalProviderPresets";
+import { cn } from "@/lib/utils";
+import type {
+  AnyPreset,
+  PresetEntry,
+  VisiblePresetRow,
+} from "./ProviderPresetSelector";
+import { PresetIconBox, NeedsRouteBadge } from "./PresetIdentity";
+import {
+  PRESET_GROUP_ORDER,
+  groupPresetRows,
+  isSelectablePreset,
+  loginAccountKey,
+  matchPresetRow,
+  presetDisplayName,
+  presetDomain,
+  presetGroup,
+  presetMatches,
+  presetRowGroup,
+  presetRowName,
+  presetRowNeedsRouting,
+  sectionPresetRows,
+  sortPresetRowsByName,
+  sortPresetsByName,
+  type PresetGroup,
+  type PresetRowItem,
+} from "./presetGroups";
+
+type PresetTranslator = (key: string) => unknown;
+
+export function getPresetDisplayName(
+  preset: AnyPreset,
+  t: PresetTranslator,
+): string {
+  return presetDisplayName(preset, t);
+}
+
+/** 搜索：名称、显示名、域名主体、别名（中文名、公司名） */
+export function filterPresetEntries(
+  entries: PresetEntry[],
+  query: string,
+  t: PresetTranslator,
+): PresetEntry[] {
+  return entries.filter(
+    (entry) =>
+      isSelectablePreset(entry.preset) && presetMatches(entry, query, t),
+  );
+}
+
+/** 一律按名称排（中文名按拼音插进字母序） */
+export function getVisiblePresetEntries(
+  entries: PresetEntry[],
+  { query, t }: { query: string; t: PresetTranslator },
+): PresetEntry[] {
+  return sortPresetsByName(filterPresetEntries(entries, query, t), t);
+}
+
+/** 同一家的多个版本合成一行，再按名称排 */
+export function getVisiblePresetRows(
+  entries: PresetEntry[],
+  { query, t }: { query: string; t: PresetTranslator },
+): VisiblePresetRow[] {
+  const found = groupPresetRows(
+    entries.filter((entry) => isSelectablePreset(entry.preset)),
+  ).flatMap((row) => {
+    const match = matchPresetRow(row, query, t);
+    return match ? [{ row, hits: match.versions }] : [];
+  });
+  return sortPresetRowsByName(found, t);
+}
+
+type PickerCategory = "all" | PresetGroup | "universal";
+
+// ─── 第 1 步：选预设 ────────────────────────────────────────────────────────
+
+interface PresetPickerProps {
+  appId?: AppId;
+  entries: PresetEntry[];
+  selectedPresetId?: string | null;
+  onPick: (id: string) => void;
+  onUniversalPresetSelect?: (preset: UniversalProviderPreset) => void;
+  onManageUniversalProviders?: () => void;
+}
+
+export function PresetPicker({
+  appId,
+  entries,
+  selectedPresetId,
+  onPick,
+  onUniversalPresetSelect,
+  onManageUniversalProviders,
+}: PresetPickerProps) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<PickerCategory>("all");
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => searchRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  // ⌘F / Ctrl+F 回到搜索框（捕获阶段，别让后面供应商列表的同名快捷键接到）
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        event.stopPropagation();
+        searchRef.current?.focus();
+      }
+    };
+    globalThis.addEventListener("keydown", onKeyDown, true);
+    return () => globalThis.removeEventListener("keydown", onKeyDown, true);
+  }, []);
+
+  const groups = useMemo(() => {
+    const byGroup = new Map<PresetGroup, PresetEntry[]>();
+    for (const entry of entries) {
+      const group = presetGroup(entry.preset);
+      byGroup.set(group, [...(byGroup.get(group) ?? []), entry]);
+    }
+    return byGroup;
+  }, [entries]);
+
+  // 同一家的多个版本合成一行，数量也按行数算
+  const matching = useMemo(
+    () => getVisiblePresetRows(entries, { query, t }),
+    [entries, query, t],
+  );
+  const matchingUniversal = useMemo(
+    () =>
+      onUniversalPresetSelect
+        ? universalProviderPresets.filter((preset) =>
+            preset.name.toLowerCase().includes(query.trim().toLowerCase()),
+          )
+        : [],
+    [onUniversalPresetSelect, query],
+  );
+
+  const countFor = (key: PickerCategory) => {
+    if (key === "universal") return matchingUniversal.length;
+    // 「自定义配置」固定在第一行，不计入数量
+    if (key === "all") return matching.length;
+    return matching.filter((item) => presetRowGroup(item.row) === key).length;
+  };
+
+  const shown =
+    category === "all"
+      ? matching
+      : category === "universal"
+        ? []
+        : matching.filter((item) => presetRowGroup(item.row) === category);
+
+  const navItems: PickerCategory[] = [
+    "all",
+    ...PRESET_GROUP_ORDER.filter((group) => groups.has(group)),
+  ];
+  const searching = query.trim().length > 0;
+
+  const customRow = (
+    <PresetRow
+      icon={<PresetIconBox />}
+      name={t("providerPreset.custom")}
+      detail={t("providerPreset.customDetail")}
+      selected={selectedPresetId === "custom"}
+      onClick={() => onPick("custom")}
+    />
+  );
+  const renderRow = ({ row, hits }: VisiblePresetRow) => {
+    const first = row.versions[0];
+    // 搜索命中某个版本时选中那个版本，否则选第一个
+    const target = row.versions[hits[0] ?? 0];
+    return (
+      <PresetRow
+        key={row.key}
+        icon={<PresetIconBox preset={first.preset} />}
+        name={presetRowName(row, t)}
+        detail={presetRowDetail(appId, row, hits, t)}
+        needsRoute={presetRowNeedsRouting(appId, row)}
+        selected={row.versions.some((entry) => entry.id === selectedPresetId)}
+        onClick={() => onPick(target.id)}
+      />
+    );
+  };
+
+  const nothing =
+    searching &&
+    matching.length === 0 &&
+    (category !== "universal" || matchingUniversal.length === 0);
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="shrink-0 px-6 pb-3 pt-4">
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3"
+            strokeWidth={1.5}
+          />
+          <Input
+            ref={searchRef}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && query) {
+                event.preventDefault();
+                setQuery("");
+              }
+            }}
+            placeholder={t("providerPreset.searchPlaceholder")}
+            aria-label={t("providerPreset.searchAriaLabel")}
+            className="pe-9 ps-9"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery("");
+                searchRef.current?.focus();
+              }}
+              aria-label={t("providerPreset.clearSearch")}
+              className="absolute end-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-control text-fg-3 hover:bg-subtle hover:text-fg-1"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1 gap-4 px-6 pb-4">
+        <div
+          role="group"
+          aria-label={t("providerPreset.categoriesLabel")}
+          className="flex w-[168px] shrink-0 flex-col gap-0.5 overflow-y-auto"
+        >
+          {navItems.map((key) => (
+            <CategoryButton
+              key={key}
+              label={t(`providerPreset.group.${key}`)}
+              count={countFor(key)}
+              active={category === key}
+              dim={searching && countFor(key) === 0}
+              onClick={() => setCategory(key)}
+            />
+          ))}
+          {onUniversalPresetSelect && (
+            <>
+              <div className="my-2 border-t border-border" />
+              <div className="px-2 pb-1 text-badge text-fg-3">
+                {t("providerPreset.crossApp")}
+              </div>
+              <CategoryButton
+                label={t("providerPreset.group.universal")}
+                count={countFor("universal")}
+                active={category === "universal"}
+                dim={searching && countFor("universal") === 0}
+                onClick={() => setCategory("universal")}
+              />
+            </>
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1 overflow-y-auto">
+          {category !== "all" && (
+            <p className="mb-2 text-caption text-fg-2">
+              {t(`providerPreset.groupHint.${category}`)}
+            </p>
+          )}
+
+          {nothing ? (
+            <div className="flex flex-col items-center gap-2 py-12 text-center">
+              <p className="text-body text-fg-1">
+                {t("providerPreset.noResults", { query: query.trim() })}
+              </p>
+              <p className="text-caption text-fg-2">
+                {t("providerPreset.noResultsHint")}
+              </p>
+              <Button
+                type="button"
+                variant="neutral"
+                size="compact"
+                className="mt-1"
+                onClick={() => onPick("custom")}
+              >
+                {t("providerPreset.useCustom")}
+              </Button>
+            </div>
+          ) : category === "universal" ? (
+            <div className="grid grid-cols-2 gap-2">
+              {matchingUniversal.map((preset) => (
+                <PresetRow
+                  key={`universal-${preset.providerType}`}
+                  icon={
+                    <ProviderIconBox
+                      icon={preset.icon}
+                      name={preset.name}
+                      className="bg-surface"
+                      iconClassName="shrink-0 text-fg-1"
+                    />
+                  }
+                  name={preset.name}
+                  detail={t("providerPreset.universalDetail")}
+                  onClick={() => onUniversalPresetSelect?.(preset)}
+                />
+              ))}
+              {onManageUniversalProviders && (
+                <button
+                  type="button"
+                  onClick={onManageUniversalProviders}
+                  className="col-span-2 justify-self-start text-caption text-fg-1 underline underline-offset-2 hover:text-fg-2"
+                >
+                  {t("providerPreset.manageUniversal")}
+                </button>
+              )}
+            </div>
+          ) : category === "all" ? (
+            // 「全部」按左侧分类分段，段内按名称；自定义配置固定在最上面
+            <div className="flex flex-col gap-4">
+              <div className="grid grid-cols-2 gap-2">{customRow}</div>
+              {sectionPresetRows(shown).map((section) => (
+                <section
+                  key={section.group}
+                  aria-labelledby={`preset-section-${section.group}`}
+                  className="flex flex-col gap-2"
+                >
+                  <h3
+                    id={`preset-section-${section.group}`}
+                    className="px-0.5 text-caption font-medium text-fg-2"
+                  >
+                    {t(`providerPreset.group.${section.group}`)}
+                  </h3>
+                  <div className="grid grid-cols-2 gap-2">
+                    {section.items.map(renderRow)}
+                  </div>
+                </section>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              {customRow}
+              {shown.map(renderRow)}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 副行：搜索命中某个版本时写「匹配：火山 Coding Plan」；账号登录类写登录说明；
+ * 有多个版本的写「kimi.com · 4 个版本」；其余写域名。
+ */
+function presetRowDetail(
+  appId: AppId | undefined,
+  row: PresetRowItem,
+  hits: number[],
+  t: TFunction,
+): string {
+  const first = row.versions[0];
+  if (hits.length > 0) {
+    const name = presetDisplayName(row.versions[hits[0]].preset, t);
+    return hits.length > 1
+      ? t("providerPreset.matchedVersions", {
+          name,
+          n: hits.length,
+          more: hits.length - 1,
+        })
+      : t("providerPreset.matchedVersion", { name });
+  }
+  if (presetRowGroup(row) === "login") {
+    return t(
+      `providerPreset.loginWith.${loginAccountKey(appId, first.preset)}`,
+    );
+  }
+  if (row.family) {
+    return t("providerPreset.versionCount", {
+      domain: presetDomain(first.preset),
+      n: row.versions.length,
+    });
+  }
+  return presetDomain(first.preset);
+}
+
+function CategoryButton({
+  label,
+  count,
+  active,
+  dim,
+  onClick,
+}: {
+  label: string;
+  count: number;
+  active: boolean;
+  dim: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        "flex h-8 items-center justify-between gap-2 rounded-control px-2 text-start text-body transition-colors",
+        active ? "bg-selected font-medium text-fg-1" : "hover:bg-subtle",
+        !active && (dim ? "text-fg-3" : "text-fg-1"),
+      )}
+    >
+      <span className="truncate">{label}</span>
+      <span className="shrink-0 text-caption tabular-nums text-fg-3">
+        {count}
+      </span>
+    </button>
+  );
+}
+
+function PresetRow({
+  icon,
+  name,
+  detail,
+  needsRoute = false,
+  selected = false,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  name: string;
+  detail?: string;
+  needsRoute?: boolean;
+  selected?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={selected || undefined}
+      aria-label={name}
+      aria-description={detail}
+      className={cn(
+        "flex h-[52px] min-w-0 items-center gap-3 rounded-panel border bg-surface px-3 text-start transition-colors hover:bg-subtle",
+        selected ? "border-border-strong" : "border-border",
+      )}
+    >
+      {icon}
+      <span className="min-w-0 flex-1">
+        <span
+          className="block truncate text-body font-medium text-fg-1"
+          title={name}
+        >
+          {name}
+        </span>
+        {detail && (
+          <span
+            className="block truncate text-caption text-fg-2"
+            title={detail}
+          >
+            {detail}
+          </span>
+        )}
+      </span>
+      {needsRoute && <NeedsRouteBadge />}
+    </button>
+  );
+}

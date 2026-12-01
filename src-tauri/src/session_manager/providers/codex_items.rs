@@ -8,12 +8,17 @@
 //! - 工具输出头（`Script completed` / `Wall time` / `Process exited with code` …）、
 //!   apply_patch 与 unified diff 的增删统计、data URL 图片引用。
 
-use std::borrow::Cow;
-use std::fmt;
-use std::sync::LazyLock;
+mod commands;
+mod content;
 
-use regex::Regex;
-use serde::de::{self, Deserializer, IgnoredAny, SeqAccess, Visitor};
+pub(super) use commands::{
+    command_from_value, exec_title, kind_from_parsed_cmds, parse_exec_script,
+    parse_legacy_shell_output, same_command, strip_output_header,
+};
+pub(super) use content::{
+    escape_pointer_token, image_from_url, local_image, opt_str, strip_file_url, Contents, Str,
+};
+
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -23,164 +28,10 @@ use crate::session_manager::model::{
 };
 
 use super::blocks::{
-    count_diff_lines, kind_from_codex_parsed_cmd, one_line_title, preview, preview_chars,
-    refine_shell_kind, saturating_u32, title_mcp, title_path, title_shell, title_web, Preview,
-    INPUT_PREVIEW_CHARS,
+    count_diff_lines, one_line_title, preview, preview_chars, refine_shell_kind, saturating_u32,
+    title_path, title_shell, title_web, Preview, INPUT_PREVIEW_CHARS,
 };
 use super::utils::JsonlSpan;
-
-// ─── 行位置与 ContentRef ─────────────────────────────────────────────────
-
-/// RFC 6901：`~` → `~0`，`/` → `~1`
-pub(super) fn escape_pointer_token(token: &str) -> String {
-    token.replace('~', "~0").replace('/', "~1")
-}
-
-// ─── 借用式反序列化 ───────────────────────────────────────────────────────
-
-/// 字符串字段：没有转义时借用行缓冲，有转义时才分配。
-///
-/// serde 只对字段类型恰好是 `Cow<str>` 的情况做借用特判，`Option<Cow<str>>`
-/// 会退化成总是拷贝；包一层自定义 visitor 才能让 `Option<Str>` 也借用。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(super) struct Str<'a>(pub Cow<'a, str>);
-
-impl Str<'_> {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl<'de: 'a, 'a> Deserialize<'de> for Str<'a> {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct StrVisitor;
-        impl<'de> Visitor<'de> for StrVisitor {
-            type Value = Str<'de>;
-            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                f.write_str("a string")
-            }
-            fn visit_borrowed_str<E: de::Error>(self, v: &'de str) -> Result<Self::Value, E> {
-                Ok(Str(Cow::Borrowed(v)))
-            }
-            fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
-                Ok(Str(Cow::Owned(v.to_owned())))
-            }
-            fn visit_string<E: de::Error>(self, v: String) -> Result<Self::Value, E> {
-                Ok(Str(Cow::Owned(v)))
-            }
-        }
-        deserializer.deserialize_str(StrVisitor)
-    }
-}
-
-pub(super) fn opt_str<'s>(value: &'s Option<Str<'_>>) -> Option<&'s str> {
-    value.as_ref().map(Str::as_str)
-}
-
-/// 内容数组里的一项：`input_text` / `output_text` / `input_image` / MCP `image` …
-#[derive(Debug, Deserialize)]
-pub(super) struct ContentItem<'a> {
-    #[serde(rename = "type", default, borrow)]
-    pub ty: Option<Str<'a>>,
-    #[serde(default, borrow)]
-    pub text: Option<Str<'a>>,
-    #[serde(default, borrow)]
-    pub image_url: Option<Str<'a>>,
-    /// MCP 结果里的 base64 图片
-    #[serde(default, borrow)]
-    pub data: Option<Str<'a>>,
-    #[serde(rename = "mimeType", default, borrow)]
-    pub mime_type: Option<Str<'a>>,
-}
-
-impl ContentItem<'_> {
-    pub fn kind(&self) -> &str {
-        opt_str(&self.ty).unwrap_or_default()
-    }
-}
-
-/// `content` / `output` 字段：字符串，或内容项数组。
-#[derive(Debug)]
-pub(super) enum Contents<'a> {
-    Text(Str<'a>),
-    Items(Vec<ContentItem<'a>>),
-}
-
-impl<'de: 'a, 'a> Deserialize<'de> for Contents<'a> {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct ContentsVisitor;
-        impl<'de> Visitor<'de> for ContentsVisitor {
-            type Value = Contents<'de>;
-            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                f.write_str("a string or an array of content items")
-            }
-            fn visit_borrowed_str<E: de::Error>(self, v: &'de str) -> Result<Self::Value, E> {
-                Ok(Contents::Text(Str(Cow::Borrowed(v))))
-            }
-            fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
-                Ok(Contents::Text(Str(Cow::Owned(v.to_owned()))))
-            }
-            fn visit_string<E: de::Error>(self, v: String) -> Result<Self::Value, E> {
-                Ok(Contents::Text(Str(Cow::Owned(v))))
-            }
-            fn visit_unit<E: de::Error>(self) -> Result<Self::Value, E> {
-                Ok(Contents::Items(Vec::new()))
-            }
-            fn visit_none<E: de::Error>(self) -> Result<Self::Value, E> {
-                Ok(Contents::Items(Vec::new()))
-            }
-            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-                let mut items = Vec::new();
-                while let Some(item) = seq.next_element::<ContentItem<'de>>()? {
-                    items.push(item);
-                }
-                Ok(Contents::Items(items))
-            }
-            fn visit_map<A: de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-                // 未知形状：整体跳过
-                while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
-                Ok(Contents::Items(Vec::new()))
-            }
-        }
-        deserializer.deserialize_any(ContentsVisitor)
-    }
-}
-
-impl Contents<'_> {
-    /// 所有文本项（`input_text` / `output_text` / `text` / `summary_text` …）的
-    /// `(下标, 文本)`；字符串形式时下标为 `None`。
-    pub fn texts(&self) -> Vec<(Option<usize>, &str)> {
-        match self {
-            Contents::Text(text) => vec![(None, text.as_str())],
-            Contents::Items(items) => items
-                .iter()
-                .enumerate()
-                .filter(|(_, item)| !matches!(item.kind(), "input_image" | "image"))
-                .filter_map(|(i, item)| opt_str(&item.text).map(|t| (Some(i), t)))
-                .collect(),
-        }
-    }
-
-    /// 文本项以 `sep` 拼接（跳过空白项）
-    pub fn joined_text(&self, sep: &str) -> String {
-        self.texts()
-            .into_iter()
-            .map(|(_, t)| t)
-            .filter(|t| !t.trim().is_empty())
-            .collect::<Vec<_>>()
-            .join(sep)
-    }
-
-    /// 文本全文的 JSON Pointer：只有一项时指向该项，否则指向整个字段
-    /// （P2 取全文时需把内容项数组的 `text` 拼起来）。
-    pub fn text_pointer(&self, field: &str) -> String {
-        let texts = self.texts();
-        match texts.as_slice() {
-            [(Some(i), _)] => format!("{field}/{i}/text"),
-            _ => field.to_string(),
-        }
-    }
-}
 
 // ─── item_completed ──────────────────────────────────────────────────────
 
@@ -547,23 +398,6 @@ impl RawItem<'_> {
     }
 }
 
-/// parsed_cmd 全是 read → Read；全是 read/search/list（探索类）→ Search；含 unknown → `None`
-pub(super) fn kind_from_parsed_cmds(types: &[&str]) -> Option<ToolKind> {
-    if types.is_empty() {
-        return None;
-    }
-    let kinds: Option<Vec<ToolKind>> = types
-        .iter()
-        .map(|t| kind_from_codex_parsed_cmd(t))
-        .collect();
-    let kinds = kinds?;
-    if kinds.iter().all(|k| *k == ToolKind::Read) {
-        Some(ToolKind::Read)
-    } else {
-        Some(ToolKind::Search)
-    }
-}
-
 /// web_search_call / WebSearch / Extension 的 `action` → 标题（query、queries、url）
 pub(super) fn web_action_title(action: &Value) -> String {
     let str_field = |key: &str| {
@@ -590,221 +424,6 @@ pub(super) fn web_action_title(action: &Value) -> String {
         (None, Some(url)) => title_web(&[url]),
         _ => String::new(),
     }
-}
-
-// ─── 命令文本 ─────────────────────────────────────────────────────────────
-
-/// 去掉 `file://` 前缀
-pub(super) fn strip_file_url(path: &str) -> &str {
-    path.strip_prefix("file://").unwrap_or(path)
-}
-
-/// CommandExecution.command / exec_command.cmd：数组形式的 `[zsh, -lc, script]`
-/// 取 script，其余以空格拼接；字符串形式去掉 shell 包装前缀。
-pub(super) fn command_from_value(value: &Value) -> String {
-    match value {
-        Value::String(cmd) => unwrap_shell_string(cmd).to_string(),
-        Value::Array(parts) => {
-            let parts: Vec<&str> = parts.iter().filter_map(Value::as_str).collect();
-            if let [program, flag, script] = parts.as_slice() {
-                if is_shell_program(program) && matches!(*flag, "-lc" | "-c" | "-l -c") {
-                    return script.to_string();
-                }
-            }
-            parts.join(" ")
-        }
-        _ => String::new(),
-    }
-}
-
-fn is_shell_program(program: &str) -> bool {
-    let name = program.rsplit('/').next().unwrap_or(program);
-    matches!(name, "zsh" | "bash" | "sh" | "fish" | "dash")
-}
-
-fn unwrap_shell_string(cmd: &str) -> &str {
-    let trimmed = cmd.trim_start();
-    let mut parts = trimmed.splitn(3, ' ');
-    if let (Some(program), Some(flag), Some(rest)) = (parts.next(), parts.next(), parts.next()) {
-        if is_shell_program(program) && matches!(flag, "-lc" | "-c") {
-            let rest = rest.trim();
-            // 去掉整体包裹的引号
-            for quote in ['\'', '"'] {
-                if let Some(inner) = rest.strip_prefix(quote).and_then(|r| r.strip_suffix(quote)) {
-                    return inner;
-                }
-            }
-            return rest;
-        }
-    }
-    cmd
-}
-
-/// exec JS 里 `exec_command({cmd:"…"})` 的命令（D12：先正则取 cmd）
-static EXEC_CMD_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"exec_command\(\s*\{\s*"?cmd"?\s*:\s*("(?:[^"\\]|\\.)*")"#).unwrap()
-});
-static EXEC_WORKDIR_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#""?workdir"?\s*:\s*("(?:[^"\\]|\\.)*")"#).unwrap());
-/// exec JS 里直接调用的 MCP 工具：`tools.mcp__server__tool(`
-static EXEC_MCP_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"tools\.(mcp__[A-Za-z0-9_\-]+)\s*\(").unwrap());
-
-/// JS 字串字面量（双引号）→ 文本；JSON 解不了时按 JS 的 `\'` 再试，最后退回去引号原文。
-fn decode_js_string(literal: &str) -> String {
-    if let Ok(text) = serde_json::from_str::<String>(literal) {
-        return text;
-    }
-    if let Ok(text) = serde_json::from_str::<String>(&literal.replace("\\'", "'")) {
-        return text;
-    }
-    literal.trim_matches('"').to_string()
-}
-
-/// exec JS 源里能静态识别出的信息
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub(super) struct ExecScript {
-    pub cmds: Vec<String>,
-    pub workdir: Option<String>,
-    /// `(server, tool)`
-    pub mcp: Option<(String, String)>,
-}
-
-pub(super) fn parse_exec_script(input: &str) -> ExecScript {
-    let cmds = EXEC_CMD_RE
-        .captures_iter(input)
-        .map(|c| decode_js_string(&c[1]))
-        .filter(|c| !c.trim().is_empty())
-        .collect();
-    let workdir = EXEC_WORKDIR_RE
-        .captures(input)
-        .map(|c| decode_js_string(&c[1]));
-    let mcp = EXEC_MCP_RE.captures(input).and_then(|c| {
-        super::blocks::split_mcp_name(&c[1]).map(|(s, t)| (s.to_string(), t.to_string()))
-    });
-    ExecScript { cmds, workdir, mcp }
-}
-
-/// 两段命令是否是同一条（空白归一后相等，或较长者以较短者开头）
-pub(super) fn same_command(a: &str, b: &str) -> bool {
-    let norm = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-    let (a, b) = (norm(a), norm(b));
-    if a.is_empty() || b.is_empty() {
-        return false;
-    }
-    a == b || a.starts_with(&b) || b.starts_with(&a)
-}
-
-/// exec 调用的标题：一条命令取其首行；多条命令首条加 `…`；都没有时退回 JS 源首行（D12）。
-pub(super) fn exec_title(script: &ExecScript, input: &str) -> (ToolKind, String) {
-    match script.cmds.as_slice() {
-        [] => match &script.mcp {
-            Some((server, tool)) => (ToolKind::Mcp, title_mcp(server, tool)),
-            None => (ToolKind::Shell, title_shell(input)),
-        },
-        [cmd] => (refine_shell_kind(cmd), title_shell(cmd)),
-        [first, ..] => {
-            let mut title = title_shell(first);
-            if !title.ends_with('…') {
-                title.push('…');
-            }
-            (refine_shell_kind(first), title)
-        }
-    }
-}
-
-// ─── 工具输出头 ───────────────────────────────────────────────────────────
-
-/// 输出头里提取的信息与正文
-#[derive(Debug, Default, PartialEq)]
-pub(super) struct OutputHeader<'t> {
-    pub body: &'t str,
-    pub exit_code: Option<i32>,
-    pub duration_ms: Option<u64>,
-    /// `Script failed` 之类
-    pub failed: bool,
-}
-
-/// 去掉 `Script completed\nWall time X seconds\nOutput:\n`、
-/// `Chunk ID…\nWall time: X seconds\nProcess exited with code N\n…Output:\n`、
-/// `Exit code: N\nWall time: X seconds\nOutput:\n` 这类输出头。
-/// 只有前几行全部是已知头字段、且以 `Output:` 行结束时才剥离。
-pub(super) fn strip_output_header(text: &str) -> OutputHeader<'_> {
-    let mut header = OutputHeader {
-        body: text,
-        ..OutputHeader::default()
-    };
-    let mut rest = text;
-    for _ in 0..8 {
-        let (line, after) = match rest.split_once('\n') {
-            Some((line, after)) => (line, after),
-            None => (rest, ""),
-        };
-        let line = line.trim_end_matches('\r');
-        if line == "Output:" {
-            header.body = after;
-            return header;
-        }
-        if let Some(status) = line.strip_prefix("Script ") {
-            if status.contains("fail") || status.contains("error") {
-                header.failed = true;
-            }
-        } else if let Some(secs) = line
-            .strip_prefix("Wall time")
-            .map(|s| s.trim_start_matches(':').trim())
-            .and_then(|s| s.strip_suffix("seconds"))
-        {
-            header.duration_ms = secs
-                .trim()
-                .parse::<f64>()
-                .ok()
-                .map(|s| (s * 1000.0).round() as u64);
-        } else if let Some(code) = line
-            .strip_prefix("Process exited with code ")
-            .or_else(|| line.strip_prefix("Exit code: "))
-        {
-            header.exit_code = code.trim().parse().ok();
-        } else if !(line.starts_with("Chunk ID:")
-            || line.starts_with("Original token count:")
-            || line.starts_with("Process running with session ID"))
-        {
-            break;
-        }
-        if after.is_empty() {
-            break;
-        }
-        rest = after;
-    }
-    OutputHeader {
-        body: text,
-        ..OutputHeader::default()
-    }
-}
-
-/// 旧版 shell 输出：`{"output":"…","metadata":{"exit_code":0,"duration_seconds":0.1}}`
-pub(super) fn parse_legacy_shell_output(text: &str) -> Option<(String, Option<i32>, Option<u64>)> {
-    if !text.trim_start().starts_with("{\"output\"") {
-        return None;
-    }
-    #[derive(Deserialize)]
-    struct Legacy {
-        output: String,
-        #[serde(default)]
-        metadata: Option<LegacyMeta>,
-    }
-    #[derive(Deserialize)]
-    struct LegacyMeta {
-        exit_code: Option<i32>,
-        duration_seconds: Option<f64>,
-    }
-    let legacy: Legacy = serde_json::from_str(text).ok()?;
-    let meta = legacy.metadata;
-    Some((
-        legacy.output,
-        meta.as_ref().and_then(|m| m.exit_code),
-        meta.and_then(|m| m.duration_seconds)
-            .map(|s| (s * 1000.0).round() as u64),
-    ))
 }
 
 // ─── diff ────────────────────────────────────────────────────────────────
@@ -887,56 +506,6 @@ pub(super) fn diff_title(diff: &DiffSummary) -> String {
         [] => String::new(),
         [file] => title_path(&file.path),
         [first, ..] => one_line_title(&format!("{} 等 {} 个文件", first.path, diff.files.len())),
-    }
-}
-
-// ─── 图片 ────────────────────────────────────────────────────────────────
-
-/// `data:image/png;base64,…` → 内联图片引用；不是 data URL 时：本地路径 → LocalFile，其余忽略。
-pub(super) fn image_from_url(url: &str, span: JsonlSpan, pointer: String) -> Option<ImageRef> {
-    if let Some(rest) = url.strip_prefix("data:") {
-        let (meta, data) = rest.split_once(',')?;
-        let media_type = meta.split(';').next().filter(|m| !m.is_empty());
-        return Some(ImageRef {
-            source: ImageSource::Inline {
-                content: span.content_ref(pointer),
-            },
-            media_type: media_type.unwrap_or("image/png").to_string(),
-            size: super::blocks::estimate_base64_size(data.len()),
-            alt: None,
-        });
-    }
-    if url.starts_with("file://") || url.starts_with('/') {
-        return Some(local_image(strip_file_url(url)));
-    }
-    None
-}
-
-/// 本地图片文件引用；大小取自文件元数据（文件已不存在时为 0）
-pub(super) fn local_image(path: &str) -> ImageRef {
-    let ext = path
-        .rsplit('.')
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let media_type = match ext.as_str() {
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "bmp" => "image/bmp",
-        "svg" => "image/svg+xml",
-        _ => "image/png",
-    };
-    let size = std::fs::metadata(path)
-        .map(|m| u32::try_from(m.len()).unwrap_or(u32::MAX))
-        .unwrap_or(0);
-    ImageRef {
-        source: ImageSource::LocalFile {
-            path: path.to_string(),
-        },
-        media_type: media_type.to_string(),
-        size,
-        alt: None,
     }
 }
 

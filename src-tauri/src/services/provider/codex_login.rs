@@ -4,17 +4,15 @@
 //! 四种去向（不动、整份写、删掉、换成托管账号的登录），由 [`plan`] 按目标供应商、live
 //! 里现在的登录和保留登录开关算出来，是个纯函数。
 //!
-//! **登录暂存。**保留登录开关关闭时，切到第三方要删掉 `auth.json`（兼容期维持 v3.20.1
-//! 的行为），切回官方卡时再还回去。以前靠切走时把 live 回填进官方卡的行，现在不回填：
-//! 回填会让 token 随云同步走，而且行里的快照不会跟着 Codex CLI 轮换，过几天就作废。
-//! 改为把 Agent Party 删掉或覆盖掉的那份原生登录存在这台设备上
+//! **登录暂存。**保留登录开关关闭时，切到第三方要删掉 `auth.json`，切回官方卡时再还回去。
+//! Agent Party 删掉或覆盖掉的那份原生登录存在这台设备上
 //! （`~/.agent-party/codex-login-stash.json`，0600，不同步），切回官方卡时原样还回去。
 //! 托管账号的登录在账号管理器里，不进暂存。
 //!
-//! 官方卡的行里存着的 OAuth 登录（旧版回填进去的）只在暂存文件第一次建立时读一次，
-//! 作为暂存的初始内容；之后以暂存为准，行里的快照不再使用。
+//! 暂存文件不存在时创建当前格式的空暂存，只接收当前操作保全的原生登录。
+//! 已有文件必须是当前格式，不从供应商行补回登录，也不升级旧暂存。
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
@@ -28,96 +26,46 @@ use crate::codex_config::{
 
 pub(crate) const STASH_FILENAME: &str = "codex-login-stash.json";
 
-/// 暂存文件的格式版本。1：按用户加 workspace 认人（4.0.7）；没有这个字段的是更早写的。
+/// 当前暂存格式：按用户加 workspace 认人。已有文件必须显式声明此版本。
 const STASH_VERSION: u32 = 1;
 
 /// 这台设备上暂存的原生登录，按身份存。
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct LoginStash {
-    #[serde(default)]
     pub logins: BTreeMap<String, Value>,
     /// 最近一次暂存的是谁：切回没有自己登录的官方卡（行里 `auth` 为空）时还它。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last: Option<String>,
-    #[serde(default)]
     pub version: u32,
-    /// 暂存文件已经存在。为 `false` 时内容是刚从官方行里的快照初始化出来的，要写一次。
+    /// 暂存文件已经存在。为 `false` 时是新建的当前格式空暂存，要写一次。
     #[serde(skip)]
     pub initialized: bool,
 }
 
-impl LoginStash {
-    /// 暂存文件还不存在：用官方卡行里存着的 OAuth 登录初始化（旧版回填进去的）。
-    pub fn seeded_from_rows<'a>(row_auths: impl IntoIterator<Item = &'a Value>) -> Self {
-        let mut stash = Self {
-            version: STASH_VERSION,
-            ..Self::default()
-        };
-        for auth in row_auths {
-            if let Some(id) = oauth_identity(auth) {
-                stash.logins.entry(id).or_insert_with(|| auth.clone());
-            }
-        }
-        stash
-    }
-
-    /// 读到的暂存文件：更早的版本先升级（见 [`Self::upgraded`]），升级过的要写一次。
-    pub fn loaded<'a>(
-        self,
-        row_auths: impl IntoIterator<Item = &'a Value>,
-        live: Option<&Value>,
-    ) -> Self {
-        if self.version >= STASH_VERSION {
-            return Self {
-                initialized: true,
-                ..self
-            };
-        }
-        self.upgraded(row_auths, live)
-    }
-
-    /// 4.0.7 以前只按用户认人：key 没有 workspace，同一个人的几个 workspace 只留下一份，
-    /// 其余的只剩官方卡行里的快照。按现在的 [`identity`] 重算 key，再从行里补回这些
-    /// workspace——只补暂存里或 live 里还有这个人的（他别的 workspace 还在用）。两处都没有
-    /// 说明是在 Codex 里登出了，不补：登出不复活。
-    fn upgraded<'a>(
-        self,
-        row_auths: impl IntoIterator<Item = &'a Value>,
-        live: Option<&Value>,
-    ) -> Self {
-        let last = self
-            .last
-            .as_ref()
-            .and_then(|id| self.logins.get(id))
-            .map(identity);
-        let mut logins: BTreeMap<String, Value> = self
-            .logins
-            .into_values()
-            .map(|auth| (identity(&auth), auth))
-            .collect();
-        let live = live.filter(|auth| codex_auth_has_credential_login_material(auth));
-        let users: BTreeSet<String> = logins
-            .values()
-            .chain(live)
-            .filter_map(extract_codex_auth_user_identity)
-            .collect();
-        let live_id = live.map(identity);
-        for auth in row_auths {
-            let Some(id) = oauth_identity(auth) else {
-                continue;
-            };
-            let same_user =
-                extract_codex_auth_user_identity(auth).is_some_and(|user| users.contains(&user));
-            if same_user && live_id.as_ref() != Some(&id) {
-                logins.entry(id).or_insert_with(|| auth.clone());
-            }
-        }
+impl Default for LoginStash {
+    fn default() -> Self {
         Self {
-            logins,
-            last,
+            logins: BTreeMap::new(),
+            last: None,
             version: STASH_VERSION,
             initialized: false,
         }
+    }
+}
+
+impl LoginStash {
+    /// 读取当前格式，拒绝不支持的版本而不改写内容。
+    pub fn validate(self) -> Result<Self, String> {
+        if self.version != STASH_VERSION {
+            return Err(format!(
+                "Unsupported Codex login stash version {}; expected {STASH_VERSION}",
+                self.version
+            ));
+        }
+        Ok(Self {
+            initialized: true,
+            ..self
+        })
     }
 
     fn put(&mut self, auth: &Value) {
@@ -175,9 +123,9 @@ fn is_api_key_credential(auth: &Value) -> bool {
     extract_codex_auth_api_key(auth).is_some() && !codex_auth_has_credential_login_material(auth)
 }
 
-/// 旧版切到第三方时写进 `auth.json` 的 Key（只有 `OPENAI_API_KEY`，而且就是某个第三方
-/// 供应商的 Key）。能证明是 Agent Party 写的才算残留；用户自己 `codex login --api-key`
-/// 登录的 Key 不算。
+/// 原生 `auth.json` 中只有 `OPENAI_API_KEY`，且与已导入的第三方供应商行的 Key 一致，
+/// 才按第三方凭据处理。用户自己 `codex login --api-key` 登录、与第三方行不匹配的 Key
+/// 不在此列。
 fn is_residue(auth: &Value, third_party_keys: &[String]) -> bool {
     codex_live_auth_is_stale_third_party_residue(auth)
         && extract_codex_auth_api_key(auth).is_some_and(|key| third_party_keys.contains(&key))
@@ -201,8 +149,8 @@ pub(crate) enum AuthTarget<'a> {
     /// 直连的第三方：保留登录开关关闭时删掉 `auth.json`。
     ThirdParty { preserve: bool },
     /// 代理的第三方路由：不动用户的原生登录（请求凭据由代理注入）。`restore_last`：进入或
-    /// 接上代理时 `auth.json` 里没有登录，就把最近暂存的那份还回去。Codex 桌面版续会话要
-    /// ChatGPT 登录，旧版退出 Agent Party 时分离会把它暂存走，接上时又不还（#8431）。
+    /// 接上代理时 `auth.json` 里没有登录，就把直连切换时最近暂存的那份还回去。
+    /// Codex 桌面版续会话需要 ChatGPT 登录。
     /// access_token 已过期的不还：那是很久没用的旧登录，还回去 Codex 会拿它刷新、失败后
     /// 卡在登录页，比没有登录更糟（#8573）。它留在暂存里，切回官方卡时照常还。
     ProxyThirdParty { restore_last: bool },
@@ -217,7 +165,7 @@ pub(crate) struct AuthInput<'a> {
     pub live: Option<&'a Value>,
     /// live 里是某个托管账号的登录（切走时要清掉，不进暂存）。
     pub live_is_managed: bool,
-    /// 第三方供应商行里的 Key，用来认出旧版留下的残留。
+    /// 第三方供应商行里的 Key，用来识别原生 auth.json 中匹配的第三方凭据。
     pub third_party_keys: &'a [String],
     /// 切走的是没绑托管账号的官方卡（它的行 `auth`）：live 里没有登录，说明用户在
     /// Codex 里登出了，暂存里对应的登录也作废，免得切回来又登上。
@@ -321,7 +269,7 @@ pub(crate) fn plan(input: AuthInput<'_>) -> AuthPlan {
 }
 
 /// 切到没绑托管账号的官方卡。`clearable` 表示 live 里是要清掉的东西（托管账号的登录、
-/// 旧版的第三方 Key 残留）。
+/// 与第三方供应商行匹配的原生 Key）。
 fn official(
     row_auth: &Value,
     native: Option<&Value>,
@@ -340,7 +288,7 @@ fn official(
         // 行里没存登录：跟随 Codex 当前的登录。存的就是当前这个人：不动。
         let id = wanted.filter(|id| identity(live) != *id)?;
         // 行里存的是另一个人：暂存里有他才换，否则不动（行里的快照可能早已作废，也可能是
-        // 在 Codex 里登出了）。旧版漏掉的 workspace 在读暂存时补回（见 `LoginStash::upgraded`）。
+        // 在 Codex 里登出了）。行里的快照不补进暂存。
         let saved = stash.take(&id)?;
         stash.put(live);
         return Some(Some(saved));

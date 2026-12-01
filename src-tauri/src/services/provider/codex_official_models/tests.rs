@@ -1,8 +1,13 @@
+use super::sources::{
+    compare_versions, models_cache_client_version, newest_codex_version, thread_versions,
+    RECENT_THREADS,
+};
 use super::testing::*;
 use super::*;
 use crate::test_support::EnvVars;
 use serde_json::json;
 use serial_test::serial;
+use std::cmp::Ordering as CmpOrdering;
 use std::sync::mpsc;
 
 /// 临时 home（缓存文件落在这里），结束时换回假依赖之前的状态。

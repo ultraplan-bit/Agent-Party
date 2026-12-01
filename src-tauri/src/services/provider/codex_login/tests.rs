@@ -166,18 +166,20 @@ fn logging_out_on_the_official_card_sticks() {
 }
 
 #[test]
-fn stale_row_snapshots_are_only_a_one_time_seed() {
+fn a_new_stash_uses_the_current_format_without_restoring_row_snapshots() {
     let alice = login("alice");
-    let stash = LoginStash::seeded_from_rows([&alice]);
+    let stash = LoginStash::default();
+    assert_eq!(stash.version, STASH_VERSION);
+    assert!(stash.logins.is_empty());
     assert!(!stash.initialized);
 
-    // 升级前切到第三方时旧版删了 auth.json、把登录回填进了官方行：第一次切回官方时还回去。
+    // 新暂存不拿供应商行里的登录快照补建，第一次切换只写当前格式空暂存。
     let back = plan(input(
         None,
         AuthTarget::Official { row_auth: &alice },
         stash,
     ));
-    assert_eq!(back.auth, Some(Some(alice.clone())));
+    assert_eq!(back.auth, None);
     let stash = back.stash.expect("stash file created");
     assert!(stash.initialized && stash.logins.is_empty());
 
@@ -194,7 +196,8 @@ fn stale_row_snapshots_are_only_a_one_time_seed() {
 fn switching_between_official_cards_of_different_accounts_swaps_logins() {
     let alice = login("alice");
     let bob = login("bob");
-    let stash = LoginStash::seeded_from_rows([&alice, &bob]);
+    let mut stash = ready();
+    stash.put(&bob);
 
     let to_bob = plan(input(
         Some(&alice),
@@ -226,8 +229,10 @@ fn switching_between_official_cards_of_different_accounts_swaps_logins() {
 fn workspaces_of_the_same_person_are_separate_logins() {
     let plus = workspace_login("same-person", "ws-plus");
     let team = workspace_login("same-person", "ws-team");
-    let stash = LoginStash::seeded_from_rows([&plus, &team]);
-    assert_eq!(stash.logins.len(), 2, "both workspaces are seeded");
+    let mut stash = ready();
+    stash.put(&plus);
+    stash.put(&team);
+    assert_eq!(stash.logins.len(), 2, "both workspaces are stashed");
 
     let to_team = plan(input(
         Some(&plus),
@@ -271,63 +276,44 @@ fn a_logged_out_login_is_not_revived_from_the_row() {
     assert_eq!(back.auth, None, "alice stays logged out");
 }
 
-/// 4.0.7 以前写的暂存：key 只有用户，同一个人的几个 workspace 只剩一份。
-fn stash_file(logins: Value) -> LoginStash {
-    serde_json::from_value(json!({ "logins": logins })).unwrap()
-}
-
 #[test]
-fn older_stash_files_get_the_merged_workspaces_back_from_the_rows() {
-    let plus = workspace_login("same-person", "ws-plus");
-    let team1 = workspace_login("same-person", "ws-team1");
-    let team2 = workspace_login("same-person", "ws-team2");
-    let mut team1_row = team1.clone();
-    team1_row["tokens"]["refresh_token"] = json!("refresh-old");
-
-    let stash = stash_file(json!({ "sub:same-person": team1 }))
-        .loaded([&plus, &team1_row, &team2], Some(&plus));
-    assert_eq!(stash.version, STASH_VERSION);
-    assert!(!stash.initialized, "the upgraded stash is written once");
-    assert_eq!(
-        stash.logins.keys().collect::<Vec<_>>(),
-        [
-            "sub:same-person|account:ws-team1",
-            "sub:same-person|account:ws-team2"
-        ],
-        "the live workspace is not stashed"
-    );
-    assert_eq!(
-        stash.logins["sub:same-person|account:ws-team1"], team1,
-        "the stash beats the row snapshot"
-    );
-
-    let to_team2 = plan(input(
-        Some(&plus),
-        AuthTarget::Official { row_auth: &team2 },
-        stash,
-    ));
-    assert_eq!(to_team2.auth, Some(Some(team2)));
-}
-
-#[test]
-fn upgrading_an_older_stash_does_not_revive_logged_out_people() {
-    let alice = login("alice");
-    let bob = login("bob");
-    // alice 在 Codex 里登出后切到了 bob：暂存里没有她，live 里是 bob。
-    let stash = stash_file(json!({})).loaded([&alice, &bob], Some(&bob));
-    assert!(stash.logins.is_empty());
-}
-
-#[test]
-fn upgraded_stash_files_are_left_as_they_are() {
+fn current_stash_round_trip_preserves_workspaces_and_last_login() {
     let plus = workspace_login("same-person", "ws-plus");
     let team = workspace_login("same-person", "ws-team");
-    let stash = ready().loaded([&plus, &team], Some(&plus));
-    assert!(stash.initialized);
-    assert!(
-        stash.logins.is_empty(),
-        "a later logout of the Team login sticks"
-    );
+    let mut stash = ready();
+    stash.put(&plus);
+    stash.put(&team);
+    let bytes = serde_json::to_vec(&stash).unwrap();
+    let loaded = serde_json::from_slice::<LoginStash>(&bytes)
+        .unwrap()
+        .validate()
+        .unwrap();
+    assert_eq!(loaded, stash);
+}
+
+#[test]
+fn stash_versions_other_than_current_are_rejected() {
+    for version in [0, STASH_VERSION + 1] {
+        let stash = serde_json::from_value::<LoginStash>(json!({
+            "version": version,
+            "logins": { "account:alice": login("alice") }
+        }))
+        .unwrap();
+        let error = stash.validate().expect_err("unsupported version");
+        assert!(error.contains(&format!("version {version}")), "{error}");
+    }
+}
+
+#[test]
+fn a_stash_without_required_fields_is_rejected() {
+    for (document, field) in [
+        (json!({ "logins": {} }), "version"),
+        (json!({ "version": STASH_VERSION }), "logins"),
+    ] {
+        let error =
+            serde_json::from_value::<LoginStash>(document).expect_err("missing required field");
+        assert!(error.to_string().contains(field), "{error}");
+    }
 }
 
 #[test]

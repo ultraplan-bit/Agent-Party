@@ -1447,8 +1447,6 @@ fn provider_service_switch_codex_official_accounts_write_auth_json() {
             "account_id": "acct-a"
         }
     });
-    write_codex_live_atomic(&live_auth_a, Some("")).expect("seed official account A live auth");
-
     let mut official_a = Provider::with_id(
         "official-a".to_string(),
         "Official A".to_string(),
@@ -1484,22 +1482,41 @@ fn provider_service_switch_codex_official_accounts_write_auth_json() {
         None,
     );
     official_b.category = Some("official".to_string());
+    write_codex_live_atomic(&official_b.settings_config["auth"], Some(""))
+        .expect("seed official account B for current stash flow");
 
     let mut initial_config = MultiAppConfig::default();
     {
         let manager = initial_config
             .get_manager_mut(&AppType::Codex)
             .expect("codex manager");
-        manager.current = "official-a".to_string();
+        manager.current = "official-b".to_string();
         manager
             .providers
             .insert("official-a".to_string(), official_a);
         manager
             .providers
             .insert("official-b".to_string(), official_b);
+        manager.providers.insert(
+            "third-party".to_string(),
+            Provider::with_id(
+                "third-party".to_string(),
+                "Third Party".to_string(),
+                json!({
+                    "auth": { "OPENAI_API_KEY": "third-party-key" },
+                    "config": "model_provider = \"custom\"\nmodel = \"test-model\"\n\n[model_providers.custom]\nname = \"Third Party\"\nbase_url = \"https://third-party.example/v1\"\nwire_api = \"responses\"\n"
+                }),
+                None,
+            ),
+        );
     }
 
     let state = create_test_state_with_config(&initial_config).expect("create test state");
+    ProviderService::switch(&state, AppType::Codex, "third-party")
+        .expect("stash B through the current preservation-off switch flow");
+    write_codex_live_atomic(&live_auth_a, Some("")).expect("seed native account A login");
+    ProviderService::switch(&state, AppType::Codex, "official-a")
+        .expect("select official account A without replacing its native login");
 
     ProviderService::switch(&state, AppType::Codex, "official-b")
         .expect("switch to official account B should write auth.json");
@@ -1514,7 +1531,7 @@ fn provider_service_switch_codex_official_accounts_write_auth_json() {
     );
 
     ProviderService::switch(&state, AppType::Codex, "official-a")
-        .expect("switch back to official account A should use backfilled live auth");
+        .expect("switch back to official account A should restore its stashed live auth");
     let auth_a: serde_json::Value =
         read_json_file(&agent_party_lib::get_codex_auth_path()).expect("read auth A");
     assert_eq!(
@@ -1522,7 +1539,7 @@ fn provider_service_switch_codex_official_accounts_write_auth_json() {
             .pointer("/tokens/access_token")
             .and_then(|v| v.as_str()),
         Some("official-a-live-token"),
-        "backfill should preserve account A's latest live token for later official switches"
+        "the stash should preserve account A's latest live token for later official switches"
     );
 }
 

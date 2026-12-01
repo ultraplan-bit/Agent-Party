@@ -201,20 +201,6 @@ pub fn import_default_config(state: &AppState, app_type: AppType) -> Result<bool
         crate::settings::set_current_provider(&app_type, Some(provider.id.as_str()))?;
     }
 
-    // 初次导入已有配置时随手补出官方入口，对齐其它应用"首启动 = 导入 default
-    // + 播种官方条目"的观感。grokbuild 种子晚于 `official_providers_seeded`
-    // flag 引入，存量库的主播种不会再跑，只能挂在导入动作上补。
-    // 只在导入成功时执行；live 完全不可导入（文件缺失/语法错误/残缺配置）
-    // 不会到达这里。失败只 warn。
-    if matches!(app_type, AppType::GrokBuild) {
-        if let Err(e) = state.db.ensure_official_seed_by_id(
-            crate::database::GROKBUILD_OFFICIAL_PROVIDER_ID,
-            AppType::GrokBuild,
-        ) {
-            log::warn!("Failed to ensure grokbuild-official seed after import: {e}");
-        }
-    }
-
     Ok(true) // 真正导入了
 }
 

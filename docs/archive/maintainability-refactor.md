@@ -1,6 +1,6 @@
 # 全项目可维护性重构
 
-> 历史批次归档：本文保留截至 2026-11-30 已合入主线的重构批次、阶段验证及剩余审阅范围，不代表全项目可维护性审阅已完成。持续维护的架构与代码约定见 [贡献指南](../../CONTRIBUTING.md)。
+> 重构批次记录：本文保留已合入主线的批次及后续待验收改动、阶段验证和剩余审阅范围，不代表全项目可维护性审阅已完成。持续维护的架构与代码约定见 [贡献指南](../../CONTRIBUTING.md)。
 
 目标是在保持现有功能的前提下改善整个项目的维护成本。完成条件是所有领域完成职责、依赖和验证覆盖检查；批次数和文件行数不是完成条件。
 
@@ -81,3 +81,79 @@
 - **Pi 会话导入**：`services/session_usage_pi.rs` 1,300 → 174 行门面。拆出 `types.rs`（解析结果、同步状态、请求身份、子会话作用域与 revision 编解码）、`parser.rs`（JSONL 解析、用量记录、`request_id` 合成）、`sync.rs`（目录遍历、增量、游标与去重落库）。沿用 `session_usage_codex` 的目录范式。
 
 验证：`cargo check`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过；跨会话用量、供应商、Profile、MCP、deeplink、供应商命令的定向测试 666 项通过。唯一失败仍是 `session_usage_grokbuild` 的符号链接夹具（Windows 无建链特权，原代码同样失败）。盘点从 24 个超 800 行文件降到 22 个。前端本轮未改动，沿用上一批的限制说明。
+
+## 2026-12-01 剩余大文件：第三批（托盘面板、WorkBuddy 账号、Kimi OAuth）
+
+续接时已核对本机仓库：前两批共 33 个文件的改动已经随 `30149452` 进入 `origin/main`。本批从该提交创建 `feature/maintainability-tray-auth`，未暂存、提交、合并或推送。前文的分支与未提交说明是对应批次当时的状态。
+
+- **后端托盘面板**：`tray_panel.rs` 生产代码 1,271 → 597 行（含原入口测试共 712 行），移出 `texts.rs` 和 `macos.rs` / `windows.rs` / `fallback.rs` 平台实现。按原条件编译为同名 `platform` 模块，保持测试路径与 `super::reveal`；窗口生命周期、显示序号、锁、主题和窗口位置缓存仍由门面统一管理。
+- **前端托盘面板**：`TrayPanel.tsx` 1,222 → 739 行，移出 `PanelControls.tsx`（应用行、供应商列表、底栏）及 `QuotaBlock.tsx`（额度与重置时间）。主组件保留状态、副作用、鼠标/键盘、DPR、布局回报和清理顺序；`formatResetIn` 继续从原路径重导出，DOM 结构和展示条件保持不变。
+- **WorkBuddy 账号**：`services/workbuddy_account/mod.rs` 生产代码 1,173 → 620 行，移出 `live.rs`（路径、凭据读写与校验、身份和进程检测）及 `reauth.rs`（重新登录流程）。账号表和锁仍归原管理器持有，公开路径通过重导出保留。
+- **Kimi OAuth**：`services/kimi_oauth/mod.rs` 1,128 → 550 行，移出 `native.rs`（原生账号槽、配置、模型与移除）及 `protocol.rs`（设备标识、HTTP、响应解析）。登录状态机、取消和提交前复核保持在同一个管理器中。
+- **补齐上一批前端验证**：类型检查发现两处既有类型不匹配，修正 `ProfileModelsSection` 的 React 18 ref 类型和 `ProfileInstructionsSection` 的可空提示词 ID 类型；只调整类型声明，四个 Profile 页签仍始终挂载。
+
+源码核对：托盘四个子文件重新内联并格式化后与原文件全文一致；WorkBuddy、Kimi 各 46 个函数正文不变；前端 8 个迁移函数正文不变，主组件仅将底栏 JSX 换成组件调用。测试只补所需导入，原断言与入口保留。盘点从 22 个超 800 行生产文件降到 18 个；本批未改动 `provider.rs`、`presentation.ts` 等其余候选。
+
+验证：
+
+- 前端 `pnpm typecheck`、`pnpm test:unit --maxWorkers=2 --minWorkers=1`（353 个文件、4,518 项测试一次全量通过）、`pnpm format:check`、`pnpm knip`、`pnpm build:renderer` 通过，覆盖本批托盘组件和前两批 Profile 编辑器。构建仍提示部分 chunk 超过 500 kB，未为本次拆分调整打包策略。
+- Rust `cargo check --all-targets --features test-hooks`、`cargo fmt --check`、默认功能 `cargo clippy --all-targets -- -D warnings` 通过。完整 `cargo test --features test-hooks` 一次通过：3,394 项单元测试、209 项集成测试，15 项按原设置忽略。
+- 后端测试使用隔离的 `AGENT_PARTY_TEST_HOME`；在获准环境执行后，先前失败的 `session_usage_grokbuild::tests::symlink_cycle_does_not_cause_stack_overflow` 也通过。前端使用现有依赖，临时设置 `pnpm_config_verify_deps_before_run=false` 避免本机启动器自动重装；esbuild 所需目录访问在获准环境中完成，未修改依赖或仓库配置。
+- macOS/Linux 未实际构建；原生托盘、多显示器及真实账号交互未做人工验收。以上结果确认本批回归，不代表剩余 18 个候选或全项目可维护性审阅已完成。
+
+## 2026-12-01 剩余大文件：第四批（Codex 写入与会话、深链接确认、WorkBuddy 额度）
+
+沿用 `feature/maintainability-tray-auth`，保留第三批全部未提交改动。本批继续处理四个职责边界明确的候选，未暂存、提交、合并或推送。
+
+- **Codex live 写入**：`services/provider/codex_direct.rs` 生产代码 1,351 → 722 行，新增 `codex_direct/plan.rs`（内存投影、写入计划及代理契约）和 `catalog.rs`（聚合模型目录、路由目录约束、子代理选项）。准备认证、客户端文件读写及原子事务仍由门面编排，锁与提交顺序保持不变，公开入口继续重导出。
+- **Codex 会话条目**：`session_manager/providers/codex_items.rs` 1,076 → 645 行，新增 `content.rs`（借用式反序列化、JSON Pointer、图片引用）和 `commands.rs`（shell/exec 命令解码及输出头）。结构化项归一化、diff 与会话块构造保留在门面；保留生命周期、零拷贝和原测试入口。
+- **深链接导入确认**：`DeepLinkImportDialog.tsx` 1,022 → 408 行，沿已有资源确认组件的方式拆出 `deeplink/ProviderConfirmation.tsx` 和 `ProviderConfigPreview.tsx`。事件队列、ack、图标等待、新请求覆盖、导入/取消仍由原组件管理；预览脱敏、风险标记、字段与启用开关保持原行为。
+- **WorkBuddy 额度**：`services/workbuddy_account/quota.rs` 872 → 209 行，新增 `quota/ipc.rs`（发现文件、连接、双向 MAC 握手及只读请求）和 `parse.rs`（资源汇总、企业额度及到期时间）。门面保留账号额度锁、缓存判断和查询后账号复核；ticket 边界、超时及错误保持原样。
+
+源码核对：Codex direct 纯搬移阶段 47 个函数正文一致；Codex items 的 53 个函数及类型、常量重组后与原实现一致；WorkBuddy 额度 23 个函数、常量和数据结构保持一致。深链接异步流程逐字保留，展开确认组件后的 JSX 经格式化与原实现一致。盘点从 18 个超 800 行生产文件降到 14 个，未为了行数拆散其余内聚文件。
+
+**按当前数据规则清理旧暂存逻辑**：本轮在 Codex 写入调用链发现 `LoginStash::seeded_from_rows` 与 `upgraded`，分别从供应商历史 OAuth 快照补建暂存和升级旧身份键。按根目录约定删除这两条路径及对应的旧兼容测试；已有暂存只接受显式 `version: 1` 与必需的 `logins`，不支持的版本、缺字段、不可读或损坏文件明确报错。文件不存在时按当前空格式参与计划，成功操作时首次写入，只保存当前操作需要保全的原生登录。当前 Agent 配置导入、官方账号身份选择、第三方 API Key 归属判断和 live 登录暂存/恢复保留；这些有当前调用路径，不能作为旧兼容删除。
+
+新增/调整回归覆盖当前格式保存读取、多 workspace、账号切换，以及无 pending 时旧版本、缺少必需字段、未来版本在预测、执行与服务入口拒绝本次写入且保留 auth/config/stash 和当前供应商指针。托管 token 刷新可能写 live auth，因此统一 `prepare` 入口也先只读校验暂存，再访问/刷新账号；回归验证暂存错误先于账号访问错误，原文件与账号文件保持不变。事务内仍复查暂存，已有 `AppWrite::begin` 的未完成事务恢复顺序保持不变，不能把本次格式错误扩大解释为阻止先前事务的恢复。同步更新中、英、日配置文档和贡献指南。
+
+验证：
+
+- 前端 `pnpm typecheck`、`pnpm test:unit --maxWorkers=2 --minWorkers=1`（353 个文件、4,518 项测试）、`pnpm format:check`、`pnpm knip`、`pnpm build:renderer` 通过。生产构建仍有部分 chunk 超过 500 kB 的提示，未调整打包策略。
+- Rust `cargo check --all-targets --features test-hooks`、`cargo fmt --check`、最终 `cargo clippy --all-targets -- -D warnings` 通过。全量单元回归 3,396 项通过、15 项按原设置忽略；完整集成回归 209 项通过。
+- 后端全部在隔离测试目录中运行。首轮单元唯一失败是 `codex_direct_account_switch_reports_the_cached_login` 的夹具依赖历史回填；修正为真实当前暂存流程后，全量单元通过。随后集成的 `provider_service_switch_codex_official_accounts_write_auth_json` 暴露同样的夹具依赖，并因共享测试锁中毒连带 6 项 WorkBuddy 测试失败；仅修正该夹具后，完整 209 项集成通过，业务断言均保留。单元与集成的最终通过记录来自分别完整运行，不记成首次全套零失败。
+- macOS/Linux、真实 Agent/API 与人工界面交互未实际验证。改动仍保留在当前任务分支，未暂存、提交、合并或推送；剩余 14 个候选仍需逐项审阅。
+
+## 2026-12-01 剩余大文件：第五批（Pi 会话、官方模型来源、预设选择、用量筛选）
+
+沿用 `feature/maintainability-tray-auth`，保留第三、四批全部改动。本批只做职责拆分，未调整数据格式、产品行为或依赖，未暂存、提交、合并或推送。
+
+- **Pi / OMP 会话**：`session_manager/providers/pi.rs` 938 → 213 行；新增 `pi/discovery.rs`（356 行，根解析、枚举、布局/来源与文件大小校验）和 `pi/tree.rs`（401 行，会话树、摘要和活动分支转录）。方言定义及扫描、读取、删除编排保留在门面；OMP 与用量导入继续使用原入口，原生 Agent 会话协议适配保持不变。
+- **Codex 官方模型**：`services/provider/codex_official_models.rs` 929 → 578 行；新增 `sources.rs`（251 行，实际环境、本机版本探测与 HTTP 获取），原内联测试注入移到 `testing.rs`（110 行，原路径与测试门控不变）。缓存锁、注入环境槽、来源记录、客户端刷新标记和后台任务仍由门面统一管理；超时、错误处理、缓存容错和原生来源读取保持不变。
+- **预设选择**：`ProviderPresetSelector.tsx` 935 → 233 行；新增 `PresetPicker.tsx`（474 行，搜索、分类与预设列表）、`PresetVersionSwitch.tsx`（206 行，套餐/地区切换及表单修改确认）、`PresetIdentity.tsx`（58 行，共用图标与路由标记）。步骤注册、Portal 和预设条保留在原组件；公开类型和辅助函数仍可从原路径导入，表单事件侦听与清理、确认状态及 DOM 保持不变。
+- **用量仪表盘**：`UsageDashboard.tsx` 1,016 → 770 行；新增 `UsageFilterMenus.tsx`（313 行，供应商/模型级联菜单与日志工具栏）。仪表盘仍拥有筛选状态、刷新/同步、分页及布局；模型查询仍随子菜单展开挂载，没有新增 DOM 包裹。
+
+源码核对：Pi 的 43 个函数、全部迁移类型/常量与原实现一致；Codex 官方模型的 48 个模块/测试辅助函数保持一致；15 个预设函数正文经独立 AST 对照一致；展开用量菜单并还原纯计算字段后，主函数与原实现经格式化一致。后端原测试只补导入，前端测试未修改。同步更新贡献指南中的模块职责。盘点从 14 个超 800 行文件降到 10 个。
+
+验证：
+
+- Rust `cargo check --all-targets --features test-hooks`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过；隔离测试目录中完整 `cargo test --features test-hooks` 一次通过：3,396 项单元测试、209 项集成测试，15 项按原设置忽略。
+- 前端 `pnpm typecheck`、`pnpm format:check`、`pnpm knip`、`pnpm build:renderer` 通过。首次 Knip 指出无调用的 `VisiblePresetRow` 类型重导出；将该类型定义留回原入口，并由子模块使用 `import type`，复查通过。运行时代码未受影响。构建仍提示部分 chunk 超过 500 kB，未调整打包策略。
+- 前端完整 `pnpm test:unit --maxWorkers=2 --minWorkers=1` 一次通过：353 个文件、4,518 项测试，覆盖预设选择、版本切换确认、用量筛选与跨页面调用。
+- macOS/Linux、真实 Agent/API 和人工界面交互未实际验证。临时搬移脚本均已删除，验证日志保留在忽略的 `release/logs/`。
+
+剩余候选的只读评估：下一批优先考虑 `commands/provider.rs` 的 Claude → Desktop 导入业务下沉、`session_manager/search.rs` 的索引存储与文本处理分离，以及 `ProviderCard.tsx` 的账号状态展示。`presentation.ts` 当前是内聚的纯展示规则，`database/dao/providers.rs` 的行解码和保存事务也不宜机械拆开。盘点脚本只扣除末尾名为 `tests` 的内联测试模块，其他命名的测试模块仍计入行数，因此候选数与行数只作审阅提示。
+
+## 2026-12-01 剩余大文件：第六批（导入服务、会话搜索、Codex 投影、账号展示）
+
+沿用 `feature/maintainability-tray-auth`，保留第三至第五批改动。本批完成后用户明确授权提交、合入本项目 `main` 并推送 `origin`；合并前执行最终验证并核对远程主线。
+
+- **Claude → Desktop 导入**：`commands/provider.rs` 1,019 → 632 行；转换、模型安全检查和路由映射下沉至 `services/provider/claude_desktop_import.rs`（生产代码 177 行，含测试 461 行），命令只保留 `run_db_task` 适配，原 10 项路由测试随业务迁移。
+- **会话搜索**：`session_manager/search.rs` 861 → 410 行；新增 `search/index.rs`（334 行，SQL/FTS 与完整事务）和 `text.rs`（139 行，正文收录与 Unicode 高亮）。全局索引/进度状态、锁内开关复核和后台同步仍在门面。独立派生缓存的重建与损坏修复保持原行为，不涉及用户原始会话或主库格式迁移。
+- **Codex 配置投影**：`live/project/codex.rs` 895 → 254 行；新增 `codex/routes.rs`（263 行，路由与凭据解析）和 `patch.rs`（411 行，TOML 补丁）。原公开入口继续重导出，凭据回退拒绝、补丁应用顺序、原位格式保留和最终有效路由校验保持不变。
+- **供应商账号展示**：`ProviderCard.tsx` 894 → 804 行；新增 `ProviderCardAccountLines.tsx`（171 行，Codex/Copilot/xAI 账号行）。查询、启用与刷新条件、账号解析、套餐缓存键、展开状态和分支优先级保留在父组件；只移动展示和三个显示用派生值，未为跨过 800 行阈值继续拆散状态。
+
+源码核对：搜索的 35 个函数及类型/常量保持一致，31 项原测试正文未变；Codex 投影的 38 个函数及类型/常量保持一致，原测试文件未变；展开账号展示组件后，整个父函数与原实现经格式化一致。盘点从 10 个超 800 行候选降到 7 个。
+
+**按当前数据规则删除自动补建**：删除 Grok 导入前的 Safety net、Grok 第三方配置导入后的历史补种，以及 Claude → Desktop 导入末尾自动补官方卡。用户显式新增官方预设的两条命令、DAO 创建方法与有效 Grok 原生官方配置的手动导入保持。新增回归验证删除官方卡后零项/正常/重复 Claude 导入都不恢复该卡；Grok 仅导入当前第三方配置，文件缺失、损坏 TOML、残缺自定义配置报错且不新增卡片、不改当前项、不覆盖原文件。更新列表注释与中、英、日相关使用文档。
+
+最终验证：前端 `pnpm typecheck`、`pnpm format:check`、`pnpm knip`、`pnpm build:renderer` 通过；完整前端回归 353 个文件、4,518 项测试通过。Rust `cargo check --all-targets --features test-hooks`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过；隔离 `AGENT_PARTY_TEST_HOME` 中完整回归一次通过，3,397 项单元测试、209 项集成测试，15 项按原设置忽略。生产构建仍有原有的大 chunk 提示。macOS/Linux、真实 Agent/API 和人工界面交互未实际验证。

@@ -35,7 +35,7 @@ async fn codex_detaching_and_attaching_keep_the_login_next_to_a_third_party_rout
     assert_eq!(codex_login_file(), None);
 }
 
-/// 登录已经被暂存走了（旧版的分离、或进路由前直连切到了第三方）：进入、接上代理时还回去。
+/// 进路由前直连切到了第三方，登录已经被暂存：进入、接上代理时还回去。
 #[tokio::test]
 #[serial]
 async fn codex_entering_the_proxy_gives_back_a_stashed_login() {
@@ -198,10 +198,9 @@ async fn codex_paused_official_login_writes_a_login_free_custom_table() {
 #[serial]
 async fn codex_official_routes_for_different_accounts_swap_the_login() {
     let _home = Home::new();
-    set_preservation(true);
-    seed_codex("", Some(&chatgpt_login("acct-a")));
-    // 两张没绑托管账号的官方卡，行里各存着一个账号（旧版回填的，暂存第一次建立时
-    // 收进去）。
+    set_preservation(false);
+    seed_codex("", Some(&chatgpt_login("acct-b")));
+    // 两张没绑托管账号的官方卡。先通过当前切换流程暂存 b，再模拟 Codex 原生登录 a。
     let official = |id: &str| {
         let mut row = Provider::with_id(
             id.to_string(),
@@ -214,10 +213,17 @@ async fn codex_official_routes_for_different_accounts_swap_the_login() {
     };
     let state = state_with(
         AppType::Codex,
-        &[official("acct-a"), official("acct-b")],
-        "acct-a",
+        &[
+            official("acct-a"),
+            official("acct-b"),
+            codex_a_b()[0].clone(),
+        ],
+        "acct-b",
     )
     .await;
+    ProviderService::switch(&state, AppType::Codex, "a").expect("stash b");
+    set_preservation(true);
+    seed_codex("", Some(&chatgpt_login("acct-a")));
     let account = || codex_login_on_disk()["tokens"]["account_id"].clone();
     ProviderService::switch(&state, AppType::Codex, "acct-a").expect("direct a");
     assert_eq!(account(), json!("acct-a"));

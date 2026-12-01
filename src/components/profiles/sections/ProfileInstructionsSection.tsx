@@ -10,7 +10,7 @@ interface ProfileInstructionsSectionProps {
   setConfig: Dispatch<SetStateAction<ProfileConfig>>;
   prompts: Record<string, Prompt>;
   selectedPrompt?: Prompt;
-  missingPromptId?: string;
+  missingPromptId?: string | null;
   missingPromptName?: string;
   selectClass: string;
   onOpenResources: () => void;

@@ -6,7 +6,8 @@ use super::*;
 async fn codex_direct_account_switch_reports_the_cached_login() {
     let _home = Home::new();
     let clients = FakeClients::install();
-    seed_codex("", Some(&chatgpt_login("acct-a")));
+    set_preservation(false);
+    seed_codex("", Some(&chatgpt_login("acct-b")));
     let official = |id: &str| {
         let mut row = Provider::with_id(
             id.to_string(),
@@ -19,10 +20,18 @@ async fn codex_direct_account_switch_reports_the_cached_login() {
     };
     let state = state_with(
         AppType::Codex,
-        &[official("acct-a"), official("acct-b")],
-        "acct-a",
+        &[
+            official("acct-a"),
+            official("acct-b"),
+            codex_a_b()[0].clone(),
+        ],
+        "acct-b",
     )
     .await;
+    // 用当前直连切换流程暂存 b，再由 Codex 原生登录 a；准备阶段不推进假时钟。
+    ProviderService::switch(&state, AppType::Codex, "a").expect("stash b");
+    set_preservation(true);
+    seed_codex("", Some(&chatgpt_login("acct-a")));
     ProviderService::switch(&state, AppType::Codex, "acct-a").unwrap();
     clients.advance(10_000);
     clients.desktop_running_for("00:05");

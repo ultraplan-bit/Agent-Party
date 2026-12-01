@@ -13,7 +13,7 @@
 //! 它记下的 `client_version`，当作「最近跑过的 Codex 是哪个版本」。
 //!
 //! 服务端按 `client_version` 裁剪列表（报旧了拉不到新模型，GPT-6.2 就是），版本取本机在用的
-//! Codex 里最新的那个（见 [`newest_codex_version`]）。一个来源里没有一条能在模型选择器里选的模型（`visibility`
+//! Codex 里最新的那个（见 [`sources::newest_codex_version`]）。一个来源里没有一条能在模型选择器里选的模型（`visibility`
 //! 都不是 `list`）就不算合格：照写的话官方模型全被藏起来，选择器里只剩第三方的（#8014）。
 //!
 //! 凭据取自操作之后 Codex 实际会用的登录（目标登录，见 `codex_direct`）。托管账号的
@@ -29,24 +29,18 @@
 //! `config.toml` 暂时解析不了），而缓存这时已经是新的，之后的刷新只会得到 304 或同样的
 //! 列表。所以「客户端落后于缓存」单独记一个标记，重写成功才清掉，每个检查点都看它。
 
+mod sources;
+
 use crate::sync_utils::MutexExt;
-use std::cmp::Ordering as CmpOrdering;
 use std::collections::BTreeMap;
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::codex_config::{
-    codex_desktop_cli_versions, extract_codex_auth_user_identity, get_codex_config_dir,
-    load_codex_bundled_models, normalize_codex_native_rows, read_codex_config_text,
-    CodexBundledModelsError,
-};
-use crate::codex_state_db::{codex_state_db_is_lockable, codex_state_db_paths};
-use crate::database::Database;
+use crate::codex_config::{extract_codex_auth_user_identity, normalize_codex_native_rows};
 use crate::live::engine::DeviceStore;
 use crate::services::subscription::{
     parse_codex_credentials_json, CodexKeychainLogin, CredentialStatus,
@@ -57,14 +51,8 @@ pub(crate) const CACHE_FILENAME: &str = "codex-official-models.json";
 /// 但新模型分批开放时，过期之前拉到的列表一直缺它，用户只能关掉聚合才看得到（GPT-6.2）。
 /// 刷新带 `If-None-Match`，没变时服务端只回 304，短一点代价很小。
 const FRESH_FOR: Duration = Duration::from_secs(60 * 60);
-const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
-const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 /// 后台检查的间隔（只读缓存文件；过期了才联网）。
 pub(crate) const CHECK_EVERY: Duration = Duration::from_secs(15 * 60);
-/// 取版本时看 Codex 最近创建的这么多个线程：够覆盖最近用过的各个客户端，又不让早已
-/// 升级掉的版本混进来。
-const RECENT_THREADS: u32 = 20;
-
 /// 取官方列表用的登录。
 #[derive(Clone)]
 pub(crate) struct OfficialLogin {
@@ -126,40 +114,6 @@ pub(crate) struct Env {
     pub now: Box<dyn Fn() -> u64 + Send + Sync>,
 }
 
-impl Env {
-    fn real() -> Self {
-        Self {
-            codex_version: Box::new(|| {
-                newest_codex_version(
-                    crate::tool_runtime::local_version::local_tool_version("codex"),
-                    recent_thread_versions()
-                        .into_iter()
-                        .chain(codex_desktop_cli_versions())
-                        .chain(models_cache_client_version())
-                        .collect(),
-                )
-            }),
-            fetch: Box::new(fetch_models),
-            bundled: Box::new(|| {
-                load_codex_bundled_models().map_err(|error| {
-                    log::warn!("读取 Codex 自带的模型列表失败: {error}");
-                    match error {
-                        CodexBundledModelsError::NoCli => BundledSkip::NoCli,
-                        CodexBundledModelsError::Failed(_) => BundledSkip::CliFailed,
-                    }
-                })
-            }),
-            keychain: Box::new(crate::services::subscription::read_codex_keychain_login),
-            now: Box::new(|| {
-                SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map(|elapsed| elapsed.as_secs())
-                    .unwrap_or_default()
-            }),
-        }
-    }
-}
-
 fn env_slot() -> &'static Mutex<Option<Arc<Env>>> {
     static SLOT: OnceLock<Mutex<Option<Arc<Env>>>> = OnceLock::new();
     SLOT.get_or_init(|| Mutex::new(None))
@@ -182,203 +136,9 @@ pub(crate) fn reset_test_env() {
     *last_source_slot().lock_recover() = None;
 }
 
-/// 服务端按版本过滤列表：报低了少模型（`0.60.0` 返回 0 条），报高了会列出本机驱动不了的
-/// 模型。拿不到版本就不请求，不编一个默认值。
-fn usable_version(version: &str) -> bool {
-    let version = version.trim();
-    let core = version.split(['-', '+']).next().unwrap_or_default();
-    !core.is_empty()
-        && version.len() <= 64
-        && core
-            .split('.')
-            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
-        && core.split('.').any(|part| part.bytes().any(|b| b != b'0'))
-}
-
-/// 本机在用的 Codex 里最新的版本：PATH 上的 `codex`，加上别处记下的版本——Codex 最近创建的
-/// 线程（每个线程带创建它的客户端的 `cli_version`）、桌面版自带的 CLI、Codex 自己的模型缓存。
-/// 桌面版、编辑器插件自带的 Codex 不在 PATH 上，只装桌面版的人 PATH 上又常留着早年装的旧
-/// CLI：只看它，`0.140` 及更早拉到的官方模型全是隐藏的。线程要等用新版本建了对话才有，
-/// 桌面版刚自动更新时只有它自带的 CLI 是新的。目录是各个客户端共用的，按最新的拉；更旧的
-/// 客户端读到驱动不了的模型时该升级。
-fn newest_codex_version(path: Option<String>, others: Vec<String>) -> Option<String> {
-    path.into_iter()
-        .chain(others)
-        .map(|version| version.trim().to_string())
-        .filter(|version| usable_version(version))
-        .max_by(|a, b| compare_versions(a, b))
-}
-
-/// 按 semver 比较 Codex 版本：先比数字段，同一版本的预发布（`-alpha.2`）比正式版旧，
-/// 预发布之间逐段比（数字段按数值）。`+` 之后的构建信息不参与比较。
-fn compare_versions(a: &str, b: &str) -> CmpOrdering {
-    fn split(version: &str) -> (Vec<u64>, Option<&str>) {
-        let version = version.split('+').next().unwrap_or_default();
-        let (core, pre) = match version.split_once('-') {
-            Some((core, pre)) => (core, Some(pre)),
-            None => (version, None),
-        };
-        let core = core
-            .split('.')
-            .map(|part| part.parse().unwrap_or(0))
-            .collect();
-        (core, pre)
-    }
-    fn compare_pre(a: &str, b: &str) -> CmpOrdering {
-        let mut a = a.split('.');
-        let mut b = b.split('.');
-        loop {
-            match (a.next(), b.next()) {
-                (None, None) => return CmpOrdering::Equal,
-                (None, Some(_)) => return CmpOrdering::Less,
-                (Some(_), None) => return CmpOrdering::Greater,
-                (Some(x), Some(y)) => {
-                    let order = match (x.parse::<u64>(), y.parse::<u64>()) {
-                        (Ok(x), Ok(y)) => x.cmp(&y),
-                        (Ok(_), Err(_)) => CmpOrdering::Less,
-                        (Err(_), Ok(_)) => CmpOrdering::Greater,
-                        (Err(_), Err(_)) => x.cmp(y),
-                    };
-                    if order != CmpOrdering::Equal {
-                        return order;
-                    }
-                }
-            }
-        }
-    }
-    let (core_a, pre_a) = split(a);
-    let (core_b, pre_b) = split(b);
-    core_a.cmp(&core_b).then_with(|| match (pre_a, pre_b) {
-        (None, None) => CmpOrdering::Equal,
-        (None, Some(_)) => CmpOrdering::Greater,
-        (Some(_), None) => CmpOrdering::Less,
-        (Some(a), Some(b)) => compare_pre(a, b),
-    })
-}
-
-/// Codex 自己的模型缓存记下的客户端版本：最近一次不带目录启动的 Codex 写的。聚合模式下
-/// Codex 读目录、不碰这个缓存，它停在进入聚合之前；关掉聚合跑过一次新版本之后再打开，就靠它。
-fn models_cache_client_version() -> Option<String> {
-    #[derive(Deserialize)]
-    struct Head {
-        client_version: Option<String>,
-    }
-    let bytes = std::fs::read(get_codex_config_dir().join("models_cache.json")).ok()?;
-    serde_json::from_slice::<Head>(&bytes).ok()?.client_version
-}
-
-/// Codex 最近创建的线程记下的客户端版本（各个 state DB 合起来）。读不了就是空的。
-fn recent_thread_versions() -> Vec<String> {
-    let config_text = read_codex_config_text().unwrap_or_default();
-    codex_state_db_paths(&get_codex_config_dir(), &config_text)
-        .into_iter()
-        .filter(|path| path.exists() && codex_state_db_is_lockable(path))
-        .flat_map(|path| thread_versions(&path))
-        .collect()
-}
-
-fn thread_versions(db_path: &Path) -> Vec<String> {
-    let read = || -> rusqlite::Result<Vec<String>> {
-        let conn = rusqlite::Connection::open_with_flags(
-            db_path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )?;
-        // Codex 运行时一直开着这个库，写的时候不等一会儿就读不到。
-        conn.busy_timeout(Duration::from_secs(2))?;
-        let has_columns = Database::has_column(&conn, "threads", "cli_version").unwrap_or(false)
-            && Database::has_column(&conn, "threads", "created_at").unwrap_or(false);
-        if !has_columns {
-            return Ok(Vec::new());
-        }
-        let mut stmt = conn.prepare(
-            "SELECT cli_version FROM threads WHERE cli_version <> '' \
-             ORDER BY created_at DESC LIMIT ?1",
-        )?;
-        let versions = stmt
-            .query_map([RECENT_THREADS], |row| row.get::<_, String>(0))?
-            .collect();
-        versions
-    };
-    read().unwrap_or_else(|error| {
-        log::debug!(
-            "读取 Codex 线程的客户端版本失败 {}: {error}",
-            db_path.display()
-        );
-        Vec::new()
-    })
-}
-
 /// 系统钥匙串里 Codex 的登录（`cli_auth_credentials_store` 为 keyring / auto 时）。
 pub(crate) fn keychain_login() -> CodexKeychainLogin {
     (env().keychain)()
-}
-
-fn fetch_models(login: &OfficialLogin, version: &str, etag: Option<&str>) -> Fetch {
-    let version = version.to_string();
-    let access_token = login.access_token.clone();
-    let account_id = login.account_id.clone();
-    let etag = etag.map(str::to_string);
-    let run = move || {
-        tauri::async_runtime::block_on(async move {
-            let mut request = crate::proxy::http_client::get()
-                .get(crate::services::codex_oauth_models::CODEX_OAUTH_MODELS_URL)
-                .query(&[("client_version", version.as_str())])
-                .header("Authorization", format!("Bearer {access_token}"))
-                .header("ChatGPT-Account-Id", account_id)
-                .header("Accept", "application/json")
-                .timeout(FETCH_TIMEOUT);
-            if let Some(etag) = etag {
-                request = request.header("If-None-Match", etag);
-            }
-            let response = match request.send().await {
-                Ok(response) => response,
-                Err(error) => {
-                    return Fetch::Failed(format!(
-                        "网络错误: {}",
-                        crate::proxy::error::describe_reqwest_error(error)
-                    ))
-                }
-            };
-            // 被重定向到别处（登录页之类）不算数。
-            if response.url().host_str() != Some("chatgpt.com") {
-                return Fetch::Failed(format!("被重定向到 {}", response.url()));
-            }
-            let status = response.status();
-            if status == reqwest::StatusCode::NOT_MODIFIED {
-                return Fetch::NotModified;
-            }
-            if !status.is_success() {
-                return Fetch::Failed(format!("HTTP {status}"));
-            }
-            let etag = response
-                .headers()
-                .get(reqwest::header::ETAG)
-                .and_then(|value| value.to_str().ok())
-                .map(str::to_string);
-            let bytes = match response.bytes().await {
-                Ok(bytes) if bytes.len() <= MAX_BODY_BYTES => bytes,
-                Ok(_) => return Fetch::Failed("响应过大".to_string()),
-                // reqwest 把读响应体时的任何错误（超时、连接被断开）都报成「error decoding
-                // response body」，真正的原因在原因链里。
-                Err(error) => {
-                    return Fetch::Failed(format!(
-                        "读取响应失败: {}",
-                        crate::proxy::error::describe_reqwest_error(error)
-                    ))
-                }
-            };
-            match serde_json::from_slice::<Value>(&bytes)
-                .ok()
-                .and_then(|body| body.get("models").and_then(Value::as_array).cloned())
-            {
-                Some(models) => Fetch::Models { models, etag },
-                None => Fetch::Failed("响应里没有 models".to_string()),
-            }
-        })
-    };
-    std::thread::spawn(run)
-        .join()
-        .unwrap_or_else(|_| Fetch::Failed("拉取线程异常退出".to_string()))
 }
 
 /// 缓存里一个身份的条目。
@@ -812,118 +572,7 @@ pub(crate) fn start_background_checks(state: crate::store::AppState) {
 }
 
 #[cfg(test)]
-pub(crate) mod testing {
-    use super::*;
-
-    /// 调用记录：拉取时用的身份、版本、带的 etag。
-    pub(crate) type Calls = Arc<Mutex<Vec<(String, String, Option<String>)>>>;
-
-    pub(crate) struct Fake {
-        pub version: Option<String>,
-        pub responses: Arc<Mutex<Vec<Fetch>>>,
-        pub bundled: Option<Vec<Value>>,
-        /// 钥匙串里的登录（测试可以中途换掉）。
-        pub keychain: Arc<Mutex<CodexKeychainLogin>>,
-        /// 读了几次钥匙串。
-        pub keychain_reads: Arc<std::sync::atomic::AtomicUsize>,
-        pub now: Arc<Mutex<u64>>,
-        pub calls: Calls,
-        /// 拉取时顺带做的事（模拟拿锁前后之间登录变了、通知测试拉取发生了）。
-        pub on_fetch: Option<Box<dyn Fn() + Send + Sync>>,
-    }
-
-    impl Fake {
-        pub fn install(self) {
-            let Fake {
-                version,
-                responses,
-                bundled,
-                keychain,
-                keychain_reads,
-                now,
-                calls,
-                on_fetch,
-            } = self;
-            set_test_env(Env {
-                codex_version: Box::new(move || version.clone()),
-                fetch: Box::new(move |login, version, etag| {
-                    calls.lock().unwrap().push((
-                        login.identity.clone(),
-                        version.to_string(),
-                        etag.map(str::to_string),
-                    ));
-                    let response = {
-                        let mut responses = responses.lock().unwrap();
-                        if responses.is_empty() {
-                            Fetch::Failed("no scripted response".to_string())
-                        } else {
-                            responses.remove(0)
-                        }
-                    };
-                    if let Some(on_fetch) = &on_fetch {
-                        on_fetch();
-                    }
-                    response
-                }),
-                bundled: Box::new(move || bundled.clone().ok_or(BundledSkip::NoCli)),
-                keychain: Box::new(move || {
-                    keychain_reads.fetch_add(1, Ordering::SeqCst);
-                    keychain.lock().unwrap().clone()
-                }),
-                now: Box::new(move || *now.lock().unwrap()),
-            });
-        }
-    }
-
-    /// 一份新近刷新过的 ChatGPT 登录。
-    pub(crate) fn login(account: &str, sub: &str) -> Value {
-        serde_json::json!({
-            "auth_mode": "chatgpt",
-            "OPENAI_API_KEY": null,
-            "tokens": {
-                "id_token": crate::codex_config::test_codex_id_token(sub),
-                "access_token": format!("access-{sub}"),
-                "refresh_token": format!("refresh-{sub}"),
-                "account_id": account,
-            },
-            "last_refresh": chrono::Utc::now().to_rfc3339(),
-        })
-    }
-
-    /// 合格的官方行（只有新的指令字段，和 0.158 的缓存一样）。
-    pub(crate) fn native_models(slugs: &[(&str, i64)]) -> Vec<Value> {
-        slugs
-            .iter()
-            .map(|(slug, priority)| {
-                serde_json::json!({
-                    "slug": slug,
-                    "priority": priority,
-                    "visibility": "list",
-                    "comp_hash": "3000",
-                    "model_messages": { "instructions_template": "T" },
-                    "supports_reasoning_summaries": true,
-                    "supports_parallel_tool_calls": true,
-                })
-            })
-            .collect()
-    }
-
-    pub(crate) fn cache_fetched_at(identity: &str) -> Option<u64> {
-        read_cache().get(identity).map(|entry| entry.fetched_at)
-    }
-
-    pub(crate) fn seed_cache(identity: &str, fetched_at: u64, version: &str, models: Vec<Value>) {
-        store_entry(
-            identity,
-            Entry {
-                fetched_at,
-                etag: Some("\"etag-1\"".to_string()),
-                client_version: version.to_string(),
-                models,
-            },
-        );
-    }
-}
+pub(crate) mod testing;
 
 #[cfg(test)]
 mod tests;

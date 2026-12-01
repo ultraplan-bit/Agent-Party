@@ -120,8 +120,11 @@ Backend (Tauri 2 + Rust)
 
 - **Application shell**: `src/App.tsx` composes pages and dialogs; `src/components/shell/` owns page layout, while `src/hooks/useApp*.ts` owns startup, navigation, native window behavior, and backend event subscriptions.
 - **Provider editor**: `ProviderForm.tsx` coordinates the draft and save flow; its adjacent Agent editor hooks, field components, and `helpers/providerForm*.ts` separate editing, validation, and payload construction.
+- **Preset selection**: `ProviderPresetSelector.tsx` owns step registration and the selected preset bar; `PresetPicker.tsx` owns search and category selection, while `PresetVersionSwitch.tsx` owns version confirmation and form edit tracking. `PresetIdentity.tsx` shares icons and routing badges.
 - **Pi / OMP editor**: `forms/PiProviderForm.tsx` composes the form; `forms/pi/` owns configuration drafts, model editing, native JSON/YAML synchronization, and submission validation.
 - **ProviderService**: provider CRUD, switching, live config writes, and sorting
+- **Claude Desktop import**: `services/provider/claude_desktop_import.rs` converts current Claude providers and maps their models; the command only adapts the database task. Import does not restore deleted official presets.
+- **Provider account lines**: `ProviderCard.tsx` owns account queries, quota selection and expansion; `ProviderCardAccountLines.tsx` renders Codex, Copilot and xAI account subtitles.
 - **McpService**: MCP server management, importing from each tool, and syncing to live files
 - **SkillService / PromptService**: installing and syncing Skills, and each tool's prompt files
 - **ProfileService**: saving and switching project snapshots
@@ -130,8 +133,17 @@ Backend (Tauri 2 + Rust)
 - **Tool runtime**: `tool_runtime/` owns CLI discovery, local version probes, process execution, shell/environment handling, and output decoding. Commands retain application-facing tool management and installation policy.
 - **ProxyService**: starting and stopping the local routing service, and toggling local routing per tool
 - **session_manager module**: scanning, browsing, and resuming each tool's session history
-- **Codex sessions**: `session_manager/providers/codex/` separates scanning and titles from rollout parsing. The parser keeps one state owner while message and tool handlers live in dedicated modules.
+- **Session content search**: `session_manager/search.rs` owns the shared index state, locking and background synchronization; `search/index.rs` keeps SQL/FTS transactions together, while `search/text.rs` handles text collection and Unicode highlights.
+- **Codex sessions**: `session_manager/providers/codex/` separates scanning and titles from rollout parsing. The parser keeps one state owner while message and tool handlers live in dedicated modules; `codex_items/` separates borrowed content decoding from command and output parsing.
+- **Pi / OMP sessions**: `session_manager/providers/pi.rs` retains the shared dialect and scan/load/delete entry points. `pi/discovery.rs` owns roots, enumeration and source validation; `pi/tree.rs` owns the session tree, summaries and active transcript.
+- **Codex live writes**: `services/provider/codex_direct.rs` owns authentication preparation and the file transaction; `codex_direct/plan.rs` computes the in-memory projection and contract, while `catalog.rs` handles aggregated model catalogs and sub-agent options.
+- **Codex config projection**: `live/project/codex.rs` owns row projection and catalog pointers; `codex/routes.rs` parses routes and credential sources, while `codex/patch.rs` applies the TOML changes and validates the effective route.
+- **Codex official models**: `services/provider/codex_official_models.rs` owns the cache, injected environment and background refresh state; `codex_official_models/sources.rs` handles native version discovery and HTTP fetching.
+- **Deep-link confirmation**: `DeepLinkImportDialog.tsx` owns request queues and import lifecycle; `components/deeplink/` contains resource confirmations and the provider's masked configuration preview.
 - **Usage statistics**: `services/usage_stats/` separates summaries, trends, breakdowns, request logs, filters, deduplication, and pricing. Request counts retain their connection-scoped cache, and SQL filters are shared by the relevant queries.
+- **Usage dashboard**: `UsageDashboard.tsx` owns filtering state, refresh/sync, pagination and layout; `UsageFilterMenus.tsx` contains the provider/model menu and log display controls, keeping model queries scoped to expanded submenus.
+- **Tray panel**: `tray_panel.rs` owns window state and IPC; `tray_panel/` contains platform implementations and texts. The frontend `TrayPanel.tsx` retains interaction and layout state, with display controls and quotas in adjacent components.
+- **Account authentication**: `services/workbuddy_account/` separates account coordination from native credentials and reauthentication; `quota/` separates authenticated IPC from response parsing, with quota locks and caching in `quota.rs`. `services/kimi_oauth/` keeps the login state machine together and separates native account operations from HTTP and response parsing.
 - **SpeedtestService**: endpoint latency testing
 - **database/backup.rs**: database import/export and backup rotation
 
@@ -260,7 +272,7 @@ The Agent Party UI supports Simplified Chinese, Traditional Chinese, English, Ge
 3. Use the `t()` function from i18next for all UI text.
 4. Never hardcode user-facing strings.
 
-Tray texts are not in the JSON files: the native tray menu (`src-tauri/src/tray.rs`) and the tray panel (`src-tauri/src/tray_panel.rs`) have one block per language, and every block must set every field.
+Tray texts are not in the JSON files: the native tray menu (`src-tauri/src/tray/text.rs`) and the tray panel (`src-tauri/src/tray_panel/texts.rs`) have one block per language, and every block must set every field.
 
 > At runtime, a missing string falls back to English, and if the English file lacks it too, the UI shows the raw key. That is why the parity test above fails CI instead.
 
@@ -407,8 +419,12 @@ Backend (Tauri 2 + Rust)
 - **工具运行时**：`tool_runtime/` 负责 CLI 发现、本地版本探测、进程执行、Shell 与环境处理、输出解码；命令层保留面向应用的工具管理和安装策略。
 - **ProxyService**：本地路由服务的启停，以及各工具本地路由的开关
 - **session_manager 模块**：各工具会话历史的扫描、浏览与恢复
-- **Codex 会话**：`session_manager/providers/codex/` 将扫描、标题读取与 rollout 解析分开；解析器集中持有状态，消息和工具处理分别放在对应模块。
+- **Codex 会话**：`session_manager/providers/codex/` 将扫描、标题读取与 rollout 解析分开；解析器集中持有状态，消息和工具处理分别放在对应模块；`codex_items/` 分离借用式内容解码和命令、输出解析。
+- **Codex live 写入**：`services/provider/codex_direct.rs` 管理认证准备和文件事务；`codex_direct/plan.rs` 计算内存投影与契约，`catalog.rs` 处理聚合模型目录和子代理选项。
+- **深链接确认**：`DeepLinkImportDialog.tsx` 管理请求队列和导入生命周期；`components/deeplink/` 放各资源的确认界面及供应商的脱敏配置预览。
 - **用量统计**：`services/usage_stats/` 分别负责汇总、趋势、分组、请求日志、筛选、去重与定价；请求计数继续使用连接级缓存，相关查询共用 SQL 筛选条件。
+- **托盘面板**：`tray_panel.rs` 统一管理窗口状态与 IPC，`tray_panel/` 放平台实现与文案；前端 `TrayPanel.tsx` 保留交互及布局状态，展示控件和额度拆在相邻组件中。
+- **账号认证**：`services/workbuddy_account/` 将账号编排、原生凭据及重新登录拆开；`quota/` 分离认证 IPC 与响应解析，额度锁和缓存在 `quota.rs` 中管理。`services/kimi_oauth/` 保持完整登录状态机，将原生账号操作与 HTTP 请求、响应解析分开。
 - **SpeedtestService**：端点延迟测速
 - **database/backup.rs**：数据库导入导出与备份轮换
 
@@ -537,7 +553,7 @@ Agent Party 的界面支持简体中文、繁体中文、英文、德文、日�
 3. 所有界面文本使用 i18next 的 `t()` 函数。
 4. 不要硬编码用户可见文本。
 
-托盘文案不在 JSON 里：原生托盘菜单（`src-tauri/src/tray.rs`）和托盘快捷面板（`src-tauri/src/tray_panel.rs`）每种语言一整块，每块都要写全所有字段。
+托盘文案不在 JSON 里：原生托盘菜单（`src-tauri/src/tray/text.rs`）和托盘快捷面板（`src-tauri/src/tray_panel/texts.rs`）每种语言一整块，每块都要写全所有字段。
 
 > 运行时缺少的文案会回退显示英文，英文文件也缺时，界面上会直接显示 key 的字面量，所以由上面的一致性测试在 CI 里拦下。
 

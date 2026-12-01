@@ -14,33 +14,36 @@
 //! 3. [`run`]：拿写锁，读 live 的 `auth.json` 决定它的去向（见 `codex_login`），再按
 //!    盘上有没有登录定下路由表的 `requires_openai_auth`，一起提交。
 
-use serde_json::{Map, Value};
-use toml_edit::{Item, Table, Value as TomlValue};
+mod catalog;
+mod plan;
+
+#[cfg(test)]
+use catalog::stack_subagent_nested;
+pub(crate) use catalog::{
+    check_stack_member, route_owns_catalog, settings_without_row_catalog, stack_subagent_choices,
+};
+use plan::AuthGoal;
+pub(crate) use plan::{plan, Planned};
+
+use serde_json::Value;
+use toml_edit::Value as TomlValue;
 
 use crate::app_config::AppType;
 use crate::codex_config::{
-    apply_codex_auto_review_model, codex_stack_third_party_rows, plan_codex_stack_catalog,
-    CodexCatalogRow, CodexStackCatalogMember, CodexStackRoute,
-};
-use crate::codex_config::{
-    codex_auth_has_credential_login_material, codex_config_auth_store_mode,
-    codex_disables_web_search, codex_live_auth_is_managed_chatgpt_login,
-    codex_managed_oauth_marker_bytes, extract_codex_auth_api_key, get_codex_auth_path,
-    get_codex_config_path, get_codex_managed_oauth_live_auth_marker_path,
-    get_codex_model_catalog_path, plan_codex_model_catalog, CodexAuthStoreMode,
+    codex_config_auth_store_mode, codex_disables_web_search,
+    codex_live_auth_is_managed_chatgpt_login, codex_managed_oauth_marker_bytes,
+    get_codex_auth_path, get_codex_config_path, get_codex_managed_oauth_live_auth_marker_path,
+    get_codex_model_catalog_path, CodexAuthStoreMode,
 };
 use crate::config::sorted_json_bytes;
 use crate::database::Database;
 use crate::error::AppError;
 use crate::live::engine::{digest, read_current, DeviceStore, LiveFile};
-use crate::live::patch::toml::{value_text, TomlDocPatch, TomlSteps};
+use crate::live::patch::toml::{TomlDocPatch, TomlSteps};
 use crate::live::patch::{Guarded, LivePatch, WholeFile};
 use crate::live::project::codex::{
-    official_mirror_table, proxy_route_table, requires_openai_auth, row_catalog_pointer,
-    without_row_catalog, CodexConfigPatch, CodexProjection, Route, RouteAuth, RouteWrite, RowInput,
-    ROUTE_ID, WEB_SEARCH_DISABLED,
+    requires_openai_auth, CodexProjection, RouteAuth, RouteWrite, RowInput, WEB_SEARCH_DISABLED,
 };
-use crate::mode::contract::CONTRACT_VERSION;
 use crate::mode::operation::{AppWrite, FileChange, OperationReport};
 use crate::mode::stack::Member;
 use crate::mode::state::{op, Contract, PendingTarget};
@@ -176,6 +179,8 @@ pub(crate) fn prepare(
     owner: &Owner<'_>,
     target: &Target<'_>,
 ) -> Result<Prepared, AppError> {
+    // 托管凭据刷新会同步写 live auth；先拒绝不可读暂存，锁内执行时仍需重新校验。
+    load_stash(&DeviceStore::for_device())?;
     let target_account = target_account(target);
     let target_login = match &target_account {
         Some(account) => Some((
@@ -290,12 +295,7 @@ fn predicted_auth(
         .ok()
         .flatten()
         .map(|bytes| serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null));
-    let stash = load_stash(
-        &DeviceStore::for_device(),
-        &planned.official_logins,
-        live.as_ref(),
-    )
-    .stash;
+    let stash = load_stash(&DeviceStore::for_device())?.stash;
     let auth_plan = codex_login::plan(AuthInput {
         live: live.as_ref(),
         live_is_managed: live_is_managed(prepared, live.as_ref()),
@@ -460,347 +460,6 @@ pub(crate) fn outgoing_exclusive(owner: &Owner<'_>) -> Vec<(String, TomlValue)> 
     }
 }
 
-/// 数据库里所有 Codex 行保存的第三方 Key、官方卡里存着的
-/// 登录（登录暂存第一次建立时用）。
-struct RowFacts {
-    third_party_keys: Vec<String>,
-    official_logins: Vec<Value>,
-}
-
-fn row_facts(db: &Database) -> Result<RowFacts, AppError> {
-    let mut facts = RowFacts {
-        third_party_keys: Vec::new(),
-        official_logins: Vec::new(),
-    };
-    // 写的是另一行：忽略其他不可读行，不影响当前写入。
-    for provider in db
-        .get_provider_rows(&AppType::Codex)?
-        .into_readable("Codex 写入前收集各行的凭据")
-        .values()
-    {
-        let auth = provider.settings_config.get("auth");
-        if is_official(provider) {
-            if managed_account(provider).is_none() {
-                if let Some(auth) =
-                    auth.filter(|auth| codex_auth_has_credential_login_material(auth))
-                {
-                    facts.official_logins.push(auth.clone());
-                }
-            }
-            continue;
-        }
-        if let Some(key) = auth.and_then(extract_codex_auth_api_key) {
-            facts.third_party_keys.push(key);
-        }
-    }
-    Ok(facts)
-}
-
-/// `auth.json` 的去向（拥有所有权的版本，[`run`] 里转成 `codex_login::AuthTarget`）。
-#[derive(Debug, Clone)]
-enum AuthGoal {
-    ThirdParty,
-    /// 代理的第三方路由，或者没有直连供应商：不动原生登录，只清托管账号的登录。
-    KeepNative,
-    Official(Value),
-    Managed(Value),
-}
-
-/// 行里的 `auth`（没有时是空对象）。
-fn row_auth(provider: &Provider) -> Value {
-    provider
-        .settings_config
-        .get("auth")
-        .cloned()
-        .unwrap_or_else(|| Value::Object(Map::new()))
-}
-
-/// 在内存里算好的一次 Codex 写入。
-pub(crate) struct Planned {
-    config: CodexConfigPatch,
-    /// 第三方路由表的凭据来源：写入时按盘上有没有登录定 `requires_openai_auth`。
-    stamp: Option<RouteAuth>,
-    catalog: Option<Vec<u8>>,
-    auth: AuthGoal,
-    /// 切走的是没绑托管账号的官方卡：它行里的 `auth`。
-    leaving_official: Option<Value>,
-    retired_keys: Vec<String>,
-    official_logins: Vec<Value>,
-    /// 目录里的官方行取自哪个登录的官方列表：拿写锁后和实际的目标登录核对。
-    native_identity: Option<String>,
-    /// 代理的第三方路由可以和官方路由一样写成内置 openai（不写选路，顶层 `openai_base_url`
-    /// 指向本地代理）时的代理地址。写入时盘上有登录才这样写，否则仍写 custom 表：内置 openai
-    /// 没有登录会卡在登录页。这样路由 / 聚合模式下换哪一家，新会话都记在 `openai` 组，
-    /// Codex 0.167 起不会因为 provider 不一致把另一组会话变成只读。代理负责把请求带着的
-    /// ChatGPT 身份剥掉、换上第三方的 Key。
-    openai_route: Option<String>,
-    /// 代理契约（直连时也算，没有用处）。
-    pub contract: Contract,
-}
-
-impl Planned {
-    /// `config.toml` 的补丁（编辑器显示用：在内存里对 live 做一次切换投影）。
-    pub(crate) fn config(&self) -> &CodexConfigPatch {
-        &self.config
-    }
-}
-
-/// 算出写入内容；行有问题（比如会把官方登录发给第三方）就在这里报错，什么都不写。
-pub(crate) fn plan(
-    db: &Database,
-    owner: &Owner<'_>,
-    target: &Target<'_>,
-    prepared: &Prepared,
-) -> Result<Planned, AppError> {
-    let facts = row_facts(db)?;
-    let provider = target_provider(target);
-    let projection = provider.map(project).transpose()?;
-
-    let (top, mut nested, mut exclusive) = match (&projection, provider) {
-        (Some(projection), Some(provider)) => (
-            projection.top.clone(),
-            projection.nested.clone(),
-            exclusive_of(provider, projection),
-        ),
-        _ => (Vec::new(), Vec::new(), Vec::new()),
-    };
-
-    let official = provider.is_some_and(is_official);
-    let managed_login = prepared.target_login.as_ref().map(|(_, auth)| auth.clone());
-    let mut openai_route = None;
-    // 「暂停使用官方登录」只管代理契约：直连照常。
-    let without_login = matches!(target, Target::Proxy { .. })
-        && crate::settings::codex_proxy_without_official_login();
-    let (route, stamp, auth) = match (target, &projection) {
-        (Target::Direct(None), _) | (_, None) => (RouteWrite::Default, None, AuthGoal::KeepNative),
-        (Target::Direct(Some(provider)), Some(projection)) => {
-            let auth = match &managed_login {
-                Some(login) => AuthGoal::Managed(login.clone()),
-                None if official => AuthGoal::Official(row_auth(provider)),
-                None => AuthGoal::ThirdParty,
-            };
-            match &projection.route {
-                Route::Official if crate::settings::unify_codex_session_history() => {
-                    (RouteWrite::OfficialMirror, None, auth)
-                }
-                Route::Official => (
-                    RouteWrite::Official {
-                        dormant_base_url: configured_proxy_base_url(db),
-                    },
-                    None,
-                    auth,
-                ),
-                Route::Custom { table, auth: kind } => {
-                    (RouteWrite::Custom(table.clone()), Some(*kind), auth)
-                }
-                Route::BuiltIn { id, table } => (
-                    RouteWrite::BuiltIn {
-                        id: id.clone(),
-                        table: table.clone(),
-                    },
-                    None,
-                    auth,
-                ),
-                Route::Default => (RouteWrite::Default, None, auth),
-            }
-        }
-        (
-            Target::Proxy {
-                route, base_url, ..
-            },
-            Some(projection),
-        ) => {
-            if official {
-                let auth = match &managed_login {
-                    Some(login) => AuthGoal::Managed(login.clone()),
-                    None => AuthGoal::Official(row_auth(route)),
-                };
-                // 暂停使用官方登录：官方路由也写成不要求登录的 custom 表（Codex 就不按登录
-                // 账号的额度锁发送键），登录照常留在 auth.json；代理在本地拒绝官方请求，
-                // 聚合里的第三方成员照常可用。
-                let route = if without_login {
-                    RouteWrite::Custom(proxy_route_table(ROUTE_ID, base_url, false))
-                } else {
-                    RouteWrite::OfficialProxy {
-                        base_url: base_url.to_string(),
-                        unified: crate::settings::unify_codex_session_history(),
-                    }
-                };
-                (route, None, auth)
-            } else {
-                // The proxy owns its URL/auth, but the route still owns the remote
-                // compaction preference. Preserve the existing UI's OpenAI-name
-                // toggle and Codex's explicit override (including "unsupported").
-                let mut proxy_table = proxy_route_table(ROUTE_ID, base_url, false);
-                // 写完后盘上有登录时，改成和官方路由一样的写法（见 `Planned::openai_route`）。
-                // 行里写了内置 openai 表达不了的客户端设置时仍写 custom 表，统一会话历史开着时
-                // 本来就全在 custom 组。
-                let client_owned = match &projection.route {
-                    Route::Custom { table, .. } => {
-                        PROXY_KEPT_CLIENT_KEYS
-                            .iter()
-                            .any(|key| table.contains_key(key))
-                            || table
-                                .get("capabilities")
-                                .and_then(|capabilities| capabilities.get("remote_compaction"))
-                                .is_some()
-                    }
-                    _ => false,
-                };
-                if !client_owned
-                    && !without_login
-                    && !crate::settings::unify_codex_session_history()
-                {
-                    openai_route = Some(base_url.to_string());
-                }
-                if let Route::Custom { table, .. } = &projection.route {
-                    if table.get("name").and_then(Item::as_str) == Some("OpenAI") {
-                        proxy_table.insert("name", toml_edit::value("OpenAI"));
-                    }
-                    if let Some(compaction) = table
-                        .get("capabilities")
-                        .and_then(|capabilities| capabilities.get("remote_compaction"))
-                    {
-                        let mut capabilities = Table::new();
-                        capabilities.insert("remote_compaction", compaction.clone());
-                        proxy_table.insert("capabilities", Item::Table(capabilities));
-                    }
-                    // 重试次数和流空闲超时是 Codex 客户端自己的行为（对本地路由同样生效），
-                    // 照搬行里的值；旧版接管只改地址，这几个键一直留着（#8265）。
-                    for key in PROXY_KEPT_CLIENT_KEYS {
-                        if let Some(value) = table.get(key) {
-                            proxy_table.insert(key, value.clone());
-                        }
-                    }
-                }
-                (
-                    RouteWrite::Custom(proxy_table),
-                    // 暂停使用官方登录时不按盘上的登录补 `requires_openai_auth`，恒为 false。
-                    (!without_login).then_some(RouteAuth::Bearer),
-                    AuthGoal::KeepNative,
-                )
-            }
-        }
-    };
-
-    let stack = match target {
-        Target::Proxy { stack, .. } => *stack,
-        Target::Direct(_) => &[],
-    };
-    // 聚合模式下不写行里的子代理设置：行里是路由那家的模型名，主模型换成别家的 Stack 模型
-    // 后，子代理会被悄悄发回路由那家。改用聚合面板的设备级设置（见 [`stack_subagent_nested`]）。
-    if !stack.is_empty() {
-        nested.retain(|(path, _)| !is_subagent_key(path));
-    }
-    let mut stack_catalog = match (provider, &projection) {
-        (Some(provider), Some(projection)) => stack_catalog(provider, projection, stack, prepared)?,
-        _ => None,
-    };
-    if let Some(catalog) = stack_catalog.as_mut() {
-        // 聚合下的自动审批模型用聚合设置里的（卡上的只在直连、路由下用），不在合并目录里就
-        // 不写，用 Codex 的默认。
-        if let Some(model) = crate::settings::codex_stack_auto_review_model() {
-            apply_codex_auto_review_model(catalog, &model);
-        }
-    }
-    if let Some(catalog) = &stack_catalog {
-        let (model, effort) = crate::settings::codex_stack_subagent();
-        nested.extend(stack_subagent_nested(
-            catalog,
-            model.as_deref(),
-            effort.as_deref(),
-        ));
-    }
-    let catalog = match (stack_catalog, provider, &projection) {
-        (Some(catalog), _, _) => {
-            // 窗口类全局键会覆盖目录里的每一行，改由各家写进自己的行。
-            exclusive.retain(|(key, _)| !STACK_SUNK_WINDOW_KEYS.contains(&key.as_str()));
-            Some(catalog)
-        }
-        (None, Some(provider), Some(projection)) => {
-            plan_codex_model_catalog(
-                &provider.settings_config,
-                &projection.catalog_input_text(),
-                crate::proxy::providers::resolve_codex_catalog_tool_profile(provider),
-            )?
-            .catalog
-        }
-        _ => None,
-    };
-    let catalog = catalog
-        .map(|catalog| sorted_json_bytes(&catalog))
-        .transpose()?;
-
-    let leaving_official = owner
-        .provider()
-        .filter(|provider| is_official(provider) && managed_account(provider).is_none())
-        .map(row_auth);
-
-    let config = CodexConfigPatch {
-        top,
-        nested,
-        exclusive,
-        outgoing: outgoing_exclusive(owner),
-        route,
-        catalog: catalog.is_some(),
-    };
-    let official_login = match &auth {
-        AuthGoal::Official(row_auth) => codex_login::official_login_requirement(row_auth),
-        _ => None,
-    };
-    let contract = contract_of(
-        target,
-        &config,
-        catalog.as_deref(),
-        prepared,
-        official_login.as_deref(),
-        openai_route.is_some(),
-        without_login,
-    );
-    Ok(Planned {
-        config,
-        stamp,
-        openai_route,
-        catalog,
-        auth,
-        leaving_official,
-        retired_keys: facts.third_party_keys,
-        official_logins: facts.official_logins,
-        native_identity: prepared
-            .native
-            .as_ref()
-            .and_then(NativeRows::identity)
-            .map(str::to_string),
-        contract,
-    })
-}
-
-/// 能不能加进 Stack：配置要能解析。之后才坏掉的成员在目录里跳过（见 [`stack_catalog`]）。
-pub(crate) fn check_stack_member(provider: &Provider) -> Result<(), AppError> {
-    project(provider).map(|_| ()).map_err(|error| {
-        AppError::Message(format!(
-            "「{name}」的配置有问题，不能加入聚合 (The configuration of \"{name}\" is invalid, so it cannot join the aggregation): {error}",
-            name = provider.name
-        ))
-    })
-}
-
-/// 路由那家的行指定了自己管理的模型目录文件（`model_catalog_json`）：Codex 只读那个
-/// 文件，Stack 模型合并不进去。
-pub(crate) fn route_owns_catalog(route: &Provider) -> bool {
-    project(route).is_ok_and(|projection| row_catalog_pointer(&projection.top).is_some())
-}
-
-/// 去掉路由那家行里自己指定的模型目录指针之后的 `settings_config`；行里没有时为 `None`。
-pub(crate) fn settings_without_row_catalog(route: &Provider) -> Option<Value> {
-    let text = without_row_catalog(route.settings_config.get("config")?.as_str()?)?;
-    let mut settings = route.settings_config.clone();
-    settings
-        .as_object_mut()?
-        .insert("config".to_string(), Value::String(text));
-    Some(settings)
-}
-
 /// 代理契约的路由表从行的路由表照搬的客户端键：Codex 自己的重试和流空闲超时。
 pub(super) const PROXY_KEPT_CLIENT_KEYS: &[&str] = &[
     "request_max_retries",
@@ -808,306 +467,36 @@ pub(super) const PROXY_KEPT_CLIENT_KEYS: &[&str] = &[
     "stream_idle_timeout_ms",
 ];
 
-/// 发布了 Stack 模型时不写进 `config.toml` 的全局键：Codex 拿它们覆盖目录里的每一行。
-const STACK_SUNK_WINDOW_KEYS: &[&str] = &["model_context_window", "model_auto_compact_token_limit"];
-
-/// `[agents]` 里的子代理模型和推理强度（`floor::CODEX_FLOOR_NESTED` 的前两项）。
-fn is_subagent_key(path: &[String]) -> bool {
-    path.first().is_some_and(|table| table == "agents")
-}
-
-/// 聚合面板选的子代理模型和推理强度，按合并目录校验后写进 `[agents]`。Codex 在整张目录里按
-/// slug 找子代理模型，找不到、或者推理强度不在那个模型的档位里，每次派子代理都会直接失败
-/// （codex-rs `agent/child_config.rs`）：模型不在目录里（成员移除、模型不再发布）就都不写，
-/// 子代理跟随主模型；强度不在档位里只写模型，用模型的默认档。父 agent 用新版工具时 Codex
-/// 不接受 `multi_agent_version = "disabled"` 的模型，这种也不写。
-fn stack_subagent_nested(
-    catalog: &Value,
-    model: Option<&str>,
-    effort: Option<&str>,
-) -> Vec<(Vec<String>, TomlValue)> {
-    let Some(model) = model else {
-        return Vec::new();
-    };
-    let Some(entry) = catalog
-        .get("models")
-        .and_then(Value::as_array)
-        .and_then(|models| {
-            models
-                .iter()
-                .find(|entry| entry.get("slug").and_then(Value::as_str) == Some(model))
-        })
-    else {
-        return Vec::new();
-    };
-    if entry.get("multi_agent_version").and_then(Value::as_str) == Some("disabled") {
-        return Vec::new();
-    }
-    let path = |key: &str| vec!["agents".to_string(), key.to_string()];
-    let mut nested = vec![(path("default_subagent_model"), TomlValue::from(model))];
-    if let Some(effort) = effort.filter(|effort| catalog_entry_efforts(entry).any(|e| e == *effort))
-    {
-        nested.push((
-            path("default_subagent_reasoning_effort"),
-            TomlValue::from(effort),
-        ));
-    }
-    nested
-}
-
-/// 聚合面板「子代理模型」下拉的选项：发布 Stack 模型的成员（按名单顺序）发布的每个模型，
-/// 带上它在合并目录里的推理强度档位。和 [`stack_catalog`] 用同一份行（只算本地，不取官方
-/// 列表），配置坏掉的成员同样跳过。
-pub(crate) fn stack_subagent_choices(
-    members: &[Member],
-) -> Vec<crate::mode::stack::StackSubagentModel> {
-    let mut choices = Vec::new();
-    for member in members {
-        let Ok(projection) = project(&member.provider) else {
-            continue;
-        };
-        let config_text = projection.catalog_input_text();
-        let row = CodexCatalogRow {
-            settings: &member.provider.settings_config,
-            config_text: &config_text,
-            profile: crate::proxy::providers::resolve_codex_catalog_tool_profile(&member.provider),
-        };
-        let Ok(entries) = codex_stack_third_party_rows(&row) else {
-            continue;
-        };
-        for entry in &entries {
-            let Some(model) = entry.get("slug").and_then(Value::as_str) else {
-                continue;
-            };
-            let display = entry
-                .get("display_name")
-                .and_then(Value::as_str)
-                .unwrap_or(model);
-            choices.push(crate::mode::stack::StackSubagentModel {
-                id: crate::mode::stack::encode(&AppType::Codex, &member.key, model, false),
-                provider_id: member.provider.id.clone(),
-                display_name: crate::mode::stack::display_name(display, &member.provider.name),
-                efforts: catalog_entry_efforts(entry).map(str::to_string).collect(),
-                default_effort: entry
-                    .get("default_reasoning_level")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-            });
-        }
-    }
-    choices
-}
-
-/// 目录条目支持的推理强度（`supported_reasoning_levels[].effort`）。
-fn catalog_entry_efforts(entry: &Value) -> impl Iterator<Item = &str> {
-    entry
-        .get("supported_reasoning_levels")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|level| level.get("effort").and_then(Value::as_str))
-}
-
-/// 发布了 Stack 模型时的合并目录（路由那家的行在前，Stack 里的在后）；没有要发布的 Stack 模型，
-/// 或者这次发布不了时为 `None`，目录照原来的规则算。
-fn stack_catalog(
-    route: &Provider,
-    projection: &CodexProjection,
-    stack: &[Member],
-    prepared: &Prepared,
-) -> Result<Option<serde_json::Value>, AppError> {
-    if stack.is_empty() {
-        return Ok(None);
-    }
-    // 路由那家的行指定了自己管理的目录文件：Codex 只读那个文件，合并不进去（界面上
-    // 由 `route_owns_catalog` 给出提示）。
-    if row_catalog_pointer(&projection.top).is_some() {
-        log::warn!(
-            "Codex 路由供应商 {} 使用自己的模型目录文件，Stack 模型不发布",
-            route.id
-        );
-        return Ok(None);
-    }
-    let route_text = projection.catalog_input_text();
-    let route_row = if is_official(route) {
-        // 写了目录之后 Codex 只认文件里的模型：拿不到官方行时不能写出只有 Stack 模型的目录。
-        match prepared.native.as_ref().and_then(NativeRows::rows) {
-            Some(rows) => CodexStackRoute::Official {
-                native: rows.to_vec(),
-                config_text: &route_text,
-            },
-            None => {
-                if prepared.native.is_some() {
-                    log::warn!("读取不到 Codex 模型列表，Stack 模型暂不发布");
-                }
-                return Ok(None);
-            }
-        }
-    } else {
-        CodexStackRoute::ThirdParty(CodexCatalogRow {
-            settings: &route.settings_config,
-            config_text: &route_text,
-            profile: crate::proxy::providers::resolve_codex_catalog_tool_profile(route),
-        })
-    };
-
-    // 一家的配置坏了（比如云同步带来的行解析不了）只跳过这一家：报错会让进出代理、换
-    // 路由、启动时接上这些 Codex 写入全部失败。
-    let inputs: Vec<_> = stack
-        .iter()
-        .filter_map(|member| match project(&member.provider) {
-            Ok(projection) => Some((
-                member,
-                projection.catalog_input_text(),
-                crate::proxy::providers::resolve_codex_catalog_tool_profile(&member.provider),
-            )),
-            Err(error) => {
-                log::warn!(
-                    "Stack 模型「{}」的配置有问题，这次不发布它: {error}",
-                    member.provider.name
-                );
-                None
-            }
-        })
-        .collect();
-    let members: Vec<CodexStackCatalogMember<'_>> = inputs
-        .iter()
-        .map(|(member, config_text, profile)| CodexStackCatalogMember {
-            key: &member.key,
-            provider_name: &member.provider.name,
-            row: CodexCatalogRow {
-                settings: &member.provider.settings_config,
-                config_text,
-                profile: *profile,
-            },
-        })
-        .collect();
-    plan_codex_stack_catalog(
-        route_row,
-        &members,
-        crate::settings::codex_stack_classic_tools(),
-    )
-    .map(Some)
-}
-
-fn table_text(table: &Table) -> String {
-    let mut table = table.clone();
-    table.remove("requires_openai_auth");
-    let mut doc = toml_edit::DocumentMut::new();
-    doc.insert("t", Item::Table(table));
-    doc.to_string()
-}
-
-/// 代理契约：路由供应商在客户端那一侧的全部要求。摘要相同，换路由时客户端文件就不读
-/// 也不写。`requires_openai_auth` 跟着盘上的登录走，不算进契约；官方路由要的是谁的登录
-/// （托管账号，或 `official_login`：没绑托管账号的官方卡行里的账号）算进去。
-fn contract_of(
-    target: &Target<'_>,
-    config: &CodexConfigPatch,
-    catalog: Option<&[u8]>,
-    prepared: &Prepared,
-    official_login: Option<&str>,
-    openai_route: bool,
-    without_login: bool,
-) -> Contract {
-    let base_url = match target {
-        Target::Proxy { base_url, .. } => *base_url,
-        Target::Direct(_) => "",
-    };
-    let (selector, table) = match &config.route {
-        RouteWrite::Custom(table) => (ROUTE_ID, table_text(table)),
-        RouteWrite::OfficialProxy {
-            base_url,
-            unified: true,
-        } => (
-            ROUTE_ID,
-            table_text(&official_mirror_table(Some(base_url), false)),
-        ),
-        // 不写选路，改道写在顶层（地址已经在 `url` 里）。
-        RouteWrite::OfficialProxy { unified: false, .. } => ("", "openai_base_url".to_string()),
-        _ => ("", String::new()),
-    };
-    let pairs = |entries: &[(String, TomlValue)]| -> Vec<Value> {
-        let mut pairs: Vec<Value> = entries
-            .iter()
-            .map(|(key, value)| serde_json::json!([key, value_text(value)]))
-            .collect();
-        pairs.sort_by_key(|pair| pair[0].as_str().unwrap_or_default().to_string());
-        pairs
-    };
-    let nested: Vec<Value> = config
-        .nested
-        .iter()
-        .map(|(path, value)| serde_json::json!([path.join("."), value_text(value)]))
-        .collect();
-    let mut parts = serde_json::json!({
-        "app": "codex",
-        "version": CONTRACT_VERSION,
-        "url": base_url,
-        "top": pairs(&config.top),
-        "nested": nested,
-        "exclusive": pairs(&config.exclusive),
-        "selector": selector,
-        "table": table,
-        "catalog": digest(catalog),
-        "managed": prepared.target_login.as_ref().map(|(account, _)| account),
-        "login": official_login,
-    });
-    // 第三方路由按登录写成内置 openai：和以前只写 custom 表的契约区分开，升级后接上时重写一次。
-    if openai_route {
-        parts["openai_route"] = Value::Bool(true);
-    }
-    // 暂停使用官方登录改的是不进契约的 `requires_openai_auth`：单独记一笔，开关一动就重写。
-    if without_login {
-        parts["without_login"] = Value::Bool(true);
-    }
-    let key = digest(Some(
-        &serde_json::to_vec(&parts).expect("contract parts serialize"),
-    ))
-    .expect("digest");
-    Contract {
-        version: CONTRACT_VERSION,
-        key,
-        exclusive: config
-            .exclusive
-            .iter()
-            .map(|(key, value)| (key.clone(), Value::String(value_text(value))))
-            .collect(),
-    }
-}
-
 /// 读到的登录暂存。
 struct LoadedStash {
     stash: LoginStash,
     pre: Option<Vec<u8>>,
-    /// 文件在但解析不了（截断、半截拷贝）：里面可能还有登录，不能覆盖。按空的用，这次
-    /// 要往里存登录就停下。
-    unreadable: Option<String>,
 }
 
-/// 读登录暂存。`live` 是现在的 `auth.json`：升级更早版本的暂存时要用（见 `LoginStash::loaded`）。
-fn load_stash(store: &DeviceStore, official_logins: &[Value], live: Option<&Value>) -> LoadedStash {
+/// 只读取当前格式；文件缺失时创建空暂存，已有文件不可读或格式不支持时停止操作。
+fn load_stash(store: &DeviceStore) -> Result<LoadedStash, AppError> {
     let path = store.file(STASH_FILENAME);
-    let pre = read_current(&path).ok().flatten();
-    let (stash, unreadable) = match pre.as_deref().map(serde_json::from_slice::<LoginStash>) {
-        Some(Ok(stash)) => (stash.loaded(official_logins, live), None),
-        Some(Err(err)) => {
-            log::warn!("Codex 登录暂存 {} 无法解析: {err}", path.display());
-            (
-                LoginStash {
-                    initialized: true,
-                    ..LoginStash::default()
-                },
-                Some(err.to_string()),
-            )
-        }
-        None => (LoginStash::seeded_from_rows(official_logins), None),
+    let pre = read_current(&path)?;
+    let stash = match pre.as_deref() {
+        Some(bytes) => serde_json::from_slice::<LoginStash>(bytes)
+            .map_err(|error| error.to_string())
+            .and_then(LoginStash::validate)
+            .map_err(|error| {
+                AppError::localized(
+                    "codex.login_stash_unreadable",
+                    format!(
+                        "Codex 登录暂存 {} 的格式无效或不受支持（{error}）。本次操作已停止，暂存内容未改动",
+                        path.display()
+                    ),
+                    format!(
+                        "The Codex login stash {} has an invalid or unsupported format ({error}). The operation stopped without changing the stash",
+                        path.display()
+                    ),
+                )
+            })?,
+        None => LoginStash::default(),
     };
-    LoadedStash {
-        stash,
-        pre,
-        unreadable,
-    }
+    Ok(LoadedStash { stash, pre })
 }
 
 fn guarded(pre: Option<&[u8]>, then: WholeFile) -> Guarded {
@@ -1169,8 +558,7 @@ pub(crate) fn run_with_edits(
     let LoadedStash {
         stash,
         pre: stash_pre,
-        unreadable: stash_unreadable,
-    } = load_stash(store, &planned.official_logins, live_auth.as_ref());
+    } = load_stash(store)?;
     let preserve = preserve_login(op);
     let auth_plan = codex_login::plan(AuthInput {
         live: live_auth.as_ref(),
@@ -1203,23 +591,6 @@ pub(crate) fn run_with_edits(
             ));
         }
     }
-    // 暂存坏了只当它是空的读；要往里存登录（`auth.json` 里的登录要被删掉或换掉）时照写
-    // 会覆盖掉里面原有的登录，停下。
-    if let (Some(err), Some(_)) = (&stash_unreadable, &auth_plan.stash) {
-        let path = store.file(STASH_FILENAME);
-        return Err(AppError::localized(
-            "codex.login_stash_unreadable",
-            format!(
-                "Codex 登录暂存 {} 无法解析（{err}）。这次切换要把 auth.json 里的登录存进去，照写会覆盖暂存里原有的登录。请修复或移走这个文件后重试。本次没有写入任何文件",
-                path.display()
-            ),
-            format!(
-                "The Codex login stash {} cannot be parsed ({err}). This switch needs to save the login from auth.json into it, and writing it would overwrite the logins it already holds. Repair or move the file away and try again. Nothing was written",
-                path.display()
-            ),
-        ));
-    }
-
     // Codex 把登录存在哪由 `cli_auth_credentials_store` 决定：只存 auth.json 时看它；
     // 存在系统钥匙串（keyring、auto）或认不出时看不到登录，直连按保留登录开关、代理按
     // 「登录不动」处理；ephemeral 从不落盘，当成没登录。

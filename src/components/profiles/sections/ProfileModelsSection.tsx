@@ -31,7 +31,7 @@ interface ProfileModelsSectionProps {
   setConfig: Dispatch<SetStateAction<ProfileConfig>>;
   providers: Record<string, Provider>;
   provider?: Provider;
-  providerSelect: RefObject<HTMLSelectElement | null>;
+  providerSelect: RefObject<HTMLSelectElement>;
   connectionStatus: ProfileConnectionStatus;
   selectClass: string;
   onChooseProjectProvider: () => void;

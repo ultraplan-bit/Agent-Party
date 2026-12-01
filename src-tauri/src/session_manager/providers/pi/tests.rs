@@ -1,4 +1,11 @@
+use super::discovery::{
+    classify_configured_session_dir, collect_jsonl_files, resolve_global_session_dir,
+    session_files_from_resolution,
+};
+use super::tree::parse_session;
 use super::*;
+use serde_json::Value;
+use std::fs::File;
 
 fn write_session_header(path: &Path, id: &str) {
     fs::create_dir_all(path.parent().expect("session parent")).expect("create session parent");

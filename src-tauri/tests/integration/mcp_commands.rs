@@ -489,7 +489,7 @@ fn import_default_config_claude_persists_provider() {
 }
 
 #[test]
-fn import_default_config_grokbuild_seeds_official_alongside_default() {
+fn import_default_config_grokbuild_only_imports_the_current_custom_config() {
     let _guard = test_mutex().lock().unwrap_or_else(|e| e.into_inner());
     reset_test_fs();
     let _home = ensure_test_home();
@@ -530,14 +530,14 @@ context_window = 500000
         "live imported as default"
     );
 
-    // 初次导入已有配置时应同时补出官方入口（其它应用靠首启动主播种，
-    // grokbuild 种子晚于该 flag，挂在导入动作上）
-    let official = providers
-        .get("grokbuild-official")
-        .expect("official seed ensured alongside import");
-    assert_eq!(official.category.as_deref(), Some("official"));
+    assert_eq!(
+        providers.len(),
+        1,
+        "only the requested configuration is imported"
+    );
+    assert!(providers.get("grokbuild-official").is_none());
 
-    // 激活的仍是导入的原配置，官方入口只是备选
+    // 激活导入的原配置。
     let current_id = state
         .db
         .get_current_provider(&AppType::GrokBuild)
@@ -631,40 +631,42 @@ fn import_default_config_grokbuild_broken_custom_live_still_errors() {
     reset_test_fs();
     let _home = ensure_test_home();
 
-    // 有自定义痕迹但残缺（[models] 存在、缺 [model.*]）：必须报真实错误，
-    // 不能被误判成官方态静默吞掉；官方入口仍由命令层前置 ensure 补出。
+    // 文件缺失、语法损坏及自定义配置残缺都必须报错；不能补建无关官方入口或覆盖原文件。
     let config_path = get_grok_config_path();
     if let Some(parent) = config_path.parent() {
         fs::create_dir_all(parent).expect("create grok config dir");
     }
-    fs::write(&config_path, "[models]\ndefault = \"grok-4.5\"\n")
-        .expect("seed broken custom grok config.toml");
 
     let mut config = MultiAppConfig::default();
     config.ensure_app(&AppType::GrokBuild);
     let state = create_test_state_with_config(&config).expect("create test state");
 
-    import_default_config_test_hook(&state, AppType::GrokBuild)
-        .expect_err("broken custom config should surface a validation error");
+    for original in [
+        None,
+        Some("[broken"),
+        Some("[models]\ndefault = \"grok-4.5\"\n"),
+    ] {
+        if let Some(original) = original {
+            fs::write(&config_path, original).expect("seed invalid grok config.toml");
+        }
+        import_default_config_test_hook(&state, AppType::GrokBuild)
+            .expect_err("invalid or missing config should surface a validation error");
 
-    let providers = state
-        .db
-        .get_all_providers(&AppType::GrokBuild)
-        .expect("get all providers");
-    assert!(
-        providers.get("grokbuild-official").is_some(),
-        "official entry still appears via the pre-import ensure"
-    );
-    assert!(providers.get("default").is_none(), "nothing was imported");
-    let current_id = state
-        .db
-        .get_current_provider(&AppType::GrokBuild)
-        .expect("get current provider");
-    assert_ne!(
-        current_id.as_deref(),
-        Some("grokbuild-official"),
-        "failed import must not silently activate the official entry"
-    );
+        let providers = state
+            .db
+            .get_all_providers(&AppType::GrokBuild)
+            .expect("get all providers");
+        assert!(providers.is_empty(), "failed import creates no providers");
+        assert_eq!(
+            fs::read(&config_path).ok(),
+            original.map(|value| value.as_bytes().to_vec())
+        );
+        assert_eq!(
+            state.db.get_current_provider(&AppType::GrokBuild).unwrap(),
+            None,
+            "failed import must not silently activate an official entry"
+        );
+    }
 }
 
 #[test]
