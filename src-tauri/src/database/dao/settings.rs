@@ -34,7 +34,7 @@ impl Database {
 
     /// 以布尔语义读取 flag：`"true"` 或 `"1"` → true，其它全部 false。
     ///
-    /// 用于一次性启动 flag（`official_providers_seeded` / `first_run_notice_shown` 等）。
+    /// 例如读取默认 Skill 仓库的首次初始化标记。
     pub fn get_bool_flag(&self, key: &str) -> Result<bool, AppError> {
         Ok(matches!(
             self.get_setting(key)?.as_deref(),

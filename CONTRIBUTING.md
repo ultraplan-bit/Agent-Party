@@ -89,6 +89,8 @@ Before publishing signed updates for this project, configure the repository vari
 >
 > Set only this variable, not `HOME`: changing `HOME` also changes the default Cargo and rustup directories, which triggers a full rebuild.
 
+On Windows, the Codex catalog path, Grok session traversal, and Skill sync tests create directory symlinks in the temporary directory. Windows error 1314 during fixture setup means the test process lacks permission to create those links. Rerun the affected tests in an environment that allows directory symlinks.
+
 ## Architecture
 
 ### System Overview
@@ -120,6 +122,12 @@ Backend (Tauri 2 + Rust)
 
 - **Application shell**: `src/App.tsx` composes pages and dialogs; `src/components/shell/` owns page layout, while `src/hooks/useApp*.ts` owns startup, navigation, native window behavior, and backend event subscriptions.
 - **Provider editor**: `ProviderForm.tsx` coordinates the draft and save flow; its adjacent Agent editor hooks, field components, and `helpers/providerForm*.ts` separate editing, validation, and payload construction.
+- Provider lists share card types and launcher actions in `components/providers/presentation.ts`. The adjacent `presentation/switchSections.ts` handles direct, route and stack views. `additiveSections.ts` groups providers that coexist in an Agent's config and defines their actions.
+- Provider and DSH account cards share their badges through `CardChipBadge.tsx`. The provider card owns its account queries and expansion state.
+- `mode/stack/models.rs` builds the models that Stack publishes to each client. `mode/stack.rs` manages membership and resolves incoming model IDs.
+- The privacy filter selects candidate rules in `privacy_filter/secrets/keyword_gate.rs` before checking for secrets. The Grok subscription service decodes billing frames in `subscription_grok/billing_response.rs`.
+- Rust provider fields live in `provider.rs`. The cross-app configuration and its projections live in `provider/universal.rs`, and OpenCode's native configuration types live in `provider/opencode.rs`.
+- `database/dao/providers_seed.rs` owns official presets, first-time initialization and explicit additions. A new database marks its presets as pending when it creates its tables. Startup adds them after importing native settings. An existing database without that marker skips initialization. Users can add a deleted preset again.
 - **Preset selection**: `ProviderPresetSelector.tsx` owns step registration and the selected preset bar; `PresetPicker.tsx` owns search and category selection, while `PresetVersionSwitch.tsx` owns version confirmation and form edit tracking. `PresetIdentity.tsx` shares icons and routing badges.
 - **Pi / OMP editor**: `forms/PiProviderForm.tsx` composes the form; `forms/pi/` owns configuration drafts, model editing, native JSON/YAML synchronization, and submission validation.
 - **ProviderService**: provider CRUD, switching, live config writes, and sorting
@@ -378,6 +386,8 @@ pnpm tauri build -c '{"bundle":{"createUpdaterArtifacts":false}}'
 >
 > 只设置这个变量即可，不要改 `HOME`：改了 `HOME` 会连带改变 Cargo 和 rustup 的默认目录，导致全量重新编译。
 
+在 Windows 上，Codex 模型目录路径、Grok 会话遍历和 Skill 同步测试会在临时目录中创建目录符号链接。如果准备测试数据时出现 Windows 错误 1314，说明测试进程缺少建链权限。请在允许创建目录符号链接的环境中重跑受影响的用例。
+
 ## 架构
 
 ### 系统总览
@@ -409,8 +419,14 @@ Backend (Tauri 2 + Rust)
 
 - **应用外壳**：`src/App.tsx` 组合页面与弹窗；`src/components/shell/` 负责页面布局，`src/hooks/useApp*.ts` 分别负责启动、导航、原生窗口行为和后端事件订阅。
 - **供应商编辑器**：`ProviderForm.tsx` 协调草稿与保存流程；相邻的 Agent 编辑 Hook、字段组件和 `helpers/providerForm*.ts` 分别负责编辑、校验与保存数据构建。
+- 供应商列表在 `components/providers/presentation.ts` 定义卡片展示类型和启动器操作。`presentation/switchSections.ts` 管理直连、路由和聚合视图，`additiveSections.ts` 管理共存式应用的分组和操作。
+- 供应商卡片和 DSH 账号卡通过 `CardChipBadge.tsx` 共用徽标。账号查询和展开状态由供应商卡片管理。
+- `mode/stack/models.rs` 生成各客户端可选的聚合模型，`mode/stack.rs` 管理成员并解析请求中的模型 ID。
+- 隐私过滤器在 `privacy_filter/secrets/keyword_gate.rs` 预筛需要检测的规则。Grok 订阅服务在 `subscription_grok/billing_response.rs` 解码账单响应帧。
 - **Pi / OMP 编辑器**：`forms/PiProviderForm.tsx` 组合表单；`forms/pi/` 分别负责配置草稿、模型编辑、原生 JSON/YAML 同步与提交校验。
 - **ProviderService**：供应商增删改查、切换、写入 live 配置、排序
+- Rust 供应商的共享字段在 `provider.rs`，跨应用配置及其投影在 `provider/universal.rs`，OpenCode 原生配置类型在 `provider/opencode.rs`。
+- 官方预设的定义、首次初始化和手动添加集中在 `database/dao/providers_seed.rs`。新库建表时登记待初始化，首次启动在导入原生配置后追加预设。已有库缺少该标记时跳过，用户删除过的卡片可从预设手动添加。
 - **McpService**：MCP 服务器管理、从各工具导入、同步到 live 文件
 - **SkillService / PromptService**：Skills 的安装与同步、各工具的提示词文件
 - **ProfileService**：项目快照的保存与切换

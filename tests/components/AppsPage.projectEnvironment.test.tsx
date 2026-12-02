@@ -59,8 +59,9 @@ registerScrollIntoViewStub();
 let installed: boolean;
 let broken: boolean;
 let profile: Profile;
+let AppsPage: typeof import("@/components/apps/AppsPage").AppsPage;
 
-beforeEach(() => {
+beforeEach(async () => {
   localStorage.removeItem("agent-party:profiles:location:v2");
   vi.resetModules();
   vi.clearAllMocks();
@@ -132,11 +133,12 @@ beforeEach(() => {
     if (command === "get_installed_skills") return [];
     throw new Error(`Unexpected command: ${command}`);
   });
+  // Load the page and its lazy panel after resetting the module cache, before timing user actions.
+  ({ AppsPage } = await import("@/components/apps/AppsPage"));
+  await import("@/components/apps/ProjectEnvironmentPanel");
 });
 
 async function openEnvironment(tool: "claude" | "codex" = "claude") {
-  const { AppsPage } = await import("@/components/apps/AppsPage");
-  await import("@/components/apps/ProjectEnvironmentPanel");
   const view = renderWithQueryClient(<AppsPage />);
   await waitFor(() =>
     expect(
@@ -296,8 +298,6 @@ describe("Agent management project environment", () => {
   });
 
   it("opens the project flow from a tool row even with the Profile header hidden", async () => {
-    const { AppsPage } = await import("@/components/apps/AppsPage");
-    await import("@/components/apps/ProjectEnvironmentPanel");
     const view = renderWithQueryClient(<AppsPage />);
     await waitFor(() =>
       expect(

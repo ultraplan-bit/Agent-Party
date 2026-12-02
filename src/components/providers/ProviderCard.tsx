@@ -70,7 +70,8 @@ import {
   terminalIsIsolated,
   terminalNeedsRoute,
 } from "./OpenTerminalDialog";
-import type { CardChip, CardPresentation, CardTone } from "./presentation";
+import { CardChipBadge, HealthChip } from "./CardChipBadge";
+import type { CardPresentation, CardTone } from "./presentation";
 import { appHas } from "@/config/appSpecs";
 
 const copilotPlan = (data: unknown) => (data as CopilotQuota).plan;
@@ -105,48 +106,6 @@ const TONE_CLASS: Record<CardTone, string> = {
   route: "border-route-border bg-route-soft",
   stack: "border-stack-border bg-stack-soft",
 };
-
-const CHIP_CLASS: Record<CardChip["tone"], string> = {
-  outline: "border border-border-strong text-fg-2",
-  direct: "bg-direct-soft text-direct-text",
-  route: "bg-route-soft text-route-text",
-  stack: "bg-stack-soft text-stack-text",
-  success: "bg-success-soft text-success-text",
-  warning: "bg-warning-soft text-warning-text",
-  danger: "bg-danger-soft text-danger-text",
-};
-
-export function CardChipBadge({ chip }: { chip: CardChip }) {
-  return (
-    <span
-      title={chip.title}
-      className={cn(
-        "inline-flex h-[18px] shrink-0 items-center whitespace-nowrap rounded-full px-1.5 text-badge",
-        CHIP_CLASS[chip.tone],
-        chip.title && "cursor-help",
-      )}
-    >
-      {chip.label}
-    </span>
-  );
-}
-
-function HealthChip({
-  consecutiveFailures,
-  isHealthy,
-}: {
-  consecutiveFailures: number;
-  isHealthy?: boolean;
-}) {
-  const { t } = useTranslation();
-  const chip: CardChip =
-    consecutiveFailures === 0
-      ? { key: "health", label: t("health.operational"), tone: "success" }
-      : isHealthy !== false
-        ? { key: "health", label: t("health.degraded"), tone: "warning" }
-        : { key: "health", label: t("health.circuitOpen"), tone: "danger" };
-  return <CardChipBadge chip={chip} />;
-}
 
 /** 判断是否为官方供应商（无自定义 base URL / API key，直连官方 API） */
 function isOfficialProvider(provider: Provider, appId: AppId): boolean {

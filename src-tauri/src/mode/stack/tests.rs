@@ -1,5 +1,5 @@
 use super::*;
-use serde_json::json;
+use serde_json::{json, Value};
 
 fn provider(id: &str, name: &str, icon: Option<&str>, env: Value) -> Provider {
     let mut provider = Provider::with_id(

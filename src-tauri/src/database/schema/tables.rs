@@ -134,6 +134,11 @@ impl Database {
             [],
         )
         .map_err(|e| AppError::Database(e.to_string()))?;
+        // 仅新建空库时预约首次预设初始化。启动时在原生配置导入之后执行。
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES ('official_providers_seeded', 'false')",
+            [],
+        )?;
 
         // 8. Proxy Config 表（app_type 主键）
         conn.execute("CREATE TABLE IF NOT EXISTS proxy_config (

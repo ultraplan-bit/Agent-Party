@@ -18,7 +18,7 @@ import { deliverLoginLink } from "@/lib/authLoginLink";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { ProviderIconBox } from "@/components/ProviderIconBox";
 import { resolveProviderIcon } from "@/utils/providerIcon";
-import { CardChipBadge } from "./ProviderCard";
+import { CardChipBadge } from "./CardChipBadge";
 import { ProviderCardActions } from "./ProviderCardActions";
 import type { CardChip } from "./presentation";
 
