@@ -22,11 +22,12 @@ fn packing_counts_entries_and_bytes_across_the_entire_snapshot() {
         },
     ] {
         let root = source.canonicalize().unwrap();
-        let mut writer =
-            zip::ZipWriter::new(std::fs::File::create(temp.path().join("test.zip")).unwrap());
+        let zip_path = temp.path().join("test.zip");
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
         assert!(zip_dir_recursive(
             &root,
             &root,
+            &zip_path,
             &mut writer,
             Default::default(),
             &mut HashSet::new(),
@@ -56,6 +57,7 @@ mod zip_symlinks {
         zip_dir_recursive(
             &root,
             &root,
+            destination,
             &mut writer,
             options,
             &mut visited,
@@ -189,11 +191,12 @@ fn copy_entry_with_total_limit_rejects_oversized_stream_before_write() {
         &mut writer,
         &mut total_bytes,
         8,
+        Path::new("skills.zip"),
         Path::new("skills-extracted/file.bin"),
     )
     .expect_err("stream larger than limit should be rejected");
     assert!(
-        err.to_string().contains("too large") || err.to_string().contains("超过"),
+        err.to_string().contains("exceeds limit") || err.to_string().contains("超过"),
         "unexpected error: {err}"
     );
     assert_eq!(
@@ -201,6 +204,50 @@ fn copy_entry_with_total_limit_rejects_oversized_stream_before_write() {
         0,
         "should not write when the first chunk exceeds limit"
     );
+}
+
+#[test]
+fn copy_entry_with_total_limit_attributes_read_and_write_paths_separately() {
+    struct FailingReader;
+    impl std::io::Read for FailingReader {
+        fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("read boom"))
+        }
+    }
+    struct FailingWriter;
+    impl std::io::Write for FailingWriter {
+        fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("write boom"))
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let mut total = 0u64;
+    let read_err = copy_entry_with_total_limit(
+        &mut FailingReader,
+        &mut Vec::new(),
+        &mut total,
+        1024,
+        Path::new("source/SKILL.md"),
+        Path::new("dest/skills.zip"),
+    )
+    .expect_err("read failure");
+    assert!(read_err.to_string().contains("source/SKILL.md"), "{read_err}");
+    assert!(!read_err.to_string().contains("dest/skills.zip"), "{read_err}");
+
+    let write_err = copy_entry_with_total_limit(
+        &mut Cursor::new(b"hello".to_vec()),
+        &mut FailingWriter,
+        &mut total,
+        1024,
+        Path::new("source/SKILL.md"),
+        Path::new("dest/skills.zip"),
+    )
+    .expect_err("write failure");
+    assert!(write_err.to_string().contains("dest/skills.zip"), "{write_err}");
+    assert!(!write_err.to_string().contains("source/SKILL.md"), "{write_err}");
 }
 
 #[derive(Default)]

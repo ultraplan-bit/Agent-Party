@@ -127,7 +127,7 @@ const remoteSnapshot: RemoteSnapshotInfo = {
   deviceName: "My MacBook",
   createdAt: "2026-02-01T10:00:00Z",
   snapshotId: "snapshot-1",
-  version: 2,
+  version: 3,
   protocolVersion: 3,
   dbCompatVersion: 7,
   compatible: true,

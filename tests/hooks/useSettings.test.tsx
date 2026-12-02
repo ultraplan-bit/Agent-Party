@@ -368,9 +368,31 @@ describe("useSettings hook", () => {
     expect(setAppConfigDirOverrideMock).not.toHaveBeenCalled();
     // 状态未改变，不应调用 API
     expect(applyClaudePluginConfigMock).not.toHaveBeenCalled();
-    expect(metadataMock.setRequiresRestart).toHaveBeenCalledWith(false);
+    expect(metadataMock.setRequiresRestart).not.toHaveBeenCalled();
     // 目录未变化，不应触发同步
     expect(syncCurrentProvidersLiveMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps requiresRestart active when saving another setting after moving appConfigDir", async () => {
+    metadataMock = createMetadataMock({ requiresRestart: true });
+    directorySettingsMock = createDirectorySettingsMock({
+      appConfigDir: "/dirB",
+      initialAppConfigDir: "/dirB",
+    });
+    settingsFormMock = createSettingsFormMock({
+      settings: {
+        ...serverSettings,
+        claudeConfigDir: "/new/claude",
+      },
+    });
+
+    const { result } = renderHook(() => useSettings());
+
+    await act(async () => {
+      await result.current.saveSettings();
+    });
+
+    expect(metadataMock.setRequiresRestart).not.toHaveBeenCalledWith(false);
   });
 
   it.each([
@@ -686,5 +708,71 @@ describe("useSettings hook", () => {
       }),
     ).rejects.toThrow("save failed");
     expect(refreshToolsForDirectoryChangesMock).not.toHaveBeenCalled();
+  });
+
+  it("attributes directory sync errors to the failing app, prevents overlapping retries, and clears on reset", async () => {
+    settingsFormMock = createSettingsFormMock({
+      settings: { ...serverSettings, codexConfigDir: "/read-only" },
+    });
+    syncCurrentProvidersLiveMock.mockRejectedValueOnce(
+      new Error("部分 live 配置同步失败: provider/codex: permission denied"),
+    );
+
+    const { result, rerender } = renderHook(() => useSettings());
+
+    await act(async () => {
+      await result.current.saveSettings();
+    });
+    expect(result.current.directorySyncError).toContain("codex: /read-only");
+
+    // Saving a different writable directory while Codex still fails must not blame Claude.
+    serverSettings = { ...serverSettings, codexConfigDir: "/read-only" };
+    getQueryDataMock.mockImplementation(() => serverSettings);
+    settingsFormMock = createSettingsFormMock({
+      settings: {
+        ...serverSettings,
+        codexConfigDir: "/read-only",
+        claudeConfigDir: "/good-claude",
+      },
+    });
+    rerender();
+
+    syncCurrentProvidersLiveMock.mockRejectedValueOnce(
+      new Error("部分 live 配置同步失败: provider/codex: permission denied"),
+    );
+    await act(async () => {
+      await result.current.saveSettings();
+    });
+    expect(result.current.directorySyncError).toContain("codex: /read-only");
+    expect(result.current.directorySyncError).not.toContain(
+      "claude: /good-claude",
+    );
+
+    // Overlapping retryDirectorySync calls should be deduplicated while in flight.
+    let finishRetry!: () => void;
+    syncCurrentProvidersLiveMock.mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          finishRetry = () => reject(new Error("still failing"));
+        }),
+    );
+    let firstRetry!: Promise<void>;
+    let secondRetry!: Promise<void>;
+    act(() => {
+      firstRetry = result.current.retryDirectorySync();
+      secondRetry = result.current.retryDirectorySync();
+    });
+    expect(syncCurrentProvidersLiveMock).toHaveBeenCalledTimes(3);
+    await act(async () => {
+      finishRetry();
+      await Promise.all([firstRetry, secondRetry]);
+    });
+    expect(result.current.directorySyncError).toContain("still failing");
+
+    // Resetting settings clears stale directorySyncError state.
+    act(() => {
+      result.current.resetSettings();
+    });
+    expect(result.current.directorySyncError).toBeNull();
   });
 });

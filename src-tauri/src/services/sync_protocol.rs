@@ -301,6 +301,13 @@ pub(crate) fn validate_manifest_compat(manifest: &SyncManifest) -> Result<(), Ap
     Ok(())
 }
 
+pub(crate) fn is_safe_snapshot_id(snapshot_id: &str) -> bool {
+    !snapshot_id.is_empty()
+        && snapshot_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
 // ─── Artifact verification ───────────────────────────────────
 
 pub(crate) fn validate_artifact_size_limit(artifact_name: &str, size: u64) -> Result<(), AppError> {
@@ -308,11 +315,8 @@ pub(crate) fn validate_artifact_size_limit(artifact_name: &str, size: u64) -> Re
         let max_mb = MAX_SYNC_ARTIFACT_BYTES / 1024 / 1024;
         return Err(localized(
             "sync.artifact_too_large",
-            format!("artifact {artifact_name} 超过下载上限（{} MB）", max_mb),
-            format!(
-                "Artifact {artifact_name} exceeds download limit ({} MB)",
-                max_mb
-            ),
+            format!("artifact {artifact_name} 超过同步上限（{} MB）", max_mb),
+            format!("Artifact {artifact_name} exceeds sync limit ({} MB)", max_mb),
         ));
     }
     Ok(())

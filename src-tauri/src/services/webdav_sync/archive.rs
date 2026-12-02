@@ -57,6 +57,7 @@ fn zip_skills_dir(source: &Path, dest_path: &Path) -> Result<(), AppError> {
         zip_dir_recursive(
             &canonical_root,
             &canonical_root,
+            dest_path,
             &mut writer,
             options,
             &mut visited,
@@ -166,6 +167,7 @@ fn restore_skills_zip_with_ssot(
                 &mut out,
                 &mut total_bytes,
                 MAX_SYNC_ARTIFACT_BYTES,
+                &zip_path,
                 &out_path,
             )?;
         }
@@ -393,6 +395,7 @@ struct ArchiveTotals {
 fn zip_dir_recursive(
     root: &Path,
     current: &Path,
+    dest_path: &Path,
     writer: &mut zip::ZipWriter<fs::File>,
     options: SimpleFileOptions,
     visited: &mut HashSet<PathBuf>,
@@ -467,7 +470,7 @@ fn zip_dir_recursive(
                         format!("Failed to write ZIP directory entry: {e}"),
                     )
                 })?;
-            zip_dir_recursive(root, &real_path, writer, options, visited, totals)?;
+            zip_dir_recursive(root, &real_path, dest_path, writer, options, visited, totals)?;
         } else {
             let file_options = regular_file_zip_options(&real_path, options)?;
             writer.start_file(&rel_str, file_options).map_err(|e| {
@@ -484,6 +487,7 @@ fn zip_dir_recursive(
                 &mut totals.bytes,
                 MAX_SYNC_ARTIFACT_BYTES,
                 &real_path,
+                dest_path,
             )?;
         }
     }
@@ -587,14 +591,15 @@ fn copy_entry_with_total_limit<R: Read, W: Write>(
     writer: &mut W,
     total_bytes: &mut u64,
     max_total_bytes: u64,
-    out_path: &Path,
+    read_path: &Path,
+    write_path: &Path,
 ) -> Result<u64, AppError> {
     let mut buffer = [0u8; 16 * 1024];
     let mut written = 0u64;
     loop {
         let n = reader
             .read(&mut buffer)
-            .map_err(|e| AppError::io(out_path, e))?;
+            .map_err(|e| AppError::io(read_path, e))?;
         if n == 0 {
             break;
         }
@@ -603,14 +608,14 @@ fn copy_entry_with_total_limit<R: Read, W: Write>(
             let max_mb = max_total_bytes / 1024 / 1024;
             return Err(localized(
                 "webdav.sync.skills_zip_too_large",
-                format!("skills.zip 解压后体积超过上限（{max_mb} MB）"),
-                format!("skills.zip extracted size exceeds limit ({max_mb} MB)"),
+                format!("skills.zip 内容总体积超过上限（{max_mb} MB）"),
+                format!("skills.zip total content size exceeds limit ({max_mb} MB)"),
             ));
         }
 
         writer
             .write_all(&buffer[..n])
-            .map_err(|e| AppError::io(out_path, e))?;
+            .map_err(|e| AppError::io(write_path, e))?;
         *total_bytes += n as u64;
         written += n as u64;
     }

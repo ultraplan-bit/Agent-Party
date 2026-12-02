@@ -228,7 +228,7 @@ impl SkillService {
                 None
             } else {
                 let pi_destination = pi_dir.join(&directory);
-                Self::inspect_pi_skill_destination(&src, &pi_destination, &directory)
+                Self::inspect_skill_destination(&src, &pi_destination, &directory, &AppType::Pi)
                     .ok()
                     .flatten()
             };
@@ -243,22 +243,31 @@ impl SkillService {
                 if skill.apps.is_enabled_for(&app) {
                     let destination = Self::get_app_skills_dir(&app)?.join(&directory);
                     if let Some(deployment) =
-                        Self::inspect_pi_skill_destination(&src, &destination, &directory)
+                        Self::inspect_skill_destination(&src, &destination, &directory, &app)
                             .ok()
                             .flatten()
                     {
-                        mcode_deployments.push((directory.clone(), destination, deployment));
+                        mcode_deployments.push((app, directory.clone(), destination, deployment));
                     }
                 }
             }
             // Omp 没有开关列，是否部署只看原生目录里有没有 Agent Party 的副本。
             let omp_destination = Self::get_app_skills_dir(&AppType::Omp)?.join(&directory);
-            if let Some(deployment) =
-                Self::inspect_pi_skill_destination(&src, &omp_destination, &directory)
-                    .ok()
-                    .flatten()
+            if let Some(deployment) = Self::inspect_skill_destination(
+                &src,
+                &omp_destination,
+                &directory,
+                &AppType::Omp,
+            )
+            .ok()
+            .flatten()
             {
-                mcode_deployments.push((directory.clone(), omp_destination, deployment));
+                mcode_deployments.push((
+                    AppType::Omp,
+                    directory.clone(),
+                    omp_destination,
+                    deployment,
+                ));
             }
             // 优先 rename（同文件系统原子操作），失败则 copy+delete
             match fs::rename(&src, &dst) {
@@ -290,11 +299,15 @@ impl SkillService {
         // 3. 文件移动完成后才持久化设置
         crate::settings::set_skill_storage_location(target)?;
 
-        for (directory, destination, deployment) in mcode_deployments {
+        for (app, directory, destination, deployment) in mcode_deployments {
             let source = new_dir.join(&directory);
-            if let Err(err) =
-                Self::refresh_pi_skill_destination(&source, &destination, &directory, &deployment)
-            {
+            if let Err(err) = Self::refresh_skill_destination(
+                &source,
+                &destination,
+                &directory,
+                &deployment,
+                &app,
+            ) {
                 result.errors.push(format!("{directory}: {err}"));
             }
         }
@@ -312,9 +325,13 @@ impl SkillService {
         for (directory, deployment) in pi_deployments {
             let source = new_dir.join(&directory);
             let destination = pi_dir.join(&directory);
-            if let Err(err) =
-                Self::refresh_pi_skill_destination(&source, &destination, &directory, &deployment)
-            {
+            if let Err(err) = Self::refresh_skill_destination(
+                &source,
+                &destination,
+                &directory,
+                &deployment,
+                &AppType::Pi,
+            ) {
                 result.errors.push(format!("{directory}: {err}"));
             }
         }

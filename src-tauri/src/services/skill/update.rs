@@ -139,9 +139,9 @@ impl SkillService {
                 let destination =
                     Self::get_distinct_app_skills_dir(&ssot_dir, &app)?.join(&skill.directory);
                 if let Some(deployment) =
-                    Self::inspect_pi_skill_destination(&dest, &destination, &skill.directory)?
+                    Self::inspect_skill_destination(&dest, &destination, &skill.directory, &app)?
                 {
-                    deployments.push((destination, deployment));
+                    deployments.push((app, destination, deployment));
                 }
             }
         }
@@ -240,12 +240,13 @@ impl SkillService {
                 },
             )?
         } else {
-            for (destination, deployment) in deployments {
-                Self::refresh_pi_skill_destination(
+            for (app, destination, deployment) in deployments {
+                Self::refresh_skill_destination(
                     &dest,
                     &destination,
                     &updated_metadata.directory,
                     &deployment,
+                    &app,
                 )?;
             }
             Self::persist_updated_skill_metadata(db, &updated_metadata)?

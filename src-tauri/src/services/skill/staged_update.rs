@@ -52,11 +52,15 @@ impl SkillService {
         deployments: &[(PathBuf, PiSkillDeployment)],
         commit: impl FnOnce() -> Result<T>,
     ) -> Result<T> {
+        let tagged: Vec<_> = deployments
+            .iter()
+            .map(|(path, deployment)| (AppType::Mcode, path.clone(), deployment.clone()))
+            .collect();
         Self::update_managed_skill_files(
             source,
             ssot,
             directory,
-            deployments,
+            &tagged,
             &[Self::get_app_skills_dir(&AppType::Mcode)?.join(directory)],
             commit,
         )
@@ -66,14 +70,14 @@ impl SkillService {
         source: &Path,
         ssot: &Path,
         directory: &str,
-        deployments: &[(PathBuf, PiSkillDeployment)],
+        deployments: &[(AppType, PathBuf, PiSkillDeployment)],
         native_targets: &[PathBuf],
         commit: impl FnOnce() -> Result<T>,
     ) -> Result<T> {
         Self::validate_sync_source_dir(source, directory)?;
         let mut targets = vec![(ssot.to_path_buf(), false)];
-        for (destination, deployment) in deployments {
-            Self::ensure_pi_skill_destination_matches(ssot, destination, directory)?;
+        for (app, destination, deployment) in deployments {
+            Self::ensure_skill_destination_matches(ssot, destination, directory, app)?;
             targets.push((
                 destination.clone(),
                 matches!(deployment, PiSkillDeployment::Symlink { .. }),

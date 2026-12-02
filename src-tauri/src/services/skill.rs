@@ -335,7 +335,7 @@ pub struct MigrationResult {
     pub errors: Vec<String>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 enum PiSkillDeployment {
     Symlink { expected_target: PathBuf },
     Copy { expected_hash: String },

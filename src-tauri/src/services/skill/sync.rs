@@ -43,14 +43,29 @@ impl SkillService {
         app_dir.join(directory).is_dir()
     }
 
-    pub(super) fn preflight_install_destination(
-        source: &Path,
-        directory: &str,
-        app: &AppType,
-    ) -> Result<()> {
-        let ssot_dir = Self::get_ssot_dir()?;
-        let app_dir = Self::get_distinct_app_skills_dir(&ssot_dir, app)?;
-        if !matches!(
+    pub(super) fn app_display_name(app: &AppType) -> &'static str {
+        match app {
+            AppType::Claude => "Claude",
+            AppType::ClaudeDesktop => "Claude Desktop",
+            AppType::Codex => "Codex",
+            AppType::Gemini => "Gemini",
+            AppType::GrokBuild => "Grok Build",
+            AppType::OpenCode => "OpenCode",
+            AppType::OpenClaw => "OpenClaw",
+            AppType::Hermes => "Hermes",
+            AppType::Pi => "Pi",
+            AppType::Mcode => "MiniMax Code",
+            AppType::Kimi => "Kimi",
+            AppType::Dsh => "DSH",
+            AppType::Agy => "Antigravity",
+            AppType::Omp => "Oh My Pi",
+            AppType::Copilot => "Copilot",
+            AppType::WorkBuddy => "WorkBuddy",
+        }
+    }
+
+    pub(super) fn is_strictly_verified_app(app: &AppType) -> bool {
+        matches!(
             app,
             AppType::Pi
                 | AppType::Mcode
@@ -60,12 +75,22 @@ impl SkillService {
                 | AppType::Omp
                 | AppType::Copilot
                 | AppType::WorkBuddy
-        ) {
+        )
+    }
+
+    pub(super) fn preflight_install_destination(
+        source: &Path,
+        directory: &str,
+        app: &AppType,
+    ) -> Result<()> {
+        let ssot_dir = Self::get_ssot_dir()?;
+        let app_dir = Self::get_distinct_app_skills_dir(&ssot_dir, app)?;
+        if !Self::is_strictly_verified_app(app) {
             return Ok(());
         }
         let destination = app_dir.join(directory);
         if destination.exists() || Self::is_symlink(&destination) {
-            Self::ensure_pi_skill_destination_matches(source, &destination, directory)?;
+            Self::ensure_skill_destination_matches(source, &destination, directory, app)?;
         }
         Ok(())
     }
@@ -94,25 +119,131 @@ impl SkillService {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(super) fn ensure_pi_skill_destination_matches(
         source: &Path,
         destination: &Path,
         directory: &str,
     ) -> Result<()> {
-        Self::inspect_pi_skill_destination(source, destination, directory).map(|_| ())
+        Self::ensure_skill_destination_matches(source, destination, directory, &AppType::Pi)
+    }
+
+    pub(super) fn ensure_skill_destination_matches(
+        source: &Path,
+        destination: &Path,
+        directory: &str,
+        app: &AppType,
+    ) -> Result<()> {
+        Self::inspect_skill_destination(source, destination, directory, app).map(|_| ())
+    }
+
+    /// Normalize a path for equality/prefix comparisons even when the leaf does
+    /// not exist (e.g. dangling or relative symlinks, or Windows `\\?\` prefixes).
+    pub(super) fn normalize_path_for_comparison(path: &Path) -> PathBuf {
+        use std::path::Component;
+
+        let strip_verbatim = |input: &Path| -> PathBuf {
+            #[cfg(windows)]
+            {
+                let raw = input.to_string_lossy();
+                if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+                    return PathBuf::from(format!(r"\\{rest}"));
+                }
+                if let Some(rest) = raw.strip_prefix(r"\\?\") {
+                    return PathBuf::from(rest);
+                }
+            }
+            input.to_path_buf()
+        };
+
+        let cleaned_input = strip_verbatim(path);
+        let mut lexical = PathBuf::new();
+        for component in cleaned_input.components() {
+            match component {
+                Component::CurDir => {}
+                Component::ParentDir => {
+                    if !matches!(
+                        lexical.components().next_back(),
+                        None | Some(Component::RootDir | Component::Prefix(_) | Component::ParentDir)
+                    ) {
+                        lexical.pop();
+                    } else {
+                        lexical.push(component.as_os_str());
+                    }
+                }
+                other => lexical.push(other.as_os_str()),
+            }
+        }
+
+        // Canonicalize the deepest existing ancestor so platform symlinks
+        // (such as macOS /var -> /private/var) resolve consistently for both
+        // sides of a dangling-link comparison.
+        let mut suffix: Vec<std::ffi::OsString> = Vec::new();
+        let mut probe = lexical.as_path();
+        while !probe.exists() {
+            let Some(name) = probe.file_name() else {
+                return lexical;
+            };
+            let Some(parent) = probe.parent() else {
+                return lexical;
+            };
+            suffix.push(name.to_os_string());
+            probe = parent;
+        }
+
+        let mut normalized = probe
+            .canonicalize()
+            .map(|canonical| strip_verbatim(&canonical))
+            .unwrap_or_else(|_| probe.to_path_buf());
+        for part in suffix.into_iter().rev() {
+            normalized.push(part);
+        }
+        normalized
     }
 
     pub(super) fn link_points_to_managed_copy(resolved: &Path, source: &Path) -> bool {
         matches!(
             (resolved.canonicalize(), source.canonicalize()),
             (Ok(resolved), Ok(source)) if resolved == source
-        ) || (!source.exists() && resolved == source)
+        ) || (!source.exists()
+            && Self::normalize_path_for_comparison(resolved)
+                == Self::normalize_path_for_comparison(source))
     }
 
+    /// 判断路径是否为指向 SSOT 目录内的符号链接（包括目标已删除的悬空或相对链接）。
+    pub(super) fn is_symlink_to_ssot(path: &Path, ssot_dir: &Path) -> bool {
+        if !Self::is_symlink(path) {
+            return false;
+        }
+        let Ok(target) = fs::read_link(path) else {
+            return false;
+        };
+        let resolved = if target.is_absolute() {
+            target
+        } else {
+            path.parent()
+                .map(|parent| parent.join(&target))
+                .unwrap_or(target)
+        };
+        let normalized_target = Self::normalize_path_for_comparison(&resolved);
+        let normalized_ssot = Self::normalize_path_for_comparison(ssot_dir);
+        normalized_target != normalized_ssot && normalized_target.starts_with(&normalized_ssot)
+    }
+
+    #[cfg(test)]
     pub(super) fn inspect_pi_skill_destination(
         source: &Path,
         destination: &Path,
         directory: &str,
+    ) -> Result<Option<PiSkillDeployment>> {
+        Self::inspect_skill_destination(source, destination, directory, &AppType::Pi)
+    }
+
+    pub(super) fn inspect_skill_destination(
+        source: &Path,
+        destination: &Path,
+        directory: &str,
+        app: &AppType,
     ) -> Result<Option<PiSkillDeployment>> {
         if !destination.exists() && !Self::is_symlink(destination) {
             return Ok(None);
@@ -146,35 +277,58 @@ impl SkillService {
             }
         }
 
+        let app_name = Self::app_display_name(app);
         Err(anyhow!(
-            "Pi 中已存在同名但内容不同的 Skill，拒绝覆盖或删除: {directory}"
+            "{app_name} 中已存在同名但内容不同的 Skill，拒绝覆盖或删除: {directory}"
         ))
     }
 
+    #[cfg(test)]
     pub(super) fn remove_verified_pi_destination(
         source: &Path,
         destination: &Path,
         directory: &str,
     ) -> Result<()> {
-        match Self::inspect_pi_skill_destination(source, destination, directory)? {
+        Self::remove_verified_destination(source, destination, directory, &AppType::Pi)
+    }
+
+    pub(super) fn remove_verified_destination(
+        source: &Path,
+        destination: &Path,
+        directory: &str,
+        app: &AppType,
+    ) -> Result<()> {
+        match Self::inspect_skill_destination(source, destination, directory, app)? {
             Some(_) => Self::remove_path(destination),
             None => Ok(()),
         }
     }
 
+    #[cfg(test)]
     pub(super) fn refresh_pi_skill_destination(
         source: &Path,
         destination: &Path,
         directory: &str,
         deployment: &PiSkillDeployment,
     ) -> Result<()> {
+        Self::refresh_skill_destination(source, destination, directory, deployment, &AppType::Pi)
+    }
+
+    pub(super) fn refresh_skill_destination(
+        source: &Path,
+        destination: &Path,
+        directory: &str,
+        deployment: &PiSkillDeployment,
+        app: &AppType,
+    ) -> Result<()> {
         Self::validate_sync_source_dir(source, directory)?;
+        let app_name = Self::app_display_name(app);
 
         match deployment {
             PiSkillDeployment::Symlink { expected_target } => {
                 if !Self::is_symlink(destination) {
                     return Err(anyhow!(
-                        "Pi 中的 Skill 已在操作期间发生变化，拒绝覆盖: {directory}"
+                        "{app_name} 中的 Skill 已在操作期间发生变化，拒绝覆盖: {directory}"
                     ));
                 }
                 let target = fs::read_link(destination)?;
@@ -188,7 +342,7 @@ impl SkillService {
                 };
                 if &resolved != expected_target {
                     return Err(anyhow!(
-                        "Pi 中的 Skill 已在操作期间发生变化，拒绝覆盖: {directory}"
+                        "{app_name} 中的 Skill 已在操作期间发生变化，拒绝覆盖: {directory}"
                     ));
                 }
                 Self::remove_path(destination)?;
@@ -203,7 +357,7 @@ impl SkillService {
                     )
                 {
                     return Err(anyhow!(
-                        "Pi 中的 Skill 已在操作期间发生变化，拒绝覆盖: {directory}"
+                        "{app_name} 中的 Skill 已在操作期间发生变化，拒绝覆盖: {directory}"
                     ));
                 }
                 Self::replace_dest_with_copy(source, destination, directory)?;
@@ -225,7 +379,7 @@ impl SkillService {
     /// - Symlink: 仅使用 symlink
     /// - Copy: 仅使用文件复制
     pub fn sync_to_app_dir(directory: &str, app: &AppType) -> Result<()> {
-        if matches!(app, AppType::ClaudeDesktop) {
+        if matches!(app, AppType::ClaudeDesktop | AppType::OpenClaw) {
             return Ok(());
         }
 
@@ -242,19 +396,8 @@ impl SkillService {
 
         let dest = app_dir.join(&directory);
 
-        if matches!(
-            app,
-            AppType::Pi
-                | AppType::Mcode
-                | AppType::Agy
-                | AppType::Kimi
-                | AppType::Dsh
-                | AppType::Omp
-                | AppType::Copilot
-                | AppType::WorkBuddy
-        ) && (dest.exists() || Self::is_symlink(&dest))
-        {
-            Self::ensure_pi_skill_destination_matches(&source, &dest, &directory)?;
+        if Self::is_strictly_verified_app(app) && (dest.exists() || Self::is_symlink(&dest)) {
+            Self::ensure_skill_destination_matches(&source, &dest, &directory, app)?;
         }
 
         let sync_method = Self::get_sync_method();
@@ -397,6 +540,46 @@ impl SkillService {
         Self::remove_from_app_preserving(directory, app, &[], true)
     }
 
+    /// 显式禁用 Skill 时从应用目录移除受管副本。
+    ///
+    /// 对严格校验的原生应用（Pi/Mcode/Agy/Kimi/Dsh/Omp/Copilot/WorkBuddy）保持
+    /// 内容校验与失败返回；对常规受管应用（Claude/Codex/Gemini/GrokBuild/OpenCode/Hermes），
+    /// 若 Copy 模式副本已偏离 SSOT（例如本地产生了 `.DS_Store` 或 `__pycache__`），
+    /// 则保留本地目录并解除托管，避免用户被永久锁死在启用状态。
+    pub(super) fn remove_from_app_on_disable(directory: &str, app: &AppType) -> Result<()> {
+        if Self::is_strictly_verified_app(app) {
+            return Self::remove_from_app(directory, app);
+        }
+        if matches!(app, AppType::ClaudeDesktop | AppType::OpenClaw) {
+            return Ok(());
+        }
+
+        let directory = Self::require_valid_directory(directory)?;
+        let ssot_dir = Self::get_ssot_dir()?;
+        let app_dir = Self::get_distinct_app_skills_dir(&ssot_dir, app)?;
+        let skill_path = app_dir.join(&directory);
+
+        if !skill_path.exists() && !Self::is_symlink(&skill_path) {
+            return Ok(());
+        }
+
+        match Self::inspect_skill_destination(&ssot_dir.join(&directory), &skill_path, &directory, app) {
+            Ok(Some(_)) => {
+                Self::remove_path(&skill_path)?;
+                log::debug!("Skill {directory} 已从 {app:?} 删除");
+            }
+            Ok(None) => {}
+            Err(err) => {
+                log::warn!(
+                    "Skill {directory} 在 {} 中的副本与 SSOT 不一致，禁用时保留本地目录并解除托管: {err}",
+                    Self::app_display_name(app)
+                );
+            }
+        }
+
+        Ok(())
+    }
+
     pub(super) fn remove_from_app_preserving(
         directory: &str,
         app: &AppType,
@@ -424,10 +607,11 @@ impl SkillService {
         }
 
         if Self::is_symlink(&skill_path) || (remove_copy && skill_path.exists()) {
-            Self::remove_verified_pi_destination(
+            Self::remove_verified_destination(
                 &ssot_dir.join(&directory),
                 &skill_path,
                 &directory,
+                app,
             )?;
             log::debug!("Skill {directory} 已从 {app:?} 删除");
         }
@@ -518,18 +702,22 @@ impl SkillService {
                     continue;
                 }
 
-                if indexed_skills
-                    .get(&dir_name.to_lowercase())
-                    .is_some_and(|skill| skill.apps.is_enabled_for(app))
-                {
+                let indexed_skill = indexed_skills.get(&dir_name.to_lowercase());
+                if indexed_skill.is_some_and(|skill| skill.apps.is_enabled_for(app)) {
                     continue;
                 }
-                // Disabled rows carry no proof that a real directory was deployed here.
+
                 if Self::is_symlink(&path) {
-                    let source = ssot_dir.join(&dir_name);
+                    if Self::is_symlink_to_ssot(&path, &ssot_dir) {
+                        Self::remove_path(&path)?;
+                    }
+                } else if let Some(skill) = indexed_skill {
+                    // For explicitly disabled DB rows in Copy mode, remove only
+                    // when the deployed copy still matches SSOT byte-for-byte.
+                    let source = ssot_dir.join(&skill.directory);
                     if matches!(
-                        Self::inspect_pi_skill_destination(&source, &path, &dir_name),
-                        Ok(Some(PiSkillDeployment::Symlink { .. }))
+                        Self::inspect_skill_destination(&source, &path, &skill.directory, app),
+                        Ok(Some(PiSkillDeployment::Copy { .. }))
                     ) {
                         Self::remove_path(&path)?;
                     }

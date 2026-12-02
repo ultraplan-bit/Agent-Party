@@ -177,3 +177,136 @@ fn get_app_skills_dir_honors_test_home_override() {
         dir.display()
     );
 }
+
+#[test]
+#[serial_test::serial]
+fn sync_to_app_dir_ignores_openclaw_symmetrically_with_remove() {
+    let temp = tempdir().expect("tempdir");
+    let _guard = TestHomeGuard::set(temp.path());
+
+    let ssot_skill = SkillService::get_ssot_dir()
+        .expect("ssot dir")
+        .join("openclaw-skill");
+    write_skill(&ssot_skill, "managed");
+
+    SkillService::sync_to_app_dir("openclaw-skill", &AppType::OpenClaw)
+        .expect("openclaw sync should be a no-op");
+    let openclaw_dest = SkillService::get_app_skills_dir(&AppType::OpenClaw)
+        .expect("openclaw dir")
+        .join("openclaw-skill");
+    assert!(
+        !openclaw_dest.exists(),
+        "OpenClaw skills directory must not be written by sync_to_app_dir"
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn toggle_app_disable_detaches_drifted_copy_and_remove_names_actual_app() {
+    let temp = tempdir().expect("tempdir");
+    let _guard = TestHomeGuard::set(temp.path());
+
+    let ssot_skill = SkillService::get_ssot_dir()
+        .expect("ssot dir")
+        .join("copy-skill");
+    write_skill(&ssot_skill, "managed");
+
+    let db = std::sync::Arc::new(Database::memory().expect("memory db"));
+    let mut skill = poisoned_skill("local:copy-skill", "copy-skill");
+    skill.apps = SkillApps::only(&AppType::Claude);
+    db.save_skill(&skill).expect("save skill");
+
+    let claude_dest = SkillService::get_app_skills_dir(&AppType::Claude)
+        .expect("claude dir")
+        .join("copy-skill");
+    SkillService::copy_dir_recursive(&ssot_skill, &claude_dest).expect("seed copy deployment");
+    fs::write(claude_dest.join(".DS_Store"), "finder").expect("simulate local drift");
+
+    // Direct remove_from_app refuses to delete drifted copy and names Claude (not Pi).
+    let remove_err = SkillService::remove_from_app("copy-skill", &AppType::Claude)
+        .expect_err("drifted copy must not be blindly deleted by remove_from_app");
+    let msg = remove_err.to_string();
+    assert!(msg.contains("Claude"), "error should name Claude: {msg}");
+    assert!(!msg.contains("Pi"), "error must not blame Pi: {msg}");
+
+    // Explicit disable via toggle_app detaches in DB while preserving the drifted local copy.
+    SkillService::toggle_app(&db, &skill.id, &AppType::Claude, false)
+        .expect("explicit disable should not lock user out on drifted copy");
+    let updated = db
+        .get_installed_skill(&skill.id)
+        .expect("query skill")
+        .expect("skill still exists");
+    assert!(
+        !updated.apps.claude,
+        "skill must be marked disabled for Claude"
+    );
+    assert!(
+        claude_dest.join(".DS_Store").exists(),
+        "drifted local directory should be preserved on disk"
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn sync_to_app_cleans_disabled_matching_copy_and_dangling_ssot_symlink() {
+    let temp = tempdir().expect("tempdir");
+    let _guard = TestHomeGuard::set(temp.path());
+
+    let ssot_dir = SkillService::get_ssot_dir().expect("ssot dir");
+    let matching_ssot = ssot_dir.join("disabled-copy");
+    let independent_ssot = ssot_dir.join("independent-copy");
+    write_skill(&matching_ssot, "matching");
+    write_skill(&independent_ssot, "managed");
+
+    let claude_dir = SkillService::get_app_skills_dir(&AppType::Claude).expect("claude dir");
+    let matching_dest = claude_dir.join("disabled-copy");
+    let independent_dest = claude_dir.join("independent-copy");
+    SkillService::copy_dir_recursive(&matching_ssot, &matching_dest).expect("seed matching copy");
+    write_skill(&independent_dest, "user-edited");
+
+    let db = std::sync::Arc::new(Database::memory().expect("memory db"));
+    let mut disabled_matching = poisoned_skill("local:disabled-copy", "disabled-copy");
+    disabled_matching.apps = SkillApps::default();
+    db.save_skill(&disabled_matching).expect("save disabled matching");
+
+    let mut disabled_independent = poisoned_skill("local:independent-copy", "independent-copy");
+    disabled_independent.apps = SkillApps::default();
+    db.save_skill(&disabled_independent)
+        .expect("save disabled independent");
+
+    // Also test a dangling relative symlink pointing into SSOT on Unix (and path normalization on all OSes).
+    #[cfg(unix)]
+    let dangling_link = {
+        let link = claude_dir.join("removed-from-ssot");
+        std::os::unix::fs::symlink(
+            Path::new("../../.agent-party/skills/removed-from-ssot"),
+            &link,
+        )
+        .expect("create dangling relative symlink");
+        link
+    };
+
+    SkillService::sync_to_app(&db, &AppType::Claude).expect("sync claude");
+
+    assert!(
+        !matching_dest.exists(),
+        "disabled Copy-mode skill matching SSOT should be cleaned up"
+    );
+    assert!(
+        independent_dest.join("SKILL.md").exists(),
+        "disabled independent skill with different content must be preserved"
+    );
+    #[cfg(unix)]
+    assert!(
+        !SkillService::is_symlink(&dangling_link),
+        "dangling relative symlink pointing into SSOT should be cleaned up"
+    );
+
+    // Normalized comparison handles relative `..` segments when source no longer exists.
+    let missing_source = ssot_dir.join("gone-skill");
+    let relative_resolved = claude_dir.join("../../.agent-party/skills/gone-skill");
+    assert!(SkillService::link_points_to_managed_copy(
+        &relative_resolved,
+        &missing_source
+    ));
+}

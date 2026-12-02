@@ -172,14 +172,18 @@ impl SkillService {
                                     "Skill 与托管副本内容不同，拒绝替换链接: {dir_name}"
                                 ));
                             }
-                            if let Some(deployment) =
-                                Self::inspect_pi_skill_destination(&native, &native, &dir_name)?
-                            {
-                                Self::refresh_pi_skill_destination(
+                            if let Some(deployment) = Self::inspect_skill_destination(
+                                &native,
+                                &native,
+                                &dir_name,
+                                &app,
+                            )? {
+                                Self::refresh_skill_destination(
                                     &dest,
                                     &native,
                                     &dir_name,
                                     &deployment,
+                                    &app,
                                 )?;
                             }
                         } else {

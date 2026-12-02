@@ -46,6 +46,8 @@ fn merge_settings_for_save(
     incoming.proxy_client_host = existing.proxy_client_host.clone();
     // 轻量模式状态只由进入 / 退出轻量模式时写，前端缓存里的值总是旧的。
     incoming.lightweight_mode = existing.lightweight_mode;
+    // Skill 存储位置只经 migrate_skill_storage 在移动文件后更新；全量保存不能用缓存旧值覆盖。
+    incoming.skill_storage_location = existing.skill_storage_location;
     // Provider switches own these device-local pointers.
     incoming
         .current_provider_claude
@@ -80,6 +82,26 @@ fn merge_settings_for_save(
     incoming
 }
 
+/// 回滚一次 `save_settings` 中修改的全部前端可编辑字段，同时保留期间由后端自有命令
+/// 更新的字段（当前供应商指针、轻量模式、代理客户端地址、Skill 存储位置及云同步配置/状态）。
+fn rollback_frontend_settings(
+    existing: &crate::settings::AppSettings,
+    current: &crate::settings::AppSettings,
+) -> crate::settings::AppSettings {
+    let mut restored = merge_settings_for_save(existing.clone(), current);
+    restored.webdav_sync.clone_from(&current.webdav_sync);
+    restored.s3_sync.clone_from(&current.s3_sync);
+    restored
+}
+
+fn rollback_save_settings(existing: &crate::settings::AppSettings, label: &str) {
+    if let Err(rollback_err) =
+        crate::settings::merge_settings(|current| rollback_frontend_settings(existing, current))
+    {
+        log::error!("回滚{label}设置失败: {rollback_err}");
+    }
+}
+
 #[tauri::command]
 pub async fn get_settings() -> Result<crate::settings::AppSettings, String> {
     Ok(crate::settings::get_settings_for_frontend())
@@ -110,30 +132,12 @@ pub async fn save_settings(
     let preserve_login_changed = merged.preserve_codex_official_auth_on_switch
         != existing.preserve_codex_official_auth_on_switch;
 
-    // 原生托盘菜单 / 托盘面板当场切换，不用重启。
-    if tray_style_changed {
-        crate::tray::apply_tray_style(&app);
-    }
-
-    // 关闭自动更新时立即释放内存里已下载的安装包字节，避免几十 MB 常驻进程。
-    if auto_update_disabled {
-        crate::app_update::discard_pending(&app);
-    }
-
-    // 立即重写，失败时回滚设置，免得界面显示已改好、客户端还是旧的。
+    // 立即重写，失败时回滚本次调用修改的全部前端可编辑字段（保留后端自有字段），
+    // 避免前端因 save_settings 失败而跳过 applyDirectories 等副作用后，磁盘上残留已落盘的目录等改动。
     if stack_settings_changed {
         if let Err(err) = crate::mode::controller::resync_codex_stack_catalog(state.inner()).await {
             log::warn!("Codex 聚合设置变更后重写客户端配置失败，回滚设置: {err}");
-            if let Err(rollback_err) = crate::settings::mutate_settings(|rollback| {
-                rollback.codex_stack_classic_tools = existing.codex_stack_classic_tools;
-                rollback.codex_stack_subagent_model = existing.codex_stack_subagent_model.clone();
-                rollback.codex_stack_subagent_reasoning_effort =
-                    existing.codex_stack_subagent_reasoning_effort.clone();
-                rollback.codex_stack_auto_review_model =
-                    existing.codex_stack_auto_review_model.clone();
-            }) {
-                log::error!("回滚 Codex 聚合设置失败: {rollback_err}");
-            }
+            rollback_save_settings(&existing, "Codex 聚合");
             return Err(format!(
                 "聚合设置未生效（Codex 配置重写失败） (The aggregation setting did not take effect: rewriting the Codex config failed): {err}"
             ));
@@ -144,11 +148,9 @@ pub async fn save_settings(
     if without_login_changed {
         if let Err(err) = crate::mode::controller::resync_codex_proxy(state.inner()).await {
             log::warn!("「暂停使用官方登录」变更后重写 Codex 配置失败，回滚设置: {err}");
-            if let Err(rollback_err) = crate::settings::mutate_settings(|rollback| {
-                rollback.codex_proxy_without_official_login =
-                    existing.codex_proxy_without_official_login;
-            }) {
-                log::error!("回滚「暂停使用官方登录」设置失败: {rollback_err}");
+            rollback_save_settings(&existing, "「暂停使用官方登录」");
+            if stack_settings_changed {
+                let _ = crate::mode::controller::resync_codex_stack_catalog(state.inner()).await;
             }
             return Err(format!(
                 "「暂停使用官方登录」未生效（Codex 配置重写失败） (\"Pause the official login\" did not take effect: rewriting the Codex config failed): {err}"
@@ -163,11 +165,12 @@ pub async fn save_settings(
             crate::services::provider::reapply_current_codex_third_party_live(state.inner())
         {
             log::warn!("「非接管切换时保留官方登录」变更后重写 Codex 配置失败，回滚设置: {err}");
-            if let Err(rollback_err) = crate::settings::mutate_settings(|rollback| {
-                rollback.preserve_codex_official_auth_on_switch =
-                    existing.preserve_codex_official_auth_on_switch;
-            }) {
-                log::error!("回滚「非接管切换时保留官方登录」设置失败: {rollback_err}");
+            rollback_save_settings(&existing, "「非接管切换时保留官方登录」");
+            if stack_settings_changed {
+                let _ = crate::mode::controller::resync_codex_stack_catalog(state.inner()).await;
+            }
+            if without_login_changed {
+                let _ = crate::mode::controller::resync_codex_proxy(state.inner()).await;
             }
             return Err(format!(
                 "「非接管切换时保留官方登录」未生效（Codex 配置重写失败） (\"Keep official login for direct switches\" did not take effect: rewriting the Codex config failed): {err}"
@@ -182,16 +185,34 @@ pub async fn save_settings(
             crate::services::provider::reapply_current_codex_official_live(state.inner())
         {
             log::warn!("统一 Codex 会话历史开关变更后重写 live 配置失败，回滚设置: {err}");
-            if let Err(rollback_err) = crate::settings::mutate_settings(|rollback| {
-                rollback.unify_codex_session_history = existing.unify_codex_session_history;
-            }) {
-                log::error!("回滚统一会话开关设置失败: {rollback_err}");
+            rollback_save_settings(&existing, "统一会话开关");
+            if stack_settings_changed {
+                let _ = crate::mode::controller::resync_codex_stack_catalog(state.inner()).await;
+            }
+            if without_login_changed {
+                let _ = crate::mode::controller::resync_codex_proxy(state.inner()).await;
+            }
+            if preserve_login_changed {
+                let _ = crate::services::provider::reapply_current_codex_third_party_live(
+                    state.inner(),
+                );
             }
             return Err(format!(
                 "统一 Codex 会话历史开关未生效（live 配置重写失败）: {err}"
             ));
         }
     }
+
+    // 原生托盘菜单 / 托盘面板当场切换，不用重启（在可失败的 Codex 重写都通过后再执行）。
+    if tray_style_changed {
+        crate::tray::apply_tray_style(&app);
+    }
+
+    // 关闭自动更新时立即释放内存里已下载的安装包字节，避免几十 MB 常驻进程。
+    if auto_update_disabled {
+        crate::app_update::discard_pending(&app);
+    }
+
     Ok(true)
 }
 
@@ -424,8 +445,71 @@ pub async fn set_auto_launch(enabled: bool) -> Result<bool, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::merge_settings_for_save;
+    use super::{merge_settings_for_save, rollback_frontend_settings};
+    use crate::services::skill::SkillStorageLocation;
     use crate::settings::{AppSettings, S3SyncSettings, WebDavSyncSettings};
+
+    #[test]
+    fn save_settings_preserves_skill_storage_location() {
+        let existing = AppSettings {
+            skill_storage_location: SkillStorageLocation::Unified,
+            ..Default::default()
+        };
+        let stale = AppSettings {
+            skill_storage_location: SkillStorageLocation::AgentParty,
+            ..Default::default()
+        };
+        assert_eq!(
+            merge_settings_for_save(stale, &existing).skill_storage_location,
+            SkillStorageLocation::Unified
+        );
+    }
+
+    #[test]
+    fn rollback_frontend_settings_restores_edited_fields_and_preserves_backend_fields() {
+        let existing = AppSettings {
+            claude_config_dir: Some("/old/claude".into()),
+            unify_codex_session_history: false,
+            current_provider_claude: Some("old-provider".into()),
+            lightweight_mode: false,
+            skill_storage_location: SkillStorageLocation::AgentParty,
+            ..Default::default()
+        };
+        let current = AppSettings {
+            claude_config_dir: Some("/new/claude".into()),
+            unify_codex_session_history: true,
+            current_provider_claude: Some("concurrent-provider".into()),
+            lightweight_mode: true,
+            proxy_client_host: Some("10.0.0.2".into()),
+            skill_storage_location: SkillStorageLocation::Unified,
+            webdav_sync: Some(WebDavSyncSettings {
+                base_url: "https://dav.concurrent.example.com".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let rolled_back = rollback_frontend_settings(&existing, &current);
+        assert_eq!(rolled_back.claude_config_dir.as_deref(), Some("/old/claude"));
+        assert!(!rolled_back.unify_codex_session_history);
+        assert_eq!(
+            rolled_back.current_provider_claude.as_deref(),
+            Some("concurrent-provider")
+        );
+        assert!(rolled_back.lightweight_mode);
+        assert_eq!(rolled_back.proxy_client_host.as_deref(), Some("10.0.0.2"));
+        assert_eq!(
+            rolled_back.skill_storage_location,
+            SkillStorageLocation::Unified
+        );
+        assert_eq!(
+            rolled_back
+                .webdav_sync
+                .as_ref()
+                .map(|w| w.base_url.as_str()),
+            Some("https://dav.concurrent.example.com")
+        );
+    }
 
     #[test]
     fn save_settings_preserves_the_last_provider_switch() {

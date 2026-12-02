@@ -11,10 +11,10 @@ use crate::services::s3::{self, S3Credentials};
 use crate::settings::{update_s3_sync_status, S3SyncSettings, WebDavSyncStatus};
 
 use super::sync_protocol::{
-    apply_snapshot, build_local_snapshot, localized, persist_sync_success_best_effort, sha256_hex,
-    validate_artifact_size_limit, validate_manifest_compat, verify_artifact, SyncManifest,
-    DB_COMPAT_VERSION, MAX_MANIFEST_BYTES, MAX_SYNC_ARTIFACT_BYTES, PROTOCOL_VERSION,
-    REMOTE_DB_SQL, REMOTE_MANIFEST, REMOTE_SKILLS_ZIP,
+    apply_snapshot, build_local_snapshot, is_safe_snapshot_id, localized,
+    persist_sync_success_best_effort, sha256_hex, validate_artifact_size_limit,
+    validate_manifest_compat, verify_artifact, SyncManifest, DB_COMPAT_VERSION, MAX_MANIFEST_BYTES,
+    MAX_SYNC_ARTIFACT_BYTES, PROTOCOL_VERSION, REMOTE_DB_SQL, REMOTE_MANIFEST, REMOTE_SKILLS_ZIP,
 };
 
 #[cfg(test)]
@@ -40,6 +40,9 @@ pub async fn upload(
     let creds = creds_for(settings);
 
     let snapshot = build_local_snapshot(db)?;
+    let manifest_key = s3_key(settings, REMOTE_MANIFEST);
+    let previous_snapshot_id = read_previous_snapshot_id(&creds, &manifest_key).await;
+    let same_snapshot = previous_snapshot_id.as_deref() == Some(snapshot.snapshot_id.as_str());
 
     // Upload order: artifacts first, manifest last (best-effort consistency)
     let db_key = s3_key(
@@ -52,16 +55,51 @@ pub async fn upload(
         settings,
         &format!("{}/{REMOTE_SKILLS_ZIP}", snapshot.snapshot_id),
     );
-    s3::put_object(&creds, &skills_key, snapshot.skills_zip, "application/zip").await?;
+    if let Err(err) = s3::put_object(&creds, &skills_key, snapshot.skills_zip, "application/zip").await
+    {
+        if !same_snapshot {
+            cleanup_snapshot_artifacts_best_effort(
+                settings,
+                &creds,
+                &snapshot.snapshot_id,
+                &[REMOTE_DB_SQL],
+            )
+            .await;
+        }
+        return Err(err);
+    }
 
-    let manifest_key = s3_key(settings, REMOTE_MANIFEST);
-    s3::put_object(
+    if let Err(err) = s3::put_object(
         &creds,
         &manifest_key,
         snapshot.manifest_bytes,
         "application/json",
     )
-    .await?;
+    .await
+    {
+        if !same_snapshot {
+            cleanup_snapshot_artifacts_best_effort(
+                settings,
+                &creds,
+                &snapshot.snapshot_id,
+                &[REMOTE_DB_SQL, REMOTE_SKILLS_ZIP],
+            )
+            .await;
+        }
+        return Err(err);
+    }
+
+    // Best-effort cleanup of the superseded snapshot so repeated uploads do not
+    // accumulate orphaned archives indefinitely.
+    if let Some(old_snapshot_id) = previous_snapshot_id.filter(|id| id != &snapshot.snapshot_id) {
+        cleanup_snapshot_artifacts_best_effort(
+            settings,
+            &creds,
+            &old_snapshot_id,
+            &[REMOTE_DB_SQL, REMOTE_SKILLS_ZIP],
+        )
+        .await;
+    }
 
     // Fetch etag (best-effort, don't fail the upload)
     let etag = match s3::head_object(&creds, &manifest_key).await {
@@ -79,6 +117,42 @@ pub async fn upload(
         persist_sync_success,
     );
     Ok(serde_json::json!({ "status": "uploaded" }))
+}
+
+async fn read_previous_snapshot_id(creds: &S3Credentials, manifest_key: &str) -> Option<String> {
+    let bytes = match s3::get_object(creds, manifest_key, MAX_MANIFEST_BYTES).await {
+        Ok(Some((bytes, _))) => bytes,
+        Ok(None) => return None,
+        Err(err) => {
+            log::debug!("[S3] Skipping prior manifest lookup before upload: {err}");
+            return None;
+        }
+    };
+    let manifest: SyncManifest = match serde_json::from_slice(&bytes) {
+        Ok(manifest) => manifest,
+        Err(err) => {
+            log::debug!("[S3] Ignoring unparseable prior manifest before upload: {err}");
+            return None;
+        }
+    };
+    is_safe_snapshot_id(&manifest.snapshot_id).then_some(manifest.snapshot_id)
+}
+
+async fn cleanup_snapshot_artifacts_best_effort(
+    settings: &S3SyncSettings,
+    creds: &S3Credentials,
+    snapshot_id: &str,
+    artifacts: &[&str],
+) {
+    if !is_safe_snapshot_id(snapshot_id) {
+        return;
+    }
+    for artifact in artifacts {
+        let key = s3_key(settings, &format!("{snapshot_id}/{artifact}"));
+        if let Err(err) = s3::delete_object(creds, &key).await {
+            log::warn!("[S3] Failed to delete orphaned snapshot artifact {key}: {err}");
+        }
+    }
 }
 
 /// Download remote snapshot and apply to local database + skills.
@@ -308,5 +382,140 @@ mod tests {
         assert_eq!(creds.region, "us-west-2");
         assert_eq!(creds.bucket, "my-bucket");
         assert_eq!(creds.endpoint, "minio.local:9000");
+    }
+
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn upload_deletes_superseded_snapshot_and_cleans_up_failed_partial_uploads() {
+        use axum::{
+            body::Bytes,
+            extract::State,
+            http::{Method, StatusCode, Uri},
+            Router,
+        };
+        use std::collections::HashMap;
+        use std::sync::{
+            atomic::{AtomicBool, Ordering},
+            Arc, Mutex,
+        };
+
+        let _home = crate::test_support::TestHome::new();
+        let db = crate::database::Database::memory().expect("memory db");
+
+        #[derive(Clone, Default)]
+        struct MockS3 {
+            objects: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+            fail_skills_put: Arc<AtomicBool>,
+        }
+
+        let state = MockS3::default();
+        let old_manifest_path = "/my-bucket/agent-party-sync/v3/db-v7/default/manifest.json";
+        let old_db_path = "/my-bucket/agent-party-sync/v3/db-v7/default/old-snap/db.sql";
+        let old_skills_path = "/my-bucket/agent-party-sync/v3/db-v7/default/old-snap/skills.zip";
+        {
+            let mut objects = state.objects.lock().unwrap();
+            objects.insert(
+                old_manifest_path.to_string(),
+                serde_json::json!({
+                    "format": "agent-party-sync",
+                    "version": PROTOCOL_VERSION,
+                    "dbCompatVersion": DB_COMPAT_VERSION,
+                    "deviceName": "old-device",
+                    "createdAt": "2026-01-01T00:00:00Z",
+                    "snapshotId": "old-snap",
+                    "artifacts": {}
+                })
+                .to_string()
+                .into_bytes(),
+            );
+            objects.insert(old_db_path.to_string(), b"old-db".to_vec());
+            objects.insert(old_skills_path.to_string(), b"old-skills".to_vec());
+        }
+
+        let router = Router::new()
+            .fallback(
+                |State(mock): State<MockS3>, method: Method, uri: Uri, body: Bytes| async move {
+                    let path = uri.path().to_string();
+                    match method {
+                        Method::GET => {
+                            let guard = mock.objects.lock().unwrap();
+                            match guard.get(&path) {
+                                Some(data) => (StatusCode::OK, data.clone()),
+                                None => (StatusCode::NOT_FOUND, Vec::new()),
+                            }
+                        }
+                        Method::HEAD => {
+                            let guard = mock.objects.lock().unwrap();
+                            if guard.contains_key(&path) {
+                                (StatusCode::OK, Vec::new())
+                            } else {
+                                (StatusCode::NOT_FOUND, Vec::new())
+                            }
+                        }
+                        Method::PUT => {
+                            if mock.fail_skills_put.load(Ordering::SeqCst)
+                                && path.ends_with("/skills.zip")
+                            {
+                                return (StatusCode::INTERNAL_SERVER_ERROR, Vec::new());
+                            }
+                            mock.objects.lock().unwrap().insert(path, body.to_vec());
+                            (StatusCode::OK, Vec::new())
+                        }
+                        Method::DELETE => {
+                            mock.objects.lock().unwrap().remove(&path);
+                            (StatusCode::NO_CONTENT, Vec::new())
+                        }
+                        _ => (StatusCode::METHOD_NOT_ALLOWED, Vec::new()),
+                    }
+                },
+            )
+            .with_state(state.clone());
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, router).await });
+
+        let mut settings = S3SyncSettings {
+            enabled: true,
+            access_key_id: "AKID".to_string(),
+            secret_access_key: "SECRET".to_string(),
+            region: "us-east-1".to_string(),
+            bucket: "my-bucket".to_string(),
+            endpoint: format!("http://{address}"),
+            remote_root: "agent-party-sync".to_string(),
+            profile: "default".to_string(),
+            ..S3SyncSettings::default()
+        };
+
+        // 1. Failing on skills.zip must clean up the partial db.sql and keep old-snap intact.
+        state.fail_skills_put.store(true, Ordering::SeqCst);
+        assert!(upload(&db, &mut settings).await.is_err());
+        {
+            let objects = state.objects.lock().unwrap();
+            assert!(objects.contains_key(old_db_path));
+            assert!(objects.contains_key(old_skills_path));
+            assert_eq!(objects.len(), 3, "partial db.sql should be cleaned up: {:?}", objects.keys().collect::<Vec<_>>());
+        }
+
+        // 2. Successful upload must publish the new snapshot and delete old-snap.
+        state.fail_skills_put.store(false, Ordering::SeqCst);
+        upload(&db, &mut settings).await.expect("upload should succeed");
+        {
+            let objects = state.objects.lock().unwrap();
+            assert!(!objects.contains_key(old_db_path), "old db.sql should be deleted");
+            assert!(!objects.contains_key(old_skills_path), "old skills.zip should be deleted");
+            assert_eq!(objects.len(), 3, "only manifest + active snapshot artifacts should remain");
+        }
+
+        // 3. Re-uploading an identical snapshot must not delete the active snapshot.
+        upload(&db, &mut settings)
+            .await
+            .expect("repeat upload should succeed");
+        {
+            let objects = state.objects.lock().unwrap();
+            assert_eq!(objects.len(), 3, "active snapshot artifacts must be retained");
+        }
+
+        server.abort();
     }
 }

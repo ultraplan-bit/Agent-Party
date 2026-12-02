@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -27,6 +27,38 @@ import { useSettingsMetadata } from "./useSettingsMetadata";
 
 interface SaveResult {
   requiresRestart: boolean;
+}
+
+interface DirectoryFailureEntry {
+  app: DirectoryAppId;
+  path: string;
+}
+
+const KNOWN_DIRECTORY_APPS = new Set<string>(
+  DIRECTORY_APPS.map(({ app }) => app),
+);
+
+function extractFailingDirectoryApps(message: string): DirectoryAppId[] {
+  const found = new Set<DirectoryAppId>();
+  const pattern = /\b(?:provider|skill)\/([a-z0-9_-]+):/gi;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(message)) !== null) {
+    const app = match[1].toLowerCase();
+    if (KNOWN_DIRECTORY_APPS.has(app)) {
+      found.add(app as DirectoryAppId);
+    }
+  }
+  return Array.from(found);
+}
+
+function mergeDirectoryFailureEntries(
+  previous: DirectoryFailureEntry[],
+  incoming: DirectoryFailureEntry[],
+): DirectoryFailureEntry[] {
+  const byApp = new Map<DirectoryAppId, string>();
+  for (const entry of previous) byApp.set(entry.app, entry.path);
+  for (const entry of incoming) byApp.set(entry.app, entry.path);
+  return Array.from(byApp.entries()).map(([app, path]) => ({ app, path }));
 }
 
 export interface UseSettingsResult {
@@ -113,26 +145,61 @@ export function useSettings(): UseSettingsResult {
   } = useSettingsMetadata();
 
   const [directorySyncFailure, setDirectorySyncFailure] = useState<{
-    directories: string[];
+    entries: DirectoryFailureEntry[];
+    effectiveDirs: Partial<Record<DirectoryAppId, string>>;
     error: string;
   } | null>(null);
+  const retryingDirectorySyncRef = useRef(false);
 
-  const applyDirectories = useCallback(async (directories: string[]) => {
-    const result = await syncCurrentProvidersLiveSafe();
-    setDirectorySyncFailure(
-      result.ok
-        ? null
-        : {
-            directories,
-            error: result.error?.message ?? "",
-          },
-    );
-    return result.ok;
-  }, []);
+  const applyDirectories = useCallback(
+    async (
+      incomingEntries: DirectoryFailureEntry[],
+      effectiveDirs: Partial<Record<DirectoryAppId, string>>,
+    ) => {
+      const result = await syncCurrentProvidersLiveSafe();
+      if (result.ok) {
+        setDirectorySyncFailure(null);
+        return true;
+      }
+      const errorMessage = result.error?.message ?? "";
+      const reportedApps = extractFailingDirectoryApps(errorMessage);
+      setDirectorySyncFailure((previous) => {
+        const mergedEffective = {
+          ...previous?.effectiveDirs,
+          ...effectiveDirs,
+        };
+        const entries =
+          reportedApps.length > 0
+            ? reportedApps.map((app) => ({
+                app,
+                path: mergedEffective[app] ?? "",
+              }))
+            : mergeDirectoryFailureEntries(
+                previous?.entries ?? [],
+                incomingEntries,
+              );
+        return {
+          entries,
+          effectiveDirs: mergedEffective,
+          error: errorMessage,
+        };
+      });
+      return false;
+    },
+    [],
+  );
 
   const retryDirectorySync = useCallback(async () => {
-    if (directorySyncFailure)
-      await applyDirectories(directorySyncFailure.directories);
+    if (!directorySyncFailure || retryingDirectorySyncRef.current) return;
+    retryingDirectorySyncRef.current = true;
+    try {
+      await applyDirectories(
+        directorySyncFailure.entries,
+        directorySyncFailure.effectiveDirs,
+      );
+    } finally {
+      retryingDirectorySyncRef.current = false;
+    }
   }, [applyDirectories, directorySyncFailure]);
 
   // 重置设置
@@ -147,6 +214,7 @@ export function useSettings(): UseSettingsResult {
         ]),
       ),
     );
+    setDirectorySyncFailure(null);
     setRequiresRestart(false);
   }, [
     data,
@@ -442,16 +510,27 @@ export function useSettings(): UseSettingsResult {
         const previousDirs = sanitizeDirectoryFields(previousSettings);
         const dirChanged = (field: DirectoryField) =>
           payload[field] !== previousDirs[field];
-        const changedDirectories = DIRECTORY_APPS.filter(
-          ({ field, syncsLive }) => syncsLive && dirChanged(field),
-        ).map(
-          ({ app, field }) => `${app}: ${payload[field] ?? resolvedDirs[app]}`,
-        );
+        const effectiveDirs = Object.fromEntries(
+          DIRECTORY_APPS.map(({ app, field }) => [
+            app,
+            payload[field] ?? resolvedDirs[app],
+          ]),
+        ) as Partial<Record<DirectoryAppId, string>>;
+        const changedDirectories: DirectoryFailureEntry[] =
+          DIRECTORY_APPS.filter(
+            ({ field, syncsLive }) => syncsLive && dirChanged(field),
+          ).map(({ app }) => ({
+            app,
+            path: effectiveDirs[app] ?? "",
+          }));
         let directoriesApplied = true;
         if (pluginSynced) {
           setDirectorySyncFailure(null);
         } else if (changedDirectories.length > 0) {
-          directoriesApplied = await applyDirectories(changedDirectories);
+          directoriesApplied = await applyDirectories(
+            changedDirectories,
+            effectiveDirs,
+          );
         }
         if (dirChanged("piConfigDir")) {
           await invalidatePiDirectoryCaches(queryClient);
@@ -473,7 +552,9 @@ export function useSettings(): UseSettingsResult {
           ]);
         }
 
-        setRequiresRestart(appDirChanged);
+        if (appDirChanged) {
+          setRequiresRestart(true);
+        }
 
         if (!options?.silent && directoriesApplied) {
           toast.success(
@@ -527,9 +608,12 @@ export function useSettings(): UseSettingsResult {
     resolvedDirs,
     requiresRestart,
     directorySyncError: directorySyncFailure
-      ? [...directorySyncFailure.directories, directorySyncFailure.error].join(
-          "\n",
-        )
+      ? [
+          ...directorySyncFailure.entries.map(({ app, path }) =>
+            path ? `${app}: ${path}` : app,
+          ),
+          directorySyncFailure.error,
+        ].join("\n")
       : null,
     retryDirectorySync,
     updateSettings,

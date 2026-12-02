@@ -40,14 +40,14 @@ impl SkillService {
                         if skill.apps.is_enabled_for(&app) {
                             let destination = Self::get_distinct_app_skills_dir(&ssot_dir, &app)?
                                 .join(&directory);
-                            Self::inspect_pi_skill_destination(&source, &destination, &directory)
+                            Self::inspect_skill_destination(&source, &destination, &directory, &app)
                                 .with_context(|| {
-                                format!(
-                                    "{} Skill could not be verified; uninstall cancelled",
-                                    app.as_str()
-                                )
-                            })?;
-                            managed_destinations.push(destination);
+                                    format!(
+                                        "{} Skill could not be verified; uninstall cancelled",
+                                        app.as_str()
+                                    )
+                                })?;
+                            managed_destinations.push((app, destination));
                         }
                     }
                     let mut preserved_paths = Vec::new();
@@ -66,10 +66,11 @@ impl SkillService {
                                 // 同步该 Skill，删除 SSOT 前必须重新检查一次。
                                 let destination = app_dir.join(&directory);
                                 if (destination.exists() || Self::is_symlink(&destination))
-                                    && Self::inspect_pi_skill_destination(
+                                    && Self::inspect_skill_destination(
                                         &source,
                                         &destination,
                                         &directory,
+                                        &app,
                                     )
                                     .inspect_err(|err| {
                                         log::warn!(
@@ -98,17 +99,20 @@ impl SkillService {
                         Self::create_uninstall_backup_excluding(&skill, &preserved_paths)?
                             .map(|path| path.to_string_lossy().to_string());
 
-                    for destination in managed_destinations {
-                        Self::remove_verified_pi_destination(&source, &destination, &directory)
+                    for (app, destination) in managed_destinations {
+                        Self::remove_verified_destination(&source, &destination, &directory, &app)
                             .context("Managed Skill could not be removed; uninstall cancelled")?;
                     }
 
                     // Pi、Omp 目录可能包含用户自己维护的同名 Skill。删除 SSOT 前仅移除
                     // 能验证为 Agent Party 部署的副本；其余路径保留并返回警告。
                     for (app, destination) in removal_paths {
-                        if let Err(err) =
-                            Self::remove_verified_pi_destination(&source, &destination, &directory)
-                        {
+                        if let Err(err) = Self::remove_verified_destination(
+                            &source,
+                            &destination,
+                            &directory,
+                            &app,
+                        ) {
                             log::warn!("Skill {id} 卸载时 {app:?} 清理失败，将继续卸载: {err}");
                             pi_cleanup_incomplete = true;
                             if destination.exists() || Self::is_symlink(&destination) {

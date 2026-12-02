@@ -20,7 +20,20 @@ const m = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   toastWarning: vi.fn(),
   toastError: vi.fn(),
+  invalidateQueries: vi.fn(),
 }));
+
+vi.mock("@tanstack/react-query", async () => {
+  const actual = await vi.importActual<typeof import("@tanstack/react-query")>(
+    "@tanstack/react-query",
+  );
+  return {
+    ...actual,
+    useQueryClient: () => ({
+      invalidateQueries: m.invalidateQueries,
+    }),
+  };
+});
 
 vi.mock("sonner", () => ({
   toast: {
@@ -72,6 +85,7 @@ describe("SkillsStorageSheet", () => {
     };
     m.installed = [];
     m.autoSaveSettings.mockResolvedValue(undefined);
+    m.invalidateQueries.mockReset().mockResolvedValue(undefined);
   });
 
   it.each(["auto", "symlink", "copy"] as const)(
@@ -172,6 +186,9 @@ describe("SkillsStorageSheet", () => {
         skillStorageLocation: "unified",
       }),
     );
+    expect(m.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ["settings"],
+    });
     expect(m.toastSuccess).toHaveBeenCalledWith(
       "skills.storageSheet.moveDone",
       expect.anything(),

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, RefreshCw } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { useSettings } from "@/hooks/useSettings";
@@ -50,6 +51,7 @@ export function SkillsStorageSheet({
   onOpenChange,
 }: SkillsStorageSheetProps) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const { settings, updateSettings, autoSaveSettings } = useSettings();
   const { data: installedSkills } = useInstalledSkills();
   const { data: agentPartyDirRaw } = useAgentPartySkillsDir(open);
@@ -101,6 +103,7 @@ export function SkillsStorageSheet({
         );
       }
       updateSettings({ skillStorageLocation: target });
+      await queryClient.invalidateQueries({ queryKey: ["settings"] });
     } catch (error) {
       toast.error(t("common.error"), {
         description: extractErrorMessage(error) || String(error),

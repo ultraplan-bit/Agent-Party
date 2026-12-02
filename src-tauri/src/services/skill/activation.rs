@@ -24,7 +24,7 @@ impl SkillService {
             let source = ssot.join(&directory);
             let native_dir = Self::get_distinct_app_skills_dir(&ssot, app)?;
             let native = native_dir.join(&directory);
-            Self::ensure_pi_skill_destination_matches(&source, &native, &directory)?;
+            Self::ensure_skill_destination_matches(&source, &native, &directory, app)?;
             fs::create_dir_all(&native_dir)?;
             let staging = tempfile::Builder::new()
                 .prefix(".agent-party-toggle-")
@@ -63,7 +63,7 @@ impl SkillService {
         if enabled {
             Self::sync_to_app_dir(&skill.directory, app)?;
         } else {
-            Self::remove_from_app(&skill.directory, app)?;
+            Self::remove_from_app_on_disable(&skill.directory, app)?;
         }
 
         // Pi follows its native exists=active rule; other apps keep their
