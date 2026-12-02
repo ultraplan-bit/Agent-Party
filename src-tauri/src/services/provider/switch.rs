@@ -263,12 +263,10 @@ impl ProviderService {
                 _ => None,
             };
             if let Some((enable, disable)) = omo_pair {
-                state
-                    .db
-                    .set_omo_provider_current(&app_type, id, enable.category)?;
-                crate::services::OmoService::write_config_to_file(state, enable)?;
+                let cleanup_error =
+                    crate::services::OmoService::activate(state, provider, enable, Some(disable))?;
                 let mut result = SwitchResult::default();
-                if let Err(err) = crate::services::OmoService::delete_config_file(disable) {
+                if let Some(err) = cleanup_error {
                     log::warn!("切到 {id} 后删除另一个 OMO 变体的配置失败: {err}");
                     result
                         .warnings

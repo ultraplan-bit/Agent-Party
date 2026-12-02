@@ -200,7 +200,25 @@ fn uninstall_skill_creates_backup_before_removing_ssot() {
         })
         .expect("save skill");
 
+    let openclaw = SkillService::get_app_skills_dir(&AppType::OpenClaw)
+        .unwrap()
+        .join("backup-skill");
+    let claude = SkillService::get_app_skills_dir(&AppType::Claude)
+        .unwrap()
+        .join("backup-skill");
+    write_skill(&openclaw, "OpenClaw independent");
+    write_skill(&claude, "Claude independent");
+    let codex = SkillService::get_app_skills_dir(&AppType::Codex)
+        .unwrap()
+        .join("backup-skill");
+    write_skill(&codex, "Codex independent");
+    SkillService::sync_to_app(&state.db, &AppType::Codex).unwrap();
+    assert!(codex.join("SKILL.md").exists());
+
     let result = SkillService::uninstall(&state.db, "local:backup-skill").expect("uninstall skill");
+    for independent in [openclaw, claude, codex] {
+        assert!(independent.join("SKILL.md").exists());
+    }
     let backup_path = result.backup_path.expect("backup path should be returned");
     let backup_dir = std::path::PathBuf::from(&backup_path);
 

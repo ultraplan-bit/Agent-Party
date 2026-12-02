@@ -98,8 +98,16 @@ export function BackupListSection({
   const handleRestore = async () => {
     if (!confirmFilename) return;
     try {
-      const safetyId = await restore(confirmFilename);
+      const { backupId: safetyId, warning } = await restore(confirmFilename);
       setConfirmFilename(null);
+      if (warning) {
+        toast.warning(t("settings.importPartialSuccess"), {
+          description: [warning, safetyId].filter(Boolean).join("\n"),
+          duration: Infinity,
+          closeButton: true,
+        });
+        return;
+      }
       toast.success(
         t("settings.backupManager.restoreSuccess", {
           defaultValue: "Restore successful! Safety backup created",

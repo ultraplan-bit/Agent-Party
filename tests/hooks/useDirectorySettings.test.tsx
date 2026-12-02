@@ -80,6 +80,20 @@ describe("useDirectorySettings", () => {
     selectConfigDirectoryMock.mockReset();
   });
 
+  it("keeps the data directory and other agents when Pi cannot resolve its directory", async () => {
+    getAppConfigDirOverrideMock.mockResolvedValue("/stored/data");
+    getConfigDirMock.mockImplementation(async (app: string) => {
+      if (app === "pi") throw new Error("relative Pi path");
+      return `/remote/${app}`;
+    });
+    const { result } = renderHook(() =>
+      useDirectorySettings({ settings: createSettings(), onUpdateSettings }),
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.initialAppConfigDir).toBe("/stored/data");
+    expect(result.current.resolvedDirs.claude).toBe("/remote/claude");
+  });
+
   it("initializes directories using overrides and remote defaults", async () => {
     getAppConfigDirOverrideMock.mockResolvedValue("  /override/app  ");
 

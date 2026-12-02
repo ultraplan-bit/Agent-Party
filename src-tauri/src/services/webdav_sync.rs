@@ -1,9 +1,7 @@
-//! WebDAV v2 sync protocol layer with DB compatibility subdirectories.
+//! WebDAV v3 sync protocol layer with DB compatibility subdirectories.
 //!
 //! Implements manifest-based synchronization on top of the HTTP transport
 //! primitives in [`super::webdav`]. Artifact set: `db.sql` + `skills.zip`.
-
-use std::collections::BTreeMap;
 
 use chrono::Utc;
 use serde_json::Value;
@@ -17,8 +15,8 @@ use crate::settings::{update_webdav_sync_status, WebDavSyncSettings, WebDavSyncS
 
 use super::sync_protocol::{
     apply_snapshot, build_local_snapshot, localized, persist_sync_success_best_effort, sha256_hex,
-    validate_artifact_size_limit, validate_manifest_compat, verify_artifact, ArtifactMeta,
-    SyncManifest, DB_COMPAT_VERSION, MAX_MANIFEST_BYTES, MAX_SYNC_ARTIFACT_BYTES, PROTOCOL_VERSION,
+    validate_artifact_size_limit, validate_manifest_compat, verify_artifact, SyncManifest,
+    DB_COMPAT_VERSION, MAX_MANIFEST_BYTES, MAX_SYNC_ARTIFACT_BYTES, PROTOCOL_VERSION,
     REMOTE_DB_SQL, REMOTE_MANIFEST, REMOTE_SKILLS_ZIP,
 };
 
@@ -59,16 +57,22 @@ pub async fn upload(
 ) -> Result<Value, AppError> {
     settings.validate()?;
     let auth = auth_for(settings);
-    let dir_segs = remote_dir_segments(settings);
+    let snapshot = build_local_snapshot(db)?;
+    let mut dir_segs = remote_dir_segments(settings);
+    dir_segs.push(snapshot.snapshot_id.clone());
     ensure_remote_directories(&settings.base_url, &dir_segs, &auth).await?;
 
-    let snapshot = build_local_snapshot(db)?;
-
     // Upload order: artifacts first, manifest last (best-effort consistency)
-    let db_url = remote_file_url(settings, REMOTE_DB_SQL)?;
+    let db_url = remote_file_url(
+        settings,
+        &format!("{}/{REMOTE_DB_SQL}", snapshot.snapshot_id),
+    )?;
     put_bytes(&db_url, &auth, snapshot.db_sql, "application/sql").await?;
 
-    let skills_url = remote_file_url(settings, REMOTE_SKILLS_ZIP)?;
+    let skills_url = remote_file_url(
+        settings,
+        &format!("{}/{REMOTE_SKILLS_ZIP}", snapshot.snapshot_id),
+    )?;
     put_bytes(&skills_url, &auth, snapshot.skills_zip, "application/zip").await?;
 
     let manifest_url = remote_file_url(settings, REMOTE_MANIFEST)?;
@@ -118,15 +122,9 @@ pub async fn download(
     validate_manifest_compat(&snapshot.manifest)?;
 
     // Download and verify artifacts
-    let db_sql =
-        download_and_verify(settings, &auth, REMOTE_DB_SQL, &snapshot.manifest.artifacts).await?;
-    let skills_zip = download_and_verify(
-        settings,
-        &auth,
-        REMOTE_SKILLS_ZIP,
-        &snapshot.manifest.artifacts,
-    )
-    .await?;
+    let db_sql = download_and_verify(settings, &auth, REMOTE_DB_SQL, &snapshot.manifest).await?;
+    let skills_zip =
+        download_and_verify(settings, &auth, REMOTE_SKILLS_ZIP, &snapshot.manifest).await?;
 
     // Apply snapshot
     apply_snapshot(db, &db_sql, &skills_zip)?;
@@ -216,9 +214,9 @@ async fn download_and_verify(
     settings: &WebDavSyncSettings,
     auth: &WebDavAuth,
     artifact_name: &str,
-    artifacts: &BTreeMap<String, ArtifactMeta>,
+    manifest: &SyncManifest,
 ) -> Result<Vec<u8>, AppError> {
-    let meta = artifacts.get(artifact_name).ok_or_else(|| {
+    let meta = manifest.artifacts.get(artifact_name).ok_or_else(|| {
         localized(
             "webdav.sync.manifest_missing_artifact",
             format!("manifest 中缺少 artifact: {artifact_name}"),
@@ -227,7 +225,10 @@ async fn download_and_verify(
     })?;
     validate_artifact_size_limit(artifact_name, meta.size)?;
 
-    let url = remote_file_url(settings, artifact_name)?;
+    let url = remote_file_url(
+        settings,
+        &format!("{}/{artifact_name}", manifest.snapshot_id),
+    )?;
     let (bytes, _) = get_bytes(&url, auth, MAX_SYNC_ARTIFACT_BYTES as usize)
         .await?
         .ok_or_else(|| {
@@ -307,7 +308,7 @@ mod tests {
         assert!(result.unwrap().unwrap().is_none());
         assert_eq!(
             *requests.lock().unwrap(),
-            ["/dav/agent-party-sync/v2/db-v7/default/manifest.json"]
+            ["/dav/agent-party-sync/v3/db-v7/default/manifest.json"]
         );
     }
 
@@ -319,7 +320,7 @@ mod tests {
             ..WebDavSyncSettings::default()
         };
         let segs = remote_dir_segments(&settings);
-        assert_eq!(segs, vec!["agent-party-sync", "v2", "db-v7", "default"]);
+        assert_eq!(segs, vec!["agent-party-sync", "v3", "db-v7", "default"]);
     }
 
     #[test]
@@ -332,7 +333,7 @@ mod tests {
         };
         assert_eq!(
             remote_file_url(&settings, REMOTE_MANIFEST).unwrap(),
-            "https://dav.example.com/dav/agent-party-sync/v2/db-v7/default/manifest.json"
+            "https://dav.example.com/dav/agent-party-sync/v3/db-v7/default/manifest.json"
         );
     }
 }

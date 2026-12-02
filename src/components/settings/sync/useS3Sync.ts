@@ -319,7 +319,7 @@ export function useS3Sync(s3Config: S3SyncSettings | undefined) {
   const hasS3SavedConfig = Boolean(
     s3Config?.bucket?.trim() && s3Config?.accessKeyId?.trim(),
   );
-  const currentS3RemotePath = `${s3Bucket.trim() || "bucket"}/${s3RemoteRoot.trim() || "agent-party-sync"}/v2/db-v7/${s3Profile.trim() || "default"}`;
+  const currentS3RemotePath = `${s3Bucket.trim() || "bucket"}/${s3RemoteRoot.trim() || "agent-party-sync"}/v3/db-v7/${s3Profile.trim() || "default"}`;
   const s3LastSyncAt = s3Config?.status?.lastSyncAt;
   const s3LastSyncDisplay = s3LastSyncAt
     ? new Date(s3LastSyncAt * 1000).toLocaleString()

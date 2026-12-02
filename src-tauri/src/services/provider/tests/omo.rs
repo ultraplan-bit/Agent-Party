@@ -81,6 +81,13 @@ fn switching_an_omo_provider_makes_it_the_current_one_of_its_variant() {
         ProviderService::switch(state, AppType::OpenCode, "omo-b").unwrap();
         assert!(is_current("omo-b"));
         assert!(!is_current("omo-a"));
+
+        let config = crate::opencode_config::get_opencode_config_path().unwrap();
+        fs::write(&config, "{ invalid").unwrap();
+        assert!(ProviderService::switch(state, AppType::OpenCode, "omo-a").is_err());
+        assert!(is_current("omo-b"));
+        assert!(!is_current("omo-a"));
+        assert_eq!(fs::read_to_string(config).unwrap(), "{ invalid");
     });
 }
 

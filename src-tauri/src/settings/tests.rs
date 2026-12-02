@@ -1,5 +1,5 @@
 use super::model::UsageDisplaySettings;
-use super::storage::validate_storage_location_at;
+use super::storage::validate_settings_format_at;
 use super::storage::{
     backup_settings_file, load_settings_from_path, parse_settings_lenient, write_settings_to_path,
 };
@@ -350,17 +350,27 @@ fn unsupported_skill_storage_is_rejected_without_rewriting_the_file() {
     let path = dir.path().join("settings.json");
     let original = r#"{"skillStorageLocation":"unsupported","language":"zh"}"#;
     fs::write(&path, original).unwrap();
-    let error = validate_storage_location_at(&path).unwrap_err().to_string();
+    let error = validate_settings_format_at(&path).unwrap_err().to_string();
     assert!(error.contains("skillStorageLocation"));
     assert!(
         write_settings_to_path(&path, &AppSettings::default(), &AtomicBool::new(false)).is_err()
     );
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    let original = r#"{"webdavBackup":{},"language":"zh"}"#;
+    fs::write(&path, original).unwrap();
+    assert!(validate_settings_format_at(&path)
+        .unwrap_err()
+        .to_string()
+        .contains("webdavBackup"));
+    assert!(
+        write_settings_to_path(&path, &AppSettings::default(), &AtomicBool::new(false)).is_err()
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), original);
     for location in ["agent_party", "unified"] {
         let content = serde_json::json!({"skillStorageLocation": location}).to_string();
         fs::write(&path, content).unwrap();
-        validate_storage_location_at(&path).unwrap();
+        validate_settings_format_at(&path).unwrap();
         assert_eq!(
             serde_json::to_value(
                 load_settings_from_path(&path)

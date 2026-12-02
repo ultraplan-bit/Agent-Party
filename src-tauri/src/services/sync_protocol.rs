@@ -27,7 +27,7 @@ pub(crate) use super::webdav_sync::archive::{
 /// Wire-format identifier stored in remote manifests.
 /// Shared wire-format name for both WebDAV and S3 transports.
 pub(crate) const PROTOCOL_FORMAT: &str = "agent-party-webdav-sync";
-pub(crate) const PROTOCOL_VERSION: u32 = 2;
+pub(crate) const PROTOCOL_VERSION: u32 = 3;
 pub(crate) const DB_COMPAT_VERSION: u32 = 7;
 pub(crate) const REMOTE_DB_SQL: &str = "db.sql";
 pub(crate) const REMOTE_SKILLS_ZIP: &str = "skills.zip";
@@ -165,6 +165,7 @@ pub(crate) struct ArtifactMeta {
 }
 
 pub(crate) struct LocalSnapshot {
+    pub snapshot_id: String,
     pub db_sql: Vec<u8>,
     pub skills_zip: Vec<u8>,
     pub manifest_bytes: Vec<u8>,
@@ -184,6 +185,8 @@ pub(crate) fn build_local_snapshot(
     let sql_string = db.export_sql_string_for_sync()?;
     let db_sql = sql_string.into_bytes();
 
+    validate_artifact_size_limit(REMOTE_DB_SQL, db_sql.len() as u64)?;
+
     // Pack skills into deterministic ZIP
     let tmp = tempdir().map_err(|e| {
         io_context_localized(
@@ -195,6 +198,12 @@ pub(crate) fn build_local_snapshot(
     })?;
     let skills_zip_path = tmp.path().join(REMOTE_SKILLS_ZIP);
     zip_skills_ssot(&skills_zip_path)?;
+    validate_artifact_size_limit(
+        REMOTE_SKILLS_ZIP,
+        fs::metadata(&skills_zip_path)
+            .map_err(|e| AppError::io(&skills_zip_path, e))?
+            .len(),
+    )?;
     let skills_zip = fs::read(&skills_zip_path).map_err(|e| AppError::io(&skills_zip_path, e))?;
 
     // Build artifact map and compute hashes
@@ -229,6 +238,7 @@ pub(crate) fn build_local_snapshot(
     let manifest_hash = sha256_hex(&manifest_bytes);
 
     Ok(LocalSnapshot {
+        snapshot_id: manifest.snapshot_id,
         db_sql,
         skills_zip,
         manifest_bytes,
@@ -284,6 +294,9 @@ pub(crate) fn validate_manifest_compat(manifest: &SyncManifest) -> Result<(), Ap
                 "Remote database snapshot version is incompatible: db-v{db_compat_version} (local db-v{DB_COMPAT_VERSION})"
             ),
         ));
+    }
+    if manifest.snapshot_id != compute_snapshot_id(&manifest.artifacts) {
+        return Err(AppError::InvalidInput("Invalid sync snapshot ID".into()));
     }
     Ok(())
 }
@@ -555,6 +568,87 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn failed_cloud_upload_keeps_published_snapshot_recoverable() {
+        use crate::services::{s3_sync, webdav_sync};
+        use crate::settings::{S3SyncSettings, WebDavSyncSettings};
+        use axum::{
+            body::Bytes,
+            http::{Method, StatusCode, Uri},
+            Router,
+        };
+        use std::sync::{Arc, Mutex};
+
+        if !crate::sync_utils::in_isolated_process("services::sync_protocol::tests::failed_cloud_upload_keeps_published_snapshot_recoverable") {
+            return;
+        }
+        #[derive(Default)]
+        struct Remote {
+            files: BTreeMap<String, Bytes>,
+            reject_skills: bool,
+        }
+        let remote = Arc::new(Mutex::new(Remote::default()));
+        let storage = remote.clone();
+        let router = Router::new().fallback(move |method: Method, uri: Uri, bytes: Bytes| {
+            let storage = storage.clone();
+            async move {
+                let mut store = storage.lock().unwrap();
+                let path = uri.path();
+                match method.as_str() {
+                    "PUT" if store.reject_skills && path.ends_with("/skills.zip") => {
+                        (StatusCode::SERVICE_UNAVAILABLE, Bytes::new())
+                    }
+                    "PUT" => {
+                        store.files.insert(path.into(), bytes);
+                        (StatusCode::CREATED, Bytes::new())
+                    }
+                    "GET" => match store.files.get(path) {
+                        Some(bytes) => (StatusCode::OK, bytes.clone()),
+                        None => (StatusCode::NOT_FOUND, Bytes::new()),
+                    },
+                    _ => (StatusCode::OK, Bytes::new()),
+                }
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, router).await });
+        let db = crate::database::Database::init().unwrap();
+        let mut webdav = WebDavSyncSettings {
+            base_url: endpoint.clone(),
+            username: "test".into(),
+            password: "test".into(),
+            ..Default::default()
+        };
+        let mut s3 = S3SyncSettings {
+            endpoint,
+            bucket: "bucket".into(),
+            region: "us-east-1".into(),
+            access_key_id: "test".into(),
+            secret_access_key: "test".into(),
+            ..Default::default()
+        };
+        db.set_setting("snapshot-test", "first").unwrap();
+        webdav_sync::upload(&db, &mut webdav).await.unwrap();
+        s3_sync::upload(&db, &mut s3).await.unwrap();
+        db.set_setting("snapshot-test", "second").unwrap();
+        remote.lock().unwrap().reject_skills = true;
+        assert!(webdav_sync::upload(&db, &mut webdav).await.is_err());
+        assert!(s3_sync::upload(&db, &mut s3).await.is_err());
+        webdav_sync::download(&db, &mut webdav).await.unwrap();
+        assert_eq!(
+            db.get_setting("snapshot-test").unwrap().as_deref(),
+            Some("first")
+        );
+        db.set_setting("snapshot-test", "second").unwrap();
+        s3_sync::download(&db, &mut s3).await.unwrap();
+        assert_eq!(
+            db.get_setting("snapshot-test").unwrap().as_deref(),
+            Some("first")
+        );
+        server.abort();
+    }
+
     #[test]
     fn snapshot_id_is_stable() {
         let mut artifacts = BTreeMap::new();
@@ -620,8 +714,8 @@ mod tests {
             db_compat_version,
             device_name: "My MacBook".to_string(),
             created_at: "2026-02-12T00:00:00Z".to_string(),
+            snapshot_id: compute_snapshot_id(&artifacts),
             artifacts,
-            snapshot_id: "snap-1".to_string(),
         }
     }
 

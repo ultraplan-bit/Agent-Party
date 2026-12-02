@@ -76,17 +76,23 @@ pub fn get_settings_for_frontend() -> AppSettings {
     settings
 }
 
-pub fn update_settings(mut new_settings: AppSettings) -> Result<(), AppError> {
-    new_settings.codex_quota_protection.validate()?;
-    new_settings.normalize_paths();
-    // 写文件也在写锁内，并发保存时文件和内存的先后顺序一致。
-    let mut guard = write_settings();
-    save_settings_file(&new_settings)?;
-    *guard = new_settings;
-    Ok(())
+pub fn update_settings(new_settings: AppSettings) -> Result<(), AppError> {
+    merge_settings(|_| new_settings).map(|_| ())
 }
 
-fn mutate_settings<F>(mutator: F) -> Result<(), AppError>
+pub(crate) fn merge_settings(
+    merge: impl FnOnce(&AppSettings) -> AppSettings,
+) -> Result<(AppSettings, AppSettings), AppError> {
+    let mut guard = write_settings();
+    let mut next = merge(&guard);
+    next.codex_quota_protection.validate()?;
+    next.normalize_paths();
+    save_settings_file(&next)?;
+    let previous = std::mem::replace(&mut *guard, next.clone());
+    Ok((previous, next))
+}
+
+pub(crate) fn mutate_settings<F>(mutator: F) -> Result<(), AppError>
 where
     F: FnOnce(&mut AppSettings),
 {

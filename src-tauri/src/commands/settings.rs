@@ -46,6 +46,37 @@ fn merge_settings_for_save(
     incoming.proxy_client_host = existing.proxy_client_host.clone();
     // 轻量模式状态只由进入 / 退出轻量模式时写，前端缓存里的值总是旧的。
     incoming.lightweight_mode = existing.lightweight_mode;
+    // Provider switches own these device-local pointers.
+    incoming
+        .current_provider_claude
+        .clone_from(&existing.current_provider_claude);
+    incoming
+        .current_provider_claude_desktop
+        .clone_from(&existing.current_provider_claude_desktop);
+    incoming
+        .current_provider_codex
+        .clone_from(&existing.current_provider_codex);
+    incoming
+        .current_provider_gemini
+        .clone_from(&existing.current_provider_gemini);
+    incoming
+        .current_provider_grokbuild
+        .clone_from(&existing.current_provider_grokbuild);
+    incoming
+        .current_provider_opencode
+        .clone_from(&existing.current_provider_opencode);
+    incoming
+        .current_provider_openclaw
+        .clone_from(&existing.current_provider_openclaw);
+    incoming
+        .current_provider_hermes
+        .clone_from(&existing.current_provider_hermes);
+    incoming
+        .current_provider_agy
+        .clone_from(&existing.current_provider_agy);
+    incoming
+        .current_provider_copilot
+        .clone_from(&existing.current_provider_copilot);
     incoming
 }
 
@@ -60,8 +91,8 @@ pub async fn save_settings(
     state: tauri::State<'_, crate::store::AppState>,
     settings: crate::settings::AppSettings,
 ) -> Result<bool, String> {
-    let existing = crate::settings::get_settings();
-    let merged = merge_settings_for_save(settings, &existing);
+    let (existing, merged) =
+        crate::settings::merge_settings(|current| merge_settings_for_save(settings, current))?;
     let unify_codex_changed =
         merged.unify_codex_session_history != existing.unify_codex_session_history;
     // 经典子 agent 开关、聚合子 agent 模型/强度和聚合自动审批模型都只影响 Stack 模式下
@@ -78,7 +109,6 @@ pub async fn save_settings(
         merged.codex_proxy_without_official_login != existing.codex_proxy_without_official_login;
     let preserve_login_changed = merged.preserve_codex_official_auth_on_switch
         != existing.preserve_codex_official_auth_on_switch;
-    crate::settings::update_settings(merged)?;
 
     // 原生托盘菜单 / 托盘面板当场切换，不用重启。
     if tray_style_changed {
@@ -94,13 +124,14 @@ pub async fn save_settings(
     if stack_settings_changed {
         if let Err(err) = crate::mode::controller::resync_codex_stack_catalog(state.inner()).await {
             log::warn!("Codex 聚合设置变更后重写客户端配置失败，回滚设置: {err}");
-            let mut rollback = crate::settings::get_settings();
-            rollback.codex_stack_classic_tools = existing.codex_stack_classic_tools;
-            rollback.codex_stack_subagent_model = existing.codex_stack_subagent_model.clone();
-            rollback.codex_stack_subagent_reasoning_effort =
-                existing.codex_stack_subagent_reasoning_effort.clone();
-            rollback.codex_stack_auto_review_model = existing.codex_stack_auto_review_model.clone();
-            if let Err(rollback_err) = crate::settings::update_settings(rollback) {
+            if let Err(rollback_err) = crate::settings::mutate_settings(|rollback| {
+                rollback.codex_stack_classic_tools = existing.codex_stack_classic_tools;
+                rollback.codex_stack_subagent_model = existing.codex_stack_subagent_model.clone();
+                rollback.codex_stack_subagent_reasoning_effort =
+                    existing.codex_stack_subagent_reasoning_effort.clone();
+                rollback.codex_stack_auto_review_model =
+                    existing.codex_stack_auto_review_model.clone();
+            }) {
                 log::error!("回滚 Codex 聚合设置失败: {rollback_err}");
             }
             return Err(format!(
@@ -113,10 +144,10 @@ pub async fn save_settings(
     if without_login_changed {
         if let Err(err) = crate::mode::controller::resync_codex_proxy(state.inner()).await {
             log::warn!("「暂停使用官方登录」变更后重写 Codex 配置失败，回滚设置: {err}");
-            let mut rollback = crate::settings::get_settings();
-            rollback.codex_proxy_without_official_login =
-                existing.codex_proxy_without_official_login;
-            if let Err(rollback_err) = crate::settings::update_settings(rollback) {
+            if let Err(rollback_err) = crate::settings::mutate_settings(|rollback| {
+                rollback.codex_proxy_without_official_login =
+                    existing.codex_proxy_without_official_login;
+            }) {
                 log::error!("回滚「暂停使用官方登录」设置失败: {rollback_err}");
             }
             return Err(format!(
@@ -132,10 +163,10 @@ pub async fn save_settings(
             crate::services::provider::reapply_current_codex_third_party_live(state.inner())
         {
             log::warn!("「非接管切换时保留官方登录」变更后重写 Codex 配置失败，回滚设置: {err}");
-            let mut rollback = crate::settings::get_settings();
-            rollback.preserve_codex_official_auth_on_switch =
-                existing.preserve_codex_official_auth_on_switch;
-            if let Err(rollback_err) = crate::settings::update_settings(rollback) {
+            if let Err(rollback_err) = crate::settings::mutate_settings(|rollback| {
+                rollback.preserve_codex_official_auth_on_switch =
+                    existing.preserve_codex_official_auth_on_switch;
+            }) {
                 log::error!("回滚「非接管切换时保留官方登录」设置失败: {rollback_err}");
             }
             return Err(format!(
@@ -151,7 +182,9 @@ pub async fn save_settings(
             crate::services::provider::reapply_current_codex_official_live(state.inner())
         {
             log::warn!("统一 Codex 会话历史开关变更后重写 live 配置失败，回滚设置: {err}");
-            if let Err(rollback_err) = crate::settings::update_settings(existing) {
+            if let Err(rollback_err) = crate::settings::mutate_settings(|rollback| {
+                rollback.unify_codex_session_history = existing.unify_codex_session_history;
+            }) {
                 log::error!("回滚统一会话开关设置失败: {rollback_err}");
             }
             return Err(format!(
@@ -366,8 +399,7 @@ pub async fn check_app_update_available(app: AppHandle) -> Result<Option<String>
 /// 获取 app_config_dir 覆盖配置 (从 Store)
 #[tauri::command]
 pub async fn get_app_config_dir_override(app: AppHandle) -> Result<Option<String>, String> {
-    Ok(crate::app_store::refresh_app_config_dir_override(&app)
-        .map(|p| p.to_string_lossy().to_string()))
+    Ok(crate::app_store::read_override_from_store(&app).map(|p| p.to_string_lossy().to_string()))
 }
 
 /// 设置 app_config_dir 覆盖配置 (到 Store)
@@ -394,6 +426,24 @@ pub async fn set_auto_launch(enabled: bool) -> Result<bool, String> {
 mod tests {
     use super::merge_settings_for_save;
     use crate::settings::{AppSettings, S3SyncSettings, WebDavSyncSettings};
+
+    #[test]
+    fn save_settings_preserves_the_last_provider_switch() {
+        let existing = AppSettings {
+            current_provider_claude: Some("B".into()),
+            ..Default::default()
+        };
+        let stale = AppSettings {
+            current_provider_claude: Some("A".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            merge_settings_for_save(stale, &existing)
+                .current_provider_claude
+                .as_deref(),
+            Some("B")
+        );
+    }
 
     #[test]
     fn save_settings_should_keep_the_existing_lightweight_mode() {

@@ -4,9 +4,41 @@ use std::io::Cursor;
 use std::path::Path;
 use tempfile::tempdir;
 
+#[test]
+fn packing_counts_entries_and_bytes_across_the_entire_snapshot() {
+    use super::{zip_dir_recursive, ArchiveTotals, MAX_EXTRACT_ENTRIES, MAX_SYNC_ARTIFACT_BYTES};
+    let temp = tempdir().unwrap();
+    let source = temp.path().join("skills");
+    std::fs::create_dir_all(source.join("one")).unwrap();
+    std::fs::write(source.join("one/SKILL.md"), "ab").unwrap();
+    for mut totals in [
+        ArchiveTotals {
+            entries: MAX_EXTRACT_ENTRIES - 1,
+            bytes: 0,
+        },
+        ArchiveTotals {
+            entries: 0,
+            bytes: MAX_SYNC_ARTIFACT_BYTES - 1,
+        },
+    ] {
+        let root = source.canonicalize().unwrap();
+        let mut writer =
+            zip::ZipWriter::new(std::fs::File::create(temp.path().join("test.zip")).unwrap());
+        assert!(zip_dir_recursive(
+            &root,
+            &root,
+            &mut writer,
+            Default::default(),
+            &mut HashSet::new(),
+            &mut totals
+        )
+        .is_err());
+    }
+}
+
 #[cfg(unix)]
 mod zip_symlinks {
-    use super::super::zip_dir_recursive;
+    use super::super::{zip_dir_recursive, ArchiveTotals};
     use super::*;
     use std::fs;
     use std::io::Read;
@@ -21,7 +53,15 @@ mod zip_symlinks {
             .last_modified_time(zip::DateTime::default());
         let mut visited = HashSet::new();
         mark_visited_dir(&root, &mut visited).unwrap();
-        zip_dir_recursive(&root, &root, &mut writer, options, &mut visited).unwrap();
+        zip_dir_recursive(
+            &root,
+            &root,
+            &mut writer,
+            options,
+            &mut visited,
+            &mut ArchiveTotals::default(),
+        )
+        .unwrap();
         writer.finish().unwrap();
         zip::ZipArchive::new(fs::File::open(destination).unwrap()).unwrap()
     }

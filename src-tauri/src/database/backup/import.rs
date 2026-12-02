@@ -73,13 +73,13 @@ fn import_authorizer(context: rusqlite::hooks::AuthContext<'_>) -> rusqlite::hoo
     }
 }
 
-fn validate_sql_import_size(size_bytes: u64, max_bytes: u64) -> Result<(), AppError> {
+pub(super) fn validate_sql_size(size_bytes: u64, max_bytes: u64) -> Result<(), AppError> {
     if size_bytes > max_bytes {
         let max_mb = max_bytes / 1024 / 1024;
         return Err(AppError::localized(
             "backup.sql.too_large",
             format!("SQL 文件过大，超过 {max_mb} MB 上限"),
-            format!("SQL import exceeds the {max_mb} MB size limit"),
+            format!("SQL file exceeds the {max_mb} MB size limit"),
         ));
     }
     Ok(())
@@ -90,14 +90,14 @@ pub(super) fn read_sql_file_bounded(
     max_bytes: u64,
 ) -> Result<String, AppError> {
     let metadata = fs::metadata(source_path).map_err(|e| AppError::io(source_path, e))?;
-    validate_sql_import_size(metadata.len(), max_bytes)?;
+    validate_sql_size(metadata.len(), max_bytes)?;
 
     let file = fs::File::open(source_path).map_err(|e| AppError::io(source_path, e))?;
     let mut buf = Vec::new();
     file.take(max_bytes.saturating_add(1))
         .read_to_end(&mut buf)
         .map_err(|e| AppError::io(source_path, e))?;
-    validate_sql_import_size(buf.len() as u64, max_bytes)?;
+    validate_sql_size(buf.len() as u64, max_bytes)?;
 
     String::from_utf8(buf).map_err(|e| {
         AppError::InvalidInput(format!(
@@ -168,7 +168,7 @@ impl Database {
     where
         F: FnOnce() -> Result<(), AppError>,
     {
-        validate_sql_import_size(sql_raw.len() as u64, MAX_SQL_IMPORT_BYTES)?;
+        validate_sql_size(sql_raw.len() as u64, MAX_SQL_IMPORT_BYTES)?;
         let sql_content = sql_raw.trim_start_matches('\u{feff}');
         Self::validate_agent_party_sql_export(sql_content)?;
 

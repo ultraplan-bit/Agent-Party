@@ -128,11 +128,11 @@ const remoteSnapshot: RemoteSnapshotInfo = {
   createdAt: "2026-02-01T10:00:00Z",
   snapshotId: "snapshot-1",
   version: 2,
-  protocolVersion: 2,
+  protocolVersion: 3,
   dbCompatVersion: 7,
   compatible: true,
   artifacts: ["db.sql", "skills.zip"],
-  remotePath: "/agent-party-sync/v2/db-v7/default",
+  remotePath: "/agent-party-sync/v3/db-v7/default",
 };
 
 function renderSection(config?: WebDavSyncSettings, s3Config?: S3SyncSettings) {
@@ -606,7 +606,7 @@ describe("WebdavSyncSection", () => {
       );
     });
     expect(
-      screen.getAllByText("/agent-party-sync/v2/db-v7/default").length,
+      screen.getAllByText("/agent-party-sync/v3/db-v7/default").length,
     ).toBeGreaterThan(0);
     expect(
       screen.getByText("settings.webdavSync.confirmUpload.warning"),
@@ -634,7 +634,7 @@ describe("WebdavSyncSection", () => {
       screen.getByRole("button", { name: "settings.s3Sync.upload" }),
     );
     expect(
-      await screen.findByText("my-bucket/agent-party-sync/v2/db-v7/default"),
+      await screen.findByText("my-bucket/agent-party-sync/v3/db-v7/default"),
     ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", {

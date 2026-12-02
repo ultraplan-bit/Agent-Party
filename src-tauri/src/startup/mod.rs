@@ -30,7 +30,7 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     }
 
     // 预先刷新 Store 覆盖配置，确保后续路径读取正确（日志/数据库等）
-    app_store::refresh_app_config_dir_override(app.handle());
+    app_store::init_app_config_dir_override(app.handle());
     panic_hook::init_app_config_dir(crate::config::get_app_config_dir());
 
     // 初始化日志（输出到 <app_config_dir>/logs/agent-party.log）
@@ -77,7 +77,7 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
 
     // 首次读取覆盖路径时 logger 尚未可用；此处重放一次，
     // 让 Store 损坏或路径无效等启动警告能够真正落盘。
-    let _ = app_store::refresh_app_config_dir_override(app.handle());
+    let _ = app_store::read_override_from_store(app.handle());
 
     #[cfg(target_os = "windows")]
     set_windows_app_user_model_id(app.handle());
@@ -179,8 +179,6 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     crate::services::provider::claude_direct::resume_tombstone_sweep();
 
     providers::import_initial_resources(&app_state);
-
-    app_store::refresh_app_config_dir_override(app.handle());
 
     // 启动阶段不再无条件保存,避免意外覆盖用户配置。
 

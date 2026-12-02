@@ -638,11 +638,46 @@ pub fn remove_mcp_server(id: &str) -> Result<(), AppError> {
     .map(|_| ())
 }
 
-pub fn add_plugin(plugin_name: &str) -> Result<(), AppError> {
-    edit_config(get_opencode_config_path, |config| {
-        insert_plugin(config, plugin_name)
-    })
-    .map(|_| ())
+#[cfg(test)]
+fn add_plugin(plugin_name: &str) -> Result<(), AppError> {
+    add_plugin_and_commit(plugin_name, || Ok(()))
+}
+
+pub(crate) fn add_plugin_and_commit(
+    plugin_name: &str,
+    commit: impl FnOnce() -> Result<(), AppError>,
+) -> Result<(), AppError> {
+    let _guard = crate::sync_utils::lock_file_operation(opencode_config_lock());
+    let path = get_opencode_config_path()?;
+    let mut document = OpenCodeDocument::load(&path)?;
+    let mut desired = document.document.value().clone();
+    insert_plugin(&mut desired, plugin_name);
+    if !document.document.apply(&desired)? {
+        return commit();
+    }
+    let previous = document.previous_contents.clone();
+    let expected = document.document.validated_source()?.into_bytes();
+    document.save()?;
+    let rollback = || -> Result<(), AppError> {
+        if read_config_contents(&path)?.as_deref() != Some(&expected) {
+            return Err(AppError::Config(format!(
+                "OpenCode config changed on disk: {}",
+                path.display()
+            )));
+        }
+        match &previous {
+            Some(bytes) => atomic_write(&path, bytes),
+            None => std::fs::remove_file(&path).map_err(|e| AppError::io(&path, e)),
+        }
+    };
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(commit));
+    if let Err(error) = crate::sync_utils::resume_after_rollback(outcome, rollback) {
+        rollback().map_err(|rollback| {
+            AppError::Config(format!("{error}; plugin rollback failed: {rollback}"))
+        })?;
+        return Err(error);
+    }
+    Ok(())
 }
 
 fn insert_plugin(config: &mut Value, plugin_name: &str) {

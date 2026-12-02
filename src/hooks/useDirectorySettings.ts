@@ -119,9 +119,25 @@ export function useDirectorySettings({
       try {
         const [overrideRaw, remoteDirs, defaultAppConfig, defaultDirs] =
           await Promise.all([
-            settingsApi.getAppConfigDirOverride(),
+            settingsApi.getAppConfigDirOverride().catch((error) => {
+              console.warn(
+                "Failed to resolve the application data directory",
+                error,
+              );
+              return undefined;
+            }),
             Promise.all(
-              DIRECTORY_APPS.map(({ app }) => settingsApi.getConfigDir(app)),
+              DIRECTORY_APPS.map(async ({ app }) => {
+                try {
+                  return await settingsApi.getConfigDir(app);
+                } catch (error) {
+                  console.warn(
+                    `Failed to resolve ${app} config directory`,
+                    error,
+                  );
+                  return undefined;
+                }
+              }),
             ),
             computeDefaultAppConfigDir(),
             Promise.all(

@@ -392,44 +392,18 @@ impl SkillService {
         Ok(())
     }
 
-    /// 判断路径是否为指向 SSOT 目录内的符号链接。
-    pub(super) fn is_symlink_to_ssot(path: &Path, ssot_dir: &Path) -> bool {
-        if !Self::is_symlink(path) {
-            return false;
-        }
-
-        let Ok(target) = fs::read_link(path) else {
-            return false;
-        };
-
-        if target.is_absolute() && target.starts_with(ssot_dir) {
-            return true;
-        }
-
-        let resolved = path
-            .parent()
-            .map(|parent| parent.join(&target))
-            .unwrap_or(target.clone());
-
-        let canonical_ssot = ssot_dir
-            .canonicalize()
-            .unwrap_or_else(|_| ssot_dir.to_path_buf());
-        let canonical_target = resolved.canonicalize().unwrap_or(resolved);
-
-        canonical_target.starts_with(&canonical_ssot)
-    }
-
     /// 从应用目录删除 Skill（支持 symlink 和真实目录）
     pub fn remove_from_app(directory: &str, app: &AppType) -> Result<()> {
-        Self::remove_from_app_preserving(directory, app, &[])
+        Self::remove_from_app_preserving(directory, app, &[], true)
     }
 
     pub(super) fn remove_from_app_preserving(
         directory: &str,
         app: &AppType,
         preserved_paths: &[PathBuf],
+        remove_copy: bool,
     ) -> Result<()> {
-        if matches!(app, AppType::ClaudeDesktop) {
+        if matches!(app, AppType::ClaudeDesktop | AppType::OpenClaw) {
             return Ok(());
         }
 
@@ -449,22 +423,12 @@ impl SkillService {
             return Ok(());
         }
 
-        if skill_path.exists() || Self::is_symlink(&skill_path) {
-            if matches!(
-                app,
-                AppType::Pi
-                    | AppType::Mcode
-                    | AppType::Agy
-                    | AppType::Kimi
-                    | AppType::Dsh
-                    | AppType::Omp
-                    | AppType::Copilot
-                    | AppType::WorkBuddy
-            ) {
-                let source = ssot_dir.join(&directory);
-                Self::ensure_pi_skill_destination_matches(&source, &skill_path, &directory)?;
-            }
-            Self::remove_path(&skill_path)?;
+        if Self::is_symlink(&skill_path) || (remove_copy && skill_path.exists()) {
+            Self::remove_verified_pi_destination(
+                &ssot_dir.join(&directory),
+                &skill_path,
+                &directory,
+            )?;
             log::debug!("Skill {directory} 已从 {app:?} 删除");
         }
 
@@ -554,15 +518,21 @@ impl SkillService {
                     continue;
                 }
 
-                if let Some(skill) = indexed_skills.get(&dir_name.to_lowercase()) {
-                    if !skill.apps.is_enabled_for(app) {
-                        Self::remove_path(&path)?;
-                    }
+                if indexed_skills
+                    .get(&dir_name.to_lowercase())
+                    .is_some_and(|skill| skill.apps.is_enabled_for(app))
+                {
                     continue;
                 }
-
-                if Self::is_symlink_to_ssot(&path, &ssot_dir) {
-                    Self::remove_path(&path)?;
+                // Disabled rows carry no proof that a real directory was deployed here.
+                if Self::is_symlink(&path) {
+                    let source = ssot_dir.join(&dir_name);
+                    if matches!(
+                        Self::inspect_pi_skill_destination(&source, &path, &dir_name),
+                        Ok(Some(PiSkillDeployment::Symlink { .. }))
+                    ) {
+                        Self::remove_path(&path)?;
+                    }
                 }
             }
         }

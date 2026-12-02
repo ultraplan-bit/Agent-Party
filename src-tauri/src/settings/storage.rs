@@ -161,7 +161,7 @@ fn read_settings_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
 }
 
 /// 不支持的存储位置不能被宽容解析丢弃后再用默认值覆盖。
-pub(super) fn validate_storage_location_at(path: &Path) -> Result<(), AppError> {
+pub(super) fn validate_settings_format_at(path: &Path) -> Result<(), AppError> {
     let Ok(Some(bytes)) = read_settings_bytes(path) else {
         return Ok(());
     };
@@ -169,6 +169,12 @@ pub(super) fn validate_storage_location_at(path: &Path) -> Result<(), AppError> 
     let Ok(serde_json::Value::Object(map)) = serde_json::from_slice(bytes) else {
         return Ok(());
     };
+    if map.contains_key("webdavBackup") {
+        return Err(AppError::InvalidInput(format!(
+            "设置含有不支持的旧字段 webdavBackup，原文件已保留 (Unsupported settings field webdavBackup): {}",
+            path.display()
+        )));
+    }
     if let Some(value) = map.get("skillStorageLocation") {
         serde_json::from_value::<SkillStorageLocation>(value.clone()).map_err(|_| {
             AppError::InvalidInput(format!(
@@ -182,7 +188,7 @@ pub(super) fn validate_storage_location_at(path: &Path) -> Result<(), AppError> 
 
 pub(crate) fn validate_settings_format() -> Result<(), AppError> {
     if let Some(path) = AppSettings::settings_path() {
-        validate_storage_location_at(&path)?;
+        validate_settings_format_at(&path)?;
     }
     Ok(())
 }
@@ -243,7 +249,7 @@ pub(super) fn write_settings_to_path(
     settings: &AppSettings,
     backup_pending: &AtomicBool,
 ) -> Result<(), AppError> {
-    validate_storage_location_at(path)?;
+    validate_settings_format_at(path)?;
     if backup_pending.load(Ordering::SeqCst) {
         match backup_settings_file(path) {
             Ok(dest) => {

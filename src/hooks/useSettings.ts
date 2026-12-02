@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -39,6 +39,8 @@ export interface UseSettingsResult {
   initialAppConfigDir?: string;
   resolvedDirs: ResolvedDirectories;
   requiresRestart: boolean;
+  directorySyncError: string | null;
+  retryDirectorySync: () => Promise<void>;
   updateSettings: (updates: Partial<SettingsFormState>) => void;
   updateDirectory: (app: DirectoryAppId, value?: string) => void;
   updateAppConfigDir: (value?: string) => void;
@@ -110,6 +112,29 @@ export function useSettings(): UseSettingsResult {
     setRequiresRestart,
   } = useSettingsMetadata();
 
+  const [directorySyncFailure, setDirectorySyncFailure] = useState<{
+    directories: string[];
+    error: string;
+  } | null>(null);
+
+  const applyDirectories = useCallback(async (directories: string[]) => {
+    const result = await syncCurrentProvidersLiveSafe();
+    setDirectorySyncFailure(
+      result.ok
+        ? null
+        : {
+            directories,
+            error: result.error?.message ?? "",
+          },
+    );
+    return result.ok;
+  }, []);
+
+  const retryDirectorySync = useCallback(async () => {
+    if (directorySyncFailure)
+      await applyDirectories(directorySyncFailure.directories);
+  }, [applyDirectories, directorySyncFailure]);
+
   // 重置设置
   const resetSettings = useCallback(() => {
     resetForm(data ?? null);
@@ -167,7 +192,7 @@ export function useSettings(): UseSettingsResult {
             }),
           );
         }
-        return true;
+        return syncResult.ok;
       } catch (error) {
         console.warn(
           "[useSettings] Failed to sync Claude plugin config",
@@ -340,9 +365,11 @@ export function useSettings(): UseSettingsResult {
         await saveMutation.mutateAsync(payload);
         void refreshToolsForDirectoryChanges(previousSettings, payload);
 
-        await settingsApi.setAppConfigDirOverride(sanitizedAppDir ?? null);
-        // 基准值换成刚存的：设置页不卸载，下次比较和「需要重启」都只跟真正没保存的改动走
-        commitAppConfigDir(sanitizedAppDir);
+        const appDirChanged = sanitizedAppDir !== previousAppDir;
+        if (appDirChanged) {
+          await settingsApi.setAppConfigDirOverride(sanitizedAppDir ?? null);
+          commitAppConfigDir(sanitizedAppDir);
+        }
 
         // 只在开机自启状态真正改变时调用系统 API
         if (
@@ -412,22 +439,19 @@ export function useSettings(): UseSettingsResult {
 
         // 任一 app 的目录覆盖发生变化后，立即把当前状态投影到新的 live 目录。
         // 如果插件同步已经执行过 syncCurrentProvidersLiveSafe，则跳过避免重复
-        const previousDirs = sanitizeDirectoryFields(data);
+        const previousDirs = sanitizeDirectoryFields(previousSettings);
         const dirChanged = (field: DirectoryField) =>
           payload[field] !== previousDirs[field];
-        if (
-          !pluginSynced &&
-          DIRECTORY_APPS.some(
-            ({ field, syncsLive }) => syncsLive && dirChanged(field),
-          )
-        ) {
-          const syncResult = await syncCurrentProvidersLiveSafe();
-          if (!syncResult.ok) {
-            console.warn(
-              "[useSettings] Failed to sync current providers after directory change",
-              syncResult.error,
-            );
-          }
+        const changedDirectories = DIRECTORY_APPS.filter(
+          ({ field, syncsLive }) => syncsLive && dirChanged(field),
+        ).map(
+          ({ app, field }) => `${app}: ${payload[field] ?? resolvedDirs[app]}`,
+        );
+        let directoriesApplied = true;
+        if (pluginSynced) {
+          setDirectorySyncFailure(null);
+        } else if (changedDirectories.length > 0) {
+          directoriesApplied = await applyDirectories(changedDirectories);
         }
         if (dirChanged("piConfigDir")) {
           await invalidatePiDirectoryCaches(queryClient);
@@ -449,10 +473,9 @@ export function useSettings(): UseSettingsResult {
           ]);
         }
 
-        const appDirChanged = sanitizedAppDir !== (previousAppDir ?? undefined);
         setRequiresRestart(appDirChanged);
 
-        if (!options?.silent) {
+        if (!options?.silent && directoriesApplied) {
           toast.success(
             t("notifications.settingsSaved", {
               defaultValue: "设置已保存",
@@ -475,6 +498,8 @@ export function useSettings(): UseSettingsResult {
     },
     [
       appConfigDir,
+      applyDirectories,
+      resolvedDirs,
       commitAppConfigDir,
       data,
       initialAppConfigDir,
@@ -501,6 +526,12 @@ export function useSettings(): UseSettingsResult {
     initialAppConfigDir,
     resolvedDirs,
     requiresRestart,
+    directorySyncError: directorySyncFailure
+      ? [...directorySyncFailure.directories, directorySyncFailure.error].join(
+          "\n",
+        )
+      : null,
+    retryDirectorySync,
     updateSettings,
     updateDirectory,
     updateAppConfigDir,

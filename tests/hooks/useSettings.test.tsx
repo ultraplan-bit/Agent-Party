@@ -365,7 +365,7 @@ describe("useSettings hook", () => {
     });
 
     expect(saveResult).toEqual({ requiresRestart: false });
-    expect(setAppConfigDirOverrideMock).toHaveBeenCalledWith(null);
+    expect(setAppConfigDirOverrideMock).not.toHaveBeenCalled();
     // 状态未改变，不应调用 API
     expect(applyClaudePluginConfigMock).not.toHaveBeenCalled();
     expect(metadataMock.setRequiresRestart).toHaveBeenCalledWith(false);
@@ -402,6 +402,27 @@ describe("useSettings hook", () => {
       expect(syncCurrentProvidersLiveMock).toHaveBeenCalledTimes(syncCalls);
     },
   );
+
+  it("shows a failed directory projection and retries without saving again", async () => {
+    settingsFormMock = createSettingsFormMock({
+      settings: { ...serverSettings, claudeConfigDir: "/read-only" },
+    });
+    syncCurrentProvidersLiveMock.mockRejectedValueOnce(
+      new Error("access denied"),
+    );
+    const { result } = renderHook(() => useSettings());
+    await act(async () => {
+      await result.current.saveSettings();
+    });
+    expect(result.current.directorySyncError).toContain("/read-only");
+    expect(result.current.directorySyncError).toContain("access denied");
+    await act(async () => {
+      await result.current.retryDirectorySync();
+    });
+    expect(result.current.directorySyncError).toBeNull();
+    expect(mutateAsyncMock).toHaveBeenCalledTimes(1);
+    expect(syncCurrentProvidersLiveMock).toHaveBeenCalledTimes(2);
+  });
 
   it("sanitizes the Pi directory without projecting providers", async () => {
     settingsFormMock = createSettingsFormMock({

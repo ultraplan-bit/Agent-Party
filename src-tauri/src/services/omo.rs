@@ -364,8 +364,8 @@ impl OmoService {
     fn write_profile_config(
         v: &OmoVariant,
         profile_data: Option<&OmoProfileData>,
+        commit: impl FnOnce() -> Result<(), AppError>,
     ) -> Result<(), AppError> {
-        let _operation_guard = crate::sync_utils::lock_file_operation(omo_operation_lock());
         let plugin_config_path = crate::opencode_config::get_opencode_config_path()?;
         let legacy_dir = plugin_config_path.parent().ok_or_else(|| {
             AppError::Config("OpenCode config path has no parent directory".to_string())
@@ -400,25 +400,21 @@ impl OmoService {
         };
         let rollback = || {
             if expected_contents.is_some() {
-                if let Err(rollback_err) = Self::restore_config_file_if_unchanged(
+                Self::restore_config_file_if_unchanged(
                     &config_path,
                     expected_contents.as_deref(),
                     previous_contents.as_deref(),
-                ) {
-                    log::warn!(
-                        "Failed to roll back {} config after plugin sync error: {}",
-                        v.label,
-                        rollback_err
-                    );
-                }
+                )?;
             }
             Ok(())
         };
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            crate::opencode_config::add_plugin(v.plugin_name)
+            crate::opencode_config::add_plugin_and_commit(v.plugin_name, commit)
         }));
         if let Err(err) = crate::sync_utils::resume_after_rollback(outcome, rollback) {
-            rollback()?;
+            rollback().map_err(|rollback: AppError| {
+                AppError::Config(format!("{err}; {} rollback failed: {rollback}", v.label))
+            })?;
             return Err(err);
         }
         if expected_contents.is_some() {
@@ -431,6 +427,10 @@ impl OmoService {
 
     pub fn delete_config_file(v: &OmoVariant) -> Result<(), AppError> {
         let _operation_guard = crate::sync_utils::lock_file_operation(omo_operation_lock());
+        Self::delete_config_file_locked(v)
+    }
+
+    fn delete_config_file_locked(v: &OmoVariant) -> Result<(), AppError> {
         let plugin_config_path = crate::opencode_config::get_opencode_config_path()?;
         let base_dir = plugin_config_path
             .parent()
@@ -508,21 +508,39 @@ impl OmoService {
     }
 
     pub fn write_config_to_file(state: &AppState, v: &OmoVariant) -> Result<(), AppError> {
+        let _operation_guard = crate::sync_utils::lock_file_operation(omo_operation_lock());
         let current_omo = state
             .db
             .get_current_omo_provider(&AppType::OpenCode, v.category)?;
         let profile_data = current_omo
             .as_ref()
             .map(|provider| Self::profile_data_from_provider(provider, v));
-        Self::write_profile_config(v, profile_data.as_ref())
+        Self::write_profile_config(v, profile_data.as_ref(), || Ok(()))
     }
 
     pub fn write_provider_config_to_file(
         provider: &Provider,
         v: &OmoVariant,
     ) -> Result<(), AppError> {
+        let _operation_guard = crate::sync_utils::lock_file_operation(omo_operation_lock());
         let profile_data = Self::profile_data_from_provider(provider, v);
-        Self::write_profile_config(v, Some(&profile_data))
+        Self::write_profile_config(v, Some(&profile_data), || Ok(()))
+    }
+
+    pub(crate) fn activate(
+        state: &AppState,
+        provider: &Provider,
+        v: &OmoVariant,
+        disable: Option<&OmoVariant>,
+    ) -> Result<Option<AppError>, AppError> {
+        let _operation_guard = crate::sync_utils::lock_file_operation(omo_operation_lock());
+        let profile_data = Self::profile_data_from_provider(provider, v);
+        Self::write_profile_config(v, Some(&profile_data), || {
+            state
+                .db
+                .set_omo_provider_current(&AppType::OpenCode, &provider.id, v.category)
+        })?;
+        Ok(disable.and_then(|other| Self::delete_config_file_locked(other).err()))
     }
 
     fn build_config(v: &OmoVariant, profile_data: Option<&OmoProfileData>) -> Value {
@@ -584,10 +602,7 @@ impl OmoService {
         };
 
         state.db.save_provider(&AppType::OpenCode, &provider)?;
-        state
-            .db
-            .set_omo_provider_current(&AppType::OpenCode, &provider.id, v.category)?;
-        Self::write_config_to_file(state, v)?;
+        Self::activate(state, &provider, v, None)?;
         Ok(provider)
     }
 

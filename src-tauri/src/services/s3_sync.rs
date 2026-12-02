@@ -1,9 +1,7 @@
-//! S3 v2 sync protocol layer.
+//! S3 v3 sync protocol layer.
 //!
 //! Implements manifest-based synchronization on top of the S3 transport
 //! primitives in [`super::s3`]. Artifact set: `db.sql` + `skills.zip`.
-
-use std::collections::BTreeMap;
 
 use chrono::Utc;
 use serde_json::Value;
@@ -14,8 +12,8 @@ use crate::settings::{update_s3_sync_status, S3SyncSettings, WebDavSyncStatus};
 
 use super::sync_protocol::{
     apply_snapshot, build_local_snapshot, localized, persist_sync_success_best_effort, sha256_hex,
-    validate_artifact_size_limit, validate_manifest_compat, verify_artifact, ArtifactMeta,
-    SyncManifest, DB_COMPAT_VERSION, MAX_MANIFEST_BYTES, MAX_SYNC_ARTIFACT_BYTES, PROTOCOL_VERSION,
+    validate_artifact_size_limit, validate_manifest_compat, verify_artifact, SyncManifest,
+    DB_COMPAT_VERSION, MAX_MANIFEST_BYTES, MAX_SYNC_ARTIFACT_BYTES, PROTOCOL_VERSION,
     REMOTE_DB_SQL, REMOTE_MANIFEST, REMOTE_SKILLS_ZIP,
 };
 
@@ -44,10 +42,16 @@ pub async fn upload(
     let snapshot = build_local_snapshot(db)?;
 
     // Upload order: artifacts first, manifest last (best-effort consistency)
-    let db_key = s3_key(settings, REMOTE_DB_SQL);
+    let db_key = s3_key(
+        settings,
+        &format!("{}/{REMOTE_DB_SQL}", snapshot.snapshot_id),
+    );
     s3::put_object(&creds, &db_key, snapshot.db_sql, "application/sql").await?;
 
-    let skills_key = s3_key(settings, REMOTE_SKILLS_ZIP);
+    let skills_key = s3_key(
+        settings,
+        &format!("{}/{REMOTE_SKILLS_ZIP}", snapshot.snapshot_id),
+    );
     s3::put_object(&creds, &skills_key, snapshot.skills_zip, "application/zip").await?;
 
     let manifest_key = s3_key(settings, REMOTE_MANIFEST);
@@ -105,9 +109,8 @@ pub async fn download(
     validate_manifest_compat(&manifest)?;
 
     // Download and verify artifacts
-    let db_sql = download_and_verify(settings, &creds, REMOTE_DB_SQL, &manifest.artifacts).await?;
-    let skills_zip =
-        download_and_verify(settings, &creds, REMOTE_SKILLS_ZIP, &manifest.artifacts).await?;
+    let db_sql = download_and_verify(settings, &creds, REMOTE_DB_SQL, &manifest).await?;
+    let skills_zip = download_and_verify(settings, &creds, REMOTE_SKILLS_ZIP, &manifest).await?;
 
     // Apply snapshot
     apply_snapshot(db, &db_sql, &skills_zip)?;
@@ -175,9 +178,9 @@ async fn download_and_verify(
     settings: &S3SyncSettings,
     creds: &S3Credentials,
     artifact_name: &str,
-    artifacts: &BTreeMap<String, ArtifactMeta>,
+    manifest: &SyncManifest,
 ) -> Result<Vec<u8>, AppError> {
-    let meta = artifacts.get(artifact_name).ok_or_else(|| {
+    let meta = manifest.artifacts.get(artifact_name).ok_or_else(|| {
         localized(
             "s3.sync.manifest_missing_artifact",
             format!("manifest 中缺少 artifact: {artifact_name}"),
@@ -186,7 +189,10 @@ async fn download_and_verify(
     })?;
     validate_artifact_size_limit(artifact_name, meta.size)?;
 
-    let key = s3_key(settings, artifact_name);
+    let key = s3_key(
+        settings,
+        &format!("{}/{artifact_name}", manifest.snapshot_id),
+    );
     let (bytes, _) = s3::get_object(creds, &key, MAX_SYNC_ARTIFACT_BYTES as usize)
         .await?
         .ok_or_else(|| {
@@ -206,7 +212,7 @@ async fn download_and_verify(
 /// Build the S3 object key for a given artifact.
 ///
 /// Format: `{remote_root}/v{PROTOCOL_VERSION}/db-v{DB_COMPAT_VERSION}/{profile}/{artifact}`
-/// Example: `agent-party-sync/v2/db-v7/default/manifest.json`
+/// Example: `agent-party-sync/v3/db-v7/default/manifest.json`
 fn s3_key(settings: &S3SyncSettings, artifact: &str) -> String {
     format!(
         "{}/v{}/db-v{}/{}/{}",
@@ -246,10 +252,10 @@ mod tests {
     }
 
     #[test]
-    fn s3_key_uses_v2_and_correct_format() {
+    fn s3_key_uses_v3_and_correct_format() {
         let settings = test_settings();
         let key = s3_key(&settings, "manifest.json");
-        assert_eq!(key, "agent-party-sync/v2/db-v7/default/manifest.json");
+        assert_eq!(key, "agent-party-sync/v3/db-v7/default/manifest.json");
     }
 
     #[test]
@@ -259,7 +265,7 @@ mod tests {
             profile: "work".to_string(),
             ..S3SyncSettings::default()
         };
-        assert_eq!(s3_key(&settings, "db.sql"), "my-root/v2/db-v7/work/db.sql");
+        assert_eq!(s3_key(&settings, "db.sql"), "my-root/v3/db-v7/work/db.sql");
     }
 
     #[test]
@@ -270,7 +276,7 @@ mod tests {
         let parts: Vec<&str> = key.splitn(5, '/').collect();
         assert_eq!(parts.len(), 5);
         assert_eq!(parts[0], "agent-party-sync");
-        assert_eq!(parts[1], "v2");
+        assert_eq!(parts[1], "v3");
         assert_eq!(parts[2], "db-v7");
         assert_eq!(parts[3], "default");
         assert_eq!(parts[4], "skills.zip");

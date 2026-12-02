@@ -107,6 +107,8 @@ export function SettingsPage({
     resetAppConfigDir,
     saveSettings,
     autoSaveSettings,
+    directorySyncError,
+    retryDirectorySync,
     requiresRestart,
     acknowledgeRestart,
   } = useSettings();
@@ -442,7 +444,27 @@ export function SettingsPage({
             <Loader2 className="h-8 w-8 animate-spin text-fg-3" />
           </div>
         ) : (
-          <SettingsBody>{renderSection()}</SettingsBody>
+          <SettingsBody>
+            {directorySyncError && (
+              <div
+                role="alert"
+                className="rounded-panel border border-border p-4"
+              >
+                <p>{t("settings.directorySyncFailed")}</p>
+                <p className="whitespace-pre-wrap break-all text-sm">
+                  {directorySyncError}
+                </p>
+                <Button
+                  variant="neutral"
+                  size="compact"
+                  onClick={() => void retryDirectorySync()}
+                >
+                  {t("common.retry")}
+                </Button>
+              </div>
+            )}
+            {renderSection()}
+          </SettingsBody>
         )}
       </div>
 

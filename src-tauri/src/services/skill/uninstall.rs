@@ -122,6 +122,8 @@ impl SkillService {
                         if matches!(
                             app,
                             AppType::Pi
+                                | AppType::OpenClaw
+                                | AppType::ClaudeDesktop
                                 | AppType::WorkBuddy
                                 | AppType::Mcode
                                 | AppType::Agy
@@ -132,8 +134,14 @@ impl SkillService {
                         ) {
                             continue;
                         }
-                        let _ =
-                            Self::remove_from_app_preserving(&directory, &app, &preserved_paths);
+                        if let Err(err) = Self::remove_from_app_preserving(
+                            &directory,
+                            &app,
+                            &preserved_paths,
+                            skill.apps.is_enabled_for(&app),
+                        ) {
+                            log::warn!("Preserved {} Skill {directory}: {err}", app.as_str());
+                        }
                     }
 
                     // 从 SSOT 删除

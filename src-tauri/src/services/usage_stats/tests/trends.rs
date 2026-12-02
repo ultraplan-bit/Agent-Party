@@ -3,6 +3,24 @@
 use super::*;
 
 #[test]
+fn hourly_end_second_shares_the_last_bucket() -> Result<(), AppError> {
+    let db = Database::memory()?;
+    for timestamp in [60, 120, 3600] {
+        lock_conn!(db.conn).execute(
+            "INSERT INTO proxy_request_logs (request_id, provider_id, app_type, model, input_tokens, output_tokens, total_cost_usd, latency_ms, status_code, created_at)
+             VALUES (?1, 'p1', 'claude', 'model', 10, 2, '0.01', 100, 200, ?2)",
+            params![timestamp.to_string(), timestamp],
+        )?;
+    }
+    let stats = db.get_daily_trends(Some(0), Some(3600), Some("claude"), None, None)?;
+    assert_eq!(stats.len(), 1);
+    assert_eq!(stats[0].request_count, 3);
+    assert_eq!(stats[0].total_tokens, 36);
+    assert_eq!(stats[0].total_cost, "0.030000");
+    Ok(())
+}
+
+#[test]
 fn test_get_daily_trends_respects_shorter_than_24_hours() -> Result<(), AppError> {
     let db = Database::memory()?;
 
