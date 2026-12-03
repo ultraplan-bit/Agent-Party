@@ -52,6 +52,7 @@ impl ProxyServer {
             db,
             _app_handle,
             super::switch_lock::SwitchLockManager::new(),
+            None,
         )
     }
 
@@ -60,9 +61,14 @@ impl ProxyServer {
         db: Arc<Database>,
         _app_handle: Option<tauri::AppHandle>,
         locks: super::switch_lock::SwitchLockManager,
+        codex_oauth: Option<Arc<super::providers::codex_oauth_auth::CodexOAuthManager>>,
     ) -> Self {
         let state = ProxyState {
-            cpa: Arc::new(crate::cpa::gateway::Gateway::new(db.clone(), locks)),
+            cpa: Arc::new(crate::cpa::gateway::Gateway::new(
+                db.clone(),
+                locks,
+                codex_oauth,
+            )),
             db,
             config: Arc::new(RwLock::new(config.clone())),
             status: Arc::new(RwLock::new(ProxyStatus::default())),
@@ -375,6 +381,16 @@ impl ProxyServer {
             .route("/gemini/v1beta/*path", any(crate::cpa::gateway::forward))
             // Gemini 的 GA 版本也叫 /v1，给原 SDK 留一条出口
             .route("/gemini/v1/*path", any(crate::cpa::gateway::forward))
+            // Universal Local API Gateway (API Key protected, OpenAI/Anthropic/Gemini compatible)
+            .route(
+                "/gateway/v1/models",
+                get(crate::cpa::gateway::handle_gateway_models),
+            )
+            .route(
+                "/gateway/models",
+                get(crate::cpa::gateway::handle_gateway_models),
+            )
+            .route("/gateway/*path", any(crate::cpa::gateway::forward_gateway))
             // 提高默认请求体大小限制（避免 413 Payload Too Large）
             .layer(DefaultBodyLimit::max(handlers::MAX_REQUEST_BODY_BYTES))
             // 拒绝网页发来的请求（最外层，读请求体之前）：见 browser_guard
@@ -405,6 +421,40 @@ impl ProxyServer {
 
     pub async fn refresh_cpa(&self, app: &crate::app_config::AppType) {
         self.state.cpa.invalidate(app).await;
+    }
+
+    pub async fn invalidate_cpa_namespace(&self, namespace: &str) {
+        self.state.cpa.invalidate_namespace(namespace).await;
+    }
+
+    pub async fn cpa_diagnostics(&self) -> crate::cpa::gateway::CpaDiagnosticsSnapshot {
+        self.state.cpa.diagnostics().await
+    }
+
+    pub async fn cpa_read_logs(&self, namespace: &str, max_lines: usize) -> Result<String, String> {
+        self.state.cpa.read_logs(namespace, max_lines).await
+    }
+
+    pub async fn cpa_restart_namespace(&self, namespace: &str) -> Result<(), String> {
+        self.state.cpa.restart_namespace(namespace).await
+    }
+
+    pub async fn cpa_provider_health(
+        &self,
+        namespace: &str,
+    ) -> Result<Vec<crate::cpa::kernel::CpaProviderCredentialStatus>, String> {
+        self.state.cpa.provider_health(namespace).await
+    }
+
+    pub async fn cpa_reset_provider_cooldown(
+        &self,
+        namespace: &str,
+        provider_id: &str,
+    ) -> Result<(), String> {
+        self.state
+            .cpa
+            .reset_provider_cooldown(namespace, provider_id)
+            .await
     }
 }
 

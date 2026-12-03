@@ -12,6 +12,14 @@ impl CodexOAuthManager {
         self.resolve_default_account_id().await
     }
 
+    /// 获取指定账号的邮箱（如果已记录）
+    pub async fn account_email(&self, account_id: &str) -> Option<String> {
+        let accounts = self.accounts.read().await;
+        accounts
+            .get(account_id)
+            .and_then(|account| account.email.clone())
+    }
+
     /// 将本地账号 ID 解析为上游 ChatGPT workspace ID。
     pub async fn chatgpt_account_id_for_account(
         &self,

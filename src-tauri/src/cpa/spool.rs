@@ -37,6 +37,10 @@ struct Model {
     protocol: String,
     usage_provider: String,
     auth_index: String,
+    #[serde(default)]
+    is_oauth: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_app: Option<String>,
 }
 
 impl From<&CpaModel> for Model {
@@ -50,6 +54,8 @@ impl From<&CpaModel> for Model {
             protocol: model.protocol.clone(),
             usage_provider: model.usage_provider.clone(),
             auth_index: model.auth_index.clone(),
+            is_oauth: model.is_oauth,
+            source_app: model.source_app.clone(),
         }
     }
 }
@@ -128,6 +134,8 @@ impl Snapshot {
                 protocol: model.protocol.clone(),
                 usage_provider: model.usage_provider.clone(),
                 auth_index: model.auth_index.clone(),
+                is_oauth: model.is_oauth,
+                source_app: model.source_app.clone(),
             });
         }
         Ok((app, models))
@@ -342,6 +350,24 @@ pub(crate) fn replay(db: &Database) -> Result<usize, String> {
     replay_at(&crate::config::get_app_config_dir(), db)
 }
 
+/// Return how many pending usage spool files are waiting to be archived.
+pub(crate) fn pending_count() -> Result<usize, String> {
+    let _guard = SPOOL_LOCK
+        .lock()
+        .map_err(|_| "CPA pending usage lock is unavailable")?;
+    let Some(dir) = directory(&crate::config::get_app_config_dir(), false)? else {
+        return Ok(0);
+    };
+    let mut count = 0;
+    for entry in fs::read_dir(dir).map_err(|_| "Cannot list CPA pending usage")? {
+        let entry = entry.map_err(|_| "Cannot inspect CPA pending usage entry")?;
+        if entry.path().extension().and_then(|v| v.to_str()) == Some("json") {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -359,6 +385,8 @@ mod tests {
             protocol: "codex".into(),
             usage_provider: "codex".into(),
             auth_index: "0123456789abcdef".into(),
+            is_oauth: false,
+            source_app: None,
         }
     }
 

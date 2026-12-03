@@ -7,8 +7,26 @@
     "install": "Установить ядро",
     "installing": "Установка…",
     "downloadHint": "Загрузка официального выпуска и проверка контрольной суммы. Это может занять несколько минут.",
-    "unsupported": "Установка ядра пока поддерживает только Windows x64.",
-    "failed": "Операция с ядром CPA завершилась ошибкой."
+    "unsupported": "Встроенная установка ядра CPA не поддерживается для этой платформы/архитектуры.",
+    "failed": "Операция с ядром CPA завершилась ошибкой.",
+    "reinstall": "Переустановить",
+    "reinstalling": "Переустановка…",
+    "uninstall": "Удалить",
+    "uninstallTitle": "Удалить ядро CPA",
+    "uninstallMessage": "Удаляется только управляемый бинарник CLIProxyAPI. Провайдеры, профили и статистика сохранятся.",
+    "stopBeforeMaintain": "Сначала остановите локальную маршрутизацию.",
+    "diagnosticsTitle": "Диагностика выполнения",
+    "activeInstances": "Активные экземпляры: {{count}}",
+    "pendingUsage": "Ожидающие файлы учёта: {{count}}",
+    "noActiveInstances": "Активных экземпляров CPA сейчас нет.",
+    "instanceMeta": "Провайдеров: {{providers}} · OAuth: {{oauth}} · Моделей: {{models}} · {{strategy}}",
+    "viewLogs": "Логи",
+    "restartInstance": "Перезапустить",
+    "restarted": "Экземпляр CPA для {{namespace}} сброшен.",
+    "logsDialogTitle": "Логи CPA ({{namespace}})",
+    "logsRedactedHint": "Токены и API-ключи автоматически скрываются.",
+    "logsUnavailable": "Не удалось прочитать логи CPA.",
+    "logsEmpty": "Логи пока пусты."
   },
   "app": {
     "title": "Agent Party",
@@ -5498,5 +5516,41 @@
     "promptRemoveAria": "Удалить промпт из глобальной конфигурации {{app}}",
     "promptDistribute": "Распределить между несколькими Agent",
     "promptUnapplied": "Не распределён"
+  },
+  "cpaPolicy": {
+    "strategy": "Стратегия маршрутизации",
+    "strategyFillFirst": "По приоритету (fill-first)",
+    "strategyRoundRobin": "Круговая (round-robin)",
+    "strategyHint": "Приоритетная использует порядок очереди; круговая равномерно распределяет запросы.",
+    "maxRetryInterval": "Макс. ожидание охлаждения (сек.)",
+    "maxRetryIntervalHint": "Максимум секунд ожидания при кратком охлаждении (0–300, 0 — без ожидания)."
+  },
+  "cpaHealth": {
+    "degradedTitle": "CPA обнаружил {{count}} учётных данных в охлаждении или с ошибкой",
+    "coolingSeconds": "Охлаждение (~{{seconds}} с)",
+    "errorStatus": "Ошибка учётных данных или авторизации",
+    "resetCooldown": "Сбросить охлаждение",
+    "cooldownReset": "Охлаждение для «{{name}}» сброшено"
+  },
+  "universalGateway": {
+    "title": "Универсальный локальный API-шлюз",
+    "description": "Предоставляет локальный OpenAI/Anthropic/Gemini-совместимый шлюз для Cursor, Cline, Cherry Studio и скриптов с переиспользованием провайдеров и OAuth-аккаунтов.",
+    "enable": "Включить универсальный API-шлюз",
+    "enableHint": "После включения внешние клиенты смогут обращаться к выбранным провайдерам по ключам ниже.",
+    "endpoints": "Адреса шлюза",
+    "endpointsHint": "Укажите нужный Base URL и активный API-ключ в вашем клиенте.",
+    "strategy": "Стратегия маршрутизации шлюза",
+    "publishedProviders": "Опубликованные провайдеры и аккаунты",
+    "publishedProvidersHint": "Выберите провайдеров или OAuth-аккаунты; при желании задайте префикс моделей.",
+    "noProviders": "Нет доступных провайдеров.",
+    "prefixPlaceholder": "Префикс (напр. anth)",
+    "apiKeys": "Клиентские API-ключи",
+    "apiKeysHint": "Каждый запрос к /gateway требует активный API-ключ.",
+    "keyNamePlaceholder": "Имя клиента (напр. Cursor)",
+    "createKey": "Создать ключ",
+    "noKeys": "API-ключи ещё не созданы.",
+    "keyCreated": "API-ключ шлюза создан",
+    "saved": "Настройки шлюза сохранены",
+    "saveFailed": "Не удалось сохранить настройки шлюза"
   }
 }

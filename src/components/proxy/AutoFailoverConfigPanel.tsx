@@ -4,9 +4,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Save, Loader2, Info } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { useAppProxyConfig, useUpdateAppProxyConfig } from "@/lib/query/proxy";
+import {
+  useCpaRoutingPolicy,
+  useSetCpaRoutingPolicy,
+} from "@/lib/query/cpa";
+import type { CpaRoutingStrategy } from "@/lib/api/cpa";
 
 export interface AutoFailoverConfigPanelProps {
   appType: string;
@@ -19,12 +25,16 @@ export function AutoFailoverConfigPanel({
 }: AutoFailoverConfigPanelProps) {
   const { t } = useTranslation();
   const { data: config, isLoading, error } = useAppProxyConfig(appType);
+  const { data: cpaPolicy } = useCpaRoutingPolicy(appType);
   const updateConfig = useUpdateAppProxyConfig();
+  const updateCpaPolicy = useSetCpaRoutingPolicy();
 
   // 使用字符串状态以支持完全清空数字输入框
   const [formData, setFormData] = useState({
     autoFailoverEnabled: false,
     maxRetries: "3",
+    maxRetryInterval: "0",
+    strategy: "fill-first" as CpaRoutingStrategy,
     streamingFirstByteTimeout: "60",
     streamingIdleTimeout: "120",
     nonStreamingTimeout: "600",
@@ -32,43 +42,51 @@ export function AutoFailoverConfigPanel({
 
   useEffect(() => {
     if (config) {
-      setFormData({
+      setFormData((prev) => ({
+        ...prev,
         autoFailoverEnabled: config.autoFailoverEnabled,
         maxRetries: String(config.maxRetries),
         streamingFirstByteTimeout: String(config.streamingFirstByteTimeout),
         streamingIdleTimeout: String(config.streamingIdleTimeout),
         nonStreamingTimeout: String(config.nonStreamingTimeout),
-      });
+      }));
     }
   }, [config]);
 
+  useEffect(() => {
+    if (cpaPolicy) {
+      setFormData((prev) => ({
+        ...prev,
+        strategy: cpaPolicy.strategy,
+        maxRetryInterval: String(cpaPolicy.maxRetryInterval),
+      }));
+    }
+  }, [cpaPolicy]);
+
   const handleSave = async () => {
     if (!config) return;
-    // 解析数字，返回 NaN 表示无效输入
     const parseNum = (val: string) => {
       const trimmed = val.trim();
-      // 必须是纯数字
       if (!/^-?\d+$/.test(trimmed)) return NaN;
-      return parseInt(trimmed);
+      return parseInt(trimmed, 10);
     };
 
-    // 定义各字段的有效范围
     const ranges = {
       maxRetries: { min: 0, max: 10 },
+      maxRetryInterval: { min: 0, max: 300 },
       streamingFirstByteTimeout: { min: 1, max: 120 },
       streamingIdleTimeout: { min: 0, max: 600 },
       nonStreamingTimeout: { min: 60, max: 1200 },
     };
 
-    // 解析原始值
     const raw = {
       maxRetries: parseNum(formData.maxRetries),
+      maxRetryInterval: parseNum(formData.maxRetryInterval),
       streamingFirstByteTimeout: parseNum(formData.streamingFirstByteTimeout),
       streamingIdleTimeout: parseNum(formData.streamingIdleTimeout),
       nonStreamingTimeout: parseNum(formData.nonStreamingTimeout),
     };
 
-    // 校验是否超出范围（NaN 也视为无效）
     const errors: string[] = [];
     const checkRange = (
       value: number,
@@ -84,6 +102,11 @@ export function AutoFailoverConfigPanel({
       raw.maxRetries,
       ranges.maxRetries,
       t("proxy.autoFailover.maxRetries", "最大重试次数"),
+    );
+    checkRange(
+      raw.maxRetryInterval,
+      ranges.maxRetryInterval,
+      t("cpaPolicy.maxRetryInterval"),
     );
     checkRange(
       raw.streamingFirstByteTimeout,
@@ -121,6 +144,13 @@ export function AutoFailoverConfigPanel({
         streamingIdleTimeout: raw.streamingIdleTimeout,
         nonStreamingTimeout: raw.nonStreamingTimeout,
       });
+      await updateCpaPolicy.mutateAsync({
+        appType,
+        policy: {
+          strategy: formData.strategy,
+          maxRetryInterval: raw.maxRetryInterval,
+        },
+      });
       toast.success(
         t("proxy.autoFailover.configSaved", "自动故障转移配置已保存"),
         { closeButton: true },
@@ -137,6 +167,8 @@ export function AutoFailoverConfigPanel({
       setFormData({
         autoFailoverEnabled: config.autoFailoverEnabled,
         maxRetries: String(config.maxRetries),
+        maxRetryInterval: String(cpaPolicy?.maxRetryInterval ?? 0),
+        strategy: cpaPolicy?.strategy ?? "fill-first",
         streamingFirstByteTimeout: String(config.streamingFirstByteTimeout),
         streamingIdleTimeout: String(config.streamingIdleTimeout),
         nonStreamingTimeout: String(config.nonStreamingTimeout),
@@ -152,7 +184,8 @@ export function AutoFailoverConfigPanel({
     );
   }
 
-  const isDisabled = disabled || updateConfig.isPending;
+  const saving = updateConfig.isPending || updateCpaPolicy.isPending;
+  const isDisabled = disabled || saving;
 
   return (
     <div className="border-0 rounded-none shadow-none bg-transparent">
@@ -173,11 +206,39 @@ export function AutoFailoverConfigPanel({
           </AlertDescription>
         </Alert>
 
-        {/* 重试与超时配置 */}
+        {/* CPA 路由调度与重试配置 */}
         <div className="space-y-4 rounded-lg border border-white/10 bg-subtle p-4">
           <h4 className="text-sm font-semibold">
             {t("proxy.autoFailover.retrySettings", "重试与超时设置")}
           </h4>
+
+          <div className="space-y-2">
+            <Label>{t("cpaPolicy.strategy")}</Label>
+            <div>
+              <SegmentedControl
+                size="sm"
+                aria-label={t("cpaPolicy.strategy")}
+                value={formData.strategy}
+                onValueChange={(value) =>
+                  setFormData({
+                    ...formData,
+                    strategy: value as CpaRoutingStrategy,
+                  })
+                }
+                items={[
+                  {
+                    value: "fill-first",
+                    label: t("cpaPolicy.strategyFillFirst"),
+                  },
+                  {
+                    value: "round-robin",
+                    label: t("cpaPolicy.strategyRoundRobin"),
+                  },
+                ]}
+              />
+            </div>
+            <p className="text-xs text-fg-2">{t("cpaPolicy.strategyHint")}</p>
+          </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -200,6 +261,26 @@ export function AutoFailoverConfigPanel({
                   "proxy.autoFailover.maxRetriesHint",
                   "请求失败时的重试次数（0-10）",
                 )}
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor={`maxRetryInterval-${appType}`}>
+                {t("cpaPolicy.maxRetryInterval")}
+              </Label>
+              <Input
+                id={`maxRetryInterval-${appType}`}
+                type="number"
+                min="0"
+                max="300"
+                value={formData.maxRetryInterval}
+                onChange={(e) =>
+                  setFormData({ ...formData, maxRetryInterval: e.target.value })
+                }
+                disabled={isDisabled}
+              />
+              <p className="text-xs text-fg-2">
+                {t("cpaPolicy.maxRetryIntervalHint")}
               </p>
             </div>
           </div>
@@ -311,7 +392,7 @@ export function AutoFailoverConfigPanel({
             onClick={handleSave}
             disabled={isDisabled}
           >
-            {updateConfig.isPending ? (
+            {saving ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
                 {t("common.saving", "保存中...")}

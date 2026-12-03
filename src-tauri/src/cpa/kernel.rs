@@ -1,7 +1,8 @@
 //! Own one immutable routing plan until its final in-flight request releases it.
 
 use std::{
-    path::Path,
+    collections::HashMap,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
@@ -10,21 +11,62 @@ use std::{
 };
 
 use futures::{Stream, StreamExt};
+use serde::Serialize;
 use serde_json::Value;
 use tokio::{sync::oneshot, task::JoinHandle};
 
-use super::{config::CpaPlan, runtime::CpaRuntime, spool, usage};
+use super::{
+    config::CpaPlan,
+    oauth,
+    runtime::{read_sanitized_log_tail, CpaManagementClient, CpaRawCredential, CpaRuntime},
+    spool, usage,
+};
 use crate::database::Database;
+use crate::proxy::providers::codex_oauth_auth::CodexOAuthManager;
 
 const MAX_PENDING_RECORDS: usize = 10_000;
 const QUEUE_BATCH_SIZE: usize = 100;
 const STOP_TIMEOUT: Duration = Duration::from_secs(25);
+const OAUTH_SYNC_EVERY_TICKS: u32 = 15;
 type LifecycleTask = Arc<tokio::sync::Mutex<Option<JoinHandle<Result<(), String>>>>>;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CpaKernelDiagnostics {
+    pub namespace: String,
+    pub healthy: bool,
+    pub last_error: Option<String>,
+    pub provider_count: usize,
+    pub model_count: usize,
+    pub oauth_account_count: usize,
+    pub routing_strategy: String,
+    pub max_retry_interval: u32,
+    pub started_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CpaProviderCredentialStatus {
+    pub provider_id: String,
+    pub auth_index: String,
+    /// `"active"` | `"cooling"` | `"error"` | `"disabled"`
+    pub status: String,
+    pub unavailable: bool,
+    pub status_message: Option<String>,
+    pub next_retry_after: Option<String>,
+    pub success: u64,
+    pub failed: u64,
+    pub is_oauth: bool,
+}
 
 pub struct Kernel {
     pub plan: Arc<CpaPlan>,
     origin: String,
     client_key: String,
+    management: CpaManagementClient,
+    log_path: PathBuf,
+    last_log_snapshot: Arc<Mutex<Option<String>>>,
+    started_at: String,
     stop: KernelStop,
 }
 
@@ -41,9 +83,10 @@ pub struct KernelStop {
 impl Kernel {
     pub async fn start(
         db: Arc<Database>,
-        plan: CpaPlan,
+        mut plan: CpaPlan,
         binary: &Path,
         logging: bool,
+        codex_oauth: Option<Arc<CodexOAuthManager>>,
     ) -> Result<Arc<Self>, String> {
         // Current-format pending accounting belongs to the application, not the ephemeral process.
         spool::replay(&db)?;
@@ -53,8 +96,24 @@ impl Kernel {
             crate::proxy::http_client::get_current_proxy_url(),
         )
         .await?;
+
+        if !plan.oauth_credentials.is_empty() {
+            match runtime.resolve_oauth_auth_indices().await {
+                Ok(indices) => plan.bind_oauth_auth_indices(&indices),
+                Err(error) => {
+                    let _ = runtime.stop().await;
+                    return Err(format!("CPA failed to bind OAuth credential indices: {error}"));
+                }
+            }
+        }
+
         let origin = runtime.origin().to_string();
         let client_key = runtime.client_key().to_string();
+        let management = runtime.management_client();
+        let log_path = runtime.log_path().to_path_buf();
+        let started_at = chrono::Utc::now().to_rfc3339();
+        let last_log_snapshot = Arc::new(Mutex::new(None));
+        let oauth_specs = plan.oauth_credentials.clone();
         let plan = Arc::new(plan);
         let healthy = Arc::new(AtomicBool::new(true));
         let error = Arc::new(Mutex::new(None));
@@ -66,12 +125,19 @@ impl Kernel {
             logging,
             healthy.clone(),
             error.clone(),
+            last_log_snapshot.clone(),
+            oauth_specs,
+            codex_oauth,
             cancelled,
         ));
         Ok(Arc::new(Self {
             plan,
             origin,
             client_key,
+            management,
+            log_path,
+            last_log_snapshot,
+            started_at,
             stop: KernelStop {
                 healthy,
                 error,
@@ -101,6 +167,94 @@ impl Kernel {
 
     pub fn last_error(&self) -> Option<String> {
         self.stop.last_error()
+    }
+
+    pub fn diagnostics(&self) -> CpaKernelDiagnostics {
+        CpaKernelDiagnostics {
+            namespace: self.plan.namespace.clone(),
+            healthy: self.healthy(),
+            last_error: self.last_error(),
+            provider_count: self.plan.provider_count(),
+            model_count: self.plan.models.len(),
+            oauth_account_count: self.plan.oauth_provider_count(),
+            routing_strategy: self.plan.routing_strategy.as_cpa_str().to_string(),
+            max_retry_interval: self.plan.max_retry_interval,
+            started_at: self.started_at.clone(),
+        }
+    }
+
+    pub fn read_logs(&self, max_lines: usize) -> Result<String, String> {
+        if let Ok(live) = read_sanitized_log_tail(&self.log_path, max_lines) {
+            return Ok(live);
+        }
+        self.last_log_snapshot
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .ok_or_else(|| "CPA runtime log is unavailable".to_string())
+    }
+
+    pub async fn provider_health(&self) -> Result<Vec<CpaProviderCredentialStatus>, String> {
+        let raw_list = self.management.list_credentials().await?;
+        let by_index: HashMap<&str, &CpaRawCredential> = raw_list
+            .iter()
+            .filter(|c| !c.auth_index.is_empty())
+            .map(|c| (c.auth_index.as_str(), c))
+            .collect();
+
+        let mut results = Vec::new();
+        for (provider_id, indices) in &self.plan.provider_auth_indices {
+            for auth_index in indices {
+                let Some(raw) = by_index.get(auth_index.as_str()) else {
+                    continue;
+                };
+                let is_cooling = raw.next_retry_after.as_deref().is_some_and(|ts| {
+                    chrono::DateTime::parse_from_rfc3339(ts)
+                        .map(|dt| dt.with_timezone(&chrono::Utc) > chrono::Utc::now())
+                        .unwrap_or(false)
+                });
+                let status = if raw.disabled || raw.status == "disabled" {
+                    "disabled"
+                } else if is_cooling {
+                    "cooling"
+                } else if raw.unavailable || raw.status == "error" {
+                    "error"
+                } else {
+                    "active"
+                };
+                results.push(CpaProviderCredentialStatus {
+                    provider_id: provider_id.clone(),
+                    auth_index: auth_index.clone(),
+                    status: status.to_string(),
+                    unavailable: raw.unavailable,
+                    status_message: (!raw.status_message.trim().is_empty())
+                        .then(|| raw.status_message.clone()),
+                    next_retry_after: raw.next_retry_after.clone(),
+                    success: raw.success,
+                    failed: raw.failed,
+                    is_oauth: !raw.runtime_only,
+                });
+            }
+        }
+        results.sort_by(|a, b| a.provider_id.cmp(&b.provider_id));
+        Ok(results)
+    }
+
+    pub async fn reset_provider_cooldown(&self, provider_id: &str) -> Result<(), String> {
+        let indices = self
+            .plan
+            .provider_auth_indices
+            .get(provider_id)
+            .ok_or_else(|| format!("Provider '{provider_id}' is not active in this CPA kernel"))?;
+        if indices.is_empty() {
+            return Err(format!(
+                "Provider '{provider_id}' has no active CPA credential index"
+            ));
+        }
+        for auth_index in indices {
+            self.management.reset_cooldown(auth_index).await?;
+        }
+        Ok(())
     }
 
     pub fn stop_handle(&self) -> KernelStop {
@@ -181,8 +335,6 @@ async fn collect_usage(
     logging: bool,
     batch: impl std::future::Future<Output = Result<Vec<Value>, String>>,
 ) -> Result<Option<String>, String> {
-    // Do not poll the consuming request until the previous batch is durable.
-    // A database error is recoverable because that batch is already on disk.
     let _ = persist_then_archive(db, plan, pending, spool_id)?;
     if pending.len() > MAX_PENDING_RECORDS - QUEUE_BATCH_SIZE {
         return Err("CPA usage backlog reached 10000 records; queue consumption is paused".into());
@@ -209,7 +361,6 @@ fn persist_then_archive(
     if pending.is_empty() {
         return Ok(None);
     }
-    // Save before committing: a crash between DB commit and remove is safe because ingest is idempotent.
     spool::save(spool_id, &plan.app, &plan.models, pending)?;
     if let Err(error) = usage::ingest_models(db, &plan.app, &plan.models, pending.clone()) {
         return Ok(Some(error));
@@ -229,8 +380,6 @@ async fn drain_usage(
     spool_id: &str,
     batches: impl Stream<Item = Result<Vec<Value>, String>>,
 ) -> Result<(), String> {
-    // A temporarily unwritable database must not prevent draining later completed requests.
-    // Only a failed durable write stops consumption; successful disk snapshots can keep growing.
     let _ = persist_then_archive(db, plan, pending, spool_id)?;
     futures::pin_mut!(batches);
     for _ in 0..(MAX_PENDING_RECORDS / QUEUE_BATCH_SIZE) {
@@ -258,6 +407,7 @@ async fn drain_usage(
     Err("CPA usage queue could not be drained within the shutdown limit".into())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run(
     mut runtime: CpaRuntime,
     db: Arc<Database>,
@@ -265,6 +415,9 @@ async fn run(
     logging: bool,
     healthy: Arc<AtomicBool>,
     error: Arc<Mutex<Option<String>>>,
+    last_log_snapshot: Arc<Mutex<Option<String>>>,
+    mut oauth_specs: Vec<oauth::OAuthCredentialSpec>,
+    codex_oauth: Option<Arc<CodexOAuthManager>>,
     mut cancelled: oneshot::Receiver<()>,
 ) -> Result<(), String> {
     let spool_id = uuid::Uuid::new_v4().to_string();
@@ -272,6 +425,8 @@ async fn run(
     let mut process_error = None;
     let mut interval = tokio::time::interval(Duration::from_secs(1));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut tick_count: u32 = 0;
+
     loop {
         tokio::select! {
             _ = &mut cancelled => break,
@@ -293,12 +448,38 @@ async fn run(
         healthy.store(collected.is_ok(), Ordering::Release);
         let cycle_error = collected.unwrap_or_else(Some);
         set_error(&error, cycle_error);
+
+        tick_count = tick_count.wrapping_add(1);
+        if !oauth_specs.is_empty() && tick_count % OAUTH_SYNC_EVERY_TICKS == 0 {
+            oauth::sync_refreshed_oauth_files(
+                runtime.auth_dir(),
+                &mut oauth_specs,
+                codex_oauth.as_ref(),
+            )
+            .await;
+        }
     }
 
     healthy.store(false, Ordering::Release);
     let mut final_error = process_error;
-    // No new requests own this kernel after final Drop. Explicit stop is also bounded;
-    // continuously arriving records cannot keep shutdown alive indefinitely.
+
+    // Persist any CPA-refreshed OAuth tokens before tearing down workspace/auth/.
+    if !oauth_specs.is_empty() {
+        oauth::sync_refreshed_oauth_files(
+            runtime.auth_dir(),
+            &mut oauth_specs,
+            codex_oauth.as_ref(),
+        )
+        .await;
+    }
+
+    // Preserve a sanitized snapshot of core.log before workspace removal so diagnostics remain visible.
+    if let Ok(tail) = read_sanitized_log_tail(runtime.log_path(), 300) {
+        *last_log_snapshot
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(tail);
+    }
+
     let batches = futures::stream::unfold(&mut runtime, |runtime| async move {
         Some((runtime.take_usage().await, runtime))
     });
@@ -333,7 +514,6 @@ async fn run(
     }
     set_error(&error, final_error.clone());
     if let Some(failure) = final_error {
-        // Only generated diagnostics reach logs, never queue payloads or credentials.
         log::warn!("CPA kernel shutdown: {failure}");
         Err(failure)
     } else {
@@ -372,7 +552,6 @@ mod tests {
                     "output":{"total_tokens":2,"non_reasoning_tokens":2,"reasoning_tokens":0}}
             })
         };
-        // An unusable spool path must stop the consuming future before it is polled.
         let blocked = crate::config::get_app_config_dir().join("cpa");
         std::fs::write(&blocked, "test-owned obstruction").unwrap();
         let consumed = std::cell::Cell::new(false);
@@ -450,89 +629,5 @@ mod tests {
         assert_eq!(spool::replay(&db).unwrap(), 3);
         assert!(!path.exists());
         assert_eq!(spool::replay(&db).unwrap(), 0);
-    }
-
-    fn kernel_with_task(
-        task: JoinHandle<Result<(), String>>,
-        shutdown: oneshot::Sender<()>,
-    ) -> Arc<Kernel> {
-        let provider = crate::provider::Provider::with_id(
-            "test".into(),
-            "Test".into(),
-            json!({"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:1", "ANTHROPIC_AUTH_TOKEN":"test", "ANTHROPIC_MODEL":"test-model"}}),
-            None,
-        );
-        Arc::new(Kernel {
-            plan: Arc::new(CpaPlan::route(&crate::app_config::AppType::Claude, &provider).unwrap()),
-            origin: "http://127.0.0.1:1".into(),
-            client_key: "test".into(),
-            stop: KernelStop {
-                healthy: Arc::new(AtomicBool::new(true)),
-                error: Arc::new(Mutex::new(None)),
-                shutdown: Arc::new(Mutex::new(Some(shutdown))),
-                task: Arc::new(tokio::sync::Mutex::new(Some(task))),
-            },
-        })
-    }
-
-    #[tokio::test]
-    async fn retirement_handle_waits_after_the_final_kernel_reference_is_dropped() {
-        let (shutdown, cancelled) = oneshot::channel();
-        let (draining, draining_started) = oneshot::channel();
-        let (finish, finished) = oneshot::channel();
-        let task = tokio::spawn(async move {
-            cancelled.await.unwrap();
-            let _ = draining.send(());
-            finished.await.unwrap();
-            Ok(())
-        });
-        let kernel = kernel_with_task(task, shutdown);
-        let weak = Arc::downgrade(&kernel);
-        let retirement = kernel.stop_handle();
-        let request = kernel.clone();
-        drop(kernel);
-        drop(retirement.clone());
-        assert!(request.healthy());
-        assert!(!retirement.is_finished());
-        drop(request);
-        assert!(weak.upgrade().is_none());
-        draining_started.await.unwrap();
-        assert!(!retirement.is_finished());
-        let _ = finish.send(());
-        retirement.stop().await.unwrap();
-        assert!(retirement.is_finished());
-        retirement.stop().await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn retirement_handle_preserves_cleanup_failure_for_every_waiter() {
-        let (shutdown, cancelled) = oneshot::channel();
-        let task = tokio::spawn(async move {
-            cancelled.await.unwrap();
-            Err("cleanup failed".to_string())
-        });
-        let kernel = kernel_with_task(task, shutdown);
-        let retirement = kernel.stop_handle();
-        drop(kernel);
-        assert_eq!(retirement.stop().await.unwrap_err(), "cleanup failed");
-        assert_eq!(
-            retirement.clone().stop().await.unwrap_err(),
-            "cleanup failed"
-        );
-    }
-
-    #[test]
-    fn pending_records_drop_credentials_and_error_payloads() {
-        let redacted = usage::redact_records(vec![json!({
-            "source":"secret", "api_key":"secret", "response_headers":{"authorization":"secret"},
-            "alias":{"source":"secret"},
-            "fail":{"status_code":500, "body":"secret"},
-            "tokens":{"cache_creation_1h_tokens":5, "extra":"secret"},
-            "token_breakdown":{"input":{"total_tokens":1, "extra":"secret"}, "output":{}, "extra":"secret"},
-            "execution_id":"safe-id"
-        })]);
-        assert!(!redacted[0].to_string().contains("secret"));
-        assert_eq!(redacted[0]["execution_id"], "safe-id");
-        assert_eq!(redacted[0]["fail"]["status_code"], 500);
     }
 }

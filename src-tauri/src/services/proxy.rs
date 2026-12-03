@@ -23,6 +23,7 @@ pub struct ProxyService {
     /// AppHandle，用于传递给 ProxyServer 以支持故障转移时的 UI 更新
     app_handle: Arc<RwLock<Option<tauri::AppHandle>>>,
     switch_locks: SwitchLockManager,
+    codex_oauth: Option<Arc<crate::proxy::providers::codex_oauth_auth::CodexOAuthManager>>,
     #[cfg(any(test, feature = "test-hooks"))]
     cpa_lifecycle_mock: bool,
 }
@@ -50,11 +51,19 @@ pub(crate) fn proxy_origin(host: &str, listen_port: u16) -> String {
 
 impl ProxyService {
     pub fn new(db: Arc<Database>) -> Self {
+        Self::new_with_oauth(db, None)
+    }
+
+    pub fn new_with_oauth(
+        db: Arc<Database>,
+        codex_oauth: Option<Arc<crate::proxy::providers::codex_oauth_auth::CodexOAuthManager>>,
+    ) -> Self {
         Self {
             db,
             server: Arc::new(RwLock::new(None)),
             app_handle: Arc::new(RwLock::new(None)),
             switch_locks: SwitchLockManager::new(),
+            codex_oauth,
             #[cfg(any(test, feature = "test-hooks"))]
             cpa_lifecycle_mock: false,
         }
@@ -144,6 +153,7 @@ impl ProxyService {
             self.db.clone(),
             app_handle,
             self.switch_locks.clone(),
+            self.codex_oauth.clone(),
         );
         let info = server
             .start()
@@ -537,6 +547,7 @@ impl ProxyService {
             self.db.clone(),
             app_handle,
             self.switch_locks.clone(),
+            self.codex_oauth.clone(),
         );
         let info = server.start().await.map_err(|e| e.to_string())?;
         if let Err(e) = self
@@ -611,6 +622,68 @@ impl ProxyService {
             server.refresh_cpa(app).await;
         }
         Ok(())
+    }
+
+    pub async fn invalidate_cpa_namespace(&self, namespace: &str) {
+        if let Some(server) = self.server.read().await.as_ref() {
+            server.invalidate_cpa_namespace(namespace).await;
+        }
+    }
+
+    pub async fn cpa_diagnostics(&self) -> crate::cpa::gateway::CpaDiagnosticsSnapshot {
+        if let Some(server) = self.server.read().await.as_ref() {
+            server.cpa_diagnostics().await
+        } else {
+            crate::cpa::gateway::CpaDiagnosticsSnapshot {
+                pending_usage_files: crate::cpa::spool::pending_count().unwrap_or(0),
+                kernels: Vec::new(),
+            }
+        }
+    }
+
+    pub async fn cpa_read_logs(&self, namespace: &str, max_lines: usize) -> Result<String, String> {
+        self.server
+            .read()
+            .await
+            .as_ref()
+            .ok_or("Local routing is not running")?
+            .cpa_read_logs(namespace, max_lines)
+            .await
+    }
+
+    pub async fn cpa_restart_namespace(&self, namespace: &str) -> Result<(), String> {
+        self.server
+            .read()
+            .await
+            .as_ref()
+            .ok_or("Local routing is not running")?
+            .cpa_restart_namespace(namespace)
+            .await
+    }
+
+    pub async fn cpa_provider_health(
+        &self,
+        namespace: &str,
+    ) -> Result<Vec<crate::cpa::kernel::CpaProviderCredentialStatus>, String> {
+        if let Some(server) = self.server.read().await.as_ref() {
+            server.cpa_provider_health(namespace).await
+        } else {
+            Ok(Vec::new())
+        }
+    }
+
+    pub async fn cpa_reset_provider_cooldown(
+        &self,
+        namespace: &str,
+        provider_id: &str,
+    ) -> Result<(), String> {
+        self.server
+            .read()
+            .await
+            .as_ref()
+            .ok_or("Local routing is not running")?
+            .cpa_reset_provider_cooldown(namespace, provider_id)
+            .await
     }
 
     /// 移出故障转移队列：DB 清掉它的健康状态，运行中的路由也丢掉它的熔断器，

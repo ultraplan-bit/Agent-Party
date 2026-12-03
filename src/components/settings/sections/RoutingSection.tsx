@@ -23,6 +23,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { AutoFailoverConfigPanel } from "@/components/proxy/AutoFailoverConfigPanel";
 import { CpaCoreSection } from "@/components/settings/CpaCoreSection";
+import { UniversalGatewaySection } from "@/components/settings/UniversalGatewaySection";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
 import { MODE_TONE } from "@/components/providers/mode/ModeTabs";
 import {
@@ -435,6 +436,10 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
           </Button>
         )}
       </SettingsBlock>
+
+      <UniversalGatewaySection
+        proxyOrigin={`http://${clientHost.trim() || defaultClientHost(config?.listenAddress ?? "127.0.0.1")}:${config?.listenPort ?? 15721}`}
+      />
 
       {failoverApp && (
         <SettingsBlock

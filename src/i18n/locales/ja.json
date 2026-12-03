@@ -7,8 +7,26 @@
     "install": "コアをインストール",
     "installing": "インストール中…",
     "downloadHint": "公式リリースをダウンロードし、チェックサムを検証しています。数分かかる場合があります。",
-    "unsupported": "コアのインストールは現在 Windows x64 のみ対応しています。",
-    "failed": "CPA コアの操作に失敗しました。"
+    "unsupported": "このプラットフォームまたはアーキテクチャでは同梱 CPA コアのインストールは未対応です。",
+    "failed": "CPA コアの操作に失敗しました。",
+    "reinstall": "再インストール",
+    "reinstalling": "再インストール中…",
+    "uninstall": "アンインストール",
+    "uninstallTitle": "CPA コアをアンインストール",
+    "uninstallMessage": "管理対象の CLIProxyAPI 実行ファイルのみを削除します。プロバイダー・プロファイル・利用履歴は保持されます。",
+    "stopBeforeMaintain": "再インストールまたはアンインストール前にローカルルーティングを停止してください。",
+    "diagnosticsTitle": "ランタイム診断",
+    "activeInstances": "稼働インスタンス：{{count}}",
+    "pendingUsage": "未アーカイブ利用ファイル：{{count}}",
+    "noActiveInstances": "稼働中の CPA インスタンスはありません。",
+    "instanceMeta": "{{providers}} プロバイダー · {{oauth}} OAuth アカウント · {{models}} モデル · {{strategy}}",
+    "viewLogs": "ログを見る",
+    "restartInstance": "再起動",
+    "restarted": "{{namespace}} の CPA インスタンスをリセットしました。次回リクエスト時に起動します。",
+    "logsDialogTitle": "CPA ランタイムログ（{{namespace}}）",
+    "logsRedactedHint": "一般的なトークンや API キーは自動的にマスクされます。",
+    "logsUnavailable": "CPA ランタイムログを読み取れません。",
+    "logsEmpty": "ログ出力はまだありません。"
   },
   "app": {
     "title": "Agent Party",
@@ -5500,5 +5518,41 @@
     "promptRemoveAria": "{{app}} のグローバル設定からプロンプトを解除",
     "promptDistribute": "複数の Agent に配布",
     "promptUnapplied": "未配布"
+  },
+  "cpaPolicy": {
+    "strategy": "ルーティング戦略",
+    "strategyFillFirst": "優先順（fill-first）",
+    "strategyRoundRobin": "ラウンドロビン",
+    "strategyHint": "優先順はキュー順でフォールバックし、ラウンドロビンは対象間で均等に分散します。",
+    "maxRetryInterval": "クールダウン最大待機（秒）",
+    "maxRetryIntervalHint": "一時クールダウン時の最大待機秒数（0-300、0 は待機なし）。"
+  },
+  "cpaHealth": {
+    "degradedTitle": "CPA が {{count}} 件の認証情報のクールダウンまたは異常を検出",
+    "coolingSeconds": "クールダウン中（残り約 {{seconds}} 秒）",
+    "errorStatus": "認証エラーまたは異常",
+    "resetCooldown": "クールダウン解除",
+    "cooldownReset": "「{{name}}」のクールダウンを解除しました"
+  },
+  "universalGateway": {
+    "title": "ユニバーサルローカル API ゲートウェイ",
+    "description": "既存の登録プロバイダー、OAuth アカウント、利用統計を再利用し、Cursor・Cline・Cherry Studio 等向けに OpenAI / Anthropic / Gemini 互換のローカルエンドポイントを提供します。",
+    "enable": "ユニバーサル API ゲートウェイを有効化",
+    "enableHint": "有効にすると下のエンドポイントと API キーで外部クライアントから利用できます。",
+    "endpoints": "ゲートウェイエンドポイント",
+    "endpointsHint": "外部クライアントで対応する Base URL と API キーを設定してください。",
+    "strategy": "ゲートウェイスケジューリング戦略",
+    "publishedProviders": "公開するプロバイダーとアカウント",
+    "publishedProvidersHint": "ゲートウェイに公開する既存プロバイダーまたは OAuth アカウントを選択してください。",
+    "noProviders": "公開可能なプロバイダーがありません。",
+    "prefixPlaceholder": "任意プレフィックス（例: anth）",
+    "apiKeys": "クライアント API キー",
+    "apiKeysHint": "すべての /gateway リクエストに有効な API キーが必要です。",
+    "keyNamePlaceholder": "クライアント名（例: Cursor）",
+    "createKey": "キー作成",
+    "noKeys": "API キーがまだありません。",
+    "keyCreated": "ゲートウェイ API キーを作成しました",
+    "saved": "ユニバーサルゲートウェイ設定を保存しました",
+    "saveFailed": "ユニバーサルゲートウェイ設定の保存に失敗しました"
   }
 }

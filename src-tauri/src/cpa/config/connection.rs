@@ -357,10 +357,18 @@ pub(super) fn connection(app: &AppType, provider: &Provider) -> Result<Connectio
             }
         }
     }
+    let proxy_url = crate::cpa::policy::resolve_provider_proxy_url(
+        provider
+            .meta
+            .as_ref()
+            .and_then(|meta| meta.proxy_url.as_deref()),
+        Some(&base),
+    )?;
     Ok(Connection {
         base_url: base,
         api_key,
         protocol,
         headers,
+        proxy_url,
     })
 }

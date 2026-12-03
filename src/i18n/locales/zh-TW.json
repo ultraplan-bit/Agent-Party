@@ -7,8 +7,26 @@
     "install": "安裝核心",
     "installing": "正在安裝…",
     "downloadHint": "正在下載官方版本並驗證檔案，可能需要幾分鐘。",
-    "unsupported": "核心安裝目前僅支援 Windows x64。",
-    "failed": "CPA 核心操作失敗。"
+    "unsupported": "目前平台或架構暫不支援內建 CPA 核心安裝。",
+    "failed": "CPA 核心操作失敗。",
+    "reinstall": "重裝核心",
+    "reinstalling": "正在重裝…",
+    "uninstall": "解除安裝",
+    "uninstallTitle": "解除安裝 CPA 核心",
+    "uninstallMessage": "僅移除受管的 CLIProxyAPI 執行檔，不會影響供應商、設定方案或歷史用量。",
+    "stopBeforeMaintain": "請先停止本地路由後再執行重裝或解除安裝。",
+    "diagnosticsTitle": "執行狀態診斷",
+    "activeInstances": "活躍執行個體：{{count}}",
+    "pendingUsage": "待歸檔用量檔：{{count}}",
+    "noActiveInstances": "目前沒有執行中的 CPA 核心執行個體。",
+    "instanceMeta": "{{providers}} 個供應商 · {{oauth}} 個 OAuth 帳號 · {{models}} 個模型 · {{strategy}}",
+    "viewLogs": "檢視日誌",
+    "restartInstance": "重啟執行個體",
+    "restarted": "已重設 {{namespace}} 的 CPA 執行個體，下次請求將重新啟動。",
+    "logsDialogTitle": "CPA 執行日誌（{{namespace}}）",
+    "logsRedactedHint": "已自動遮蔽常見憑證與金鑰欄位，僅顯示最新日誌尾端。",
+    "logsUnavailable": "無法讀取 CPA 執行日誌。",
+    "logsEmpty": "尚無日誌輸出。"
   },
   "app": {
     "title": "Agent Party",
@@ -5500,5 +5518,41 @@
     "promptRemoveAria": "從 {{app}} 全域設定撤下提示詞",
     "promptDistribute": "分發至多個 Agent",
     "promptUnapplied": "未分發"
+  },
+  "cpaPolicy": {
+    "strategy": "多供應商排程策略",
+    "strategyFillFirst": "主備優先",
+    "strategyRoundRobin": "輪詢均衡",
+    "strategyHint": "主備優先依佇列順序備援；輪詢均衡在同優先級供應商/帳號間平均分配請求。",
+    "maxRetryInterval": "重試冷卻等待上限（秒）",
+    "maxRetryIntervalHint": "憑證短暫冷卻時最多等待秒數，範圍 0-300，填 0 表示不等待。"
+  },
+  "cpaHealth": {
+    "degradedTitle": "CPA 偵測到 {{count}} 個憑證處於冷卻或異常狀態",
+    "coolingSeconds": "冷卻中，約 {{seconds}} 秒後恢復",
+    "errorStatus": "憑證異常或驗證失敗",
+    "resetCooldown": "重設冷卻",
+    "cooldownReset": "已重設「{{name}}」的冷卻狀態"
+  },
+  "universalGateway": {
+    "title": "通用本地 API 閘道",
+    "description": "透過本地端點提供 OpenAI / Anthropic / Gemini 相容介面，供 Cursor、Cline、Cherry Studio、OpenWebUI 或腳本使用，直接複用現有供應商、OAuth 帳號與用量統計。",
+    "enable": "啟用通用 API 閘道",
+    "enableHint": "開啟後可透過下方端點與用戶端 API Key 存取已發布的供應商與模型。",
+    "endpoints": "閘道接入位址",
+    "endpointsHint": "外部用戶端選擇對應協定的 Base URL，並帶入下方建立的 API Key。",
+    "strategy": "閘道排程策略",
+    "publishedProviders": "已發布的供應商與帳號",
+    "publishedProvidersHint": "勾選要提供給通用閘道的現有供應商或 OAuth 帳號；可選填模型前綴避免重名。",
+    "noProviders": "尚無可發布的供應商。",
+    "prefixPlaceholder": "可選前綴（如 anth）",
+    "apiKeys": "用戶端 API Key",
+    "apiKeysHint": "所有 /gateway 請求皆需攜帶已啟用的 API Key。",
+    "keyNamePlaceholder": "輸入用戶端名稱（如 Cursor）",
+    "createKey": "建立 Key",
+    "noKeys": "尚未建立 API Key。",
+    "keyCreated": "已建立通用閘道 API Key",
+    "saved": "通用閘道設定已儲存",
+    "saveFailed": "儲存通用閘道設定失敗"
   }
 }

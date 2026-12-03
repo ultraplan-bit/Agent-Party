@@ -616,6 +616,39 @@ export const handlers = [
     success(0),
   ),
   http.post(`${TAURI_ENDPOINT}/get_global_proxy_url`, () => success(null)),
+  http.post(`${TAURI_ENDPOINT}/get_cpa_core_status`, () =>
+    success({
+      installed: false,
+      version: "8.1.3",
+      path: null,
+      platformSupported: true,
+      target: "windows-x86_64",
+    }),
+  ),
+  http.post(`${TAURI_ENDPOINT}/get_cpa_diagnostics`, () =>
+    success({ pendingUsageFiles: 0, kernels: [] }),
+  ),
+  http.post(`${TAURI_ENDPOINT}/get_cpa_routing_policy`, () =>
+    success({ strategy: "fill-first", maxRetryInterval: 0 }),
+  ),
+  http.post(`${TAURI_ENDPOINT}/set_cpa_routing_policy`, async ({ request }) => {
+    const { policy } = await withJson<{ policy: unknown }>(request);
+    return success(policy);
+  }),
+  http.post(`${TAURI_ENDPOINT}/get_cpa_provider_health`, () => success([])),
+  http.post(`${TAURI_ENDPOINT}/reset_cpa_provider_cooldown`, () =>
+    success(null),
+  ),
+  http.post(`${TAURI_ENDPOINT}/get_universal_gateway_config`, () =>
+    success({
+      enabled: false,
+      strategy: "fill-first",
+      maxRetries: 2,
+      maxRetryInterval: 0,
+      publishedProviders: [],
+      apiKeys: [],
+    }),
+  ),
   http.post(
     `${TAURI_ENDPOINT}/get_proxy_config_for_app`,
     async ({ request }) => {

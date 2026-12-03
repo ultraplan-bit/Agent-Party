@@ -7,8 +7,26 @@
     "install": "安装内核",
     "installing": "正在安装…",
     "downloadHint": "正在下载官方版本并校验文件，可能需要几分钟。",
-    "unsupported": "内核安装目前仅支持 Windows x64。",
-    "failed": "CPA 内核操作失败。"
+    "unsupported": "当前平台或架构暂不支持内置 CPA 内核安装。",
+    "failed": "CPA 内核操作失败。",
+    "reinstall": "重装内核",
+    "reinstalling": "正在重装…",
+    "uninstall": "卸载内核",
+    "uninstallTitle": "卸载 CPA 内核",
+    "uninstallMessage": "仅删除受管的 CLIProxyAPI 可执行文件，不会影响供应商、配置方案或历史用量。",
+    "stopBeforeMaintain": "请先停止本地路由后再执行重装或卸载。",
+    "diagnosticsTitle": "运行态诊断",
+    "activeInstances": "活跃实例：{{count}}",
+    "pendingUsage": "待归档用量文件：{{count}}",
+    "noActiveInstances": "当前没有运行中的 CPA 内核实例（进入路由/聚合或收到通用网关请求后按需启动）。",
+    "instanceMeta": "{{providers}} 个供应商 · {{oauth}} 个 OAuth 账号 · {{models}} 个模型 · {{strategy}}",
+    "viewLogs": "查看日志",
+    "restartInstance": "重启实例",
+    "restarted": "已重置 {{namespace}} 的 CPA 实例，下次请求将重新启动。",
+    "logsDialogTitle": "CPA 运行日志（{{namespace}}）",
+    "logsRedactedHint": "已自动脱敏常见凭据与密钥字段，仅展示最近日志尾部。",
+    "logsUnavailable": "无法读取 CPA 运行日志。",
+    "logsEmpty": "暂无日志输出。"
   },
   "app": {
     "title": "Agent Party",
@@ -5500,5 +5518,41 @@
     "promptRemoveAria": "从 {{app}} 全局配置撤下提示词",
     "promptDistribute": "分发到多个 Agent",
     "promptUnapplied": "未分发"
+  },
+  "cpaPolicy": {
+    "strategy": "多供应商调度策略",
+    "strategyFillFirst": "主备优先",
+    "strategyRoundRobin": "轮询均衡",
+    "strategyHint": "主备优先按队列顺序兜底；轮询均衡在队列内同优先级供应商/账号间均匀分配请求。",
+    "maxRetryInterval": "重试冷却等待上限（秒）",
+    "maxRetryIntervalHint": "凭据短暂冷却时最多等待秒数，范围 0-300，填 0 表示不等待直接切换。"
+  },
+  "cpaHealth": {
+    "degradedTitle": "CPA 检测到 {{count}} 个凭据处于冷却或异常状态",
+    "coolingSeconds": "冷却中，约 {{seconds}} 秒后恢复",
+    "errorStatus": "凭据异常或认证失败",
+    "resetCooldown": "重置冷却",
+    "cooldownReset": "已重置「{{name}}」的冷却状态"
+  },
+  "universalGateway": {
+    "title": "通用本地 API 网关",
+    "description": "通过本地固定端口对外提供 OpenAI / Anthropic / Gemini 兼容接口，供 Cursor、Cline、Cherry Studio、OpenWebUI 或脚本调用，直接复用现有供应商、OAuth 账号与用量统计。",
+    "enable": "启用通用 API 网关",
+    "enableHint": "开启后可通过下方端点与客户端 API Key 访问已发布的供应商与模型。",
+    "endpoints": "网关接入地址",
+    "endpointsHint": "外部客户端任选对应协议的 Base URL，并携带下方创建的 API Key。",
+    "strategy": "网关调度策略",
+    "publishedProviders": "已发布的供应商与账号",
+    "publishedProvidersHint": "勾选要暴露给通用网关的现有供应商或 OAuth 账号；可设置可选模型前缀避免重名。",
+    "noProviders": "暂无可发布的供应商，请先在对应 Agent 页面添加供应商或登录账号。",
+    "prefixPlaceholder": "可选前缀（如 anth）",
+    "apiKeys": "客户端 API Key",
+    "apiKeysHint": "所有 /gateway 请求必须携带启用的 API Key（支持 Bearer、x-api-key、x-goog-api-key）。",
+    "keyNamePlaceholder": "输入客户端名称（如 Cursor）",
+    "createKey": "新建 Key",
+    "noKeys": "尚未创建 API Key。启用网关后请至少创建一个 Key。",
+    "keyCreated": "已创建通用网关 API Key",
+    "saved": "通用网关配置已保存",
+    "saveFailed": "保存通用网关配置失败"
   }
 }

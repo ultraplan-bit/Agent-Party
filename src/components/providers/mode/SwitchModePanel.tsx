@@ -27,6 +27,10 @@ import {
   useRemoveFromFailoverQueue,
   useSetAutoFailoverEnabled,
 } from "@/lib/query/failover";
+import {
+  useCpaProviderHealth,
+  useResetCpaProviderCooldown,
+} from "@/lib/query/cpa";
 import { useModeActions } from "@/hooks/useModeActions";
 import { getRoutingReason } from "@/utils/routingReason";
 import { CODEX_OFFICIAL_PROVIDER_ID } from "@/utils/providerCapabilities";
@@ -137,6 +141,11 @@ export function SwitchModePanel({
 
   const { data: proxyStatus } = useProxyStatusQuery();
   const serviceRunning = proxyStatus?.running ?? false;
+  const { data: cpaHealth = [] } = useCpaProviderHealth(
+    app,
+    serviceRunning && active !== "direct",
+  );
+  const resetCooldown = useResetCpaProviderCooldown();
   const { data: settings } = useSettingsQuery();
   const pauseOfficialLogin = useCodexPauseOfficialLogin();
   // Claude Desktop 没有故障转移和路由设置（没有 proxy_config 行）
@@ -376,6 +385,78 @@ export function SwitchModePanel({
   };
 
   const notices: React.ReactNode[] = [];
+  const unhealthyCredentials = cpaHealth.filter(
+    (item) => item.status === "cooling" || item.status === "error",
+  );
+  if (
+    serviceRunning &&
+    active !== "direct" &&
+    view === active &&
+    unhealthyCredentials.length > 0
+  ) {
+    notices.push(
+      <Notice
+        key="cpaCredentialHealth"
+        tone="warning"
+        title={t("cpaHealth.degradedTitle", {
+          count: unhealthyCredentials.length,
+        })}
+      >
+        <div className="space-y-1.5 pt-1">
+          {unhealthyCredentials.map((cred) => {
+            const label = nameOf(cred.providerId);
+            const remainSec = cred.nextRetryAfter
+              ? Math.max(
+                  0,
+                  Math.ceil(
+                    (Date.parse(cred.nextRetryAfter) - Date.now()) / 1000,
+                  ),
+                )
+              : null;
+            return (
+              <div
+                key={`${cred.providerId}:${cred.authIndex}`}
+                className="flex flex-wrap items-center justify-between gap-2 text-caption"
+              >
+                <span className="truncate">
+                  <strong>{label}</strong>
+                  {cred.isOauth ? " (OAuth)" : ""}
+                  {" · "}
+                  {cred.status === "cooling" && remainSec !== null
+                    ? t("cpaHealth.coolingSeconds", { seconds: remainSec })
+                    : cred.statusMessage || t("cpaHealth.errorStatus")}
+                </span>
+                <Button
+                  variant="neutral"
+                  size="compact"
+                  disabled={resetCooldown.isPending}
+                  onClick={() =>
+                    void resetCooldown
+                      .mutateAsync({
+                        namespace: app,
+                        providerId: cred.providerId,
+                      })
+                      .then(() =>
+                        toast.success(
+                          t("cpaHealth.cooldownReset", { name: label }),
+                        ),
+                      )
+                      .catch((error) =>
+                        toast.error(
+                          extractErrorMessage(error) || t("cpaCore.failed"),
+                        ),
+                      )
+                  }
+                >
+                  {t("cpaHealth.resetCooldown")}
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      </Notice>,
+    );
+  }
   if (active !== "direct" && proxyStatus !== undefined && !serviceRunning) {
     notices.push(
       <Notice

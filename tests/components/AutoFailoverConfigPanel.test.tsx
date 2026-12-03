@@ -21,17 +21,29 @@ const config = vi.hoisted(() => ({
   circuitMinRequests: 10,
 }));
 const save = vi.hoisted(() => vi.fn());
+const savePolicy = vi.hoisted(() => vi.fn());
+const policy = vi.hoisted(() => ({
+  strategy: "fill-first" as const,
+  maxRetryInterval: 0,
+}));
 vi.mock("@/lib/query/proxy", () => ({
   useAppProxyConfig: () => ({ data: config, isLoading: false, error: null }),
   useUpdateAppProxyConfig: () => ({ mutateAsync: save, isPending: false }),
 }));
+vi.mock("@/lib/query/cpa", () => ({
+  useCpaRoutingPolicy: () => ({ data: policy, isLoading: false, error: null }),
+  useSetCpaRoutingPolicy: () => ({ mutateAsync: savePolicy, isPending: false }),
+}));
 
 describe("CPA request settings", () => {
-  beforeEach(() => save.mockReset().mockResolvedValue(undefined));
+  beforeEach(() => {
+    save.mockReset().mockResolvedValue(undefined);
+    savePolicy.mockReset().mockResolvedValue(policy);
+  });
 
-  it("edits retry and timeouts without exposing obsolete circuit controls or overwriting other config", async () => {
+  it("edits retry, routing policy, and timeouts without exposing obsolete circuit controls or overwriting other config", async () => {
     render(<AutoFailoverConfigPanel appType="claude" />);
-    expect(screen.getAllByRole("spinbutton")).toHaveLength(4);
+    expect(screen.getAllByRole("spinbutton")).toHaveLength(5);
     expect(
       screen.queryByLabelText("proxy.autoFailover.failureThreshold"),
     ).toBeNull();
@@ -41,10 +53,17 @@ describe("CPA request settings", () => {
     fireEvent.change(screen.getByLabelText("proxy.autoFailover.maxRetries"), {
       target: { value: "7" },
     });
+    fireEvent.change(screen.getByLabelText("cpaPolicy.maxRetryInterval"), {
+      target: { value: "15" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     await waitFor(() =>
       expect(save).toHaveBeenCalledWith({ ...config, maxRetries: 7 }),
     );
+    expect(savePolicy).toHaveBeenCalledWith({
+      appType: "claude",
+      policy: { strategy: "fill-first", maxRetryInterval: 15 },
+    });
   });
 
   it("rejects an invalid visible timeout before saving", () => {
@@ -55,5 +74,6 @@ describe("CPA request settings", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     expect(save).not.toHaveBeenCalled();
+    expect(savePolicy).not.toHaveBeenCalled();
   });
 });

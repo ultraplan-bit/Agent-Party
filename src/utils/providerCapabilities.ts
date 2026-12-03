@@ -109,13 +109,20 @@ export function isOfficialAccount(
 
 /**
  * 能进故障转移队列（对应后端 `provider_router::provider_supports_failover`）：
- * Codex 官方账号卡靠客户端自己的登录走路由，不能和别家轮换。
+ * 绑定了托管 Codex OAuth 账号（`codex_oauth`）的官方卡已支持投影到 CPA 参与轮换与故障转移；
+ * 未绑定托管账号的 Codex 官方卡仍依赖客户端原生会话，不能进入队列。
  */
 export function supportsFailover(
   appId: AppId,
   provider: Pick<Provider, "id" | "category" | "meta" | "settingsConfig">,
 ): boolean {
-  return !supportsOfficialProxyTakeover(appId, provider);
+  if (!supportsOfficialProxyTakeover(appId, provider)) {
+    return true;
+  }
+  return (
+    provider.meta?.authBinding?.source === "managed_account" &&
+    provider.meta?.authBinding?.authProvider === "codex_oauth"
+  );
 }
 
 /**

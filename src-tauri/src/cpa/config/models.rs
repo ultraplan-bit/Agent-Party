@@ -35,7 +35,40 @@ pub(super) fn model_snapshot(
             &connection.base_url,
             &connection.api_key,
         ),
+        is_oauth: false,
+        source_app: None,
     }
+}
+
+pub(super) fn oauth_model_snapshot(
+    provider: &Provider,
+    protocol: &str,
+    placeholder_auth_index: String,
+    upstream_model: String,
+    alias: String,
+    source_app: Option<String>,
+) -> CpaModel {
+    CpaModel {
+        provider_id: provider.id.clone(),
+        upstream_model,
+        alias,
+        base_url: String::new(),
+        endpoint_id: crate::cpa::oauth::OAUTH_ENDPOINT_SENTINEL.to_string(),
+        billing_multiplier: crate::provider::billing_multiplier(provider),
+        protocol: protocol.to_string(),
+        usage_provider: protocol.to_string(),
+        auth_index: placeholder_auth_index,
+        is_oauth: true,
+        source_app,
+    }
+}
+
+pub(super) fn oauth_placeholder_index(protocol: &str, file_name: &str) -> String {
+    let digest = Sha256::digest(format!("oauth-pending:{protocol}:{file_name}"));
+    digest[..8]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 pub(super) fn validate_usage_targets(models: &[CpaModel]) -> Result<(), String> {

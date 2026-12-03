@@ -66,7 +66,9 @@ fn route_reuses_claude_role_mapping_and_codex_models() {
             billing_multiplier: rust_decimal::Decimal::ONE,
             protocol: "codex".into(),
             usage_provider: "codex".into(),
-            auth_index: credential_index("codex", "http://127.0.0.1:12345/v1", "test-only-key")
+            auth_index: credential_index("codex", "http://127.0.0.1:12345/v1", "test-only-key"),
+            is_oauth: false,
+            source_app: None,
         }]
     );
     assert_eq!(
@@ -591,6 +593,64 @@ fn ambiguous_usage_targets_are_rejected_before_publication() {
         CpaPlan::route_with_failover(&AppType::Codex, &codex("a"), &[another_key], 1).unwrap();
     assert_ne!(plan.models[0].auth_index, plan.models[1].auth_index);
     assert_eq!(plan.models[0].auth_index.len(), 16);
+}
+
+#[tokio::test]
+async fn round_robin_sets_uniform_priority_and_honors_provider_proxy_override() {
+    let mut a = claude("a");
+    a.meta = Some(ProviderMeta {
+        proxy_url: Some("http://127.0.0.1:7890".into()),
+        ..Default::default()
+    });
+    let mut b = claude("b");
+    b.settings_config["env"]["ANTHROPIC_AUTH_TOKEN"] = json!("second-key");
+    let plan = CpaPlan::route_with_policy_and_oauth(
+        &AppType::Claude,
+        &a,
+        &[b],
+        2,
+        crate::cpa::policy::CpaRoutingPolicy {
+            strategy: crate::cpa::policy::CpaRoutingStrategy::RoundRobin,
+            max_retry_interval: 15,
+        },
+        None,
+    )
+    .await
+    .unwrap();
+    let groups = plan.provider_groups()["claude"].as_array().unwrap().clone();
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0]["priority"], 1000);
+    assert_eq!(groups[1]["priority"], 1000);
+    assert_eq!(groups[0]["proxy-url"], "http://127.0.0.1:7890");
+    assert_eq!(groups[1]["proxy-url"], "direct");
+    assert_eq!(plan.max_retry_interval, 15);
+}
+
+#[tokio::test]
+async fn universal_gateway_combines_multiple_agents_with_source_app_attribution() {
+    let c = claude("c1");
+    let x = codex("x1");
+    let plan = CpaPlan::universal(
+        &[
+            (AppType::Claude, c, Some("anth".into())),
+            (AppType::Codex, x, None),
+        ],
+        crate::cpa::policy::CpaRoutingStrategy::RoundRobin,
+        2,
+        10,
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(plan.namespace, "gateway");
+    assert!(plan
+        .models
+        .iter()
+        .any(|m| m.alias == "anth/model-a" && m.source_app.as_deref() == Some("claude")));
+    assert!(plan
+        .models
+        .iter()
+        .any(|m| m.alias == "model-a" && m.source_app.as_deref() == Some("codex")));
 }
 
 #[test]

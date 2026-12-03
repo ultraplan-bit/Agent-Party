@@ -31,9 +31,9 @@ pub(super) struct ConnectionAddrs {
     pub local: Option<SocketAddr>,
 }
 
-/// Claude Desktop's namespace already requires its gateway token, which a page
-/// cannot know, so the desktop app is not held to the header rules.
-const TOKEN_PROTECTED_PREFIX: &str = "/claude-desktop/";
+/// Token-protected namespaces require a secret gateway token/API key that a web page
+/// cannot know, so legitimate token-bearing clients are not blocked by `Origin`.
+const TOKEN_PROTECTED_PREFIXES: &[&str] = &["/claude-desktop/", "/gateway/"];
 
 pub(super) async fn reject_browser_requests(
     State(state): State<ProxyState>,
@@ -78,7 +78,11 @@ fn check_request(
     conn_addrs: Option<ConnectionAddrs>,
     client_host: Option<&str>,
 ) -> Result<(), &'static str> {
-    if !path.starts_with(TOKEN_PROTECTED_PREFIX) && headers.contains_key(header::ORIGIN) {
+    if !TOKEN_PROTECTED_PREFIXES
+        .iter()
+        .any(|prefix| path.starts_with(prefix))
+        && headers.contains_key(header::ORIGIN)
+    {
         return Err("requests from web pages are not accepted");
     }
     if is_loopback_listener(listen_address) || is_same_host_peer(conn_addrs) {

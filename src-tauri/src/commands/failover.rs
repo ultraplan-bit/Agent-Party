@@ -47,16 +47,16 @@ mod tests {
     }
 
     #[test]
-    fn failover_rejects_codex_official_account_cards() {
+    fn failover_allows_managed_codex_oauth_and_rejects_unbound_official_cards() {
         let db = Database::memory().expect("memory db");
-        let mut official = Provider::with_id(
+        let mut managed_official = Provider::with_id(
             "official-a".to_string(),
             "OpenAI Official".to_string(),
             json!({ "auth": {}, "config": "" }),
             None,
         );
-        official.category = Some("official".to_string());
-        official.meta = Some(ProviderMeta {
+        managed_official.category = Some("official".to_string());
+        managed_official.meta = Some(ProviderMeta {
             auth_binding: Some(AuthBinding {
                 source: AuthBindingSource::ManagedAccount,
                 auth_provider: Some("codex_oauth".to_string()),
@@ -64,10 +64,20 @@ mod tests {
             }),
             ..Default::default()
         });
-        db.save_provider(&AppType::Codex, &official)
-            .expect("save official");
+        db.save_provider(&AppType::Codex, &managed_official)
+            .expect("save managed official");
+        assert!(require_failover_provider(&db, &AppType::Codex, &managed_official.id).is_ok());
 
-        assert!(require_failover_provider(&db, &AppType::Codex, &official.id).is_err());
+        let mut unbound_official = Provider::with_id(
+            "official-unbound".to_string(),
+            "OpenAI Unbound".to_string(),
+            json!({ "auth": {}, "config": "" }),
+            None,
+        );
+        unbound_official.category = Some("official".to_string());
+        db.save_provider(&AppType::Codex, &unbound_official)
+            .expect("save unbound official");
+        assert!(require_failover_provider(&db, &AppType::Codex, &unbound_official.id).is_err());
     }
 }
 

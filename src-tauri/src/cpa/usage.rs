@@ -66,9 +66,15 @@ pub(crate) fn redact_records(records: Vec<Value>) -> Vec<Value> {
                 safe["endpoint_id"] = base_url
                     .as_str()
                     .map(|address| {
-                        Value::String(format!("{:x}", Sha256::digest(address.as_bytes())))
+                        if address.trim().is_empty() {
+                            Value::String(super::oauth::OAUTH_ENDPOINT_SENTINEL.to_string())
+                        } else {
+                            Value::String(format!("{:x}", Sha256::digest(address.as_bytes())))
+                        }
                     })
                     .unwrap_or(Value::Null);
+            } else if safe.get("endpoint_id").is_none() {
+                safe["endpoint_id"] = Value::String(super::oauth::OAUTH_ENDPOINT_SENTINEL.to_string());
             }
             safe["fail"] = fields(&record["fail"], &["status_code"]);
             safe["tokens"] = fields(&record["tokens"], &["cache_creation_1h_tokens"]);
@@ -280,7 +286,7 @@ pub(crate) fn ingest_models(
         let mut targets = models.iter().filter(|model| {
             model.alias == record.alias
                 && model.upstream_model == record.model
-                && model.endpoint_id == record.endpoint_id
+                && (model.is_oauth || model.endpoint_id == record.endpoint_id)
                 && model.usage_provider == record.provider
                 && model.auth_index == record.auth_index
         });
@@ -290,6 +296,11 @@ pub(crate) fn ingest_models(
         if targets.any(|other| other.provider_id != target.provider_id) {
             return Err("CPA usage target matches multiple providers".into());
         }
+        let target_app = target
+            .source_app
+            .as_deref()
+            .and_then(|s| s.parse::<AppType>().ok())
+            .unwrap_or_else(|| app.clone());
         let session_id = record
             .session_id
             .filter(|value| !value.is_empty())
@@ -310,7 +321,7 @@ pub(crate) fn ingest_models(
         }
         let usage = record
             .token_breakdown
-            .usage(app, record.tokens.cache_creation_1h_tokens)?;
+            .usage(&target_app, record.tokens.cache_creation_1h_tokens)?;
         let response_model = if record.response_model.is_empty() {
             target.upstream_model.clone()
         } else {
@@ -325,7 +336,7 @@ pub(crate) fn ingest_models(
             .get_model_pricing(&pricing_model)
             .map_err(|_| "CPA usage model pricing cannot be read")?;
         let cost = CostCalculator::try_calculate_for_app(
-            app.as_str(),
+            target_app.as_str(),
             &usage,
             pricing.as_ref(),
             target.billing_multiplier,
@@ -334,9 +345,9 @@ pub(crate) fn ingest_models(
             created_at,
             RequestLog {
                 // Each failover attempt has its own execution ID; its logical request ID is shared.
-                request_id: format!("cpa:{}:{}", app.as_str(), record.execution_id),
+                request_id: format!("cpa:{}:{}", target_app.as_str(), record.execution_id),
                 provider_id: target.provider_id.clone(),
-                app_type: app.as_str().into(),
+                app_type: target_app.as_str().into(),
                 model: response_model,
                 request_model: target.alias.clone(),
                 pricing_model,

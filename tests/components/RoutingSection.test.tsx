@@ -54,6 +54,9 @@ vi.mock("@/components/proxy/AutoFailoverConfigPanel", () => ({
 vi.mock("@/components/settings/CpaCoreSection", () => ({
   CpaCoreSection: () => <div data-testid="cpa-core" />,
 }));
+vi.mock("@/components/settings/UniversalGatewaySection", () => ({
+  UniversalGatewaySection: () => <div data-testid="universal-gateway" />,
+}));
 
 describe("RoutingSection Agent availability", () => {
   beforeEach(() => {

@@ -7,8 +7,26 @@
     "install": "Kern installieren",
     "installing": "Wird installiert…",
     "downloadHint": "Die offizielle Version wird heruntergeladen und ihre Prüfsumme überprüft. Dies kann einige Minuten dauern.",
-    "unsupported": "Die Kerninstallation unterstützt derzeit nur Windows x64.",
-    "failed": "CPA-Kernvorgang fehlgeschlagen."
+    "unsupported": "Die gebündelte CPA-Core-Installation wird für diese Plattform/Architektur nicht unterstützt.",
+    "failed": "CPA-Kernvorgang fehlgeschlagen.",
+    "reinstall": "Neu installieren",
+    "reinstalling": "Wird neu installiert…",
+    "uninstall": "Deinstallieren",
+    "uninstallTitle": "CPA-Core deinstallieren",
+    "uninstallMessage": "Entfernt nur die verwaltete CLIProxyAPI-Datei. Anbieter, Profile und Nutzungsdaten bleiben erhalten.",
+    "stopBeforeMaintain": "Stoppen Sie zuerst das lokale Routing.",
+    "diagnosticsTitle": "Laufzeitdiagnose",
+    "activeInstances": "Aktive Instanzen: {{count}}",
+    "pendingUsage": "Ausstehende Nutzungsdateien: {{count}}",
+    "noActiveInstances": "Derzeit sind keine CPA-Instanzen aktiv.",
+    "instanceMeta": "{{providers}} Anbieter · {{oauth}} OAuth-Konten · {{models}} Modelle · {{strategy}}",
+    "viewLogs": "Protokolle",
+    "restartInstance": "Neu starten",
+    "restarted": "CPA-Instanz für {{namespace}} zurückgesetzt.",
+    "logsDialogTitle": "CPA-Laufzeitprotokolle ({{namespace}})",
+    "logsRedactedHint": "Bekannte Tokens und API-Schlüssel werden automatisch geschwärzt.",
+    "logsUnavailable": "CPA-Protokolle konnten nicht gelesen werden.",
+    "logsEmpty": "Noch keine Protokollausgabe."
   },
   "app": {
     "title": "Agent Party",
@@ -5500,5 +5518,41 @@
     "promptRemoveAria": "Prompt aus der globalen Konfiguration von {{app}} entfernen",
     "promptDistribute": "An mehrere Agents verteilen",
     "promptUnapplied": "Nicht verteilt"
+  },
+  "cpaPolicy": {
+    "strategy": "Routing-Strategie",
+    "strategyFillFirst": "Priorität (fill-first)",
+    "strategyRoundRobin": "Round-Robin",
+    "strategyHint": "Priorität folgt der Failover-Reihenfolge; Round-Robin verteilt Anfragen gleichmäßig.",
+    "maxRetryInterval": "Max. Abkühl-Wartezeit (Sek.)",
+    "maxRetryIntervalHint": "Maximale Wartezeit bei kurzer Abkühlung (0–300 Sek., 0 = nicht warten)."
+  },
+  "cpaHealth": {
+    "degradedTitle": "CPA meldet {{count}} Zugangsdaten in Abkühlung oder fehlerhaft",
+    "coolingSeconds": "Abkühlung (ca. {{seconds}} s verbleibend)",
+    "errorStatus": "Zugangsdaten- oder Authentifizierungsfehler",
+    "resetCooldown": "Abkühlung zurücksetzen",
+    "cooldownReset": "Abkühlung für „{{name}}“ zurückgesetzt"
+  },
+  "universalGateway": {
+    "title": "Universelles lokales API-Gateway",
+    "description": "Stellt einen lokalen OpenAI-/Anthropic-/Gemini-kompatiblen Endpunkt für Cursor, Cline, Cherry Studio oder Skripte bereit und nutzt vorhandene Anbieter und OAuth-Konten.",
+    "enable": "Universelles API-Gateway aktivieren",
+    "enableHint": "Ermöglicht externen Clients den Zugriff über die untenstehenden Endpunkte und API-Schlüssel.",
+    "endpoints": "Gateway-Endpunkte",
+    "endpointsHint": "Verwenden Sie die passende Base-URL zusammen mit einem aktiven API-Schlüssel.",
+    "strategy": "Gateway-Routing-Strategie",
+    "publishedProviders": "Veröffentlichte Anbieter & Konten",
+    "publishedProvidersHint": "Wählen Sie vorhandene Anbieter oder OAuth-Konten aus; optionales Modellpräfix verhindert Namenskonflikte.",
+    "noProviders": "Noch keine Anbieter verfügbar.",
+    "prefixPlaceholder": "Optionales Präfix (z. B. anth)",
+    "apiKeys": "Client-API-Schlüssel",
+    "apiKeysHint": "Jede /gateway-Anfrage erfordert einen aktiven API-Schlüssel.",
+    "keyNamePlaceholder": "Client-Name (z. B. Cursor)",
+    "createKey": "Schlüssel erstellen",
+    "noKeys": "Noch keine API-Schlüssel vorhanden.",
+    "keyCreated": "Gateway-API-Schlüssel erstellt",
+    "saved": "Gateway-Konfiguration gespeichert",
+    "saveFailed": "Speichern der Gateway-Konfiguration fehlgeschlagen"
   }
 }

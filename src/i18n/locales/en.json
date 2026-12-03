@@ -7,8 +7,26 @@
     "install": "Install core",
     "installing": "Installing…",
     "downloadHint": "Downloading the official release and verifying its checksum. This may take a few minutes.",
-    "unsupported": "Core installation currently supports Windows x64 only.",
-    "failed": "CPA core operation failed."
+    "unsupported": "Bundled CPA core installation is not supported on this platform/architecture.",
+    "failed": "CPA core operation failed.",
+    "reinstall": "Reinstall",
+    "reinstalling": "Reinstalling…",
+    "uninstall": "Uninstall",
+    "uninstallTitle": "Uninstall CPA core",
+    "uninstallMessage": "Removes only the managed CLIProxyAPI executable. Your providers, profiles, and usage history are preserved.",
+    "stopBeforeMaintain": "Stop local routing before reinstalling or uninstalling CPA core.",
+    "diagnosticsTitle": "Runtime diagnostics",
+    "activeInstances": "Active instances: {{count}}",
+    "pendingUsage": "Pending usage spools: {{count}}",
+    "noActiveInstances": "No active CPA kernel instances yet (started on demand when routing, stack, or Universal Gateway handles requests).",
+    "instanceMeta": "{{providers}} providers · {{oauth}} OAuth accounts · {{models}} models · {{strategy}}",
+    "viewLogs": "View logs",
+    "restartInstance": "Restart",
+    "restarted": "Reset CPA instance for {{namespace}}; it will start fresh on the next request.",
+    "logsDialogTitle": "CPA runtime logs ({{namespace}})",
+    "logsRedactedHint": "Common tokens and API keys are automatically scrubbed. Showing the latest log tail.",
+    "logsUnavailable": "Unable to read CPA runtime logs.",
+    "logsEmpty": "No log output yet."
   },
   "app": {
     "title": "Agent Party",
@@ -5500,5 +5518,41 @@
     "promptRemoveAria": "Remove prompt from {{app}} global configuration",
     "promptDistribute": "Distribute to multiple Agents",
     "promptUnapplied": "Not distributed"
+  },
+  "cpaPolicy": {
+    "strategy": "Routing strategy",
+    "strategyFillFirst": "Priority (fill-first)",
+    "strategyRoundRobin": "Round-robin",
+    "strategyHint": "Fill-first follows failover queue order; round-robin distributes requests evenly across eligible providers and OAuth accounts.",
+    "maxRetryInterval": "Max cooldown wait (seconds)",
+    "maxRetryIntervalHint": "Maximum seconds to wait when credentials are briefly cooling down (0-300; 0 skips waiting)."
+  },
+  "cpaHealth": {
+    "degradedTitle": "CPA reports {{count}} credential(s) cooling down or degraded",
+    "coolingSeconds": "Cooling down (~{{seconds}}s remaining)",
+    "errorStatus": "Credential error or auth failure",
+    "resetCooldown": "Reset cooldown",
+    "cooldownReset": "Reset cooldown for \"{{name}}\""
+  },
+  "universalGateway": {
+    "title": "Universal local API gateway",
+    "description": "Expose a local OpenAI / Anthropic / Gemini compatible endpoint for Cursor, Cline, Cherry Studio, OpenWebUI, or scripts, reusing existing providers, OAuth accounts, and usage accounting.",
+    "enable": "Enable Universal API Gateway",
+    "enableHint": "When enabled, external clients can call published providers using the endpoints and API keys below.",
+    "endpoints": "Gateway endpoints",
+    "endpointsHint": "Configure the matching protocol Base URL in your client along with an enabled API key.",
+    "strategy": "Gateway routing strategy",
+    "publishedProviders": "Published providers & accounts",
+    "publishedProvidersHint": "Select existing providers or OAuth accounts to expose; optionally assign a model prefix to avoid name collisions.",
+    "noProviders": "No providers available yet. Add a provider or sign in an account in an Agent page first.",
+    "prefixPlaceholder": "Optional prefix (e.g. anth)",
+    "apiKeys": "Client API keys",
+    "apiKeysHint": "Every /gateway request requires an enabled API key via Bearer, x-api-key, or x-goog-api-key.",
+    "keyNamePlaceholder": "Client name (e.g. Cursor)",
+    "createKey": "Create key",
+    "noKeys": "No API keys yet. Create at least one key to authenticate gateway clients.",
+    "keyCreated": "Universal Gateway API key created",
+    "saved": "Universal Gateway configuration saved",
+    "saveFailed": "Failed to save Universal Gateway configuration"
   }
 }

@@ -7,8 +7,26 @@
     "install": "코어 설치",
     "installing": "설치 중…",
     "downloadHint": "공식 릴리스를 다운로드하고 체크섬을 확인하는 중입니다. 몇 분 걸릴 수 있습니다.",
-    "unsupported": "코어 설치는 현재 Windows x64만 지원합니다.",
-    "failed": "CPA 코어 작업에 실패했습니다."
+    "unsupported": "현재 플랫폼 또는 아키텍처에서는 내장 CPA 코어 설치를 지원하지 않습니다.",
+    "failed": "CPA 코어 작업에 실패했습니다.",
+    "reinstall": "재설치",
+    "reinstalling": "재설치 중…",
+    "uninstall": "제거",
+    "uninstallTitle": "CPA 코어 제거",
+    "uninstallMessage": "관리되는 CLIProxyAPI 실행 파일만 삭제합니다. 공급자, 프로필 및 사용 기록은 유지됩니다.",
+    "stopBeforeMaintain": "재설치 또는 제거 전에 로컬 라우팅을 중지하세요.",
+    "diagnosticsTitle": "런타임 진단",
+    "activeInstances": "활성 인스턴스: {{count}}",
+    "pendingUsage": "대기 중인 사용량 파일: {{count}}",
+    "noActiveInstances": "실행 중인 CPA 커널 인스턴스가 없습니다.",
+    "instanceMeta": "공급자 {{providers}} · OAuth {{oauth}} · 모델 {{models}} · {{strategy}}",
+    "viewLogs": "로그 보기",
+    "restartInstance": "재시작",
+    "restarted": "{{namespace}} CPA 인스턴스를 재설정했습니다.",
+    "logsDialogTitle": "CPA 런타임 로그 ({{namespace}})",
+    "logsRedactedHint": "일반 토큰과 API 키는 자동으로 마스킹됩니다.",
+    "logsUnavailable": "CPA 런타임 로그를 읽을 수 없습니다.",
+    "logsEmpty": "아직 로그 출력이 없습니다."
   },
   "app": {
     "title": "Agent Party",
@@ -5500,5 +5518,41 @@
     "promptRemoveAria": "{{app}} 전역 설정에서 프롬프트 제거",
     "promptDistribute": "여러 Agent에 배포",
     "promptUnapplied": "미배포"
+  },
+  "cpaPolicy": {
+    "strategy": "라우팅 전략",
+    "strategyFillFirst": "우선순위 (fill-first)",
+    "strategyRoundRobin": "라운드로빈",
+    "strategyHint": "우선순위는 대기열 순서대로 장애 조치하며, 라운드로빈은 요청을 균등 분배합니다.",
+    "maxRetryInterval": "쿨다운 최대 대기 (초)",
+    "maxRetryIntervalHint": "자격 증명 일시 쿨다운 시 최대 대기 시간 (0-300초, 0은 대기 안 함)."
+  },
+  "cpaHealth": {
+    "degradedTitle": "CPA에서 {{count}}개의 자격 증명이 쿨다운 또는 오류 상태입니다",
+    "coolingSeconds": "쿨다운 중 (약 {{seconds}}초 남음)",
+    "errorStatus": "자격 증명 오류 또는 인증 실패",
+    "resetCooldown": "쿨다운 초기화",
+    "cooldownReset": "\"{{name}}\" 쿨다운이 초기화되었습니다"
+  },
+  "universalGateway": {
+    "title": "범용 로컬 API 게이트웨이",
+    "description": "기존 공급자, OAuth 계정 및 사용량 통계를 재사용하여 Cursor, Cline, Cherry Studio 등에 OpenAI / Anthropic / Gemini 호환 로컬 엔드포인트를 제공합니다.",
+    "enable": "범용 API 게이트웨이 활성화",
+    "enableHint": "활성화하면 아래 엔드포인트와 API 키로 외부 클라이언트에서 접근할 수 있습니다.",
+    "endpoints": "게이트웨이 엔드포인트",
+    "endpointsHint": "클라이언트에 프로토콜별 Base URL과 API 키를 입력하세요.",
+    "strategy": "게이트웨이 라우팅 전략",
+    "publishedProviders": "게시된 공급자 및 계정",
+    "publishedProvidersHint": "게이트웨이에 노출할 기존 공급자 또는 OAuth 계정을 선택하세요.",
+    "noProviders": "게시할 공급자가 없습니다.",
+    "prefixPlaceholder": "선택적 접두사 (예: anth)",
+    "apiKeys": "클라이언트 API 키",
+    "apiKeysHint": "모든 /gateway 요청에는 활성화된 API 키가 필요합니다.",
+    "keyNamePlaceholder": "클라이언트 이름 (예: Cursor)",
+    "createKey": "키 생성",
+    "noKeys": "아직 API 키가 없습니다.",
+    "keyCreated": "게이트웨이 API 키가 생성되었습니다",
+    "saved": "범용 게이트웨이 설정이 저장되었습니다",
+    "saveFailed": "범용 게이트웨이 설정 저장 실패"
   }
 }

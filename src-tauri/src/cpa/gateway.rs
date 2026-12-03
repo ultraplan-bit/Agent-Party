@@ -1,9 +1,11 @@
 //! Agent Party's local HTTP boundary. CPA alone executes upstream requests.
-//! This layer preserves Agent namespaces, native model catalogs, browser protection,
-//! privacy filtering and the application's configuration transaction boundaries.
+//! This layer preserves Agent namespaces, the Universal Gateway namespace, native
+//! model catalogs, browser protection, privacy filtering and the application's
+//! configuration transaction boundaries.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
+    str::FromStr,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
@@ -14,19 +16,22 @@ use std::{
 use axum::{
     body::Body,
     extract::{Request, State},
-    http::{header, HeaderMap, StatusCode},
+    http::{header, HeaderMap, StatusCode, Uri},
     response::{IntoResponse, Response},
+    Json,
 };
 use bytes::Bytes;
 use futures::StreamExt;
-use serde_json::Value;
+use serde::Serialize;
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
 
 use super::{
     config::CpaPlan,
     install,
-    kernel::{Kernel, KernelStop},
+    kernel::{CpaKernelDiagnostics, CpaProviderCredentialStatus, Kernel, KernelStop},
+    policy, spool, universal,
 };
 use crate::{
     app_config::AppType,
@@ -34,14 +39,26 @@ use crate::{
     live::engine::DeviceStore,
     mode::{self, state::StackState},
     provider::Provider,
-    proxy::{content_encoding, server::ProxyState, switch_lock::SwitchLockManager, ProxyError},
+    proxy::{
+        content_encoding, providers::codex_oauth_auth::CodexOAuthManager, server::ProxyState,
+        switch_lock::SwitchLockManager, ProxyError,
+    },
 };
 
 const MAX_BODY: usize = 200 * 1024 * 1024;
+pub(crate) const GATEWAY_NAMESPACE: &str = "gateway";
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CpaDiagnosticsSnapshot {
+    pub pending_usage_files: usize,
+    pub kernels: Vec<CpaKernelDiagnostics>,
+}
 
 pub(crate) struct Gateway {
     db: Arc<Database>,
     locks: SwitchLockManager,
+    codex_oauth: Option<Arc<CodexOAuthManager>>,
     kernels: Mutex<HashMap<String, (String, Arc<Kernel>)>>,
     owned: Mutex<Vec<KernelStop>>,
     stopping: AtomicBool,
@@ -54,10 +71,15 @@ pub(crate) struct PreparedKernel {
 }
 
 impl Gateway {
-    pub fn new(db: Arc<Database>, locks: SwitchLockManager) -> Self {
+    pub fn new(
+        db: Arc<Database>,
+        locks: SwitchLockManager,
+        codex_oauth: Option<Arc<CodexOAuthManager>>,
+    ) -> Self {
         Self {
             db,
             locks,
+            codex_oauth,
             kernels: Mutex::new(HashMap::new()),
             owned: Mutex::new(Vec::new()),
             stopping: AtomicBool::new(false),
@@ -77,6 +99,7 @@ impl Gateway {
             .get_proxy_config_for_app(app)
             .await
             .map_err(|e| e.to_string())?;
+        let routing_policy = policy::load_routing_policy(&self.db, app)?;
         let plan = if stack.enabled {
             let mut members = mode::stack::members(&self.db, app, stack, Some(&route.id))
                 .map_err(|e| e.to_string())?;
@@ -86,7 +109,7 @@ impl Gateway {
                     member.provider = route.clone();
                 }
             }
-            CpaPlan::stack(app, &route.id, &members)?
+            CpaPlan::stack_with_oauth(app, &route.id, &members, self.codex_oauth.as_ref()).await?
         } else if config.auto_failover_enabled {
             let queue = self
                 .db
@@ -100,9 +123,25 @@ impl Gateway {
             } else {
                 primary
             };
-            CpaPlan::route_with_failover(app, primary, &queue[1..], config.max_retries)?
+            CpaPlan::route_with_policy_and_oauth(
+                app,
+                primary,
+                &queue[1..],
+                config.max_retries,
+                routing_policy,
+                self.codex_oauth.as_ref(),
+            )
+            .await?
         } else {
-            CpaPlan::route_with_failover(app, route, &[], config.max_retries)?
+            CpaPlan::route_with_policy_and_oauth(
+                app,
+                route,
+                &[],
+                config.max_retries,
+                routing_policy,
+                self.codex_oauth.as_ref(),
+            )
+            .await?
         };
         self.prepare_plan(plan).await
     }
@@ -111,7 +150,7 @@ impl Gateway {
         if self.stopping.load(Ordering::Acquire) {
             return Err("CPA routing is stopping".into());
         }
-        let mut endpoints = std::collections::HashSet::new();
+        let mut endpoints = HashSet::new();
         if let Some(groups) = plan.provider_groups().as_object() {
             for group in groups.values() {
                 if let Some(entries) = group.as_array() {
@@ -143,8 +182,8 @@ impl Gateway {
             crate::proxy::http_client::get_current_proxy_url(),
             logging,
         )?;
-        let app = plan.app.as_str().to_string();
-        if let Some((current, kernel)) = self.kernels.lock().await.get(&app) {
+        let namespace = plan.namespace.clone();
+        if let Some((current, kernel)) = self.kernels.lock().await.get(&namespace) {
             if current == &fingerprint {
                 if !kernel.healthy() {
                     return Err(kernel.last_error().unwrap_or_else(|| {
@@ -152,22 +191,29 @@ impl Gateway {
                     }));
                 }
                 return Ok(PreparedKernel {
-                    app,
+                    app: namespace,
                     fingerprint,
                     kernel: kernel.clone(),
                 });
             }
         }
         let binary = core_binary()?;
-        let kernel = Kernel::start(self.db.clone(), plan, &binary, logging).await?;
+        let kernel = Kernel::start(
+            self.db.clone(),
+            plan,
+            &binary,
+            logging,
+            self.codex_oauth.clone(),
+        )
+        .await?;
         log::info!(
             "CPA {} runtime ready at {}",
-            app,
+            namespace,
             crate::redact_url_origin_for_log(kernel.origin())
         );
         self.track(&kernel).await?;
         Ok(PreparedKernel {
-            app,
+            app: namespace,
             fingerprint,
             kernel,
         })
@@ -187,8 +233,6 @@ impl Gateway {
         app: &AppType,
         requested_model: Option<&str>,
     ) -> Result<Arc<Kernel>, String> {
-        // Snapshot the model/connection state under the configuration switch lock.
-        // Release before sending so long responses do not block route changes.
         let _guard = self.locks.lock_for_app(app.as_str()).await;
         mode::operation::settle(&self.db, app.as_str())
             .map_err(|error| format!("CPA routing cannot use unfinished configuration: {error}"))?;
@@ -216,16 +260,150 @@ impl Gateway {
                     .await
                     .map_err(|e| e.to_string())?
                     .enable_logging;
-                prepared.kernel =
-                    Kernel::start(self.db.clone(), extended, &core_binary()?, logging).await?;
+                prepared.kernel = Kernel::start(
+                    self.db.clone(),
+                    extended,
+                    &core_binary()?,
+                    logging,
+                    self.codex_oauth.clone(),
+                )
+                .await?;
                 self.track(&prepared.kernel).await?;
             }
         }
         Ok(self.publish(prepared).await)
     }
 
+    async fn current_universal(
+        &self,
+        config: &universal::UniversalGatewayConfig,
+        requested_model: Option<&str>,
+    ) -> Result<Arc<Kernel>, String> {
+        let _guard = self.locks.lock_for_app(GATEWAY_NAMESPACE).await;
+        let mut entries = Vec::with_capacity(config.published_providers.len());
+        for item in &config.published_providers {
+            let app = AppType::from_str(&item.app_type)
+                .map_err(|_| format!("Unsupported gateway Agent: {}", item.app_type))?;
+            if let Some(provider) = self
+                .db
+                .get_provider_by_id(&item.provider_id, &app)
+                .map_err(|e| e.to_string())?
+            {
+                entries.push((app, provider, item.alias_prefix.clone()));
+            }
+        }
+        let plan = CpaPlan::universal(
+            &entries,
+            config.strategy,
+            config.max_retries,
+            config.max_retry_interval,
+            self.codex_oauth.as_ref(),
+        )
+        .await?;
+        let mut prepared = self.prepare_plan(plan).await?;
+        if let Some(model) = requested_model {
+            // Only dynamically register when the model isn't already declared and there are
+            // unprefixed providers (or fallback).
+            if !prepared
+                .kernel
+                .plan
+                .models
+                .iter()
+                .any(|m| m.alias == model)
+            {
+                let mut extended = (*prepared.kernel.plan).clone();
+                if extended.include_requested_model(model).unwrap_or(false) {
+                    let logging = self
+                        .db
+                        .get_global_proxy_config()
+                        .await
+                        .map_err(|e| e.to_string())?
+                        .enable_logging;
+                    prepared.kernel = Kernel::start(
+                        self.db.clone(),
+                        extended,
+                        &core_binary()?,
+                        logging,
+                        self.codex_oauth.clone(),
+                    )
+                    .await?;
+                    self.track(&prepared.kernel).await?;
+                }
+            }
+        }
+        Ok(self.publish(prepared).await)
+    }
+
     pub async fn invalidate(&self, app: &AppType) {
-        self.kernels.lock().await.remove(app.as_str());
+        self.invalidate_namespace(app.as_str()).await;
+    }
+
+    pub async fn invalidate_namespace(&self, namespace: &str) {
+        self.kernels.lock().await.remove(namespace);
+    }
+
+    pub async fn restart_namespace(&self, namespace: &str) -> Result<(), String> {
+        let removed = self.kernels.lock().await.remove(namespace);
+        if let Some((_, kernel)) = removed {
+            let _ = kernel.stop().await;
+        }
+        Ok(())
+    }
+
+    pub async fn diagnostics(&self) -> CpaDiagnosticsSnapshot {
+        let pending_usage_files = spool::pending_count().unwrap_or(0);
+        let kernels_guard = self.kernels.lock().await;
+        let mut kernels: Vec<CpaKernelDiagnostics> = kernels_guard
+            .values()
+            .map(|(_, kernel)| kernel.diagnostics())
+            .collect();
+        kernels.sort_by(|a, b| a.namespace.cmp(&b.namespace));
+        CpaDiagnosticsSnapshot {
+            pending_usage_files,
+            kernels,
+        }
+    }
+
+    pub async fn read_logs(&self, namespace: &str, max_lines: usize) -> Result<String, String> {
+        let kernel = self
+            .kernels
+            .lock()
+            .await
+            .get(namespace)
+            .map(|(_, k)| k.clone())
+            .ok_or_else(|| format!("No active CPA instance for '{namespace}'"))?;
+        kernel.read_logs(max_lines)
+    }
+
+    pub async fn provider_health(
+        &self,
+        namespace: &str,
+    ) -> Result<Vec<CpaProviderCredentialStatus>, String> {
+        let Some(kernel) = self
+            .kernels
+            .lock()
+            .await
+            .get(namespace)
+            .map(|(_, k)| k.clone())
+        else {
+            return Ok(Vec::new());
+        };
+        kernel.provider_health().await
+    }
+
+    pub async fn reset_provider_cooldown(
+        &self,
+        namespace: &str,
+        provider_id: &str,
+    ) -> Result<(), String> {
+        let kernel = self
+            .kernels
+            .lock()
+            .await
+            .get(namespace)
+            .map(|(_, k)| k.clone())
+            .ok_or_else(|| format!("No active CPA instance for '{namespace}'"))?;
+        kernel.reset_provider_cooldown(provider_id).await
     }
 
     async fn track(&self, kernel: &Arc<Kernel>) -> Result<(), String> {
@@ -271,8 +449,6 @@ fn plan_fingerprint(
     proxy: Option<String>,
     logging: bool,
 ) -> Result<String, String> {
-    // A kernel also owns accounting attribution. Updating only a multiplier must
-    // replace it while in-flight responses keep their original billing snapshot.
     let accounting: Vec<_> = plan
         .models
         .iter()
@@ -282,22 +458,30 @@ fn plan_fingerprint(
                 "alias": model.alias, "endpoint": model.endpoint_id,
                 "multiplier": model.billing_multiplier.normalize().to_string(),
                 "protocol": model.protocol, "usageProvider": model.usage_provider,
-                "authIndex": model.auth_index,
+                "authIndex": model.auth_index, "isOAuth": model.is_oauth,
+                "sourceApp": model.source_app,
             })
         })
         .collect();
     let encoded = serde_json::to_vec(&serde_json::json!({
-        "app": plan.app.as_str(), "providers": plan.provider_groups(),
-        "accounting": accounting, "requestBilling": plan.request_provider_billing(),
+        "namespace": plan.namespace,
+        "app": plan.app.as_str(),
+        "providers": plan.provider_groups(),
+        "oauthDigests": plan.oauth_digests(),
+        "accounting": accounting,
+        "requestBilling": plan.request_provider_billing(),
+        "strategy": plan.routing_strategy.as_cpa_str(),
         "retries": plan.request_retries,
-        "maxCredentials": plan.max_retry_credentials, "proxy": proxy, "logging": logging,
+        "maxRetryInterval": plan.max_retry_interval,
+        "maxCredentials": plan.max_retry_credentials,
+        "proxy": proxy,
+        "logging": logging,
     }))
     .map_err(|_| "CPA configuration cannot be encoded")?;
     Ok(format!("{:x}", Sha256::digest(encoded)))
 }
 
 fn core_binary() -> Result<std::path::PathBuf, String> {
-    // Native integration tests explicitly opt into their checksum-verified fixture.
     #[cfg(test)]
     if let Some(binary) = std::env::var_os("AGENT_PARTY_CPA_BIN") {
         return Ok(binary.into());
@@ -333,6 +517,50 @@ fn endpoint(path: &str) -> Result<(AppType, String), ProxyError> {
         AppType::Codex
     };
     checked_endpoint(app, path)
+}
+
+fn universal_endpoint(path: &str) -> Result<String, ProxyError> {
+    if path.contains(['%', '\\']) || path.split('/').any(|part| matches!(part, "." | "..")) {
+        return Err(ProxyError::InvalidRequest(
+            "Invalid Universal Gateway path".into(),
+        ));
+    }
+    let rest = path
+        .strip_prefix("/gateway")
+        .filter(|rest| rest.starts_with('/'))
+        .ok_or_else(|| ProxyError::InvalidRequest("Invalid Universal Gateway prefix".into()))?;
+    let normalized = normalize_endpoint(rest);
+    let inference = matches!(
+        normalized.as_str(),
+        "/v1/messages"
+            | "/v1/messages/count_tokens"
+            | "/v1/responses"
+            | "/v1/responses/compact"
+            | "/v1/chat/completions"
+            | "/v1/images/generations"
+            | "/v1/images/edits"
+    );
+    let gemini = ["/v1beta/models", "/v1/models"].iter().any(|prefix| {
+        normalized
+            .strip_prefix(&format!("{prefix}/"))
+            .is_some_and(|model| {
+                !model.is_empty()
+                    && !model.contains('/')
+                    && !model.starts_with(':')
+                    && model.split_once(':').is_none_or(|(_, operation)| {
+                        matches!(
+                            operation,
+                            "generateContent" | "streamGenerateContent" | "countTokens"
+                        )
+                    })
+            })
+    });
+    if !inference && !gemini {
+        return Err(ProxyError::InvalidRequest(
+            "Unsupported Universal Gateway endpoint".into(),
+        ));
+    }
+    Ok(normalized)
 }
 
 fn checked_endpoint(app: AppType, path: &str) -> Result<(AppType, String), ProxyError> {
@@ -409,11 +637,112 @@ fn strip_transport_headers(headers: &mut HeaderMap) {
     }
 }
 
+/// `GET /gateway/v1/models` — OpenAI or Anthropic model catalog for the Universal Gateway.
+pub(crate) async fn handle_gateway_models(
+    State(state): State<ProxyState>,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Result<Response, ProxyError> {
+    let config = universal::authenticate_request(&state.db, &headers, uri.query())?;
+    let mut seen = HashSet::new();
+    let mut items: Vec<(String, String)> = Vec::new();
+    for published in &config.published_providers {
+        let Ok(app) = AppType::from_str(&published.app_type) else {
+            continue;
+        };
+        let Ok(Some(provider)) = state.db.get_provider_by_id(&published.provider_id, &app) else {
+            continue;
+        };
+        let declared = super::config::CpaPlan::route(&app, &provider)
+            .map(|plan| {
+                plan.models
+                    .into_iter()
+                    .map(|m| m.alias)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        for alias in declared {
+            let exposed = match published.alias_prefix.as_deref() {
+                Some(prefix) => format!("{prefix}/{alias}"),
+                None => alias,
+            };
+            if seen.insert(exposed.clone()) {
+                items.push((exposed, provider.name.clone()));
+            }
+        }
+    }
+    items.sort_by(|a, b| a.0.cmp(&b.0));
+
+    if headers.contains_key("anthropic-version") {
+        let data: Vec<Value> = items
+            .into_iter()
+            .map(|(id, owner)| {
+                json!({
+                    "type": "model",
+                    "id": id,
+                    "display_name": id,
+                    "owned_by": owner,
+                })
+            })
+            .collect();
+        Ok(Json(json!({ "data": data, "has_more": false })).into_response())
+    } else {
+        let data: Vec<Value> = items
+            .into_iter()
+            .map(|(id, owner)| {
+                json!({
+                    "id": id,
+                    "object": "model",
+                    "owned_by": owner,
+                })
+            })
+            .collect();
+        Ok(Json(json!({ "object": "list", "data": data })).into_response())
+    }
+}
+
+/// Forward requests arriving at `/gateway/v1/...` through the dedicated Universal Gateway CPA kernel.
+pub(crate) async fn forward_gateway(
+    State(state): State<ProxyState>,
+    request: Request,
+) -> Result<Response, ProxyError> {
+    let (parts, body) = request.into_parts();
+    let config = universal::authenticate_request(&state.db, &parts.headers, parts.uri.query())?;
+    let path = universal_endpoint(parts.uri.path())?;
+    if parts.headers.contains_key(header::UPGRADE) {
+        return Ok((
+            StatusCode::UPGRADE_REQUIRED,
+            "Universal Gateway currently accepts HTTP/SSE requests",
+        )
+            .into_response());
+    }
+    let timeouts = state
+        .db
+        .get_proxy_config_for_app(&AppType::Claude)
+        .await
+        .map_err(|e| ProxyError::DatabaseError(e.to_string()))?;
+
+    forward_with_kernel(
+        state,
+        parts,
+        body,
+        path,
+        timeouts.streaming_first_byte_timeout,
+        timeouts.streaming_idle_timeout,
+        timeouts.non_streaming_timeout,
+        move |cpa, requested_model| async move {
+            cpa.current_universal(&config, requested_model.as_deref())
+                .await
+        },
+    )
+    .await
+}
+
 pub(crate) async fn forward(
     State(state): State<ProxyState>,
     request: Request,
 ) -> Result<Response, ProxyError> {
-    let (mut parts, body) = request.into_parts();
+    let (parts, body) = request.into_parts();
     let (app, path) = endpoint(parts.uri.path())?;
     if app == AppType::ClaudeDesktop {
         crate::proxy::handlers::validate_claude_desktop_gateway_auth_for_db(
@@ -434,6 +763,37 @@ pub(crate) async fn forward(
         .get_proxy_config_for_app(&app)
         .await
         .map_err(|e| ProxyError::DatabaseError(e.to_string()))?;
+
+    forward_with_kernel(
+        state,
+        parts,
+        body,
+        path,
+        config.streaming_first_byte_timeout,
+        config.streaming_idle_timeout,
+        config.non_streaming_timeout,
+        move |cpa, requested_model| async move {
+            cpa.current(&app, requested_model.as_deref()).await
+        },
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn forward_with_kernel<F, Fut>(
+    state: ProxyState,
+    mut parts: http::request::Parts,
+    body: Body,
+    path: String,
+    streaming_first_byte_timeout: u32,
+    streaming_idle_timeout: u32,
+    non_streaming_timeout: u32,
+    resolve_kernel: F,
+) -> Result<Response, ProxyError>
+where
+    F: FnOnce(Arc<Gateway>, Option<String>) -> Fut,
+    Fut: std::future::Future<Output = Result<Arc<Kernel>, String>>,
+{
     let privacy = state
         .db
         .get_privacy_filter_config()
@@ -479,10 +839,9 @@ pub(crate) async fn forward(
             path.split("/models/")
                 .nth(1)
                 .map(|value| value.split(':').next().unwrap_or(value))
-        });
-    let kernel = state
-        .cpa
-        .current(&app, requested_model)
+        })
+        .map(str::to_string);
+    let kernel = resolve_kernel(state.cpa.clone(), requested_model)
         .await
         .map_err(ProxyError::ConfigError)?;
     let query = parts
@@ -519,7 +878,6 @@ pub(crate) async fn forward(
     ] {
         parts.headers.remove(name);
     }
-    // CPA performs its own response streaming. Keep local response decoding explicit.
     parts.headers.insert(
         header::ACCEPT_ENCODING,
         header::HeaderValue::from_static("identity"),
@@ -540,9 +898,9 @@ pub(crate) async fn forward(
         .body(body)
         .send();
     let header_timeout = if streaming {
-        config.streaming_first_byte_timeout
+        streaming_first_byte_timeout
     } else {
-        config.non_streaming_timeout
+        non_streaming_timeout
     };
     let sent = if header_timeout > 0 {
         tokio::time::timeout(Duration::from_secs(header_timeout.into()), send)
@@ -565,17 +923,17 @@ pub(crate) async fn forward(
         Box<dyn futures::Stream<Item = Result<Bytes, std::io::Error>> + Send>,
     > = Box::pin(async_stream::try_stream! {
         let mut active = active;
-        let _kernel = kernel; // Keep the selected configuration alive through the final byte.
+        let _kernel = kernel;
         let mut received_first_byte = false;
         loop {
-            let next = if streaming && !received_first_byte && config.streaming_first_byte_timeout > 0 {
-                tokio::time::timeout_at(started + Duration::from_secs(config.streaming_first_byte_timeout.into()), bytes.next()).await
+            let next = if streaming && !received_first_byte && streaming_first_byte_timeout > 0 {
+                tokio::time::timeout_at(started + Duration::from_secs(streaming_first_byte_timeout.into()), bytes.next()).await
                     .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "CPA first byte timeout"))?
-            } else if streaming && config.streaming_idle_timeout > 0 {
-                tokio::time::timeout(Duration::from_secs(config.streaming_idle_timeout.into()), bytes.next()).await
+            } else if streaming && streaming_idle_timeout > 0 {
+                tokio::time::timeout(Duration::from_secs(streaming_idle_timeout.into()), bytes.next()).await
                     .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "CPA stream idle timeout"))?
-            } else if !streaming && config.non_streaming_timeout > 0 {
-                tokio::time::timeout_at(started + Duration::from_secs(config.non_streaming_timeout.into()), bytes.next()).await
+            } else if !streaming && non_streaming_timeout > 0 {
+                tokio::time::timeout_at(started + Duration::from_secs(non_streaming_timeout.into()), bytes.next()).await
                     .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "CPA response timeout"))?
             } else { bytes.next().await };
             let Some(chunk) = next else { break; };
@@ -637,7 +995,7 @@ mod tests {
     }
 
     #[test]
-    fn native_namespaces_do_not_cross_agents_or_expose_management() {
+    fn native_and_universal_namespaces_do_not_expose_management() {
         assert_eq!(
             endpoint("/claude/v1/messages").unwrap(),
             (AppType::Claude, "/v1/messages".into())
@@ -656,6 +1014,14 @@ mod tests {
             endpoint("/grokbuild/v1/responses").unwrap().0,
             AppType::GrokBuild
         );
+        assert_eq!(
+            universal_endpoint("/gateway/v1/chat/completions").unwrap(),
+            "/v1/chat/completions"
+        );
+        assert_eq!(
+            universal_endpoint("/gateway/v1/messages").unwrap(),
+            "/v1/messages"
+        );
         for path in [
             "/gemini/v1/%2e%2e/v8/management/config",
             "/gemini/v1/../v8/management/config",
@@ -663,7 +1029,14 @@ mod tests {
             "/v8/management/config",
             "/gemini/v1/models/x/../../config",
         ] {
-            assert!(endpoint(path).is_err());
+            assert!(endpoint(path).is_err(), "{path} must be rejected");
+        }
+        for path in [
+            "/gateway/v8/management/config",
+            "/gateway/../v8/management/config",
+            "/gateway/v1/%2e%2e/config",
+        ] {
+            assert!(universal_endpoint(path).is_err(), "{path} must be rejected");
         }
     }
 }

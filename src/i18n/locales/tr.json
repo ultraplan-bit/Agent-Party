@@ -7,8 +7,26 @@
     "install": "Çekirdeği yükle",
     "installing": "Yükleniyor…",
     "downloadHint": "Resmî sürüm indiriliyor ve sağlama toplamı doğrulanıyor. Bu işlem birkaç dakika sürebilir.",
-    "unsupported": "Çekirdek kurulumu şu anda yalnızca Windows x64 platformunu destekler.",
-    "failed": "CPA çekirdek işlemi başarısız oldu."
+    "unsupported": "Bu platform veya mimari için yerleşik CPA çekirdeği kurulumu desteklenmiyor.",
+    "failed": "CPA çekirdek işlemi başarısız oldu.",
+    "reinstall": "Yeniden kur",
+    "reinstalling": "Yeniden kuruluyor…",
+    "uninstall": "Kaldır",
+    "uninstallTitle": "CPA çekirdeğini kaldır",
+    "uninstallMessage": "Yalnızca yönetilen CLIProxyAPI ikili dosyası kaldırılır. Sağlayıcılar, profiller ve kullanım geçmişi korunur.",
+    "stopBeforeMaintain": "Yeniden kurma veya kaldırma işleminden önce yerel yönlendirmeyi durdurun.",
+    "diagnosticsTitle": "Çalışma zamanı tanılama",
+    "activeInstances": "Aktif örnekler: {{count}}",
+    "pendingUsage": "Bekleyen kullanım dosyaları: {{count}}",
+    "noActiveInstances": "Şu anda çalışan CPA örneği yok.",
+    "instanceMeta": "{{providers}} sağlayıcı · {{oauth}} OAuth hesabı · {{models}} model · {{strategy}}",
+    "viewLogs": "Günlükler",
+    "restartInstance": "Yeniden başlat",
+    "restarted": "{{namespace}} CPA örneği sıfırlandı.",
+    "logsDialogTitle": "CPA çalışma zamanı günlükleri ({{namespace}})",
+    "logsRedactedHint": "Yaygın belirteçler ve API anahtarları otomatik olarak maskelenir.",
+    "logsUnavailable": "CPA günlükleri okunamadı.",
+    "logsEmpty": "Henüz günlük çıktısı yok."
   },
   "app": {
     "title": "Agent Party",
@@ -5500,5 +5518,41 @@
     "promptRemoveAria": "İstemi {{app}} genel yapılandırmasından kaldır",
     "promptDistribute": "Birden fazla Agent'a dağıt",
     "promptUnapplied": "Dağıtılmadı"
+  },
+  "cpaPolicy": {
+    "strategy": "Yönlendirme stratejisi",
+    "strategyFillFirst": "Öncelikli (fill-first)",
+    "strategyRoundRobin": "Dönüşümlü (round-robin)",
+    "strategyHint": "Öncelikli strateji kuyruk sırasını izler; dönüşümlü strateji istekleri eşit dağıtır.",
+    "maxRetryInterval": "Maks. soğuma beklemesi (sn)",
+    "maxRetryIntervalHint": "Kimlik bilgisi kısa süre soğurken beklenecek en fazla saniye (0-300, 0 = bekleme)."
+  },
+  "cpaHealth": {
+    "degradedTitle": "CPA {{count}} kimlik bilgisinin soğumada veya hatalı olduğunu bildirdi",
+    "coolingSeconds": "Soğumada (~{{seconds}} sn kaldı)",
+    "errorStatus": "Kimlik bilgisi veya yetkilendirme hatası",
+    "resetCooldown": "Soğumayı sıfırla",
+    "cooldownReset": "\"{{name}}\" soğuma durumu sıfırlandı"
+  },
+  "universalGateway": {
+    "title": "Evrensel yerel API ağ geçidi",
+    "description": "Mevcut sağlayıcıları, OAuth hesaplarını ve kullanım takibini yeniden kullanarak Cursor, Cline, Cherry Studio veya betikler için OpenAI / Anthropic / Gemini uyumlu yerel uç nokta sunar.",
+    "enable": "Evrensel API Ağ Geçidini etkinleştir",
+    "enableHint": "Etkinleştirildiğinde dış istemciler aşağıdaki uç noktalar ve API anahtarlarıyla erişebilir.",
+    "endpoints": "Ağ geçidi uç noktaları",
+    "endpointsHint": "İstemcinizde uygun protokolün Base URL adresini ve etkin bir API anahtarını kullanın.",
+    "strategy": "Ağ geçidi yönlendirme stratejisi",
+    "publishedProviders": "Yayınlanan sağlayıcılar ve hesaplar",
+    "publishedProvidersHint": "Ağ geçidine açılacak mevcut sağlayıcı veya OAuth hesaplarını seçin; isteğe bağlı model öneki belirleyin.",
+    "noProviders": "Henüz yayınlanabilecek sağlayıcı yok.",
+    "prefixPlaceholder": "İsteğe bağlı önek (örn. anth)",
+    "apiKeys": "İstemci API anahtarları",
+    "apiKeysHint": "Tüm /gateway istekleri etkin bir API anahtarı gerektirir.",
+    "keyNamePlaceholder": "İstemci adı (örn. Cursor)",
+    "createKey": "Anahtar oluştur",
+    "noKeys": "Henüz API anahtarı yok.",
+    "keyCreated": "Ağ geçidi API anahtarı oluşturuldu",
+    "saved": "Evrensel ağ geçidi ayarları kaydedildi",
+    "saveFailed": "Evrensel ağ geçidi ayarları kaydedilemedi"
   }
 }

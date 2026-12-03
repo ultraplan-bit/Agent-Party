@@ -1,13 +1,113 @@
-use super::{config::CpaPlan, CORE_VERSION};
+use std::{
+    collections::HashMap,
+    fs,
+    io::{Read, Seek, SeekFrom},
+    net::TcpListener,
+    path::{Path, PathBuf},
+    process::Stdio,
+    time::Duration,
+};
+
 use process_wrap::tokio::{KillOnDrop, TokioChildWrapper, TokioCommandWrap};
+use regex::Regex;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{fs, net::TcpListener, path::Path, process::Stdio, time::Duration};
 use tempfile::TempDir;
 use tokio::{process::Command, time::Instant};
 
-/// Owns exactly one CPA process and its disposable configuration. Each Agent has
-/// a separate instance so plain model names cannot cross Agent routes. Agent Party
-/// owns the lifetime; CPA owns request execution and protocol conversion.
+use super::{config::CpaPlan, oauth, CORE_VERSION};
+
+const MAX_LOG_READ_BYTES: u64 = 256 * 1024;
+
+/// Raw credential entry returned by CPA `GET /v8/management/credentials`.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub(crate) struct CpaRawCredential {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub auth_index: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub provider: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub status_message: String,
+    #[serde(default)]
+    pub disabled: bool,
+    #[serde(default)]
+    pub unavailable: bool,
+    #[serde(default)]
+    pub runtime_only: bool,
+    #[serde(default)]
+    pub next_retry_after: Option<String>,
+    #[serde(default)]
+    pub success: u64,
+    #[serde(default)]
+    pub failed: u64,
+}
+
+/// Cloneable authenticated client for CPA `/v8/management/*` endpoints.
+/// Allows concurrent credential health inspection and cooldown resets without
+/// blocking the kernel's background usage-draining loop.
+#[derive(Clone)]
+pub(crate) struct CpaManagementClient {
+    client: reqwest::Client,
+    origin: String,
+    management_key: String,
+}
+
+impl CpaManagementClient {
+    pub(crate) async fn list_credentials(&self) -> Result<Vec<CpaRawCredential>, String> {
+        let response = self
+            .client
+            .get(format!("{}/v8/management/credentials", self.origin))
+            .bearer_auth(&self.management_key)
+            .timeout(Duration::from_secs(5))
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(|_| "Read CPA credentials failed".to_string())?;
+        let payload: Value = response
+            .json()
+            .await
+            .map_err(|_| "CPA returned an invalid credentials payload".to_string())?;
+        let Some(files) = payload.get("files") else {
+            return Ok(Vec::new());
+        };
+        serde_json::from_value(files.clone())
+            .map_err(|_| "CPA returned an unexpected credentials list format".to_string())
+    }
+
+    pub(crate) async fn reset_cooldown(&self, auth_index: &str) -> Result<(), String> {
+        let auth_index = auth_index.trim();
+        if auth_index.is_empty() {
+            return Err("CPA auth_index is required to reset cooldown".into());
+        }
+        let response = self
+            .client
+            .post(format!("{}/v8/management/routing/cooldown/reset", self.origin))
+            .bearer_auth(&self.management_key)
+            .json(&json!({ "auth_index": auth_index }))
+            .timeout(Duration::from_secs(5))
+            .send()
+            .await
+            .map_err(|_| "CPA cooldown reset request failed".to_string())?;
+        if !response.status().is_success() {
+            return Err(format!(
+                "CPA rejected cooldown reset (HTTP {})",
+                response.status().as_u16()
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Owns exactly one CPA process and its disposable configuration. Each Agent (or
+/// the Universal Gateway) has a separate instance so plain model names cannot cross
+/// namespaces. Agent Party owns the lifetime; CPA owns request execution and protocol
+/// conversion.
 pub struct CpaRuntime {
     // Drop the process before its temporary files, including during failed startup.
     child: Box<dyn TokioChildWrapper>,
@@ -17,6 +117,8 @@ pub struct CpaRuntime {
     origin: String,
     client_key: String,
     management_key: String,
+    log_path: PathBuf,
+    auth_dir: PathBuf,
 }
 
 impl CpaRuntime {
@@ -40,6 +142,9 @@ impl CpaRuntime {
             .tempdir()
             .map_err(|e| format!("Create CPA probe directory: {e}"))?;
         super::private_dir::restrict(workspace.path())?;
+        let auth_dir = workspace.path().join("auth");
+        oauth::write_auth_files(&auth_dir, &plan.oauth_credentials)?;
+
         let listener =
             TcpListener::bind("127.0.0.1:0").map_err(|e| format!("Reserve CPA probe port: {e}"))?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
@@ -60,12 +165,16 @@ impl CpaRuntime {
             "access": {"api-keys": [client_key]},
             "api-keys": plan.provider_groups(),
             "routing": {
-                "strategy": "fill-first",
-                "retry": {"request-retry": plan.request_retries, "max-retry-credentials": plan.max_retry_credentials, "max-retry-interval": 0}
+                "strategy": plan.routing_strategy.as_cpa_str(),
+                "retry": {
+                    "request-retry": plan.request_retries,
+                    "max-retry-credentials": plan.max_retry_credentials,
+                    "max-retry-interval": plan.max_retry_interval
+                }
             },
             "requests": {"proxy-url": proxy_url.unwrap_or_default()},
             "multimedia": {"disable-image-generation": "chat"},
-            "oauth": {"auth-dir": workspace.path().join("auth")},
+            "oauth": {"auth-dir": auth_dir},
             "observability": {
                 "logs": {"debug": false, "logging-to-file": false, "request-log": false},
                 "usage": {"usage-statistics-enabled": true, "redis-usage-queue-retention-seconds": 300},
@@ -82,8 +191,9 @@ impl CpaRuntime {
             fs::set_permissions(&config_path, fs::Permissions::from_mode(0o600))
                 .map_err(|e| format!("Restrict CPA probe config: {e}"))?;
         }
-        let log = fs::File::create(workspace.path().join("core.log"))
-            .map_err(|e| format!("Create CPA probe log: {e}"))?;
+        let log_path = workspace.path().join("core.log");
+        let log =
+            fs::File::create(&log_path).map_err(|e| format!("Create CPA probe log: {e}"))?;
         let mut command = Command::new(binary);
         // Do not inherit Home/remote-control credentials, proxy variables, .env,
         // or real OAuth storage. SystemRoot is needed by Windows networking.
@@ -133,6 +243,8 @@ impl CpaRuntime {
             origin: format!("http://127.0.0.1:{port}"),
             client_key,
             management_key,
+            log_path,
+            auth_dir,
         };
         if let Err(error) = runtime.wait_ready().await {
             let _ = runtime.stop().await;
@@ -172,6 +284,34 @@ impl CpaRuntime {
         }
     }
 
+    pub(crate) fn management_client(&self) -> CpaManagementClient {
+        CpaManagementClient {
+            client: self.client.clone(),
+            origin: self.origin.clone(),
+            management_key: self.management_key.clone(),
+        }
+    }
+
+    pub(crate) fn log_path(&self) -> &Path {
+        &self.log_path
+    }
+
+    pub(crate) fn auth_dir(&self) -> &Path {
+        &self.auth_dir
+    }
+
+    /// Resolve CPA's exact runtime `auth_index` for each OAuth file name.
+    pub(crate) async fn resolve_oauth_auth_indices(&self) -> Result<HashMap<String, String>, String> {
+        let credentials = self.management_client().list_credentials().await?;
+        let mut map = HashMap::new();
+        for cred in credentials {
+            if !cred.runtime_only && !cred.name.is_empty() && !cred.auth_index.is_empty() {
+                map.insert(cred.name, cred.auth_index);
+            }
+        }
+        Ok(map)
+    }
+
     pub fn ensure_running(&mut self) -> Result<(), String> {
         match self
             .child
@@ -196,14 +336,16 @@ impl CpaRuntime {
         self.workspace.as_ref().unwrap().path()
     }
 
-    /// POC-only hot replacement. Callers must treat an error as uncertain state;
+    /// Hot replacement. Callers must treat an error as uncertain state;
     /// no native client file or application database is changed here.
     pub async fn replace_plan(&mut self, plan: &CpaPlan) -> Result<(), String> {
         self.ensure_running()?;
         let mut next = self.config.clone();
         next["api-keys"] = plan.provider_groups();
+        next["routing"]["strategy"] = json!(plan.routing_strategy.as_cpa_str());
         next["routing"]["retry"]["request-retry"] = json!(plan.request_retries);
         next["routing"]["retry"]["max-retry-credentials"] = json!(plan.max_retry_credentials);
+        next["routing"]["retry"]["max-retry-interval"] = json!(plan.max_retry_interval);
         let response = self
             .client
             .put(format!("{}/v8/management/config.yaml", self.origin))
@@ -223,8 +365,7 @@ impl CpaRuntime {
         Ok(())
     }
 
-    /// Reading consumes CPA's in-memory queue. The probe inspects the records;
-    /// production integration must archive them into the existing usage database.
+    /// Reading consumes CPA's in-memory queue. The caller must persist/archive records.
     pub async fn take_usage(&mut self) -> Result<Vec<Value>, String> {
         self.ensure_running()?;
         self.client
@@ -263,10 +404,6 @@ impl CpaRuntime {
 
 impl Drop for CpaRuntime {
     fn drop(&mut self) {
-        // Cancellation/panic must reap the owned process before Windows releases
-        // its config and log handles. Normal callers use the asynchronous stop().
-        // ponytail: bounded synchronous cleanup in this opt-in probe; a production
-        // lifecycle owner must handle cancellation without blocking its executor.
         if matches!(self.child.try_wait(), Ok(None)) {
             let _ = self.child.start_kill();
             let deadline = std::time::Instant::now() + Duration::from_secs(2);
@@ -283,6 +420,80 @@ impl Drop for CpaRuntime {
     }
 }
 
+/// Read the tail of CPA's `core.log` (bounded to 256 KiB) and scrub potential secrets.
+pub(crate) fn read_sanitized_log_tail(path: &Path, max_lines: usize) -> Result<String, String> {
+    let mut file = fs::File::open(path).map_err(|_| "CPA runtime log is unavailable".to_string())?;
+    let len = file
+        .metadata()
+        .map_err(|_| "Inspect CPA runtime log failed".to_string())?
+        .len();
+    if len > MAX_LOG_READ_BYTES {
+        file.seek(SeekFrom::Start(len - MAX_LOG_READ_BYTES))
+            .map_err(|_| "Seek CPA runtime log failed".to_string())?;
+    }
+    let mut buf = Vec::new();
+    file.take(MAX_LOG_READ_BYTES)
+        .read_to_end(&mut buf)
+        .map_err(|_| "Read CPA runtime log failed".to_string())?;
+    let raw = String::from_utf8_lossy(&buf);
+    let max_lines = max_lines.clamp(1, 1000);
+    let lines: Vec<&str> = raw.lines().collect();
+    let start = lines.len().saturating_sub(max_lines);
+    let joined = lines[start..].join("\n");
+    Ok(scrub_log_secrets(&joined))
+}
+
+fn scrub_log_secrets(input: &str) -> String {
+    static PATTERNS: std::sync::OnceLock<Vec<(Regex, &'static str)>> = std::sync::OnceLock::new();
+    let patterns = PATTERNS.get_or_init(|| {
+        vec![
+            (
+                Regex::new(r"(?i)(Bearer\s+)[A-Za-z0-9._\-+/=]{8,}").unwrap(),
+                "${1}[REDACTED]",
+            ),
+            (
+                Regex::new(r"\b(sk-[A-Za-z0-9_\-]{12,}|ap-gw-[a-f0-9]{16,})\b").unwrap(),
+                "[REDACTED]",
+            ),
+            (
+                Regex::new(r#"(?i)("(?:api_key|access_token|refresh_token|id_token|secret-key|authorization)"\s*:\s*")([^"]+)(")"#).unwrap(),
+                "${1}[REDACTED]${3}",
+            ),
+            (
+                Regex::new(r"(?i)((?:api_key|access_token|refresh_token|secret-key|x-api-key)\s*[:=]\s*)([^\s,;]+)").unwrap(),
+                "${1}[REDACTED]",
+            ),
+        ]
+    });
+    let mut output = input.to_string();
+    for (regex, replacement) in patterns {
+        output = regex.replace_all(&output, *replacement).into_owned();
+    }
+    output
+}
+
 fn yaml(config: &Value) -> Result<String, String> {
     serde_yaml::to_string(config).map_err(|_| "Cannot encode CPA configuration".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scrubs_secrets_from_runtime_logs() {
+        let raw = "auth header Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig\n\
+                   key sk-ant-api03-secretvalue123456\n\
+                   gw ap-gw-0123456789abcdef0123456789abcdef\n\
+                   {\"refresh_token\":\"rt-super-secret\",\"status\":\"ok\"}\n\
+                   api_key=my_secret_key_value";
+        let clean = scrub_log_secrets(raw);
+        assert!(!clean.contains("eyJhbGci"));
+        assert!(!clean.contains("secretvalue123456"));
+        assert!(!clean.contains("0123456789abcdef"));
+        assert!(!clean.contains("rt-super-secret"));
+        assert!(!clean.contains("my_secret_key_value"));
+        assert!(clean.contains("[REDACTED]"));
+        assert!(clean.contains("\"status\":\"ok\""));
+    }
 }

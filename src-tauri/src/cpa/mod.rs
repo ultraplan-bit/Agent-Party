@@ -5,9 +5,12 @@ pub mod config;
 pub mod gateway;
 pub mod install;
 pub mod kernel;
+pub mod oauth;
+pub mod policy;
 pub(super) mod private_dir;
 pub mod runtime;
 pub(crate) mod spool;
+pub mod universal;
 pub(crate) mod usage;
 
 pub const CORE_VERSION: &str = "8.1.3";

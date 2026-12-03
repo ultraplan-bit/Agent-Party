@@ -19,7 +19,8 @@ impl AppState {
     pub fn new(db: Arc<Database>) -> Self {
         let codex_oauth_manager =
             Arc::new(CodexOAuthManager::new(crate::config::get_app_config_dir()));
-        let proxy_service = ProxyService::new(db.clone());
+        let proxy_service =
+            ProxyService::new_with_oauth(db.clone(), Some(codex_oauth_manager.clone()));
 
         Self {
             db,
