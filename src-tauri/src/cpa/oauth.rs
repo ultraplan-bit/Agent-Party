@@ -12,10 +12,9 @@ use sha2::{Digest, Sha256};
 
 use crate::app_config::AppType;
 use crate::provider::{AuthBindingSource, Provider};
-use crate::proxy::providers::{
-    codex_oauth_auth::CodexOAuthManager, is_codex_official_provider,
-};
-use crate::services::claude_account::snapshot::store::{CredentialStore, Secret, Slot};
+use crate::provider_kind::ProviderKind;
+use crate::proxy::providers::{codex_oauth_auth::CodexOAuthManager, is_codex_official_provider};
+use crate::services::claude_account::snapshot::{self, OAuthAccountSnapshot, OAuthRefresh};
 use crate::services::provider::claude_official;
 
 /// Sentinel 64-char hex endpoint ID for OAuth models (their upstream URL is owned by CPA).
@@ -48,6 +47,7 @@ pub enum OAuthTarget {
 #[derive(Clone)]
 pub(crate) struct OAuthCredentialSpec {
     pub provider_id: String,
+    pub source_app: AppType,
     pub kind: OAuthKind,
     pub account_id: String,
     pub file_name: String,
@@ -58,8 +58,6 @@ pub(crate) struct OAuthCredentialSpec {
     pub initial_refresh_token: String,
     pub initial_access_token: String,
     pub initial_last_refresh: Option<String>,
-    /// Resolved Claude credential slot for writing back CPA-refreshed tokens.
-    pub claude_slot: Option<Slot>,
 }
 
 /// Inspect whether a provider should be projected as a CPA OAuth credential.
@@ -73,7 +71,7 @@ pub(crate) fn detect_oauth_target(app: &AppType, provider: &Provider) -> Option<
     match app {
         AppType::Codex => {
             if let Some(binding) = binding {
-                if binding.auth_provider.as_deref() == Some("codex_oauth") {
+                if ProviderKind::managed_binding(provider) == Some(ProviderKind::CodexOAuth) {
                     return Some(OAuthTarget::Codex {
                         account_id: binding
                             .account_id
@@ -128,7 +126,12 @@ pub(crate) fn detect_oauth_target(app: &AppType, provider: &Provider) -> Option<
 }
 
 fn deterministic_file_name(kind: OAuthKind, app: &AppType, provider_id: &str) -> String {
-    let hash = Sha256::digest(format!("{}:{}:{}", kind.protocol(), app.as_str(), provider_id));
+    let hash = Sha256::digest(format!(
+        "{}:{}:{}",
+        kind.protocol(),
+        app.as_str(),
+        provider_id
+    ));
     let short: String = hash[..8].iter().map(|b| format!("{b:02x}")).collect();
     format!("{}-{short}.json", kind.protocol())
 }
@@ -183,7 +186,7 @@ fn build_codex_payload(input: &CodexPayloadInput<'_>, opts: &AuthProjectionOpts<
     obj.insert("last_refresh".into(), json!(input.last_refresh));
     obj.insert("expired".into(), json!(""));
     obj.insert("priority".into(), json!(opts.priority));
-    if !opts.proxy_url.is_empty() && opts.proxy_url != "direct" {
+    if !opts.proxy_url.is_empty() {
         obj.insert("proxy_url".into(), json!(opts.proxy_url));
     }
     let aliases = format_model_aliases(opts.mappings);
@@ -199,8 +202,10 @@ fn build_claude_payload(input: &ClaudeSlotOAuth, opts: &AuthProjectionOpts<'_>) 
     obj.insert("id_token".into(), json!(""));
     obj.insert("access_token".into(), json!(input.access_token));
     obj.insert("refresh_token".into(), json!(input.refresh_token));
-    obj.insert("last_refresh".into(), json!(chrono::Utc::now().to_rfc3339()));
-    obj.insert("email".into(), json!(input.email.as_deref().unwrap_or_default()));
+    obj.insert(
+        "email".into(),
+        json!(input.email.as_deref().unwrap_or_default()),
+    );
     obj.insert("expired".into(), json!(input.expired_rfc3339));
     if let Some(uuid) = input.account_uuid.as_deref().filter(|s| !s.is_empty()) {
         obj.insert("account_uuid".into(), json!(uuid));
@@ -212,7 +217,7 @@ fn build_claude_payload(input: &ClaudeSlotOAuth, opts: &AuthProjectionOpts<'_>) 
         obj.insert("organization_name".into(), json!(name));
     }
     obj.insert("priority".into(), json!(opts.priority));
-    if !opts.proxy_url.is_empty() && opts.proxy_url != "direct" {
+    if !opts.proxy_url.is_empty() {
         obj.insert("proxy_url".into(), json!(opts.proxy_url));
     }
     let aliases = format_model_aliases(opts.mappings);
@@ -255,18 +260,11 @@ fn parse_expiry_to_rfc3339(value: Option<&Value>) -> String {
     String::new()
 }
 
-fn extract_claude_oauth_from_slot(
-    slot: &Slot,
-    store: &dyn CredentialStore,
-) -> Result<ClaudeSlotOAuth, String> {
-    let secret = store
-        .read(slot)
-        .map_err(|e| format!("CPA: failed to read Claude OAuth credentials: {e}"))?
-        .ok_or("CPA: Claude Official account has no stored login credentials; sign in first")?;
+fn extract_claude_oauth(snapshot: &OAuthAccountSnapshot) -> Result<ClaudeSlotOAuth, String> {
+    let secret = &snapshot.secret;
     let oauth = secret
         .0
         .get("claudeAiOauth")
-        .or_else(|| secret.0.get("claude.ai_oauth"))
         .and_then(Value::as_object)
         .ok_or("CPA: Claude Official credentials are missing claudeAiOauth")?;
     let access_token = oauth
@@ -285,12 +283,9 @@ fn extract_claude_oauth_from_slot(
         .to_string();
     let expired = parse_expiry_to_rfc3339(oauth.get("expiresAt"));
 
-    let profile: Option<Value> = std::fs::read_to_string(slot.global_config())
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok());
-    let profile_account = profile
-        .as_ref()
-        .and_then(|doc| doc.get("oauthAccount"))
+    let profile_account = snapshot
+        .profile
+        .get("oauthAccount")
         .and_then(Value::as_object);
     let email = profile_account
         .and_then(|a| a.get("emailAddress"))
@@ -348,10 +343,9 @@ pub(crate) async fn project_oauth_credential(
             )?;
             let resolved_id = match account_id {
                 Some(id) => id.clone(),
-                None => manager
-                    .default_account_id()
-                    .await
-                    .ok_or("CPA: no Codex OAuth account is signed in; sign in via Auth Center first")?,
+                None => manager.default_account_id().await.ok_or(
+                    "CPA: no Codex OAuth account is signed in; sign in via Auth Center first",
+                )?,
             };
             let bundle = manager
                 .get_valid_token_bundle_for_account(&resolved_id)
@@ -377,6 +371,7 @@ pub(crate) async fn project_oauth_credential(
             );
             Ok(OAuthCredentialSpec {
                 provider_id: provider.id.clone(),
+                source_app: app.clone(),
                 kind: OAuthKind::Codex,
                 account_id: resolved_id,
                 file_name,
@@ -384,27 +379,17 @@ pub(crate) async fn project_oauth_credential(
                 initial_refresh_token: bundle.refresh_token,
                 initial_access_token: bundle.access_token,
                 initial_last_refresh: Some(bundle.last_refresh),
-                claude_slot: None,
                 payload,
             })
         }
         OAuthTarget::Claude { account_id } => {
             let data_dir = crate::config::get_app_config_dir();
             let account_id_clone = account_id.clone();
-            let (slot, extracted) = tokio::task::spawn_blocking(move || {
-                let slot = match account_id_clone.as_deref() {
-                    Some(account) => crate::services::claude_account::snapshot::account_slot(
-                        &data_dir, account,
-                    )
-                    .ok_or_else(|| {
-                        "CPA: bound Claude Official account is not available on this device"
-                            .to_string()
-                    })?,
-                    None => Slot::default_slot(),
-                };
-                let store = crate::services::claude_account::snapshot::store::platform_store();
-                let extracted = extract_claude_oauth_from_slot(&slot, store.as_ref())?;
-                Ok::<_, String>((slot, extracted))
+            let (resolved_id, extracted) = tokio::task::spawn_blocking(move || {
+                let snapshot =
+                    snapshot::read_oauth_account(&data_dir, account_id_clone.as_deref())?;
+                let extracted = extract_claude_oauth(&snapshot)?;
+                Ok::<_, String>((snapshot.account_id, extracted))
             })
             .await
             .map_err(|e| format!("CPA: inspect Claude OAuth account: {e}"))??;
@@ -418,14 +403,14 @@ pub(crate) async fn project_oauth_credential(
             let payload = build_claude_payload(&extracted, &opts);
             Ok(OAuthCredentialSpec {
                 provider_id: provider.id.clone(),
+                source_app: app.clone(),
                 kind: OAuthKind::Claude,
-                account_id: account_id.clone().unwrap_or_else(|| "default".to_string()),
+                account_id: resolved_id,
                 file_name,
                 secret_digest: secret_fingerprint(&payload),
                 initial_refresh_token: extracted.refresh_token,
                 initial_access_token: extracted.access_token,
                 initial_last_refresh: None,
-                claude_slot: Some(slot),
                 payload,
             })
         }
@@ -433,7 +418,10 @@ pub(crate) async fn project_oauth_credential(
 }
 
 /// Write all projected OAuth files into CPA's private `workspace/auth/` directory.
-pub(crate) fn write_auth_files(auth_dir: &Path, specs: &[OAuthCredentialSpec]) -> Result<(), String> {
+pub(crate) fn write_auth_files(
+    auth_dir: &Path,
+    specs: &[OAuthCredentialSpec],
+) -> Result<(), String> {
     if specs.is_empty() {
         return Ok(());
     }
@@ -538,9 +526,6 @@ pub(crate) async fn sync_refreshed_oauth_files(
                 }
             }
             OAuthKind::Claude => {
-                let Some(slot) = spec.claude_slot.clone() else {
-                    continue;
-                };
                 let new_access = doc
                     .get("access_token")
                     .and_then(Value::as_str)
@@ -568,14 +553,20 @@ pub(crate) async fn sync_refreshed_oauth_files(
                 }
                 let access_copy = new_access.clone();
                 let refresh_copy = new_refresh.clone();
+                let account_id = spec.account_id.clone();
+                let expected_access = spec.initial_access_token.clone();
+                let expected_refresh = spec.initial_refresh_token.clone();
                 let write_res = tokio::task::spawn_blocking(move || {
-                    let store = crate::services::claude_account::snapshot::store::platform_store();
-                    update_claude_slot_tokens(
-                        store.as_ref(),
-                        &slot,
-                        &access_copy,
-                        &refresh_copy,
-                        expired_ms,
+                    snapshot::adopt_oauth_refresh(
+                        &crate::config::get_app_config_dir(),
+                        &account_id,
+                        &OAuthRefresh {
+                            expected_access_token: &expected_access,
+                            expected_refresh_token: &expected_refresh,
+                            access_token: &access_copy,
+                            refresh_token: &refresh_copy,
+                            expires_at_ms: expired_ms,
+                        },
                     )
                 })
                 .await;
@@ -589,9 +580,7 @@ pub(crate) async fn sync_refreshed_oauth_files(
                         );
                     }
                     Ok(Err(error)) => {
-                        log::warn!(
-                            "[CPA] Failed to persist refreshed Claude OAuth token: {error}"
-                        );
+                        log::warn!("[CPA] Failed to persist refreshed Claude OAuth token: {error}");
                     }
                     Err(error) => {
                         log::warn!("[CPA] Claude OAuth write-back task failed: {error}");
@@ -602,59 +591,9 @@ pub(crate) async fn sync_refreshed_oauth_files(
     }
 }
 
-fn update_claude_slot_tokens(
-    store: &dyn CredentialStore,
-    slot: &Slot,
-    access_token: &str,
-    refresh_token: &str,
-    expires_at_ms: Option<i64>,
-) -> Result<(), String> {
-    let mut secret = store
-        .read(slot)
-        .map_err(|e| e.to_string())?
-        .unwrap_or_else(|| Secret(serde_json::Map::new()));
-    let oauth_key = if secret.0.contains_key("claude.ai_oauth") && !secret.0.contains_key("claudeAiOauth") {
-        "claude.ai_oauth"
-    } else {
-        "claudeAiOauth"
-    };
-    let entry = secret
-        .0
-        .entry(oauth_key.to_string())
-        .or_insert_with(|| Value::Object(serde_json::Map::new()));
-    let Some(map) = entry.as_object_mut() else {
-        return Err("Claude credentials claudeAiOauth field is not an object".into());
-    };
-    map.insert("accessToken".into(), Value::String(access_token.to_string()));
-    map.insert(
-        "refreshToken".into(),
-        Value::String(refresh_token.to_string()),
-    );
-    if let Some(ms) = expires_at_ms {
-        map.insert("expiresAt".into(), json!(ms));
-    }
-    store.write(slot, &secret).map_err(|e| e.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
-
-    struct MemoryStore(Mutex<Option<Secret>>);
-    impl CredentialStore for MemoryStore {
-        fn read(&self, _slot: &Slot) -> Result<Option<Secret>, crate::error::AppError> {
-            Ok(self.0.lock().unwrap().clone())
-        }
-        fn write(&self, _slot: &Slot, secret: &Secret) -> Result<(), crate::error::AppError> {
-            *self.0.lock().unwrap() = Some(secret.clone());
-            Ok(())
-        }
-        fn delete(&self, _slot: &Slot) -> Result<(), crate::error::AppError> {
-            *self.0.lock().unwrap() = None;
-            Ok(())
-        }
-    }
 
     #[test]
     fn builds_valid_codex_and_claude_cpa_v8_auth_payloads() {
@@ -670,14 +609,20 @@ mod tests {
             &AuthProjectionOpts {
                 priority: 1000,
                 proxy_url: "http://127.0.0.1:7890",
-                mappings: &[("gpt-5.3-codex".into(), "ccs-codex-off--gpt-5.3-codex".into())],
+                mappings: &[(
+                    "gpt-5.3-codex".into(),
+                    "ccs-codex-off--gpt-5.3-codex".into(),
+                )],
             },
         );
         assert_eq!(codex["type"], "codex");
         assert_eq!(codex["account_id"], "ws-1");
         assert_eq!(codex["priority"], 1000);
         assert_eq!(codex["proxy_url"], "http://127.0.0.1:7890");
-        assert_eq!(codex["model_aliases"][0]["alias"], "ccs-codex-off--gpt-5.3-codex");
+        assert_eq!(
+            codex["model_aliases"][0]["alias"],
+            "ccs-codex-off--gpt-5.3-codex"
+        );
         assert_eq!(codex["model_aliases"][0]["fork"], true);
 
         let claude = build_claude_payload(
@@ -699,36 +644,42 @@ mod tests {
         assert_eq!(claude["type"], "claude");
         assert_eq!(claude["account_uuid"], "acc-1");
         assert_eq!(claude["organization_uuid"], "org-1");
-        assert!(claude.get("proxy_url").is_none());
+        assert_eq!(claude["proxy_url"], "direct");
         assert_eq!(claude["model_aliases"][0]["fork"], false);
     }
 
     #[test]
-    fn claude_slot_writeback_preserves_non_account_keys() {
-        let initial = Secret(
-            json!({
-                "claudeAiOauth": {
-                    "accessToken": "old-at",
-                    "refreshToken": "old-rt",
-                    "expiresAt": 1000,
-                    "subscriptionType": "max"
-                },
-                "mcpOAuth": { "serverA": { "token": "keep-me" } }
-            })
-            .as_object()
-            .unwrap()
-            .clone(),
-        );
-        let store = MemoryStore(Mutex::new(Some(initial)));
-        let slot = Slot::Default {
-            home: std::path::PathBuf::from("/tmp/fake"),
+    fn claude_projection_is_stable_and_codex_keeps_explicit_direct_proxy() {
+        let input = ClaudeSlotOAuth {
+            access_token: "at-c".into(),
+            refresh_token: "rt-c".into(),
+            expired_rfc3339: "2026-12-03T01:00:00Z".into(),
+            email: None,
+            account_uuid: Some("acc-1".into()),
+            organization_uuid: None,
+            organization_name: None,
         };
-        update_claude_slot_tokens(&store, &slot, "new-at", "new-rt", Some(9999)).unwrap();
-        let saved = store.read(&slot).unwrap().unwrap();
-        assert_eq!(saved.0["claudeAiOauth"]["accessToken"], "new-at");
-        assert_eq!(saved.0["claudeAiOauth"]["refreshToken"], "new-rt");
-        assert_eq!(saved.0["claudeAiOauth"]["expiresAt"], 9999);
-        assert_eq!(saved.0["claudeAiOauth"]["subscriptionType"], "max");
-        assert_eq!(saved.0["mcpOAuth"]["serverA"]["token"], "keep-me");
+        let opts = AuthProjectionOpts {
+            priority: 1000,
+            proxy_url: "direct",
+            mappings: &[],
+        };
+        let first = build_claude_payload(&input, &opts);
+        let second = build_claude_payload(&input, &opts);
+        assert!(first.get("last_refresh").is_none());
+        assert_eq!(first, second);
+        assert_eq!(secret_fingerprint(&first), secret_fingerprint(&second));
+        let codex = build_codex_payload(
+            &CodexPayloadInput {
+                access_token: "at-x",
+                refresh_token: "rt-x",
+                id_token: None,
+                chatgpt_account_id: "workspace",
+                email: None,
+                last_refresh: "2026-12-03T00:00:00Z",
+            },
+            &opts,
+        );
+        assert_eq!(codex["proxy_url"], "direct");
     }
 }

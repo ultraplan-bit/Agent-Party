@@ -59,8 +59,7 @@ export function CpaCoreSection() {
   const [logLoading, setLogLoading] = useState(false);
   const [logError, setLogError] = useState<string | null>(null);
 
-  const busy =
-    install.isPending || reinstall.isPending || uninstall.isPending;
+  const busy = install.isPending || reinstall.isPending || uninstall.isPending;
   const error =
     install.error ?? reinstall.error ?? uninstall.error ?? status.error;
   const installed = status.data?.installed === true;
@@ -332,7 +331,9 @@ export function CpaCoreSection() {
                 namespace: logNamespace ?? "",
               })}
             </DialogTitle>
-            <DialogDescription>{t("cpaCore.logsRedactedHint")}</DialogDescription>
+            <DialogDescription>
+              {t("cpaCore.logsRedactedHint")}
+            </DialogDescription>
           </DialogHeader>
           <div className="max-h-[420px] overflow-auto rounded-md border border-border bg-subtle p-3 font-mono text-xs whitespace-pre-wrap break-all">
             {logLoading

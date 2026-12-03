@@ -1052,3 +1052,95 @@ fn quota_slot_skips_the_default_slot_without_a_credential() {
     // 本机没有这个账号目录时没有槽位可读
     assert_eq!(resolve_slot(&me, &fx.default(), &fx.store, || None), None);
 }
+
+fn project_oauth(fx: &Fixture, account: Option<&str>) -> Result<OAuthAccountSnapshot, String> {
+    oauth::with_account(
+        &fx.data,
+        account,
+        &fx.default(),
+        &fx.store,
+        |id| fx.accounts.dir_of(id),
+        |_, account_id, secret, profile| {
+            Ok(OAuthAccountSnapshot {
+                account_id,
+                secret,
+                profile,
+            })
+        },
+    )
+}
+
+fn adopt_oauth(fx: &Fixture, projected: &OAuthAccountSnapshot) -> Result<(), String> {
+    let original = &projected.secret.0["claudeAiOauth"];
+    let refresh = OAuthRefresh {
+        expected_access_token: original["accessToken"].as_str().unwrap(),
+        expected_refresh_token: original["refreshToken"].as_str().unwrap(),
+        access_token: "cpa-new-access",
+        refresh_token: "cpa-new-refresh",
+        expires_at_ms: Some(9999),
+    };
+    oauth::with_account(
+        &fx.data,
+        Some(&projected.account_id),
+        &fx.default(),
+        &fx.store,
+        |id| fx.accounts.dir_of(id),
+        |slot, _, secret, _| oauth::apply_refresh(&fx.store, slot, secret, &refresh),
+    )
+}
+
+#[test]
+fn oauth_refresh_follows_an_unbound_default_account_after_a_switch() {
+    let fx = Fixture::new();
+    fx.sign_in_default("a", "org-a", "old-a");
+    let (a, a_dir) = fx.account("a", "org-a", "parked-a");
+    let (b, b_dir) = fx.account("b", "org-b", "login-b");
+    let projected = project_oauth(&fx, None).unwrap();
+    assert_eq!(projected.account_id, a);
+    check_out(&fx.ctx(), &b, &b_dir).unwrap();
+    let b_before = fx.store.get(&fx.default()).unwrap();
+    let a_slot = Slot::Account(a_dir);
+    let mut parked = fx.store.get(&a_slot).unwrap();
+    parked.0["claudeAiOauth"]["subscriptionType"] = json!("max");
+    parked
+        .0
+        .insert("mcpOAuth".into(), json!({"server": "keep-current"}));
+    fx.store.put(&a_slot, parked);
+
+    adopt_oauth(&fx, &projected).unwrap();
+
+    assert_eq!(fx.store.get(&fx.default()).unwrap(), b_before);
+    let saved = fx.store.get(&a_slot).unwrap();
+    assert_eq!(saved.0["claudeAiOauth"]["refreshToken"], "cpa-new-refresh");
+    assert_eq!(saved.0["claudeAiOauth"]["expiresAt"], 9999);
+    assert_eq!(saved.0["claudeAiOauth"]["subscriptionType"], "max");
+    assert_eq!(saved.0["mcpOAuth"]["server"], "keep-current");
+}
+
+#[test]
+fn oauth_refresh_does_not_replace_a_new_default_login_or_recreate_a_deleted_account() {
+    let fx = Fixture::new();
+    fx.sign_in_default("a", "org-a", "old-a");
+    let projected = project_oauth(&fx, None).unwrap();
+    fx.sign_in_default("b", "org-b", "login-b");
+    let before = fx.store.get(&fx.default()).unwrap();
+    assert!(adopt_oauth(&fx, &projected).is_err());
+    assert_eq!(fx.store.get(&fx.default()).unwrap(), before);
+    fx.store.delete(&fx.default()).unwrap();
+    assert!(adopt_oauth(&fx, &projected).is_err());
+    assert!(fx.store.get(&fx.default()).is_none());
+}
+
+#[test]
+fn oauth_refresh_rejects_newer_access_or_refresh_tokens_for_the_same_account() {
+    for replacement in ["accessToken", "refreshToken"] {
+        let fx = Fixture::new();
+        fx.sign_in_default("a", "org-a", "old-a");
+        let projected = project_oauth(&fx, None).unwrap();
+        let mut newer = fx.store.get(&fx.default()).unwrap();
+        newer.0["claudeAiOauth"][replacement] = json!("newer-login");
+        fx.store.put(&fx.default(), newer.clone());
+        assert!(adopt_oauth(&fx, &projected).is_err());
+        assert_eq!(fx.store.get(&fx.default()).unwrap(), newer);
+    }
+}

@@ -8,10 +8,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Save, Loader2, Info } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { useAppProxyConfig, useUpdateAppProxyConfig } from "@/lib/query/proxy";
-import {
-  useCpaRoutingPolicy,
-  useSetCpaRoutingPolicy,
-} from "@/lib/query/cpa";
+import { useCpaRoutingPolicy, useSetCpaRoutingPolicy } from "@/lib/query/cpa";
 import type { CpaRoutingStrategy } from "@/lib/api/cpa";
 
 export interface AutoFailoverConfigPanelProps {

@@ -1,12 +1,14 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RoutingSection } from "@/components/settings/sections/RoutingSection";
-import type { AppMode } from "@/types/proxy";
+import type { AppMode, GlobalProxyConfig } from "@/types/proxy";
 
 const state = vi.hoisted(() => ({
   apps: ["codex"] as string[],
   modes: {} as Record<string, { mode: AppMode; routeProviderId?: string }>,
   running: false,
+  config: undefined as GlobalProxyConfig | undefined,
+  clientHost: "",
   providersQueryOptions: vi.fn((app: string) => ({
     queryKey: ["providers", app],
   })),
@@ -33,9 +35,9 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 }));
 vi.mock("@/lib/query/proxy", () => ({
   useProxyStatusQuery: () => ({ data: { running: state.running } }),
-  useGlobalProxyConfig: () => ({ data: undefined }),
+  useGlobalProxyConfig: () => ({ data: state.config }),
   useUpdateGlobalProxyConfig: () => ({ mutateAsync: vi.fn() }),
-  useProxyClientHost: () => ({ data: "" }),
+  useProxyClientHost: () => ({ data: state.clientHost }),
   useSetProxyClientHost: () => ({ mutateAsync: vi.fn() }),
 }));
 vi.mock("@/hooks/useProxyStatus", () => ({
@@ -55,7 +57,9 @@ vi.mock("@/components/settings/CpaCoreSection", () => ({
   CpaCoreSection: () => <div data-testid="cpa-core" />,
 }));
 vi.mock("@/components/settings/UniversalGatewaySection", () => ({
-  UniversalGatewaySection: () => <div data-testid="universal-gateway" />,
+  UniversalGatewaySection: ({ proxyOrigin }: { proxyOrigin: string }) => (
+    <div data-testid="universal-gateway">{proxyOrigin}/gateway/v1</div>
+  ),
 }));
 
 describe("RoutingSection Agent availability", () => {
@@ -63,6 +67,8 @@ describe("RoutingSection Agent availability", () => {
     state.apps = ["codex"];
     state.modes = {};
     state.running = false;
+    state.config = undefined;
+    state.clientHost = "";
     state.providersQueryOptions.mockClear();
   });
 
@@ -112,4 +118,24 @@ describe("RoutingSection Agent availability", () => {
     expect(state.stop).not.toHaveBeenCalled();
     expect(state.stopWithRestore).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { listen: "::", client: "", host: "[::1]" },
+    { listen: "::1", client: "", host: "[::1]" },
+    { listen: "127.0.0.1", client: "2001:db8::1", host: "[2001:db8::1]" },
+  ])(
+    "renders a valid IPv6 gateway endpoint for $listen / $client",
+    ({ listen, client, host }) => {
+      state.config = {
+        listenAddress: listen,
+        listenPort: 15721,
+        enableLogging: false,
+      } as GlobalProxyConfig;
+      state.clientHost = client;
+      render(<RoutingSection onOpenApp={vi.fn()} />);
+      expect(screen.getByTestId("universal-gateway")).toHaveTextContent(
+        `http://${host}:15721/gateway/v1`,
+      );
+    },
+  );
 });

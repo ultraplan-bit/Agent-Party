@@ -1,5 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestQueryClient } from "../utils/testQueryClient";
 import { UniversalGatewaySection } from "@/components/settings/UniversalGatewaySection";
@@ -46,6 +52,14 @@ const initialConfig: UniversalGatewayConfig = {
   publishedProviders: [],
   apiKeys: [],
 };
+const clientKey = {
+  id: "k1",
+  name: "Cursor",
+  key: "ap-gw-0123456789abcdef0123456789abcdef",
+  enabled: true,
+  createdAt: "2026-12-03T00:00:00Z",
+};
+let storedConfig: UniversalGatewayConfig;
 
 function show() {
   return render(
@@ -57,25 +71,33 @@ function show() {
 
 describe("UniversalGatewaySection", () => {
   beforeEach(() => {
+    storedConfig = { ...initialConfig, publishedProviders: [], apiKeys: [] };
     mocks.getUniversalGatewayConfig
       .mockReset()
-      .mockResolvedValue(initialConfig);
+      .mockImplementation(async () => storedConfig);
     mocks.saveUniversalGatewayConfig
       .mockReset()
-      .mockImplementation(async (cfg: UniversalGatewayConfig) => cfg);
-    mocks.createUniversalGatewayKey.mockReset().mockResolvedValue({
-      id: "k1",
-      name: "Cursor",
-      key: "ap-gw-0123456789abcdef0123456789abcdef",
-      enabled: true,
-      createdAt: "2026-12-03T00:00:00Z",
+      .mockImplementation(async (cfg: UniversalGatewayConfig) => {
+        storedConfig = cfg;
+        return cfg;
+      });
+    mocks.createUniversalGatewayKey.mockReset().mockImplementation(async () => {
+      storedConfig = { ...storedConfig, apiKeys: [clientKey] };
+      return clientKey;
     });
-    mocks.deleteUniversalGatewayKey
-      .mockReset()
-      .mockResolvedValue(initialConfig);
+    mocks.deleteUniversalGatewayKey.mockReset().mockImplementation(async () => {
+      storedConfig = { ...storedConfig, apiKeys: [] };
+      return storedConfig;
+    });
     mocks.toggleUniversalGatewayKey
       .mockReset()
-      .mockResolvedValue(initialConfig);
+      .mockImplementation(async (_id: string, enabled: boolean) => {
+        storedConfig = {
+          ...storedConfig,
+          apiKeys: [{ ...clientKey, enabled }],
+        };
+        return storedConfig;
+      });
   });
 
   it("displays endpoints, lets users publish providers, and creates client API keys", async () => {
@@ -112,6 +134,138 @@ describe("UniversalGatewaySection", () => {
     );
     await waitFor(() =>
       expect(mocks.createUniversalGatewayKey).toHaveBeenCalledWith("Cursor"),
+    );
+  });
+
+  it.each(["create", "toggle", "delete"] as const)(
+    "preserves unsaved provider settings and saves current keys after %s",
+    async (operation) => {
+      if (operation !== "create") storedConfig.apiKeys = [clientKey];
+      show();
+      const checkbox = await screen.findByRole("checkbox", {
+        name: /Anthropic Official/,
+      });
+      fireEvent.click(checkbox);
+      fireEvent.change(
+        screen.getByPlaceholderText("universalGateway.prefixPlaceholder"),
+        { target: { value: "anth" } },
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "cpaPolicy.strategyRoundRobin" }),
+      );
+
+      if (operation === "create") {
+        fireEvent.change(
+          screen.getByPlaceholderText("universalGateway.keyNamePlaceholder"),
+          { target: { value: "Cursor" } },
+        );
+        fireEvent.click(
+          screen.getByRole("button", { name: "universalGateway.createKey" }),
+        );
+        expect(await screen.findByText("Cursor")).toBeInTheDocument();
+      } else if (operation === "toggle") {
+        fireEvent.click(screen.getByRole("switch", { name: "Cursor" }));
+        await waitFor(() =>
+          expect(
+            screen.getByRole("switch", { name: "Cursor" }),
+          ).not.toBeChecked(),
+        );
+      } else {
+        fireEvent.click(
+          screen.getByRole("button", { name: "common.delete Cursor" }),
+        );
+        await waitFor(() => expect(screen.queryByText("Cursor")).toBeNull());
+      }
+
+      const saveButton = screen.getByRole("button", { name: "common.save" });
+      await waitFor(() => expect(saveButton).toBeEnabled());
+      expect(checkbox).toBeChecked();
+      expect(
+        screen.getByPlaceholderText("universalGateway.prefixPlaceholder"),
+      ).toHaveValue("anth");
+      expect(
+        screen.getByRole("button", { name: "cpaPolicy.strategyRoundRobin" }),
+      ).toHaveAttribute("aria-pressed", "true");
+      const currentKeys = storedConfig.apiKeys;
+      fireEvent.click(saveButton);
+      await waitFor(() =>
+        expect(mocks.saveUniversalGatewayConfig).toHaveBeenCalledWith({
+          ...initialConfig,
+          strategy: "round-robin",
+          publishedProviders: [
+            { appType: "claude", providerId: "p1", aliasPrefix: "anth" },
+          ],
+          apiKeys: currentKeys,
+        }),
+      );
+      await waitFor(() => expect(saveButton).toBeDisabled());
+    },
+  );
+
+  it("waits for the created key to refresh before allowing a settings save", async () => {
+    show();
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: /Anthropic Official/ }),
+    );
+    let finishRefresh!: (config: UniversalGatewayConfig) => void;
+    mocks.getUniversalGatewayConfig.mockImplementationOnce(
+      () => new Promise((resolve) => (finishRefresh = resolve)),
+    );
+    fireEvent.change(
+      screen.getByPlaceholderText("universalGateway.keyNamePlaceholder"),
+      { target: { value: "Cursor" } },
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "universalGateway.createKey" }),
+    );
+    await waitFor(() =>
+      expect(mocks.getUniversalGatewayConfig).toHaveBeenCalledTimes(2),
+    );
+    const saveButton = screen.getByRole("button", { name: "common.save" });
+    expect(saveButton).toBeDisabled();
+    await act(async () => finishRefresh(storedConfig));
+    await waitFor(() => expect(saveButton).toBeEnabled());
+    fireEvent.click(saveButton);
+    await waitFor(() =>
+      expect(mocks.saveUniversalGatewayConfig).toHaveBeenCalledWith(
+        expect.objectContaining({ apiKeys: [clientKey] }),
+      ),
+    );
+  });
+
+  it("keeps a newly created key when the config refresh fails before saving edits", async () => {
+    show();
+    const checkbox = await screen.findByRole("checkbox", {
+      name: /Anthropic Official/,
+    });
+    fireEvent.click(checkbox);
+    mocks.getUniversalGatewayConfig.mockRejectedValueOnce(
+      new Error("Configuration read failed"),
+    );
+    fireEvent.change(
+      screen.getByPlaceholderText("universalGateway.keyNamePlaceholder"),
+      { target: { value: "Cursor" } },
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "universalGateway.createKey" }),
+    );
+    await waitFor(() =>
+      expect(mocks.getUniversalGatewayConfig).toHaveBeenCalledTimes(2),
+    );
+    const saveButton = screen.getByRole("button", { name: "common.save" });
+    await waitFor(() => expect(saveButton).toBeEnabled());
+    expect(screen.getByRole("switch", { name: "Cursor" })).toBeChecked();
+    expect(checkbox).toBeChecked();
+    fireEvent.click(saveButton);
+    await waitFor(() =>
+      expect(mocks.saveUniversalGatewayConfig).toHaveBeenCalledWith(
+        expect.objectContaining({
+          apiKeys: [clientKey],
+          publishedProviders: [
+            { appType: "claude", providerId: "p1", aliasPrefix: null },
+          ],
+        }),
+      ),
     );
   });
 });

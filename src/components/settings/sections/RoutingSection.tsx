@@ -156,6 +156,12 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
     return [{ app, mode: view.mode as AppMode, routeName }];
   });
   const usingCount = usingApps.length;
+  const gatewayHost =
+    clientHost.trim() ||
+    defaultClientHost(config?.listenAddress ?? "127.0.0.1");
+  const gatewayAuthority = gatewayHost.includes(":")
+    ? `[${gatewayHost}]`
+    : gatewayHost;
 
   const saveListen = async () => {
     if (!config) return;
@@ -438,7 +444,7 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
       </SettingsBlock>
 
       <UniversalGatewaySection
-        proxyOrigin={`http://${clientHost.trim() || defaultClientHost(config?.listenAddress ?? "127.0.0.1")}:${config?.listenPort ?? 15721}`}
+        proxyOrigin={`http://${gatewayAuthority}:${config?.listenPort ?? 15721}`}
       />
 
       {failoverApp && (

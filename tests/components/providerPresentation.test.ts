@@ -264,8 +264,7 @@ describe("buildSwitchSections — route", () => {
     expect(item(fallback.sections, "backup").tone).toBeUndefined();
   });
 
-  it("keeps Codex official accounts out of the failover queue with a reason", () => {
-    // 后端 require_failover_provider 会拒绝；卡上要先说清楚，而不是点了没反应
+  it("allows managed Codex OAuth into failover while explaining why native-login cards cannot join", () => {
     const managed = provider("managed", {
       settingsConfig: { auth: {}, config: "" },
       meta: {
@@ -275,7 +274,11 @@ describe("buildSwitchSections — route", () => {
           accountId: "acct",
         },
       },
-    } as Partial<Provider>);
+    });
+    const nativeLogin = provider("codex-official", {
+      category: "official",
+      settingsConfig: { auth: {}, config: "" },
+    });
     const { sections, input } = build({
       app: "codex",
       active: "route",
@@ -283,11 +286,14 @@ describe("buildSwitchSections — route", () => {
       routeId: "relay",
       failoverOn: true,
       queue: ["relay"],
-      providers: [relay, backup, managed],
+      providers: [relay, backup, managed, nativeLogin],
     });
 
-    expect(item(sections, "managed").dim).toBe(true);
-    expect(button(sections, "managed", "blocked").disabledReason).toBe(
+    expect(item(sections, "managed").dim).not.toBe(true);
+    button(sections, "managed", "queueAdd").onClick();
+    expect(input.actions.queueAdd).toHaveBeenCalledWith(managed);
+    expect(item(sections, "codex-official").dim).toBe(true);
+    expect(button(sections, "codex-official", "blocked").disabledReason).toBe(
       "providerCard.reason.noFailover",
     );
     button(sections, "backup", "queueAdd").onClick();

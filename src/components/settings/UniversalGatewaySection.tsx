@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -63,15 +63,17 @@ export function UniversalGatewaySection({
     queries: GATEWAY_SOURCE_APPS.map((app) => providersQueryOptions(app)),
   });
 
-  const [draft, setDraft] = useState<UniversalGatewayConfig | null>(null);
+  const [edits, setEdits] = useState<
+    Partial<Omit<UniversalGatewayConfig, "apiKeys">>
+  >({});
   const [newKeyName, setNewKeyName] = useState("");
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    if (config) {
-      setDraft(config);
-    }
-  }, [config]);
+  const draft = config ? { ...config, ...edits } : null;
+  const busy =
+    saveConfig.isPending ||
+    createKey.isPending ||
+    deleteKey.isPending ||
+    toggleKey.isPending;
 
   const providersByApp = useMemo(() => {
     return GATEWAY_SOURCE_APPS.map((app, index) => {
@@ -113,8 +115,10 @@ export function UniversalGatewaySection({
   };
 
   const handleSave = async (nextConfig: UniversalGatewayConfig) => {
+    if (busy) return;
     try {
       await saveConfig.mutateAsync(nextConfig);
+      setEdits({});
       toast.success(t("universalGateway.saved"));
     } catch (err) {
       toast.error(extractErrorMessage(err) || t("universalGateway.saveFailed"));
@@ -124,7 +128,7 @@ export function UniversalGatewaySection({
   const handleToggleEnabled = (enabled: boolean) => {
     if (!draft) return;
     const next = { ...draft, enabled };
-    setDraft(next);
+    setEdits((prev) => ({ ...prev, enabled }));
     void handleSave(next);
   };
 
@@ -133,10 +137,14 @@ export function UniversalGatewaySection({
     const key = `${appType}:${providerId}`;
     const nextList = publishedMap.has(key)
       ? draft.publishedProviders.filter(
-          (item) => !(item.appType === appType && item.providerId === providerId),
+          (item) =>
+            !(item.appType === appType && item.providerId === providerId),
         )
-      : [...draft.publishedProviders, { appType, providerId, aliasPrefix: null }];
-    setDraft({ ...draft, publishedProviders: nextList });
+      : [
+          ...draft.publishedProviders,
+          { appType, providerId, aliasPrefix: null },
+        ];
+    setEdits((prev) => ({ ...prev, publishedProviders: nextList }));
   };
 
   const updateProviderPrefix = (
@@ -150,12 +158,12 @@ export function UniversalGatewaySection({
         ? { ...item, aliasPrefix: aliasPrefix || null }
         : item,
     );
-    setDraft({ ...draft, publishedProviders: nextList });
+    setEdits((prev) => ({ ...prev, publishedProviders: nextList }));
   };
 
   const handleCreateKey = async () => {
     const trimmed = newKeyName.trim();
-    if (!trimmed) return;
+    if (!trimmed || busy) return;
     try {
       const created = await createKey.mutateAsync(trimmed);
       setNewKeyName("");
@@ -186,7 +194,7 @@ export function UniversalGatewaySection({
           label={t("universalGateway.enable")}
           description={t("universalGateway.enableHint")}
           checked={draft.enabled}
-          disabled={saveConfig.isPending}
+          disabled={busy}
           onCheckedChange={handleToggleEnabled}
         />
 
@@ -231,16 +239,21 @@ export function UniversalGatewaySection({
               aria-label={t("universalGateway.strategy")}
               value={draft.strategy}
               onValueChange={(value) =>
-                setDraft({ ...draft, strategy: value as CpaRoutingStrategy })
+                setEdits((prev) => ({
+                  ...prev,
+                  strategy: value as CpaRoutingStrategy,
+                }))
               }
               items={[
                 {
                   value: "fill-first",
                   label: t("cpaPolicy.strategyFillFirst"),
+                  disabled: busy,
                 },
                 {
                   value: "round-robin",
                   label: t("cpaPolicy.strategyRoundRobin"),
+                  disabled: busy,
                 },
               ]}
             />
@@ -261,7 +274,7 @@ export function UniversalGatewaySection({
             <Button
               variant="solid"
               size="regular"
-              disabled={!dirty || saveConfig.isPending}
+              disabled={!dirty || busy}
               onClick={() => void handleSave(draft)}
             >
               {saveConfig.isPending && (
@@ -299,6 +312,7 @@ export function UniversalGatewaySection({
                             <input
                               type="checkbox"
                               checked={checked}
+                              disabled={busy}
                               onChange={() =>
                                 togglePublishedProvider(app, provider.id)
                               }
@@ -315,6 +329,7 @@ export function UniversalGatewaySection({
                           {checked && (
                             <Input
                               value={entry?.aliasPrefix ?? ""}
+                              disabled={busy}
                               placeholder={t(
                                 "universalGateway.prefixPlaceholder",
                               )}
@@ -363,7 +378,7 @@ export function UniversalGatewaySection({
             <Button
               variant="neutral"
               size="regular"
-              disabled={!newKeyName.trim() || createKey.isPending}
+              disabled={!newKeyName.trim() || busy}
               onClick={() => void handleCreateKey()}
             >
               {createKey.isPending ? (
@@ -396,8 +411,9 @@ export function UniversalGatewaySection({
                     </div>
                     <div className="flex items-center gap-1.5">
                       <Switch
+                        aria-label={apiKey.name}
                         checked={apiKey.enabled}
-                        disabled={toggleKey.isPending}
+                        disabled={busy}
                         onCheckedChange={(checked) =>
                           toggleKey.mutate({
                             keyId: apiKey.id,
@@ -431,7 +447,8 @@ export function UniversalGatewaySection({
                       <Button
                         variant="ghost"
                         size="compact"
-                        disabled={deleteKey.isPending}
+                        aria-label={`${t("common.delete")} ${apiKey.name}`}
+                        disabled={busy}
                         onClick={() => deleteKey.mutate(apiKey.id)}
                       >
                         <Trash2 className="h-3.5 w-3.5" />

@@ -302,17 +302,10 @@ impl Gateway {
         .await?;
         let mut prepared = self.prepare_plan(plan).await?;
         if let Some(model) = requested_model {
-            // Only dynamically register when the model isn't already declared and there are
-            // unprefixed providers (or fallback).
-            if !prepared
-                .kernel
-                .plan
-                .models
-                .iter()
-                .any(|m| m.alias == model)
-            {
+            // Extend only eligible providers, preserving their published alias prefixes.
+            if !prepared.kernel.plan.models.iter().any(|m| m.alias == model) {
                 let mut extended = (*prepared.kernel.plan).clone();
-                if extended.include_requested_model(model).unwrap_or(false) {
+                if extended.include_requested_model(model)? {
                     let logging = self
                         .db
                         .get_global_proxy_config()
@@ -653,14 +646,8 @@ pub(crate) async fn handle_gateway_models(
         let Ok(Some(provider)) = state.db.get_provider_by_id(&published.provider_id, &app) else {
             continue;
         };
-        let declared = super::config::CpaPlan::route(&app, &provider)
-            .map(|plan| {
-                plan.models
-                    .into_iter()
-                    .map(|m| m.alias)
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+        let declared =
+            CpaPlan::declared_model_aliases(&app, &provider).map_err(ProxyError::ConfigError)?;
         for alias in declared {
             let exposed = match published.alias_prefix.as_deref() {
                 Some(prefix) => format!("{prefix}/{alias}"),
@@ -952,6 +939,91 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn universal_catalog_lists_managed_oauth_models_without_projecting_credentials() {
+        use crate::provider::{AuthBinding, AuthBindingSource, ProviderMeta};
+        use crate::proxy::types::{ProxyConfig, ProxyStatus};
+        use tokio::sync::RwLock;
+
+        let db = Arc::new(Database::memory().unwrap());
+        let mut published = Vec::new();
+        for (app, auth_provider, settings) in [
+            (
+                AppType::Claude,
+                "claude_official",
+                json!({"env":{"ANTHROPIC_MODEL":"claude-model"}}),
+            ),
+            (
+                AppType::Codex,
+                "codex_oauth",
+                json!({"config":"model = 'codex-model'", "auth":{}}),
+            ),
+        ] {
+            let mut provider =
+                Provider::with_id(app.as_str().into(), app.as_str().into(), settings, None);
+            provider.meta = Some(ProviderMeta {
+                auth_binding: Some(AuthBinding {
+                    source: AuthBindingSource::ManagedAccount,
+                    auth_provider: Some(auth_provider.into()),
+                    account_id: Some("test-account".into()),
+                }),
+                ..Default::default()
+            });
+            db.save_provider(&app, &provider).unwrap();
+            published.push(universal::UniversalGatewayProvider {
+                app_type: app.as_str().into(),
+                provider_id: provider.id,
+                alias_prefix: Some(app.as_str().into()),
+            });
+        }
+        let key = universal::generate_api_key("test").unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert("x-api-key", key.key.parse().unwrap());
+        universal::save_config(
+            &db,
+            universal::UniversalGatewayConfig {
+                enabled: true,
+                published_providers: published,
+                api_keys: vec![key],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let state = ProxyState {
+            cpa: Arc::new(Gateway::new(db.clone(), SwitchLockManager::new(), None)),
+            db,
+            config: Arc::new(RwLock::new(ProxyConfig::default())),
+            status: Arc::new(RwLock::new(ProxyStatus::default())),
+            start_time: Arc::new(RwLock::new(None)),
+            current_providers: Arc::new(RwLock::new(HashMap::new())),
+        };
+        for anthropic in [false, true] {
+            if anthropic {
+                headers.insert("anthropic-version", "2023-06-01".parse().unwrap());
+            }
+            let response = handle_gateway_models(
+                State(state.clone()),
+                "/gateway/v1/models".parse().unwrap(),
+                headers.clone(),
+            )
+            .await
+            .unwrap();
+            let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
+                .await
+                .unwrap();
+            let json: Value = serde_json::from_slice(&body).unwrap();
+            let ids: Vec<_> = json["data"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|m| m["id"].as_str())
+                .collect();
+            assert!(ids.contains(&"claude/claude-model"));
+            assert!(ids.contains(&"codex/codex-model"));
+        }
+    }
+
     #[test]
     fn a_billing_only_change_replaces_the_kernel_accounting_snapshot() {
         for declared_model in [true, false] {

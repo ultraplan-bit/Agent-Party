@@ -131,8 +131,21 @@ export function useCreateUniversalGatewayKey() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (name: string) => cpaApi.createUniversalGatewayKey(name),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: universalGatewayQueryKey });
+    onSuccess: (created) => {
+      client.setQueryData<UniversalGatewayConfig>(
+        universalGatewayQueryKey,
+        (current) =>
+          current
+            ? {
+                ...current,
+                apiKeys: [
+                  ...current.apiKeys.filter((key) => key.id !== created.id),
+                  created,
+                ],
+              }
+            : current,
+      );
+      return client.invalidateQueries({ queryKey: universalGatewayQueryKey });
     },
   });
 }

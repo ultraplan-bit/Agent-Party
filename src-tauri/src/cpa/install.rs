@@ -38,7 +38,10 @@ struct Artifact<'a> {
 }
 
 // Official v8.1.3 GitHub release asset digests.
-#[cfg_attr(not(all(target_os = "windows", target_arch = "x86_64")), allow(dead_code))]
+#[cfg_attr(
+    not(all(target_os = "windows", target_arch = "x86_64")),
+    allow(dead_code)
+)]
 const ARTIFACT_WINDOWS_X64: Artifact<'static> = Artifact {
     target: "windows-x86_64",
     url: "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.3/CLIProxyAPI_8.1.3_windows_amd64.zip",
@@ -49,7 +52,10 @@ const ARTIFACT_WINDOWS_X64: Artifact<'static> = Artifact {
     license: LICENSE_DIGEST,
 };
 
-#[cfg_attr(not(all(target_os = "windows", target_arch = "aarch64")), allow(dead_code))]
+#[cfg_attr(
+    not(all(target_os = "windows", target_arch = "aarch64")),
+    allow(dead_code)
+)]
 const ARTIFACT_WINDOWS_ARM64: Artifact<'static> = Artifact {
     target: "windows-aarch64",
     url: "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.3/CLIProxyAPI_8.1.3_windows_aarch64.zip",
@@ -60,7 +66,10 @@ const ARTIFACT_WINDOWS_ARM64: Artifact<'static> = Artifact {
     license: LICENSE_DIGEST,
 };
 
-#[cfg_attr(not(all(target_os = "macos", target_arch = "aarch64")), allow(dead_code))]
+#[cfg_attr(
+    not(all(target_os = "macos", target_arch = "aarch64")),
+    allow(dead_code)
+)]
 const ARTIFACT_MACOS_ARM64: Artifact<'static> = Artifact {
     target: "macos-aarch64",
     url: "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.3/CLIProxyAPI_8.1.3_darwin_aarch64.tar.gz",
@@ -71,7 +80,10 @@ const ARTIFACT_MACOS_ARM64: Artifact<'static> = Artifact {
     license: LICENSE_DIGEST,
 };
 
-#[cfg_attr(not(all(target_os = "macos", target_arch = "x86_64")), allow(dead_code))]
+#[cfg_attr(
+    not(all(target_os = "macos", target_arch = "x86_64")),
+    allow(dead_code)
+)]
 const ARTIFACT_MACOS_X64: Artifact<'static> = Artifact {
     target: "macos-x86_64",
     url: "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.3/CLIProxyAPI_8.1.3_darwin_amd64.tar.gz",
@@ -82,7 +94,10 @@ const ARTIFACT_MACOS_X64: Artifact<'static> = Artifact {
     license: LICENSE_DIGEST,
 };
 
-#[cfg_attr(not(all(target_os = "linux", target_arch = "x86_64")), allow(dead_code))]
+#[cfg_attr(
+    not(all(target_os = "linux", target_arch = "x86_64")),
+    allow(dead_code)
+)]
 const ARTIFACT_LINUX_X64: Artifact<'static> = Artifact {
     target: "linux-x86_64",
     url: "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.3/CLIProxyAPI_8.1.3_linux_amd64.tar.gz",
@@ -93,7 +108,10 @@ const ARTIFACT_LINUX_X64: Artifact<'static> = Artifact {
     license: LICENSE_DIGEST,
 };
 
-#[cfg_attr(not(all(target_os = "linux", target_arch = "aarch64")), allow(dead_code))]
+#[cfg_attr(
+    not(all(target_os = "linux", target_arch = "aarch64")),
+    allow(dead_code)
+)]
 const ARTIFACT_LINUX_ARM64: Artifact<'static> = Artifact {
     target: "linux-aarch64",
     url: "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.3/CLIProxyAPI_8.1.3_linux_aarch64.tar.gz",
@@ -353,16 +371,16 @@ async fn download_artifact(artifact: &Artifact<'_>) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-fn remove_managed_version_dir(directory: &Path) -> Result<(), String> {
+fn checked_managed_version_dir(directory: &Path) -> Result<bool, String> {
     let parent = directory.parent().ok_or("Invalid CPA install path")?;
     let managed_root = parent.parent().ok_or("Invalid CPA install path")?;
     for ancestor in [managed_root, parent] {
         if !regular_directory(ancestor)? {
-            return Ok(());
+            return Ok(false);
         }
     }
     if !regular_directory(directory)? {
-        return Ok(());
+        return Ok(false);
     }
     // Verify no entry inside is a link before removal.
     for entry in fs::read_dir(directory).map_err(|e| format!("Inspect CPA directory: {e}"))? {
@@ -376,7 +394,14 @@ fn remove_managed_version_dir(directory: &Path) -> Result<(), String> {
             );
         }
     }
-    fs::remove_dir_all(directory).map_err(|e| format!("Remove CPA installation: {e}"))
+    Ok(true)
+}
+
+fn remove_managed_version_dir(directory: &Path) -> Result<(), String> {
+    if checked_managed_version_dir(directory)? {
+        fs::remove_dir_all(directory).map_err(|e| format!("Remove CPA installation: {e}"))?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -432,12 +457,9 @@ pub async fn reinstall_cpa_core(state: tauri::State<'_, AppState>) -> Result<Cor
         .ok_or("CPA bundled installation is not supported on this platform/architecture")?;
     let bytes = download_artifact(artifact).await?;
     let directory = install_dir();
-    tokio::task::spawn_blocking(move || {
-        remove_managed_version_dir(&directory)?;
-        install_archive(&bytes, &directory, artifact)
-    })
-    .await
-    .map_err(|e| format!("Reinstall CPA core: {e}"))??;
+    tokio::task::spawn_blocking(move || reinstall_archive(&bytes, &directory, artifact))
+        .await
+        .map_err(|e| format!("Reinstall CPA core: {e}"))??;
     get_cpa_core_status().await
 }
 
@@ -594,7 +616,9 @@ fn extract_targz_payloads(
             continue;
         }
         if !matches!(typeflag, 0 | b'0') {
-            return Err("CPA TAR.GZ contains an unexpected directory, link or special entry".into());
+            return Err(
+                "CPA TAR.GZ contains an unexpected directory, link or special entry".into(),
+            );
         }
         if normalized_name.contains("..")
             || normalized_name.starts_with('/')
@@ -639,6 +663,23 @@ fn extract_targz_payloads(
 }
 
 fn install_archive(bytes: &[u8], directory: &Path, artifact: &Artifact<'_>) -> Result<(), String> {
+    install_archive_inner(bytes, directory, artifact, false)
+}
+
+fn reinstall_archive(
+    bytes: &[u8],
+    directory: &Path,
+    artifact: &Artifact<'_>,
+) -> Result<(), String> {
+    install_archive_inner(bytes, directory, artifact, true)
+}
+
+fn install_archive_inner(
+    bytes: &[u8],
+    directory: &Path,
+    artifact: &Artifact<'_>,
+    replace: bool,
+) -> Result<(), String> {
     if bytes.len() > DOWNLOAD_LIMIT || digest(bytes) != artifact.archive {
         return Err("CPA archive SHA256 mismatch; nothing was installed".into());
     }
@@ -666,7 +707,7 @@ fn install_archive(bytes: &[u8], directory: &Path, artifact: &Artifact<'_>) -> R
             fs::create_dir(path).map_err(|e| format!("Create CPA install directory: {e}"))?;
         }
     }
-    if regular_directory(directory)? {
+    if regular_directory(directory)? && !replace {
         return verified_at(directory, artifact).map(|_| ());
     }
     let staging = tempfile::Builder::new()
@@ -696,12 +737,57 @@ fn install_archive(bytes: &[u8], directory: &Path, artifact: &Artifact<'_>) -> R
     fs::write(staging.path().join(MANIFEST_FILE), manifest_bytes)
         .map_err(|e| format!("Write CPA manifest: {e}"))?;
 
+    if replace {
+        return replace_staged_installation(staging.path(), directory);
+    }
+
     // Publish the verified files together. Never replace an existing version directory.
     if fs::symlink_metadata(directory).is_ok() {
         return Err("CPA install destination changed; existing data was preserved".into());
     }
     fs::rename(staging.path(), directory).map_err(|e| format!("Publish CPA installation: {e}"))?;
     Ok(())
+}
+
+fn replace_staged_installation(staging: &Path, directory: &Path) -> Result<(), String> {
+    if !checked_managed_version_dir(directory)? {
+        return fs::rename(staging, directory)
+            .map_err(|e| format!("Publish CPA installation: {e}"));
+    }
+    let parent = directory.parent().ok_or("Invalid CPA install path")?;
+    let backup = tempfile::Builder::new()
+        .prefix(".cpa-backup-")
+        .tempdir_in(parent)
+        .map_err(|e| format!("Create CPA backup directory: {e}"))?;
+    let previous = backup.path().join("previous");
+    fs::rename(directory, &previous).map_err(|e| format!("Back up CPA installation: {e}"))?;
+
+    if let Err(publish_error) = fs::rename(staging, directory) {
+        // Do not replace a path created by another process while publishing failed.
+        let restore = match fs::symlink_metadata(directory) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                fs::rename(&previous, directory)
+            }
+            Ok(_) => Err(std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                "CPA installation destination changed",
+            )),
+            Err(error) => Err(error),
+        };
+        if let Err(restore_error) = restore {
+            let preserved = backup.keep().join("previous");
+            return Err(format!(
+                "Publish CPA installation: {publish_error}; restore failed: {restore_error}; previous installation preserved at {}",
+                preserved.display()
+            ));
+        }
+        return Err(format!(
+            "Publish CPA installation: {publish_error}; previous installation restored"
+        ));
+    }
+    backup
+        .close()
+        .map_err(|e| format!("Remove previous CPA installation: {e}"))
 }
 
 #[cfg(test)]
@@ -775,7 +861,79 @@ mod tests {
         assert!(verified_at(&target, &artifact).unwrap());
         fs::write(target.join("cli-proxy-api.exe"), b"user-data").unwrap();
         assert!(install_archive(&bytes, &target, &artifact).is_err());
-        assert_eq!(fs::read(target.join("cli-proxy-api.exe")).unwrap(), b"user-data");
+        assert_eq!(
+            fs::read(target.join("cli-proxy-api.exe")).unwrap(),
+            b"user-data"
+        );
+    }
+
+    #[test]
+    fn reinstall_preserves_working_core_until_replacement_is_verified() {
+        let temp = tempfile::tempdir().unwrap();
+        let target = temp.path().join("cpa/bin/8.1.3");
+        let original = zip_archive(&[("cli-proxy-api.exe", b"original"), ("LICENSE", b"license")]);
+        let original_artifact = Artifact {
+            target: "windows-x86_64",
+            url: "https://example.invalid/cpa.zip",
+            kind: ArchiveKind::Zip,
+            executable_name: "cli-proxy-api.exe",
+            archive: &digest(&original),
+            executable: Some(&digest(b"original")),
+            license: &digest(b"license"),
+        };
+        install_archive(&original, &target, &original_artifact).unwrap();
+
+        assert!(reinstall_archive(b"invalid download", &target, &original_artifact).is_err());
+        assert!(verified_at(&target, &original_artifact).unwrap());
+
+        let missing_license = zip_archive(&[("cli-proxy-api.exe", b"replacement")]);
+        let replacement = zip_archive(&[
+            ("cli-proxy-api.exe", b"replacement"),
+            ("LICENSE", b"license"),
+        ]);
+        let replacement_artifact = Artifact {
+            archive: &digest(&replacement),
+            executable: Some(&digest(b"replacement")),
+            ..original_artifact
+        };
+        let invalid_artifact = Artifact {
+            archive: &digest(&missing_license),
+            ..replacement_artifact
+        };
+        assert!(reinstall_archive(&missing_license, &target, &invalid_artifact).is_err());
+        assert!(verified_at(&target, &original_artifact).unwrap());
+
+        reinstall_archive(&replacement, &target, &replacement_artifact).unwrap();
+        assert!(verified_at(&target, &replacement_artifact).unwrap());
+        assert_eq!(
+            fs::read(target.join("cli-proxy-api.exe")).unwrap(),
+            b"replacement"
+        );
+        assert_eq!(fs::read_dir(target.parent().unwrap()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn failed_reinstall_publish_restores_previous_directory() {
+        let temp = tempfile::tempdir().unwrap();
+        let target = temp.path().join("cpa/bin/8.1.3");
+        let bytes = zip_archive(&[("cli-proxy-api.exe", b"original"), ("LICENSE", b"license")]);
+        let artifact = Artifact {
+            target: "windows-x86_64",
+            url: "https://example.invalid/cpa.zip",
+            kind: ArchiveKind::Zip,
+            executable_name: "cli-proxy-api.exe",
+            archive: &digest(&bytes),
+            executable: Some(&digest(b"original")),
+            license: &digest(b"license"),
+        };
+        install_archive(&bytes, &target, &artifact).unwrap();
+
+        // Losing staging before publication forces the second rename to fail.
+        let error =
+            replace_staged_installation(&temp.path().join("missing-staging"), &target).unwrap_err();
+        assert!(error.contains("previous installation restored"));
+        assert!(verified_at(&target, &artifact).unwrap());
+        assert_eq!(fs::read_dir(target.parent().unwrap()).unwrap().count(), 1);
     }
 
     #[test]

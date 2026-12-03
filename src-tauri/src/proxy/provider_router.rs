@@ -1,8 +1,5 @@
 //! Eligibility for the application's explicit CPA failover queue.
-use crate::{
-    app_config::AppType,
-    provider::{AuthBindingSource, Provider},
-};
+use crate::{app_config::AppType, provider::Provider, provider_kind::ProviderKind};
 
 /// Providers eligible for the CPA failover queue.
 ///
@@ -14,12 +11,5 @@ pub(crate) fn provider_supports_failover(app: &AppType, provider: &Provider) -> 
     if *app != AppType::Codex || !crate::proxy::providers::is_codex_official_provider(provider) {
         return true;
     }
-    provider
-        .meta
-        .as_ref()
-        .and_then(|meta| meta.auth_binding.as_ref())
-        .is_some_and(|binding| {
-            binding.source == AuthBindingSource::ManagedAccount
-                && binding.auth_provider.as_deref() == Some("codex_oauth")
-        })
+    ProviderKind::managed_binding(provider) == Some(ProviderKind::CodexOAuth)
 }

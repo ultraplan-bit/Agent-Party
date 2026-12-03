@@ -6,6 +6,8 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 
+mod gateway;
+
 fn claude(id: &str) -> Provider {
     Provider::with_id(
         id.into(),

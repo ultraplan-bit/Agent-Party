@@ -53,11 +53,32 @@ pub struct CpaPlan {
     /// Maps `provider_id -> Vec<auth_index>` (covers both API key & OAuth providers,
     /// including providers without statically declared models).
     pub(crate) provider_auth_indices: HashMap<String, Vec<String>>,
-    request_providers: Vec<Provider>,
+    request_providers: Vec<RequestProvider>,
     temporary_aliases: HashSet<String>,
 }
 
+#[derive(Clone)]
+struct RequestProvider {
+    app: AppType,
+    provider: Provider,
+    alias_prefix: Option<String>,
+}
+
 impl CpaPlan {
+    /// Read the published catalog without requiring or projecting credentials.
+    pub(crate) fn declared_model_aliases(
+        app: &AppType,
+        provider: &Provider,
+    ) -> Result<Vec<String>, String> {
+        models::route_models(app, provider)?
+            .into_iter()
+            .map(|(_, alias)| {
+                models::check_model(&alias)?;
+                Ok(alias)
+            })
+            .collect()
+    }
+
     /// The value for the v8 configuration's `api-keys` field.
     /// Callers must treat the returned value as secret material.
     pub fn provider_groups(&self) -> Value {
@@ -76,7 +97,7 @@ impl CpaPlan {
     pub(crate) fn oauth_digests(&self) -> Vec<(&str, &str)> {
         self.oauth_credentials
             .iter()
-            .map(|spec| (spec.provider_id.as_str(), spec.secret_digest.as_str()))
+            .map(|spec| (spec.file_name.as_str(), spec.secret_digest.as_str()))
             .collect()
     }
 
@@ -88,27 +109,35 @@ impl CpaPlan {
                 continue;
             };
             for model in &mut self.models {
-                if model.is_oauth && model.provider_id == spec.provider_id {
+                if model.is_oauth
+                    && model.provider_id == spec.provider_id
+                    && model.source_app.as_deref().unwrap_or(self.app.as_str())
+                        == spec.source_app.as_str()
+                {
                     model.auth_index = actual_index.clone();
                 }
             }
-            let entry = self
-                .provider_auth_indices
-                .entry(spec.provider_id.clone())
-                .or_default();
+            let provider_key = if self.namespace == "gateway" {
+                format!("{}:{}", spec.source_app.as_str(), spec.provider_id)
+            } else {
+                spec.provider_id.clone()
+            };
+            let entry = self.provider_auth_indices.entry(provider_key).or_default();
             entry.clear();
             entry.push(actual_index.clone());
         }
     }
 
     /// Also covers connections with no declared model until the first request.
-    pub(super) fn request_provider_billing(&self) -> Vec<(&str, String)> {
+    pub(super) fn request_provider_billing(&self) -> Vec<(&str, &str, Option<&str>, String)> {
         self.request_providers
             .iter()
-            .map(|provider| {
+            .map(|entry| {
                 (
-                    provider.id.as_str(),
-                    crate::provider::billing_multiplier(provider)
+                    entry.app.as_str(),
+                    entry.provider.id.as_str(),
+                    entry.alias_prefix.as_deref(),
+                    crate::provider::billing_multiplier(&entry.provider)
                         .normalize()
                         .to_string(),
                 )

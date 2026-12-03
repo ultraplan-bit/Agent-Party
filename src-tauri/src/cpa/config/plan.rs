@@ -11,7 +11,7 @@ use super::models::{
     oauth_placeholder_index, route_models, validate_usage_targets,
 };
 use super::validation::check_app;
-use super::CpaPlan;
+use super::{CpaPlan, RequestProvider};
 use crate::app_config::AppType;
 use crate::cpa::oauth::{detect_oauth_target, project_oauth_credential};
 use crate::cpa::policy::{resolve_provider_proxy_url, CpaRoutingPolicy, CpaRoutingStrategy};
@@ -22,7 +22,11 @@ use crate::proxy::providers::codex_oauth_auth::CodexOAuthManager;
 
 type StackEntry<'a> = (&'a Provider, Vec<(String, String)>);
 
-fn effective_priority(failover: bool, strategy: CpaRoutingStrategy, index: usize) -> Result<i64, String> {
+fn effective_priority(
+    failover: bool,
+    strategy: CpaRoutingStrategy,
+    index: usize,
+) -> Result<i64, String> {
     if !failover || strategy == CpaRoutingStrategy::RoundRobin {
         return Ok(1000);
     }
@@ -130,27 +134,49 @@ impl CpaPlan {
         }
         let mut additions = Vec::with_capacity(self.request_providers.len());
         let mut oauth_updates = Vec::new();
-        for (index, provider) in self.request_providers.iter().enumerate() {
-            let upstream = match self.app {
-                AppType::Claude => ModelMapping::from_provider(provider).map_model(requested),
-                AppType::Codex if index > 0 => {
+        let universal = self.namespace == "gateway";
+        let prefixed = self.request_providers.iter().any(|entry| {
+            entry.alias_prefix.as_deref().is_some_and(|prefix| {
+                requested
+                    .strip_prefix(prefix)
+                    .is_some_and(|rest| rest.starts_with('/'))
+            })
+        });
+        for (index, entry) in self.request_providers.iter().enumerate() {
+            let provider = &entry.provider;
+            let requested_upstream = match entry.alias_prefix.as_deref() {
+                Some(prefix) => {
+                    let Some(model) = requested.strip_prefix(&format!("{prefix}/")) else {
+                        continue;
+                    };
+                    model
+                }
+                None if prefixed => continue,
+                None => requested,
+            };
+            check_model(requested_upstream)?;
+            let upstream = match entry.app {
+                AppType::Claude => {
+                    ModelMapping::from_provider(provider).map_model(requested_upstream)
+                }
+                AppType::Codex if !universal && index > 0 => {
                     crate::proxy::model_mapper::map_codex_failover_model(
-                        json!({"model": requested}),
+                        json!({"model": requested_upstream}),
                         provider,
                     )["model"]
                         .as_str()
-                        .unwrap_or(requested)
+                        .unwrap_or(requested_upstream)
                         .to_string()
                 }
                 AppType::ClaudeDesktop => crate::claude_desktop_config::map_proxy_request_model(
-                    json!({"model": requested}),
+                    json!({"model": requested_upstream}),
                     provider,
                 )
                 .map_err(|_| "CPA: the requested Desktop model has no configured route")?["model"]
                     .as_str()
                     .ok_or("CPA: Desktop model route is invalid")?
                     .to_string(),
-                _ => requested.to_string(),
+                _ => requested_upstream.to_string(),
             };
             let upstream = strip_one_m_suffix_for_upstream(&upstream)
                 .trim()
@@ -160,13 +186,18 @@ impl CpaPlan {
             if let Some(oauth_pos) = self
                 .oauth_credentials
                 .iter()
-                .position(|spec| spec.provider_id == provider.id)
+                .position(|spec| spec.provider_id == provider.id && spec.source_app == entry.app)
             {
                 let spec = &self.oauth_credentials[oauth_pos];
                 let protocol = spec.kind.protocol();
+                let provider_key = if universal {
+                    format!("{}:{}", entry.app.as_str(), provider.id)
+                } else {
+                    provider.id.clone()
+                };
                 let auth_index = self
                     .provider_auth_indices
-                    .get(&provider.id)
+                    .get(&provider_key)
                     .and_then(|list| list.first())
                     .cloned()
                     .unwrap_or_else(|| oauth_placeholder_index(protocol, &spec.file_name));
@@ -176,19 +207,24 @@ impl CpaPlan {
                     auth_index,
                     upstream.clone(),
                     requested.to_string(),
-                    None,
+                    universal.then(|| entry.app.as_str().to_string()),
                 ));
                 oauth_updates.push((oauth_pos, upstream, requested.to_string()));
             } else {
-                let connection = connection(&self.app, provider)?;
-                additions.push(model_snapshot(
-                    &self.app,
+                let connection = connection(&entry.app, provider)?;
+                let mut model = model_snapshot(
+                    &entry.app,
                     provider,
                     &connection,
                     upstream,
                     requested.to_string(),
-                ));
+                );
+                model.source_app = universal.then(|| entry.app.as_str().to_string());
+                additions.push(model);
             }
+        }
+        if additions.is_empty() {
+            return Err("CPA: the requested model has no published provider".into());
         }
 
         // Validate the complete extension before changing either public model
@@ -199,7 +235,11 @@ impl CpaPlan {
             if model.is_oauth {
                 continue;
             }
-            let name = format!("{}:{}", self.app.as_str(), model.provider_id);
+            let name = format!(
+                "{}:{}",
+                model.source_app.as_deref().unwrap_or(self.app.as_str()),
+                model.provider_id
+            );
             let group = next_groups[&model.protocol]
                 .as_array_mut()
                 .and_then(|groups| groups.iter_mut().find(|group| group["name"] == name))
@@ -285,7 +325,7 @@ impl CpaPlan {
         let entries = Self::collect_stack_entries(app, default_provider_id, members)?;
         let mut plan = Self::build(app, &entries, false, 0, CpaRoutingPolicy::default())?;
         plan.request_providers
-            .retain(|provider| provider.id == default_provider_id);
+            .retain(|entry| entry.provider.id == default_provider_id);
         Ok(plan)
     }
 
@@ -298,11 +338,17 @@ impl CpaPlan {
     ) -> Result<Self, String> {
         check_app(app)?;
         let entries = Self::collect_stack_entries(app, default_provider_id, members)?;
-        let mut plan =
-            Self::build_async(app, &entries, false, 0, CpaRoutingPolicy::default(), codex_oauth)
-                .await?;
+        let mut plan = Self::build_async(
+            app,
+            &entries,
+            false,
+            0,
+            CpaRoutingPolicy::default(),
+            codex_oauth,
+        )
+        .await?;
         plan.request_providers
-            .retain(|provider| provider.id == default_provider_id);
+            .retain(|entry| entry.provider.id == default_provider_id);
         Ok(plan)
     }
 
@@ -364,7 +410,9 @@ impl CpaPlan {
             let mut normalized_mappings = Vec::new();
             let mut seen_aliases = HashSet::new();
             for (upstream, alias) in raw_mappings {
-                let upstream = strip_one_m_suffix_for_upstream(&upstream).trim().to_string();
+                let upstream = strip_one_m_suffix_for_upstream(&upstream)
+                    .trim()
+                    .to_string();
                 let exposed_alias = match alias_prefix.as_deref() {
                     Some(prefix) => format!("{prefix}/{alias}"),
                     None => alias,
@@ -456,7 +504,11 @@ impl CpaPlan {
                         "proxy-url": conn.proxy_url,
                     }));
             }
-            request_providers.push(provider.clone());
+            request_providers.push(RequestProvider {
+                app: source_app.clone(),
+                provider: provider.clone(),
+                alias_prefix: alias_prefix.clone(),
+            });
         }
 
         validate_usage_targets(&models)?;
@@ -562,7 +614,11 @@ impl CpaPlan {
             provider_auth_indices,
             request_providers: entries
                 .iter()
-                .map(|(provider, _)| (*provider).clone())
+                .map(|(provider, _)| RequestProvider {
+                    app: app.clone(),
+                    provider: (*provider).clone(),
+                    alias_prefix: None,
+                })
                 .collect(),
             temporary_aliases: HashSet::new(),
         })
@@ -698,7 +754,11 @@ impl CpaPlan {
             provider_auth_indices,
             request_providers: entries
                 .iter()
-                .map(|(provider, _)| (*provider).clone())
+                .map(|(provider, _)| RequestProvider {
+                    app: app.clone(),
+                    provider: (*provider).clone(),
+                    alias_prefix: None,
+                })
                 .collect(),
             temporary_aliases: HashSet::new(),
         })

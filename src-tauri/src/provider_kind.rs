@@ -4,7 +4,7 @@
 //! `meta.providerType`. Provider identity is explicit and independent of endpoint URLs.
 //! `tests::identity_checks_stay_in_provider_kind` keeps raw identity checks centralized.
 
-use crate::provider::Provider;
+use crate::provider::{AuthBindingSource, Provider};
 
 const COPILOT_URL_MARKER: &str = "githubcopilot.com";
 
@@ -18,7 +18,20 @@ pub enum ProviderKind {
 impl ProviderKind {
     /// The kind written in `meta.providerType`, with no URL fallback.
     pub fn declared(provider: &Provider) -> Option<Self> {
-        match provider.meta.as_ref()?.provider_type.as_deref()? {
+        Self::from_name(provider.meta.as_ref()?.provider_type.as_deref()?)
+    }
+
+    /// The upstream named by a managed `authBinding`, independently of `providerType`.
+    pub fn managed_binding(provider: &Provider) -> Option<Self> {
+        let binding = provider.meta.as_ref()?.auth_binding.as_ref()?;
+        if binding.source != AuthBindingSource::ManagedAccount {
+            return None;
+        }
+        Self::from_name(binding.auth_provider.as_deref()?)
+    }
+
+    fn from_name(name: &str) -> Option<Self> {
+        match name {
             "github_copilot" => Some(Self::GitHubCopilot),
             "codex_oauth" => Some(Self::CodexOAuth),
             "xai_oauth" => Some(Self::XaiOAuth),
@@ -42,7 +55,7 @@ pub fn is_copilot_url(url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::provider::ProviderMeta;
+    use crate::provider::{AuthBinding, ProviderMeta};
     use serde_json::json;
 
     fn provider(provider_type: Option<&str>, settings: serde_json::Value) -> Provider {
@@ -84,6 +97,38 @@ mod tests {
             let row = provider(declared, env_url("https://api.githubcopilot.com"));
             assert_eq!(ProviderKind::of(&row), ProviderKind::declared(&row));
         }
+    }
+
+    #[test]
+    fn managed_binding_does_not_infer_from_or_override_declared_kind() {
+        let mut row = provider(Some("github_copilot"), json!({}));
+        assert_eq!(ProviderKind::managed_binding(&row), None);
+        row.meta.as_mut().unwrap().auth_binding = Some(AuthBinding {
+            source: AuthBindingSource::ManagedAccount,
+            auth_provider: Some("codex_oauth".into()),
+            account_id: None,
+        });
+        assert_eq!(
+            ProviderKind::managed_binding(&row),
+            Some(ProviderKind::CodexOAuth)
+        );
+        assert_eq!(ProviderKind::of(&row), Some(ProviderKind::GitHubCopilot));
+
+        row.meta.as_mut().unwrap().provider_type = None;
+        assert_eq!(
+            ProviderKind::managed_binding(&row),
+            Some(ProviderKind::CodexOAuth)
+        );
+        assert_eq!(ProviderKind::of(&row), None);
+
+        row.meta
+            .as_mut()
+            .unwrap()
+            .auth_binding
+            .as_mut()
+            .unwrap()
+            .source = AuthBindingSource::ProviderConfig;
+        assert_eq!(ProviderKind::managed_binding(&row), None);
     }
 
     /// Rust files allowed to spell the raw checks: this module only.
@@ -147,7 +192,7 @@ mod tests {
         assert!(
             violations.is_empty(),
             "provider identity checked outside src/provider_kind.rs:\n  {}\n\
-             Use ProviderKind::of(provider). For a resolved request URL, use \
+             Use ProviderKind::of(provider) or ProviderKind::managed_binding(provider). For a resolved request URL, use \
              provider_kind::is_copilot_url next to ProviderKind::of.",
             violations.join("\n  ")
         );
