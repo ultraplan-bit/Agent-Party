@@ -4485,6 +4485,7 @@
     "settings": "設定",
     "settingsHasUpdate": "設定 · Agent Party の新しいバージョンがあります",
     "mode": {
+      "proxy": "プロキシ",
       "route": "ルーティング",
       "stack": "集約"
     },
@@ -4556,6 +4557,7 @@
     "tabsLabel": "接続モード",
     "names": {
       "direct": "直接接続",
+      "proxy": "ローカルプロキシ",
       "route": "ルーティング",
       "stack": "集約"
     },
@@ -4654,14 +4656,39 @@
       "confirmDirect": "直接接続に戻す",
       "confirmRoute": "ルーティングを開始",
       "confirmStack": "集約に切り替え",
-      "needsRouteTitle": "{{provider}} にはルーティングが必要です",
+      "proxyTitle": "{{app}} でローカルプロキシを有効にしますか？",
+      "proxyLead": "リクエストはローカルの Agent Party を経由し、プロバイダーのホットスイッチ、自動フェイルオーバー、複数プロバイダーのモデル集約を利用できます。",
+      "proxyDefaultProvider": "デフォルトのルートプロバイダー",
+      "proxyNoteSwitch": "有効後はローカルプロキシ内でデフォルトプロバイダーの変更、フェイルオーバー、モデル集約を管理できます。",
+      "confirmProxy": "ローカルプロキシを有効化",
+      "needsRouteTitle": "{{provider}} にはローカルプロキシが必要です",
       "needsRouteLead": "{{provider}}：{{reason}}。直接接続で切り替えると {{app}} では使えません。",
       "switchAnyway": "それでも直接切り替える",
-      "routeAndUse": "ルーティングを開始して使う"
+      "routeAndUse": "ローカルプロキシを有効にして使う"
+    },
+    "cpaMissing": {
+      "title": "CPA プロキシコアが未インストールです",
+      "body": "ローカルプロキシはリクエスト転送・フェイルオーバー・モデル集約に CLIProxyAPI コアが必要です。ここでインストールするとすぐに有効化できます。"
+    },
+    "localProxy": {
+      "routeTitle": "デフォルトルートと自動フェイルオーバー",
+      "defaultRouteTitle": "デフォルトルート",
+      "routeDesc": "デフォルトの転送先プロバイダーを選択します。自動フェイルオーバーをオンにすると、デフォルトと他の利用可能なプロバイダーが優先キューに追加されます。",
+      "failoverActiveDesc": "自動フェイルオーバーが有効です：キューの優先順に転送し、障害時は自動で次のプロバイダーへ切り替えます。",
+      "stackTitle": "複数プロバイダーのモデル集約",
+      "stackActiveBadge": "追加 {{count}} 件 · {{models}} モデル",
+      "stackDesc": "追加プロバイダーを有効にすると、デフォルトを切り替えずに /model 一覧へモデルをまとめて公開できます。",
+      "stackDescDesktop": "追加プロバイダーを有効にすると、Claude Desktop のモデル一覧へモデルを追加できます。",
+      "stackPausesFailover": "モデル集約を有効にすると自動フェイルオーバーは一時停止します（キュー設定は保持されます）。",
+      "stackDefaultIncluded": "デフォルトルートは自動で含まれます",
+      "stackNoOtherProviders": "集約できる他のプロバイダーがありません。先にプロバイダーを追加してください。",
+      "toggleMember": "{{name}} のモデルを集約"
     },
     "help": {
       "title": "接続モードの違い",
       "direct": "直接接続：Agent Party はリクエストに一切関与せず、クライアントが選んだプロバイダーに直接つながる、最もネイティブな使い方です。",
+      "proxy": "ローカルプロキシ：リクエストはこのマシンの Agent Party を経由し、プロバイダーのホットスイッチ、自動フェイルオーバー、フォーマット変換が使えます。",
+      "proxyWithStack": "ローカルプロキシ：リクエストはこのマシンの Agent Party を経由し、ホットスイッチ、自動フェイルオーバー、複数プロバイダーのモデル集約（/model）が使えます。",
       "route": "ルーティング：リクエストはこのマシンの Agent Party を経由し、プロバイダーのホットスイッチ、フェイルオーバー、フォーマット変換などの高度な機能が使えます。",
       "stack": "集約：複数のプロバイダーのモデルが /model に並び、クライアント内でシームレスに切り替えられます。"
     }

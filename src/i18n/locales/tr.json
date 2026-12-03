@@ -4414,6 +4414,7 @@
     "settings": "Ayarlar",
     "settingsHasUpdate": "Ayarlar · yeni bir Agent Party sürümü mevcut",
     "mode": {
+      "proxy": "Proxy",
       "route": "Yönlendirme",
       "stack": "Birleştirme"
     },
@@ -4485,6 +4486,7 @@
     "tabsLabel": "Bağlantı modu",
     "names": {
       "direct": "Doğrudan",
+      "proxy": "Yerel Proxy",
       "route": "Yönlendirme",
       "stack": "Birleştirme"
     },
@@ -4583,14 +4585,39 @@
       "confirmDirect": "Doğrudan bağlantıya dön",
       "confirmRoute": "Yönlendirmeyi başlat",
       "confirmStack": "Birleştirme moduna geç",
-      "needsRouteTitle": "{{provider}}'nin yönlendirmeye ihtiyacı var",
+      "proxyTitle": "{{app}} için Yerel Proxy etkinleştirilsin mi?",
+      "proxyLead": "İstekler bu bilgisayardaki Agent Party üzerinden geçer; anında sağlayıcı değiştirme, otomatik yedekleme ve çoklu sağlayıcı model birleştirmeyi etkinleştirir.",
+      "proxyDefaultProvider": "Varsayılan rota sağlayıcısı",
+      "proxyNoteSwitch": "Etkinleştirdikten sonra varsayılan sağlayıcıyı değiştirebilir, otomatik yedeklemeyi ve model birleştirmeyi doğrudan Yerel Proxy içinde yönetebilirsiniz.",
+      "confirmProxy": "Yerel Proxy'yi Etkinleştir",
+      "needsRouteTitle": "{{provider}} için Yerel Proxy gerekiyor",
       "needsRouteLead": "{{provider}}: {{reason}}. Doğrudan geçiş yaparsanız {{app}} onu kullanamayacaktır.",
       "switchAnyway": "Yine de doğrudan geçiş yap",
-      "routeAndUse": "Yönlendirmeyi başlatın ve kullanın"
+      "routeAndUse": "Yerel Proxy'yi etkinleştir ve kullan"
+    },
+    "cpaMissing": {
+      "title": "CPA proxy çekirdeği kurulu değil",
+      "body": "Yerel Proxy, istek yönlendirme, otomatik yedekleme ve model birleştirme için CLIProxyAPI çekirdeğine ihtiyaç duyar. Etkinleştirmek için buradan kurabilirsiniz."
+    },
+    "localProxy": {
+      "routeTitle": "Varsayılan rota ve Otomatik Yedekleme",
+      "defaultRouteTitle": "Varsayılan rota",
+      "routeDesc": "Varsayılan yönlendirme sağlayıcısını seçin. Otomatik yedekleme açıldığında varsayılan ve diğer uygun sağlayıcılar öncelik kuyruğuna eklenir.",
+      "failoverActiveDesc": "Otomatik yedekleme etkin: istekler kuyruk önceliğine göre yönlendirilir ve hata durumunda sıradakine geçer.",
+      "stackTitle": "Çoklu sağlayıcı model birleştirme",
+      "stackActiveBadge": "{{count}} ek · {{models}} model",
+      "stackDesc": "Varsayılan sağlayıcınızı değiştirmeden modellerini /model listesinde göstermek için ek sağlayıcıları etkinleştirin.",
+      "stackDescDesktop": "Modellerini Claude Desktop model listesine eklemek için ek sağlayıcıları etkinleştirin.",
+      "stackPausesFailover": "Model birleştirmeyi açmak otomatik yedeklemeyi duraklatır (kuyruk ayarlarınız korunur).",
+      "stackDefaultIncluded": "Varsayılan rota otomatik olarak dahildir",
+      "stackNoOtherProviders": "Birleştirilecek başka sağlayıcı yok. Önce daha fazla sağlayıcı ekleyin.",
+      "toggleMember": "{{name}} modellerini birleştir"
     },
     "help": {
       "title": "Bağlantı modları nasıl farklılık gösterir?",
       "direct": "Doğrudan: Agent Party isteklerinize müdahale etmez; istemci, seçtiğiniz sağlayıcıyla kendi yerel özelliklerini kullanarak doğrudan iletişim kurar.",
+      "proxy": "Yerel Proxy: İstekler bu bilgisayardaki Agent Party üzerinden geçer; anında sağlayıcı değiştirme, otomatik yedekleme ve biçim dönüştürme sağlar.",
+      "proxyWithStack": "Yerel Proxy: İstekler bu bilgisayardaki Agent Party üzerinden geçer; anında sağlayıcı değiştirme, otomatik yedekleme ve /model içinde çoklu sağlayıcı model birleştirme sağlar.",
       "route": "Yönlendirme: İstekler bu bilgisayardaki Agent Party üzerinden geçer; anında sağlayıcı değiştirme, yedek sağlayıcıya geçiş, biçim dönüştürme ve diğer gelişmiş özellikleri kullanabilirsiniz.",
       "stack": "Birleştirme: Farklı sağlayıcıların modelleri /model içinde birlikte listelenir; istemci içinde modeller arasında kesintisiz geçiş yapabilirsiniz."
     }

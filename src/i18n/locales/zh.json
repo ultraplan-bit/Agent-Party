@@ -4485,6 +4485,7 @@
     "settings": "设置",
     "settingsHasUpdate": "设置 · Agent Party 有新版本",
     "mode": {
+      "proxy": "代理",
       "route": "路由",
       "stack": "聚合"
     },
@@ -4556,6 +4557,7 @@
     "tabsLabel": "连接模式",
     "names": {
       "direct": "直连",
+      "proxy": "本地代理",
       "route": "路由",
       "stack": "聚合"
     },
@@ -4654,14 +4656,39 @@
       "confirmDirect": "回到直连",
       "confirmRoute": "开始路由",
       "confirmStack": "切换到聚合模式",
-      "needsRouteTitle": "{{provider}} 需要路由",
+      "proxyTitle": "为 {{app}} 启用本地代理？",
+      "proxyLead": "请求会先经过本机 Agent Party 转发，支持热切换默认线路、自动故障转移及多供应商模型聚合。",
+      "proxyDefaultProvider": "默认线路供应商",
+      "proxyNoteSwitch": "之后在「本地代理」中切换默认线路或调整故障转移、模型聚合，都无需手动改写客户端配置。",
+      "confirmProxy": "启用本地代理",
+      "needsRouteTitle": "{{provider}} 需要本地代理",
       "needsRouteLead": "{{provider}}：{{reason}}。直连切换过去，{{app}} 会无法使用它。",
       "switchAnyway": "仍然直连切换",
-      "routeAndUse": "开始路由并使用它"
+      "routeAndUse": "启用本地代理并使用"
+    },
+    "cpaMissing": {
+      "title": "尚未安装 CPA 代理内核",
+      "body": "本地代理依赖 CLIProxyAPI 内核进行请求转发、故障转移与模型聚合。安装完成后即可立即启用。"
+    },
+    "localProxy": {
+      "routeTitle": "默认线路与自动故障转移",
+      "defaultRouteTitle": "默认线路",
+      "routeDesc": "选择默认转发供应商；开启自动故障转移后，默认线路与其余可用供应商会自动加入队列按优先级兜底。",
+      "failoverActiveDesc": "自动故障转移已开启：按队列优先级转发，当前线路失败时自动切到下一位。",
+      "stackTitle": "多供应商模型聚合",
+      "stackActiveBadge": "已聚合 {{count}} 家 · {{models}} 个模型",
+      "stackDesc": "勾选额外供应商，将其模型一起暴露到 /model 列表中，无需切换默认线路即可随用随选。",
+      "stackDescDesktop": "勾选额外供应商，将其模型一起加入 Claude Desktop 模型列表中。",
+      "stackPausesFailover": "开启模型聚合会暂停自动故障转移（故障转移队列配置会保留）。",
+      "stackDefaultIncluded": "默认线路已自动包含",
+      "stackNoOtherProviders": "暂无其他供应商可聚合，请先添加更多供应商。",
+      "toggleMember": "聚合 {{name}} 的模型"
     },
     "help": {
       "title": "连接模式的区别",
       "direct": "直连：Agent Party 不经手任何请求，客户端直接连所选供应商，体验最原生。",
+      "proxy": "本地代理：请求经本机 Agent Party 转发，支持热切换默认线路、自动故障转移与格式转换。",
+      "proxyWithStack": "本地代理：请求经本机 Agent Party 转发，支持默认线路热切换、自动故障转移，以及多供应商模型聚合到 /model。",
       "route": "路由：请求经本机 Agent Party 转发，可热切换供应商，并支持故障转移、格式转换等高级功能。",
       "stack": "聚合：多家供应商的模型同列在 /model，在客户端内即可无感切换。"
     }

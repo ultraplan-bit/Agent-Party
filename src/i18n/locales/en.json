@@ -4485,6 +4485,7 @@
     "settings": "Settings",
     "settingsHasUpdate": "Settings · a new Agent Party version is available",
     "mode": {
+      "proxy": "Proxy",
       "route": "Routing",
       "stack": "Aggregation"
     },
@@ -4556,6 +4557,7 @@
     "tabsLabel": "Connection mode",
     "names": {
       "direct": "Direct",
+      "proxy": "Local Proxy",
       "route": "Routing",
       "stack": "Aggregation"
     },
@@ -4654,14 +4656,39 @@
       "confirmDirect": "Back to direct",
       "confirmRoute": "Start routing",
       "confirmStack": "Switch to Aggregation",
-      "needsRouteTitle": "{{provider}} needs routing",
+      "proxyTitle": "Enable Local Proxy for {{app}}?",
+      "proxyLead": "Requests pass through Agent Party on this machine, enabling hot provider switching, auto-failover, and multi-provider model aggregation.",
+      "proxyDefaultProvider": "Default route provider",
+      "proxyNoteSwitch": "You can switch the default provider, manage failover, or adjust aggregated models right inside Local Proxy.",
+      "confirmProxy": "Enable Local Proxy",
+      "needsRouteTitle": "{{provider}} requires Local Proxy",
       "needsRouteLead": "{{provider}}: {{reason}}. If you switch to it directly, {{app}} won't be able to use it.",
       "switchAnyway": "Switch directly anyway",
-      "routeAndUse": "Start routing and use it"
+      "routeAndUse": "Enable Local Proxy and use it"
+    },
+    "cpaMissing": {
+      "title": "CPA proxy core is not installed",
+      "body": "Local Proxy requires the CLIProxyAPI core for request forwarding, auto-failover, and model aggregation. Install it here to enable Local Proxy."
+    },
+    "localProxy": {
+      "routeTitle": "Default route & Auto-Failover",
+      "defaultRouteTitle": "Default route",
+      "routeDesc": "Pick the default forwarding provider. Turning on Auto-Failover adds the default and remaining eligible providers into the priority queue.",
+      "failoverActiveDesc": "Auto-Failover is active: requests follow queue priority and automatically fail over on upstream errors.",
+      "stackTitle": "Multi-provider model aggregation",
+      "stackActiveBadge": "{{count}} extra · {{models}} models",
+      "stackDesc": "Enable additional providers to expose their models in /model without switching your default provider.",
+      "stackDescDesktop": "Enable additional providers to add their models into the Claude Desktop model list.",
+      "stackPausesFailover": "Enabling model aggregation pauses Auto-Failover (your failover queue is preserved).",
+      "stackDefaultIncluded": "Default route is included automatically",
+      "stackNoOtherProviders": "No other providers available to aggregate yet. Add more providers first.",
+      "toggleMember": "Aggregate models from {{name}}"
     },
     "help": {
       "title": "How the connection modes differ",
       "direct": "Direct: Agent Party never touches your requests; the client talks to the chosen provider itself for the most native experience.",
+      "proxy": "Local Proxy: requests pass through Agent Party on this machine, unlocking hot-switching, auto-failover, and format conversion.",
+      "proxyWithStack": "Local Proxy: requests pass through Agent Party on this machine, unlocking hot-switching, auto-failover, and multi-provider model aggregation in /model.",
       "route": "Routing: requests go through Agent Party on this machine, unlocking hot-switching providers, failover, format conversion, and other advanced features.",
       "stack": "Aggregation: models from several providers sit together in /model, so you can switch between them seamlessly inside the client."
     }

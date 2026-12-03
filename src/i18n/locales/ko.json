@@ -4485,6 +4485,7 @@
     "settings": "설정",
     "settingsHasUpdate": "설정 · 새로운 Agent Party 버전을 사용할 수 있습니다",
     "mode": {
+      "proxy": "프록시",
       "route": "라우팅",
       "stack": "통합"
     },
@@ -4556,6 +4557,7 @@
     "tabsLabel": "연결 모드",
     "names": {
       "direct": "직접 연결",
+      "proxy": "로컬 프록시",
       "route": "라우팅",
       "stack": "통합"
     },
@@ -4654,14 +4656,39 @@
       "confirmDirect": "직접 연결로 돌아가기",
       "confirmRoute": "라우팅 시작",
       "confirmStack": "통합 모드로 전환",
-      "needsRouteTitle": "{{provider}}에는 라우팅이 필요합니다",
+      "proxyTitle": "{{app}}에서 로컬 프록시를 사용하시겠습니까?",
+      "proxyLead": "요청이 이 컴퓨터의 Agent Party를 거쳐 전달되며, 실시간 공급자 전환, 자동 장애 조치, 다중 공급자 모델 통합을 사용할 수 있습니다.",
+      "proxyDefaultProvider": "기본 경로 공급자",
+      "proxyNoteSwitch": "활성화 후 로컬 프록시에서 기본 공급자 변경, 장애 조치 및 모델 통합을 바로 관리할 수 있습니다.",
+      "confirmProxy": "로컬 프록시 사용",
+      "needsRouteTitle": "{{provider}}에는 로컬 프록시가 필요합니다",
       "needsRouteLead": "{{provider}}: {{reason}}. 직접 연결로 전환하면 {{app}}에서 이 공급자를 사용할 수 없습니다.",
       "switchAnyway": "그래도 직접 연결로 전환",
-      "routeAndUse": "라우팅을 시작하고 사용"
+      "routeAndUse": "로컬 프록시를 켜고 사용"
+    },
+    "cpaMissing": {
+      "title": "CPA 프록시 코어가 설치되지 않았습니다",
+      "body": "로컬 프록시는 요청 전달, 장애 조치 및 모델 통합을 위해 CLIProxyAPI 코어가 필요합니다. 여기에서 설치하면 바로 활성화할 수 있습니다."
+    },
+    "localProxy": {
+      "routeTitle": "기본 경로 및 자동 장애 조치",
+      "defaultRouteTitle": "기본 경로",
+      "routeDesc": "기본 전달 공급자를 선택합니다. 자동 장애 조치를 켜면 기본 공급자와 사용 가능한 나머지 공급자가 우선순위 대기열에 추가됩니다.",
+      "failoverActiveDesc": "자동 장애 조치 활성화됨: 대기열 우선순위에 따라 전달하고 오류 시 다음 공급자로 자동 전환합니다.",
+      "stackTitle": "다중 공급자 모델 통합",
+      "stackActiveBadge": "추가 {{count}}개 · 모델 {{models}}개",
+      "stackDesc": "추가 공급자를 켜면 기본 공급자를 바꾸지 않고도 해당 모델을 /model 목록에 함께 표시합니다.",
+      "stackDescDesktop": "추가 공급자를 켜면 해당 모델을 Claude Desktop 모델 목록에 함께 추가합니다.",
+      "stackPausesFailover": "모델 통합을 켜면 자동 장애 조치가 일시 중지됩니다(대기열 설정은 유지됩니다).",
+      "stackDefaultIncluded": "기본 경로가 자동으로 포함됩니다",
+      "stackNoOtherProviders": "통합할 다른 공급자가 아직 없습니다. 먼저 공급자를 추가하세요.",
+      "toggleMember": "{{name}} 모델 통합"
     },
     "help": {
       "title": "연결 모드의 차이점",
       "direct": "직접 연결: 요청이 Agent Party를 거치지 않고 클라이언트에서 선택한 공급자로 바로 전달됩니다. 클라이언트 본연의 동작을 그대로 사용할 수 있습니다.",
+      "proxy": "로컬 프록시: 이 컴퓨터의 Agent Party가 요청을 전달하여 실시간 공급자 전환, 자동 장애 조치, 형식 변환을 지원합니다.",
+      "proxyWithStack": "로컬 프록시: 이 컴퓨터의 Agent Party가 요청을 전달하여 실시간 공급자 전환, 자동 장애 조치 및 /model 다중 공급자 모델 통합을 지원합니다.",
       "route": "라우팅: 이 컴퓨터의 Agent Party가 요청을 전달합니다. 공급자 실시간 전환, 장애 조치, 형식 변환 등 고급 기능을 사용할 수 있습니다.",
       "stack": "통합: 여러 공급자의 모델을 /model에 함께 표시하여 클라이언트 안에서 간편하게 전환할 수 있습니다."
     }

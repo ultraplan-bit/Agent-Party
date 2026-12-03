@@ -420,7 +420,7 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
               <UsingAppRow
                 key={app}
                 app={app}
-                modeLabel={t(`mode.names.${mode}`)}
+                modeLabel={t("mode.names.proxy")}
                 dotClass={MODE_TONE[mode].dot}
                 detail={
                   mode === "stack"

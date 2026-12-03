@@ -1,14 +1,17 @@
 import { createPortal } from "react-dom";
+import { Route, Settings2 } from "lucide-react";
 import { badgeVariants } from "@/components/ui/badge";
 import { HoverTip } from "@/components/ui/hover-tip";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import type { Provider } from "@/types";
 import type { AppMode, StartupAttachFailure } from "@/types/proxy";
 import { settingsApi } from "@/lib/api";
+import { cpaApi, cpaCoreQueryKey } from "@/lib/api/cpa";
 import { providersApi } from "@/lib/api/providers";
 import { proxyApi } from "@/lib/api/proxy";
 import { useSettingsQuery } from "@/lib/query";
@@ -46,14 +49,10 @@ import {
   queueMoveSortUpdates,
 } from "@/components/providers/presentation";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
-import { ModeTabs, MODE_TONE } from "./ModeTabs";
+import { ModeTabs, MODE_TONE, type ConnectionMode } from "./ModeTabs";
 import { ModeDialog, type ModeDialogState } from "./ModeDialog";
-import {
-  sameStackSubagent,
-  stackSubagentSettings,
-  stackSubagentValue,
-  type StackSubagentValue,
-} from "./StackSubagentFields";
+import { CpaInstallBanner } from "./CpaInstallBanner";
+import { LocalProxyStackSection } from "./LocalProxyStackSection";
 import { RouteSettingsSheet } from "./RouteSettingsSheet";
 import { StackSettingsSheet } from "./StackSettingsSheet";
 import { useCodexPauseOfficialLogin } from "./CodexPauseOfficialLogin";
@@ -88,20 +87,18 @@ interface SwitchModePanelProps extends ListCallbacks {
   onOpenRoutingSettings: () => void;
   startupFailure?: StartupAttachFailure;
   onDismissStartupFailure?: () => void;
-  /** 托盘里点了直连下需要路由的那家：到这页后弹同一个「需要路由」对话框 */
+  /** 托盘里点了直连下需要路由的那家：到这页后弹同一个「需要本地代理」对话框 */
   needsRouteRequest?: { providerId: string; nonce: number };
   onNeedsRouteHandled?: () => void;
-  /** 正在看的那格变了：新增 / 编辑供应商按它选表单布局。需要是稳定的回调 */
+  /** 生效模式变了：新增 / 编辑供应商按它选表单布局。需要是稳定的回调 */
   onViewChange?: (app: AppIdWith<"routeMode">, view: AppMode) => void;
 }
 
-/** Gemini CLI、Grok Build、Claude Desktop 没有聚合模式（Q6）：那一格隐藏，前两格位置不变。 */
-const modesFor = (app: AppIdWith<"routeMode">): AppMode[] =>
-  appHas(app, "stack") ? ["direct", "route", "stack"] : ["direct", "route"];
-
 /**
- * 切换式应用的供应商页（v7 S1–S3）：模式行 → 通知槽 → 按查看的模式分区的列表。
- * tab 只负责查看；要生效必须点写明后果的按钮（确认框），回到直连也一样。
+ * 切换式应用的供应商页：顶层简化为「直连 / 本地代理」二态切换，不再有预览三段跳。
+ * 在「本地代理」内部呈现两块清晰能力区：
+ * 1. 默认线路与自动故障转移
+ * 2. 多供应商模型聚合（按 APP_SPECS.stack 按需呈现）
  */
 export function SwitchModePanel({
   statusSlot,
@@ -122,29 +119,42 @@ export function SwitchModePanel({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const appName = APP_DISPLAY_NAME[app];
-  const modes = modesFor(app);
+  const supportsStack = appHas(app, "stack");
 
   const { data: modeView } = useAppMode(app);
   const active: AppMode =
-    modeView && modes.includes(modeView.mode) ? modeView.mode : "direct";
+    modeView &&
+    (modeView.mode === "direct" ||
+      modeView.mode === "route" ||
+      (modeView.mode === "stack" && supportsStack))
+      ? modeView.mode
+      : "direct";
+  const isProxy = active !== "direct";
+  const stackActive = active === "stack";
+  const connectionMode: ConnectionMode = isProxy ? "proxy" : "direct";
   const directId = modeView?.directProviderId ?? null;
   const routeId = modeView?.routeProviderId ?? null;
 
-  // 离开页面再回来、或生效的模式变了，一律落在生效的那格（「查看中」不持久化）
-  const [view, setView] = useState<AppMode>(active);
   const [searchSlot, setSearchSlot] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
-    setView(active);
-  }, [app, active]);
-  useEffect(() => {
-    onViewChange?.(app, view);
-  }, [app, view, onViewChange]);
+    onViewChange?.(app, active);
+  }, [app, active, onViewChange]);
 
   const { data: proxyStatus } = useProxyStatusQuery();
   const serviceRunning = proxyStatus?.running ?? false;
+  const cpaStatusQuery = useQuery({
+    queryKey: cpaCoreQueryKey,
+    queryFn: cpaApi.status,
+    staleTime: 30_000,
+    retry: false,
+  });
+  const cpaInstallMutation = useMutation({
+    mutationFn: cpaApi.install,
+    onSuccess: (data) => queryClient.setQueryData(cpaCoreQueryKey, data),
+  });
   const { data: cpaHealth = [] } = useCpaProviderHealth(
     app,
-    serviceRunning && active !== "direct",
+    serviceRunning && isProxy,
   );
   const resetCooldown = useResetCpaProviderCooldown();
   const { data: settings } = useSettingsQuery();
@@ -152,11 +162,12 @@ export function SwitchModePanel({
   // Claude Desktop 没有故障转移和路由设置（没有 proxy_config 行）
   const hasFailover = appHas(app, "localProxy");
   const { data: failoverOn = false } = useAutoFailoverEnabled(app, hasFailover);
+  const effectiveFailoverOn = hasFailover && failoverOn && !stackActive;
   const { data: queue } = useFailoverQueue(app, hasFailover);
   const setFailover = useSetAutoFailoverEnabled();
   const addToQueue = useAddToFailoverQueue();
   const removeFromQueue = useRemoveFromFailoverQueue();
-  const { data: stack } = useProxyStack(app, appHas(app, "stack"));
+  const { data: stack } = useProxyStack(app, supportsStack);
   const setStackMember = useSetProxyStackMember();
   const adoptCatalog = useAdoptCodexStackCatalog();
   const modeActions = useModeActions(app);
@@ -166,6 +177,7 @@ export function SwitchModePanel({
   const [routeSettingsOpen, setRouteSettingsOpen] = useState(false);
   const [stackSettingsOpen, setStackSettingsOpen] = useState(false);
   const [confirmFailover, setConfirmFailover] = useState(false);
+  const [capabilityBusy, setCapabilityBusy] = useState(false);
   // 关掉的是哪一份提示（后端的 staleRevision）：目录或登录又变了就是新的一份，重新显示。
   const [staleDismissed, setStaleDismissed] = useState<string | null>(null);
   useEffect(() => {
@@ -248,11 +260,11 @@ export function SwitchModePanel({
   };
 
   const switchMode = {
-    active,
-    view,
+    active: isProxy ? ("route" as const) : ("direct" as const),
+    view: isProxy ? ("route" as const) : ("direct" as const),
     directId,
     routeId,
-    failoverOn,
+    failoverOn: effectiveFailoverOn,
     queue: queueIds,
     stackMembers,
     serviceRunning,
@@ -288,16 +300,15 @@ export function SwitchModePanel({
           enabled: false,
         });
       },
-      // 聚合生效时换默认当场生效（同切换供应商）；没生效时只记下选择，切换时的确认框预选它
       stackSetDefault: (provider: Provider) =>
-        active === "stack"
-          ? void onSwitch(provider)
-          : void rememberDefault(provider),
+        isProxy ? void onSwitch(provider) : void rememberDefault(provider),
     },
   };
 
-  // 页头始终显示实际生效的连接，不跟随正在浏览的模式页签。
-  const routeTarget = failoverOn ? t("mode.status.byQueue") : nameOf(routeId);
+  // 页头始终显示实际生效的连接状态
+  const routeTarget = effectiveFailoverOn
+    ? t("mode.status.byQueue")
+    : nameOf(routeId);
   const otherMembers = (stack?.members ?? []).filter(
     (member) => member.providerId !== routeId,
   );
@@ -305,29 +316,50 @@ export function SwitchModePanel({
     (sum, member) => sum + member.modelIds.length,
     0,
   );
-  const status =
-    active === "direct"
-      ? { lead: t("mode.status.directLead"), value: nameOf(directId) }
-      : active === "route"
-        ? {
-            lead: t("mode.status.routeLead"),
-            value: routeTarget,
-          }
-        : {
-            lead: t("mode.status.stackLead"),
-            value: t("mode.status.stackValue", {
-              name: nameOf(routeId),
-              count: otherMembers.length,
-              models: otherModels,
-            }),
-          };
+  const status = !isProxy
+    ? { lead: t("mode.status.directLead"), value: nameOf(directId) }
+    : stackActive
+      ? {
+          lead: t("mode.status.stackLead"),
+          value: t("mode.status.stackValue", {
+            name: nameOf(routeId),
+            count: otherMembers.length,
+            models: otherModels,
+          }),
+        }
+      : {
+          lead: t("mode.status.routeLead"),
+          value: routeTarget,
+        };
+
+  const applyFailover = async (enabled: boolean) => {
+    setCapabilityBusy(true);
+    try {
+      // 开启自动故障转移时若聚合正开着，先平滑关闭聚合（保留成员名单），再开故障转移
+      if (enabled && stackActive) {
+        await modeActions.enter("route", routeId, nameOf(routeId));
+      }
+      await setFailover.mutateAsync({ appType: app, enabled });
+    } catch (error) {
+      // setFailover / modeActions 已在各自回调里展示提示，必要时补兜底提示
+      if (enabled && stackActive) {
+        toast.error(
+          t("mode.toast.failed", {
+            detail: extractErrorMessage(error) || t("common.unknown"),
+          }),
+        );
+      }
+    } finally {
+      setCapabilityBusy(false);
+    }
+  };
 
   const handleFailoverChange = (enabled: boolean) => {
     if (enabled && !settings?.failoverConfirmed) {
       setConfirmFailover(true);
       return;
     }
-    setFailover.mutate({ appType: app, enabled });
+    void applyFailover(enabled);
   };
 
   const confirmFailoverOn = async () => {
@@ -345,27 +377,58 @@ export function SwitchModePanel({
         error,
       );
     }
-    setFailover.mutate({ appType: app, enabled: true });
+    await applyFailover(true);
   };
 
-  const enterMode = async (
-    target: Exclude<AppMode, "direct">,
-    pick: string,
-    subagent?: StackSubagentValue,
-  ) => {
-    // 框里改了子代理设置就先存（聚合还没生效时后端只存不写），进入聚合时随契约一起写进去
-    if (
-      subagent &&
-      !sameStackSubagent(subagent, stackSubagentValue(settings))
-    ) {
-      const current = await settingsApi.get();
-      await settingsApi.save({
-        ...current,
-        ...stackSubagentSettings(subagent),
-      });
-      await queryClient.invalidateQueries({ queryKey: ["settings"] });
+  const handleToggleStack = async (enabled: boolean) => {
+    setCapabilityBusy(true);
+    try {
+      if (enabled && hasFailover && failoverOn) {
+        await setFailover.mutateAsync({ appType: app, enabled: false });
+      }
+      await modeActions.enter(
+        enabled ? "stack" : "route",
+        routeId,
+        nameOf(routeId),
+      );
+    } catch (error) {
+      toast.error(
+        t("mode.toast.failed", {
+          detail: extractErrorMessage(error) || t("common.unknown"),
+        }),
+      );
+    } finally {
+      setCapabilityBusy(false);
     }
-    await modeActions.enter(target, pick, providers[pick]?.name);
+  };
+
+  const handleToggleStackMember = async (
+    provider: Provider,
+    enabled: boolean,
+  ) => {
+    setCapabilityBusy(true);
+    try {
+      await setStackMember.mutateAsync({
+        appType: app,
+        providerId: provider.id,
+        enabled,
+      });
+      // 勾选任意额外供应商时若聚合未开启，顺手启用聚合让 /model 立刻生效
+      if (enabled && !stackActive) {
+        if (hasFailover && failoverOn) {
+          await setFailover.mutateAsync({ appType: app, enabled: false });
+        }
+        await modeActions.enter("stack", routeId, nameOf(routeId));
+      }
+    } catch {
+      // setStackMember 的 onError 已提示用户
+    } finally {
+      setCapabilityBusy(false);
+    }
+  };
+
+  const enterLocalProxy = async (pick: string) => {
+    await modeActions.enter("route", pick, providers[pick]?.name);
   };
 
   const eligibleIds = providerList
@@ -385,16 +448,29 @@ export function SwitchModePanel({
     }
   };
 
+  const cpaInstall = {
+    status: cpaStatusQuery.data,
+    installing: cpaInstallMutation.isPending,
+    error: cpaInstallMutation.error,
+    onInstall: () => cpaInstallMutation.mutate(),
+  };
+
   const notices: React.ReactNode[] = [];
+  if (isProxy && cpaStatusQuery.data?.installed === false) {
+    notices.push(
+      <CpaInstallBanner
+        key="cpaMissing"
+        status={cpaStatusQuery.data}
+        installing={cpaInstallMutation.isPending}
+        error={cpaInstallMutation.error}
+        onInstall={() => cpaInstallMutation.mutate()}
+      />,
+    );
+  }
   const unhealthyCredentials = cpaHealth.filter(
     (item) => item.status === "cooling" || item.status === "error",
   );
-  if (
-    serviceRunning &&
-    active !== "direct" &&
-    view === active &&
-    unhealthyCredentials.length > 0
-  ) {
+  if (serviceRunning && isProxy && unhealthyCredentials.length > 0) {
     notices.push(
       <Notice
         key="cpaCredentialHealth"
@@ -458,14 +534,14 @@ export function SwitchModePanel({
       </Notice>,
     );
   }
-  if (active !== "direct" && proxyStatus !== undefined && !serviceRunning) {
+  if (isProxy && proxyStatus !== undefined && !serviceRunning) {
     notices.push(
       <Notice
         key="broken"
         tone="warning"
         title={t("mode.notice.serviceDown", {
           app: appName,
-          mode: t(`mode.names.${active}`),
+          mode: t("mode.names.proxy"),
         })}
         actions={
           <>
@@ -510,7 +586,7 @@ export function SwitchModePanel({
         tone="warning"
         title={t("mode.notice.attachFailed", {
           app: appName,
-          mode: t(`mode.names.${startupFailure.stack ? "stack" : "route"}`),
+          mode: t("mode.names.proxy"),
         })}
         onDismiss={onDismissStartupFailure}
         dismissLabel={t("common.close")}
@@ -543,35 +619,6 @@ export function SwitchModePanel({
       </Notice>,
     );
   }
-  if (view === "stack" && active === "stack" && stack?.notice) {
-    notices.push(
-      <Notice
-        key="stackNotice"
-        tone="warning"
-        title={t(`provider.${stack.notice}`)}
-        actions={
-          stack.notice === "routeOwnsCatalog" ? (
-            <Button
-              variant="neutral"
-              size="compact"
-              disabled={adoptCatalog.isPending}
-              onClick={() => adoptCatalog.mutate()}
-            >
-              {t("provider.adoptCatalog")}
-            </Button>
-          ) : undefined
-        }
-      >
-        {stack.noticeReasons?.length
-          ? stack.noticeReasons.map((reason) => (
-              <div key={reason}>
-                {t(`provider.officialModelsReason.${reason}`)}
-              </div>
-            ))
-          : undefined}
-      </Notice>,
-    );
-  }
   if (
     app === "codex" &&
     stack?.staleClients &&
@@ -586,8 +633,8 @@ export function SwitchModePanel({
       />,
     );
   }
-  // 暂停使用官方登录只在路由 / 聚合下生效；开着就一直提示，免得额度恢复后忘了关
-  if (app === "codex" && active !== "direct" && pauseOfficialLogin.paused) {
+  // 暂停使用官方登录只在本地代理下生效；开着就一直提示，免得额度恢复后忘了关
+  if (app === "codex" && isProxy && pauseOfficialLogin.paused) {
     notices.push(
       <Notice
         key="officialLoginPaused"
@@ -608,41 +655,12 @@ export function SwitchModePanel({
       </Notice>,
     );
   }
-  if (view !== active) {
-    const cta =
-      view === "route"
-        ? t("mode.activate.route")
-        : view === "stack"
-          ? t("mode.activate.stack")
-          : t("mode.activate.direct");
-    notices.push(
-      <Notice
-        key="activate"
-        tone="neutral"
-        title={t("mode.activate.viewing", {
-          view: t(`mode.names.${view}`),
-          app: appName,
-          active: t(`mode.names.${active}`),
-        })}
-        actions={
-          <Button
-            variant={view}
-            size="regular"
-            disabled={modeActions.pending}
-            onClick={() =>
-              setDialog(
-                view === "direct"
-                  ? { kind: "exit" }
-                  : { kind: "enter", target: view },
-              )
-            }
-          >
-            {cta}
-          </Button>
-        }
-      />,
-    );
-  }
+
+  const controlsBusy =
+    capabilityBusy ||
+    modeActions.pending ||
+    setFailover.isPending ||
+    setStackMember.isPending;
 
   return (
     <>
@@ -662,7 +680,7 @@ export function SwitchModePanel({
                 className={cn(
                   "me-1 h-1.5 w-1.5 shrink-0 rounded-full",
                   (
-                    active === "direct"
+                    !isProxy
                       ? Boolean(directId && providers[directId])
                       : serviceRunning &&
                         modeView?.attached &&
@@ -673,41 +691,24 @@ export function SwitchModePanel({
                 )}
               />
               <span className="shrink-0 text-fg-2">
-                {t(`mode.names.${active}`)}
+                {t(`mode.names.${connectionMode}`)}
               </span>
               <span aria-hidden="true" className="text-fg-3">
                 ·
               </span>
               <span className="min-w-0 truncate font-medium text-fg-1">
-                {active === "stack" ? nameOf(routeId) : status.value}
+                {stackActive ? nameOf(routeId) : status.value}
               </span>
             </span>
           </HoverTip>,
           statusSlot,
         )}
       <ModeTabs
-        modes={modes}
-        active={active}
-        view={view}
-        onView={setView}
-        failover={
-          hasFailover && view === "route" && active === "route"
-            ? {
-                enabled: failoverOn,
-                disabled: setFailover.isPending,
-                onChange: handleFailoverChange,
-              }
-            : undefined
-        }
-        onOpenRouteSettings={
-          hasFailover && view === "route" && active === "route"
-            ? () => setRouteSettingsOpen(true)
-            : undefined
-        }
-        onOpenStackSettings={
-          app === "codex" && view === "stack" && active === "stack"
-            ? () => setStackSettingsOpen(true)
-            : undefined
+        active={connectionMode}
+        supportsStack={supportsStack}
+        pending={modeActions.pending}
+        onSelect={(next) =>
+          setDialog(next === "proxy" ? { kind: "enter" } : { kind: "exit" })
         }
         searchSlotRef={setSearchSlot}
       />
@@ -721,6 +722,54 @@ export function SwitchModePanel({
             {notices}
           </div>
         )}
+
+        {isProxy && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-panel border border-border bg-surface px-4 py-3">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="flex items-center gap-2">
+                <Route
+                  className="h-4 w-4 shrink-0 text-route-text"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <h2 className="m-0 text-body font-semibold text-fg-1">
+                  {hasFailover
+                    ? t("mode.localProxy.routeTitle")
+                    : t("mode.localProxy.defaultRouteTitle")}
+                </h2>
+              </div>
+              <p className="m-0 text-caption text-fg-2">
+                {effectiveFailoverOn
+                  ? t("mode.localProxy.failoverActiveDesc")
+                  : t("mode.localProxy.routeDesc")}
+              </p>
+            </div>
+            {hasFailover && (
+              <div className="flex shrink-0 items-center gap-3">
+                <label className="flex cursor-pointer items-center gap-2 text-caption font-medium text-fg-1">
+                  <span>{t("mode.failover")}</span>
+                  <Switch
+                    checked={effectiveFailoverOn}
+                    disabled={controlsBusy}
+                    onCheckedChange={handleFailoverChange}
+                    aria-label={t("mode.failover")}
+                  />
+                </label>
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="compact"
+                  onClick={() => setRouteSettingsOpen(true)}
+                  aria-label={t("mode.routeSettings")}
+                >
+                  <Settings2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  {t("mode.routeSettings")}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+
         <ProviderList
           {...listCallbacks}
           providers={providers}
@@ -731,6 +780,27 @@ export function SwitchModePanel({
           switchMode={switchMode}
           searchSlot={searchSlot}
         />
+
+        {isProxy && supportsStack && (
+          <LocalProxyStackSection
+            app={app}
+            providers={providerList}
+            routeId={routeId}
+            stack={stack}
+            stackActive={stackActive}
+            failoverOn={effectiveFailoverOn}
+            busy={controlsBusy}
+            onToggleStack={(enabled) => void handleToggleStack(enabled)}
+            onToggleMember={(provider, enabled) =>
+              void handleToggleStackMember(provider, enabled)
+            }
+            onOpenStackSettings={
+              app === "codex" ? () => setStackSettingsOpen(true) : undefined
+            }
+            onAdoptCatalog={() => adoptCatalog.mutate()}
+            adoptCatalogPending={adoptCatalog.isPending}
+          />
+        )}
       </div>
 
       <ModeDialog
@@ -741,21 +811,9 @@ export function SwitchModePanel({
         directId={directId}
         eligibleIds={eligibleIds}
         defaultPick={routeId ?? directId}
-        stackMembers={(stack?.members ?? []).map((member) => ({
-          id: member.providerId,
-          name: nameOf(member.providerId),
-          models: member.memberModels,
-        }))}
-        stackSubagent={
-          app === "codex" && settings
-            ? {
-                models: stack?.subagentModels ?? [],
-                value: stackSubagentValue(settings),
-              }
-            : undefined
-        }
+        cpaInstall={cpaInstall}
         onClose={() => setDialog(null)}
-        onEnter={enterMode}
+        onEnter={enterLocalProxy}
         onExit={(useProviderId) =>
           modeActions.exitToDirect({
             directProviderId: directId,
@@ -769,7 +827,7 @@ export function SwitchModePanel({
         }}
       />
 
-      {appHas(app, "localProxy") && (
+      {hasFailover && (
         <RouteSettingsSheet
           app={app}
           open={routeSettingsOpen}

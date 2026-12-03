@@ -32,7 +32,7 @@ export function ManagedProfileNotice({
   return (
     <div className={className}>
       <Notice
-        tone="info"
+        tone="neutral"
         title={t("agentWorkspace.managedByProfileTitle", {
           profile: managed.profileName,
         })}

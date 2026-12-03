@@ -4485,6 +4485,7 @@
     "settings": "Optionen",
     "settingsHasUpdate": "Einstellungen · Eine neue Version von Agent Party ist verfügbar",
     "mode": {
+      "proxy": "Proxy",
       "route": "Routing",
       "stack": "Aggregation"
     },
@@ -4556,6 +4557,7 @@
     "tabsLabel": "Verbindungsmodus",
     "names": {
       "direct": "Direkt",
+      "proxy": "Lokaler Proxy",
       "route": "Routing",
       "stack": "Aggregation"
     },
@@ -4654,14 +4656,39 @@
       "confirmDirect": "Zurück zu Direkt",
       "confirmRoute": "Routing starten",
       "confirmStack": "Zu Aggregation wechseln",
-      "needsRouteTitle": "{{provider}} benötigt Routing",
+      "proxyTitle": "Lokalen Proxy für {{app}} aktivieren?",
+      "proxyLead": "Anfragen laufen über Agent Party auf diesem Rechner und ermöglichen Anbieterwechsel im Betrieb, automatisches Failover sowie Modellaggregation über mehrere Anbieter.",
+      "proxyDefaultProvider": "Standard-Route-Anbieter",
+      "proxyNoteSwitch": "Danach können Sie Standardanbieter, Failover und Modellaggregation direkt im lokalen Proxy verwalten.",
+      "confirmProxy": "Lokalen Proxy aktivieren",
+      "needsRouteTitle": "{{provider}} benötigt lokalen Proxy",
       "needsRouteLead": "{{provider}}: {{reason}}. Wenn Sie direkt dorthin wechseln, kann {{app}} ihn nicht verwenden.",
       "switchAnyway": "Trotzdem direkt wechseln",
-      "routeAndUse": "Routing starten und verwenden"
+      "routeAndUse": "Lokalen Proxy aktivieren und verwenden"
+    },
+    "cpaMissing": {
+      "title": "CPA-Proxy-Kern nicht installiert",
+      "body": "Der lokale Proxy benötigt den CLIProxyAPI-Kern für Weiterleitung, Failover und Modellaggregation. Installieren Sie ihn hier, um fortzufahren."
+    },
+    "localProxy": {
+      "routeTitle": "Standardroute & Automatisches Failover",
+      "defaultRouteTitle": "Standardroute",
+      "routeDesc": "Wählen Sie den Standardanbieter. Wenn Failover aktiviert ist, werden der Standardanbieter und weitere geeignete Anbieter in die Prioritätswarteschlange aufgenommen.",
+      "failoverActiveDesc": "Automatisches Failover ist aktiv: Anfragen folgen der Warteschlangenpriorität und wechseln bei Fehlern automatisch weiter.",
+      "stackTitle": "Modellaggregation über mehrere Anbieter",
+      "stackActiveBadge": "{{count}} weitere · {{models}} Modelle",
+      "stackDesc": "Aktivieren Sie zusätzliche Anbieter, um deren Modelle zusätzlich in /model bereitzustellen, ohne den Standardanbieter zu wechseln.",
+      "stackDescDesktop": "Aktivieren Sie zusätzliche Anbieter, um deren Modelle in der Modellliste von Claude Desktop anzuzeigen.",
+      "stackPausesFailover": "Das Aktivieren der Modellaggregation pausiert das automatische Failover (Ihre Warteschlange bleibt erhalten).",
+      "stackDefaultIncluded": "Standardroute ist automatisch enthalten",
+      "stackNoOtherProviders": "Noch keine weiteren Anbieter zur Aggregation vorhanden. Fügen Sie zuerst weitere Anbieter hinzu.",
+      "toggleMember": "Modelle von {{name}} aggregieren"
     },
     "help": {
       "title": "Worin sich die Verbindungsmodi unterscheiden",
       "direct": "Direkt: Agent Party greift nie in Ihre Anfragen ein; der Client spricht selbst mit dem gewählten Anbieter und bietet so das nativste Erlebnis.",
+      "proxy": "Lokaler Proxy: Anfragen laufen über Agent Party auf diesem Rechner und bieten Anbieterwechsel im Betrieb, automatisches Failover und Formatkonvertierung.",
+      "proxyWithStack": "Lokaler Proxy: Anfragen laufen über Agent Party auf diesem Rechner und bieten Anbieterwechsel im Betrieb, automatisches Failover sowie Modellaggregation in /model.",
       "route": "Routing: Anfragen laufen über Agent Party auf diesem Rechner und schalten Anbieterwechsel im laufenden Betrieb, Failover, Formatkonvertierung und weitere erweiterte Funktionen frei.",
       "stack": "Aggregation: Modelle mehrerer Anbieter stehen gemeinsam in /model, sodass Sie im Client nahtlos zwischen ihnen wechseln können."
     }
