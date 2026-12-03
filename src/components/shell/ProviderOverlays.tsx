@@ -30,6 +30,8 @@ export function ProviderOverlays({
     hasOpenedAdd,
     addProvider,
     formModeView,
+    initialPresetId,
+    setInitialPresetId,
     editProviderStore,
     handleEditProvider,
     isCurrentAppTakeoverActive,
@@ -52,10 +54,14 @@ export function ProviderOverlays({
         {(isAddOpen || hasOpenedAdd) && (
           <AddProviderDialog
             open={isAddOpen}
-            onOpenChange={setIsAddOpen}
+            onOpenChange={(nextOpen) => {
+              setIsAddOpen(nextOpen);
+              if (!nextOpen) setInitialPresetId(null);
+            }}
             appId={activeApp}
             onSubmit={addProvider}
             modeView={formModeView}
+            initialPresetId={initialPresetId}
           />
         )}
 

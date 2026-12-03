@@ -164,6 +164,10 @@ function renderForm(
 }
 
 function formatControl() {
+  const adv = screen.queryByRole("button", { name: /高级选项/ });
+  if (adv && adv.getAttribute("aria-expanded") !== "true") {
+    fireEvent.click(adv);
+  }
   return screen.getByRole("combobox", { name: "上游格式" });
 }
 
@@ -267,6 +271,12 @@ describe("Codex Copilot provider form", () => {
       category: preset.category,
       meta: { providerType: "github_copilot" },
     });
+    const rawToggle = screen.getByRole("button", {
+      name: /providerForm\.rawConfigToggle/,
+    });
+    if (rawToggle.getAttribute("aria-expanded") !== "true") {
+      fireEvent.click(rawToggle);
+    }
     await waitFor(() =>
       expect(
         screen

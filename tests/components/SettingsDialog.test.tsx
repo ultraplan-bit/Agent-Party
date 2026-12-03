@@ -125,6 +125,12 @@ const restartMock = vi.fn().mockResolvedValue(true);
 vi.mock("@/lib/api", () => ({
   settingsApi: {
     restart: (...args: unknown[]) => restartMock(...args),
+    getClaudeGlobalPrefs: vi
+      .fn()
+      .mockResolvedValue({ hideAttribution: false, disableAutoUpgrade: false }),
+    setClaudeGlobalPrefs: vi
+      .fn()
+      .mockImplementation(async (prefs: unknown) => prefs),
   },
 }));
 

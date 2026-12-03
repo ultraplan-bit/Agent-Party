@@ -85,6 +85,21 @@ export function usePromptActions(appId: AppId, available = true) {
             await promptsApi.importFromFile(appId);
           })
         : Promise.resolve(false),
+    applyPrompt: (
+      id: string,
+      expectedRevision: string,
+      expectedContent: string,
+    ) =>
+      available
+        ? write(async () => {
+            await promptsApi.applyPrompt(
+              appId,
+              id,
+              expectedRevision,
+              expectedContent,
+            );
+          })
+        : Promise.resolve(false),
     removeApplication: (revision: string) =>
       available
         ? write(async () => {

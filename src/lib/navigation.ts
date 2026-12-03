@@ -1,16 +1,22 @@
 import type { AppId } from "@/lib/api";
+import { appHas } from "@/config/appSpecs";
 
 /**
  * 主窗口的导航模型（v7）：侧栏选一个应用或一个全局页；设置单独占一屏。
  *
- * - 应用页：点侧栏应用行进入供应商页；OpenClaw、Hermes 在页头下用分段控件切到自己的专属页。
- * - 全局页：用量统计、授权中心、MCP、Skills、插件、提示词、会话、应用（安装与显示），每样只出现一次。
+ * - 应用页：按 APP_SPECS 能力在 Agent 页内聚合 供应商 / 配置方案 / MCP / Skills / 提示词 / 插件，
+ *   以及 OpenClaw（工作区/配置）、Hermes（记忆）专属页。
+ * - 全局页：共享资源库（MCP 库、Skills 库、提示词库）+ 会话、授权中心、用量统计、应用（安装与显示）。
  * - 设置：侧栏换成设置目录，6 个分组。
  */
 
 export type AppPage =
   | "providers"
   | "profiles"
+  | "agentMcp"
+  | "agentSkills"
+  | "agentPrompts"
+  | "agentPlugins"
   | "workspace"
   | "openclawConfig"
   | "hermesMemory";
@@ -21,7 +27,6 @@ export type GlobalPage =
   | "mcp"
   | "skills"
   | "skillsDiscovery"
-  | "plugins"
   | "prompts"
   | "sessions"
   | "apps";
@@ -48,6 +53,10 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 const APP_PAGES: AppPage[] = [
   "providers",
   "profiles",
+  "agentMcp",
+  "agentSkills",
+  "agentPrompts",
+  "agentPlugins",
   "workspace",
   "openclawConfig",
   "hermesMemory",
@@ -59,7 +68,6 @@ const GLOBAL_PAGES: GlobalPage[] = [
   "mcp",
   "skills",
   "skillsDiscovery",
-  "plugins",
   "prompts",
   "sessions",
   "apps",
@@ -87,12 +95,25 @@ export function appPageBelongsTo(page: AppPage, app: AppId): boolean {
       return true;
     case "profiles":
       return app === "claude" || app === "codex" || app === "claude-desktop";
+    case "agentMcp":
+      return appHas(app, "mcp");
+    case "agentSkills":
+      return appHas(app, "skills");
+    case "agentPrompts":
+      return appHas(app, "prompts");
+    case "agentPlugins":
+      return appHas(app, "plugins");
     case "workspace":
     case "openclawConfig":
       return app === "openclaw";
     case "hermesMemory":
       return app === "hermes";
   }
+}
+
+/** 按 APP_SPECS 能力返回指定 Agent 工作台应展示的全部页签。 */
+export function agentPagesFor(app: AppId): AppPage[] {
+  return APP_PAGES.filter((page) => appPageBelongsTo(page, app));
 }
 
 export function readStoredView(): View {

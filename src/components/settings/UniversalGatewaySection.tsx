@@ -2,11 +2,14 @@ import { useMemo, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
+  CheckCircle2,
   Copy,
+  Download,
   Eye,
   EyeOff,
   KeyRound,
   Loader2,
+  Play,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -17,12 +20,15 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { providersQueryOptions } from "@/lib/query";
 import {
+  useCpaCoreStatus,
   useCreateUniversalGatewayKey,
   useDeleteUniversalGatewayKey,
+  useInstallCpaCore,
   useSaveUniversalGatewayConfig,
   useToggleUniversalGatewayKey,
   useUniversalGatewayConfig,
 } from "@/lib/query/cpa";
+import { useProxyStatus } from "@/hooks/useProxyStatus";
 import type {
   CpaRoutingStrategy,
   UniversalGatewayConfig,
@@ -30,6 +36,7 @@ import type {
 } from "@/lib/api/cpa";
 import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
+import { cn } from "@/lib/utils";
 import {
   SettingsBlock,
   SettingsCard,
@@ -38,6 +45,21 @@ import {
 } from "./SettingsLayout";
 
 const GATEWAY_SOURCE_APPS = ["claude", "codex", "gemini", "grokbuild"] as const;
+
+type ExternalClientId = "cursor" | "cline" | "cherryStudio" | "openWebUI";
+
+interface ExternalClientPreset {
+  id: ExternalClientId;
+  label: string;
+  protocol: "openai" | "anthropic";
+}
+
+const EXTERNAL_CLIENTS: readonly ExternalClientPreset[] = [
+  { id: "cursor", label: "Cursor", protocol: "openai" },
+  { id: "cline", label: "Cline", protocol: "anthropic" },
+  { id: "cherryStudio", label: "Cherry Studio", protocol: "openai" },
+  { id: "openWebUI", label: "OpenWebUI", protocol: "openai" },
+];
 
 interface UniversalGatewaySectionProps {
   /** Local proxy origin (e.g. `http://127.0.0.1:15721`). */
@@ -54,6 +76,13 @@ export function UniversalGatewaySection({
 }: UniversalGatewaySectionProps) {
   const { t } = useTranslation();
   const { data: config, isLoading } = useUniversalGatewayConfig();
+  const { data: cpaStatus } = useCpaCoreStatus();
+  const installCpa = useInstallCpaCore();
+  const {
+    isRunning: proxyRunning,
+    startProxyServer,
+    isPending: proxyPending,
+  } = useProxyStatus();
   const saveConfig = useSaveUniversalGatewayConfig();
   const createKey = useCreateUniversalGatewayKey();
   const deleteKey = useDeleteUniversalGatewayKey();
@@ -68,6 +97,8 @@ export function UniversalGatewaySection({
   >({});
   const [newKeyName, setNewKeyName] = useState("");
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
+  const [selectedClient, setSelectedClient] =
+    useState<ExternalClientId>("cursor");
   const draft = config ? { ...config, ...edits } : null;
   const busy =
     saveConfig.isPending ||
@@ -105,10 +136,10 @@ export function UniversalGatewaySection({
     );
   }, [config, draft]);
 
-  const copyText = async (value: string) => {
+  const copyText = async (value: string, message?: string) => {
     try {
       await navigator.clipboard.writeText(value);
-      toast.success(t("common.success"));
+      toast.success(message ?? t("common.success"));
     } catch {
       toast.error(t("common.error"));
     }
@@ -125,11 +156,37 @@ export function UniversalGatewaySection({
     }
   };
 
-  const handleToggleEnabled = (enabled: boolean) => {
-    if (!draft) return;
+  const handleToggleEnabled = async (enabled: boolean) => {
+    if (!draft || busy) return;
     const next = { ...draft, enabled };
     setEdits((prev) => ({ ...prev, enabled }));
-    void handleSave(next);
+    try {
+      await saveConfig.mutateAsync(next);
+      setEdits({});
+      // 首次开启且尚无 API Key 时，自动生成默认 API Key 降低新手门槛
+      if (enabled && draft.apiKeys.length === 0) {
+        try {
+          const created = await createKey.mutateAsync("Default");
+          setRevealedIds((prev) => ({ ...prev, [created.id]: true }));
+          toast.success(t("universalGateway.enabledWithAutoKey"));
+          return;
+        } catch {
+          // 保存已成功，生成 Key 失败时不回滚启用状态
+        }
+      }
+      toast.success(t("universalGateway.saved"));
+    } catch (err) {
+      toast.error(extractErrorMessage(err) || t("universalGateway.saveFailed"));
+    }
+  };
+
+  const handleInstallCpa = async () => {
+    try {
+      await installCpa.mutateAsync();
+      toast.success(t("cpaCore.installed"));
+    } catch (err) {
+      toast.error(extractErrorMessage(err) || t("common.error"));
+    }
   };
 
   const togglePublishedProvider = (appType: string, providerId: string) => {
@@ -180,6 +237,17 @@ export function UniversalGatewaySection({
 
   const openaiBaseUrl = `${proxyOrigin}/gateway/v1`;
   const anthropicBaseUrl = `${proxyOrigin}/gateway`;
+  const activeKey =
+    draft.apiKeys.find((k) => k.enabled)?.key ?? draft.apiKeys[0]?.key ?? "";
+  const clientPreset =
+    EXTERNAL_CLIENTS.find((c) => c.id === selectedClient) ??
+    EXTERNAL_CLIENTS[0];
+  const clientBaseUrl =
+    clientPreset.protocol === "anthropic" ? anthropicBaseUrl : openaiBaseUrl;
+
+  const cpaInstalled = cpaStatus?.installed === true;
+  const cpaSupported = cpaStatus?.platformSupported !== false;
+  const gatewayReady = cpaInstalled && proxyRunning;
 
   return (
     <SettingsBlock
@@ -195,41 +263,176 @@ export function UniversalGatewaySection({
           description={t("universalGateway.enableHint")}
           checked={draft.enabled}
           disabled={busy}
-          onCheckedChange={handleToggleEnabled}
+          onCheckedChange={(checked) => void handleToggleEnabled(checked)}
         />
 
-        <SettingsRow
-          label={t("universalGateway.endpoints")}
-          description={t("universalGateway.endpointsHint")}
-          control={
-            <div className="flex flex-col gap-1.5 items-end">
-              <div className="flex items-center gap-1.5 text-caption font-mono text-fg-1">
-                <span className="text-fg-3">OpenAI:</span>
-                <span>{openaiBaseUrl}</span>
-                <Button
-                  variant="ghost"
-                  size="compact"
-                  aria-label="Copy OpenAI URL"
-                  onClick={() => void copyText(openaiBaseUrl)}
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                </Button>
+        {/* 内核与路由服务就绪引导条 */}
+        {draft.enabled && (
+          <div className="border-t border-border px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-subtle px-3 py-2">
+              <div className="flex items-center gap-2 text-caption text-fg-1">
+                {gatewayReady ? (
+                  <>
+                    <CheckCircle2 className="h-4 w-4 text-route shrink-0" />
+                    <span>{t("universalGateway.readiness.ready")}</span>
+                  </>
+                ) : !cpaInstalled ? (
+                  <>
+                    <span className="h-2 w-2 rounded-full bg-warning-text shrink-0" />
+                    <span>{t("universalGateway.readiness.needKernel")}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="h-2 w-2 rounded-full bg-warning-text shrink-0" />
+                    <span>{t("universalGateway.readiness.needStart")}</span>
+                  </>
+                )}
               </div>
-              <div className="flex items-center gap-1.5 text-caption font-mono text-fg-1">
-                <span className="text-fg-3">Anthropic:</span>
-                <span>{anthropicBaseUrl}</span>
+              {!cpaInstalled && cpaSupported && (
                 <Button
-                  variant="ghost"
+                  type="button"
+                  variant="solid"
                   size="compact"
-                  aria-label="Copy Anthropic URL"
-                  onClick={() => void copyText(anthropicBaseUrl)}
+                  disabled={installCpa.isPending}
+                  onClick={() => void handleInstallCpa()}
                 >
-                  <Copy className="h-3.5 w-3.5" />
+                  {installCpa.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" />
+                  )}
+                  {t("universalGateway.readiness.installKernel")}
                 </Button>
-              </div>
+              )}
+              {cpaInstalled && !proxyRunning && (
+                <Button
+                  type="button"
+                  variant="solid"
+                  size="compact"
+                  disabled={proxyPending}
+                  onClick={() => void startProxyServer()}
+                >
+                  {proxyPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Play className="h-3.5 w-3.5" />
+                  )}
+                  {t("universalGateway.readiness.startService")}
+                </Button>
+              )}
             </div>
-          }
-        />
+          </div>
+        )}
+
+        {/* 外部客户端快捷接入 */}
+        <div className="border-t border-border px-4 py-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-body font-medium text-fg-1">
+                {t("universalGateway.quickConnectTitle")}
+              </div>
+              <p className="text-caption text-fg-2">
+                {t("universalGateway.endpointsHint")}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {EXTERNAL_CLIENTS.map((client) => (
+                <button
+                  key={client.id}
+                  type="button"
+                  onClick={() => setSelectedClient(client.id)}
+                  className={cn(
+                    "rounded-control border px-2.5 py-1 text-caption transition-colors",
+                    selectedClient === client.id
+                      ? "border-fg-1 bg-fg-1 text-app font-medium"
+                      : "border-border bg-surface text-fg-2 hover:bg-subtle hover:text-fg-1",
+                  )}
+                >
+                  {client.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-subtle px-3 py-2">
+            <div className="min-w-0 flex-1 space-y-0.5 text-caption">
+              <div className="flex items-center gap-1.5 font-mono text-fg-1">
+                <span className="text-fg-3">
+                  {clientPreset.protocol === "anthropic"
+                    ? "Anthropic"
+                    : "OpenAI"}
+                  :
+                </span>
+                <span className="truncate">{clientBaseUrl}</span>
+              </div>
+              {activeKey && (
+                <div className="flex items-center gap-1.5 font-mono text-fg-2">
+                  <span className="text-fg-3">API Key:</span>
+                  <span className="truncate">{maskKey(activeKey)}</span>
+                </div>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="neutral"
+                size="compact"
+                onClick={() =>
+                  void copyText(
+                    clientBaseUrl,
+                    t("universalGateway.copiedBaseUrl"),
+                  )
+                }
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {t("universalGateway.copyUrl")}
+              </Button>
+              {activeKey && (
+                <Button
+                  type="button"
+                  variant="solid"
+                  size="compact"
+                  onClick={() =>
+                    void copyText(
+                      `Base URL: ${clientBaseUrl}\nAPI Key: ${activeKey}`,
+                      t("universalGateway.copiedBundle"),
+                    )
+                  }
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  {t("universalGateway.copyUrlAndKey")}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption font-mono text-fg-2">
+            <span className="inline-flex items-center gap-1">
+              <span className="text-fg-3">OpenAI:</span>
+              <span>{openaiBaseUrl}</span>
+              <Button
+                variant="ghost"
+                size="compact"
+                aria-label="Copy OpenAI URL"
+                onClick={() => void copyText(openaiBaseUrl)}
+              >
+                <Copy className="h-3 w-3" />
+              </Button>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="text-fg-3">Anthropic:</span>
+              <span>{anthropicBaseUrl}</span>
+              <Button
+                variant="ghost"
+                size="compact"
+                aria-label="Copy Anthropic URL"
+                onClick={() => void copyText(anthropicBaseUrl)}
+              >
+                <Copy className="h-3 w-3" />
+              </Button>
+            </span>
+          </div>
+        </div>
 
         <SettingsRow
           label={t("universalGateway.strategy")}

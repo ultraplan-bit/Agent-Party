@@ -16,7 +16,10 @@ import { charCount, formatSize, utf8Bytes } from "./promptUtils";
 interface PromptFormPanelProps {
   editingId?: string;
   initialData?: Prompt;
+  /** When opened from an Agent's Prompts tab, enables "Save and apply to Agent". */
+  agentAppName?: string;
   onSave: (id: string, prompt: Prompt) => Promise<void | boolean>;
+  onSaveAndApply?: (id: string, prompt: Prompt) => Promise<void | boolean>;
   onClose: () => void;
 }
 
@@ -45,7 +48,9 @@ export function FieldError({ id, children }: { id: string; children: string }) {
 const PromptFormPanel: React.FC<PromptFormPanelProps> = ({
   editingId,
   initialData,
+  agentAppName,
   onSave,
+  onSaveAndApply,
   onClose,
 }) => {
   const { t } = useTranslation();
@@ -72,7 +77,7 @@ const PromptFormPanel: React.FC<PromptFormPanelProps> = ({
   const nameError = !name.trim() ? t("prompts.nameRequired") : "";
   const showNameError = attempted && Boolean(nameError);
 
-  const handleSave = async () => {
+  const handleSave = async (applyAfterSave = false) => {
     if (savingRef.current) return;
     if (nameError) {
       setAttempted(true);
@@ -93,7 +98,10 @@ const PromptFormPanel: React.FC<PromptFormPanelProps> = ({
         createdAt: initialData?.createdAt || timestamp,
         updatedAt: timestamp,
       };
-      const saved = await onSave(id, prompt);
+      const saved =
+        applyAfterSave && onSaveAndApply
+          ? await onSaveAndApply(id, prompt)
+          : await onSave(id, prompt);
       if (saved !== false) {
         onClose();
       }
@@ -238,22 +246,47 @@ const PromptFormPanel: React.FC<PromptFormPanelProps> = ({
             <div className="flex-1" />
             <Button
               type="button"
-              variant="neutral"
+              variant="quiet"
               size="regular"
               onClick={handleClose}
               disabled={saving}
             >
               {t("common.cancel")}
             </Button>
-            <Button
-              type="button"
-              variant="solid"
-              size="regular"
-              onClick={() => void handleSave()}
-              disabled={saving}
-            >
-              {saving ? t("common.saving") : submitLabel}
-            </Button>
+            {onSaveAndApply && agentAppName ? (
+              <>
+                <Button
+                  type="button"
+                  variant="neutral"
+                  size="regular"
+                  onClick={() => void handleSave(false)}
+                  disabled={saving}
+                >
+                  {t("prompts.saveOnly")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="solid"
+                  size="regular"
+                  onClick={() => void handleSave(true)}
+                  disabled={saving}
+                >
+                  {saving
+                    ? t("common.saving")
+                    : t("prompts.saveAndApply", { app: agentAppName })}
+                </Button>
+              </>
+            ) : (
+              <Button
+                type="button"
+                variant="solid"
+                size="regular"
+                onClick={() => void handleSave(false)}
+                disabled={saving}
+              >
+                {saving ? t("common.saving") : submitLabel}
+              </Button>
+            )}
           </div>
         </SheetPageContent>
       </Sheet>

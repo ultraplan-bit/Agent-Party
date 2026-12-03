@@ -54,6 +54,11 @@ describe("Hermes provider key shadowed by a built-in provider", () => {
   it("warns while the typed key is a Hermes built-in id", async () => {
     // A saved card not yet in config.yaml keeps its key editable.
     renderHermesForm([], "my-card");
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /hermes\.form\.providerKey|Provider Key/,
+      }),
+    );
     const input = await screen.findByDisplayValue("my-card");
     await waitFor(() => expect(input).toBeEnabled());
 
@@ -77,6 +82,11 @@ describe("Hermes provider key shadowed by a built-in provider", () => {
   it("does not warn for an alias that still reaches the custom provider", async () => {
     // A saved card not yet in config.yaml keeps its key editable.
     renderHermesForm([], "my-card");
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /hermes\.form\.providerKey|Provider Key/,
+      }),
+    );
     const input = await screen.findByDisplayValue("my-card");
     await waitFor(() => expect(input).toBeEnabled());
     fireEvent.change(input, { target: { value: "kimi" } });

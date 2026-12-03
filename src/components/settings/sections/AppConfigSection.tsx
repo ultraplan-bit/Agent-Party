@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
-import type { AppId } from "@/lib/api";
+import { settingsApi, type AppId } from "@/lib/api";
+import { toast } from "@/lib/toast";
 import { APP_IDS } from "@/config/appSpecs";
 import { useVisibleAppIds } from "@/components/mcp/useVisibleAppIds";
 import type {
@@ -180,6 +182,9 @@ export function AppConfigSection({
                     void onAutoSave({ skipClaudeOnboarding: value })
                   }
                 />
+                <ClaudeGlobalPrefSwitches
+                  claudeConfigDir={savedSettings?.claudeConfigDir}
+                />
               </>
             )}
             {app === "codex" && (
@@ -199,6 +204,82 @@ export function AppConfigSection({
           </SettingsCard>
         </SettingsBlock>
       )}
+    </>
+  );
+}
+
+function ClaudeGlobalPrefSwitches({
+  claudeConfigDir,
+}: {
+  claudeConfigDir?: string;
+}) {
+  const { t } = useTranslation();
+  const [prefs, setPrefs] = useState({
+    hideAttribution: false,
+    disableAutoUpgrade: false,
+  });
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void settingsApi
+      .getClaudeGlobalPrefs()
+      .then((loaded) => {
+        if (!cancelled) setPrefs(loaded);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPrefs({ hideAttribution: false, disableAutoUpgrade: false });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [claudeConfigDir]);
+
+  const updatePref = async (
+    key: "hideAttribution" | "disableAutoUpgrade",
+    checked: boolean,
+  ) => {
+    const next = { ...prefs, [key]: checked };
+    setSaving(true);
+    try {
+      const saved = await settingsApi.setClaudeGlobalPrefs(next);
+      setPrefs(saved);
+    } catch (error) {
+      console.error("Failed to update Claude global preference:", error);
+      toast.error(t("common.error"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <SettingsSwitchRow
+        label={t("claudeConfig.hideAttribution")}
+        help={{
+          title: t("claudeConfig.hideAttribution"),
+          body: t("claudeConfig.hideAttributionHelp"),
+        }}
+        checked={prefs.hideAttribution}
+        disabled={saving}
+        onCheckedChange={(checked) =>
+          void updatePref("hideAttribution", checked)
+        }
+      />
+      <SettingsSwitchRow
+        label={t("claudeConfig.disableAutoUpgrade")}
+        help={{
+          title: t("claudeConfig.disableAutoUpgrade"),
+          body: t("claudeConfig.disableAutoUpgradeHelp"),
+        }}
+        checked={prefs.disableAutoUpgrade}
+        disabled={saving}
+        onCheckedChange={(checked) =>
+          void updatePref("disableAutoUpgrade", checked)
+        }
+      />
     </>
   );
 }

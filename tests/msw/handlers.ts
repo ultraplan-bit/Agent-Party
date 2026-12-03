@@ -279,6 +279,20 @@ export const handlers = [
 
   http.post(`${TAURI_ENDPOINT}/get_settings`, () => success(getSettings())),
 
+  http.post(`${TAURI_ENDPOINT}/get_claude_global_prefs`, () =>
+    success({ hideAttribution: false, disableAutoUpgrade: false }),
+  ),
+
+  http.post(`${TAURI_ENDPOINT}/set_claude_global_prefs`, async ({ request }) => {
+    const body = await withJson<{
+      prefs?: { hideAttribution?: boolean; disableAutoUpgrade?: boolean };
+    }>(request);
+    return success({
+      hideAttribution: Boolean(body.prefs?.hideAttribution),
+      disableAutoUpgrade: Boolean(body.prefs?.disableAutoUpgrade),
+    });
+  }),
+
   http.post(`${TAURI_ENDPOINT}/check_env_conflicts`, () => success([])),
 
   http.post(`${TAURI_ENDPOINT}/get_tool_versions`, async ({ request }) => {

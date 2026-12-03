@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PiProviderForm } from "@/components/providers/forms/PiProviderForm";
 import { renderWithQueryClient as render } from "../utils/testQueryClient";
-import { completeModel } from "./piProviderFormTestHelpers";
+import { completeModel, openRawConfig } from "./piProviderFormTestHelpers";
 
 vi.mock("@/components/JsonEditor", () => ({
   default: ({
@@ -265,6 +265,7 @@ describe("PiProviderForm thinking maps and model capabilities", () => {
     );
 
     await user.click(screen.getByText("Kimi", { selector: "span" }));
+    openRawConfig();
     const configEditor = screen.getByLabelText(
       "provider.configJson",
     ) as HTMLTextAreaElement;
@@ -340,6 +341,7 @@ describe("PiProviderForm thinking maps and model capabilities", () => {
       }),
     );
 
+    openRawConfig();
     const configEditor = screen.getByLabelText(
       "provider.configJson",
     ) as HTMLTextAreaElement;
@@ -405,6 +407,7 @@ describe("PiProviderForm thinking maps and model capabilities", () => {
       })[0],
     );
 
+    openRawConfig();
     const configEditor = screen.getByLabelText(
       "provider.configJson",
     ) as HTMLTextAreaElement;
@@ -484,6 +487,7 @@ describe("PiProviderForm thinking maps and model capabilities", () => {
         />,
       );
 
+      openRawConfig();
       const configEditor = screen.getByLabelText(
         "provider.configJson",
       ) as HTMLTextAreaElement;
@@ -568,6 +572,7 @@ describe("PiProviderForm thinking maps and model capabilities", () => {
       "gpt-5.6-sol",
     );
 
+    openRawConfig();
     const configEditor = screen.getByLabelText(
       "provider.configJson",
     ) as HTMLTextAreaElement;
@@ -612,6 +617,7 @@ describe("PiProviderForm thinking maps and model capabilities", () => {
       target: { value: "gpt-5.6-sol" },
     });
 
+    openRawConfig();
     const configEditor = screen.getByLabelText(
       "provider.configJson",
     ) as HTMLTextAreaElement;
@@ -655,6 +661,7 @@ describe("PiProviderForm thinking maps and model capabilities", () => {
       target: { value: "gpt-5.6-sol" },
     });
 
+    openRawConfig();
     const configEditor = screen.getByLabelText(
       "provider.configJson",
     ) as HTMLTextAreaElement;
@@ -703,6 +710,7 @@ describe("PiProviderForm thinking maps and model capabilities", () => {
       screen.getByPlaceholderText("https://api.example.com/v1"),
       { target: { value: "https://api.example.com/v1" } },
     );
+    openRawConfig();
     const configEditor = screen.getByLabelText(
       "provider.configJson",
     ) as HTMLTextAreaElement;

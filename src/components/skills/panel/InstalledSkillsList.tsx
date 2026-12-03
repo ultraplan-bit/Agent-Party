@@ -13,6 +13,8 @@ export function InstalledSkillsList({
 }: {
   state: Pick<
     SkillsPanelState,
+    | "agentApp"
+    | "libraryOnly"
     | "appIds"
     | "setView"
     | "setDiscoverQuery"
@@ -42,7 +44,7 @@ export function InstalledSkillsList({
     | "nInstalled"
     | "nUnmanaged"
   >;
-  writes: Pick<SkillWriteActions, "updateIds">;
+  writes: Pick<SkillWriteActions, "updateIds" | "writeOne">;
   transfers: Pick<
     SkillTransferActions,
     "handleOpenImport" | "openDocs" | "copyName" | "openDirectory"
@@ -50,6 +52,8 @@ export function InstalledSkillsList({
 }) {
   const { t } = useTranslation();
   const {
+    agentApp,
+    libraryOnly,
     appIds,
     setView,
     setDiscoverQuery,
@@ -79,7 +83,7 @@ export function InstalledSkillsList({
     nInstalled,
     nUnmanaged,
   } = state;
-  const { updateIds } = writes;
+  const { updateIds, writeOne } = writes;
   const { handleOpenImport, openDocs, copyName, openDirectory } = transfers;
   if (isLoading) {
     return (
@@ -241,6 +245,8 @@ export function InstalledSkillsList({
                 key={skill.id}
                 skill={skill}
                 first={index === 0}
+                agentApp={agentApp}
+                libraryOnly={libraryOnly}
                 appIds={appIds}
                 batchMode={batchMode}
                 checked={selected.has(skill.id)}
@@ -265,6 +271,11 @@ export function InstalledSkillsList({
                     else next.delete(skill.id);
                     return next;
                   })
+                }
+                onToggleAgent={
+                  agentApp
+                    ? (enabled) => void writeOne(skill.id, agentApp, enabled)
+                    : undefined
                 }
                 onUsage={() => setUsageId(skill.id)}
                 onOpenSource={() => void openDocs(skill)}

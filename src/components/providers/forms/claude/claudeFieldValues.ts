@@ -10,6 +10,10 @@ import type {
 import type { ManagedAuthProvider } from "@/lib/api";
 import { type ClaudeModelEnvField } from "../hooks/useModelState";
 import { type TemplateValueConfig } from "@/config/claudeProviderPresets";
+import type {
+  ClaudeCompatToggleKey,
+  ClaudeCompatToggleState,
+} from "../CommonConfigEditor";
 interface EndpointCandidate {
   url: string;
 }
@@ -123,6 +127,9 @@ export interface ClaudeFormFieldsProps {
   /** Stack 布局的模型列表（第一行是这家的默认模型）。 */
   stackModelRows?: ClaudeStackModelRow[];
   onStackModelRowsChange?: (rows: ClaudeStackModelRow[]) => void;
+  /** 随供应商切换的 Claude 兼容开关（官方预设隐藏） */
+  compatToggles?: ClaudeCompatToggleState;
+  onCompatToggleChange?: (key: ClaudeCompatToggleKey, checked: boolean) => void;
 }
 export type ClaudeFieldValues = ClaudeFormFieldsProps &
   Required<

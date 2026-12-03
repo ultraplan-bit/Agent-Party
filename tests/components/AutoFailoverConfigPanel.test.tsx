@@ -43,6 +43,11 @@ describe("CPA request settings", () => {
 
   it("edits retry, routing policy, and timeouts without exposing obsolete circuit controls or overwriting other config", async () => {
     render(<AutoFailoverConfigPanel appType="claude" />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /proxy\.autoFailover\.advancedNumericToggle/,
+      }),
+    );
     expect(screen.getAllByRole("spinbutton")).toHaveLength(5);
     expect(
       screen.queryByLabelText("proxy.autoFailover.failureThreshold"),
@@ -68,6 +73,11 @@ describe("CPA request settings", () => {
 
   it("rejects an invalid visible timeout before saving", () => {
     render(<AutoFailoverConfigPanel appType="claude" />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /proxy\.autoFailover\.advancedNumericToggle/,
+      }),
+    );
     fireEvent.change(
       screen.getByLabelText("proxy.autoFailover.streamingFirstByte"),
       { target: { value: "0" } },

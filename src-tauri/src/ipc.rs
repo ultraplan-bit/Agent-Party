@@ -50,6 +50,8 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::get_codex_session_compression,
         commands::set_codex_session_compression,
         commands::get_codex_sessions_disk_usage,
+        commands::get_claude_global_prefs,
+        commands::set_claude_global_prefs,
         commands::get_privacy_filter_config,
         commands::set_privacy_filter_config,
         commands::get_log_config,

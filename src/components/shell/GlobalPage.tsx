@@ -1,9 +1,7 @@
 import { lazy } from "react";
 import { useTranslation } from "react-i18next";
 import { KeyRound } from "lucide-react";
-import { appHas, APP_IDS_WITH } from "@/config/appSpecs";
 import type { AppId } from "@/lib/api";
-import type { VisibleApps } from "@/types";
 import type { View } from "@/lib/navigation";
 import { sharedFeatureAppOf } from "@/lib/navigation";
 import type { AppNavigation } from "@/hooks/useAppNavigation";
@@ -35,22 +33,15 @@ const PromptPanel = lazy(() => import("@/components/prompts/PromptPanel"));
 const UnifiedSkillsPanel = lazy(
   () => import("@/components/skills/UnifiedSkillsPanel"),
 );
-const PluginsPage = lazy(() =>
-  import("@/components/plugins/PluginsPage").then((m) => ({
-    default: m.PluginsPage,
-  })),
-);
 
 export function GlobalPage({
   activeApp,
   currentView,
-  sidebarVisibleApps,
   promptApps,
   navigation,
 }: {
   activeApp: AppId;
   currentView: View;
-  sidebarVisibleApps: VisibleApps;
   promptApps: AppId[];
   navigation: Pick<
     AppNavigation,
@@ -115,30 +106,28 @@ export function GlobalPage({
       );
     case "mcp":
       return (
-        <UnifiedMcpPanel onInteractionBlockedChange={setMcpManagementBusy} />
+        <UnifiedMcpPanel
+          libraryOnly
+          onInteractionBlockedChange={setMcpManagementBusy}
+        />
       );
     case "skills":
     case "skillsDiscovery":
       // 「已安装 / 发现」合成一页；旧的 skillsDiscovery 视图直接打开「发现」段
       return (
         <UnifiedSkillsPanel
+          libraryOnly
           initialView={
             currentView === "skillsDiscovery" ? "discover" : "installed"
           }
           onNavigationBlockedChange={setSkillsNavigationBusy}
         />
       );
-    case "plugins":
-      return (
-        <PluginsPage
-          apps={APP_IDS_WITH.plugins.filter((app) => sidebarVisibleApps[app])}
-          initialApp={appHas(activeApp, "plugins") ? activeApp : "claude"}
-        />
-      );
     case "prompts":
       return (
         <div id="main-content" className="flex min-h-0 flex-1 flex-col">
           <PromptPanel
+            libraryOnly
             appId={promptsApp}
             apps={promptApps}
             onAppChange={setPromptsApp}

@@ -28,7 +28,7 @@ import {
   yamlNodeToText,
   type YamlNodeError,
 } from "./helpers/yamlNode";
-import { NativeConfigEditor } from "./shared";
+import { NativeConfigEditor, RawConfigCollapsible } from "./shared";
 import {
   mergeOpencodeExtraOptionRows,
   toOpencodeExtraOptions,
@@ -418,31 +418,33 @@ export function McodeProviderForm({
             }
           />
         ) : (
-          <div className="space-y-2">
-            <Label htmlFor="mcode-settings-config">
-              {t("provider.configJson")}
-            </Label>
-            <JsonEditor
-              id="mcode-settings-config"
-              ariaLabel={t("provider.configJson")}
-              value={jsonText}
-              darkMode={isDarkMode}
-              language="json"
-              showValidation
-              height={Math.max(1, jsonText.split("\n").length) * 20 + 20}
-              onChange={(text) => {
-                setJsonText(text);
-                try {
-                  const next = configSchema.parse(JSON.parse(text));
-                  setConfig(next);
-                  setExtraOptions(toOpencodeExtraOptions(next.options ?? {}));
-                  setJsonValid(true);
-                } catch {
-                  setJsonValid(false);
-                }
-              }}
-            />
-          </div>
+          <RawConfigCollapsible fileLabel="config.json" hasError={!jsonValid}>
+            <div className="space-y-2">
+              <Label htmlFor="mcode-settings-config">
+                {t("provider.configJson")}
+              </Label>
+              <JsonEditor
+                id="mcode-settings-config"
+                ariaLabel={t("provider.configJson")}
+                value={jsonText}
+                darkMode={isDarkMode}
+                language="json"
+                showValidation
+                height={Math.max(1, jsonText.split("\n").length) * 20 + 20}
+                onChange={(text) => {
+                  setJsonText(text);
+                  try {
+                    const next = configSchema.parse(JSON.parse(text));
+                    setConfig(next);
+                    setExtraOptions(toOpencodeExtraOptions(next.options ?? {}));
+                    setJsonValid(true);
+                  } catch {
+                    setJsonValid(false);
+                  }
+                }}
+              />
+            </div>
+          </RawConfigCollapsible>
         )}
         {showButtons && (
           <div className="flex justify-end gap-2">

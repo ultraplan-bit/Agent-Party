@@ -131,6 +131,9 @@ describe("CopilotProviderForm", () => {
       reasoningEffort: "none",
     });
     // 编辑框显示的 providers.json 片段里没有推理强度
+    fireEvent.click(
+      screen.getByRole("button", { name: /providerForm\.rawConfigToggle/ }),
+    );
     const text = (
       screen.getByTestId("copilot-settings-config") as HTMLTextAreaElement
     ).value;
@@ -236,6 +239,9 @@ describe("CopilotProviderForm", () => {
 
   it("applies edits from the providers.json editor and rejects other providers", async () => {
     const submit = setup(byok);
+    fireEvent.click(
+      screen.getByRole("button", { name: /providerForm\.rawConfigToggle/ }),
+    );
     const editor = screen.getByTestId("copilot-settings-config");
     fireEvent.change(editor, {
       target: {
@@ -268,6 +274,9 @@ describe("CopilotProviderForm", () => {
 
   it("rejects wrongly typed fields in the providers.json editor without crashing", () => {
     setup(byok);
+    fireEvent.click(
+      screen.getByRole("button", { name: /providerForm\.rawConfigToggle/ }),
+    );
     const editor = screen.getByTestId("copilot-settings-config");
     for (const value of [
       {

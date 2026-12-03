@@ -1,5 +1,15 @@
 import { createContext, useContext } from "react";
 import type { AppId } from "@/lib/api";
+import type { ReusableProviderItem } from "./helpers/providerReuse";
+
+export interface SmartFillPayload {
+  presetId?: string;
+  name?: string;
+  baseUrl?: string;
+  apiKey?: string;
+  model?: string;
+  websiteUrl?: string;
+}
 
 /**
  * 添加供应商分两步（v7）：先选预设，再填写。表单一直挂着（预设列表和填写状态都在表单里），
@@ -13,6 +23,10 @@ export interface PresetStepState {
   host: HTMLElement | null;
   /** 预设选择器挂上时登记；表单里没有选择器时外壳直接进第 2 步 */
   registerSelector: () => () => void;
+  /** 其他 Agent 已配置的、可一键复用的供应商连接列表 */
+  reusableProviders?: ReusableProviderItem[];
+  /** 从空状态卡片直达某个预设时传入 */
+  initialPresetId?: string | null;
 }
 
 export const PresetStepContext = createContext<PresetStepState | null>(null);

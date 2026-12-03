@@ -1,18 +1,32 @@
+import { useEffect, useRef, useState } from "react";
+import { useWatch, type Control } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { ImeSafeInput } from "@/components/ui/ime-safe-input";
 import { type AppId } from "@/lib/api";
 import { isHermesBuiltinProviderId } from "@/config/hermesBuiltinProviderIds";
 import { Label } from "@/components/ui/label";
+import type { ProviderFormData } from "@/lib/schemas/provider";
 import {
   useOpencodeFormState,
   useOpenclawFormState,
   useHermesFormState,
 } from "./hooks";
-
-import { normalizeProviderKey } from "./helpers/providerFormNormalization";
+import {
+  normalizeProviderKey,
+  slugifyProviderKey,
+} from "./helpers/providerFormNormalization";
 
 interface Props {
   appId: AppId;
+  control?: Control<ProviderFormData>;
+  isEditMode?: boolean;
   isAnyOmoCategory: boolean;
   opencodeForm: Pick<
     ReturnType<typeof useOpencodeFormState>,
@@ -31,8 +45,13 @@ interface Props {
   additiveExistingProviderKeys: string[];
   isOpencodeProviderKeyInvalid: boolean;
 }
+
+const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
 export function ProviderKeyField({
   appId,
+  control,
+  isEditMode = false,
   isAnyOmoCategory,
   opencodeForm,
   openclawForm,
@@ -43,187 +62,220 @@ export function ProviderKeyField({
   isOpencodeProviderKeyInvalid,
 }: Props) {
   const { t } = useTranslation();
-  return appId === "opencode" && !isAnyOmoCategory ? (
-    <div className="space-y-2">
-      <Label htmlFor="opencode-key">
-        {t("opencode.providerKey")}
-        <span className="text-destructive ml-1">*</span>
-      </Label>
-      <ImeSafeInput
-        id="opencode-key"
-        value={opencodeForm.opencodeProviderKey}
-        onValueChange={opencodeForm.setOpencodeProviderKey}
-        normalize={normalizeProviderKey}
-        placeholder={t("opencode.providerKeyPlaceholder")}
-        disabled={isProviderKeyLocked || isProviderKeyLockStateLoading}
-        className={
-          (additiveExistingProviderKeys.includes(
-            opencodeForm.opencodeProviderKey,
-          ) &&
-            !isProviderKeyLocked) ||
-          isOpencodeProviderKeyInvalid
-            ? "border-destructive"
-            : ""
-        }
-      />
-      {additiveExistingProviderKeys.includes(
-        opencodeForm.opencodeProviderKey,
-      ) &&
-        !isProviderKeyLocked && (
-          <p className="text-xs text-destructive">
-            {t("opencode.providerKeyDuplicate")}
-          </p>
-        )}
-      {isOpencodeProviderKeyInvalid && (
-        <p className="text-xs text-destructive">
-          {t("opencode.providerKeyInvalid")}
-        </p>
-      )}
-      {!(
-        additiveExistingProviderKeys.includes(
-          opencodeForm.opencodeProviderKey,
-        ) && !isProviderKeyLocked
-      ) &&
-        !isOpencodeProviderKeyInvalid && (
-          <p className="text-xs text-fg-2">
-            {isProviderKeyLocked
-              ? t("opencode.providerKeyLockedHint", {
-                  defaultValue:
-                    "该供应商已添加到应用配置中，供应商标识不可修改",
-                })
-              : t("opencode.providerKeyHint")}
-          </p>
-        )}
-    </div>
-  ) : appId === "openclaw" ? (
-    <div className="space-y-2">
-      <Label htmlFor="openclaw-key">
-        {t("openclaw.providerKey")}
-        <span className="text-destructive ml-1">*</span>
-      </Label>
-      <ImeSafeInput
-        id="openclaw-key"
-        value={openclawForm.openclawProviderKey}
-        onValueChange={openclawForm.setOpenclawProviderKey}
-        normalize={normalizeProviderKey}
-        placeholder={t("openclaw.providerKeyPlaceholder")}
-        disabled={isProviderKeyLocked || isProviderKeyLockStateLoading}
-        className={
-          (additiveExistingProviderKeys.includes(
-            openclawForm.openclawProviderKey,
-          ) &&
-            !isProviderKeyLocked) ||
-          (openclawForm.openclawProviderKey.trim() !== "" &&
-            !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(openclawForm.openclawProviderKey))
-            ? "border-destructive"
-            : ""
-        }
-      />
-      {additiveExistingProviderKeys.includes(
-        openclawForm.openclawProviderKey,
-      ) &&
-        !isProviderKeyLocked && (
-          <p className="text-xs text-destructive">
-            {t("openclaw.providerKeyDuplicate")}
-          </p>
-        )}
-      {openclawForm.openclawProviderKey.trim() !== "" &&
-        !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(openclawForm.openclawProviderKey) && (
-          <p className="text-xs text-destructive">
-            {t("openclaw.providerKeyInvalid")}
-          </p>
-        )}
-      {!(
-        additiveExistingProviderKeys.includes(
-          openclawForm.openclawProviderKey,
-        ) && !isProviderKeyLocked
-      ) &&
-        (openclawForm.openclawProviderKey.trim() === "" ||
-          /^[a-z0-9]+(-[a-z0-9]+)*$/.test(
-            openclawForm.openclawProviderKey,
-          )) && (
-          <p className="text-xs text-fg-2">
-            {isProviderKeyLocked
-              ? t("openclaw.providerKeyLockedHint", {
-                  defaultValue:
-                    "该供应商已添加到应用配置中，供应商标识不可修改",
-                })
-              : t("openclaw.providerKeyHint")}
-          </p>
-        )}
-    </div>
-  ) : appId === "hermes" ? (
-    <div className="space-y-2">
-      <Label htmlFor="hermes-key">
-        {t("hermes.form.providerKey", {
-          defaultValue: "Provider Key",
-        })}
-        <span className="text-destructive ml-1">*</span>
-      </Label>
-      <ImeSafeInput
-        id="hermes-key"
-        value={hermesForm.hermesProviderKey}
-        onValueChange={hermesForm.setHermesProviderKey}
-        normalize={normalizeProviderKey}
-        placeholder={t("hermes.form.providerKeyPlaceholder", {
-          defaultValue: "my-provider",
-        })}
-        disabled={isProviderKeyLocked || isProviderKeyLockStateLoading}
-        className={
-          (additiveExistingProviderKeys.includes(
-            hermesForm.hermesProviderKey,
-          ) &&
-            !isProviderKeyLocked) ||
-          (hermesForm.hermesProviderKey.trim() !== "" &&
-            !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(hermesForm.hermesProviderKey))
-            ? "border-destructive"
-            : ""
-        }
-      />
-      {additiveExistingProviderKeys.includes(hermesForm.hermesProviderKey) &&
-        !isProviderKeyLocked && (
-          <p className="text-xs text-destructive">
-            {t("hermes.form.providerKeyDuplicate")}
-          </p>
-        )}
-      {hermesForm.hermesProviderKey.trim() !== "" &&
-        !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(hermesForm.hermesProviderKey) && (
-          <p className="text-xs text-destructive">
-            {t("hermes.form.providerKeyInvalid")}
-          </p>
-        )}
-      {isHermesBuiltinProviderId(hermesForm.hermesProviderKey) && (
-        <p
-          className="text-xs text-warning-text"
-          data-testid="hermes-key-builtin-warning"
+  const watchedName = useWatch({
+    control,
+    name: "name",
+    disabled: !control,
+  });
+
+  const isTargetApp =
+    (appId === "opencode" && !isAnyOmoCategory) ||
+    appId === "openclaw" ||
+    appId === "hermes";
+
+  const currentKey =
+    appId === "opencode"
+      ? opencodeForm.opencodeProviderKey
+      : appId === "openclaw"
+        ? openclawForm.openclawProviderKey
+        : appId === "hermes"
+          ? hermesForm.hermesProviderKey
+          : "";
+
+  const setKey =
+    appId === "opencode"
+      ? opencodeForm.setOpencodeProviderKey
+      : appId === "openclaw"
+        ? openclawForm.setOpenclawProviderKey
+        : hermesForm.setHermesProviderKey;
+
+  const manuallyEditedRef = useRef(false);
+  const lastAutoGeneratedRef = useRef<string | null>(null);
+
+  // If the key was changed externally (e.g., selecting a preset), treat it as preset-provided unless empty
+  useEffect(() => {
+    if (!currentKey) {
+      manuallyEditedRef.current = false;
+      lastAutoGeneratedRef.current = null;
+    }
+  }, [appId, currentKey]);
+
+  // Auto-generate slug from provider name in add mode unless manually edited or locked
+  useEffect(() => {
+    if (!isTargetApp || isEditMode || isProviderKeyLocked) return;
+    if (manuallyEditedRef.current) return;
+    const trimmedName = (watchedName ?? "").trim();
+    if (!trimmedName) return;
+    // If key was pre-filled by a preset (non-empty and not equal to our last auto-generated value), respect it
+    if (currentKey && currentKey !== lastAutoGeneratedRef.current) return;
+
+    const generated = slugifyProviderKey(
+      trimmedName,
+      additiveExistingProviderKeys,
+      appId === "hermes" ? isHermesBuiltinProviderId : undefined,
+    );
+    if (generated !== currentKey) {
+      lastAutoGeneratedRef.current = generated;
+      setKey(generated);
+    }
+  }, [
+    isTargetApp,
+    isEditMode,
+    isProviderKeyLocked,
+    watchedName,
+    currentKey,
+    additiveExistingProviderKeys,
+    appId,
+    setKey,
+  ]);
+
+  const isDuplicate =
+    Boolean(currentKey) &&
+    additiveExistingProviderKeys.includes(currentKey) &&
+    !isProviderKeyLocked;
+  const isInvalid =
+    appId === "opencode"
+      ? isOpencodeProviderKeyInvalid
+      : currentKey.trim() !== "" && !SLUG_PATTERN.test(currentKey);
+  const isBuiltinWarning =
+    appId === "hermes" && isHermesBuiltinProviderId(currentKey);
+  const hasIssue = isDuplicate || isInvalid || isBuiltinWarning;
+
+  const [expanded, setExpanded] = useState(hasIssue);
+
+  useEffect(() => {
+    if (hasIssue) {
+      setExpanded(true);
+    }
+  }, [hasIssue]);
+
+  if (!isTargetApp) return null;
+
+  const handleManualChange = (value: string) => {
+    manuallyEditedRef.current = value.trim().length > 0;
+    lastAutoGeneratedRef.current = null;
+    setKey(value);
+  };
+
+  const inputId =
+    appId === "opencode"
+      ? "opencode-key"
+      : appId === "openclaw"
+        ? "openclaw-key"
+        : "hermes-key";
+
+  const label =
+    appId === "opencode"
+      ? t("opencode.providerKey")
+      : appId === "openclaw"
+        ? t("openclaw.providerKey")
+        : t("hermes.form.providerKey", { defaultValue: "Provider Key" });
+
+  const placeholder =
+    appId === "opencode"
+      ? t("opencode.providerKeyPlaceholder")
+      : appId === "openclaw"
+        ? t("openclaw.providerKeyPlaceholder")
+        : t("hermes.form.providerKeyPlaceholder", {
+            defaultValue: "my-provider",
+          });
+
+  const duplicateMsg =
+    appId === "opencode"
+      ? t("opencode.providerKeyDuplicate")
+      : appId === "openclaw"
+        ? t("openclaw.providerKeyDuplicate")
+        : t("hermes.form.providerKeyDuplicate");
+
+  const invalidMsg =
+    appId === "opencode"
+      ? t("opencode.providerKeyInvalid")
+      : appId === "openclaw"
+        ? t("openclaw.providerKeyInvalid")
+        : t("hermes.form.providerKeyInvalid");
+
+  const lockedHint =
+    appId === "opencode"
+      ? t("opencode.providerKeyLockedHint")
+      : appId === "openclaw"
+        ? t("openclaw.providerKeyLockedHint")
+        : t("hermes.form.providerKeyLockedHint");
+
+  const normalHint =
+    appId === "opencode"
+      ? t("opencode.providerKeyHint")
+      : appId === "openclaw"
+        ? t("openclaw.providerKeyHint")
+        : t("hermes.form.providerKeyHint");
+
+  return (
+    <Collapsible
+      open={expanded}
+      onOpenChange={setExpanded}
+      className="rounded-lg border border-border px-3.5 py-2"
+    >
+      <CollapsibleTrigger asChild>
+        <Button
+          type="button"
+          variant={null}
+          size="sm"
+          className="h-7 w-full justify-between gap-2 px-0 text-xs font-medium text-fg-2 hover:text-fg-1 active:scale-100"
         >
-          {t(
-            isProviderKeyLocked
-              ? "hermes.form.providerKeyBuiltinLocked"
-              : "hermes.form.providerKeyBuiltin",
-            { key: hermesForm.hermesProviderKey.trim() },
-          )}
-        </p>
-      )}
-      {!isHermesBuiltinProviderId(hermesForm.hermesProviderKey) &&
-        !(
-          additiveExistingProviderKeys.includes(hermesForm.hermesProviderKey) &&
-          !isProviderKeyLocked
-        ) &&
-        (hermesForm.hermesProviderKey.trim() === "" ||
-          /^[a-z0-9]+(-[a-z0-9]+)*$/.test(hermesForm.hermesProviderKey)) && (
-          <p className="text-xs text-fg-2">
-            {isProviderKeyLocked
-              ? t("hermes.form.providerKeyLockedHint", {
-                  defaultValue:
-                    "This provider is in Hermes config; key is locked.",
-                })
-              : t("hermes.form.providerKeyHint", {
-                  defaultValue:
-                    "Lowercase letters, numbers, and hyphens only. Used as the provider name in config.yaml.",
-                })}
+          <span className="flex items-center gap-1.5">
+            {expanded ? (
+              <ChevronDown className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5" />
+            )}
+            <span>{label}</span>
+            {!isEditMode && !isProviderKeyLocked && (
+              <span className="font-normal text-fg-3">
+                ({t("providerForm.autoGeneratedSlug")})
+              </span>
+            )}
+          </span>
+          <span className="font-mono text-xs text-fg-1">
+            {currentKey || t("providerForm.autoSlugPending")}
+          </span>
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-2 pt-2.5">
+        <Label htmlFor={inputId}>
+          {label}
+          <span className="text-destructive ml-1">*</span>
+        </Label>
+        <ImeSafeInput
+          id={inputId}
+          value={currentKey}
+          onValueChange={handleManualChange}
+          normalize={normalizeProviderKey}
+          placeholder={placeholder}
+          disabled={isProviderKeyLocked || isProviderKeyLockStateLoading}
+          className={isDuplicate || isInvalid ? "border-destructive" : ""}
+        />
+        {isDuplicate && (
+          <p className="text-xs text-destructive">{duplicateMsg}</p>
+        )}
+        {isInvalid && <p className="text-xs text-destructive">{invalidMsg}</p>}
+        {isBuiltinWarning && (
+          <p
+            className="text-xs text-warning-text"
+            data-testid="hermes-key-builtin-warning"
+          >
+            {t(
+              isProviderKeyLocked
+                ? "hermes.form.providerKeyBuiltinLocked"
+                : "hermes.form.providerKeyBuiltin",
+              { key: currentKey.trim() },
+            )}
           </p>
         )}
-    </div>
-  ) : null;
+        {!isDuplicate && !isInvalid && !isBuiltinWarning && (
+          <p className="text-xs text-fg-2">
+            {isProviderKeyLocked ? lockedHint : normalHint}
+          </p>
+        )}
+      </CollapsibleContent>
+    </Collapsible>
+  );
 }

@@ -3,6 +3,7 @@ import { Download, MoreHorizontal, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { HelpTip } from "@/components/ui/help-tip";
+import { Switch } from "@/components/ui/switch";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,6 +26,8 @@ export function McpServerList({
 }: {
   state: Pick<
     McpPanelState,
+    | "agentApp"
+    | "libraryOnly"
     | "appIds"
     | "setDeleteId"
     | "searchQuery"
@@ -58,6 +61,8 @@ export function McpServerList({
 }) {
   const { t } = useTranslation();
   const {
+    agentApp,
+    libraryOnly,
     appIds,
     setDeleteId,
     searchQuery,
@@ -298,21 +303,37 @@ export function McpServerList({
                         )}
                       </div>
                     </div>
-                    <Button
-                      type="button"
-                      variant="quiet"
-                      size="compact"
-                      className="shrink-0"
-                      aria-label={t("resourceUsage.buttonAria", {
-                        name: displayName,
-                      })}
-                      disabled={controlsDisabled}
-                      onClick={() => {
-                        if (!interactionBlocked) setUsageId(id);
-                      }}
-                    >
-                      {t("resourceUsage.button")}
-                    </Button>
+                    {agentApp ? (
+                      <div className="flex shrink-0 items-center pe-1">
+                        <Switch
+                          checked={Boolean(server.apps[agentApp])}
+                          disabled={controlsDisabled}
+                          aria-label={t("agentWorkspace.toggleForAgent", {
+                            name: displayName,
+                            app: APP_DISPLAY_NAME[agentApp],
+                          })}
+                          onCheckedChange={(checked) =>
+                            void writeOne(id, agentApp, checked)
+                          }
+                        />
+                      </div>
+                    ) : !libraryOnly ? (
+                      <Button
+                        type="button"
+                        variant="quiet"
+                        size="compact"
+                        className="shrink-0"
+                        aria-label={t("resourceUsage.buttonAria", {
+                          name: displayName,
+                        })}
+                        disabled={controlsDisabled}
+                        onClick={() => {
+                          if (!interactionBlocked) setUsageId(id);
+                        }}
+                      >
+                        {t("resourceUsage.button")}
+                      </Button>
+                    ) : null}
                     <div
                       className="flex shrink-0 justify-end"
                       onClick={(event) => event.stopPropagation()}
@@ -365,20 +386,26 @@ export function McpServerList({
                               {t("mcpPage.openDocs")}
                             </DropdownMenuItem>
                           )}
-                          <DropdownMenuItem
-                            disabled={appIds.length === 0}
-                            onSelect={() => void handleRowAll(id, server, true)}
-                          >
-                            {t("resourceUsage.enableAllGlobal")}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            disabled={appIds.length === 0}
-                            onSelect={() =>
-                              void handleRowAll(id, server, false)
-                            }
-                          >
-                            {t("resourceUsage.disableAllGlobal")}
-                          </DropdownMenuItem>
+                          {!agentApp && !libraryOnly && (
+                            <>
+                              <DropdownMenuItem
+                                disabled={appIds.length === 0}
+                                onSelect={() =>
+                                  void handleRowAll(id, server, true)
+                                }
+                              >
+                                {t("resourceUsage.enableAllGlobal")}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                disabled={appIds.length === 0}
+                                onSelect={() =>
+                                  void handleRowAll(id, server, false)
+                                }
+                              >
+                                {t("resourceUsage.disableAllGlobal")}
+                              </DropdownMenuItem>
+                            </>
+                          )}
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
                             className="text-danger-text focus:text-danger-text"

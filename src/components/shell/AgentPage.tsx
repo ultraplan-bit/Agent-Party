@@ -12,10 +12,13 @@ import { settingsApi, type AppId } from "@/lib/api";
 import type { Settings, VisibleApps } from "@/types";
 import { KNOWN_APP_TYPES, type AppTypeFilter } from "@/types/usage";
 import {
+  agentPagesFor,
   appPageBelongsTo,
   sharedFeatureAppOf,
+  type AppPage,
   type View,
 } from "@/lib/navigation";
+import { appHas } from "@/config/appSpecs";
 import { isMac } from "@/lib/platform";
 import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
@@ -52,6 +55,16 @@ const HermesMemorySaveButton = lazy(() =>
     default: m.HermesMemorySaveButton,
   })),
 );
+const UnifiedMcpPanel = lazy(() => import("@/components/mcp/UnifiedMcpPanel"));
+const UnifiedSkillsPanel = lazy(
+  () => import("@/components/skills/UnifiedSkillsPanel"),
+);
+const PromptPanel = lazy(() => import("@/components/prompts/PromptPanel"));
+const PluginsPage = lazy(() =>
+  import("@/components/plugins/PluginsPage").then((m) => ({
+    default: m.PluginsPage,
+  })),
+);
 
 export type OpenClawConfigTab = "env" | "tools" | "agents";
 interface AgentPageProps {
@@ -73,7 +86,13 @@ interface AgentPageProps {
   >;
   navigation: Pick<
     AppNavigation,
-    "openPage" | "openSettings" | "setUsageAppFilter" | "confirmLeave"
+    | "openPage"
+    | "openSettings"
+    | "setUsageAppFilter"
+    | "confirmLeave"
+    | "setMcpManagementBusy"
+    | "setSkillsNavigationBusy"
+    | "setPromptNavigationBusy"
   >;
   openclawConfigTab: OpenClawConfigTab;
   setOpenclawConfigTab: Dispatch<SetStateAction<OpenClawConfigTab>>;
@@ -107,8 +126,15 @@ export function AgentPage({
     currentModeView,
     closeProviderPanels,
   } = workspace;
-  const { openPage, openSettings, setUsageAppFilter, confirmLeave } =
-    navigation;
+  const {
+    openPage,
+    openSettings,
+    setUsageAppFilter,
+    confirmLeave,
+    setMcpManagementBusy,
+    setSkillsNavigationBusy,
+    setPromptNavigationBusy,
+  } = navigation;
   const isOpenClawView = activeApp === "openclaw";
   const handleHideActiveApp = async () => {
     try {
@@ -263,67 +289,61 @@ export function AgentPage({
     />
   );
 
-  // OpenClaw / Hermes 没有模式 tab，那一行放它们自己的页面导航。
-  // 换整块内容的是页面导航，用下划线页签；分段控件只留给模式和页内筛选。
+  const agentPages = agentPagesFor(activeApp);
+  const pageTabLabel = (page: AppPage): string => {
+    switch (page) {
+      case "providers":
+        return t("appPage.providers");
+      case "profiles":
+        return t("profiles.title");
+      case "agentMcp":
+        return "MCP";
+      case "agentSkills":
+        return t("nav.skills");
+      case "agentPrompts":
+        return t("nav.prompts");
+      case "agentPlugins":
+        return t("nav.plugins");
+      case "workspace":
+        return t("appPage.workspace");
+      case "openclawConfig":
+        return t("appPage.openclawConfig");
+      case "hermesMemory":
+        return t("appPage.memory");
+    }
+  };
+
+  const openProfilesTab = appPageBelongsTo("profiles", activeApp)
+    ? () => setCurrentView("profiles")
+    : undefined;
+
   const renderAppSegments = () => {
-    if (appPageBelongsTo("profiles", activeApp)) {
-      return (
-        <div className="shrink-0 px-6 pt-2">
-          <PageTabs<"providers" | "profiles">
-            aria-label={APP_DISPLAY_NAME[activeApp]}
-            idPrefix="agent-configuration"
-            controls="main-content"
-            value={currentView === "profiles" ? "profiles" : "providers"}
-            onValueChange={(view) => {
-              if (view === currentView) return;
-              const navigate = () => {
-                closeProviderPanels();
-                setCurrentView(view);
-              };
-              if (!confirmLeave(navigate)) navigate();
-            }}
-            items={[
-              { value: "providers", label: t("appPage.providers") },
-              { value: "profiles", label: t("profiles.title") },
-            ]}
-          />
-        </div>
-      );
-    }
-    if (activeApp === "openclaw") {
-      return (
-        <div className="shrink-0 px-6 pt-2">
-          <PageTabs
-            aria-label={APP_DISPLAY_NAME.openclaw}
-            idPrefix="openclaw-page"
-            value={currentView}
-            onValueChange={(view) => setCurrentView(view)}
-            items={[
-              { value: "providers", label: t("appPage.providers") },
-              { value: "workspace", label: t("appPage.workspace") },
-              { value: "openclawConfig", label: t("appPage.openclawConfig") },
-            ]}
-          />
-        </div>
-      );
-    }
-    if (activeApp === "hermes") {
-      return (
-        <div className="shrink-0 px-6 pt-2">
-          <PageTabs
-            aria-label={APP_DISPLAY_NAME.hermes}
-            idPrefix="hermes-page"
-            value={currentView}
-            onValueChange={(view) => setCurrentView(view)}
-            items={[
-              { value: "providers", label: t("appPage.providers") },
-              { value: "hermesMemory", label: t("appPage.memory") },
-            ]}
-          />
-        </div>
-      );
-    }
-    return null;
+    if (agentPages.length <= 1) return null;
+    const activeTab: AppPage = agentPages.includes(currentView as AppPage)
+      ? (currentView as AppPage)
+      : "providers";
+    return (
+      <div className="shrink-0 px-6 pt-2">
+        <PageTabs<AppPage>
+          aria-label={APP_DISPLAY_NAME[activeApp]}
+          idPrefix="agent-configuration"
+          controls="main-content"
+          value={activeTab}
+          onValueChange={(view) => {
+            if (view === currentView) return;
+            const navigate = () => {
+              closeProviderPanels();
+              setCurrentView(view);
+            };
+            if (!confirmLeave(navigate)) navigate();
+          }}
+          items={agentPages.map((page) => ({
+            value: page,
+            label: pageTabLabel(page),
+          }))}
+        />
+      </div>
+    );
   };
 
   const body = (() => {
@@ -337,6 +357,77 @@ export function AgentPage({
             className="min-h-0 flex-1 overflow-y-auto scroll-stable"
           >
             <ProfilesPage activeApp={activeApp} />
+          </div>
+        );
+      case "agentMcp":
+        if (!appHas(activeApp, "mcp")) return children;
+        return (
+          <div
+            id="main-content"
+            role="tabpanel"
+            aria-labelledby="agent-configuration-agentMcp"
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <UnifiedMcpPanel
+              key={activeApp}
+              agentApp={activeApp}
+              onOpenProfiles={openProfilesTab}
+              onInteractionBlockedChange={setMcpManagementBusy}
+            />
+          </div>
+        );
+      case "agentSkills":
+        if (!appHas(activeApp, "skills")) return children;
+        return (
+          <div
+            id="main-content"
+            role="tabpanel"
+            aria-labelledby="agent-configuration-agentSkills"
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <UnifiedSkillsPanel
+              key={activeApp}
+              agentApp={activeApp}
+              onOpenProfiles={openProfilesTab}
+              onNavigationBlockedChange={setSkillsNavigationBusy}
+            />
+          </div>
+        );
+      case "agentPrompts":
+        if (!appHas(activeApp, "prompts")) return children;
+        return (
+          <div
+            id="main-content"
+            role="tabpanel"
+            aria-labelledby="agent-configuration-agentPrompts"
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <PromptPanel
+              key={activeApp}
+              agentApp={activeApp}
+              appId={activeApp}
+              apps={[activeApp]}
+              onAppChange={() => {}}
+              onOpenProfiles={openProfilesTab}
+              onNavigationBlockedChange={setPromptNavigationBusy}
+            />
+          </div>
+        );
+      case "agentPlugins":
+        if (!appHas(activeApp, "plugins")) return children;
+        return (
+          <div
+            id="main-content"
+            role="tabpanel"
+            aria-labelledby="agent-configuration-agentPlugins"
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <PluginsPage
+              key={activeApp}
+              embedded
+              apps={[activeApp]}
+              initialApp={activeApp}
+            />
           </div>
         );
       case "workspace":

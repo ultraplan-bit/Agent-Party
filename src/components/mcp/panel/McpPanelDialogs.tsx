@@ -19,6 +19,8 @@ export function McpPanelDialogs({
 }: {
   state: Pick<
     McpPanelState,
+    | "agentApp"
+    | "libraryOnly"
     | "appIds"
     | "drawer"
     | "setDrawer"
@@ -44,6 +46,8 @@ export function McpPanelDialogs({
 }) {
   const { t } = useTranslation();
   const {
+    agentApp,
+    libraryOnly,
     appIds,
     drawer,
     setDrawer,
@@ -134,6 +138,10 @@ export function McpPanelDialogs({
           }
           existingServers={serversMap ?? {}}
           visibleAppIds={appIds}
+          defaultEnabledApps={
+            agentApp ? [agentApp] : libraryOnly ? [] : undefined
+          }
+          hideDeployment={libraryOnly}
           onSave={() => setDrawer(null)}
           onClose={() => setDrawer(null)}
         />

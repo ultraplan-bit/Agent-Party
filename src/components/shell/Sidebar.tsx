@@ -16,7 +16,6 @@ import {
   KeyRound,
   Layers,
   LayoutGrid,
-  Puzzle,
   Route,
   Server,
   Settings,
@@ -274,10 +273,9 @@ function MainDirectory({
     trailingLabel?: string;
     alert?: string;
   }[] = [
-    { page: "mcp", label: "MCP", icon: Server },
-    { page: "skills", label: t("nav.skills"), icon: SkillsIcon },
-    { page: "plugins", label: t("nav.plugins"), icon: Puzzle },
-    { page: "prompts", label: t("nav.prompts"), icon: BookOpen },
+    { page: "mcp", label: t("nav.mcpLibrary"), icon: Server },
+    { page: "skills", label: t("nav.skillsLibrary"), icon: SkillsIcon },
+    { page: "prompts", label: t("nav.promptsLibrary"), icon: BookOpen },
     { page: "sessions", label: t("nav.sessions"), icon: History },
     {
       page: "auth",

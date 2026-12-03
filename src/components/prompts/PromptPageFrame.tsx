@@ -45,6 +45,12 @@ interface PromptPageFrameProps {
   app: AppId;
   apps: AppId[];
   onAppChange: (app: AppId) => void;
+  /** Embedded inside AgentPage's Prompts tab: omit duplicate AppPageHeader. */
+  embedded?: boolean;
+  /** Pure shared library mode: hide Agent picker and target file line. */
+  libraryOnly?: boolean;
+  /** Optional custom header title (defaults to nav.prompts). */
+  headerTitle?: string;
   /** 有未保存的抽屉 / 正在写入时不能换应用 */
   appSwitchDisabled?: boolean;
   /** 当前应用的条数（列表里现成的，不另外查） */
@@ -68,11 +74,14 @@ interface PromptPageFrameProps {
   children: ReactNode;
 }
 
-/** 提示词全局页的页头 + 工具行（Prompts.dc.html 第 48–137 行）。 */
+/** 提示词全局页 / Agent 提示词页签的页头 + 工具行。 */
 export function PromptPageFrame({
   app,
   apps,
   onAppChange,
+  embedded = false,
+  libraryOnly = false,
+  headerTitle,
   appSwitchDisabled = false,
   count,
   help,
@@ -86,85 +95,98 @@ export function PromptPageFrame({
 }: PromptPageFrameProps) {
   const { t } = useTranslation();
 
+  const actionsBlock = (
+    <>
+      {primary ? (
+        <Button
+          variant="solid"
+          size={embedded ? "compact" : "regular"}
+          disabled={primary.disabled}
+          onClick={primary.onClick}
+        >
+          <Plus className={embedded ? "h-3.5 w-3.5" : "h-4 w-4"} />
+          {primary.label}
+        </Button>
+      ) : null}
+      <DropdownMenu>
+        <HoverTip content={t("common.more")}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="quiet"
+              size="icon-compact"
+              className="h-8 w-8"
+              aria-label={t("prompts.moreActions")}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+        </HoverTip>
+        <DropdownMenuContent
+          align="end"
+          className={cn(promptMenuContentClass, "w-[300px]")}
+        >
+          {moreItems.map((item) => (
+            <DropdownMenuItem
+              key={item.key}
+              disabled={Boolean(item.reason)}
+              onSelect={item.onSelect}
+              className={cn(
+                promptMenuItemClass,
+                "flex-col items-start gap-0",
+                item.reason && "text-fg-3",
+              )}
+            >
+              <span>{item.label}</span>
+              {item.reason ? (
+                <span className="text-caption text-fg-2">
+                  {renderSegs(item.reason)}
+                </span>
+              ) : null}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
+  );
+
   return (
     <>
-      <AppPageHeader
-        icon={<BookOpen className="h-[18px] w-[18px]" strokeWidth={2} />}
-        title={t("nav.prompts")}
-        titleExtra={
-          <HelpTip title={help.title}>{renderSegs(help.text)}</HelpTip>
-        }
-        actions={
-          <>
-            {primary ? (
-              <Button
-                variant="solid"
-                size="regular"
-                disabled={primary.disabled}
-                onClick={primary.onClick}
-              >
-                <Plus className="h-4 w-4" />
-                {primary.label}
-              </Button>
-            ) : null}
-            <DropdownMenu>
-              <HoverTip content={t("common.more")}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="quiet"
-                    size="icon-compact"
-                    className="h-8 w-8"
-                    aria-label={t("prompts.moreActions")}
-                  >
-                    <MoreHorizontal className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-              </HoverTip>
-              <DropdownMenuContent
-                align="end"
-                className={cn(promptMenuContentClass, "w-[300px]")}
-              >
-                {moreItems.map((item) => (
-                  <DropdownMenuItem
-                    key={item.key}
-                    disabled={Boolean(item.reason)}
-                    onSelect={item.onSelect}
-                    className={cn(
-                      promptMenuItemClass,
-                      "flex-col items-start gap-0",
-                      item.reason && "text-fg-3",
-                    )}
-                  >
-                    <span>{item.label}</span>
-                    {item.reason ? (
-                      <span className="text-caption text-fg-2">
-                        {renderSegs(item.reason)}
-                      </span>
-                    ) : null}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </>
-        }
-      />
+      {!embedded && (
+        <AppPageHeader
+          icon={<BookOpen className="h-[18px] w-[18px]" strokeWidth={2} />}
+          title={headerTitle ?? t("nav.prompts")}
+          titleExtra={
+            <HelpTip title={help.title}>{renderSegs(help.text)}</HelpTip>
+          }
+          actions={actionsBlock}
+        />
+      )}
 
-      <div className="px-6 pt-2 text-caption text-fg-2">
-        {t("prompts.library.title")} · {count}
-      </div>
-      <div className="mt-0.5 flex min-h-14 shrink-0 flex-wrap items-center gap-3 px-6 py-2">
-        {apps.includes(app) ? (
-          <PromptAppPicker
-            app={app}
-            apps={apps}
-            disabled={appSwitchDisabled}
-            onAppChange={onAppChange}
-          />
-        ) : (
-          <span className="text-body text-fg-2">
-            {t("common.noAvailableAgents")}
-          </span>
+      {!embedded && (
+        <div className="px-6 pt-2 text-caption text-fg-2">
+          {t("prompts.library.title")} · {count}
+        </div>
+      )}
+      <div
+        className={cn(
+          "flex min-h-14 shrink-0 flex-wrap items-center gap-3 px-6 py-2",
+          embedded ? "pt-3" : "mt-0.5",
         )}
+      >
+        {!embedded &&
+          !libraryOnly &&
+          (apps.includes(app) ? (
+            <PromptAppPicker
+              app={app}
+              apps={apps}
+              disabled={appSwitchDisabled}
+              onAppChange={onAppChange}
+            />
+          ) : (
+            <span className="text-body text-fg-2">
+              {t("common.noAvailableAgents")}
+            </span>
+          ))}
         {segments}
         {target ? (
           <span
@@ -180,6 +202,7 @@ export function PromptPageFrame({
         ) : null}
         <div className="flex-1" />
         {search ? <PromptSearch {...search} /> : null}
+        {embedded ? actionsBlock : null}
       </div>
 
       {notices ? (

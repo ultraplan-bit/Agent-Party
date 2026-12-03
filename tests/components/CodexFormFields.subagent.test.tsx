@@ -230,7 +230,8 @@ describe("CodexFormFields help tips", () => {
     for (const name of ["codexConfig.apiUrlLabel", "默认模型", "子代理模型"]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
-    // Anthropic 格式的高级区自动展开：后果提示仍在页面上，说明在字段名后的「?」里。
+    // 高级区默认折叠，展开后后果提示仍在页面上，说明在字段名后的「?」里。
+    fireEvent.click(screen.getByRole("button", { name: /高级选项/ }));
     for (const name of ["上游格式", "认证字段", "最大输出 tokens"]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }

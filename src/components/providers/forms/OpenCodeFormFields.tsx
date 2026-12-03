@@ -1,4 +1,12 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { FormLabel } from "@/components/ui/form";
 import { ImeSafeInput } from "@/components/ui/ime-safe-input";
 import {
@@ -64,6 +72,20 @@ export function OpenCodeFormFields({
     onExtraOptionsChange,
   };
   const editor = useOpenCodeModels(fields);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const headerCount = Object.keys(headers ?? {}).length;
+  const extraCount = Object.keys(extraOptions ?? {}).length;
+  const advancedSummary = [
+    headerCount > 0
+      ? t("providerForm.summaryHeadersCount", { count: headerCount })
+      : "",
+    extraCount > 0
+      ? t("providerForm.summaryExtraOptionsCount", { count: extraCount })
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <>
       {/* NPM Package Selector */}
@@ -119,13 +141,43 @@ export function OpenCodeFormFields({
         />
       </div>
 
-      <RequestHeadersEditor
-        headers={headers}
-        onHeadersChange={onHeadersChange}
-      />
-
-      <OpenCodeExtraOptions fields={fields} editor={editor} />
       <OpenCodeModelList fields={fields} editor={editor} />
+
+      <Collapsible
+        open={advancedOpen}
+        onOpenChange={setAdvancedOpen}
+        className="rounded-lg border border-border p-4"
+      >
+        <CollapsibleTrigger asChild>
+          <Button
+            type="button"
+            variant={null}
+            size="sm"
+            className="h-8 w-full justify-between gap-2 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
+          >
+            <span className="flex items-center gap-1.5">
+              {advancedOpen ? (
+                <ChevronDown className="h-4 w-4" />
+              ) : (
+                <ChevronRight className="h-4 w-4" />
+              )}
+              {t("providerForm.advancedOptionsToggle")}
+            </span>
+            {!advancedOpen && advancedSummary && (
+              <span className="font-normal text-caption text-fg-3">
+                {advancedSummary}
+              </span>
+            )}
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="space-y-4 pt-3">
+          <RequestHeadersEditor
+            headers={headers}
+            onHeadersChange={onHeadersChange}
+          />
+          <OpenCodeExtraOptions fields={fields} editor={editor} />
+        </CollapsibleContent>
+      </Collapsible>
     </>
   );
 }

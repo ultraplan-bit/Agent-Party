@@ -1,6 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { MoreHorizontal } from "lucide-react";
+import { Check, MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -21,6 +21,11 @@ interface PromptListItemProps {
   detail: string;
   first: boolean;
   disabled?: boolean;
+  libraryOnly?: boolean;
+  /** Single-Agent mode: whether this prompt is currently applied to the Agent. */
+  isApplied?: boolean;
+  /** Single-Agent mode: one-click apply to the Agent's instruction file. */
+  onApply?: (id: string) => void;
   onUsage: (id: string) => void;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
@@ -34,6 +39,9 @@ const PromptListItem: React.FC<PromptListItemProps> = ({
   detail,
   first,
   disabled = false,
+  libraryOnly = false,
+  isApplied = false,
+  onApply,
   onUsage,
   onEdit,
   onDelete,
@@ -76,19 +84,39 @@ const PromptListItem: React.FC<PromptListItemProps> = ({
         </span>
       </div>
 
-      <Button
-        type="button"
-        variant="neutral"
-        size="compact"
-        disabled={disabled}
-        aria-label={t("resourceUsage.buttonAria", {
-          name: prompt.name,
-        })}
-        onClick={() => onUsage(id)}
-        className="min-w-14 shrink-0"
-      >
-        {t("resourceUsage.button")}
-      </Button>
+      {onApply ? (
+        isApplied ? (
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-soft px-2.5 py-1 text-caption font-medium text-success-text">
+            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+            {t("prompts.appliedBadge")}
+          </span>
+        ) : (
+          <Button
+            type="button"
+            variant="neutral"
+            size="compact"
+            disabled={disabled}
+            onClick={() => onApply(id)}
+            className="min-w-14 shrink-0"
+          >
+            {t("prompts.applyToAgent")}
+          </Button>
+        )
+      ) : !libraryOnly ? (
+        <Button
+          type="button"
+          variant="neutral"
+          size="compact"
+          disabled={disabled}
+          aria-label={t("resourceUsage.buttonAria", {
+            name: prompt.name,
+          })}
+          onClick={() => onUsage(id)}
+          className="min-w-14 shrink-0"
+        >
+          {t("resourceUsage.button")}
+        </Button>
+      ) : null}
 
       <div className="flex shrink-0 gap-1">
         <DropdownMenu modal={false}>

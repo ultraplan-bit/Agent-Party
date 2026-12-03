@@ -163,7 +163,8 @@ describe("CodexFormFields model fetch identity", () => {
   it("修改 Header 覆盖后清空已取到的模型列表", async () => {
     renderCodexForm();
 
-    // Header 覆盖已有初值，高级区自动展开，textarea 可直接编辑
+    // 高级区默认折叠并展示已预填摘要，展开后再编辑 Header 覆盖
+    fireEvent.click(screen.getByRole("button", { name: /高级选项/ }));
     await fetchAndSettleModels([{ id: "model-a", ownedBy: "vendor" }]);
     expect(
       screen.getByRole("button", { name: "Select model" }),
@@ -178,6 +179,7 @@ describe("CodexFormFields model fetch identity", () => {
 
   it("Header 覆盖在途变更后丢弃旧请求返回的模型", async () => {
     renderCodexForm();
+    fireEvent.click(screen.getByRole("button", { name: /高级选项/ }));
 
     let resolveFetch!: (models: FetchedModel[]) => void;
     modelFetchApiMock.fetchModelsForConfig.mockImplementationOnce(
@@ -214,6 +216,7 @@ describe("CodexFormFields model fetch identity", () => {
 describe("CodexFormFields reasoning effort", () => {
   it("restores the default parameter after effort support is disabled and re-enabled", () => {
     renderReasoningForm();
+    fireEvent.click(screen.getByRole("button", { name: /高级选项/ }));
 
     const toggle = screen.getByRole("switch", {
       name: "支持思考等级",

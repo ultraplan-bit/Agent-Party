@@ -1,12 +1,14 @@
 import {
   act,
   fireEvent,
-  render,
+  render as rtlRender,
   screen,
   waitFor,
 } from "@testing-library/react";
-import { useEffect } from "react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { useEffect, type ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestQueryClient } from "../utils/testQueryClient";
 import { AddProviderDialog } from "@/components/providers/AddProviderDialog";
 import type { ProviderFormValues } from "@/components/providers/forms/ProviderForm";
 import { codexProviderPresets } from "@/config/codexProviderPresets";
@@ -123,6 +125,20 @@ vi.mock("@/components/providers/AuthSettingsPanel", () => ({
     target ? <div data-testid="auth-settings-panel">{target}</div> : null,
 }));
 
+function render(ui: ReactElement) {
+  const client = createTestQueryClient();
+  const result = rtlRender(
+    <QueryClientProvider client={client}>{ui}</QueryClientProvider>,
+  );
+  return {
+    ...result,
+    rerender: (nextUi: ReactElement) =>
+      result.rerender(
+        <QueryClientProvider client={client}>{nextUi}</QueryClientProvider>,
+      ),
+  };
+}
+
 describe("AddProviderDialog", () => {
   beforeEach(() => {
     connectionMode.connectionsOnly = false;
@@ -181,7 +197,7 @@ describe("AddProviderDialog", () => {
     expect(heading.closest(".bg-app")).toHaveStyle({ opacity: "1" });
     fireEvent.click(screen.getByRole("button", { name: "pick-preset" }));
     expect(
-      screen.getByRole("button", { name: "common.add" }),
+      screen.getByRole("button", { name: "provider.saveAndEnable" }),
     ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: "providerPreset.backToPick" }),
@@ -204,7 +220,7 @@ describe("AddProviderDialog", () => {
       />,
     );
     expect(
-      await screen.findByRole("button", { name: "common.add" }),
+      await screen.findByRole("button", { name: "provider.saveAndEnable" }),
     ).toBeEnabled();
   });
 
@@ -271,7 +287,7 @@ describe("AddProviderDialog", () => {
     await screen.findByRole("button", { name: "manage-auth" });
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "common.add",
+        name: "provider.saveAndEnable",
       }),
     );
 
@@ -310,7 +326,7 @@ describe("AddProviderDialog", () => {
     await screen.findByRole("button", { name: "manage-auth" });
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "common.add",
+        name: "provider.saveAndEnable",
       }),
     );
 
@@ -351,7 +367,7 @@ describe("AddProviderDialog", () => {
 
       await screen.findByRole("button", { name: "manage-auth" });
       fireEvent.click(
-        await screen.findByRole("button", { name: "common.add" }),
+        await screen.findByRole("button", { name: "provider.saveAndEnable" }),
       );
 
       await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
@@ -382,7 +398,9 @@ describe("AddProviderDialog", () => {
     );
 
     await screen.findByRole("button", { name: "manage-auth" });
-    fireEvent.click(await screen.findByRole("button", { name: "common.add" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "provider.saveAndEnable" }),
+    );
 
     await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
     expect(handleSubmit.mock.calls[0][0].editorSave).toBeUndefined();
@@ -421,7 +439,9 @@ describe("AddProviderDialog", () => {
       />,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "common.add" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "provider.saveAndEnable" }),
+    );
 
     await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
     expect(handleSubmit).toHaveBeenCalledWith(
@@ -496,7 +516,9 @@ context_window = 500000
       />,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "common.add" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "provider.saveAndEnable" }),
+    );
 
     await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
 
@@ -539,7 +561,9 @@ context_window = 500000
       />,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "common.add" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "provider.saveAndEnable" }),
+    );
     await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
     expect(handleSubmit.mock.calls[0][0]).toMatchObject({
       providerKey: "pi-provider",
@@ -558,7 +582,9 @@ context_window = 500000
     };
     const { rerender } = render(<AddProviderDialog open {...props} />);
 
-    const addButton = await screen.findByRole("button", { name: "common.add" });
+    const addButton = await screen.findByRole("button", {
+      name: "provider.saveAndEnable",
+    });
     await waitFor(() => expect(addButton).toBeEnabled());
     const staleCallback = submitReadyCallbacks.at(-1);
     expect(staleCallback).toBeDefined();
@@ -567,7 +593,7 @@ context_window = 500000
     mockFormReady = false;
     rerender(<AddProviderDialog open {...props} />);
     const reopenedButton = await screen.findByRole("button", {
-      name: "common.add",
+      name: "provider.saveAndEnable",
     });
     await waitFor(() => expect(reopenedButton).toBeDisabled());
 
@@ -587,7 +613,9 @@ context_window = 500000
       />,
     );
 
-    const addButton = await screen.findByRole("button", { name: "common.add" });
+    const addButton = await screen.findByRole("button", {
+      name: "provider.saveAndEnable",
+    });
     await waitFor(() => expect(addButton).toBeDisabled());
 
     act(() => submitReadyCallbacks.at(-1)?.(true));
@@ -605,7 +633,7 @@ context_window = 500000
         onSubmit={vi.fn()}
       />,
     );
-    await screen.findByRole("button", { name: "common.add" });
+    await screen.findByRole("button", { name: "provider.saveAndEnable" });
     expect(universalProps.onUniversalPresetSelect).toBeUndefined();
     expect(universalProps.onManageUniversalProviders).toBeUndefined();
 

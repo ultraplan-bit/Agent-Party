@@ -90,10 +90,18 @@ export function useProviderActions(
         ensureClaudeDesktopOfficialSeed?: boolean;
         ensureGrokBuildOfficialSeed?: boolean;
         editorSave?: ProviderEditorSave;
+        activateImmediately?: boolean;
       },
     ) => {
-      const enhanced = injectCodingPlanUsageScript(activeApp, provider);
-      await addProviderMutation.mutateAsync(enhanced);
+      const { activateImmediately, ...restProvider } = provider;
+      const isAdditive = appHas(activeApp, "additive");
+      const enhanced = injectCodingPlanUsageScript(activeApp, {
+        ...restProvider,
+        ...(isAdditive && activateImmediately !== undefined
+          ? { addToLive: activateImmediately }
+          : {}),
+      });
+      const created = await addProviderMutation.mutateAsync(enhanced);
 
       // OpenClaw: register models to allowlist after adding provider
       if (activeApp === "openclaw" && provider.suggestedDefaults) {
@@ -146,8 +154,46 @@ export function useProviderActions(
           );
         }
       }
+
+      // 「保存并启用」：新建成功后自动切换/启用该供应商（失败不回滚已保存记录）
+      if (activateImmediately && created) {
+        try {
+          if (appHas(activeApp, "piFamily")) {
+            await providersApi.switch(created.id, activeApp);
+            await queryClient.invalidateQueries({
+              queryKey: ["providers", activeApp],
+            });
+            await providersApi.updateTrayMenu().catch(() => {});
+          } else if (activeApp === "kimi" || activeApp === "copilot") {
+            await providersApi.addToLiveConfig(created.id, activeApp);
+            await queryClient.invalidateQueries({
+              queryKey: ["providers", activeApp],
+            });
+          } else if (!isAdditive || activeApp === "hermes") {
+            await switchProviderMutation.mutateAsync(created.id);
+            if (activeApp === "claude") {
+              await syncClaudePlugin(created);
+            }
+          }
+        } catch (error) {
+          const detail = extractErrorMessage(error);
+          toast.warning(
+            t("notifications.savedButEnableFailed", {
+              error: detail || t("common.unknown"),
+            }),
+            { closeButton: true },
+          );
+        }
+      }
     },
-    [addProviderMutation, activeApp, queryClient, t],
+    [
+      addProviderMutation,
+      switchProviderMutation,
+      syncClaudePlugin,
+      activeApp,
+      queryClient,
+      t,
+    ],
   );
 
   // 更新供应商

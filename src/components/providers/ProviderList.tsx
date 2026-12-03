@@ -94,6 +94,7 @@ interface ProviderListProps {
   onOpenWebsite: (url: string) => void;
   onOpenTerminal?: (provider: Provider) => void;
   onCreate?: () => void;
+  onCreateWithPreset?: (presetId: string) => void;
   /** OpenClaw 的默认模型、Hermes 的当前供应商 */
   onSetAsDefault?: (provider: Provider, modelId?: string) => void;
   /** 切换式应用必传：按模式 tab 算卡片 */
@@ -124,6 +125,7 @@ export function ProviderList({
   onOpenWebsite,
   onOpenTerminal,
   onCreate,
+  onCreateWithPreset,
   onSetAsDefault,
   switchMode,
   isLoading = false,
@@ -554,6 +556,9 @@ export function ProviderList({
         <ProviderEmptyState
           appId={appId}
           onCreate={appHas(appId, "piFamily") ? undefined : onCreate}
+          onCreateWithPreset={
+            appHas(appId, "piFamily") ? undefined : onCreateWithPreset
+          }
           onImport={
             appHas(appId, "piFamily") ||
             appId === "mcode" ||

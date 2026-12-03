@@ -1,10 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useIsMutating } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { ChevronDown, ChevronRight, FileText } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { settingsApi, type AppId, type Prompt } from "@/lib/api";
 import { usePromptActions } from "@/hooks/usePromptActions";
 import { useTauriEvent } from "@/hooks/useTauriEvent";
+import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
+import { ManagedProfileNotice } from "@/components/resources/ManagedProfileNotice";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -28,6 +31,12 @@ export interface PromptPanelProps {
   appId: AppId;
   apps: AppId[];
   onAppChange: (app: AppId) => void;
+  /** Single-Agent mode inside AgentPage's Prompts tab. */
+  agentApp?: AppId;
+  /** Pure shared library mode inside GlobalPage. */
+  libraryOnly?: boolean;
+  /** Jump to the Agent's Profiles tab from the managed-profile banner. */
+  onOpenProfiles?: () => void;
   open?: boolean;
   onInteractionBlockedChange?: (blocked: boolean) => void;
   onNavigationBlockedChange?: (blocked: boolean) => void;
@@ -37,13 +46,17 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
   appId,
   apps,
   onAppChange,
+  agentApp,
+  libraryOnly = false,
+  onOpenProfiles,
   open = true,
   onInteractionBlockedChange,
   onNavigationBlockedChange,
 }) => {
   const { t } = useTranslation();
-  const available = apps.includes(appId);
-  const actions = usePromptActions(appId, available);
+  const effectiveApp = agentApp ?? appId;
+  const available = Boolean(agentApp) || apps.includes(effectiveApp);
+  const actions = usePromptActions(effectiveApp, available && !libraryOnly);
   const { prompts, library, target, pending } = actions;
   const [editing, setEditing] = useState<{
     id?: string;
@@ -56,6 +69,7 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<Tab>("library");
   const [nativeEditing, setNativeEditing] = useState(false);
+  const [previewExpanded, setPreviewExpanded] = useState(false);
   const templateRef = useRef<PiPromptTemplatesHandle>(null);
   const nativeSaving =
     useIsMutating({ mutationKey: PI_PROMPT_SAVE_MUTATION_KEY }) > 0;
@@ -70,19 +84,21 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
   const controlsDisabled =
     blocked || loading || (library.isError && !library.data);
   const activeTab =
-    appId === "pi" && (available || nativeEditing || nativeSaving)
+    effectiveApp === "pi" &&
+    !libraryOnly &&
+    (available || nativeEditing || nativeSaving)
       ? tab
       : "library";
-  const snapshot = available ? target.data : undefined;
+  const snapshot = available && !libraryOnly ? target.data : undefined;
   const appliedPrompt = snapshot?.appliedPromptId
     ? prompts[snapshot.appliedPromptId]
     : undefined;
   useEffect(() => {
-    if (!blocked && !available && apps[0]) {
+    if (!agentApp && !libraryOnly && !blocked && !available && apps[0]) {
       setTab("library");
       onAppChange(apps[0]);
     }
-  }, [apps, available, blocked, onAppChange]);
+  }, [agentApp, apps, available, blocked, libraryOnly, onAppChange]);
   useEffect(() => {
     if (!available) setRemoving(null);
   }, [available]);
@@ -118,6 +134,45 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
     if (saved) toast.success(t("prompts.library.saved"));
     return saved;
   };
+  const applyToAgent = async (id: string) => {
+    if (!agentApp || !snapshot) return false;
+    const applied = await actions.applyPrompt(
+      id,
+      snapshot.revision,
+      snapshot.content ?? "",
+    );
+    if (applied) {
+      toast.success(
+        t("prompts.appliedToAgentToast", {
+          app: APP_DISPLAY_NAME[agentApp],
+        }),
+      );
+    }
+    return applied;
+  };
+  const saveAndApply = async (id: string, prompt: Prompt) => {
+    const saved = await actions.savePrompt(id, prompt);
+    if (!saved) return false;
+    if (!agentApp || !snapshot) {
+      toast.success(t("prompts.library.saved"));
+      return true;
+    }
+    const applied = await actions.applyPrompt(
+      id,
+      snapshot.revision,
+      snapshot.content ?? "",
+    );
+    if (applied) {
+      toast.success(
+        t("prompts.appliedToAgentToast", {
+          app: APP_DISPLAY_NAME[agentApp],
+        }),
+      );
+    } else {
+      toast.success(t("prompts.library.saved"));
+    }
+    return true;
+  };
   const importFile = async () => {
     if (
       controlsDisabled ||
@@ -130,7 +185,7 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
     if (await actions.importFromFile())
       toast.success(t("prompts.library.imported"));
   };
-  const fileName = promptFileName(appId);
+  const fileName = promptFileName(effectiveApp);
   const changeApp = (app: AppId) => {
     if (!blocked && apps.includes(app)) {
       setTab("library");
@@ -158,9 +213,12 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
   };
   return (
     <PromptPageFrame
-      app={appId}
+      app={effectiveApp}
       apps={apps}
       onAppChange={changeApp}
+      embedded={Boolean(agentApp)}
+      libraryOnly={libraryOnly}
+      headerTitle={libraryOnly ? t("nav.promptsLibrary") : undefined}
       appSwitchDisabled={blocked}
       count={Object.keys(prompts).length}
       help={{
@@ -184,55 +242,68 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
                   : setEditing({}),
             }
       }
-      moreItems={[
-        {
-          key: "import",
-          label: t("prompts.importCurrent", { file: fileName }),
-          reason:
-            !available ||
-            controlsDisabled ||
-            target.isFetching ||
-            target.isError
-              ? t("prompts.library.targetUnavailable")
-              : !snapshot?.content?.trim()
-                ? t("prompts.importReason.empty", { file: fileName })
-                : undefined,
-          onSelect: () => void importFile(),
-        },
-        {
-          key: "open-folder",
-          label: t("prompts.openFolder"),
-          reason: !available
-            ? t("prompts.library.targetUnavailable")
-            : blocked
-              ? t("common.saving")
-              : undefined,
-          onSelect: () => {
-            if (!available) return;
-            void settingsApi
-              .openConfigFolder(appId)
-              .catch(() => toast.error(t("prompts.openFolderFailed")));
-          },
-        },
-        {
-          key: "refresh",
-          label: t("common.refresh"),
-          reason: blocked ? t("common.saving") : undefined,
-          onSelect: () => void actions.refresh(),
-        },
-        {
-          key: "copy-path",
-          label: t("prompts.copyFilePath"),
-          reason: !snapshot
-            ? t("prompts.library.targetUnavailable")
-            : undefined,
-          onSelect: () => {
-            if (snapshot) void copyText(snapshot.path);
-          },
-        },
-      ]}
+      moreItems={
+        libraryOnly
+          ? [
+              {
+                key: "refresh",
+                label: t("common.refresh"),
+                reason: blocked ? t("common.saving") : undefined,
+                onSelect: () => void actions.refresh(),
+              },
+            ]
+          : [
+              {
+                key: "import",
+                label: t("prompts.importCurrent", { file: fileName }),
+                reason:
+                  !available ||
+                  controlsDisabled ||
+                  target.isFetching ||
+                  target.isError
+                    ? t("prompts.library.targetUnavailable")
+                    : !snapshot?.content?.trim()
+                      ? t("prompts.importReason.empty", { file: fileName })
+                      : undefined,
+                onSelect: () => void importFile(),
+              },
+              {
+                key: "open-folder",
+                label: t("prompts.openFolder"),
+                reason: !available
+                  ? t("prompts.library.targetUnavailable")
+                  : blocked
+                    ? t("common.saving")
+                    : undefined,
+                onSelect: () => {
+                  if (!available) return;
+                  void settingsApi
+                    .openConfigFolder(effectiveApp)
+                    .catch(() => toast.error(t("prompts.openFolderFailed")));
+                },
+              },
+              {
+                key: "refresh",
+                label: t("common.refresh"),
+                reason: blocked ? t("common.saving") : undefined,
+                onSelect: () => void actions.refresh(),
+              },
+              {
+                key: "copy-path",
+                label: t("prompts.copyFilePath"),
+                reason: !snapshot
+                  ? t("prompts.library.targetUnavailable")
+                  : undefined,
+                onSelect: () => {
+                  if (snapshot) void copyText(snapshot.path);
+                },
+              },
+            ]
+      }
       segments={
-        appId === "pi" && (available || nativeEditing || nativeSaving) ? (
+        effectiveApp === "pi" &&
+        !libraryOnly &&
+        (available || nativeEditing || nativeSaving) ? (
           <SegmentedControl
             size="sm"
             aria-label={t("pi.prompts.kindLabel")}
@@ -252,7 +323,7 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
         ) : undefined
       }
       target={
-        activeTab === "library" && available
+        activeTab === "library" && available && !libraryOnly && !agentApp
           ? {
               label: t("resourceUsage.globalTitle"),
               path: snapshot?.displayPath ?? fileName,
@@ -283,56 +354,160 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
       }
       notices={
         activeTab === "library" ? (
-          <>
+          libraryOnly ? (
             <p className="text-sm text-fg-2">{t("prompts.library.saveHint")}</p>
-            {!available ? (
-              <p className="text-sm text-fg-2">
-                {t("common.noAvailableAgentsHint")}
-              </p>
-            ) : target.isError ? (
-              <p role="alert" className="text-sm text-danger-text">
-                {t("prompts.library.targetUnavailable")}{" "}
-                <Button
-                  variant="link"
-                  size="compact"
-                  onClick={() => void target.refetch()}
-                >
-                  {t("common.retry")}
-                </Button>
-              </p>
-            ) : snapshot?.appliedPromptId ? (
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span>
-                  {appliedPrompt
-                    ? t(
-                        snapshot.matchesLibrary
-                          ? "prompts.library.current"
-                          : "prompts.library.currentPending",
-                        { name: appliedPrompt.name },
-                      )
-                    : t("prompts.library.deletedSource")}
-                </span>
-                {snapshot.managed || snapshot.content === null ? (
+          ) : agentApp ? (
+            <>
+              <ManagedProfileNotice
+                app={agentApp}
+                resource="prompts"
+                onOpenProfiles={onOpenProfiles}
+              />
+              {target.isError ? (
+                <p role="alert" className="text-sm text-danger-text">
+                  {t("prompts.library.targetUnavailable")}{" "}
                   <Button
-                    variant="neutral"
+                    variant="link"
                     size="compact"
-                    disabled={blocked || target.isFetching}
-                    onClick={() => setRemoving(snapshot.revision)}
+                    onClick={() => void target.refetch()}
                   >
-                    {t("prompts.library.remove")}
+                    {t("common.retry")}
                   </Button>
-                ) : (
-                  <span className="text-fg-2">
-                    {t("prompts.library.externalChanges")}
-                  </span>
-                )}
-              </div>
-            ) : snapshot?.content?.trim() ? (
+                </p>
+              ) : (
+                <div className="rounded-panel border border-border bg-surface px-4 py-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <FileText
+                      aria-hidden="true"
+                      className="h-4 w-4 shrink-0 text-fg-2"
+                    />
+                    <span className="text-body font-medium text-fg-1">
+                      {t("prompts.activeFileTitle")}
+                    </span>
+                    <code className="rounded bg-subtle px-1.5 py-0.5 font-mono text-caption text-fg-1">
+                      {snapshot?.displayPath ?? fileName}
+                    </code>
+                    <span className="text-caption text-fg-2">
+                      {snapshot?.appliedPromptId
+                        ? appliedPrompt
+                          ? t(
+                              snapshot.matchesLibrary
+                                ? "prompts.library.current"
+                                : "prompts.library.currentPending",
+                              { name: appliedPrompt.name },
+                            )
+                          : t("prompts.library.deletedSource")
+                        : snapshot?.content?.trim()
+                          ? t("prompts.library.externalFile")
+                          : t("prompts.activeFileEmpty")}
+                    </span>
+                    <div className="ms-auto flex flex-wrap items-center gap-1.5">
+                      {snapshot?.content?.trim() ? (
+                        <>
+                          <Button
+                            type="button"
+                            variant="quiet"
+                            size="compact"
+                            onClick={() =>
+                              setPreviewExpanded((expanded) => !expanded)
+                            }
+                          >
+                            {previewExpanded ? (
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            )}
+                            {t("prompts.previewFile")}
+                          </Button>
+                          {!snapshot.appliedPromptId && (
+                            <Button
+                              type="button"
+                              variant="neutral"
+                              size="compact"
+                              disabled={controlsDisabled || target.isFetching}
+                              onClick={() => void importFile()}
+                            >
+                              {t("prompts.importExisting")}
+                            </Button>
+                          )}
+                        </>
+                      ) : null}
+                      {snapshot?.appliedPromptId &&
+                        (snapshot.managed || snapshot.content === null) && (
+                          <Button
+                            type="button"
+                            variant="neutral"
+                            size="compact"
+                            disabled={blocked || target.isFetching}
+                            onClick={() => setRemoving(snapshot.revision)}
+                          >
+                            {t("prompts.library.remove")}
+                          </Button>
+                        )}
+                    </div>
+                  </div>
+                  {previewExpanded && snapshot?.content?.trim() && (
+                    <pre className="mt-2.5 max-h-48 overflow-auto whitespace-pre-wrap rounded-control border border-border bg-subtle p-3 font-mono text-caption text-fg-1">
+                      {snapshot.content}
+                    </pre>
+                  )}
+                </div>
+              )}
+            </>
+          ) : (
+            <>
               <p className="text-sm text-fg-2">
-                {t("prompts.library.externalFile")}
+                {t("prompts.library.saveHint")}
               </p>
-            ) : null}
-          </>
+              {!available ? (
+                <p className="text-sm text-fg-2">
+                  {t("common.noAvailableAgentsHint")}
+                </p>
+              ) : target.isError ? (
+                <p role="alert" className="text-sm text-danger-text">
+                  {t("prompts.library.targetUnavailable")}{" "}
+                  <Button
+                    variant="link"
+                    size="compact"
+                    onClick={() => void target.refetch()}
+                  >
+                    {t("common.retry")}
+                  </Button>
+                </p>
+              ) : snapshot?.appliedPromptId ? (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span>
+                    {appliedPrompt
+                      ? t(
+                          snapshot.matchesLibrary
+                            ? "prompts.library.current"
+                            : "prompts.library.currentPending",
+                          { name: appliedPrompt.name },
+                        )
+                      : t("prompts.library.deletedSource")}
+                  </span>
+                  {snapshot.managed || snapshot.content === null ? (
+                    <Button
+                      variant="neutral"
+                      size="compact"
+                      disabled={blocked || target.isFetching}
+                      onClick={() => setRemoving(snapshot.revision)}
+                    >
+                      {t("prompts.library.remove")}
+                    </Button>
+                  ) : (
+                    <span className="text-fg-2">
+                      {t("prompts.library.externalChanges")}
+                    </span>
+                  )}
+                </div>
+              ) : snapshot?.content?.trim() ? (
+                <p className="text-sm text-fg-2">
+                  {t("prompts.library.externalFile")}
+                </p>
+              ) : null}
+            </>
+          )
         ) : undefined
       }
     >
@@ -363,7 +538,7 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
       ) : Object.keys(prompts).length === 0 ? (
         <PromptEmptyState
           displayPath={snapshot?.displayPath ?? fileName}
-          fileText={snapshot?.content ?? null}
+          fileText={libraryOnly ? null : (snapshot?.content ?? null)}
           disabled={controlsDisabled}
           onImport={() => void importFile()}
           onAdd={() => setEditing({})}
@@ -374,6 +549,12 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
           searchQuery={search}
           listLabel={t("prompts.library.title")}
           disabled={controlsDisabled}
+          libraryOnly={libraryOnly}
+          appliedPromptId={agentApp ? snapshot?.appliedPromptId : undefined}
+          appliedMatchesLibrary={Boolean(snapshot?.matchesLibrary)}
+          onApply={
+            agentApp && snapshot ? (id) => void applyToAgent(id) : undefined
+          }
           onClearSearch={() => setSearch("")}
           onUsage={setUsageId}
           onEdit={(id) => setEditing({ id, prompt: prompts[id] })}
@@ -386,7 +567,9 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
           key={editing.id ?? "new"}
           editingId={editing.id}
           initialData={editing.prompt}
+          agentAppName={agentApp ? APP_DISPLAY_NAME[agentApp] : undefined}
           onSave={save}
+          onSaveAndApply={agentApp && snapshot ? saveAndApply : undefined}
           onClose={() => setEditing(null)}
         />
       )}
@@ -394,7 +577,7 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
         <PromptUsageSheet
           prompt={usagePrompt}
           apps={apps}
-          initialApp={appId}
+          initialApp={effectiveApp}
           onClose={() => setUsageId(null)}
         />
       )}

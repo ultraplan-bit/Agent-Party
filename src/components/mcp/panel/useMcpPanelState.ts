@@ -23,10 +23,16 @@ import {
   ImportReport,
 } from "./mcpPanelState";
 export function useMcpPanelState({
+  agentApp,
+  libraryOnly = false,
   onInteractionBlockedChange,
 }: UnifiedMcpPanelProps) {
   const { t } = useTranslation();
-  const appIds = useVisibleAppIds(APP_IDS_WITH.mcp);
+  const visibleAppIds = useVisibleAppIds(APP_IDS_WITH.mcp);
+  const appIds = useMemo(
+    () => (agentApp ? [agentApp] : visibleAppIds),
+    [agentApp, visibleAppIds],
+  );
   const [drawer, setDrawer] = useState<
     { mode: "add" } | { mode: "edit"; id: string } | null
   >(null);
@@ -180,6 +186,8 @@ export function useMcpPanelState({
   const hasServers = serverEntries.length > 0;
   const showList = !isLoading && !isError && hasServers;
   return {
+    agentApp,
+    libraryOnly,
     appIds,
     drawer,
     setDrawer,

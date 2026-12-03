@@ -26,3 +26,13 @@ export function openAdvancedOptions() {
     screen.getByRole("button", { name: "providerForm.advancedOptionsToggle" }),
   );
 }
+
+// 原始 JSON / YAML 编辑器默认收在 RawConfigCollapsible 里
+export function openRawConfig() {
+  const toggle = screen.getByRole("button", {
+    name: /providerForm\.rawConfigToggle/,
+  });
+  if (toggle.getAttribute("aria-expanded") !== "true") {
+    fireEvent.click(toggle);
+  }
+}

@@ -114,6 +114,31 @@ export const normalizeProviderKey = (value: string) =>
   value.toLowerCase().replace(/[^a-z0-9-]/g, "");
 
 /**
+ * 根据供应商名称自动生成合法 slug（仅小写字母、数字和连字符），并自动避开已存在或保留的 key。
+ */
+export const slugifyProviderKey = (
+  name: string,
+  existingKeys: string[] = [],
+  isReserved?: (key: string) => boolean,
+): string => {
+  const base = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const root = base || "provider";
+  const taken = new Set(existingKeys.map((k) => k.toLowerCase()));
+  const unavailable = (candidate: string) =>
+    taken.has(candidate) || Boolean(isReserved?.(candidate));
+  if (!unavailable(root)) return root;
+  for (let i = 2; i < 1000; i += 1) {
+    const candidate = `${root}-${i}`;
+    if (!unavailable(candidate)) return candidate;
+  }
+  return `${root}-${Date.now().toString(36).slice(-4)}`;
+};
+
+/**
  * 表单里的 Stack 模型列表：行里配了就用它（空列表是用户清空了），没配是 `null`（跟着模型
  * 映射）。
  */

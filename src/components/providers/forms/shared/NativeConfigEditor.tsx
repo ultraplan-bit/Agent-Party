@@ -4,6 +4,7 @@ import { Label } from "@/components/ui/label";
 import { useDarkMode } from "@/hooks/useDarkMode";
 import { useNativeConfigPath } from "@/hooks/useNativeConfigPath";
 import type { AppId } from "@/lib/api/types";
+import { RawConfigCollapsible } from "./RawConfigCollapsible";
 
 interface NativeConfigEditorProps {
   appId: AppId;
@@ -33,26 +34,30 @@ export function NativeConfigEditor({
   const path = useNativeConfigPath(appId, file);
   const title = t("providerForm.nativeConfig.title", { path });
   return (
-    <div className="space-y-2">
-      <Label htmlFor={id} className="break-all">
-        {title}
-      </Label>
-      <p className="text-xs text-fg-2">{t("providerForm.nativeConfig.hint")}</p>
-      <JsonEditor
-        id={id}
-        ariaLabel={title}
-        value={value}
-        darkMode={darkMode}
-        language="javascript"
-        showValidation={false}
-        height={Math.max(1, value.split("\n").length) * 20 + 20}
-        onChange={onChange}
-      />
-      {error && (
-        <p role="alert" className="text-xs text-danger-text">
-          {error}
+    <RawConfigCollapsible fileLabel={file} hasError={Boolean(error)}>
+      <div className="space-y-2">
+        <Label htmlFor={id} className="break-all">
+          {title}
+        </Label>
+        <p className="text-xs text-fg-2">
+          {t("providerForm.nativeConfig.hint")}
         </p>
-      )}
-    </div>
+        <JsonEditor
+          id={id}
+          ariaLabel={title}
+          value={value}
+          darkMode={darkMode}
+          language="javascript"
+          showValidation={false}
+          height={Math.max(1, value.split("\n").length) * 20 + 20}
+          onChange={onChange}
+        />
+        {error && (
+          <p role="alert" className="text-xs text-danger-text">
+            {error}
+          </p>
+        )}
+      </div>
+    </RawConfigCollapsible>
   );
 }

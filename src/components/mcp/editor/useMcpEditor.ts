@@ -42,6 +42,8 @@ export function useMcpEditor({
   initialData,
   existingServers = {},
   visibleAppIds = APP_IDS_WITH.mcp,
+  defaultEnabledApps,
+  hideDeployment = false,
   onSave,
 }: Omit<McpFormModalProps, "onClose">) {
   const { t } = useTranslation();
@@ -57,7 +59,7 @@ export function useMcpEditor({
     connectionOf(initialData?.server ?? { type: "stdio" }),
   );
   const [apps, setApps] = useState<AppsState>(() =>
-    appsOf(initialData, visibleAppIds),
+    appsOf(initialData, defaultEnabledApps ?? visibleAppIds),
   );
   const [meta, setMeta] = useState<MetaDraft>(() => metaOf(initialData));
   const [metaOpen, setMetaOpen] = useState(false);
@@ -158,6 +160,23 @@ export function useMcpEditor({
     // 识别成功就清空输入框：凭据不留在明文框里，内容进表单或批量列表
     setPasteText("");
     setTemplate(null);
+    if (isEdit) {
+      // 编辑态智能粘贴：保持已锁定的服务器键名和元信息不变，直接覆盖连接配置
+      const [item] = result.items;
+      setConn(connectionOf(item.spec));
+      setBatch(null);
+      setTab("form");
+      setJsonError(null);
+      setAttempted(false);
+      setRevealed({});
+      setPaste({
+        ok: true,
+        format: result.format,
+        name: editingId ?? item.name,
+        count: 1,
+      });
+      return;
+    }
     if (result.items.length === 1) {
       const [item] = result.items;
       setName(item.name);
@@ -258,9 +277,9 @@ export function useMcpEditor({
     // 只用「写入到」里能看到的勾选覆盖原值：隐藏只影响界面，覆盖已有服务器时隐藏
     // 应用的开关原样带回，否则会被当成关掉、从那些应用的配置里删掉；不支持 MCP 的
     // 应用（OpenClaw 等）沿用原值，新建时为 false
-    const visibleApps = Object.fromEntries(
-      visibleAppIds.map((app) => [app, apps[app]]),
-    );
+    const visibleApps = hideDeployment
+      ? {}
+      : Object.fromEntries(visibleAppIds.map((app) => [app, apps[app]]));
     const entry: McpServer = {
       ...(base ? { ...base } : {}),
       id,

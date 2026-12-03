@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { useWatch, type UseFormReturn } from "react-hook-form";
 import { type ProviderFormData } from "@/lib/schemas/provider";
 import type { ProviderCategory } from "@/types";
 import { usesGeminiStyleForm } from "@/config/appConfig";
@@ -8,6 +9,11 @@ import { HermesFormFields } from "./HermesFormFields";
 import { hasApiKeyField } from "@/utils/providerConfigUtils";
 import { BillingMultiplierField } from "./BillingMultiplierField";
 import { ClaudeFormFields } from "./ClaudeFormFields";
+import {
+  applyClaudeCompatToggle,
+  readClaudeCompatToggles,
+  type ClaudeCompatToggleKey,
+} from "./CommonConfigEditor";
 import type { DirectModeFormatNotice } from "./shared";
 import { CodexFormFields } from "./CodexFormFields";
 import { GeminiFormFields } from "./GeminiFormFields";
@@ -26,7 +32,6 @@ import type { useClaudeProviderEditor } from "./hooks/useClaudeProviderEditor";
 import type { useCodexProviderEditor } from "./hooks/useCodexProviderEditor";
 import type { useGeminiProviderEditor } from "./hooks/useGeminiProviderEditor";
 import type { useAdditiveProviderForm } from "./hooks/useAdditiveProviderForm";
-import type { UseFormReturn } from "react-hook-form";
 import type { ProviderFormProps, PresetEntry } from "./providerFormTypes";
 import type { getPresetProviderType } from "./helpers/providerFormNormalization";
 
@@ -181,6 +186,7 @@ interface Props
     | "openclawForm"
     | "hermesForm"
   >;
+  handleSettingsConfigChange?: (value: string) => void;
 }
 export function ProviderAgentFields({
   form,
@@ -216,8 +222,31 @@ export function ProviderAgentFields({
   codexEditor,
   geminiEditor,
   additive,
+  handleSettingsConfigChange,
 }: Props) {
   const { t } = useTranslation();
+  const watchedSettingsConfig = useWatch({
+    control: form.control,
+    name: "settingsConfig",
+  });
+  const claudeCompatToggles =
+    appId === "claude"
+      ? readClaudeCompatToggles(watchedSettingsConfig || "{}")
+      : undefined;
+  const handleClaudeCompatToggle = (
+    key: ClaudeCompatToggleKey,
+    checked: boolean,
+  ) => {
+    const current = form.getValues("settingsConfig") || "{}";
+    const next = applyClaudeCompatToggle(current, key, checked);
+    if (next !== null) {
+      if (handleSettingsConfigChange) {
+        handleSettingsConfigChange(next);
+      } else {
+        form.setValue("settingsConfig", next, { shouldDirty: true });
+      }
+    }
+  };
   const {
     selectedPresetId,
     isEndpointModalOpen,
@@ -512,6 +541,8 @@ export function ProviderAgentFields({
           directModeFormatNotice={directModeFormatNotice}
           stackModelRows={shownClaudeStackRows}
           onStackModelRowsChange={handleClaudeStackRowsChange}
+          compatToggles={claudeCompatToggles}
+          onCompatToggleChange={handleClaudeCompatToggle}
         />
       )}
       {appId === "claude" && category === "official" && (

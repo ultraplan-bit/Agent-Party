@@ -1,5 +1,6 @@
 import { type SkillBackupEntry } from "@/hooks/useSkills";
 import type { AppId } from "@/lib/api/types";
+import type { AppIdWith } from "@/config/appSpecs";
 export const BACKUP_DIR = "~/.agent-party/skill-backups";
 
 export type SkillsView = "installed" | "discover";
@@ -17,6 +18,12 @@ export type ConfirmState =
   | { kind: "deleteBackup"; backup: SkillBackupEntry };
 
 export interface UnifiedSkillsPanelProps {
+  /** Single-Agent mode inside AgentPage's Skills tab. */
+  agentApp?: AppIdWith<"skills">;
+  /** Pure shared library mode inside GlobalPage (no cross-app toggle matrix). */
+  libraryOnly?: boolean;
+  /** Jump to the Agent's Profiles tab from the managed-profile banner. */
+  onOpenProfiles?: () => void;
   /** 从旧的 skillsDiscovery 视图进来时直接打开「发现」段 */
   initialView?: SkillsView;
   onInteractionBlockedChange?: (blocked: boolean) => void;

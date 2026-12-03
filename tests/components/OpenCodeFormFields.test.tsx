@@ -590,6 +590,14 @@ describe("OpenCodeFormFields", () => {
     },
   );
 
+  const expandAdvanced = () => {
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /providerForm\.advancedOptionsToggle/,
+      }),
+    );
+  };
+
   it("surfaces existing provider headers", () => {
     renderOpenCodeForm({
       headers: {
@@ -597,6 +605,7 @@ describe("OpenCodeFormFields", () => {
         "X-Title": "Agent Party",
       },
     });
+    expandAdvanced();
 
     expect(screen.getByDisplayValue("HTTP-Referer")).toBeInTheDocument();
     expect(
@@ -612,6 +621,7 @@ describe("OpenCodeFormFields", () => {
       headers: { "X-Title": "Agent Party" },
       onHeadersChange,
     });
+    expandAdvanced();
 
     fireEvent.change(screen.getByDisplayValue("Agent Party"), {
       target: { value: "OpenCode" },
@@ -625,6 +635,7 @@ describe("OpenCodeFormFields", () => {
   it("shows a blank header name for newly added headers", () => {
     const onHeadersChange = vi.fn();
     const { rerender, props } = renderOpenCodeForm({ onHeadersChange });
+    expandAdvanced();
 
     fireEvent.click(screen.getByRole("button", { name: "Add header" }));
 
@@ -647,6 +658,7 @@ describe("OpenCodeFormFields", () => {
       headers: { "X-Title": "Agent Party" },
       onHeadersChange,
     });
+    expandAdvanced();
 
     fireEvent.click(screen.getByRole("button", { name: "Remove header" }));
 
@@ -659,6 +671,7 @@ describe("OpenCodeFormFields", () => {
       headers: { "X-A": "A", "X-B": "B" },
       onHeadersChange,
     });
+    expandAdvanced();
 
     const keyInput = screen.getByDisplayValue("X-B");
     fireEvent.change(keyInput, { target: { value: "x-a" } });
@@ -674,6 +687,7 @@ describe("OpenCodeFormFields", () => {
       headers: { "X-Title": "Agent Party" },
       onHeadersChange,
     });
+    expandAdvanced();
 
     const keyInput = screen.getByDisplayValue("X-Title");
     fireEvent.change(keyInput, { target: { value: "   " } });
@@ -687,6 +701,7 @@ describe("OpenCodeFormFields", () => {
     renderOpenCodeForm({
       extraOptions: { "option-mode": "legacy" },
     });
+    expandAdvanced();
 
     expect(screen.getByDisplayValue("option-mode")).toBeInTheDocument();
     expect(screen.getByDisplayValue("legacy")).toBeInTheDocument();
@@ -695,6 +710,7 @@ describe("OpenCodeFormFields", () => {
   it("shows extra options as an always-visible addable section", () => {
     const onExtraOptionsChange = vi.fn();
     renderOpenCodeForm({ onExtraOptionsChange });
+    expandAdvanced();
 
     const heading = screen.getByText("Extra SDK Options");
     const section = heading.closest("div.border-l");
@@ -724,6 +740,7 @@ describe("OpenCodeFormFields", () => {
       extraOptions: { target: "100", source: "100" },
       onExtraOptionsChange,
     });
+    expandAdvanced();
 
     const keyInput = screen.getByDisplayValue("source");
     fireEvent.change(keyInput, { target: { value: "target" } });

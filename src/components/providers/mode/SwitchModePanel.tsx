@@ -69,6 +69,7 @@ type ListCallbacks = Pick<
   | "onOpenWebsite"
   | "onOpenTerminal"
   | "onCreate"
+  | "onCreateWithPreset"
   | "searchOpen"
   | "onSearchOpenChange"
 >;

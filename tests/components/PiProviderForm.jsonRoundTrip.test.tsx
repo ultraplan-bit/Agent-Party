@@ -7,6 +7,7 @@ import { renderWithQueryClient as render } from "../utils/testQueryClient";
 import {
   completeModel,
   openAdvancedOptions,
+  openRawConfig,
 } from "./piProviderFormTestHelpers";
 
 vi.mock("@/components/JsonEditor", () => ({
@@ -73,6 +74,7 @@ describe("PiProviderForm JSON sync and native round-trip", () => {
       target: { value: "preview-model" },
     });
 
+    openRawConfig();
     const preview = screen.getByLabelText(
       "provider.configJson",
     ) as HTMLTextAreaElement;
@@ -105,6 +107,7 @@ describe("PiProviderForm JSON sync and native round-trip", () => {
     await user.click(
       screen.getByRole("button", { name: "providerPreset.custom" }),
     );
+    openRawConfig();
     const configEditor = screen.getByLabelText(
       "provider.configJson",
     ) as HTMLTextAreaElement;
@@ -170,6 +173,7 @@ describe("PiProviderForm JSON sync and native round-trip", () => {
       />,
     );
 
+    openRawConfig();
     const configEditor = screen.getByLabelText(
       "provider.configJson",
     ) as HTMLTextAreaElement;
@@ -214,6 +218,7 @@ describe("PiProviderForm JSON sync and native round-trip", () => {
       target: { value: "Agent Party label" },
     });
 
+    openRawConfig();
     const configEditor = screen.getByLabelText("provider.configJson");
     fireEvent.change(configEditor, {
       target: {
@@ -315,6 +320,7 @@ describe("PiProviderForm JSON sync and native round-trip", () => {
     );
 
     await user.click(screen.getByText("Kimi", { selector: "span" }));
+    openRawConfig();
     const configEditor = screen.getByLabelText(
       "provider.configJson",
     ) as HTMLTextAreaElement;
@@ -367,6 +373,7 @@ describe("PiProviderForm JSON sync and native round-trip", () => {
       />,
     );
 
+    openRawConfig();
     expect(
       JSON.parse(
         (screen.getByLabelText("provider.configJson") as HTMLTextAreaElement)
@@ -402,6 +409,7 @@ describe("PiProviderForm JSON sync and native round-trip", () => {
       />,
     );
 
+    openRawConfig();
     expect(screen.getByLabelText("provider.configJson")).toHaveValue("{}");
     fireEvent.click(
       screen.getByRole("button", { name: "Save explicit Anthropic" }),
@@ -494,6 +502,7 @@ describe("PiProviderForm JSON sync and native round-trip", () => {
       />,
     );
 
+    openRawConfig();
     const configEditor = screen.getByLabelText(
       "provider.configJson",
     ) as HTMLTextAreaElement;
@@ -637,6 +646,7 @@ describe("PiProviderForm JSON sync and native round-trip", () => {
     expect(document.querySelector("#pi-provider-api-select")).toHaveTextContent(
       "OpenAI Chat Completions",
     );
+    openRawConfig();
     const preview = JSON.parse(
       (screen.getByLabelText("provider.configJson") as HTMLTextAreaElement)
         .value,

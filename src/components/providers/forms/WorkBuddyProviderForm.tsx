@@ -11,7 +11,7 @@ import {
 import { WorkBuddyOfficialSection } from "./WorkBuddyOfficialSection";
 import { BasicFormFields, REQUIRED_LABEL } from "./BasicFormFields";
 import { ProviderPresetSelector } from "./ProviderPresetSelector";
-import { ApiKeySection, EndpointField } from "./shared";
+import { ApiKeySection, EndpointField, RawConfigCollapsible } from "./shared";
 import type { ProviderFormProps } from "./providerFormTypes";
 import {
   PRESET_ENTRIES,
@@ -243,29 +243,31 @@ export function WorkBuddyProviderForm({
         </fieldset>
 
         {!isOfficial && (
-          <div className="space-y-2">
-            <Label htmlFor="workbuddy-settings-config">
-              {t("provider.configJson")}
-            </Label>
-            <JsonEditor
-              id="workbuddy-settings-config"
-              ariaLabel={t("provider.configJson")}
-              value={jsonText}
-              darkMode={isDarkMode}
-              language="json"
-              showValidation
-              height={Math.max(1, jsonText.split("\n").length) * 20 + 20}
-              onChange={(text) => {
-                setJsonText(text);
-                try {
-                  setConfig(configSchema.parse(JSON.parse(text)));
-                  setJsonValid(true);
-                } catch {
-                  setJsonValid(false);
-                }
-              }}
-            />
-          </div>
+          <RawConfigCollapsible fileLabel="config.json" hasError={!jsonValid}>
+            <div className="space-y-2">
+              <Label htmlFor="workbuddy-settings-config">
+                {t("provider.configJson")}
+              </Label>
+              <JsonEditor
+                id="workbuddy-settings-config"
+                ariaLabel={t("provider.configJson")}
+                value={jsonText}
+                darkMode={isDarkMode}
+                language="json"
+                showValidation
+                height={Math.max(1, jsonText.split("\n").length) * 20 + 20}
+                onChange={(text) => {
+                  setJsonText(text);
+                  try {
+                    setConfig(configSchema.parse(JSON.parse(text)));
+                    setJsonValid(true);
+                  } catch {
+                    setJsonValid(false);
+                  }
+                }}
+              />
+            </div>
+          </RawConfigCollapsible>
         )}
         {showButtons && (
           <div className="flex justify-end gap-2">

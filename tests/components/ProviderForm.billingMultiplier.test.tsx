@@ -46,6 +46,11 @@ describe("provider billing multiplier", () => {
           />
         </QueryClientProvider>,
       );
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: /providerForm\.advancedOptionsToggle/,
+        }),
+      );
       const input = await screen.findByDisplayValue("0.5");
       fireEvent.change(input, { target: { value } });
       fireEvent.click(screen.getByRole("button", { name: "save-provider" }));

@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { Activity, Download, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Notice, NoticeSlot } from "@/components/ui/notice";
@@ -16,6 +17,8 @@ export function McpPanelToolbar({
 }: {
   state: Pick<
     McpPanelState,
+    | "agentApp"
+    | "libraryOnly"
     | "appIds"
     | "searchQuery"
     | "setSearchQuery"
@@ -24,6 +27,7 @@ export function McpPanelToolbar({
     | "setSelected"
     | "setBatchApp"
     | "selectedApp"
+    | "connectivity"
     | "interactionBlocked"
     | "controlsDisabled"
     | "serverEntries"
@@ -34,10 +38,15 @@ export function McpPanelToolbar({
     | "failedApps"
     | "showList"
   >;
-  actions: Pick<McpPanelActions, "retryApp" | "handleBulk">;
+  actions: Pick<
+    McpPanelActions,
+    "retryApp" | "handleBulk" | "openAdd" | "handleImport"
+  >;
 }) {
   const { t } = useTranslation();
   const {
+    agentApp,
+    libraryOnly,
     appIds,
     searchQuery,
     setSearchQuery,
@@ -46,6 +55,7 @@ export function McpPanelToolbar({
     setSelected,
     setBatchApp,
     selectedApp,
+    connectivity,
     interactionBlocked,
     controlsDisabled,
     serverEntries,
@@ -56,51 +66,106 @@ export function McpPanelToolbar({
     failedApps,
     showList,
   } = state;
-  const { retryApp, handleBulk } = actions;
+  const { retryApp, handleBulk, openAdd, handleImport } = actions;
+  const effectiveBatchApp = agentApp ?? selectedApp;
+  const enabledCountForAgent = agentApp
+    ? serverEntries.filter(([, server]) => Boolean(server.apps[agentApp]))
+        .length
+    : 0;
   return (
     <>
-      {showList && (
+      {(showList || Boolean(agentApp)) && (
         <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-3 px-6 py-2">
-          <MatrixSearch
-            className="w-[320px] min-w-[180px] shrink"
-            value={searchQuery}
-            onValueChange={setSearchQuery}
-            placeholder={t("mcpPage.searchPlaceholder")}
-            ariaLabel={t("mcp.unifiedPanel.searchAriaLabel")}
-            status={
-              normalizedSearchQuery
-                ? t("appMatrix.found", {
-                    count: filteredServerEntries.length,
-                  })
-                : ""
-            }
-          />
-          <span className="shrink-0 whitespace-nowrap text-caption tabular-nums text-fg-2">
-            {normalizedSearchQuery
-              ? t("mcpPage.countFiltered", {
-                  shown: filteredServerEntries.length,
-                  count: serverEntries.length,
-                })
-              : t("mcpPage.count", { count: serverEntries.length })}
-          </span>
-          <Button
-            type="button"
-            variant="quiet"
-            size="compact"
-            className="ms-auto"
-            disabled={controlsDisabled}
-            onClick={() => {
-              if (interactionBlocked) return;
-              setBatchMode((current) => !current);
-              setSelected(new Set());
-            }}
-          >
-            {t(batchMode ? "resourceUsage.finishBatch" : "resourceUsage.batch")}
-          </Button>
+          {showList && (
+            <>
+              <MatrixSearch
+                className="w-[320px] min-w-[180px] shrink"
+                value={searchQuery}
+                onValueChange={setSearchQuery}
+                placeholder={t("mcpPage.searchPlaceholder")}
+                ariaLabel={t("mcp.unifiedPanel.searchAriaLabel")}
+                status={
+                  normalizedSearchQuery
+                    ? t("appMatrix.found", {
+                        count: filteredServerEntries.length,
+                      })
+                    : ""
+                }
+              />
+              <span className="shrink-0 whitespace-nowrap text-caption tabular-nums text-fg-2">
+                {agentApp
+                  ? t("agentWorkspace.enabledSummary", {
+                      enabled: enabledCountForAgent,
+                      total: serverEntries.length,
+                    })
+                  : normalizedSearchQuery
+                    ? t("mcpPage.countFiltered", {
+                        shown: filteredServerEntries.length,
+                        count: serverEntries.length,
+                      })
+                    : t("mcpPage.count", { count: serverEntries.length })}
+              </span>
+            </>
+          )}
+          <div className="ms-auto flex flex-wrap items-center gap-2">
+            {agentApp && (
+              <>
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="compact"
+                  disabled={!connectivity.canCheck || connectivity.checking}
+                  onClick={connectivity.checkAll}
+                >
+                  <Activity className="h-3.5 w-3.5" strokeWidth={2} />
+                  {t("mcpPage.checkConnectivity")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="compact"
+                  disabled={controlsDisabled}
+                  onClick={() => void handleImport()}
+                >
+                  <Download className="h-3.5 w-3.5" strokeWidth={2} />
+                  {t("mcpPage.importFromApps")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="solid"
+                  size="compact"
+                  disabled={controlsDisabled}
+                  onClick={openAdd}
+                >
+                  <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                  {t("mcpPage.add")}
+                </Button>
+              </>
+            )}
+            {showList && !libraryOnly && (
+              <Button
+                type="button"
+                variant="quiet"
+                size="compact"
+                disabled={controlsDisabled}
+                onClick={() => {
+                  if (interactionBlocked) return;
+                  setBatchMode((current) => !current);
+                  setSelected(new Set());
+                }}
+              >
+                {t(
+                  batchMode
+                    ? "resourceUsage.finishBatch"
+                    : "resourceUsage.batch",
+                )}
+              </Button>
+            )}
+          </div>
         </div>
       )}
 
-      {showList && batchMode && (
+      {showList && batchMode && !libraryOnly && (
         <div className="flex shrink-0 flex-wrap items-center gap-3 border-y border-border bg-subtle px-6 py-3">
           <label className="flex cursor-pointer items-center gap-2 text-caption">
             <Checkbox
@@ -125,29 +190,35 @@ export function McpPanelToolbar({
               count: selectedEntries.length,
             })}
           </label>
-          <select
-            value={selectedApp ?? ""}
-            aria-label={t("resourceUsage.globalTarget")}
-            disabled={controlsDisabled || appIds.length === 0}
-            className="h-8 max-w-full rounded-control border border-border bg-surface px-2 text-caption outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onChange={(event) =>
-              setBatchApp(event.target.value as AppIdWith<"mcp">)
-            }
-          >
-            {appIds.map((app) => (
-              <option key={app} value={app}>
-                {APP_DISPLAY_NAME[app]}
-              </option>
-            ))}
-          </select>
+          {!agentApp && (
+            <select
+              value={selectedApp ?? ""}
+              aria-label={t("resourceUsage.globalTarget")}
+              disabled={controlsDisabled || appIds.length === 0}
+              className="h-8 max-w-full rounded-control border border-border bg-surface px-2 text-caption outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onChange={(event) =>
+                setBatchApp(event.target.value as AppIdWith<"mcp">)
+              }
+            >
+              {appIds.map((app) => (
+                <option key={app} value={app}>
+                  {APP_DISPLAY_NAME[app]}
+                </option>
+              ))}
+            </select>
+          )}
           <Button
             type="button"
             variant="neutral"
             size="compact"
             disabled={
-              controlsDisabled || !selectedApp || selectedEntries.length === 0
+              controlsDisabled ||
+              !effectiveBatchApp ||
+              selectedEntries.length === 0
             }
-            onClick={() => selectedApp && void handleBulk(selectedApp, true)}
+            onClick={() =>
+              effectiveBatchApp && void handleBulk(effectiveBatchApp, true)
+            }
           >
             {t("resourceUsage.enableGlobal")}
           </Button>
@@ -156,9 +227,13 @@ export function McpPanelToolbar({
             variant="quiet"
             size="compact"
             disabled={
-              controlsDisabled || !selectedApp || selectedEntries.length === 0
+              controlsDisabled ||
+              !effectiveBatchApp ||
+              selectedEntries.length === 0
             }
-            onClick={() => selectedApp && void handleBulk(selectedApp, false)}
+            onClick={() =>
+              effectiveBatchApp && void handleBulk(effectiveBatchApp, false)
+            }
           >
             {t("resourceUsage.disableGlobal")}
           </Button>

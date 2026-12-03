@@ -46,9 +46,11 @@ import {
 } from "./hooks";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { toast } from "@/lib/toast";
 import { resolveManagedAccountId } from "@/lib/authBinding";
 import { resolveCodexOfficialIdentity } from "@/utils/providerCapabilities";
 import { appHas } from "@/config/appSpecs";
+import type { SmartFillPayload } from "./presetStep";
 
 export type {
   ProviderFormProps,
@@ -446,6 +448,58 @@ function ProviderFormFull({
       additive,
     });
 
+  const handleSmartFill = (payload: SmartFillPayload) => {
+    if (payload.presetId) {
+      handlePresetChange(payload.presetId);
+    }
+    if (payload.name) {
+      form.setValue("name", payload.name, { shouldDirty: true });
+    }
+    if (payload.websiteUrl) {
+      form.setValue("websiteUrl", payload.websiteUrl, { shouldDirty: true });
+    }
+    if (payload.baseUrl) {
+      if (appId === "claude") {
+        claudeEditor.handleClaudeBaseUrlChange(payload.baseUrl);
+      } else if (appId === "codex") {
+        codexEditor.handleCodexBaseUrlChange(payload.baseUrl);
+      } else if (appId === "gemini" || appId === "agy") {
+        geminiEditor.handleGeminiBaseUrlChange(payload.baseUrl);
+      } else if (appId === "opencode") {
+        opencodeForm.handleOpencodeBaseUrlChange(payload.baseUrl);
+      } else if (appId === "openclaw") {
+        openclawForm.handleOpenclawBaseUrlChange(payload.baseUrl);
+      } else if (appId === "hermes") {
+        hermesForm.handleHermesBaseUrlChange(payload.baseUrl);
+      }
+    }
+    if (payload.apiKey) {
+      if (appId === "claude") {
+        claudeEditor.handleApiKeyChange(payload.apiKey);
+      } else if (appId === "codex") {
+        codexEditor.handleCodexApiKeyChange(payload.apiKey);
+      } else if (appId === "gemini" || appId === "agy") {
+        geminiEditor.handleGeminiApiKeyChange(payload.apiKey);
+      } else if (appId === "opencode") {
+        opencodeForm.handleOpencodeApiKeyChange(payload.apiKey);
+      } else if (appId === "openclaw") {
+        openclawForm.handleOpenclawApiKeyChange(payload.apiKey);
+      } else if (appId === "hermes") {
+        hermesForm.handleHermesApiKeyChange(payload.apiKey);
+      }
+    }
+    if (payload.model) {
+      if (appId === "claude") {
+        claudeEditor.handleModelChange("ANTHROPIC_MODEL", payload.model);
+      } else if (appId === "codex") {
+        codexEditor.handleCodexModelChange(payload.model);
+      } else if (appId === "gemini" || appId === "agy") {
+        geminiEditor.handleGeminiModelChange(payload.model);
+      }
+    }
+    toast.success(t("providerForm.smartFillApplied"));
+  };
+
   return (
     <>
       <Form {...form}>
@@ -463,6 +517,7 @@ function ProviderFormFull({
               onUniversalPresetSelect={onUniversalPresetSelect}
               onManageUniversalProviders={onManageUniversalProviders}
               category={category}
+              onSmartFill={handleSmartFill}
             />
           )}
 
@@ -471,6 +526,8 @@ function ProviderFormFull({
             beforeNameSlot={
               <ProviderKeyField
                 appId={appId}
+                control={form.control}
+                isEditMode={isEditMode}
                 isAnyOmoCategory={isAnyOmoCategory}
                 opencodeForm={opencodeForm}
                 openclawForm={openclawForm}
@@ -519,6 +576,7 @@ function ProviderFormFull({
             codexEditor={codexEditor}
             geminiEditor={geminiEditor}
             additive={additive}
+            handleSettingsConfigChange={handleSettingsConfigChange}
           />
           <ProviderConfigEditors
             form={form}

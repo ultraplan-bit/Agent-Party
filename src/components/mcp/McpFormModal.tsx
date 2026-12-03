@@ -25,6 +25,8 @@ const McpFormModal: React.FC<McpFormModalProps> = ({
   initialData,
   existingServers = {},
   visibleAppIds = APP_IDS_WITH.mcp,
+  defaultEnabledApps,
+  hideDeployment = false,
   onSave,
   onClose,
 }) => {
@@ -34,6 +36,8 @@ const McpFormModal: React.FC<McpFormModalProps> = ({
     initialData,
     existingServers,
     visibleAppIds,
+    defaultEnabledApps,
+    hideDeployment,
     onSave,
   });
   const { batch, saving, savingRef, handleSubmit, title, submitLabel } = editor;
@@ -60,7 +64,12 @@ const McpFormModal: React.FC<McpFormModalProps> = ({
               <McpConnectionFields editor={editor} />
             </>
           )}
-          <McpDeploymentFields editor={editor} visibleAppIds={visibleAppIds} />
+          {!hideDeployment && (
+            <McpDeploymentFields
+              editor={editor}
+              visibleAppIds={visibleAppIds}
+            />
+          )}
         </SheetBody>
 
         <SheetFooter className="h-14 px-6 py-0">

@@ -65,6 +65,9 @@ async function mount(headers?: Record<string, string>) {
       />
     </QueryClientProvider>,
   );
+  fireEvent.click(
+    screen.getByRole("button", { name: /openclaw\.providerKey/ }),
+  );
   await screen.findByText("该供应商已添加到应用配置中，供应商标识不可修改");
   const section = screen
     .getByText("发送 User-Agent")
