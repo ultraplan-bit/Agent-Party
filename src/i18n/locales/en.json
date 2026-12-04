@@ -4660,6 +4660,10 @@
       "proxyNoteSwitch": "You can switch the default provider, manage failover, or adjust aggregated models right inside Local Proxy.",
       "confirmProxy": "Enable Local Proxy",
       "installAndEnableProxy": "Install core & enable",
+      "noEligibleEmpty": "No providers added yet. Add at least one provider before enabling Local Proxy.",
+      "noEligibleAllBlocked": "Current providers (such as official accounts) cannot use Local Proxy. Add a third-party or API provider first.",
+      "cpaInstalledTitle": "CPA proxy core installed",
+      "cpaInstalledBody": "Add an eligible provider, then return here to enable Local Proxy.",
       "needsRouteTitle": "{{provider}} requires Local Proxy",
       "needsRouteLead": "{{provider}}: {{reason}}. If you switch to it directly, {{app}} won't be able to use it.",
       "switchAnyway": "Switch directly anyway",
@@ -4668,7 +4672,8 @@
     },
     "cpaMissing": {
       "title": "CPA proxy core is not installed",
-      "body": "Local Proxy requires the CLIProxyAPI core for request forwarding, auto-failover, and model aggregation. Click below to install it and enable Local Proxy automatically."
+      "body": "Local Proxy requires the CLIProxyAPI core for request forwarding, auto-failover, and model aggregation. Click below to install it and enable Local Proxy automatically.",
+      "bodyInstallOnly": "Local Proxy requires the CLIProxyAPI core for request forwarding, auto-failover, and model aggregation. You can install the core now, then add an eligible provider to enable Local Proxy."
     },
     "localProxy": {
       "routeTitle": "Default route & Auto-Failover",

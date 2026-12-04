@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import {
   Select,
   SelectContent,
@@ -132,6 +133,7 @@ function EnterBody({
   const { t } = useTranslation();
   const appName = APP_DISPLAY_NAME[app];
   const eligible = providers.filter((p) => eligibleIds.includes(p.id));
+  const hasEligible = eligible.length > 0;
   const initialPick =
     defaultPick && eligibleIds.includes(defaultPick)
       ? defaultPick
@@ -139,18 +141,30 @@ function EnterBody({
   const [pick, setPick] = useState(initialPick);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [installedInDialog, setInstalledInDialog] = useState(false);
 
   useEffect(() => {
     setPick(initialPick);
     setError(null);
+    setInstalledInDialog(false);
     // 每次打开按传进来的预选重置
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
-  const cpaMissing = cpaInstall?.status?.installed === false;
-  const canInstallAndEnable =
-    cpaMissing && Boolean(cpaInstall?.status?.platformSupported);
-  const cpaBlocked = cpaMissing && !canInstallAndEnable;
+  const pickValid = eligible.some((provider) => provider.id === pick);
+  useEffect(() => {
+    if (pickValid) return;
+    if (initialPick !== pick) {
+      setPick(initialPick);
+    }
+  }, [pickValid, initialPick, pick]);
+
+  const cpaMissing =
+    cpaInstall?.status?.installed === false && !installedInDialog;
+  const cpaSupported = Boolean(cpaInstall?.status?.platformSupported);
+  const canInstallAndEnable = cpaMissing && cpaSupported && hasEligible;
+  const canInstallOnly = cpaMissing && cpaSupported && !hasEligible;
+  const cpaBlocked = cpaMissing && !cpaSupported;
   const working = busy || Boolean(cpaInstall?.installing);
   const notes =
     app === "claude-desktop"
@@ -166,6 +180,25 @@ function EnterBody({
           t("mode.dialog.proxyNoteSwitch"),
           t("mode.dialog.routeNoteKeepRunning"),
         ];
+
+  const installCoreOnly = async () => {
+    if (!canInstallOnly || !cpaInstall || working) return;
+    logDialog(app, state, "无可用供应商时仅安装 CPA 内核");
+    setBusy(true);
+    setError(null);
+    try {
+      const installedStatus = await cpaInstall.onInstall();
+      if (!installedStatus?.installed) {
+        setError(t("cpaCore.failed"));
+        return;
+      }
+      setInstalledInDialog(true);
+    } catch (err) {
+      setError(extractErrorMessage(err) || t("common.unknown"));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const confirm = async () => {
     if (!pick || working || cpaBlocked) return;
@@ -215,28 +248,46 @@ function EnterBody({
       {cpaMissing && cpaInstall?.status && (
         <CpaInstallBanner
           status={cpaInstall.status}
-          installing={cpaInstall.installing}
+          installing={Boolean(cpaInstall.installing) || (busy && cpaMissing)}
           error={null}
-          showAction={false}
+          showAction={canInstallOnly}
+          body={
+            canInstallOnly ? t("mode.cpaMissing.bodyInstallOnly") : undefined
+          }
+          onInstall={canInstallOnly ? () => void installCoreOnly() : undefined}
         />
+      )}
+
+      {!cpaMissing && installedInDialog && !hasEligible && (
+        <Notice tone="route" title={t("mode.dialog.cpaInstalledTitle")}>
+          {t("mode.dialog.cpaInstalledBody")}
+        </Notice>
       )}
 
       <div className="space-y-1.5">
         <label className="text-caption font-semibold text-fg-2">
           {pickLabel}
         </label>
-        <Select value={pick} onValueChange={setPick} disabled={working}>
-          <SelectTrigger className="h-9" aria-label={pickLabel}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent className="z-[70]">
-            {eligible.map((provider) => (
-              <SelectItem key={provider.id} value={provider.id}>
-                {optionLabel(provider)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {hasEligible ? (
+          <Select value={pick} onValueChange={setPick} disabled={working}>
+            <SelectTrigger className="h-9" aria-label={pickLabel}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="z-[70]">
+              {eligible.map((provider) => (
+                <SelectItem key={provider.id} value={provider.id}>
+                  {optionLabel(provider)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : (
+          <p className="m-0 rounded-control border border-border bg-subtle px-3 py-2 text-caption text-fg-2">
+            {providers.length === 0
+              ? t("mode.dialog.noEligibleEmpty")
+              : t("mode.dialog.noEligibleAllBlocked")}
+          </p>
+        )}
       </div>
 
       <ul className="space-y-1.5 rounded-panel bg-subtle px-4 py-3 text-caption text-fg-2">
@@ -273,8 +324,10 @@ function EnterBody({
           disabled={working || !pick || cpaBlocked}
           onClick={() => void confirm()}
         >
-          {working && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          {cpaInstall?.installing
+          {hasEligible && working && (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          )}
+          {hasEligible && cpaInstall?.installing
             ? t("cpaCore.installing")
             : canInstallAndEnable
               ? t("mode.dialog.installAndEnableProxy")

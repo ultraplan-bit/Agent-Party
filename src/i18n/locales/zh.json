@@ -4660,6 +4660,10 @@
       "proxyNoteSwitch": "之后在「本地代理」中切换默认线路或调整故障转移、模型聚合，都无需手动改写客户端配置。",
       "confirmProxy": "启用本地代理",
       "installAndEnableProxy": "一键安装内核并开启",
+      "noEligibleEmpty": "尚未添加可用供应商。请先添加至少一个供应商，再启用本地代理。",
+      "noEligibleAllBlocked": "当前供应商（如官方账号）不支持走本地代理。请先添加一个第三方或 API 供应商，再启用本地代理。",
+      "cpaInstalledTitle": "CPA 代理内核已安装",
+      "cpaInstalledBody": "添加可用供应商后即可在此启用本地代理。",
       "needsRouteTitle": "{{provider}} 需要本地代理",
       "needsRouteLead": "{{provider}}：{{reason}}。直连切换过去，{{app}} 会无法使用它。",
       "switchAnyway": "仍然直连切换",
@@ -4668,7 +4672,8 @@
     },
     "cpaMissing": {
       "title": "尚未安装 CPA 代理内核",
-      "body": "本地代理依赖 CLIProxyAPI 内核进行请求转发、故障转移与模型聚合。点击下方按钮将自动安装内核并启用本地代理。"
+      "body": "本地代理依赖 CLIProxyAPI 内核进行请求转发、故障转移与模型聚合。点击下方按钮将自动安装内核并启用本地代理。",
+      "bodyInstallOnly": "本地代理依赖 CLIProxyAPI 内核进行请求转发、故障转移与模型聚合。你可以先安装内核，添加可用供应商后再启用本地代理。"
     },
     "localProxy": {
       "routeTitle": "默认线路与自动故障转移",

@@ -4660,6 +4660,10 @@
       "proxyNoteSwitch": "활성화 후 로컬 프록시에서 기본 공급자 변경, 장애 조치 및 모델 통합을 바로 관리할 수 있습니다.",
       "confirmProxy": "로컬 프록시 사용",
       "installAndEnableProxy": "코어 설치 및 활성화",
+      "noEligibleEmpty": "아직 추가된 공급자가 없습니다. 먼저 공급자를 하나 이상 추가한 뒤 로컬 프록시를 활성화하세요.",
+      "noEligibleAllBlocked": "현재 공급자(예: 공식 계정)는 로컬 프록시를 사용할 수 없습니다. 먼저 서드파티 또는 API 공급자를 추가하세요.",
+      "cpaInstalledTitle": "CPA 프록시 코어가 설치되었습니다",
+      "cpaInstalledBody": "사용 가능한 공급자를 추가한 뒤 여기에서 로컬 프록시를 활성화할 수 있습니다.",
       "needsRouteTitle": "{{provider}}에는 로컬 프록시가 필요합니다",
       "needsRouteLead": "{{provider}}: {{reason}}. 직접 연결로 전환하면 {{app}}에서 이 공급자를 사용할 수 없습니다.",
       "switchAnyway": "그래도 직접 연결로 전환",
@@ -4668,7 +4672,8 @@
     },
     "cpaMissing": {
       "title": "CPA 프록시 코어가 설치되지 않았습니다",
-      "body": "로컬 프록시는 요청 전달, 장애 조치 및 모델 통합을 위해 CLIProxyAPI 코어가 필요합니다. 아래 버튼을 누르면 자동으로 설치하고 로컬 프록시를 활성화합니다."
+      "body": "로컬 프록시는 요청 전달, 장애 조치 및 모델 통합을 위해 CLIProxyAPI 코어가 필요합니다. 아래 버튼을 누르면 자동으로 설치하고 로컬 프록시를 활성화합니다.",
+      "bodyInstallOnly": "로컬 프록시는 요청 전달, 장애 조치 및 모델 통합을 위해 CLIProxyAPI 코어가 필요합니다. 먼저 코어를 설치한 뒤 사용 가능한 공급자를 추가해 활성화할 수 있습니다."
     },
     "localProxy": {
       "routeTitle": "기본 경로 및 자동 장애 조치",

@@ -225,6 +225,42 @@ describe("SwitchModePanel — two-state mode toggle & Local Proxy capabilities",
     );
   });
 
+  it("allows installing CPA core from the dialog even when no eligible provider exists yet", async () => {
+    const user = userEvent.setup();
+    mockMode("direct", null);
+    mockCpaInstalled(false);
+    const takeoverCalls = captureTakeover();
+    let installedCalls = 0;
+    server.use(
+      http.post(`${TAURI_ENDPOINT}/install_cpa_core`, () => {
+        installedCalls += 1;
+        return HttpResponse.json({
+          installed: true,
+          version: "8.1.3",
+          path: "/bin/cpa",
+          platformSupported: true,
+        });
+      }),
+    );
+    renderPanel("claude", {});
+
+    await user.click(
+      await screen.findByRole("button", { name: /mode\.names\.proxy/ }),
+    );
+    expect(await screen.findByText("mode.cpaMissing.title")).toBeVisible();
+    expect(screen.getByText("mode.dialog.noEligibleEmpty")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "mode.dialog.confirmProxy" }),
+    ).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "cpaCore.install" }));
+    await waitFor(() => expect(installedCalls).toBe(1));
+    expect(
+      await screen.findByText("mode.dialog.cpaInstalledTitle"),
+    ).toBeVisible();
+    expect(takeoverCalls).toEqual([]);
+  });
+
   it("offers a one-click action to add all remaining eligible providers to the failover queue", async () => {
     const user = userEvent.setup();
     mockMode("route", "a");

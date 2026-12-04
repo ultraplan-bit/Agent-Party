@@ -12,6 +12,8 @@ interface CpaInstallBannerProps {
   onInstall?: () => void;
   /** Whether to render the inline install button (hidden in dialogs whose primary action installs and enables in one click). */
   showAction?: boolean;
+  /** Optional description override when the surrounding flow cannot enable Local Proxy immediately. */
+  body?: string;
 }
 
 /**
@@ -24,6 +26,7 @@ export function CpaInstallBanner({
   error,
   onInstall,
   showAction = true,
+  body,
 }: CpaInstallBannerProps) {
   const { t } = useTranslation();
 
@@ -49,7 +52,7 @@ export function CpaInstallBanner({
       <div className="space-y-1">
         <p className="m-0">
           {status.platformSupported
-            ? t("mode.cpaMissing.body")
+            ? (body ?? t("mode.cpaMissing.body"))
             : t("cpaCore.unsupported")}
         </p>
         {installing && (

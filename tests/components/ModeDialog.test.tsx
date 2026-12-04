@@ -175,6 +175,140 @@ describe("ModeDialog enter Local Proxy", () => {
     await waitFor(() => expect(props.onEnter).toHaveBeenCalledWith("kimi"));
     expect(props.onClose).toHaveBeenCalled();
   });
+
+  it("explains empty providers and still lets the user install CPA core first", async () => {
+    const onInstall = vi.fn().mockResolvedValue({
+      installed: true,
+      version: "8.1.3",
+      path: "/bin/cpa",
+      platformSupported: true,
+    });
+    const props = renderDialog({
+      state: { kind: "enter" },
+      active: "direct",
+      providers: [],
+      directId: null,
+      eligibleIds: [],
+      defaultPick: null,
+      cpaInstall: {
+        status: {
+          installed: false,
+          version: "8.1.3",
+          path: null,
+          platformSupported: true,
+        },
+        installing: false,
+        error: null,
+        onInstall,
+      },
+    });
+
+    expect(screen.getByText("mode.dialog.noEligibleEmpty")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("mode.cpaMissing.bodyInstallOnly"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "mode.dialog.confirmProxy" }),
+    ).toBeDisabled();
+
+    const installBtn = screen.getByRole("button", { name: "cpaCore.install" });
+    expect(installBtn).toBeEnabled();
+    fireEvent.click(installBtn);
+
+    await waitFor(() => expect(onInstall).toHaveBeenCalledTimes(1));
+    expect(
+      await screen.findByText("mode.dialog.cpaInstalledTitle"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("mode.dialog.cpaInstalledBody"),
+    ).toBeInTheDocument();
+    expect(props.onEnter).not.toHaveBeenCalled();
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it("explains when all providers are blocked from routing and surfaces install errors", async () => {
+    const onInstall = vi.fn().mockRejectedValue(new Error("network timeout"));
+    renderDialog({
+      state: { kind: "enter" },
+      active: "direct",
+      providers: [provider("official", "Claude Official")],
+      directId: "official",
+      eligibleIds: [],
+      defaultPick: "official",
+      cpaInstall: {
+        status: {
+          installed: false,
+          version: "8.1.3",
+          path: null,
+          platformSupported: true,
+        },
+        installing: false,
+        error: null,
+        onInstall,
+      },
+    });
+
+    expect(
+      screen.getByText("mode.dialog.noEligibleAllBlocked"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "cpaCore.install" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "network timeout",
+    );
+  });
+
+  it("syncs default selection when eligible providers arrive after the dialog opens", async () => {
+    const onEnter = vi.fn().mockResolvedValue(undefined);
+    const onClose = vi.fn();
+    const state = { kind: "enter" as const };
+    const baseProps: ComponentProps<typeof ModeDialog> = {
+      app: "claude",
+      state,
+      active: "direct",
+      providers: [],
+      directId: null,
+      eligibleIds: [],
+      defaultPick: null,
+      cpaInstall: {
+        status: {
+          installed: true,
+          version: "8.1.3",
+          path: "/bin/cpa",
+          platformSupported: true,
+        },
+        installing: false,
+        error: null,
+        onInstall: vi.fn(),
+      },
+      onClose,
+      onEnter,
+      onExit: vi.fn().mockResolvedValue(undefined),
+      onSwitchDirect: vi.fn(),
+    };
+
+    const { rerender } = render(<ModeDialog {...baseProps} />);
+    expect(
+      screen.getByRole("button", { name: "mode.dialog.confirmProxy" }),
+    ).toBeDisabled();
+
+    rerender(
+      <ModeDialog
+        {...baseProps}
+        providers={[provider("kimi", "Kimi")]}
+        eligibleIds={["kimi"]}
+        defaultPick="kimi"
+      />,
+    );
+
+    const confirm = screen.getByRole("button", {
+      name: "mode.dialog.confirmProxy",
+    });
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+    await waitFor(() => expect(onEnter).toHaveBeenCalledWith("kimi"));
+    expect(onClose).toHaveBeenCalled();
+  });
 });
 
 describe("ModeDialog exit", () => {

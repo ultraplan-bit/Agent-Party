@@ -4589,6 +4589,10 @@
       "proxyNoteSwitch": "Etkinleştirdikten sonra varsayılan sağlayıcıyı değiştirebilir, otomatik yedeklemeyi ve model birleştirmeyi doğrudan Yerel Proxy içinde yönetebilirsiniz.",
       "confirmProxy": "Yerel Proxy'yi Etkinleştir",
       "installAndEnableProxy": "Çekirdeği kur ve etkinleştir",
+      "noEligibleEmpty": "Henüz sağlayıcı eklenmedi. Yerel Proxy'yi etkinleştirmeden önce en az bir sağlayıcı ekleyin.",
+      "noEligibleAllBlocked": "Mevcut sağlayıcılar (ör. resmi hesaplar) Yerel Proxy'yi kullanamaz. Önce üçüncü taraf veya API sağlayıcısı ekleyin.",
+      "cpaInstalledTitle": "CPA proxy çekirdeği kuruldu",
+      "cpaInstalledBody": "Uygun bir sağlayıcı ekledikten sonra buradan Yerel Proxy'yi etkinleştirebilirsiniz.",
       "needsRouteTitle": "{{provider}} için Yerel Proxy gerekiyor",
       "needsRouteLead": "{{provider}}: {{reason}}. Doğrudan geçiş yaparsanız {{app}} onu kullanamayacaktır.",
       "switchAnyway": "Yine de doğrudan geçiş yap",
@@ -4597,7 +4601,8 @@
     },
     "cpaMissing": {
       "title": "CPA proxy çekirdeği kurulu değil",
-      "body": "Yerel Proxy, istek yönlendirme, otomatik yedekleme ve model birleştirme için CLIProxyAPI çekirdeğine ihtiyaç duyar. Çekirdeği kurup Yerel Proxy'yi otomatik etkinleştirmek için aşağıya tıklayın."
+      "body": "Yerel Proxy, istek yönlendirme, otomatik yedekleme ve model birleştirme için CLIProxyAPI çekirdeğine ihtiyaç duyar. Çekirdeği kurup Yerel Proxy'yi otomatik etkinleştirmek için aşağıya tıklayın.",
+      "bodyInstallOnly": "Yerel Proxy, istek yönlendirme, otomatik yedekleme ve model birleştirme için CLIProxyAPI çekirdeğine ihtiyaç duyar. Çekirdeği şimdi kurup ardından uygun bir sağlayıcı ekleyerek Yerel Proxy'yi etkinleştirebilirsiniz."
     },
     "localProxy": {
       "routeTitle": "Varsayılan rota ve Otomatik Yedekleme",

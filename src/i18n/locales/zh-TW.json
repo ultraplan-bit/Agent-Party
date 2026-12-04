@@ -4660,6 +4660,10 @@
       "proxyNoteSwitch": "之後在「本機代理」中切換預設線路或調整故障轉移、模型聚合，都無需手動改寫用戶端設定。",
       "confirmProxy": "啟用本機代理",
       "installAndEnableProxy": "一鍵安裝核心並開啟",
+      "noEligibleEmpty": "尚未新增可用供應商。請先新增至少一個供應商，再啟用本機代理。",
+      "noEligibleAllBlocked": "目前供應商（如官方帳號）不支援走本機代理。請先新增一個第三方或 API 供應商，再啟用本機代理。",
+      "cpaInstalledTitle": "CPA 代理核心已安裝",
+      "cpaInstalledBody": "新增可用供應商後即可在此啟用本機代理。",
       "needsRouteTitle": "{{provider}} 需要本機代理",
       "needsRouteLead": "{{provider}}：{{reason}}。直連切換過去，{{app}} 會無法使用它。",
       "switchAnyway": "仍然直連切換",
@@ -4668,7 +4672,8 @@
     },
     "cpaMissing": {
       "title": "尚未安裝 CPA 代理核心",
-      "body": "本機代理依賴 CLIProxyAPI 核心進行請求轉發、故障轉移與模型聚合。點擊下方按鈕將自動安裝核心並啟用本機代理。"
+      "body": "本機代理依賴 CLIProxyAPI 核心進行請求轉發、故障轉移與模型聚合。點擊下方按鈕將自動安裝核心並啟用本機代理。",
+      "bodyInstallOnly": "本機代理依賴 CLIProxyAPI 核心進行請求轉發、故障轉移與模型聚合。你可以先安裝核心，新增可用供應商後再啟用本機代理。"
     },
     "localProxy": {
       "routeTitle": "預設線路與自動故障轉移",

@@ -4660,6 +4660,10 @@
       "proxyNoteSwitch": "Danach können Sie Standardanbieter, Failover und Modellaggregation direkt im lokalen Proxy verwalten.",
       "confirmProxy": "Lokalen Proxy aktivieren",
       "installAndEnableProxy": "Kern installieren & aktivieren",
+      "noEligibleEmpty": "Noch keine Anbieter vorhanden. Fügen Sie mindestens einen Anbieter hinzu, bevor Sie den lokalen Proxy aktivieren.",
+      "noEligibleAllBlocked": "Aktuelle Anbieter (z. B. offizielle Konten) können den lokalen Proxy nicht nutzen. Fügen Sie zuerst einen Drittanbieter- oder API-Anbieter hinzu.",
+      "cpaInstalledTitle": "CPA-Proxy-Kern installiert",
+      "cpaInstalledBody": "Fügen Sie einen geeigneten Anbieter hinzu und aktivieren Sie dann hier den lokalen Proxy.",
       "needsRouteTitle": "{{provider}} benötigt lokalen Proxy",
       "needsRouteLead": "{{provider}}: {{reason}}. Wenn Sie direkt dorthin wechseln, kann {{app}} ihn nicht verwenden.",
       "switchAnyway": "Trotzdem direkt wechseln",
@@ -4668,7 +4672,8 @@
     },
     "cpaMissing": {
       "title": "CPA-Proxy-Kern nicht installiert",
-      "body": "Der lokale Proxy benötigt den CLIProxyAPI-Kern für Weiterleitung, Failover und Modellaggregation. Klicken Sie unten, um ihn zu installieren und den lokalen Proxy direkt zu aktivieren."
+      "body": "Der lokale Proxy benötigt den CLIProxyAPI-Kern für Weiterleitung, Failover und Modellaggregation. Klicken Sie unten, um ihn zu installieren und den lokalen Proxy direkt zu aktivieren.",
+      "bodyInstallOnly": "Der lokale Proxy benötigt den CLIProxyAPI-Kern für Weiterleitung, Failover und Modellaggregation. Sie können den Kern jetzt installieren und danach einen geeigneten Anbieter hinzufügen."
     },
     "localProxy": {
       "routeTitle": "Standardroute & Automatisches Failover",
