@@ -9,7 +9,9 @@ interface CpaInstallBannerProps {
   status: CpaCoreStatus;
   installing: boolean;
   error: unknown;
-  onInstall: () => void;
+  onInstall?: () => void;
+  /** Whether to render the inline install button (hidden in dialogs whose primary action installs and enables in one click). */
+  showAction?: boolean;
 }
 
 /**
@@ -21,6 +23,7 @@ export function CpaInstallBanner({
   installing,
   error,
   onInstall,
+  showAction = true,
 }: CpaInstallBannerProps) {
   const { t } = useTranslation();
 
@@ -29,7 +32,7 @@ export function CpaInstallBanner({
       tone="warning"
       title={t("mode.cpaMissing.title")}
       actions={
-        status.platformSupported ? (
+        showAction && status.platformSupported && onInstall ? (
           <Button
             type="button"
             variant="route"

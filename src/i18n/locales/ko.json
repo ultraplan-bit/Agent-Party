@@ -4590,9 +4590,9 @@
     "queueMoved": "{{name}} 항목을 {{position}}번째 위치로 이동했습니다.",
     "status": {
       "directLead": "직접 연결 적용 중 · 연결 대상",
-      "routeLead": "라우팅 적용 중",
+      "routeLead": "로컬 프록시 적용 중",
       "byQueue": "대기열 순서에 따라 선택",
-      "stackLead": "통합 적용 중 · 기본값",
+      "stackLead": "로컬 프록시(통합 켜짐) · 기본값",
       "stackValue": "{{name}} · 그 외 공급자 {{count}}곳, 총 모델 {{models}}개"
     },
     "activate": {
@@ -4661,20 +4661,24 @@
       "proxyDefaultProvider": "기본 경로 공급자",
       "proxyNoteSwitch": "활성화 후 로컬 프록시에서 기본 공급자 변경, 장애 조치 및 모델 통합을 바로 관리할 수 있습니다.",
       "confirmProxy": "로컬 프록시 사용",
+      "installAndEnableProxy": "코어 설치 및 활성화",
       "needsRouteTitle": "{{provider}}에는 로컬 프록시가 필요합니다",
       "needsRouteLead": "{{provider}}: {{reason}}. 직접 연결로 전환하면 {{app}}에서 이 공급자를 사용할 수 없습니다.",
       "switchAnyway": "그래도 직접 연결로 전환",
-      "routeAndUse": "로컬 프록시를 켜고 사용"
+      "routeAndUse": "로컬 프록시를 켜고 사용",
+      "installAndRouteUse": "코어 설치 및 활성화"
     },
     "cpaMissing": {
       "title": "CPA 프록시 코어가 설치되지 않았습니다",
-      "body": "로컬 프록시는 요청 전달, 장애 조치 및 모델 통합을 위해 CLIProxyAPI 코어가 필요합니다. 여기에서 설치하면 바로 활성화할 수 있습니다."
+      "body": "로컬 프록시는 요청 전달, 장애 조치 및 모델 통합을 위해 CLIProxyAPI 코어가 필요합니다. 아래 버튼을 누르면 자동으로 설치하고 로컬 프록시를 활성화합니다."
     },
     "localProxy": {
       "routeTitle": "기본 경로 및 자동 장애 조치",
       "defaultRouteTitle": "기본 경로",
       "routeDesc": "기본 전달 공급자를 선택합니다. 자동 장애 조치를 켜면 기본 공급자와 사용 가능한 나머지 공급자가 우선순위 대기열에 추가됩니다.",
       "failoverActiveDesc": "자동 장애 조치 활성화됨: 대기열 우선순위에 따라 전달하고 오류 시 다음 공급자로 자동 전환합니다.",
+      "addAllToQueue": "사용 가능한 공급자 모두 추가 ({{count}})",
+      "addedAllToQueue": "사용 가능한 공급자 {{count}}개를 장애 조치 대기열에 추가했습니다.",
       "stackTitle": "다중 공급자 모델 통합",
       "stackActiveBadge": "추가 {{count}}개 · 모델 {{models}}개",
       "stackDesc": "추가 공급자를 켜면 기본 공급자를 바꾸지 않고도 해당 모델을 /model 목록에 함께 표시합니다.",
@@ -4797,15 +4801,15 @@
     "logging": "요청 사용량 기록",
     "loggingHelp": "끄면 사용량 페이지에 라우팅 요청의 개별 내역이 기록되지 않습니다.",
     "usingApps": "라우팅을 사용하는 앱 · {{count}}",
-    "noApps": "라우팅을 사용하는 앱이 없습니다. 앱 페이지의 라우팅 또는 통합 탭에서 시작하세요.",
+    "noApps": "로컬 프록시를 사용하는 앱이 없습니다. 앱 페이지에서 로컬 프록시로 전환해 활성화하세요.",
     "routeDetail": "라우팅 대상: {{name}}",
     "stackDetail": "기본 {{name}}",
     "goTo": "열기",
     "exitAll": "모두 직접 연결로 되돌리기",
     "exitAllTitle": "모든 앱을 직접 연결로 되돌리시겠습니까?",
-    "exitAllMessage": "라우팅 또는 통합 모드인 모든 앱에 직접 연결 설정을 복원한 후 라우팅 서비스를 중지합니다. 라우팅 대상, 대기열 및 통합 목록은 유지됩니다.",
+    "exitAllMessage": "로컬 프록시 모드인 모든 앱에 직접 연결 설정을 복원한 후 프록시 서비스를 중지합니다. 기본 경로, 대기열 및 통합 목록은 유지됩니다.",
     "exitAllConfirm": "모두 직접 연결로 되돌리기",
-    "failoverHelp": "각 Agent의 시간 제한과 재시도를 설정합니다. 대기열은 각 Agent의 라우팅 탭에서 관리합니다."
+    "failoverHelp": "각 Agent의 시간 제한과 재시도를 설정합니다. 대기열은 각 Agent 페이지의 로컬 프록시에서 관리합니다."
   },
   "quota": {
     "tierShort": "{{label}} {{value}}%",

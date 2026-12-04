@@ -82,19 +82,9 @@ pub(super) fn problem_text(texts: &TrayTexts, problem: &TrayProblem) -> String {
         TrayProblem::ServiceDown { port } => {
             fill(texts.problem_service_down, &[("port", &port.to_string())])
         }
-        TrayProblem::AttachFailed { app, stack } => fill(
+        TrayProblem::AttachFailed { app, .. } => fill(
             texts.problem_attach_failed,
-            &[
-                ("app", app_display_name(app)),
-                (
-                    "mode",
-                    if *stack {
-                        texts.mode_stack
-                    } else {
-                        texts.mode_route
-                    },
-                ),
-            ],
+            &[("app", app_display_name(app)), ("mode", texts.mode_proxy)],
         ),
         TrayProblem::SwitchFailed { app, reason } => fill(
             texts.problem_switch_failed,
@@ -122,8 +112,7 @@ pub(super) fn app_row_title(texts: &TrayTexts, snapshot: &AppSnapshot) -> String
     let mut parts: Vec<String> = vec![app_display_name(&snapshot.app).to_string()];
     let current = snapshot.current();
     let mode_word = match snapshot.mode {
-        TrayMode::Route | TrayMode::Failover => Some(texts.mode_route),
-        TrayMode::Stack => Some(texts.mode_stack),
+        TrayMode::Route | TrayMode::Failover | TrayMode::Stack => Some(texts.mode_proxy),
         TrayMode::Direct => None,
     };
     if let Some(word) = mode_word {

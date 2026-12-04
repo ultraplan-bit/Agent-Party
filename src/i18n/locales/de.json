@@ -4590,9 +4590,9 @@
     "queueMoved": "{{name}} an Position {{position}} verschoben.",
     "status": {
       "directLead": "Direkt ist aktiv · verbunden mit",
-      "routeLead": "Routing ist aktiv",
+      "routeLead": "Lokaler Proxy ist aktiv",
       "byQueue": "nach Warteschlange",
-      "stackLead": "Aggregation ist aktiv · Standard",
+      "stackLead": "Lokaler Proxy (Aggregation aktiv) · Standard",
       "stackValue": "{{name}} · {{count}} weitere mit {{models}} Modellen"
     },
     "activate": {
@@ -4661,20 +4661,24 @@
       "proxyDefaultProvider": "Standard-Route-Anbieter",
       "proxyNoteSwitch": "Danach können Sie Standardanbieter, Failover und Modellaggregation direkt im lokalen Proxy verwalten.",
       "confirmProxy": "Lokalen Proxy aktivieren",
+      "installAndEnableProxy": "Kern installieren & aktivieren",
       "needsRouteTitle": "{{provider}} benötigt lokalen Proxy",
       "needsRouteLead": "{{provider}}: {{reason}}. Wenn Sie direkt dorthin wechseln, kann {{app}} ihn nicht verwenden.",
       "switchAnyway": "Trotzdem direkt wechseln",
-      "routeAndUse": "Lokalen Proxy aktivieren und verwenden"
+      "routeAndUse": "Lokalen Proxy aktivieren und verwenden",
+      "installAndRouteUse": "Kern installieren & aktivieren"
     },
     "cpaMissing": {
       "title": "CPA-Proxy-Kern nicht installiert",
-      "body": "Der lokale Proxy benötigt den CLIProxyAPI-Kern für Weiterleitung, Failover und Modellaggregation. Installieren Sie ihn hier, um fortzufahren."
+      "body": "Der lokale Proxy benötigt den CLIProxyAPI-Kern für Weiterleitung, Failover und Modellaggregation. Klicken Sie unten, um ihn zu installieren und den lokalen Proxy direkt zu aktivieren."
     },
     "localProxy": {
       "routeTitle": "Standardroute & Automatisches Failover",
       "defaultRouteTitle": "Standardroute",
       "routeDesc": "Wählen Sie den Standardanbieter. Wenn Failover aktiviert ist, werden der Standardanbieter und weitere geeignete Anbieter in die Prioritätswarteschlange aufgenommen.",
       "failoverActiveDesc": "Automatisches Failover ist aktiv: Anfragen folgen der Warteschlangenpriorität und wechseln bei Fehlern automatisch weiter.",
+      "addAllToQueue": "Alle geeigneten hinzufügen ({{count}})",
+      "addedAllToQueue": "{{count}} geeignete Anbieter zur Failover-Warteschlange hinzugefügt.",
       "stackTitle": "Modellaggregation über mehrere Anbieter",
       "stackActiveBadge": "{{count}} weitere · {{models}} Modelle",
       "stackDesc": "Aktivieren Sie zusätzliche Anbieter, um deren Modelle zusätzlich in /model bereitzustellen, ohne den Standardanbieter zu wechseln.",
@@ -4797,15 +4801,15 @@
     "logging": "Anfragenutzung aufzeichnen",
     "loggingHelp": "Wenn aus, enthält die Nutzung keine Details pro Anfrage für gerouteten Anfragen.",
     "usingApps": "Apps mit Routing · {{count}}",
-    "noApps": "Keine App verwendet Routing. Aktivieren Sie es auf dem Tab „Routing“ oder „Aggregation“ der Seite einer App.",
+    "noApps": "Keine App verwendet den lokalen Proxy. Wechseln Sie auf der Seite einer App zu „Lokaler Proxy“, um ihn zu aktivieren.",
     "routeDetail": "Routing zu {{name}}",
     "stackDetail": "Standard {{name}}",
     "goTo": "Öffnen",
     "exitAll": "Alle zurück auf Direkt stellen",
     "exitAllTitle": "Alle Apps zurück auf Direkt stellen?",
-    "exitAllMessage": "Für Apps im Modus Routing oder Aggregation wird ihre Direkt-Konfiguration zurückgeschrieben, danach wird der Routing-Dienst gestoppt. Routing-Ziele, Warteschlangen und Aggregationslisten bleiben erhalten.",
+    "exitAllMessage": "Für Apps im lokalen Proxy wird ihre Direkt-Konfiguration zurückgeschrieben, danach wird der Proxy-Dienst gestoppt. Standardrouten, Warteschlangen und Aggregationslisten bleiben erhalten.",
     "exitAllConfirm": "Alle zurück auf Direkt stellen",
-    "failoverHelp": "Hier werden Wiederholungen und Zeitlimits je Agent festgelegt. Die Failover-Warteschlange wird im Routing-Tab des Agent verwaltet."
+    "failoverHelp": "Hier werden Wiederholungen und Zeitlimits je Agent festgelegt. Die Failover-Warteschlange wird im lokalen Proxy des Agent verwaltet."
   },
   "quota": {
     "tierShort": "{{label}} {{value}} %",

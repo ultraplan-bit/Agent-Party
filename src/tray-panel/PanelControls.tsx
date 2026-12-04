@@ -21,7 +21,7 @@ export const FOCUS_RING =
 
 // ─── 主面板的应用行 ───────────────────────────────────────────────────────────
 
-// 模式名用主界面的模式色（与 ModeTabs 的 MODE_TONE.text 同一组 token），一眼分出直连 / 路由 / 聚合。
+// 模式名用主界面的模式色（与 ModeTabs 的 MODE_TONE.text 同一组 token），一眼分出直连 / 本地代理（含聚合状态色）。
 const MODE_TEXT: Record<AppMode, string> = {
   direct: "text-direct-text",
   route: "text-route-text",

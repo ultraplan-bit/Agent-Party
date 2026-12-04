@@ -4590,9 +4590,9 @@
     "queueMoved": "{{name}} moved to position {{position}}.",
     "status": {
       "directLead": "Direct is active · connected to",
-      "routeLead": "Routing is active",
+      "routeLead": "Local Proxy is active",
       "byQueue": "by queue",
-      "stackLead": "Aggregation is active · default",
+      "stackLead": "Local Proxy (Aggregation on) · default",
       "stackValue": "{{name}} · {{count}} more with {{models}} models"
     },
     "activate": {
@@ -4611,10 +4611,10 @@
       "attachFailed": "{{mode}} couldn't reconnect last time, so {{app}} went back to direct."
     },
     "toast": {
-      "enteredRoute": "{{app}} is now routing → {{provider}}.",
-      "enteredStack": "{{app}} switched to Aggregation. Restart {{app}} to see the aggregated models in /model.",
-      "enteredStackLive": "{{app}} switched to Aggregation. The aggregated models are now in /model.",
-      "enteredStackDesktop": "{{app}} switched to Aggregation. Restart {{app}} to see the aggregated models in its model list.",
+      "enteredRoute": "{{app}} is now using Local Proxy → {{provider}}.",
+      "enteredStack": "Model aggregation enabled for {{app}}. Restart {{app}} to see the aggregated models in /model.",
+      "enteredStackLive": "Model aggregation enabled for {{app}}. The aggregated models are now in /model.",
+      "enteredStackDesktop": "Model aggregation enabled for {{app}}. Restart {{app}} to see the aggregated models in its model list.",
       "exited": "Back to direct: {{app}} now connects to {{provider}} directly.",
       "routeRemembered": "Provider {{provider}} saved for when the client connects through routing or aggregation.",
       "routeTargetChanged": "Route target set to {{provider}}.",
@@ -4661,20 +4661,24 @@
       "proxyDefaultProvider": "Default route provider",
       "proxyNoteSwitch": "You can switch the default provider, manage failover, or adjust aggregated models right inside Local Proxy.",
       "confirmProxy": "Enable Local Proxy",
+      "installAndEnableProxy": "Install core & enable",
       "needsRouteTitle": "{{provider}} requires Local Proxy",
       "needsRouteLead": "{{provider}}: {{reason}}. If you switch to it directly, {{app}} won't be able to use it.",
       "switchAnyway": "Switch directly anyway",
-      "routeAndUse": "Enable Local Proxy and use it"
+      "routeAndUse": "Enable Local Proxy and use it",
+      "installAndRouteUse": "Install core & enable"
     },
     "cpaMissing": {
       "title": "CPA proxy core is not installed",
-      "body": "Local Proxy requires the CLIProxyAPI core for request forwarding, auto-failover, and model aggregation. Install it here to enable Local Proxy."
+      "body": "Local Proxy requires the CLIProxyAPI core for request forwarding, auto-failover, and model aggregation. Click below to install it and enable Local Proxy automatically."
     },
     "localProxy": {
       "routeTitle": "Default route & Auto-Failover",
       "defaultRouteTitle": "Default route",
       "routeDesc": "Pick the default forwarding provider. Turning on Auto-Failover adds the default and remaining eligible providers into the priority queue.",
       "failoverActiveDesc": "Auto-Failover is active: requests follow queue priority and automatically fail over on upstream errors.",
+      "addAllToQueue": "Add all eligible ({{count}})",
+      "addedAllToQueue": "Added {{count}} eligible providers to the failover queue.",
       "stackTitle": "Multi-provider model aggregation",
       "stackActiveBadge": "{{count}} extra · {{models}} models",
       "stackDesc": "Enable additional providers to expose their models in /model without switching your default provider.",
@@ -4720,7 +4724,7 @@
     },
     "chip": {
       "official": "Official",
-      "needsRoute": "Needs routing",
+      "needsRoute": "Needs Local Proxy",
       "directWhenDirect": "Used when direct",
       "default": "Default",
       "models": "{{count}} models",
@@ -4737,7 +4741,7 @@
       "needsRoute": "Needs routing: {{reason}}; can't connect directly.",
       "defaultCannotRemove": "The default can't be removed. Make another provider the default first.",
       "inUseCannotDelete": "The provider in use can't be deleted. Switch to another one first.",
-      "directDefaultCannotDelete": "Leaving routing switches back to this provider, so it can't be deleted. On the direct page, choose \"Back to direct and use\" on another provider first.",
+      "directDefaultCannotDelete": "Leaving Local Proxy switches back to this provider, so it can't be deleted. Switch back to direct and pick another provider first.",
       "noFailover": "Official accounts can't join the failover queue: they use the client's own login and can't rotate with other providers."
     },
     "section": {
@@ -4797,15 +4801,15 @@
     "logging": "Record request usage",
     "loggingHelp": "When off, Usage has no per-request details for routed requests.",
     "usingApps": "Apps using routing · {{count}}",
-    "noApps": "No app is using routing. Enter it from the Routing or Aggregation tab on an app's page.",
+    "noApps": "No app is using Local Proxy. Switch to Local Proxy on an app's page to enable it.",
     "routeDetail": "Routing to {{name}}",
     "stackDetail": "Default {{name}}",
     "goTo": "Open",
     "exitAll": "Switch all back to direct",
     "exitAllTitle": "Switch every app back to direct?",
-    "exitAllMessage": "Apps in routing or Aggregation mode get their direct config written back, then the routing service stops. Route targets, queues and aggregation lists are kept.",
+    "exitAllMessage": "Apps using Local Proxy get their direct config written back, then the proxy service stops. Default routes, failover queues, and aggregation lists are kept.",
     "exitAllConfirm": "Switch all back to direct",
-    "failoverHelp": "Set each Agent's retry and timeout values here. Manage its failover queue on the Agent's Routing tab."
+    "failoverHelp": "Set each Agent's retry and timeout values here. Manage its failover queue inside Local Proxy on the Agent's page."
   },
   "quota": {
     "tierShort": "{{label}} {{value}}%",

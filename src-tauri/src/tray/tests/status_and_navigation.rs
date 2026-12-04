@@ -14,7 +14,7 @@ fn tooltip_names_the_first_problem_and_is_plain_otherwise() {
     ];
     assert_eq!(
         tray_tooltip(&zh(), &problems),
-        "Agent Party · 需要处理：路由服务没在运行（端口 15721）"
+        "Agent Party · 需要处理：本地代理服务没在运行（端口 15721）"
     );
     let long = [TrayProblem::SwitchFailed {
         app: AppType::Codex,
@@ -104,7 +104,7 @@ fn feedback_row_is_a_grey_line_after_the_problems() {
     assert_eq!(
         texts_of(&menu[..4]),
         [
-            "路由服务没在运行（端口 15721）",
+            "本地代理服务没在运行（端口 15721）",
             "Codex 已切换到 DeepSeek，重启 Codex 后生效",
             "---",
             "打开 Agent Party",

@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { Route, Settings2 } from "lucide-react";
+import { ListPlus, Route, Settings2 } from "lucide-react";
 import { badgeVariants } from "@/components/ui/badge";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { Switch } from "@/components/ui/switch";
@@ -12,6 +12,7 @@ import type { Provider } from "@/types";
 import type { AppMode, StartupAttachFailure } from "@/types/proxy";
 import { settingsApi } from "@/lib/api";
 import { cpaApi, cpaCoreQueryKey } from "@/lib/api/cpa";
+import { failoverApi } from "@/lib/api/failover";
 import { providersApi } from "@/lib/api/providers";
 import { proxyApi } from "@/lib/api/proxy";
 import { useSettingsQuery } from "@/lib/query";
@@ -36,7 +37,10 @@ import {
 } from "@/lib/query/cpa";
 import { useModeActions } from "@/hooks/useModeActions";
 import { getRoutingReason } from "@/utils/routingReason";
-import { CODEX_OFFICIAL_PROVIDER_ID } from "@/utils/providerCapabilities";
+import {
+  CODEX_OFFICIAL_PROVIDER_ID,
+  supportsFailover,
+} from "@/utils/providerCapabilities";
 import { routeSwitchNotification } from "@/utils/routeSwitchNotification";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { Button } from "@/components/ui/button";
@@ -337,17 +341,21 @@ export function SwitchModePanel({
     try {
       // 开启自动故障转移时若聚合正开着，先平滑关闭聚合（保留成员名单），再开故障转移
       if (enabled && stackActive) {
-        await modeActions.enter("route", routeId, nameOf(routeId));
+        try {
+          await modeActions.enter("route", routeId, nameOf(routeId));
+        } catch (error) {
+          toast.error(
+            t("mode.toast.failed", {
+              detail: extractErrorMessage(error) || t("common.unknown"),
+            }),
+          );
+          return;
+        }
       }
-      await setFailover.mutateAsync({ appType: app, enabled });
-    } catch (error) {
-      // setFailover / modeActions 已在各自回调里展示提示，必要时补兜底提示
-      if (enabled && stackActive) {
-        toast.error(
-          t("mode.toast.failed", {
-            detail: extractErrorMessage(error) || t("common.unknown"),
-          }),
-        );
+      try {
+        await setFailover.mutateAsync({ appType: app, enabled });
+      } catch {
+        // setFailover 的 onError 已展示提示
       }
     } finally {
       setCapabilityBusy(false);
@@ -384,19 +392,26 @@ export function SwitchModePanel({
     setCapabilityBusy(true);
     try {
       if (enabled && hasFailover && failoverOn) {
-        await setFailover.mutateAsync({ appType: app, enabled: false });
+        try {
+          await setFailover.mutateAsync({ appType: app, enabled: false });
+        } catch {
+          // setFailover 的 onError 已提示用户
+          return;
+        }
       }
-      await modeActions.enter(
-        enabled ? "stack" : "route",
-        routeId,
-        nameOf(routeId),
-      );
-    } catch (error) {
-      toast.error(
-        t("mode.toast.failed", {
-          detail: extractErrorMessage(error) || t("common.unknown"),
-        }),
-      );
+      try {
+        await modeActions.enter(
+          enabled ? "stack" : "route",
+          routeId,
+          nameOf(routeId),
+        );
+      } catch (error) {
+        toast.error(
+          t("mode.toast.failed", {
+            detail: extractErrorMessage(error) || t("common.unknown"),
+          }),
+        );
+      }
     } finally {
       setCapabilityBusy(false);
     }
@@ -408,20 +423,36 @@ export function SwitchModePanel({
   ) => {
     setCapabilityBusy(true);
     try {
-      await setStackMember.mutateAsync({
-        appType: app,
-        providerId: provider.id,
-        enabled,
-      });
+      try {
+        await setStackMember.mutateAsync({
+          appType: app,
+          providerId: provider.id,
+          enabled,
+        });
+      } catch {
+        // setStackMember 的 onError 已提示用户
+        return;
+      }
       // 勾选任意额外供应商时若聚合未开启，顺手启用聚合让 /model 立刻生效
       if (enabled && !stackActive) {
         if (hasFailover && failoverOn) {
-          await setFailover.mutateAsync({ appType: app, enabled: false });
+          try {
+            await setFailover.mutateAsync({ appType: app, enabled: false });
+          } catch {
+            // setFailover 的 onError 已提示用户
+            return;
+          }
         }
-        await modeActions.enter("stack", routeId, nameOf(routeId));
+        try {
+          await modeActions.enter("stack", routeId, nameOf(routeId));
+        } catch (error) {
+          toast.error(
+            t("mode.toast.failed", {
+              detail: extractErrorMessage(error) || t("common.unknown"),
+            }),
+          );
+        }
       }
-    } catch {
-      // setStackMember 的 onError 已提示用户
     } finally {
       setCapabilityBusy(false);
     }
@@ -434,6 +465,47 @@ export function SwitchModePanel({
   const eligibleIds = providerList
     .filter((provider) => !blockedFromRouting(app, provider))
     .map((provider) => provider.id);
+
+  const eligibleNotInQueue = useMemo(() => {
+    if (!hasFailover) return [];
+    const inQueue = new Set(queueIds);
+    return providerList.filter(
+      (provider) =>
+        !inQueue.has(provider.id) &&
+        !blockedFromRouting(app, provider) &&
+        supportsFailover(app, provider),
+    );
+  }, [app, hasFailover, providerList, queueIds]);
+
+  const handleAddAllEligibleToQueue = async () => {
+    if (eligibleNotInQueue.length === 0) return;
+    setCapabilityBusy(true);
+    let added = 0;
+    try {
+      for (const provider of eligibleNotInQueue) {
+        await failoverApi.addToFailoverQueue(app, provider.id);
+        added += 1;
+      }
+      toast.success(t("mode.localProxy.addedAllToQueue", { count: added }), {
+        closeButton: true,
+      });
+    } catch (error) {
+      toast.error(
+        t("failover.queueAddFailed", {
+          detail: extractErrorMessage(error) || t("common.unknown"),
+        }),
+      );
+    } finally {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["failoverQueue", app] }),
+        queryClient.invalidateQueries({
+          queryKey: ["availableProvidersForFailover", app],
+        }),
+        queryClient.invalidateQueries({ queryKey: ["providers", app] }),
+      ]);
+      setCapabilityBusy(false);
+    }
+  };
 
   const startService = async () => {
     try {
@@ -452,7 +524,7 @@ export function SwitchModePanel({
     status: cpaStatusQuery.data,
     installing: cpaInstallMutation.isPending,
     error: cpaInstallMutation.error,
-    onInstall: () => cpaInstallMutation.mutate(),
+    onInstall: () => cpaInstallMutation.mutateAsync(),
   };
 
   const notices: React.ReactNode[] = [];
@@ -745,7 +817,21 @@ export function SwitchModePanel({
               </p>
             </div>
             {hasFailover && (
-              <div className="flex shrink-0 items-center gap-3">
+              <div className="flex flex-wrap shrink-0 items-center gap-2.5">
+                {effectiveFailoverOn && eligibleNotInQueue.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    size="compact"
+                    disabled={controlsBusy}
+                    onClick={() => void handleAddAllEligibleToQueue()}
+                  >
+                    <ListPlus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    {t("mode.localProxy.addAllToQueue", {
+                      count: eligibleNotInQueue.length,
+                    })}
+                  </Button>
+                )}
                 <label className="flex cursor-pointer items-center gap-2 text-caption font-medium text-fg-1">
                   <span>{t("mode.failover")}</span>
                   <Switch

@@ -4590,9 +4590,9 @@
     "queueMoved": "{{name}} 移到第 {{position}} 位。",
     "status": {
       "directLead": "直連生效中 · 直接連線",
-      "routeLead": "路由生效中",
+      "routeLead": "本機代理生效中",
       "byQueue": "依佇列",
-      "stackLead": "聚合生效中 · 預設",
+      "stackLead": "本機代理（聚合已開）· 預設",
       "stackValue": "{{name}} · 另有 {{count}} 家共 {{models}} 個模型"
     },
     "activate": {
@@ -4611,10 +4611,10 @@
       "attachFailed": "上次的{{mode}}模式沒能接上，{{app}} 已回到直連。"
     },
     "toast": {
-      "enteredRoute": "{{app}} 已開始路由 → {{provider}}。",
-      "enteredStack": "{{app}} 已切換到聚合模式。重新啟動 {{app}} 後，聚合的模型會出現在 /model 裡。",
-      "enteredStackLive": "{{app}} 已切換到聚合模式，聚合的模型已出現在 /model 裡。",
-      "enteredStackDesktop": "{{app}} 已切換到聚合模式。重新啟動 {{app}} 後，聚合的模型會出現在模型清單裡。",
+      "enteredRoute": "{{app}} 已啟用本機代理 → {{provider}}。",
+      "enteredStack": "{{app}} 已開啟多供應商模型聚合。重新啟動 {{app}} 後，聚合的模型會出現在 /model 裡。",
+      "enteredStackLive": "{{app}} 已開啟多供應商模型聚合，聚合的模型已出現在 /model 裡。",
+      "enteredStackDesktop": "{{app}} 已開啟多供應商模型聚合。重新啟動 {{app}} 後，聚合的模型會出現在模型清單裡。",
       "exited": "已回到直連：{{app}} 現在直接連線 {{provider}}。",
       "routeRemembered": "已記住供應商 {{provider}}，用戶端接入路由或聚合後使用。",
       "routeTargetChanged": "路由目標已設為 {{provider}}。",
@@ -4661,20 +4661,24 @@
       "proxyDefaultProvider": "預設線路供應商",
       "proxyNoteSwitch": "之後在「本機代理」中切換預設線路或調整故障轉移、模型聚合，都無需手動改寫用戶端設定。",
       "confirmProxy": "啟用本機代理",
+      "installAndEnableProxy": "一鍵安裝核心並開啟",
       "needsRouteTitle": "{{provider}} 需要本機代理",
       "needsRouteLead": "{{provider}}：{{reason}}。直連切換過去，{{app}} 會無法使用它。",
       "switchAnyway": "仍然直連切換",
-      "routeAndUse": "啟用本機代理並使用"
+      "routeAndUse": "啟用本機代理並使用",
+      "installAndRouteUse": "安裝核心並啟用"
     },
     "cpaMissing": {
       "title": "尚未安裝 CPA 代理核心",
-      "body": "本機代理依賴 CLIProxyAPI 核心進行請求轉發、故障轉移與模型聚合。安裝完成後即可立即啟用。"
+      "body": "本機代理依賴 CLIProxyAPI 核心進行請求轉發、故障轉移與模型聚合。點擊下方按鈕將自動安裝核心並啟用本機代理。"
     },
     "localProxy": {
       "routeTitle": "預設線路與自動故障轉移",
       "defaultRouteTitle": "預設線路",
       "routeDesc": "選擇預設轉發供應商；開啟自動故障轉移後，預設線路與其餘可用供應商會自動加入佇列依優先權備援。",
       "failoverActiveDesc": "自動故障轉移已開啟：依佇列優先權轉發，目前線路失敗時自動切換到下一位。",
+      "addAllToQueue": "一鍵加入可用供應商 ({{count}})",
+      "addedAllToQueue": "已將 {{count}} 個可用供應商加入故障轉移佇列。",
       "stackTitle": "多供應商模型聚合",
       "stackActiveBadge": "已聚合 {{count}} 家 · {{models}} 個模型",
       "stackDesc": "勾選額外供應商，將其模型一起暴露到 /model 清單中，無需切換預設線路即可隨用隨選。",
@@ -4797,15 +4801,15 @@
     "logging": "記錄請求用量",
     "loggingHelp": "關閉後，用量統計裡沒有經路由的請求明細。",
     "usingApps": "正在使用路由的應用 · {{count}}",
-    "noApps": "沒有應用在用路由。在應用頁的「路由」或「聚合」分頁裡進入。",
+    "noApps": "沒有應用在使用本機代理。在應用頁切換到「本機代理」即可啟用。",
     "routeDetail": "路由到 {{name}}",
     "stackDetail": "預設 {{name}}",
     "goTo": "前往",
     "exitAll": "全部回到直連",
     "exitAllTitle": "讓所有應用回到直連？",
-    "exitAllMessage": "在路由和聚合模式下的應用都會寫回直連設定，然後停止路由服務。路由目標、佇列和聚合名單會保留。",
+    "exitAllMessage": "在本機代理模式下的應用都會寫回直連設定，然後停止本機代理服務。預設線路、故障轉移佇列和聚合名單會保留。",
     "exitAllConfirm": "全部回到直連",
-    "failoverHelp": "在此調整各 Agent 的逾時和重試。佇列在各 Agent 頁面的「路由」分頁管理。"
+    "failoverHelp": "在此調整各 Agent 的逾時和重試。佇列在各 Agent 頁面的「本機代理」中管理。"
   },
   "quota": {
     "tierShort": "{{label}} {{value}}%",

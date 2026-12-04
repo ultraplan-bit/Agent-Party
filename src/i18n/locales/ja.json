@@ -4590,9 +4590,9 @@
     "queueMoved": "{{name}} を {{position}} 番目に移動しました。",
     "status": {
       "directLead": "直接接続が有効 · 接続先",
-      "routeLead": "ルーティングが有効",
+      "routeLead": "ローカルプロキシが有効",
       "byQueue": "キュー順",
-      "stackLead": "集約が有効 · 既定",
+      "stackLead": "ローカルプロキシ（集約有効）· 既定",
       "stackValue": "{{name}} · ほか {{count}} 社、{{models}} モデル"
     },
     "activate": {
@@ -4661,20 +4661,24 @@
       "proxyDefaultProvider": "デフォルトのルートプロバイダー",
       "proxyNoteSwitch": "有効後はローカルプロキシ内でデフォルトプロバイダーの変更、フェイルオーバー、モデル集約を管理できます。",
       "confirmProxy": "ローカルプロキシを有効化",
+      "installAndEnableProxy": "コアをインストールして有効化",
       "needsRouteTitle": "{{provider}} にはローカルプロキシが必要です",
       "needsRouteLead": "{{provider}}：{{reason}}。直接接続で切り替えると {{app}} では使えません。",
       "switchAnyway": "それでも直接切り替える",
-      "routeAndUse": "ローカルプロキシを有効にして使う"
+      "routeAndUse": "ローカルプロキシを有効にして使う",
+      "installAndRouteUse": "コアをインストールして有効化"
     },
     "cpaMissing": {
       "title": "CPA プロキシコアが未インストールです",
-      "body": "ローカルプロキシはリクエスト転送・フェイルオーバー・モデル集約に CLIProxyAPI コアが必要です。ここでインストールするとすぐに有効化できます。"
+      "body": "ローカルプロキシはリクエスト転送・フェイルオーバー・モデル集約に CLIProxyAPI コアが必要です。下のボタンで自動インストールして有効化できます。"
     },
     "localProxy": {
       "routeTitle": "デフォルトルートと自動フェイルオーバー",
       "defaultRouteTitle": "デフォルトルート",
       "routeDesc": "デフォルトの転送先プロバイダーを選択します。自動フェイルオーバーをオンにすると、デフォルトと他の利用可能なプロバイダーが優先キューに追加されます。",
       "failoverActiveDesc": "自動フェイルオーバーが有効です：キューの優先順に転送し、障害時は自動で次のプロバイダーへ切り替えます。",
+      "addAllToQueue": "利用可能をすべてキューに追加 ({{count}})",
+      "addedAllToQueue": "利用可能な {{count}} 件のプロバイダーをキューに追加しました。",
       "stackTitle": "複数プロバイダーのモデル集約",
       "stackActiveBadge": "追加 {{count}} 件 · {{models}} モデル",
       "stackDesc": "追加プロバイダーを有効にすると、デフォルトを切り替えずに /model 一覧へモデルをまとめて公開できます。",
@@ -4797,15 +4801,15 @@
     "logging": "リクエストの使用量を記録",
     "loggingHelp": "オフにすると、使用量にルーティング経由のリクエストの明細が残りません。",
     "usingApps": "ルーティングを使用中のアプリ · {{count}}",
-    "noApps": "ルーティングを使っているアプリはありません。アプリページの「ルーティング」か「集約」タブから開始します。",
+    "noApps": "ローカルプロキシを使っているアプリはありません。アプリページで「ローカルプロキシ」に切り替えると有効になります。",
     "routeDetail": "転送先 {{name}}",
     "stackDetail": "既定 {{name}}",
     "goTo": "開く",
     "exitAll": "すべて直接接続に戻す",
     "exitAllTitle": "すべてのアプリを直接接続に戻しますか？",
-    "exitAllMessage": "ルーティング・集約モードのアプリに直接接続の設定を書き戻し、ルーティングサービスを停止します。転送先・キュー・集約のリストは保持されます。",
+    "exitAllMessage": "ローカルプロキシ使用中のアプリに直接接続の設定を書き戻し、プロキシサービスを停止します。転送先・キュー・集約リストは保持されます。",
     "exitAllConfirm": "すべて直接接続に戻す",
-    "failoverHelp": "各 Agent のタイムアウトと再試行を設定します。キューは各 Agent の「ルーティング」タブで管理します。"
+    "failoverHelp": "各 Agent のタイムアウトと再試行を設定します。キューは各 Agent の「ローカルプロキシ」内で管理します。"
   },
   "quota": {
     "tierShort": "{{label}} {{value}}%",

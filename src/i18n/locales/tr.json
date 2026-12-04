@@ -4519,9 +4519,9 @@
     "queueMoved": "{{name}}, {{position}} konumuna taşındı.",
     "status": {
       "directLead": "Doğrudan etkin · şuraya bağlı:",
-      "routeLead": "Yönlendirme etkin",
+      "routeLead": "Yerel Proxy etkin",
       "byQueue": "sıraya göre",
-      "stackLead": "Birleştirme etkin · varsayılan",
+      "stackLead": "Yerel Proxy (Birleştirme açık) · varsayılan",
       "stackValue": "{{name}} · {{count}} sağlayıcı daha, {{models}} model"
     },
     "activate": {
@@ -4590,20 +4590,24 @@
       "proxyDefaultProvider": "Varsayılan rota sağlayıcısı",
       "proxyNoteSwitch": "Etkinleştirdikten sonra varsayılan sağlayıcıyı değiştirebilir, otomatik yedeklemeyi ve model birleştirmeyi doğrudan Yerel Proxy içinde yönetebilirsiniz.",
       "confirmProxy": "Yerel Proxy'yi Etkinleştir",
+      "installAndEnableProxy": "Çekirdeği kur ve etkinleştir",
       "needsRouteTitle": "{{provider}} için Yerel Proxy gerekiyor",
       "needsRouteLead": "{{provider}}: {{reason}}. Doğrudan geçiş yaparsanız {{app}} onu kullanamayacaktır.",
       "switchAnyway": "Yine de doğrudan geçiş yap",
-      "routeAndUse": "Yerel Proxy'yi etkinleştir ve kullan"
+      "routeAndUse": "Yerel Proxy'yi etkinleştir ve kullan",
+      "installAndRouteUse": "Çekirdeği kur ve etkinleştir"
     },
     "cpaMissing": {
       "title": "CPA proxy çekirdeği kurulu değil",
-      "body": "Yerel Proxy, istek yönlendirme, otomatik yedekleme ve model birleştirme için CLIProxyAPI çekirdeğine ihtiyaç duyar. Etkinleştirmek için buradan kurabilirsiniz."
+      "body": "Yerel Proxy, istek yönlendirme, otomatik yedekleme ve model birleştirme için CLIProxyAPI çekirdeğine ihtiyaç duyar. Çekirdeği kurup Yerel Proxy'yi otomatik etkinleştirmek için aşağıya tıklayın."
     },
     "localProxy": {
       "routeTitle": "Varsayılan rota ve Otomatik Yedekleme",
       "defaultRouteTitle": "Varsayılan rota",
       "routeDesc": "Varsayılan yönlendirme sağlayıcısını seçin. Otomatik yedekleme açıldığında varsayılan ve diğer uygun sağlayıcılar öncelik kuyruğuna eklenir.",
       "failoverActiveDesc": "Otomatik yedekleme etkin: istekler kuyruk önceliğine göre yönlendirilir ve hata durumunda sıradakine geçer.",
+      "addAllToQueue": "Tüm uygun olanları ekle ({{count}})",
+      "addedAllToQueue": "{{count}} uygun sağlayıcı yedekleme kuyruğuna eklendi.",
       "stackTitle": "Çoklu sağlayıcı model birleştirme",
       "stackActiveBadge": "{{count}} ek · {{models}} model",
       "stackDesc": "Varsayılan sağlayıcınızı değiştirmeden modellerini /model listesinde göstermek için ek sağlayıcıları etkinleştirin.",
@@ -4726,15 +4730,15 @@
     "logging": "İstek kullanımını kaydet",
     "loggingHelp": "Kapalıyken Kullanım, yönlendirilen istekler için istek başına ayrıntıya sahip değildir.",
     "usingApps": "Yönlendirmeyi kullanan uygulamalar · {{count}}",
-    "noApps": "Hiçbir uygulama yönlendirmeyi kullanmıyor. Bunu bir uygulamanın sayfasındaki Yönlendirme veya Birleştirme sekmesinden girin.",
+    "noApps": "Hiçbir uygulama Yerel Proxy kullanmıyor. Etkinleştirmek için uygulamanın sayfasında Yerel Proxy'ye geçin.",
     "routeDetail": "{{name}}'ye Yönlendirme",
     "stackDetail": "Varsayılan {{name}}",
     "goTo": "Aç",
     "exitAll": "Tümünü doğrudan bağlantıya döndür",
     "exitAllTitle": "Tüm uygulamalar doğrudan bağlantıya döndürülsün mü?",
-    "exitAllMessage": "Yönlendirme veya Birleştirme modundaki uygulamaların doğrudan yapılandırmaları geri yazılır, ardından yönlendirme hizmeti durur. Rota hedefleri, kuyruklar ve birleştirme listeleri tutulur.",
+    "exitAllMessage": "Yerel Proxy modundaki uygulamaların doğrudan yapılandırmaları geri yazılır, ardından proxy hizmeti durur. Varsayılan rotalar, kuyruklar ve birleştirme listeleri korunur.",
     "exitAllConfirm": "Tümünü doğrudan bağlantıya döndür",
-    "failoverHelp": "Her Agent için yeniden deneme ve zaman aşımı değerlerini burada ayarlayın. Kuyruğu Agent'ın Yönlendirme sekmesinde yönetin."
+    "failoverHelp": "Her Agent için yeniden deneme ve zaman aşımı değerlerini burada ayarlayın. Kuyruğu Agent'ın Yerel Proxy bölümünde yönetin."
   },
   "quota": {
     "tierShort": "{{label}} {{value}}%",

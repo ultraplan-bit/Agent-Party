@@ -173,7 +173,9 @@ describe("SwitchModePanel — two-state mode toggle & Local Proxy capabilities",
     );
     expect(await screen.findByText("mode.dialog.proxyTitle")).toBeVisible();
     expect(
-      screen.getByRole("combobox", { name: "mode.dialog.proxyDefaultProvider" }),
+      screen.getByRole("combobox", {
+        name: "mode.dialog.proxyDefaultProvider",
+      }),
     ).toHaveTextContent("b");
 
     await user.click(
@@ -186,10 +188,11 @@ describe("SwitchModePanel — two-state mode toggle & Local Proxy capabilities",
     );
   });
 
-  it("offers inline CPA core installation inside the Local Proxy dialog when CPA is missing", async () => {
+  it("offers one-click CPA core install and Local Proxy enable inside the dialog when CPA is missing", async () => {
     const user = userEvent.setup();
     mockMode("direct", null, "a");
     mockCpaInstalled(false);
+    const takeoverCalls = captureTakeover();
     let installedCalls = 0;
     server.use(
       http.post(`${TAURI_ENDPOINT}/install_cpa_core`, () => {
@@ -208,14 +211,58 @@ describe("SwitchModePanel — two-state mode toggle & Local Proxy capabilities",
       await screen.findByRole("button", { name: /mode\.names\.proxy/ }),
     );
     expect(await screen.findByText("mode.cpaMissing.title")).toBeVisible();
-    const confirmBtn = screen.getByRole("button", {
-      name: "mode.dialog.confirmProxy",
+    const installAndEnableBtn = screen.getByRole("button", {
+      name: "mode.dialog.installAndEnableProxy",
     });
-    expect(confirmBtn).toBeDisabled();
+    expect(installAndEnableBtn).not.toBeDisabled();
 
-    await user.click(screen.getByRole("button", { name: "cpaCore.install" }));
+    await user.click(installAndEnableBtn);
     await waitFor(() => expect(installedCalls).toBe(1));
-    await waitFor(() => expect(confirmBtn).not.toBeDisabled());
+    await waitFor(() =>
+      expect(takeoverCalls).toEqual([
+        { appType: "claude", enabled: true, stack: false, route: "a" },
+      ]),
+    );
+  });
+
+  it("offers a one-click action to add all remaining eligible providers to the failover queue", async () => {
+    const user = userEvent.setup();
+    mockMode("route", "a");
+    const added: unknown[] = [];
+    server.use(
+      http.post(`${TAURI_ENDPOINT}/get_auto_failover_enabled`, () =>
+        HttpResponse.json(true),
+      ),
+      http.post(`${TAURI_ENDPOINT}/get_failover_queue`, () =>
+        HttpResponse.json([{ providerId: "a", providerName: "a" }]),
+      ),
+      http.post(
+        `${TAURI_ENDPOINT}/add_to_failover_queue`,
+        async ({ request }) => {
+          added.push(await request.json());
+          return HttpResponse.json(null);
+        },
+      ),
+    );
+
+    renderPanel("claude", {
+      a: provider("a"),
+      b: provider("b"),
+      c: provider("c"),
+      official: { ...provider("official"), category: "official" },
+    });
+
+    const addAllBtn = await screen.findByRole("button", {
+      name: /mode\.localProxy\.addAllToQueue/,
+    });
+    await user.click(addAllBtn);
+
+    await waitFor(() =>
+      expect(added).toEqual([
+        { appType: "claude", providerId: "b" },
+        { appType: "claude", providerId: "c" },
+      ]),
+    );
   });
 
   it("renders both default-route/failover and multi-provider aggregation inside Local Proxy for stack-capable apps", async () => {

@@ -4590,9 +4590,9 @@
     "queueMoved": "{{name}} 移到第 {{position}} 位。",
     "status": {
       "directLead": "直连生效中 · 直接连接",
-      "routeLead": "路由生效中",
+      "routeLead": "本地代理生效中",
       "byQueue": "按队列",
-      "stackLead": "聚合生效中 · 默认",
+      "stackLead": "本地代理（聚合已开）· 默认",
       "stackValue": "{{name}} · 另有 {{count}} 家共 {{models}} 个模型"
     },
     "activate": {
@@ -4611,10 +4611,10 @@
       "attachFailed": "上次的{{mode}}模式没能接上，{{app}} 已回到直连。"
     },
     "toast": {
-      "enteredRoute": "{{app}} 已开始路由 → {{provider}}。",
-      "enteredStack": "{{app}} 已切换到聚合模式。重启 {{app}} 后，聚合的模型出现在 /model 里。",
-      "enteredStackLive": "{{app}} 已切换到聚合模式，聚合的模型已出现在 /model 里。",
-      "enteredStackDesktop": "{{app}} 已切换到聚合模式。重启 {{app}} 后，聚合的模型出现在模型列表里。",
+      "enteredRoute": "{{app}} 已启用本地代理 → {{provider}}。",
+      "enteredStack": "{{app}} 已开启多供应商模型聚合。重启 {{app}} 后，聚合的模型出现在 /model 里。",
+      "enteredStackLive": "{{app}} 已开启多供应商模型聚合，聚合的模型已出现在 /model 里。",
+      "enteredStackDesktop": "{{app}} 已开启多供应商模型聚合。重启 {{app}} 后，聚合的模型出现在模型列表里。",
       "exited": "已回到直连：{{app}} 现在直接连接 {{provider}}。",
       "routeRemembered": "已记住供应商 {{provider}}，客户端接入路由或聚合后使用。",
       "routeTargetChanged": "路由目标已设为 {{provider}}。",
@@ -4661,20 +4661,24 @@
       "proxyDefaultProvider": "默认线路供应商",
       "proxyNoteSwitch": "之后在「本地代理」中切换默认线路或调整故障转移、模型聚合，都无需手动改写客户端配置。",
       "confirmProxy": "启用本地代理",
+      "installAndEnableProxy": "一键安装内核并开启",
       "needsRouteTitle": "{{provider}} 需要本地代理",
       "needsRouteLead": "{{provider}}：{{reason}}。直连切换过去，{{app}} 会无法使用它。",
       "switchAnyway": "仍然直连切换",
-      "routeAndUse": "启用本地代理并使用"
+      "routeAndUse": "启用本地代理并使用",
+      "installAndRouteUse": "安装内核并启用"
     },
     "cpaMissing": {
       "title": "尚未安装 CPA 代理内核",
-      "body": "本地代理依赖 CLIProxyAPI 内核进行请求转发、故障转移与模型聚合。安装完成后即可立即启用。"
+      "body": "本地代理依赖 CLIProxyAPI 内核进行请求转发、故障转移与模型聚合。点击下方按钮将自动安装内核并启用本地代理。"
     },
     "localProxy": {
       "routeTitle": "默认线路与自动故障转移",
       "defaultRouteTitle": "默认线路",
       "routeDesc": "选择默认转发供应商；开启自动故障转移后，默认线路与其余可用供应商会自动加入队列按优先级兜底。",
       "failoverActiveDesc": "自动故障转移已开启：按队列优先级转发，当前线路失败时自动切到下一位。",
+      "addAllToQueue": "一键加入可用供应商 ({{count}})",
+      "addedAllToQueue": "已将 {{count}} 个可用供应商加入故障转移队列。",
       "stackTitle": "多供应商模型聚合",
       "stackActiveBadge": "已聚合 {{count}} 家 · {{models}} 个模型",
       "stackDesc": "勾选额外供应商，将其模型一起暴露到 /model 列表中，无需切换默认线路即可随用随选。",
@@ -4720,7 +4724,7 @@
     },
     "chip": {
       "official": "官方",
-      "needsRoute": "需要路由",
+      "needsRoute": "需要本地代理",
       "directWhenDirect": "直连时使用",
       "default": "默认",
       "models": "{{count}} 个模型",
@@ -4737,7 +4741,7 @@
       "needsRoute": "需要路由：{{reason}}，不能直连。",
       "defaultCannotRemove": "默认那家不能移除，先把别家设为默认。",
       "inUseCannotDelete": "正在用的这家不能删除，先切到别家。",
-      "directDefaultCannotDelete": "退出路由后会回到这家，所以不能删除。先在直连页对别家点「回到直连并使用」，再删除。",
+      "directDefaultCannotDelete": "退出本地代理后会回到这家，所以不能删除。请先回到直连并切换到别家后再删除。",
       "noFailover": "官方账号不进故障转移队列：它用客户端自己的登录，不能和别家轮换。"
     },
     "section": {
@@ -4797,15 +4801,15 @@
     "logging": "记录请求用量",
     "loggingHelp": "关闭后，用量统计里没有经路由的请求明细。",
     "usingApps": "正在使用路由的应用 · {{count}}",
-    "noApps": "没有应用在用路由。在应用页的「路由」或「聚合」页签里进入。",
+    "noApps": "没有应用在使用本地代理。在应用页切换到「本地代理」即可启用。",
     "routeDetail": "路由到 {{name}}",
     "stackDetail": "默认 {{name}}",
     "goTo": "前往",
     "exitAll": "全部回到直连",
     "exitAllTitle": "让所有应用回到直连？",
-    "exitAllMessage": "在路由和聚合模式下的应用都会写回直连配置，然后停止路由服务。路由目标、队列和聚合名单会保留。",
+    "exitAllMessage": "在本地代理模式下的应用都会写回直连配置，然后停止本地代理服务。默认线路、故障转移队列和聚合名单会保留。",
     "exitAllConfirm": "全部回到直连",
-    "failoverHelp": "这里调整各 Agent 的超时和重试。队列在各 Agent 页的“路由”页签里管理。"
+    "failoverHelp": "这里调整各 Agent 的超时和重试。队列在各 Agent 页的「本地代理」中管理。"
   },
   "quota": {
     "tierShort": "{{label}} {{value}}%",

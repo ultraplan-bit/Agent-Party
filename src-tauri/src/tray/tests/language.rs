@@ -138,20 +138,14 @@ fn locale_unknown_falls_back_to_en() {
 #[test]
 fn mode_names_follow_the_v7_terms_in_every_language() {
     let zh = zh();
-    assert_eq!(
-        (zh.header_direct, zh.mode_route, zh.mode_stack),
-        ("直连", "路由", "聚合")
-    );
-    assert_eq!(zh.header_failover, "路由 · 故障转移开启中");
+    assert_eq!((zh.header_direct, zh.mode_proxy), ("直连", "本地代理"));
+    assert_eq!(zh.header_failover, "本地代理 · 故障转移开启中");
     let tw = TrayTexts::from_language("zh-TW");
-    assert_eq!((tw.header_direct, tw.mode_stack), ("直連", "聚合"));
+    assert_eq!((tw.header_direct, tw.mode_proxy), ("直連", "本機代理"));
     let en = en();
-    assert_eq!(
-        (en.header_direct, en.mode_route, en.mode_stack),
-        ("Direct", "Routing", "Aggregation")
-    );
+    assert_eq!((en.header_direct, en.mode_proxy), ("Direct", "Local Proxy"));
     let ja = TrayTexts::from_language("ja");
-    assert_eq!(ja.mode_route, "ルーティング");
+    assert_eq!(ja.mode_proxy, "ローカルプロキシ");
     for texts in [zh, tw, en, ja] {
         // 托盘不用 emoji 表达状态（Windows 菜单里彩色 emoji 会变成单色轮廓）。
         for text in [
