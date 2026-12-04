@@ -47,7 +47,6 @@ vi.mock("@/hooks/useSettings", () => ({
   useSettings: () => ({
     settings: {
       visibleApps: { claude: false, codex: false },
-      showProfileSwitcher: false,
     },
     updateSettings: mocks.updateSettings,
     autoSaveSettings: mocks.saveSettings,

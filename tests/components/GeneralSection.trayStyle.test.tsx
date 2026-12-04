@@ -46,7 +46,7 @@ describe("GeneralSection tray style", () => {
   });
 
   it("does not expose the obsolete Profile visibility preference", () => {
-    renderSection({ showProfileSwitcher: false });
+    renderSection();
     expect(
       screen.queryByText("settings.appVisibility.showProfileSwitcher"),
     ).not.toBeInTheDocument();

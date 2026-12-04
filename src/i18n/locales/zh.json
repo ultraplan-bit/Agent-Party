@@ -938,8 +938,6 @@
     "appVisibility": {
       "title": "主页面显示",
       "description": "选择在主页面显示的应用",
-      "showProfileSwitcher": "在托盘显示配置方案",
-      "showProfileSwitcherDescription": "在托盘菜单中列出配置方案，便于快速应用",
       "showProviderSearch": "显示供应商搜索",
       "showProviderSearchDescription": "在供应商页顶部显示搜索按钮，可按名称、备注、官网和请求地址查找。关掉后仍可用 ⌘F / Ctrl+F 打开搜索"
     },

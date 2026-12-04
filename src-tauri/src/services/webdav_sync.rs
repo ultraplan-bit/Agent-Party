@@ -27,11 +27,12 @@ pub(crate) fn sync_mutex() -> &'static tokio::sync::Mutex<()> {
 
 pub(crate) mod archive;
 
-/// Content type for the manifest PUT. Some WebDAV servers (e.g. CSTCloud
-/// Data Capsule) reject multi-line bodies sent as `application/json` with a
-/// size-mismatch 500, while accepting the same bytes as a generic binary.
-/// The bytes are unchanged, so readers of any version are unaffected.
-const MANIFEST_CONTENT_TYPE: &str = "application/octet-stream";
+/// Content type for WebDAV binary/manifest PUTs. Some WebDAV servers (e.g.
+/// CSTCloud Data Capsule for `application/json`, or strict cloud drives such as
+/// Jianguoyun for `application/zip`) apply MIME-specific checks or reject
+/// payloads with 403/500, while accepting the same bytes as a generic binary
+/// stream. The payload bytes and SHA-256 verification are unchanged.
+const BINARY_CONTENT_TYPE: &str = "application/octet-stream";
 
 struct RemoteSnapshot {
     manifest: SyncManifest,
@@ -81,7 +82,14 @@ pub async fn upload(
         settings,
         &format!("{}/{REMOTE_SKILLS_ZIP}", snapshot.snapshot_id),
     )?;
-    if let Err(err) = put_bytes(&skills_url, &auth, snapshot.skills_zip, "application/zip").await {
+    if let Err(err) = put_bytes(
+        &skills_url,
+        &auth,
+        snapshot.skills_zip,
+        BINARY_CONTENT_TYPE,
+    )
+    .await
+    {
         if !same_snapshot {
             cleanup_snapshot_dir_best_effort(
                 settings,
@@ -99,7 +107,7 @@ pub async fn upload(
         &manifest_url,
         &auth,
         snapshot.manifest_bytes,
-        MANIFEST_CONTENT_TYPE,
+        BINARY_CONTENT_TYPE,
     )
     .await
     {

@@ -938,8 +938,6 @@
     "appVisibility": {
       "title": "主頁面顯示",
       "description": "選擇在主頁面顯示的應用程式",
-      "showProfileSwitcher": "在系統匣顯示設定方案",
-      "showProfileSwitcherDescription": "在系統匣選單列出設定方案，方便快速套用",
       "showProviderSearch": "顯示供應商搜尋",
       "showProviderSearchDescription": "在供應商頁頂部顯示搜尋按鈕，可依名稱、備註、官網和請求位址查找。關閉後仍可用 ⌘F / Ctrl+F 開啟搜尋"
     },

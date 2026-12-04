@@ -601,9 +601,8 @@ describe("App integration with MSW", () => {
     await waitFor(() => expect(modeRequests).toBeGreaterThan(before));
   });
 
-  it("opens Agent management directly from the sidebar and keeps Profile visible despite the legacy hidden preference", async () => {
+  it("opens Agent management directly from the sidebar and keeps Profile visible", async () => {
     setSettings({
-      showProfileSwitcher: false,
       firstRunNoticeConfirmed: true,
     });
     const originalVisibility = getSettings().visibleApps;

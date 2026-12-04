@@ -351,7 +351,6 @@ pub(super) fn tray_mode(app_state: &AppState, app: &AppType) -> TrayMode {
 pub(super) fn collect_app_snapshot(
     app_state: &AppState,
     texts: &TrayTexts,
-    settings: &crate::settings::AppSettings,
     app: &AppType,
     service_running: Option<bool>,
     profiles: &[crate::database::Profile],
@@ -409,7 +408,6 @@ pub(super) fn collect_app_snapshot(
 
     // 只列出为这个 Agent 配置过的全局方案。
     let profiles = crate::services::profile::ProfileScope::for_app(app)
-        .filter(|_| settings.show_profile_switcher)
         .map(|scope| -> Result<Option<ProfileSection>, AppError> {
             let items: Vec<(String, String)> = profiles
                 .iter()

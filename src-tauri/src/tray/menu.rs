@@ -425,17 +425,13 @@ pub(super) fn collect_snapshots(
     let settings = crate::settings::get_settings();
     let visible_apps = settings.visible_apps.clone().unwrap_or_default();
     let running = service_running(app_state);
-    let profiles = if settings.show_profile_switcher {
-        app_state.db.get_all_profiles()?
-    } else {
-        Vec::new()
-    };
+    let profiles = app_state.db.get_all_profiles()?;
 
     let accounts = TrayAccountLabels::load_from_disk(&crate::config::get_app_config_dir());
     let mut snapshots = Vec::new();
     for app in TRAY_APPS.iter().filter(|app| visible_apps.is_visible(app)) {
         snapshots.push(collect_app_snapshot(
-            app_state, texts, &settings, app, running, &profiles, &accounts,
+            app_state, texts, app, running, &profiles, &accounts,
         )?);
     }
 

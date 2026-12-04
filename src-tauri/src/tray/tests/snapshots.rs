@@ -9,10 +9,6 @@ fn the_tray_lists_profiles_configured_for_that_agent_and_keeps_a_pending_one_che
     let state = AppState::new(std::sync::Arc::new(
         crate::database::Database::memory().unwrap(),
     ));
-    let settings = crate::settings::AppSettings {
-        show_profile_switcher: true,
-        ..Default::default()
-    };
     for scope in crate::services::profile::ProfileScope::ALL {
         let app = &scope.apps()[0];
         let mut payload = crate::services::profile::ProfilePayload::default();
@@ -43,7 +39,6 @@ fn the_tray_lists_profiles_configured_for_that_agent_and_keeps_a_pending_one_che
             collect_app_snapshot(
                 &state,
                 &en(),
-                &settings,
                 app,
                 None,
                 profiles,
@@ -74,17 +69,7 @@ fn the_tray_lists_profiles_configured_for_that_agent_and_keeps_a_pending_one_che
                 .current,
             Some(own.id.clone())
         );
-        let hidden = collect_app_snapshot(
-            &state,
-            &en(),
-            &crate::settings::AppSettings::default(),
-            app,
-            None,
-            std::slice::from_ref(&own),
-            &TrayAccountLabels::default(),
-        )
-        .unwrap();
-        assert!(hidden.profiles.is_none());
+        assert!(snapshot(&[]).profiles.is_none());
     }
 }
 
@@ -115,7 +100,6 @@ fn an_unreadable_provider_is_left_out_of_the_tray_instead_of_breaking_it() {
     let snapshot = collect_app_snapshot(
         &state,
         &en(),
-        &crate::settings::AppSettings::default(),
         &AppType::Codex,
         None,
         &[],
@@ -159,7 +143,6 @@ fn the_tray_still_builds_when_the_provider_in_use_is_unreadable() {
         collect_app_snapshot(
             &state,
             &en(),
-            &crate::settings::AppSettings::default(),
             &AppType::Codex,
             None,
             &[],

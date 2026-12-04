@@ -938,8 +938,6 @@
     "appVisibility": {
       "title": "Homepage Display",
       "description": "Choose which apps to show on the homepage",
-      "showProfileSwitcher": "Show profiles in the tray menu",
-      "showProfileSwitcherDescription": "List profiles in the tray menu so they can be applied quickly",
       "showProviderSearch": "Show provider search",
       "showProviderSearchDescription": "Show a search button at the top of the provider page to find providers by name, notes, website, or API address. When hidden, ⌘F / Ctrl+F still opens search"
     },

@@ -938,8 +938,6 @@
     "appVisibility": {
       "title": "메인 페이지 표시",
       "description": "메인 페이지에 표시할 앱을 선택하세요",
-      "showProfileSwitcher": "트레이에 프로필 표시",
-      "showProfileSwitcherDescription": "트레이 메뉴에 프로필을 나열하여 빠르게 적용할 수 있습니다",
       "showProviderSearch": "공급자 검색 표시",
       "showProviderSearchDescription": "공급자 페이지 상단에 검색 버튼을 표시합니다. 이름, 메모, 웹사이트 또는 API 주소로 검색할 수 있습니다. 꺼도 ⌘F / Ctrl+F로 검색을 열 수 있습니다."
     },

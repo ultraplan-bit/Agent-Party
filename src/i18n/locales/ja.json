@@ -938,8 +938,6 @@
     "appVisibility": {
       "title": "ホームページ表示",
       "description": "ホームページに表示するアプリを選択",
-      "showProfileSwitcher": "トレイにプロファイルを表示",
-      "showProfileSwitcherDescription": "トレイメニューにプロファイルを一覧表示し、すばやく適用できるようにします",
       "showProviderSearch": "プロバイダー検索を表示",
       "showProviderSearchDescription": "プロバイダー画面の上部に検索ボタンを表示し、名前・メモ・公式サイト・API アドレスで検索できます。非表示にしても ⌘F / Ctrl+F で検索を開けます"
     },

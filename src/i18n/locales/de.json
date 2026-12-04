@@ -938,8 +938,6 @@
     "appVisibility": {
       "title": "Anzeige auf der Startseite",
       "description": "Wählen Sie, welche Apps auf der Startseite angezeigt werden",
-      "showProfileSwitcher": "Profile im Tray anzeigen",
-      "showProfileSwitcherDescription": "Profile im Tray-Menü auflisten, um sie schnell anzuwenden",
       "showProviderSearch": "Anbietersuche anzeigen",
       "showProviderSearchDescription": "Zeigt oben auf der Anbieterseite eine Suchschaltfläche, um Anbieter nach Name, Notizen, Website oder API-Adresse zu finden. Wenn ausgeblendet, öffnet ⌘F / Strg+F weiterhin die Suche"
     },
