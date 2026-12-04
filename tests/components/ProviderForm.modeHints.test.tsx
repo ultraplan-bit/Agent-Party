@@ -91,7 +91,7 @@ function renderClaude(
 /** 有已配置的高级值时高级区会自动展开，只在折叠时点开，免得点一下反而收起。 */
 function expandClaudeAdvanced() {
   const toggle = screen.getByRole("button", {
-    name: "providerForm.advancedOptionsToggle",
+    name: /providerForm\.advancedOptionsToggle/,
   });
   if (toggle.getAttribute("aria-expanded") !== "true") {
     fireEvent.click(toggle);
@@ -133,6 +133,7 @@ describe("完整表单按实际模式提示（Claude Code）", () => {
   it("正在直连用的卡选了非原生格式：提示保存后请求会失败", () => {
     modeState.directProviderId = "relay";
     renderClaude({ apiFormat: "openai_chat" });
+    expandClaudeAdvanced();
 
     expect(screen.getByText(IN_USE)).toBeInTheDocument();
     expect(screen.getByText(FALLBACK_DIRECT)).toBeInTheDocument();
@@ -141,6 +142,7 @@ describe("完整表单按实际模式提示（Claude Code）", () => {
 
   it("直连下别的卡选了非原生格式：提示要先切到路由或聚合", () => {
     renderClaude({ apiFormat: "openai_chat" });
+    expandClaudeAdvanced();
 
     expect(screen.getByText(SWITCH)).toBeInTheDocument();
     expect(screen.queryByText(IN_USE)).toBeNull();
@@ -149,6 +151,7 @@ describe("完整表单按实际模式提示（Claude Code）", () => {
   it("路由模式下不提示格式后果，兜底模型按路由说明", () => {
     modeState.mode = "route";
     renderClaude({ apiFormat: "openai_chat" });
+    expandClaudeAdvanced();
 
     expect(screen.queryByText(IN_USE)).toBeNull();
     expect(screen.queryByText(SWITCH)).toBeNull();
@@ -281,20 +284,24 @@ describe("完整 URL 开关在高级选项里", () => {
     expect(fullUrlSwitch()).not.toBeChecked();
   });
 
-  it("Claude：已开着的卡自动展开高级区", () => {
+  it("Claude：已开着的卡默认折叠，展开后完整 URL 保持开启", () => {
     renderClaude({ isFullUrl: true }, "https://relay.example", {
       ANTHROPIC_MODEL: "",
     });
 
+    expect(fullUrlSwitch()).toBeNull();
+    expandClaudeAdvanced();
     expect(fullUrlSwitch()).toBeChecked();
   });
 
-  it("Codex：平时不显示，已开着的卡自动展开高级区", () => {
+  it("Codex：平时不显示，已开着的卡展开高级区后显示开启", () => {
     const { unmount } = renderCodex();
     expect(fullUrlSwitch()).toBeNull();
     unmount();
 
     renderCodex({ isFullUrl: true });
+    expect(fullUrlSwitch()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /高级选项/ }));
     expect(fullUrlSwitch()).toBeChecked();
   });
 });

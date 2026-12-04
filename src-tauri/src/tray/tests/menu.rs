@@ -67,7 +67,7 @@ fn direct_submenu_sends_needs_routing_providers_to_the_app_page() {
         [
             "直连",
             "Kimi For Coding",
-            "GitHub Copilot（需要路由）…",
+            "GitHub Copilot（需要本地代理）…",
             "---",
             "打开 Claude Code 页面"
         ]
@@ -98,12 +98,12 @@ fn route_submenu_disables_official_plans_with_the_reason() {
         vec![entry("or", "OpenRouter"), official],
     );
     let menu = model(&[], &[app]);
-    assert_eq!(text_of(&menu[2]), "Grok Build · 路由 · OpenRouter");
+    assert_eq!(text_of(&menu[2]), "Grok Build · 本地代理 · OpenRouter");
     let children = children_of(&menu, &AppType::GrokBuild);
-    assert_eq!(text_of(&children[0]), "路由");
+    assert_eq!(text_of(&children[0]), "本地代理");
     assert!(
         matches!(&children[2], TrayEntry::Item { enabled: false, text, .. }
-        if text == "xAI Official（官方订阅不经过路由）")
+        if text == "xAI Official（官方订阅不经过本地代理）")
     );
 }
 
@@ -123,7 +123,7 @@ fn failover_submenu_is_read_only_and_lists_only_the_queue() {
     assert_eq!(
         texts_of(&children),
         [
-            "路由 · 故障转移开启中",
+            "本地代理 · 故障转移开启中",
             "按队列自动选择，要调整请到应用页",
             "1. DeepSeek",
             "2. 智谱 GLM Coding Plan",
@@ -162,12 +162,12 @@ fn stack_submenu_lists_members_and_the_codex_official_card() {
     );
     app.stack_members = vec!["deepseek".to_string(), "kimi".to_string()];
     let menu = model(&[], &[app]);
-    assert_eq!(text_of(&menu[2]), "Codex · 聚合 · DeepSeek");
+    assert_eq!(text_of(&menu[2]), "Codex · 本地代理 · DeepSeek");
     let children = children_of(&menu, &AppType::Codex);
     assert_eq!(
         texts_of(&children),
         [
-            "聚合 · 默认 DeepSeek",
+            "本地代理 · 聚合 · 默认 DeepSeek",
             "DeepSeek",
             "Kimi For Coding",
             "OpenAI Official",
@@ -202,7 +202,7 @@ fn desktop_uses_the_same_mode_rows_as_the_routing_apps() {
     );
     routed.current_id = Some("kimi".to_string());
     let menu = model(&[], &[routed]);
-    assert_eq!(text_of(&menu[2]), "Claude Desktop · 路由 · Kimi For Coding");
+    assert_eq!(text_of(&menu[2]), "Claude Desktop · 本地代理 · Kimi For Coding");
     let children = children_of(&menu, &AppType::ClaudeDesktop);
     assert!(
         matches!(&children[1], TrayEntry::Check { id, checked: true, .. } if id == "prov:claude-desktop:kimi")
@@ -225,7 +225,7 @@ fn service_down_shows_the_problem_row_and_needs_attention_instead_of_quota() {
     let problems = [TrayProblem::ServiceDown { port: 15721 }];
     mark_attention(&mut apps, &problems);
     let menu = model(&problems, &apps);
-    assert_eq!(text_of(&menu[0]), "路由服务没在运行（端口 15721）");
+    assert_eq!(text_of(&menu[0]), "本地代理服务没在运行（端口 15721）");
     assert!(
         matches!(&menu[0], TrayEntry::Item { id, enabled: true, .. } if id == "nav:settings:routing")
     );
@@ -233,11 +233,11 @@ fn service_down_shows_the_problem_row_and_needs_attention_instead_of_quota() {
     assert_eq!(text_of(&menu[2]), "打开 Agent Party");
     assert_eq!(
         text_of(&menu[4]),
-        "Claude Desktop · 路由 · Kimi For Coding · 需要处理"
+        "Claude Desktop · 本地代理 · Kimi For Coding · 需要处理"
     );
-    // 子菜单和其他路由应用一样以模式标题开头，服务没在跑由顶部问题区说。
+    // 子菜单和其他本地代理应用一样以模式标题开头，服务没在跑由顶部问题区说。
     let children = children_of(&menu, &AppType::ClaudeDesktop);
-    assert_eq!(text_of(&children[0]), "路由");
+    assert_eq!(text_of(&children[0]), "本地代理");
 }
 
 #[test]
@@ -257,8 +257,8 @@ fn problem_area_keeps_two_rows_then_says_how_many_more() {
     assert_eq!(
         texts_of(&menu[..4]),
         [
-            "路由服务没在运行（端口 15721）",
-            "Claude Code：上次的路由没能接上，已回到直连",
+            "本地代理服务没在运行（端口 15721）",
+            "Claude Code：上次的本地代理没能接上，已回到直连",
             "还有 1 个问题，打开 Agent Party 查看",
             "---"
         ]
@@ -382,11 +382,14 @@ fn stack_header_falls_back_to_the_generic_word_without_a_default() {
     app.current_id = None;
     app.stack_members = vec!["deepseek".to_string()];
     let children = children_of(&model(&[], &[app.clone()]), &AppType::Claude);
-    assert_eq!(text_of(&children[0]), "聚合 · 默认供应商");
+    assert_eq!(text_of(&children[0]), "本地代理 · 模型聚合");
     app.current_id = Some("deepseek".to_string());
     let menu = build_menu_model(&en(), &MenuStatus::default(), &[app], false, now());
     let children = children_of(&menu, &AppType::Claude);
-    assert_eq!(text_of(&children[0]), "Aggregation · Default: DeepSeek");
+    assert_eq!(
+        text_of(&children[0]),
+        "Local Proxy · Aggregation · Default: DeepSeek"
+    );
 }
 
 #[test]
@@ -403,10 +406,10 @@ fn quit_says_the_routing_service_stops_only_while_it_is_in_use() {
         }
     };
     assert_eq!(quit_text(&zh(), false), "退出 Agent Party");
-    assert_eq!(quit_text(&zh(), true), "退出 Agent Party（路由服务会停止）");
+    assert_eq!(quit_text(&zh(), true), "退出 Agent Party（本地代理会停止）");
     assert_eq!(
         quit_text(&en(), true),
-        "Quit Agent Party (stops the routing service)"
+        "Quit Agent Party (stops Local Proxy)"
     );
     for &language in crate::settings::LANGUAGES {
         let texts = TrayTexts::from_language(language);

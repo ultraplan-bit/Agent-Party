@@ -18,6 +18,7 @@ export function McpPanelHeader({
 }: {
   state: Pick<
     McpPanelState,
+    | "libraryOnly"
     | "appIds"
     | "serversMap"
     | "connectivity"
@@ -32,6 +33,7 @@ export function McpPanelHeader({
 }) {
   const { t } = useTranslation();
   const {
+    libraryOnly,
     appIds,
     serversMap,
     connectivity,
@@ -43,7 +45,7 @@ export function McpPanelHeader({
   return (
     <AppPageHeader
       icon={<Server className="h-5 w-5" strokeWidth={1.5} />}
-      title="MCP"
+      title={libraryOnly ? t("nav.mcpLibrary") : "MCP"}
       titleExtra={
         <HelpTip title={t("mcpPage.helpTitle")}>{t("mcpPage.help")}</HelpTip>
       }

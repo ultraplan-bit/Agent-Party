@@ -71,6 +71,12 @@ export const failKey = (id: string, app: AppIdWith<"mcp">) =>
   `${id}\u0000${app}`;
 
 export interface UnifiedMcpPanelProps {
+  /** Single-Agent mode inside AgentPage's MCP tab. */
+  agentApp?: AppIdWith<"mcp">;
+  /** Pure shared library mode inside GlobalPage (no cross-app toggle matrix). */
+  libraryOnly?: boolean;
+  /** Jump to the Agent's Profiles tab from the managed-profile banner. */
+  onOpenProfiles?: () => void;
   onInteractionBlockedChange?: (blocked: boolean) => void;
 }
 

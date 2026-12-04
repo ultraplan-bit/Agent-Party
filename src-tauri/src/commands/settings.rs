@@ -256,6 +256,107 @@ pub async fn get_codex_sessions_disk_usage() -> Result<u64, String> {
     .map_err(|e| e.to_string())
 }
 
+/// Claude Code 全局偏好（保存在 `~/.claude/settings.json`，不随供应商切换）。
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ClaudeGlobalPrefs {
+    pub hide_attribution: bool,
+    pub disable_auto_upgrade: bool,
+}
+
+fn read_claude_global_prefs_from_value(value: &serde_json::Value) -> ClaudeGlobalPrefs {
+    let hide_attribution = value
+        .get("attribution")
+        .and_then(|v| v.as_object())
+        .map(|obj| {
+            obj.get("commit").and_then(|v| v.as_str()) == Some("")
+                && obj.get("pr").and_then(|v| v.as_str()) == Some("")
+                && obj.get("sessionUrl").and_then(|v| v.as_bool()) == Some(false)
+        })
+        .unwrap_or(false);
+
+    let disable_auto_upgrade = value
+        .get("env")
+        .and_then(|v| v.get("DISABLE_AUTOUPDATER"))
+        .map(|v| v.as_str() == Some("1") || v.as_i64() == Some(1))
+        .unwrap_or(false);
+
+    ClaudeGlobalPrefs {
+        hide_attribution,
+        disable_auto_upgrade,
+    }
+}
+
+/// 读取 Claude Code `settings.json` 中的全局偏好开关。
+#[tauri::command]
+pub async fn get_claude_global_prefs() -> Result<ClaudeGlobalPrefs, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let path = crate::config::get_claude_settings_path();
+        if !path.exists() {
+            return Ok(ClaudeGlobalPrefs::default());
+        }
+        let value: serde_json::Value =
+            crate::config::read_json_file(&path).map_err(|e| e.to_string())?;
+        Ok(read_claude_global_prefs_from_value(&value))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// 更新 Claude Code `settings.json` 中的全局偏好开关，保留其他配置不变。
+#[tauri::command]
+pub async fn set_claude_global_prefs(
+    prefs: ClaudeGlobalPrefs,
+) -> Result<ClaudeGlobalPrefs, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = crate::config::get_claude_settings_path();
+        let mut root = if path.exists() {
+            crate::config::read_json_file::<serde_json::Value>(&path).map_err(|e| e.to_string())?
+        } else {
+            serde_json::json!({})
+        };
+
+        let obj = root
+            .as_object_mut()
+            .ok_or_else(|| "Claude Code settings.json 顶层不是 JSON 对象".to_string())?;
+
+        if prefs.hide_attribution {
+            obj.insert(
+                "attribution".to_string(),
+                serde_json::json!({
+                    "commit": "",
+                    "pr": "",
+                    "sessionUrl": false
+                }),
+            );
+        } else {
+            obj.remove("attribution");
+        }
+
+        if prefs.disable_auto_upgrade {
+            let env = obj
+                .entry("env".to_string())
+                .or_insert_with(|| serde_json::json!({}));
+            if let Some(env_obj) = env.as_object_mut() {
+                env_obj.insert("DISABLE_AUTOUPDATER".to_string(), serde_json::json!("1"));
+            }
+        } else if let Some(env_obj) = obj.get_mut("env").and_then(|v| v.as_object_mut()) {
+            env_obj.remove("DISABLE_AUTOUPDATER");
+            if env_obj.is_empty() {
+                obj.remove("env");
+            }
+        }
+
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        crate::config::write_json_file_private(&path, &root).map_err(|e| e.to_string())?;
+        Ok(read_claude_global_prefs_from_value(&root))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// 重启应用程序（当 app_config_dir 变更后使用）
 #[tauri::command]
 pub async fn restart_app(app: AppHandle) -> Result<bool, String> {

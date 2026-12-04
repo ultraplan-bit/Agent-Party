@@ -8,7 +8,11 @@ import { server } from "../msw/server";
 import { renderWithQueryClient as render } from "../utils/testQueryClient";
 import { piThinkingProfiles } from "@/config/piThinkingProfiles";
 import { waitForOverlayTransition } from "../utils/overlayTransition";
-import { ompNode, openAdvancedOptions } from "./piProviderFormTestHelpers";
+import {
+  ompNode,
+  openAdvancedOptions,
+  openRawConfig,
+} from "./piProviderFormTestHelpers";
 
 const TAURI_ENDPOINT = "http://tauri.local";
 
@@ -368,6 +372,7 @@ describe("PiProviderForm model fetching", () => {
         target: { value: "https://provider-b.example/v1" },
       },
     );
+    openRawConfig();
     const configEditor = screen.getByLabelText(
       "provider.configJson",
     ) as HTMLTextAreaElement;
@@ -520,6 +525,7 @@ describe("PiProviderForm model fetching", () => {
     expect(screen.getByLabelText("pi.form.reasoning")).toBeChecked();
     expect(screen.getByLabelText("pi.form.imageInput")).toBeChecked();
     // Chat Completions 会把档位原样作为 reasoning_effort 发出，按 Pi 官方规则生成映射。
+    openRawConfig();
     const configEditor = screen.getByLabelText(
       "provider.configJson",
     ) as HTMLTextAreaElement;
@@ -576,6 +582,7 @@ describe("PiProviderForm model fetching", () => {
     await user.click(await screen.findByRole("option", { name: "kimi-k3" }));
 
     // Moonshot 的地址在 Pi 里默认不发 reasoning_effort，映射要靠预设的 compat 才生效。
+    openRawConfig();
     const configEditor = screen.getByLabelText(
       "provider.configJson",
     ) as HTMLTextAreaElement;
@@ -637,6 +644,7 @@ describe("PiProviderForm model fetching", () => {
         screen.getByPlaceholderText("https://api.example.com/v1"),
         { target: { value: "https://api.example.com/v1" } },
       );
+      openRawConfig();
       return screen.getByLabelText(
         appId === "omp"
           ? "providerForm.nativeConfig.title"

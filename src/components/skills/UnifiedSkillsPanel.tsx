@@ -2,6 +2,7 @@ import { createPortal } from "react-dom";
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PageTabs } from "@/components/ui/page-tabs";
+import { ManagedProfileNotice } from "@/components/resources/ManagedProfileNotice";
 import { cn } from "@/lib/utils";
 import { SkillsPage } from "./SkillsPage";
 import { SkillsView, UnifiedSkillsPanelProps } from "./panel/types";
@@ -13,17 +14,22 @@ import { InstalledSkillsView } from "./panel/InstalledSkillsView";
 import { InstalledSkillsList } from "./panel/InstalledSkillsList";
 import { SkillsPanelDialogs } from "./panel/SkillsPanelDialogs";
 /**
- * Skills 资源列表：全局部署和方案引用按需在使用详情中展开。
- * 只显示已安装且启用的应用；Pi 的状态来自后端对 ~/.pi/agent/skills 的目录检查，
- * get_installed_skills 返回前会用这个检查结果覆盖 apps.pi，所以这里显示的不是数据库里的开关。
+ * Skills 资源列表 / Agent Skills 页签：
+ * - 传 `agentApp` 时面向当前 Agent（每行直接开关、页内添加自动入库并为当前 Agent 启用）
+ * - 传 `libraryOnly` 时作为纯共享资源库，不做跨 Agent 开关矩阵
  */
 const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
+  agentApp,
+  libraryOnly = false,
+  onOpenProfiles,
   initialView = "installed",
   onInteractionBlockedChange,
   onNavigationBlockedChange,
 }) => {
   const { t } = useTranslation();
   const state = useSkillsPanelState({
+    agentApp,
+    libraryOnly,
     initialView,
     onInteractionBlockedChange,
     onNavigationBlockedChange,
@@ -56,6 +62,7 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
       : null;
   const viewTabs = (
     <PageTabs<SkillsView>
+      size={agentApp ? "sm" : undefined}
       aria-label={t("skillsPage.viewAria")}
       idPrefix="skills-view"
       className="h-11"
@@ -82,8 +89,25 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
 
   return (
     <>
-      <SkillsPanelHeader state={state} writes={writes} transfers={transfers} />
-      <div id="main-content" className="flex min-h-0 flex-1 flex-col">
+      {!agentApp && (
+        <SkillsPanelHeader
+          state={state}
+          writes={writes}
+          transfers={transfers}
+        />
+      )}
+      <div
+        id={agentApp ? undefined : "main-content"}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        {agentApp && (
+          <ManagedProfileNotice
+            app={agentApp}
+            resource="skills"
+            onOpenProfiles={onOpenProfiles}
+            className="px-6 pt-3 empty:hidden"
+          />
+        )}
         <div className="shrink-0 px-6 pt-1">{viewTabs}</div>
         {/* 两段打开过就一直挂着，切回来不重新加载；不在看的那段只是隐藏 */}
         {discoverMounted && (

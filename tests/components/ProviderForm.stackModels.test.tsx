@@ -388,6 +388,9 @@ describe("ProviderForm Stack layout (Codex)", () => {
     // 完整表单也有模型列表，但说明是直连版的。
     expect(screen.queryByText(/选中后请求直达这家/)).toBeNull();
     expect(document.getElementById("codexDefaultModel")).not.toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: /providerForm\.rawConfigToggle/ }),
+    );
     expect(screen.getByTestId("codex-config-editor")).toBeInTheDocument();
   });
 

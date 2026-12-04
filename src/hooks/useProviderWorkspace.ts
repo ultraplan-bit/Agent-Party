@@ -51,6 +51,7 @@ export function useProviderWorkspace(activeApp: AppId, currentView: View) {
     view: AppMode;
   } | null>(null);
   const [formModeView, setFormModeView] = useState<AppMode>();
+  const [initialPresetId, setInitialPresetId] = useState<string | null>(null);
   const handleProviderModeViewChange = useCallback(
     (app: AppId, view: AppMode) => setProviderModeView({ app, view }),
     [],
@@ -71,8 +72,12 @@ export function useProviderWorkspace(activeApp: AppId, currentView: View) {
   // 换了应用、新面板还没报上来时为 undefined：表单按应用实际生效的模式
   const currentModeView =
     providerModeView?.app === activeApp ? providerModeView.view : undefined;
-  const openAddProvider = (modeView: AppMode | undefined) => {
+  const openAddProvider = (
+    modeView: AppMode | undefined,
+    presetId?: string | null,
+  ) => {
     setFormModeView(modeView);
+    setInitialPresetId(presetId ?? null);
     setIsAddOpen(true);
   };
   const currentAppUsesProxy = modeAppId !== null;
@@ -367,6 +372,8 @@ export function useProviderWorkspace(activeApp: AppId, currentView: View) {
     hasOpenedAdd,
     openAddProvider,
     formModeView,
+    initialPresetId,
+    setInitialPresetId,
     editProviderStore,
     usageProvider,
     setUsageProvider,

@@ -26,6 +26,22 @@ vi.mock("@/components/JsonEditor", () => ({
   ),
 }));
 
+function expandProviderKey() {
+  const toggle = screen.getByRole("button", { name: /opencode\.providerKey/ });
+  if (toggle.getAttribute("aria-expanded") !== "true") {
+    fireEvent.click(toggle);
+  }
+}
+
+function expandRawConfig() {
+  const toggle = screen.getByRole("button", {
+    name: /providerForm\.rawConfigToggle/,
+  });
+  if (toggle.getAttribute("aria-expanded") !== "true") {
+    fireEvent.click(toggle);
+  }
+}
+
 function renderNativeForm(
   config: Record<string, unknown>,
   native = true,
@@ -101,6 +117,7 @@ describe("native OpenCode provider form", () => {
       [],
     );
     await waitFor(() => expect(client.isFetching()).toBe(0));
+    expandProviderKey();
     fireEvent.change(document.getElementById("opencode-key")!, {
       target: { value: "another--invalid-id" },
     });
@@ -125,6 +142,7 @@ describe("native OpenCode provider form", () => {
     async (config) => {
       const { container, client, onSubmit } = renderNativeForm(config);
       expect(container.querySelector("#opencode-npm")).toBeNull();
+      expandRawConfig();
       expect(screen.getByText("opencode.nativeConfigHint")).toBeInTheDocument();
       await waitFor(() => expect(client.isFetching()).toBe(0));
       fireEvent.click(screen.getByRole("button", { name: "save-provider" }));
@@ -151,6 +169,7 @@ describe("native OpenCode provider form", () => {
       ...config,
       settings: { ...config.settings, baseURL: "https://edited.example" },
     };
+    expandRawConfig();
     fireEvent.change(screen.getByRole("textbox", { name: "raw-config" }), {
       target: { value: JSON.stringify(edited) },
     });
@@ -215,6 +234,7 @@ describe("native OpenCode provider form", () => {
         [],
       );
       await waitFor(() => expect(client.isFetching()).toBe(0));
+      expandProviderKey();
       fireEvent.change(document.getElementById("opencode-key")!, {
         target: { value: "anthropic-copy" },
       });
@@ -273,9 +293,11 @@ describe("native OpenCode provider form", () => {
           },
         },
       };
+      expandRawConfig();
       fireEvent.change(screen.getByRole("textbox", { name: "raw-config" }), {
         target: { value: JSON.stringify(full) },
       });
+      expandProviderKey();
       fireEvent.change(document.getElementById("opencode-key")!, {
         target: { value: providerKey },
       });

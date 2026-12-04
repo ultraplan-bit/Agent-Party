@@ -50,7 +50,7 @@ const DOT: Record<CardTone | "muted", string> = {
   muted: "bg-fg-3",
 };
 
-/** 主操作位只放图标，名字由 HoverTip 悬停即显（key 见 presentation.ts）。 */
+/** 主操作位：图标 + 简短文字标签（不再纯图标悬停猜测），完整描述仍由 HoverTip 呈现。 */
 const BUTTON_ICON: Record<string, LucideIcon> = {
   switch: Play,
   exitAndUse: Plug,
@@ -62,6 +62,19 @@ const BUTTON_ICON: Record<string, LucideIcon> = {
   enable: Power,
   disable: PowerOff,
   openTerminal: SquareTerminal,
+};
+
+const BUTTON_SHORT_LABEL_KEY: Record<string, string> = {
+  switch: "providerCard.shortAction.switch",
+  exitAndUse: "providerCard.shortAction.exitAndUse",
+  routeHere: "providerCard.shortAction.routeHere",
+  queueAdd: "providerCard.shortAction.queueAdd",
+  queueRemove: "providerCard.shortAction.queueRemove",
+  add: "providerCard.shortAction.add",
+  remove: "providerCard.shortAction.remove",
+  enable: "providerCard.shortAction.enable",
+  disable: "providerCard.shortAction.disable",
+  openTerminal: "providerCard.shortAction.openTerminal",
 };
 
 interface ProviderCardActionsProps {
@@ -319,17 +332,23 @@ function ModeMenuItem({ item }: { item: CardMenuItem }) {
 }
 
 function PrimaryButton({ button }: { button: CardButton }) {
+  const { t } = useTranslation();
   const Icon = BUTTON_ICON[button.key] ?? CircleDot;
-  const icon = <Icon className="h-4 w-4" strokeWidth={1.5} />;
+  const shortKey = BUTTON_SHORT_LABEL_KEY[button.key];
+  const shortLabel = shortKey ? t(shortKey) : button.label;
   return (
     <IconAction tip={button.label} disabledReason={button.disabledReason}>
       <Button
-        variant="quiet"
-        size="icon-compact"
+        variant="neutral"
+        size="compact"
         aria-label={button.label}
         onClick={button.onClick}
+        className="gap-1 px-2"
       >
-        {icon}
+        <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+        <span className="whitespace-nowrap text-caption font-medium">
+          {shortLabel}
+        </span>
       </Button>
     </IconAction>
   );

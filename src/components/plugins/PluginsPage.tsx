@@ -58,11 +58,17 @@ export interface PluginsPageProps {
   /** 可用的应用；空数组表示没有可操作的 Agent。 */
   apps?: PluginApp[];
   initialApp?: PluginApp;
+  /** Embedded inside AgentPage's Plugins tab: omit duplicate AppPageHeader. */
+  embedded?: boolean;
 }
 
 const NO_MARKETPLACES: PluginMarketplace[] = [];
 
-export function PluginsPage({ apps, initialApp }: PluginsPageProps) {
+export function PluginsPage({
+  apps,
+  initialApp,
+  embedded = false,
+}: PluginsPageProps) {
   const { t } = useTranslation();
   const availableApps = useVisibleAppIds(APP_IDS_WITH.plugins);
   const appChoices = apps
@@ -78,10 +84,12 @@ export function PluginsPage({ apps, initialApp }: PluginsPageProps) {
   if (!app) {
     return (
       <>
-        <AppPageHeader
-          icon={<Puzzle className="h-5 w-5" strokeWidth={1.5} />}
-          title={t("pluginsPage.title")}
-        />
+        {!embedded && (
+          <AppPageHeader
+            icon={<Puzzle className="h-5 w-5" strokeWidth={1.5} />}
+            title={t("pluginsPage.title")}
+          />
+        )}
         <div className="px-6 py-12 text-center text-body text-fg-2">
           {t("common.noAvailableAgents")}
           <p>{t("common.noAvailableAgentsHint")}</p>
@@ -93,6 +101,7 @@ export function PluginsPage({ apps, initialApp }: PluginsPageProps) {
     <PluginsForApp
       key={app}
       app={app}
+      embedded={embedded}
       appChoices={appChoices}
       onAppChange={setApp}
       view={
@@ -107,12 +116,14 @@ export function PluginsPage({ apps, initialApp }: PluginsPageProps) {
 
 function PluginsForApp({
   app,
+  embedded = false,
   appChoices,
   onAppChange,
   view,
   onViewChange: setView,
 }: {
   app: PluginApp;
+  embedded?: boolean;
   appChoices: PluginApp[];
   onAppChange: (app: PluginApp) => void;
   view: PluginsView;
@@ -541,22 +552,32 @@ function PluginsForApp({
 
   return (
     <>
-      <PluginsPageHeader
-        t={t}
-        features={features}
-        loaded={loaded}
-        anyBusy={anyBusy}
-        busy={busy}
-        refreshMarketplaces={refreshMarketplaces}
-        setAddOpen={setAddOpen}
-      />
-      <div id="main-content" className="flex min-h-0 flex-1 flex-col">
+      {!embedded && (
+        <PluginsPageHeader
+          t={t}
+          features={features}
+          loaded={loaded}
+          anyBusy={anyBusy}
+          busy={busy}
+          refreshMarketplaces={refreshMarketplaces}
+          setAddOpen={setAddOpen}
+        />
+      )}
+      <div
+        id={embedded ? undefined : "main-content"}
+        className="flex min-h-0 flex-1 flex-col"
+      >
         <div className="shrink-0 px-6 pt-1">
           <PluginsPageTabs
             t={t}
+            embedded={embedded}
             view={view}
             setView={setView}
             loaded={loaded}
+            anyBusy={anyBusy}
+            busy={busy}
+            refreshMarketplaces={refreshMarketplaces}
+            setAddOpen={setAddOpen}
             installedAll={installedAll}
             catalogReady={catalogReady}
             availableAll={availableAll}

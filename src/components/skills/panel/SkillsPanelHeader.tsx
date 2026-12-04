@@ -22,6 +22,7 @@ export function SkillsPanelHeader({
 }: {
   state: Pick<
     SkillsPanelState,
+    | "libraryOnly"
     | "setView"
     | "setStorageOpen"
     | "setRepoManagerOpen"
@@ -39,6 +40,7 @@ export function SkillsPanelHeader({
 }) {
   const { t } = useTranslation();
   const {
+    libraryOnly,
     setView,
     setStorageOpen,
     setRepoManagerOpen,
@@ -57,7 +59,7 @@ export function SkillsPanelHeader({
   return (
     <AppPageHeader
       icon={<SkillsIcon size={20} />}
-      title={t("nav.skills")}
+      title={libraryOnly ? t("nav.skillsLibrary") : t("nav.skills")}
       titleExtra={
         <HelpTip title={t("skillsPage.helpTitle")}>
           {t("skillsPage.help")}

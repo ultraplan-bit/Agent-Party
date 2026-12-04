@@ -10,6 +10,26 @@ import {
   type UniversalGatewayConfig,
 } from "@/lib/api/cpa";
 
+export function useCpaCoreStatus(enabled = true) {
+  return useQuery({
+    queryKey: cpaCoreQueryKey,
+    queryFn: cpaApi.status,
+    enabled,
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+export function useInstallCpaCore() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: cpaApi.install,
+    onSuccess: (data) => {
+      client.setQueryData(cpaCoreQueryKey, data);
+    },
+  });
+}
+
 export function useCpaDiagnostics(enabled = true) {
   return useQuery({
     queryKey: cpaDiagnosticsQueryKey,

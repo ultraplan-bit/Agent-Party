@@ -153,6 +153,13 @@ describe("ClaudeFormFields", () => {
     "Copilot %s 布局显示自动协议并禁用无效的手选格式",
     (variant) => {
       renderCopilotForm({ variant, apiFormat: "openai_responses" });
+      if (variant === "classic") {
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: /providerForm\.advancedOptionsToggle/,
+          }),
+        );
+      }
       const control = screen.getByRole("combobox", { name: "上游格式" });
       expect(control).toBeDisabled();
       expect(control).toHaveTextContent("copilot.automaticFormat");
@@ -168,6 +175,13 @@ describe("ClaudeFormFields", () => {
         isCopilotPreset: false,
         apiFormat: "openai_chat",
       });
+      if (variant === "classic") {
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: /providerForm\.advancedOptionsToggle/,
+          }),
+        );
+      }
       expect(screen.getByRole("combobox", { name: "思考档位" })).toBeVisible();
       unmount();
 
@@ -176,17 +190,34 @@ describe("ClaudeFormFields", () => {
         isCopilotPreset: false,
         apiFormat: "anthropic",
       });
+      if (variant === "classic") {
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: /providerForm\.advancedOptionsToggle/,
+          }),
+        );
+      }
       expect(screen.queryByRole("combobox", { name: "思考档位" })).toBeNull();
     },
   );
 
   it("Copilot 卡不显示思考档位", () => {
     renderCopilotForm({ apiFormat: "openai_chat" });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /providerForm\.advancedOptionsToggle/,
+      }),
+    );
     expect(screen.queryByRole("combobox", { name: "思考档位" })).toBeNull();
   });
 
   it("点击获取模型列表后才请求当前 Copilot 账号的模型", async () => {
     renderCopilotForm();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /providerForm\.advancedOptionsToggle/,
+      }),
+    );
 
     fireEvent.click(
       screen.getByRole("button", {
@@ -210,6 +241,11 @@ describe("ClaudeFormFields", () => {
 
   it("点击获取模型列表后才请求当前 Codex OAuth 账号的模型", async () => {
     renderCodexOauthForm();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /providerForm\.advancedOptionsToggle/,
+      }),
+    );
 
     fireEvent.click(
       screen.getByRole("button", {
@@ -283,7 +319,11 @@ describe("ClaudeFormFields", () => {
       apiFormat: "gemini_native",
     });
 
-    // 非 Anthropic 格式的高级选项默认展开，直接点获取模型
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /providerForm\.advancedOptionsToggle/,
+      }),
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "providerForm.fetchModels" }),
     );
@@ -311,6 +351,11 @@ describe("ClaudeFormFields", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
+        name: /providerForm\.advancedOptionsToggle/,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
         name: "一键设置",
       }),
     );
@@ -331,6 +376,11 @@ describe("ClaudeFormFields", () => {
       onModelChange,
     });
 
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /providerForm\.advancedOptionsToggle/,
+      }),
+    );
     const haikuRow = screen.getByText("Haiku").parentElement!;
     expect(within(haikuRow).getByDisplayValue("glm-5.3-flash")).toBeTruthy();
     const checkbox = within(haikuRow).getByRole("checkbox");

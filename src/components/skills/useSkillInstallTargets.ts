@@ -31,16 +31,25 @@ function writeStored(apps: AppId[]) {
  * 「安装到」：发现、ZIP、备份恢复共用目标；空选择仅保存到资源库。
  * 后端 install_skill_unified 只收一个应用，所以先装到第一个、再逐个启用其余的，不是原子的。
  */
-export function useSkillInstallTargets(visibleAppIds: readonly AppId[]) {
+export function useSkillInstallTargets(
+  visibleAppIds: readonly AppId[],
+  fixedTargets?: readonly AppId[],
+) {
   const [stored, setStored] = useState<AppId[]>(
     () => readStored() ?? DEFAULT_TARGETS,
   );
   const toggleMutation = useToggleSkillApp();
 
   // 隐藏的应用不参与安装；空选择不会偷偷启用其他应用。
-  const targets = APP_IDS_WITH.skills.filter(
-    (app) => stored.includes(app) && visibleAppIds.includes(app),
-  );
+  // 当传入 fixedTargets 时（如 Agent 页签固定 `[agentApp]`，纯资源库固定 `[]`），直接使用它。
+  const targets =
+    fixedTargets !== undefined
+      ? APP_IDS_WITH.skills.filter(
+          (app) => fixedTargets.includes(app) && visibleAppIds.includes(app),
+        )
+      : APP_IDS_WITH.skills.filter(
+          (app) => stored.includes(app) && visibleAppIds.includes(app),
+        );
 
   const setTargets = useCallback((apps: AppId[]) => {
     setStored(apps);

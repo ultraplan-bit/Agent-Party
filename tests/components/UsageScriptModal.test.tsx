@@ -79,6 +79,11 @@ describe("UsageScriptModal Sub2API template", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "usageScript.templateSub2API" }),
     );
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: /usageScript\.advancedScriptToggle/,
+      }),
+    );
 
     const code = (
       screen.getByTestId("usage-script-code") as HTMLTextAreaElement

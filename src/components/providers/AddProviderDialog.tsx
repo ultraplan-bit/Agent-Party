@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQueries } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 import { toast } from "@/lib/toast";
@@ -9,6 +10,12 @@ import {
   PresetStepContext,
   type PresetStepState,
 } from "@/components/providers/forms/presetStep";
+import {
+  extractReusableCredentials,
+  type ReusableProviderItem,
+} from "@/components/providers/forms/helpers/providerReuse";
+import { providersQueryOptions } from "@/lib/query";
+import { APP_IDS, appHas } from "@/config/appSpecs";
 import type { Provider, CustomEndpoint, UniversalProvider } from "@/types";
 import type { AppId } from "@/lib/api";
 import { providersApi, universalProvidersApi } from "@/lib/api";
@@ -36,7 +43,6 @@ import type { OpenClawSuggestedDefaults } from "@/config/openclawProviderPresets
 import type { UniversalProviderPreset } from "@/config/universalProviderPresets";
 import type { AuthCenterTarget } from "@/lib/api";
 import type { AppMode } from "@/types/proxy";
-import { appHas } from "@/config/appSpecs";
 import { useProviderConnectionMode } from "./useProviderConnectionMode";
 import { Notice } from "@/components/ui/notice";
 
@@ -51,12 +57,15 @@ interface AddProviderDialogProps {
       ensureClaudeDesktopOfficialSeed?: boolean;
       ensureGrokBuildOfficialSeed?: boolean;
       editorSave?: ProviderEditorSave;
+      activateImmediately?: boolean;
     },
   ) => Promise<void> | void;
   /** 从供应商页哪一格打开的，见 ProviderForm 的同名参数 */
   modeView?: AppMode;
   /** Project profiles only add one connection; universal sync is a global action. */
   allowUniversal?: boolean;
+  /** 从空状态卡片直达某个预设时预选 */
+  initialPresetId?: string | null;
 }
 
 export function AddProviderDialog({
@@ -66,6 +75,7 @@ export function AddProviderDialog({
   onSubmit,
   modeView,
   allowUniversal = true,
+  initialPresetId,
 }: AddProviderDialogProps) {
   const { t } = useTranslation();
   const { connectionsOnly, pending: resolvingConnectionMode } =
@@ -99,9 +109,53 @@ export function AddProviderDialog({
       selectorCount.current -= 1;
     };
   }, []);
+  const otherApps = useMemo(
+    () => APP_IDS.filter((id) => id !== appId),
+    [appId],
+  );
+  const otherProviderQueries = useQueries({
+    queries: otherApps.map((otherApp) => ({
+      ...providersQueryOptions(otherApp),
+      enabled: open && step === "pick",
+    })),
+  });
+  const reusableProviders = useMemo<ReusableProviderItem[]>(() => {
+    const items: ReusableProviderItem[] = [];
+    otherApps.forEach((otherApp, index) => {
+      const map = otherProviderQueries[index]?.data?.providers;
+      if (!map) return;
+      for (const provider of Object.values(map)) {
+        const extracted = extractReusableCredentials(otherApp, provider);
+        if (extracted) items.push(extracted);
+      }
+    });
+    return items;
+  }, [otherApps, otherProviderQueries]);
+
+  const supportsImmediateActivate = !connectionsOnly && appId !== "agy";
+  const activateOnSubmitRef = useRef<boolean>(supportsImmediateActivate);
+  useEffect(() => {
+    activateOnSubmitRef.current = supportsImmediateActivate;
+  }, [supportsImmediateActivate, open, appId]);
+
   const stepState = useMemo<PresetStepState>(
-    () => ({ appId, step, setStep, host: pickerHost, registerSelector }),
-    [appId, step, pickerHost, registerSelector],
+    () => ({
+      appId,
+      step,
+      setStep,
+      host: pickerHost,
+      registerSelector,
+      reusableProviders,
+      initialPresetId,
+    }),
+    [
+      appId,
+      step,
+      pickerHost,
+      registerSelector,
+      reusableProviders,
+      initialPresetId,
+    ],
   );
   const [universalFormOpen, setUniversalFormOpen] = useState(false);
   const [selectedUniversalPreset, setSelectedUniversalPreset] =
@@ -460,6 +514,9 @@ export function AddProviderDialog({
       const submit = async (onConflict: EditorConflictPolicy) => {
         await onSubmit({
           ...providerData,
+          ...(supportsImmediateActivate
+            ? { activateImmediately: activateOnSubmitRef.current }
+            : {}),
           ...(connectionsOnly
             ? { editorSave: { base: {}, connectionOnly: true } }
             : editorBase
@@ -479,6 +536,7 @@ export function AddProviderDialog({
       draftEditorBase,
       submitWithConflictRetry,
       connectionsOnly,
+      supportsImmediateActivate,
     ],
   );
 
@@ -499,22 +557,52 @@ export function AddProviderDialog({
       <>
         <Button
           type="button"
-          variant="neutral"
+          variant="quiet"
           size="regular"
           onClick={closeDialog}
         >
           {t("common.cancel")}
         </Button>
-        <Button
-          type="submit"
-          form="provider-form"
-          variant="solid"
-          size="regular"
-          disabled={isFormSubmitting || !isFormReady}
-        >
-          {isFormSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-          {t("common.add")}
-        </Button>
+        {supportsImmediateActivate ? (
+          <>
+            <Button
+              type="submit"
+              form="provider-form"
+              variant="neutral"
+              size="regular"
+              disabled={isFormSubmitting || !isFormReady}
+              onClick={() => {
+                activateOnSubmitRef.current = false;
+              }}
+            >
+              {t("provider.saveOnly")}
+            </Button>
+            <Button
+              type="submit"
+              form="provider-form"
+              variant="solid"
+              size="regular"
+              disabled={isFormSubmitting || !isFormReady}
+              onClick={() => {
+                activateOnSubmitRef.current = true;
+              }}
+            >
+              {isFormSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              {t("provider.saveAndEnable")}
+            </Button>
+          </>
+        ) : (
+          <Button
+            type="submit"
+            form="provider-form"
+            variant="solid"
+            size="regular"
+            disabled={isFormSubmitting || !isFormReady}
+          >
+            {isFormSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            {t("common.add")}
+          </Button>
+        )}
       </>
     ) : null;
 

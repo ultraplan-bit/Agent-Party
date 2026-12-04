@@ -1,23 +1,117 @@
-import { Download, Plus, Server } from "lucide-react";
+import { useMemo } from "react";
+import { Download, Plus, Server, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { HelpTip } from "@/components/ui/help-tip";
 import { Button } from "@/components/ui/button";
+import { ProviderIconBox } from "@/components/ProviderIconBox";
 import type { AppId } from "@/lib/api/types";
 import { appHas } from "@/config/appSpecs";
+import { providerPresets } from "@/config/claudeProviderPresets";
+import { codexProviderPresets } from "@/config/codexProviderPresets";
+import { geminiProviderPresets } from "@/config/geminiProviderPresets";
+import { opencodeProviderPresets } from "@/config/opencodeProviderPresets";
+import { openclawProviderPresets } from "@/config/openclawProviderPresets";
+import { hermesProviderPresets } from "@/config/hermesProviderPresets";
+
+interface QuickPresetCard {
+  id: string;
+  name: string;
+  icon?: string;
+  iconColor?: string;
+}
+
+const PREFERRED_KEYWORDS = [
+  "official",
+  "deepseek",
+  "openrouter",
+  "kimi",
+  "glm",
+  "zhipu",
+  "minimax",
+  "openai",
+  "anthropic",
+  "google",
+];
+
+function getQuickStartPresets(appId: AppId): QuickPresetCard[] {
+  const mapList = (
+    prefix: string,
+    list: ReadonlyArray<{
+      name: string;
+      icon?: string;
+      iconColor?: string;
+      category?: string;
+      isOfficial?: boolean;
+      deprecated?: boolean;
+    }>,
+  ): QuickPresetCard[] => {
+    const scored = list
+      .map((preset, index) => {
+        if (preset.deprecated) return null;
+        const lower = preset.name.toLowerCase();
+        const kwIdx = PREFERRED_KEYWORDS.findIndex((kw) => lower.includes(kw));
+        const isOfficial =
+          preset.category === "official" || preset.isOfficial === true;
+        const score = isOfficial ? -1 : kwIdx >= 0 ? kwIdx : 999;
+        return {
+          score,
+          index,
+          card: {
+            id: `${prefix}-${index}`,
+            name: preset.name,
+            icon: preset.icon,
+            iconColor: preset.iconColor,
+          },
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null)
+      .sort((a, b) => a.score - b.score || a.index - b.index);
+
+    const seenNames = new Set<string>();
+    const picked: QuickPresetCard[] = [];
+    for (const entry of scored) {
+      const key = entry.card.name.toLowerCase();
+      if (seenNames.has(key)) continue;
+      seenNames.add(key);
+      picked.push(entry.card);
+      if (picked.length >= 6) break;
+    }
+    return picked;
+  };
+
+  switch (appId) {
+    case "claude":
+      return mapList("claude", providerPresets);
+    case "codex":
+      return mapList("codex", codexProviderPresets);
+    case "gemini":
+    case "agy":
+      return mapList("gemini", geminiProviderPresets);
+    case "opencode":
+      return mapList("opencode", opencodeProviderPresets);
+    case "openclaw":
+      return mapList("openclaw", openclawProviderPresets);
+    case "hermes":
+      return mapList("hermes", hermesProviderPresets);
+    default:
+      return [];
+  }
+}
 
 interface ProviderEmptyStateProps {
   appId: AppId;
   onCreate?: () => void;
+  onCreateWithPreset?: (presetId: string) => void;
   onImport?: () => void;
 }
 
 /**
- * 供应商页空状态（v7 PANELS_BRIEF 空状态规则）：列表区居中，标题 15/600 +
- * 操作按钮。辅助说明收进帮助卡；页头已有实心的「添加供应商」，这里一律描边。
+ * 供应商页空状态：居中引导 + 常用供应商快速入口卡片 + 导入/添加按钮。
  */
 export function ProviderEmptyState({
   appId,
   onCreate,
+  onCreateWithPreset,
   onImport,
 }: ProviderEmptyStateProps) {
   const { t } = useTranslation();
@@ -36,10 +130,14 @@ export function ProviderEmptyState({
         : null;
   // Antigravity 没有切换，这句「切换只替换关键字段」对它不成立
   const showKeyFieldsHint = appHas(appId, "editorView");
+  const quickPresets = useMemo(
+    () => (onCreateWithPreset ? getQuickStartPresets(appId) : []),
+    [appId, onCreateWithPreset],
+  );
 
   return (
-    <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-      <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-subtle text-fg-2">
+    <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-subtle text-fg-2">
         <Server className="h-6 w-6" strokeWidth={1.5} aria-hidden="true" />
       </div>
       <h2 className="text-section text-fg-1">
@@ -78,6 +176,35 @@ export function ProviderEmptyState({
               {t("provider.noProvidersDescription")}
             </HelpTip>
           )}
+        </div>
+      )}
+
+      {onCreateWithPreset && quickPresets.length > 0 && (
+        <div className="mt-8 w-full max-w-2xl space-y-3 text-start">
+          <div className="flex items-center justify-center gap-1.5 text-caption font-medium text-fg-2">
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>{t("provider.quickStartTitle")}</span>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {quickPresets.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => onCreateWithPreset(preset.id)}
+                className="flex items-center gap-2.5 rounded-panel border border-border bg-surface px-3 py-2.5 text-start transition-colors hover:border-border-strong hover:bg-subtle"
+              >
+                <ProviderIconBox
+                  icon={preset.icon}
+                  name={preset.name}
+                  color={preset.iconColor}
+                  className="bg-subtle"
+                />
+                <span className="min-w-0 flex-1 truncate text-body font-medium text-fg-1">
+                  {preset.name}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </div>

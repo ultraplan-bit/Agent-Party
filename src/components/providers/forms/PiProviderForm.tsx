@@ -15,7 +15,12 @@ import type { ProviderFormProps } from "./providerFormTypes";
 import JsonEditor from "@/components/JsonEditor";
 import { BasicFormFields, REQUIRED_LABEL } from "./BasicFormFields";
 import { ProviderPresetSelector } from "./ProviderPresetSelector";
-import { ApiKeySection, EndpointField, NativeConfigEditor } from "./shared";
+import {
+  ApiKeySection,
+  EndpointField,
+  NativeConfigEditor,
+  RawConfigCollapsible,
+} from "./shared";
 import { OMP_API_FORMATS } from "@/config/ompProviderPresets";
 import { useDarkMode } from "@/hooks/useDarkMode";
 import { usePiProviderDraft } from "./pi/usePiProviderDraft";
@@ -246,30 +251,33 @@ export function PiProviderForm({
           />
         )}
         {hasConfigurationSelection && !isOmp && (
-          <FormField
-            control={form.control}
-            name="settingsConfig"
-            render={() => (
-              <FormItem className="space-y-2">
-                <Label htmlFor="pi-settings-config">
-                  {t("provider.configJson")}
-                </Label>
-                <JsonEditor
-                  id="pi-settings-config"
-                  ariaLabel={t("provider.configJson")}
-                  value={settingsConfigText}
-                  onChange={handleSettingsConfigChange}
-                  height={
-                    Math.max(1, settingsConfigText.split("\n").length) * 20 + 20
-                  }
-                  showValidation={true}
-                  language="json"
-                  darkMode={isDarkMode}
-                />
-                <FormMessage />
-              </FormItem>
-            )}
-          />
+          <RawConfigCollapsible fileLabel="models.json">
+            <FormField
+              control={form.control}
+              name="settingsConfig"
+              render={() => (
+                <FormItem className="space-y-2">
+                  <Label htmlFor="pi-settings-config">
+                    {t("provider.configJson")}
+                  </Label>
+                  <JsonEditor
+                    id="pi-settings-config"
+                    ariaLabel={t("provider.configJson")}
+                    value={settingsConfigText}
+                    onChange={handleSettingsConfigChange}
+                    height={
+                      Math.max(1, settingsConfigText.split("\n").length) * 20 +
+                      20
+                    }
+                    showValidation={true}
+                    language="json"
+                    darkMode={isDarkMode}
+                  />
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </RawConfigCollapsible>
         )}
 
         {showButtons && (

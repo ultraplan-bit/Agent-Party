@@ -115,6 +115,12 @@ function clickPreset(name: string) {
 }
 
 function editorTexts(): string[] {
+  const rawToggle = screen.queryByRole("button", {
+    name: /providerForm\.rawConfigToggle/,
+  });
+  if (rawToggle && rawToggle.getAttribute("aria-expanded") !== "true") {
+    fireEvent.click(rawToggle);
+  }
   return screen
     .getAllByTestId("json-editor")
     .map((node) => (node as HTMLTextAreaElement).value);

@@ -7,14 +7,96 @@ import type { ProviderEditorInactiveField } from "@/lib/api/providers";
 import { CLAUDE_AUTO_MODE_SERVER_ENV } from "@/utils/claudeEditorOverlay";
 import { InactiveFieldsPanel } from "./InactiveFieldsPanel";
 
-/** 编辑框上方的快捷开关，顺序即显示顺序；文案在 `claudeConfig.<key>` 和 `claudeConfig.<key>Help`。 */
-const QUICK_TOGGLES = [
+/**
+ * Claude Code 快捷开关拆分：
+ * - 全局偏好（`hideAttribution`、`disableAutoUpgrade`）：归位到「设置 → 应用设置 → Claude Code」及配置方案行为页；
+ * - 供应商兼容开关（`enableToolSearch`、`disableArtifact`、`disableAutoModeServer`）：收进供应商表单「高级/兼容」折叠区。
+ */
+export const CLAUDE_GLOBAL_PREF_TOGGLES = [
   "hideAttribution",
-  "enableToolSearch",
   "disableAutoUpgrade",
+] as const;
+
+export const CLAUDE_COMPAT_TOGGLES = [
+  "enableToolSearch",
   "disableArtifact",
   "disableAutoModeServer",
 ] as const;
+
+export type ClaudeCompatToggleKey = (typeof CLAUDE_COMPAT_TOGGLES)[number];
+export type ClaudeCompatToggleState = Record<ClaudeCompatToggleKey, boolean>;
+
+export function readClaudeCompatToggles(
+  configText: string,
+): ClaudeCompatToggleState {
+  try {
+    const config = JSON.parse(configText || "{}");
+    return {
+      enableToolSearch:
+        config?.env?.ENABLE_TOOL_SEARCH === "true" ||
+        config?.env?.ENABLE_TOOL_SEARCH === "1",
+      disableArtifact:
+        config?.env?.CLAUDE_CODE_DISABLE_ARTIFACT === "1" ||
+        config?.env?.CLAUDE_CODE_DISABLE_ARTIFACT === 1,
+      disableAutoModeServer:
+        config?.env?.[CLAUDE_AUTO_MODE_SERVER_ENV] === "0" ||
+        config?.env?.[CLAUDE_AUTO_MODE_SERVER_ENV] === 0,
+    };
+  } catch {
+    return {
+      enableToolSearch: false,
+      disableArtifact: false,
+      disableAutoModeServer: false,
+    };
+  }
+}
+
+export function applyClaudeCompatToggle(
+  configText: string,
+  toggleKey: ClaudeCompatToggleKey,
+  checked: boolean,
+): string | null {
+  try {
+    const config = JSON.parse(configText || "{}");
+    if (!config.env || typeof config.env !== "object") {
+      config.env = {};
+    }
+    switch (toggleKey) {
+      case "enableToolSearch":
+        if (checked) {
+          config.env.ENABLE_TOOL_SEARCH = "true";
+        } else {
+          delete config.env.ENABLE_TOOL_SEARCH;
+        }
+        break;
+      case "disableArtifact":
+        // 第三方网关（如 DeepSeek）用严格 JSON Schema 校验工具定义，
+        // Artifact 工具灰度中的 \p{..} 正则会让每个请求 400；
+        // 该变量让 Claude Code 压根不把 Artifact 放进 tools 数组。
+        if (checked) {
+          config.env.CLAUDE_CODE_DISABLE_ARTIFACT = "1";
+        } else {
+          delete config.env.CLAUDE_CODE_DISABLE_ARTIFACT;
+        }
+        break;
+      case "disableAutoModeServer":
+        if (checked) {
+          config.env[CLAUDE_AUTO_MODE_SERVER_ENV] = "0";
+        } else {
+          delete config.env[CLAUDE_AUTO_MODE_SERVER_ENV];
+        }
+        break;
+    }
+    if (Object.keys(config.env).length === 0) {
+      delete config.env;
+    }
+    return JSON.stringify(config, null, 2);
+  } catch {
+    return null;
+  }
+}
+
+const PROFILE_QUICK_TOGGLES = CLAUDE_GLOBAL_PREF_TOGGLES;
 
 interface CommonConfigEditorProps {
   value: string;
@@ -96,32 +178,20 @@ export function CommonConfigEditor({
           config?.attribution?.commit === "" &&
           config?.attribution?.pr === "" &&
           config?.attribution?.sessionUrl === false,
-        enableToolSearch:
-          config?.env?.ENABLE_TOOL_SEARCH === "true" ||
-          config?.env?.ENABLE_TOOL_SEARCH === "1",
         disableAutoUpgrade:
           config?.env?.DISABLE_AUTOUPDATER === "1" ||
           config?.env?.DISABLE_AUTOUPDATER === 1,
-        disableArtifact:
-          config?.env?.CLAUDE_CODE_DISABLE_ARTIFACT === "1" ||
-          config?.env?.CLAUDE_CODE_DISABLE_ARTIFACT === 1,
-        disableAutoModeServer:
-          config?.env?.[CLAUDE_AUTO_MODE_SERVER_ENV] === "0" ||
-          config?.env?.[CLAUDE_AUTO_MODE_SERVER_ENV] === 0,
       };
     } catch {
       return {
         hideAttribution: false,
-        enableToolSearch: false,
         disableAutoUpgrade: false,
-        disableArtifact: false,
-        disableAutoModeServer: false,
       };
     }
   }, [localValue]);
 
   const handleToggle = useCallback(
-    (toggleKey: (typeof QUICK_TOGGLES)[number], checked: boolean) => {
+    (toggleKey: (typeof PROFILE_QUICK_TOGGLES)[number], checked: boolean) => {
       try {
         const config = JSON.parse(localValue || "{}");
 
@@ -133,42 +203,12 @@ export function CommonConfigEditor({
               delete config.attribution;
             }
             break;
-          case "enableToolSearch":
-            if (!config.env) config.env = {};
-            if (checked) {
-              config.env.ENABLE_TOOL_SEARCH = "true";
-            } else {
-              delete config.env.ENABLE_TOOL_SEARCH;
-              if (Object.keys(config.env).length === 0) delete config.env;
-            }
-            break;
           case "disableAutoUpgrade":
             if (!config.env) config.env = {};
             if (checked) {
               config.env.DISABLE_AUTOUPDATER = "1";
             } else {
               delete config.env.DISABLE_AUTOUPDATER;
-              if (Object.keys(config.env).length === 0) delete config.env;
-            }
-            break;
-          case "disableArtifact":
-            // 第三方网关（如 DeepSeek）用严格 JSON Schema 校验工具定义，
-            // Artifact 工具灰度中的 \p{..} 正则会让每个请求 400；
-            // 该变量让 Claude Code 压根不把 Artifact 放进 tools 数组。
-            if (!config.env) config.env = {};
-            if (checked) {
-              config.env.CLAUDE_CODE_DISABLE_ARTIFACT = "1";
-            } else {
-              delete config.env.CLAUDE_CODE_DISABLE_ARTIFACT;
-              if (Object.keys(config.env).length === 0) delete config.env;
-            }
-            break;
-          case "disableAutoModeServer":
-            if (!config.env) config.env = {};
-            if (checked) {
-              config.env[CLAUDE_AUTO_MODE_SERVER_ENV] = "0";
-            } else {
-              delete config.env[CLAUDE_AUTO_MODE_SERVER_ENV];
               if (Object.keys(config.env).length === 0) delete config.env;
             }
             break;
@@ -219,9 +259,9 @@ export function CommonConfigEditor({
                 "地址、Key、模型、上下文窗口和兼容开关随供应商切换；其余字段是 Claude Code 全局设置，保存后对所有供应商生效。",
             })}
       </p>
-      {showQuickToggles && (
+      {showQuickToggles && context === "profile" && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          {QUICK_TOGGLES.map((key) => (
+          {PROFILE_QUICK_TOGGLES.map((key) => (
             <span key={key} className="inline-flex items-center gap-1">
               <label className="inline-flex items-center gap-2 text-sm text-fg-2 cursor-pointer">
                 <input

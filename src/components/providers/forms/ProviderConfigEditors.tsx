@@ -11,6 +11,7 @@ import { ConnectionConfigEditor } from "./ConnectionConfigEditor";
 import GeminiConfigEditor from "./GeminiConfigEditor";
 import JsonEditor from "@/components/JsonEditor";
 import { Label } from "@/components/ui/label";
+import { RawConfigCollapsible } from "./shared";
 import { useOmoDraftState, useOpenclawFormState } from "./hooks";
 
 import type { ProviderFormProps } from "./providerFormTypes";
@@ -129,94 +130,111 @@ export function ProviderConfigEditors({
       !useStackLayout &&
       (appId === "claude" || appId === "codex") ? (
         <>
-          <ConnectionConfigEditorWithName
-            control={form.control}
-            app={appId}
-            showRemoteCompaction={category !== "official"}
-            value={
-              appId === "codex"
-                ? {
-                    auth: JSON.parse(codexAuth || "{}"),
-                    config: codexConfig,
-                  }
-                : JSON.parse(form.getValues("settingsConfig") || "{}")
-            }
-            onChange={(settings) => {
-              if (appId === "codex") {
-                setCodexAuth(JSON.stringify(settings.auth ?? {}, null, 2));
-                handleCodexConfigChange(String(settings.config ?? ""));
-              } else {
-                handleSettingsConfigChange(JSON.stringify(settings, null, 2));
+          <RawConfigCollapsible
+            fileLabel={appId === "codex" ? "config.toml" : "settings.json"}
+          >
+            <ConnectionConfigEditorWithName
+              control={form.control}
+              app={appId}
+              showRemoteCompaction={category !== "official"}
+              value={
+                appId === "codex"
+                  ? {
+                      auth: JSON.parse(codexAuth || "{}"),
+                      config: codexConfig,
+                    }
+                  : JSON.parse(form.getValues("settingsConfig") || "{}")
               }
-            }}
-            onValidityChange={setConnectionConfigValid}
-            darkMode={isDarkMode}
-          />
+              onChange={(settings) => {
+                if (appId === "codex") {
+                  setCodexAuth(JSON.stringify(settings.auth ?? {}, null, 2));
+                  handleCodexConfigChange(String(settings.config ?? ""));
+                } else {
+                  handleSettingsConfigChange(JSON.stringify(settings, null, 2));
+                }
+              }}
+              onValidityChange={setConnectionConfigValid}
+              darkMode={isDarkMode}
+            />
+          </RawConfigCollapsible>
           {settingsConfigErrorField}
         </>
       ) : useStackLayout ? (
         settingsConfigErrorField
       ) : appId === "codex" ? (
         <>
-          <CodexConfigEditorWithName
-            control={form.control}
-            authValue={codexAuth}
-            configValue={codexConfig}
-            showRemoteCompaction={category !== "official"}
-            isProxyTakeover={isProxyTakeover}
-            onAuthChange={setCodexAuth}
-            onConfigChange={handleCodexConfigChange}
-            authError={codexAuthError}
-            configError={codexConfigError}
-            inactiveFields={inactiveFields}
-          />
+          <RawConfigCollapsible
+            fileLabel="auth.json / config.toml"
+            hasError={Boolean(codexAuthError || codexConfigError)}
+          >
+            <CodexConfigEditorWithName
+              control={form.control}
+              authValue={codexAuth}
+              configValue={codexConfig}
+              showRemoteCompaction={category !== "official"}
+              isProxyTakeover={isProxyTakeover}
+              onAuthChange={setCodexAuth}
+              onConfigChange={handleCodexConfigChange}
+              authError={codexAuthError}
+              configError={codexConfigError}
+              inactiveFields={inactiveFields}
+            />
+          </RawConfigCollapsible>
           {settingsConfigErrorField}
         </>
       ) : usesGeminiStyleForm(appId) ? (
         <>
-          <GeminiConfigEditor
-            isAgy={appId === "agy"}
-            envValue={geminiEnv}
-            configValue={geminiConfig}
-            onEnvChange={handleGeminiEnvChange}
-            onConfigChange={handleGeminiConfigChange}
-            envError={envError}
-            configError={geminiConfigError}
-            inactiveFields={inactiveFields}
-          />
+          <RawConfigCollapsible
+            fileLabel=".env / settings.json"
+            hasError={Boolean(envError || geminiConfigError)}
+          >
+            <GeminiConfigEditor
+              isAgy={appId === "agy"}
+              envValue={geminiEnv}
+              configValue={geminiConfig}
+              onEnvChange={handleGeminiEnvChange}
+              onConfigChange={handleGeminiConfigChange}
+              envError={envError}
+              configError={geminiConfigError}
+              inactiveFields={inactiveFields}
+            />
+          </RawConfigCollapsible>
           {settingsConfigErrorField}
         </>
       ) : appId === "opencode" &&
         (category === "omo" || category === "omo-slim") ? (
-        <div className="space-y-2">
-          <Label>{t("provider.configJson")}</Label>
-          <JsonEditor
-            value={omoDraft.mergedOmoJsonPreview}
-            onChange={() => {}}
-            rows={3}
-            showValidation={false}
-            language="json"
-            darkMode={isDarkMode}
-          />
-        </div>
+        <RawConfigCollapsible fileLabel="opencode.json">
+          <div className="space-y-2">
+            <Label>{t("provider.configJson")}</Label>
+            <JsonEditor
+              value={omoDraft.mergedOmoJsonPreview}
+              onChange={() => {}}
+              rows={3}
+              showValidation={false}
+              language="json"
+              darkMode={isDarkMode}
+            />
+          </div>
+        </RawConfigCollapsible>
       ) : appId === "opencode" &&
         category !== "omo" &&
         category !== "omo-slim" ? (
         <>
-          <div className="space-y-2">
-            <Label htmlFor="settingsConfig">{t("provider.configJson")}</Label>
-            {isNativeOpencode && (
-              <p className="text-sm text-fg-2">
-                {t("opencode.nativeConfigHint")}
-              </p>
-            )}
-            <JsonEditor
-              value={form.getValues("settingsConfig")}
-              onChange={handleSettingsConfigChange}
-              placeholder={
-                isNativeOpencode
-                  ? "{}"
-                  : `{
+          <RawConfigCollapsible fileLabel="opencode.json">
+            <div className="space-y-2">
+              <Label htmlFor="settingsConfig">{t("provider.configJson")}</Label>
+              {isNativeOpencode && (
+                <p className="text-sm text-fg-2">
+                  {t("opencode.nativeConfigHint")}
+                </p>
+              )}
+              <JsonEditor
+                value={form.getValues("settingsConfig")}
+                onChange={handleSettingsConfigChange}
+                placeholder={
+                  isNativeOpencode
+                    ? "{}"
+                    : `{
   "npm": "@ai-sdk/openai-compatible",
   "options": {
     "baseURL": "https://your-api-endpoint.com",
@@ -224,47 +242,52 @@ export function ProviderConfigEditors({
   },
   "models": {}
 }`
-              }
-              rows={3}
-              showValidation={true}
-              language="json"
-              darkMode={isDarkMode}
-            />
-          </div>
+                }
+                rows={3}
+                showValidation={true}
+                language="json"
+                darkMode={isDarkMode}
+              />
+            </div>
+          </RawConfigCollapsible>
           {settingsConfigErrorField}
         </>
       ) : appId === "openclaw" || appId === "hermes" ? (
         <>
-          <div className="space-y-2">
-            <Label htmlFor="settingsConfig">{t("provider.configJson")}</Label>
-            <JsonEditor
-              value={form.getValues("settingsConfig")}
-              onChange={(config) => {
-                handleSettingsConfigChange(config);
-                if (appId === "openclaw") {
-                  openclawForm.syncOpenclawUserAgentFromConfig(config);
-                }
-              }}
-              placeholder={
-                appId === "hermes"
-                  ? `{
+          <RawConfigCollapsible
+            fileLabel={appId === "hermes" ? "config.yaml" : "openclaw.json"}
+          >
+            <div className="space-y-2">
+              <Label htmlFor="settingsConfig">{t("provider.configJson")}</Label>
+              <JsonEditor
+                value={form.getValues("settingsConfig")}
+                onChange={(config) => {
+                  handleSettingsConfigChange(config);
+                  if (appId === "openclaw") {
+                    openclawForm.syncOpenclawUserAgentFromConfig(config);
+                  }
+                }}
+                placeholder={
+                  appId === "hermes"
+                    ? `{
   "name": "my-provider",
   "base_url": "https://api.example.com/v1",
   "api_key": ""
 }`
-                  : `{
+                    : `{
   "baseUrl": "https://api.example.com/v1",
   "apiKey": "your-api-key-here",
   "api": "openai-completions",
   "models": []
 }`
-              }
-              rows={3}
-              showValidation={true}
-              language="json"
-              darkMode={isDarkMode}
-            />
-          </div>
+                }
+                rows={3}
+                showValidation={true}
+                language="json"
+                darkMode={isDarkMode}
+              />
+            </div>
+          </RawConfigCollapsible>
           <FormField
             control={form.control}
             name="settingsConfig"
@@ -277,11 +300,13 @@ export function ProviderConfigEditors({
         </>
       ) : (
         <>
-          <CommonConfigEditor
-            value={form.getValues("settingsConfig")}
-            onChange={handleSettingsConfigChange}
-            inactiveFields={inactiveFields}
-          />
+          <RawConfigCollapsible fileLabel="settings.json">
+            <CommonConfigEditor
+              value={form.getValues("settingsConfig")}
+              onChange={handleSettingsConfigChange}
+              inactiveFields={inactiveFields}
+            />
+          </RawConfigCollapsible>
           {settingsConfigErrorField}
         </>
       )}

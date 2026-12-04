@@ -45,6 +45,15 @@ describe("OpenCode built-in provider editing", () => {
     toastError.mockClear();
   });
 
+  const expandProviderKey = () => {
+    const toggle = screen.getByRole("button", {
+      name: /opencode\.providerKey/,
+    });
+    if (toggle.getAttribute("aria-expanded") !== "true") {
+      fireEvent.click(toggle);
+    }
+  };
+
   const renderOverride = (
     settingsConfig: Record<string, unknown>,
     providerId = "opencode-go",
@@ -62,6 +71,7 @@ describe("OpenCode built-in provider editing", () => {
         />
       </QueryClientProvider>,
     );
+    expandProviderKey();
     return onSubmit;
   };
 
@@ -169,6 +179,7 @@ describe("OpenCode built-in provider editing", () => {
         />
       </QueryClientProvider>,
     );
+    expandProviderKey();
     fireEvent.change(screen.getByLabelText(/opencode.providerKey/), {
       target: { value: "new-provider" },
     });
@@ -216,6 +227,7 @@ describe("OpenCode built-in provider editing", () => {
       );
 
       // The input is also disabled while loading; wait for the loaded lock hint.
+      expandProviderKey();
       await screen.findByText("该供应商已添加到应用配置中，供应商标识不可修改");
       expect(screen.getByDisplayValue("opencode-go")).toBeDisabled();
       expect(screen.getByText("opencode.builtinDefaults")).toBeInTheDocument();

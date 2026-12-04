@@ -62,9 +62,15 @@ describe("ProviderForm OpenClaw suggested defaults", () => {
           button.querySelector("span.truncate")?.textContent === "DeepSeek",
       );
     fireEvent.click(row!);
+    fireEvent.click(
+      screen.getByRole("button", { name: /openclaw\.providerKey/ }),
+    );
     fireEvent.change(container.querySelector("#openclaw-key")!, {
       target: { value: "my-deepseek" },
     });
+    fireEvent.click(
+      screen.getByRole("button", { name: /providerForm\.rawConfigToggle/ }),
+    );
     const editor = screen.getByTestId("json-editor") as HTMLTextAreaElement;
     const config = JSON.parse(editor.value);
     config.apiKey = "sk-test";

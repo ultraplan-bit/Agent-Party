@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -61,7 +61,6 @@ export function CodexFormFields(props: CodexFormFieldsProps) {
     maxOutputTokens,
     codexChatReasoning,
     onCodexChatReasoningChange,
-    promptCacheRouting,
     onCatalogModelsChange,
     customUserAgent,
     billingMultiplier,
@@ -89,45 +88,40 @@ export function CodexFormFields(props: CodexFormFieldsProps) {
     codexChatReasoning.supportsEffort === true;
   const supportsEffort = codexChatReasoning.supportsEffort === true;
 
-  // 高级区在有任何可见配置时自动展开（仅折叠→展开，不会自动折叠）：自定义 UA /
-  // 请求覆盖 / 非默认的上游格式 / 已配置思考能力。模型列表在高级区外面，不算。
+  // 取消预设自动展开高级区：默认折叠并在折叠条展示已预填摘要。
   const hasRequestOverrides = Boolean(
     localProxyHeadersOverride.trim() || localProxyBodyOverride.trim(),
   );
-  const hasAnyAdvancedValue =
-    isCopilotPreset ||
-    !!customUserAgent ||
-    !!billingMultiplier ||
-    hasRequestOverrides ||
-    isAnthropicFormat ||
-    supportsThinking ||
-    supportsEffort ||
-    promptCacheRouting !== "auto" ||
-    !!maxOutputTokens ||
-    isFullUrl;
-  const [advancedExpanded, setAdvancedExpanded] = useState(
-    isXaiOauthPreset ? false : hasAnyAdvancedValue,
-  );
+  const [advancedExpanded, setAdvancedExpanded] = useState(false);
+  const [stackAdvancedExpanded, setStackAdvancedExpanded] = useState(false);
 
-  // 预设/编辑加载填充高级值后自动展开（仅从折叠→展开，不会自动折叠）；
-  // xAI OAuth 托管预设的高级值都是预设自带的，无需展示，保持折叠
-  useEffect(() => {
-    if (isXaiOauthPreset) {
-      return;
-    }
-    if (hasAnyAdvancedValue) {
-      setAdvancedExpanded(true);
-    }
-  }, [hasAnyAdvancedValue, isXaiOauthPreset]);
+  const codexAdvancedSummaryParts: string[] = [];
+  if (!isXaiOauthPreset && effectiveApiFormat !== "openai_responses") {
+    codexAdvancedSummaryParts.push(effectiveApiFormat);
+  }
+  if (supportsThinking || supportsEffort) {
+    codexAdvancedSummaryParts.push(t("providerForm.summaryThinking"));
+  }
+  if (isFullUrl) codexAdvancedSummaryParts.push(t("providerForm.summaryFullUrl"));
+  if (customUserAgent) codexAdvancedSummaryParts.push("UA");
+  if (billingMultiplier) codexAdvancedSummaryParts.push(`×${billingMultiplier}`);
+  if (maxOutputTokens) codexAdvancedSummaryParts.push(`${maxOutputTokens} tok`);
+  if (hasRequestOverrides) {
+    codexAdvancedSummaryParts.push(t("providerForm.summaryOverrides"));
+  }
+  const codexAdvancedSummary = codexAdvancedSummaryParts.slice(0, 3).join(" · ");
 
-  // Stack 布局的高级区（思考能力、Anthropic 专有项、User-Agent、请求覆盖）：填了 UA 或请求
-  // 覆盖才展开，其余多是预设自带的。
-  const [stackAdvancedExpanded, setStackAdvancedExpanded] = useState(
-    isFullUrl ||
-      !!customUserAgent ||
-      !!billingMultiplier ||
-      hasRequestOverrides,
-  );
+  const codexStackSummaryParts: string[] = [];
+  if (isFullUrl) codexStackSummaryParts.push(t("providerForm.summaryFullUrl"));
+  if (supportsThinking || supportsEffort) {
+    codexStackSummaryParts.push(t("providerForm.summaryThinking"));
+  }
+  if (customUserAgent) codexStackSummaryParts.push("UA");
+  if (billingMultiplier) codexStackSummaryParts.push(`×${billingMultiplier}`);
+  if (hasRequestOverrides) {
+    codexStackSummaryParts.push(t("providerForm.summaryOverrides"));
+  }
+  const codexStackSummary = codexStackSummaryParts.slice(0, 3).join(" · ");
   const modelFetch = useCodexModelFetch(fields);
   const catalog = useCodexCatalog(
     fields,
@@ -231,16 +225,23 @@ export function CodexFormFields(props: CodexFormFieldsProps) {
                 type="button"
                 variant={null}
                 size="sm"
-                className="h-8 w-full justify-start gap-1.5 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
+                className="h-8 w-full justify-between gap-2 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
               >
-                {stackAdvancedExpanded ? (
-                  <ChevronDown className="h-4 w-4" />
-                ) : (
-                  <ChevronRight className="h-4 w-4" />
+                <span className="flex items-center gap-1.5">
+                  {stackAdvancedExpanded ? (
+                    <ChevronDown className="h-4 w-4" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4" />
+                  )}
+                  {t("providerForm.advancedOptionsToggle", {
+                    defaultValue: "高级选项",
+                  })}
+                </span>
+                {!stackAdvancedExpanded && codexStackSummary && (
+                  <span className="max-w-[60%] truncate font-normal text-caption text-fg-3">
+                    {codexStackSummary}
+                  </span>
                 )}
-                {t("providerForm.advancedOptionsToggle", {
-                  defaultValue: "高级选项",
-                })}
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-3 pt-3">
@@ -320,16 +321,23 @@ export function CodexFormFields(props: CodexFormFieldsProps) {
               type="button"
               variant={null}
               size="sm"
-              className="h-8 w-full justify-start gap-1.5 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
+              className="h-8 w-full justify-between gap-2 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
             >
-              {advancedExpanded ? (
-                <ChevronDown className="h-4 w-4" />
-              ) : (
-                <ChevronRight className="h-4 w-4" />
+              <span className="flex items-center gap-1.5">
+                {advancedExpanded ? (
+                  <ChevronDown className="h-4 w-4" />
+                ) : (
+                  <ChevronRight className="h-4 w-4" />
+                )}
+                {t("providerForm.advancedOptionsToggle", {
+                  defaultValue: "高级选项",
+                })}
+              </span>
+              {!advancedExpanded && codexAdvancedSummary && (
+                <span className="max-w-[60%] truncate font-normal text-caption text-fg-3">
+                  {codexAdvancedSummary}
+                </span>
               )}
-              {t("providerForm.advancedOptionsToggle", {
-                defaultValue: "高级选项",
-              })}
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent className="space-y-3 pt-3">

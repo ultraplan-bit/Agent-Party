@@ -367,6 +367,7 @@ context_window = 500000
     );
 
     // 说明在「?」里（读屏副本一直在页面上），页面上只留超限会 400 的提醒。
+    fireEvent.click(screen.getByRole("button", { name: /高级选项/ }));
     expect(
       screen.getByText(/^默认上限 32000，思考也算在内/),
     ).toBeInTheDocument();

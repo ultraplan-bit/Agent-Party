@@ -189,8 +189,7 @@ pub(crate) fn collect_panel_model(app_state: &AppState) -> Result<PanelModel, Ap
             current: snapshot.current().map(|p| p.name.clone()),
             mode: match snapshot.mode {
                 TrayMode::Direct => texts.header_direct,
-                TrayMode::Route | TrayMode::Failover => texts.mode_route,
-                TrayMode::Stack => texts.mode_stack,
+                TrayMode::Route | TrayMode::Failover | TrayMode::Stack => texts.mode_proxy,
             },
             mode_kind: match snapshot.mode {
                 TrayMode::Direct => "direct",

@@ -91,9 +91,14 @@ export function PluginsPageHeader({
 
 export function PluginsPageTabs({
   t,
+  embedded = false,
   view,
   setView,
   loaded,
+  anyBusy = false,
+  busy = {},
+  refreshMarketplaces,
+  setAddOpen,
   installedAll,
   catalogReady,
   availableAll,
@@ -103,8 +108,13 @@ export function PluginsPageTabs({
   switchApp,
 }: {
   t: TFunction;
+  embedded?: boolean;
   features: (typeof PLUGIN_APP_FEATURES)[PluginApp];
   loaded: boolean;
+  anyBusy?: boolean;
+  busy?: ReturnType<typeof usePluginWrites>["busy"];
+  refreshMarketplaces?: () => Promise<boolean>;
+  setAddOpen?: (open: boolean) => void;
   view: PluginsView;
   setView: (view: PluginsView) => void;
   installedAll: PluginEntry[];
@@ -114,8 +124,46 @@ export function PluginsPageTabs({
   app: PluginApp;
   switchApp: (app: PluginApp) => void;
 }) {
+  const embeddedActions =
+    embedded && (features.refresh || features.marketplaces) ? (
+      <div className="flex items-center gap-2">
+        {features.refresh && refreshMarketplaces && (
+          <Button
+            type="button"
+            variant="quiet"
+            size="compact"
+            disabled={!loaded || anyBusy}
+            onClick={() => void refreshMarketplaces()}
+          >
+            <RefreshCw
+              className={cn("h-3.5 w-3.5", busy["market:*"] && "animate-spin")}
+              strokeWidth={2}
+            />
+            {t(
+              features.marketplaces
+                ? "pluginsPage.refreshMarketplaces"
+                : "pluginsPage.refreshCatalog",
+            )}
+          </Button>
+        )}
+        {features.marketplaces && setAddOpen && (
+          <Button
+            type="button"
+            variant="solid"
+            size="compact"
+            disabled={!loaded}
+            onClick={() => setAddOpen(true)}
+          >
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            {t("pluginsPage.addMarketplace")}
+          </Button>
+        )}
+      </div>
+    ) : undefined;
+
   return (
     <PageTabs<PluginsView>
+      size={embedded ? "sm" : undefined}
       aria-label={t("pluginsPage.viewAria")}
       idPrefix="plugins-view"
       className="h-11"
@@ -149,7 +197,8 @@ export function PluginsPageTabs({
           : []),
       ]}
       trailing={
-        appChoices.length > SEGMENTED_APP_LIMIT ? (
+        embeddedActions ??
+        (appChoices.length > SEGMENTED_APP_LIMIT ? (
           <AppPicker apps={appChoices} value={app} onChange={switchApp} />
         ) : appChoices.length > 1 ? (
           <SegmentedControl<PluginApp>
@@ -167,7 +216,7 @@ export function PluginsPageTabs({
               ),
             }))}
           />
-        ) : undefined
+        ) : undefined)
       }
     />
   );

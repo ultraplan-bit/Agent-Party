@@ -33,6 +33,7 @@ import { BasicFormFields } from "./BasicFormFields";
 import { CodexFormFields } from "./CodexFormFields";
 import { isValidBillingMultiplier } from "./BillingMultiplierField";
 import { ProviderPresetSelector } from "./ProviderPresetSelector";
+import { RawConfigCollapsible } from "./shared";
 import { InactiveFieldsPanel } from "./InactiveFieldsPanel";
 import {
   grokBuildOfficialPreset,
@@ -556,47 +557,52 @@ export function GrokBuildProviderForm({
               />
             </FormItem>
 
-            <div className="space-y-2">
-              <FormLabel htmlFor="grokbuild-config-toml">
-                {t("grokBuild.rawConfig", { defaultValue: "config.toml" })}
-              </FormLabel>
-              <p className="text-xs text-fg-2">
-                {t("grokBuild.keyFieldsHint", {
-                  defaultValue:
-                    "默认模型（models.default）和它指向的模型表随供应商切换；其余是 Grok Build 全局设置，保存后对所有供应商生效。",
-                })}
-              </p>
-              <JsonEditor
-                value={rawConfig}
-                onChange={handleRawConfigChange}
-                placeholder=""
-                darkMode={isDarkMode}
-                rows={3}
-                showValidation={false}
-                language="javascript"
-              />
-              {rawConfigError && (
-                <p className="text-xs text-destructive">
-                  {t("grokBuild.invalidToml", {
-                    error: rawConfigError,
-                    defaultValue: `Invalid config.toml: ${rawConfigError}`,
+            <RawConfigCollapsible
+              fileLabel="config.toml"
+              hasError={Boolean(rawConfigError)}
+            >
+              <div className="space-y-2">
+                <FormLabel htmlFor="grokbuild-config-toml">
+                  {t("grokBuild.rawConfig", { defaultValue: "config.toml" })}
+                </FormLabel>
+                <p className="text-xs text-fg-2">
+                  {t("grokBuild.keyFieldsHint", {
+                    defaultValue:
+                      "默认模型（models.default）和它指向的模型表随供应商切换；其余是 Grok Build 全局设置，保存后对所有供应商生效。",
                   })}
                 </p>
-              )}
-              <InactiveFieldsPanel
-                fields={inactiveFields}
-                hint={t("grokBuild.inactiveFieldsHint", {
-                  defaultValue:
-                    "这些是旧版存进卡里的设置，现在切换不会写出去。点一下复制 TOML，需要时粘贴到上方。",
-                })}
-                action={{
-                  kind: "copy",
-                  copiedText: t("grokBuild.inactiveFieldCopied", {
-                    defaultValue: "已复制",
-                  }),
-                }}
-              />
-            </div>
+                <JsonEditor
+                  value={rawConfig}
+                  onChange={handleRawConfigChange}
+                  placeholder=""
+                  darkMode={isDarkMode}
+                  rows={3}
+                  showValidation={false}
+                  language="javascript"
+                />
+                {rawConfigError && (
+                  <p className="text-xs text-destructive">
+                    {t("grokBuild.invalidToml", {
+                      error: rawConfigError,
+                      defaultValue: `Invalid config.toml: ${rawConfigError}`,
+                    })}
+                  </p>
+                )}
+                <InactiveFieldsPanel
+                  fields={inactiveFields}
+                  hint={t("grokBuild.inactiveFieldsHint", {
+                    defaultValue:
+                      "这些是旧版存进卡里的设置，现在切换不会写出去。点一下复制 TOML，需要时粘贴到上方。",
+                  })}
+                  action={{
+                    kind: "copy",
+                    copiedText: t("grokBuild.inactiveFieldCopied", {
+                      defaultValue: "已复制",
+                    }),
+                  }}
+                />
+              </div>
+            </RawConfigCollapsible>
           </>
         )}
 

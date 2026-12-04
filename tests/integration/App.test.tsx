@@ -356,7 +356,20 @@ describe("App integration with MSW", () => {
     expect(await screen.findByTestId("prompt-agent-options")).toHaveTextContent(
       /^codex$/,
     );
-    fireEvent.click(sidebarApp("nav.plugins"));
+    expect(
+      within(document.querySelector("nav") as HTMLElement).queryByRole(
+        "button",
+        { name: "nav.plugins", hidden: true },
+      ),
+    ).not.toBeInTheDocument();
+    fireEvent.click(sidebarApp("Codex"));
+    const codexTabs = await screen.findByRole("tablist", {
+      name: "Codex",
+      hidden: true,
+    });
+    fireEvent.click(
+      within(codexTabs).getByRole("tab", { name: "nav.plugins", hidden: true }),
+    );
     expect(await screen.findByTestId("plugin-agent-options")).toHaveTextContent(
       /^codex$/,
     );
@@ -839,13 +852,13 @@ describe("App integration with MSW", () => {
       ),
     );
 
-    fireEvent.click(sidebarApp("MCP"));
+    fireEvent.click(sidebarApp("nav.mcpLibrary"));
     fireEvent.input(await screen.findByLabelText("mcp-field"), {
       target: { value: "draft" },
     });
 
     // 再点当前页：不离开，所以不问，也不能把未保存登记清掉
-    fireEvent.click(sidebarApp("MCP"));
+    fireEvent.click(sidebarApp("nav.mcpLibrary"));
     expect(screen.queryByTestId("confirm-dialog")).not.toBeInTheDocument();
     expect(await screen.findByTestId("mcp-editor")).toBeInTheDocument();
 
@@ -1358,6 +1371,7 @@ describe("App integration with MSW", () => {
     const pageTabs = within(openclawTabs).getAllByRole("tab", { hidden: true });
     expect(pageTabs.map((tab) => tab.textContent)).toEqual([
       "appPage.providers",
+      "nav.plugins",
       "appPage.workspace",
       "appPage.openclawConfig",
     ]);
@@ -1366,7 +1380,7 @@ describe("App integration with MSW", () => {
       screen.queryByRole("group", { name: "OpenClaw", hidden: true }),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(pageTabs[2]);
+    fireEvent.click(pageTabs[3]);
     const configTabs = await screen.findByRole("tablist", {
       name: "appPage.openclawConfig",
       hidden: true,
@@ -1389,11 +1403,14 @@ describe("App integration with MSW", () => {
     });
     expect(hermesPageTabs.map((tab) => tab.textContent)).toEqual([
       "appPage.providers",
+      "MCP",
+      "nav.skills",
+      "nav.prompts",
       "appPage.memory",
     ]);
 
     // 记忆页：页头的 solid 主操作换成「保存」，两份记忆用二级页签
-    fireEvent.click(hermesPageTabs[1]);
+    fireEvent.click(hermesPageTabs[4]);
     const header = document.querySelector("header") as HTMLElement;
     const save = await within(header).findByRole("button", {
       name: "common.save",

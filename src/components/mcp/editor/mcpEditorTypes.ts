@@ -32,6 +32,10 @@ export interface McpFormModalProps {
   existingServers?: Record<string, McpServer>;
   /** 「写入到」里列出的应用（应用页里设为显示的） */
   visibleAppIds?: AppIdWith<"mcp">[];
+  /** 新建时默认勾选的应用；不传则沿用 visibleAppIds */
+  defaultEnabledApps?: AppIdWith<"mcp">[];
+  /** 纯资源库模式：隐藏「写入到」跨应用复选框 */
+  hideDeployment?: boolean;
   onSave: () => void | Promise<void>;
   onClose: () => void;
 }

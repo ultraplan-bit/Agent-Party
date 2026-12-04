@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import type { OmpProviderPreset } from "@/config/ompProviderPresets";
 import type { ProviderCategory } from "@/types";
 import type { AppId } from "@/lib/api";
 import type { UniversalProviderPreset } from "@/config/universalProviderPresets";
-import { usePresetStep } from "./presetStep";
+import { usePresetStep, type SmartFillPayload } from "./presetStep";
 import {
   familyDisplayName,
   isSelectablePreset,
@@ -75,6 +75,7 @@ interface ProviderPresetSelectorProps {
   onManageUniversalProviders?: () => void;
   category?: ProviderCategory;
   barAction?: React.ReactNode;
+  onSmartFill?: (payload: SmartFillPayload) => void;
 }
 
 /**
@@ -88,6 +89,7 @@ export function ProviderPresetSelector({
   onUniversalPresetSelect,
   onManageUniversalProviders,
   barAction,
+  onSmartFill,
 }: Readonly<ProviderPresetSelectorProps>) {
   const availablePresets = useMemo(
     () => presetEntries.filter((entry) => isSelectablePreset(entry.preset)),
@@ -97,10 +99,35 @@ export function ProviderPresetSelector({
   const registerSelector = step?.registerSelector;
   useEffect(() => registerSelector?.(), [registerSelector]);
 
+  const appliedInitialPresetRef = useRef<string | null>(null);
+  useEffect(() => {
+    const target = step?.initialPresetId;
+    if (!target) {
+      appliedInitialPresetRef.current = null;
+      return;
+    }
+    if (appliedInitialPresetRef.current === target) return;
+    if (
+      target === "custom" ||
+      availablePresets.some((entry) => entry.id === target)
+    ) {
+      appliedInitialPresetRef.current = target;
+      onPresetChange(target);
+      step?.setStep("form");
+    }
+  }, [step, availablePresets, onPresetChange]);
+
   const pick = (id: string) => {
     onPresetChange(id);
     step?.setStep("form");
   };
+
+  const handleSmartFill = onSmartFill
+    ? (payload: SmartFillPayload) => {
+        onSmartFill(payload);
+        step?.setStep("form");
+      }
+    : undefined;
 
   if (step?.step === "pick" && step.host) {
     return createPortal(
@@ -110,6 +137,8 @@ export function ProviderPresetSelector({
         onPick={pick}
         onUniversalPresetSelect={onUniversalPresetSelect}
         onManageUniversalProviders={onManageUniversalProviders}
+        reusableProviders={step.reusableProviders}
+        onSmartFill={handleSmartFill}
       />,
       step.host,
     );

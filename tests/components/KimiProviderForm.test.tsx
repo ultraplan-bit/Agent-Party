@@ -123,6 +123,9 @@ describe("KimiProviderForm", () => {
         source === "import" ? native : config,
       );
       if (source === "toml") {
+        fireEvent.click(
+          screen.getByRole("button", { name: /providerForm\.rawConfigToggle/ }),
+        );
         fireEvent.change(
           screen.getByLabelText("providerForm.nativeConfig.title"),
           {
@@ -439,6 +442,9 @@ describe("KimiProviderForm", () => {
 
   it("shows this provider's tables in config.toml layout", () => {
     setup();
+    fireEvent.click(
+      screen.getByRole("button", { name: /providerForm\.rawConfigToggle/ }),
+    );
     const text = (
       screen.getByLabelText(
         "providerForm.nativeConfig.title",
@@ -471,6 +477,9 @@ describe("KimiProviderForm", () => {
     ],
   ])("blocks %s until the TOML is corrected", (_, value, message) => {
     const submit = setup();
+    fireEvent.click(
+      screen.getByRole("button", { name: /providerForm\.rawConfigToggle/ }),
+    );
     const editor = screen.getByLabelText("providerForm.nativeConfig.title");
     fireEvent.change(editor, { target: { value } });
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
@@ -571,6 +580,9 @@ describe("KimiProviderForm", () => {
       baseUrl: "https://api.example.com/v1",
       apiKey: "sk-test",
     });
+    fireEvent.click(
+      screen.getByRole("button", { name: /providerForm\.rawConfigToggle/ }),
+    );
     await waitFor(() =>
       expect(
         (

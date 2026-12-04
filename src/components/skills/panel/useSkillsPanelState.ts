@@ -45,13 +45,26 @@ function isEditableTarget(target: EventTarget | null) {
   return false;
 }
 export function useSkillsPanelState({
+  agentApp,
+  libraryOnly = false,
   initialView = "installed",
   onInteractionBlockedChange,
   onNavigationBlockedChange,
 }: UnifiedSkillsPanelProps) {
   const { t, i18n } = useTranslation();
-  const appIds = useVisibleAppIds(APP_IDS_WITH.skills);
-  const { targets, setTargets, installTo } = useSkillInstallTargets(appIds);
+  const visibleAppIds = useVisibleAppIds(APP_IDS_WITH.skills);
+  const appIds = useMemo(
+    () => (agentApp ? [agentApp] : visibleAppIds),
+    [agentApp, visibleAppIds],
+  );
+  const fixedTargets = useMemo(
+    () => (agentApp ? [agentApp] : libraryOnly ? [] : undefined),
+    [agentApp, libraryOnly],
+  );
+  const { targets, setTargets, installTo } = useSkillInstallTargets(
+    appIds,
+    fixedTargets,
+  );
 
   const [view, setView] = useState<SkillsView>(initialView);
   // 「发现」段第一次打开后就一直挂着（隐藏而不卸载），来回切不再重新加载仓库列表
@@ -359,6 +372,8 @@ export function useSkillsPanelState({
       ? installedSkills.filter((skill) => confirm.ids.includes(skill.id))
       : [];
   return {
+    agentApp,
+    libraryOnly,
     appIds,
     targets,
     setTargets,

@@ -17,10 +17,17 @@ const mocks = vi.hoisted(() => ({
   createUniversalGatewayKey: vi.fn(),
   deleteUniversalGatewayKey: vi.fn(),
   toggleUniversalGatewayKey: vi.fn(),
+  status: vi.fn().mockResolvedValue({
+    installed: true,
+    version: "8.1.3",
+    installSupported: true,
+  }),
+  install: vi.fn(),
 }));
 
 vi.mock("@/lib/api/cpa", () => ({
   cpaApi: mocks,
+  cpaCoreQueryKey: ["cpa-core-status"],
   cpaDiagnosticsQueryKey: ["cpa-diagnostics"],
   universalGatewayQueryKey: ["universal-gateway-config"],
 }));
@@ -103,8 +110,8 @@ describe("UniversalGatewaySection", () => {
   it("displays endpoints, lets users publish providers, and creates client API keys", async () => {
     show();
     expect(
-      await screen.findByText("http://127.0.0.1:15721/gateway/v1"),
-    ).toBeInTheDocument();
+      (await screen.findAllByText("http://127.0.0.1:15721/gateway/v1")).length,
+    ).toBeGreaterThanOrEqual(1);
     expect(
       screen.getByText("http://127.0.0.1:15721/gateway"),
     ).toBeInTheDocument();
@@ -162,7 +169,9 @@ describe("UniversalGatewaySection", () => {
         fireEvent.click(
           screen.getByRole("button", { name: "universalGateway.createKey" }),
         );
-        expect(await screen.findByText("Cursor")).toBeInTheDocument();
+        expect(
+          await screen.findByRole("switch", { name: "Cursor" }),
+        ).toBeInTheDocument();
       } else if (operation === "toggle") {
         fireEvent.click(screen.getByRole("switch", { name: "Cursor" }));
         await waitFor(() =>
@@ -174,7 +183,9 @@ describe("UniversalGatewaySection", () => {
         fireEvent.click(
           screen.getByRole("button", { name: "common.delete Cursor" }),
         );
-        await waitFor(() => expect(screen.queryByText("Cursor")).toBeNull());
+        await waitFor(() =>
+          expect(screen.queryByRole("switch", { name: "Cursor" })).toBeNull(),
+        );
       }
 
       const saveButton = screen.getByRole("button", { name: "common.save" });

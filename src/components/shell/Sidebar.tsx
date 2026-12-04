@@ -16,7 +16,6 @@ import {
   KeyRound,
   Layers,
   LayoutGrid,
-  Puzzle,
   Route,
   Server,
   Settings,
@@ -274,10 +273,9 @@ function MainDirectory({
     trailingLabel?: string;
     alert?: string;
   }[] = [
-    { page: "mcp", label: "MCP", icon: Server },
-    { page: "skills", label: t("nav.skills"), icon: SkillsIcon },
-    { page: "plugins", label: t("nav.plugins"), icon: Puzzle },
-    { page: "prompts", label: t("nav.prompts"), icon: BookOpen },
+    { page: "mcp", label: t("nav.mcpLibrary"), icon: Server },
+    { page: "skills", label: t("nav.skillsLibrary"), icon: SkillsIcon },
+    { page: "prompts", label: t("nav.promptsLibrary"), icon: BookOpen },
     { page: "sessions", label: t("nav.sessions"), icon: History },
     {
       page: "auth",
@@ -386,16 +384,13 @@ function modeTag(
   status: AppNavStatus,
   t: (key: string) => string,
 ): { label: string; className: string } | null {
-  if (status.mode === "route") {
+  if (status.mode !== "direct") {
     return {
-      label: t("nav.mode.route"),
-      className: "bg-route-soft text-route-text",
-    };
-  }
-  if (status.mode === "stack") {
-    return {
-      label: t("nav.mode.stack"),
-      className: "bg-stack-soft text-stack-text",
+      label: t("nav.mode.proxy"),
+      className:
+        status.mode === "stack"
+          ? "bg-stack-soft text-stack-text"
+          : "bg-route-soft text-route-text",
     };
   }
   return null;
@@ -417,12 +412,7 @@ function AppNavItem({
   const { t } = useTranslation();
   const name = APP_DISPLAY_NAME[app];
   const tag = modeTag(status, t);
-  const modeName =
-    status.mode === "route"
-      ? t("nav.mode.route")
-      : status.mode === "stack"
-        ? t("nav.mode.stack")
-        : null;
+  const modeName = status.mode !== "direct" ? t("nav.mode.proxy") : null;
   const tip = status.alert
     ? `${name} · ${t("nav.needsAttention")}`
     : modeName

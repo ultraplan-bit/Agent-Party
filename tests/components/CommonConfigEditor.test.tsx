@@ -1,6 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { CommonConfigEditor } from "@/components/providers/forms/CommonConfigEditor";
+import {
+  CommonConfigEditor,
+  applyClaudeCompatToggle,
+  readClaudeCompatToggles,
+} from "@/components/providers/forms/CommonConfigEditor";
 import type { ProviderEditorInactiveField } from "@/lib/api/providers";
 
 vi.mock("@/components/JsonEditor", () => ({
@@ -23,9 +27,11 @@ function renderEditor(
   value: string,
   onChange = vi.fn(),
   inactiveFields: ProviderEditorInactiveField[] = [],
+  context: "provider" | "profile" = "profile",
 ) {
   render(
     <CommonConfigEditor
+      context={context}
       value={value}
       onChange={onChange}
       inactiveFields={inactiveFields}
@@ -37,7 +43,7 @@ function renderEditor(
 const hideAttributionCheckbox = () =>
   screen.getByRole("checkbox", { name: "claudeConfig.hideAttribution" });
 
-describe("CommonConfigEditor hide attribution toggle", () => {
+describe("CommonConfigEditor hide attribution toggle (profile context)", () => {
   it("requires sessionUrl=false to treat attribution as hidden", () => {
     renderEditor(
       JSON.stringify({ attribution: { commit: "", pr: "" } }, null, 2),
@@ -60,6 +66,13 @@ describe("CommonConfigEditor hide attribution toggle", () => {
       },
     });
   });
+
+  it("hides quick toggles in provider context (moved to App Settings and Advanced/Compat)", () => {
+    renderEditor("{}", vi.fn(), [], "provider");
+    expect(
+      screen.queryByRole("checkbox", { name: "claudeConfig.hideAttribution" }),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe("CommonConfigEditor inactive row fields", () => {
@@ -73,6 +86,7 @@ describe("CommonConfigEditor inactive row fields", () => {
       JSON.stringify({ env: { ANTHROPIC_BASE_URL: "https://a.example" } }),
       vi.fn(),
       [timeout],
+      "provider",
     );
 
     fireEvent.click(
@@ -92,6 +106,7 @@ describe("CommonConfigEditor inactive row fields", () => {
       JSON.stringify({ env: { API_TIMEOUT_MS: "3000000" } }),
       vi.fn(),
       [timeout],
+      "provider",
     );
 
     expect(
@@ -100,28 +115,21 @@ describe("CommonConfigEditor inactive row fields", () => {
   });
 });
 
-describe("CommonConfigEditor auto mode server toggle", () => {
-  const autoModeServerCheckbox = () =>
-    screen.getByRole("checkbox", {
-      name: "claudeConfig.disableAutoModeServer",
-    });
-
+describe("Claude compat toggle helpers", () => {
   it("reads CLAUDE_CODE_AUTO_MODE_SERVER=0 as checked", () => {
-    renderEditor(
+    const state = readClaudeCompatToggles(
       JSON.stringify({ env: { CLAUDE_CODE_AUTO_MODE_SERVER: "0" } }),
     );
-
-    expect(autoModeServerCheckbox()).toBeChecked();
+    expect(state.disableAutoModeServer).toBe(true);
   });
 
   it("writes and removes the env key", () => {
-    const onChange = renderEditor(
+    const updated = applyClaudeCompatToggle(
       JSON.stringify({ env: { ANTHROPIC_BASE_URL: "https://gw.example" } }),
+      "disableAutoModeServer",
+      true,
     );
-
-    fireEvent.click(autoModeServerCheckbox());
-
-    expect(JSON.parse(onChange.mock.calls[0][0])).toEqual({
+    expect(JSON.parse(updated!)).toEqual({
       env: {
         ANTHROPIC_BASE_URL: "https://gw.example",
         CLAUDE_CODE_AUTO_MODE_SERVER: "0",
@@ -130,27 +138,20 @@ describe("CommonConfigEditor auto mode server toggle", () => {
   });
 
   it("drops an emptied env when unchecked", () => {
-    const onChange = renderEditor(
+    const updated = applyClaudeCompatToggle(
       JSON.stringify({ env: { CLAUDE_CODE_AUTO_MODE_SERVER: "0" } }),
+      "disableAutoModeServer",
+      false,
     );
-
-    fireEvent.click(autoModeServerCheckbox());
-
-    expect(JSON.parse(onChange.mock.calls[0][0])).toEqual({});
+    expect(JSON.parse(updated!)).toEqual({});
   });
 });
 
-describe("CommonConfigEditor quick toggle help", () => {
-  it("gives every toggle a help button that does not toggle it", () => {
+describe("CommonConfigEditor quick toggle help (profile context)", () => {
+  it("gives global preference toggles a help button that does not toggle them", () => {
     const onChange = renderEditor("{}");
 
-    for (const key of [
-      "hideAttribution",
-      "enableToolSearch",
-      "disableAutoUpgrade",
-      "disableArtifact",
-      "disableAutoModeServer",
-    ]) {
+    for (const key of ["hideAttribution", "disableAutoUpgrade"]) {
       const help = screen.getByRole("button", { name: `claudeConfig.${key}` });
       expect(help).toHaveAccessibleDescription(`claudeConfig.${key}Help`);
       fireEvent.click(help);

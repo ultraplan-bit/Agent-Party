@@ -53,6 +53,25 @@ export const settingsApi = {
     return await invoke("get_codex_sessions_disk_usage");
   },
 
+  /** 读取 Claude Code settings.json 中的全局偏好（hideAttribution / disableAutoUpgrade） */
+  async getClaudeGlobalPrefs(): Promise<{
+    hideAttribution: boolean;
+    disableAutoUpgrade: boolean;
+  }> {
+    return await invoke("get_claude_global_prefs");
+  },
+
+  /** 写入 Claude Code settings.json 中的全局偏好 */
+  async setClaudeGlobalPrefs(prefs: {
+    hideAttribution: boolean;
+    disableAutoUpgrade: boolean;
+  }): Promise<{
+    hideAttribution: boolean;
+    disableAutoUpgrade: boolean;
+  }> {
+    return await invoke("set_claude_global_prefs", { prefs });
+  },
+
   async restart(): Promise<boolean> {
     return await invoke("restart_app");
   },

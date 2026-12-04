@@ -159,7 +159,6 @@ function App() {
       <GlobalPage
         activeApp={activeApp}
         currentView={currentView}
-        sidebarVisibleApps={startup.sidebarVisibleApps}
         promptApps={startup.promptApps}
         navigation={navigation}
       />

@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { Search, X } from "lucide-react";
+import { ClipboardPaste, CopyPlus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ProviderIconBox } from "@/components/ProviderIconBox";
+import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
 import type { AppId } from "@/lib/api";
 import {
   universalProviderPresets,
   type UniversalProviderPreset,
 } from "@/config/universalProviderPresets";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type {
   AnyPreset,
@@ -17,6 +19,12 @@ import type {
   VisiblePresetRow,
 } from "./ProviderPresetSelector";
 import { PresetIconBox, NeedsRouteBadge } from "./PresetIdentity";
+import type { ReusableProviderItem } from "./helpers/providerReuse";
+import {
+  matchPresetByCredentials,
+  parseProviderPaste,
+} from "./helpers/smartPaste";
+import type { SmartFillPayload } from "./presetStep";
 import {
   PRESET_GROUP_ORDER,
   groupPresetRows,
@@ -80,7 +88,7 @@ export function getVisiblePresetRows(
   return sortPresetRowsByName(found, t);
 }
 
-type PickerCategory = "all" | PresetGroup | "universal";
+type PickerCategory = "all" | PresetGroup | "universal" | "reuse";
 
 // ─── 第 1 步：选预设 ────────────────────────────────────────────────────────
 
@@ -91,6 +99,8 @@ interface PresetPickerProps {
   onPick: (id: string) => void;
   onUniversalPresetSelect?: (preset: UniversalProviderPreset) => void;
   onManageUniversalProviders?: () => void;
+  reusableProviders?: ReusableProviderItem[];
+  onSmartFill?: (payload: SmartFillPayload) => void;
 }
 
 export function PresetPicker({
@@ -100,10 +110,14 @@ export function PresetPicker({
   onPick,
   onUniversalPresetSelect,
   onManageUniversalProviders,
+  reusableProviders = [],
+  onSmartFill,
 }: PresetPickerProps) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<PickerCategory>("all");
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -148,8 +162,57 @@ export function PresetPicker({
     [onUniversalPresetSelect, query],
   );
 
+  const matchingReusable = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return reusableProviders;
+    return reusableProviders.filter(
+      (item) =>
+        item.name.toLowerCase().includes(q) ||
+        item.baseUrl.toLowerCase().includes(q) ||
+        APP_DISPLAY_NAME[item.sourceApp].toLowerCase().includes(q),
+    );
+  }, [reusableProviders, query]);
+
+  const handleReusePick = (item: ReusableProviderItem) => {
+    if (!onSmartFill) return;
+    const matched = matchPresetByCredentials(entries as never, {
+      baseUrl: item.baseUrl,
+      apiKey: item.apiKey,
+    });
+    onSmartFill({
+      presetId: matched?.id ?? "custom",
+      name: item.name,
+      baseUrl: item.baseUrl,
+      apiKey: item.apiKey,
+      websiteUrl: item.websiteUrl,
+    });
+  };
+
+  const handleSmartPasteApply = (raw: string) => {
+    if (!onSmartFill) return;
+    const parsed = parseProviderPaste(raw);
+    if (parsed.detectedFields.length === 0) {
+      toast.warning(t("providerForm.smartPasteNoMatch"));
+      return;
+    }
+    const matched = matchPresetByCredentials(entries as never, {
+      baseUrl: parsed.baseUrl,
+      apiKey: parsed.apiKey,
+    });
+    setPasteText("");
+    setPasteOpen(false);
+    onSmartFill({
+      presetId: matched?.id ?? "custom",
+      name: parsed.name,
+      baseUrl: parsed.baseUrl,
+      apiKey: parsed.apiKey,
+      model: parsed.model,
+    });
+  };
+
   const countFor = (key: PickerCategory) => {
     if (key === "universal") return matchingUniversal.length;
+    if (key === "reuse") return matchingReusable.length;
     // 「自定义配置」固定在第一行，不计入数量
     if (key === "all") return matching.length;
     return matching.filter((item) => presetRowGroup(item.row) === key).length;
@@ -158,7 +221,7 @@ export function PresetPicker({
   const shown =
     category === "all"
       ? matching
-      : category === "universal"
+      : category === "universal" || category === "reuse"
         ? []
         : matching.filter((item) => presetRowGroup(item.row) === category);
 
@@ -197,44 +260,90 @@ export function PresetPicker({
   const nothing =
     searching &&
     matching.length === 0 &&
-    (category !== "universal" || matchingUniversal.length === 0);
+    (category !== "universal" || matchingUniversal.length === 0) &&
+    (category !== "reuse" || matchingReusable.length === 0);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="shrink-0 px-6 pb-3 pt-4">
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3"
-            strokeWidth={1.5}
-          />
-          <Input
-            ref={searchRef}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape" && query) {
-                event.preventDefault();
-                setQuery("");
-              }
-            }}
-            placeholder={t("providerPreset.searchPlaceholder")}
-            aria-label={t("providerPreset.searchAriaLabel")}
-            className="pe-9 ps-9"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery("");
-                searchRef.current?.focus();
+      <div className="shrink-0 space-y-2.5 px-6 pb-3 pt-4">
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search
+              className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3"
+              strokeWidth={1.5}
+            />
+            <Input
+              ref={searchRef}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && query) {
+                  event.preventDefault();
+                  setQuery("");
+                }
               }}
-              aria-label={t("providerPreset.clearSearch")}
-              className="absolute end-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-control text-fg-3 hover:bg-subtle hover:text-fg-1"
+              placeholder={t("providerPreset.searchPlaceholder")}
+              aria-label={t("providerPreset.searchAriaLabel")}
+              className="pe-9 ps-9"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  searchRef.current?.focus();
+                }}
+                aria-label={t("providerPreset.clearSearch")}
+                className="absolute end-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-control text-fg-3 hover:bg-subtle hover:text-fg-1"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          {onSmartFill && (
+            <Button
+              type="button"
+              variant={pasteOpen ? "solid" : "neutral"}
+              size="regular"
+              onClick={() => setPasteOpen((prev) => !prev)}
             >
-              <X className="h-3.5 w-3.5" />
-            </button>
+              <ClipboardPaste className="h-4 w-4" />
+              {t("providerForm.smartPasteButton")}
+            </Button>
           )}
         </div>
+        {pasteOpen && onSmartFill && (
+          <div className="rounded-panel border border-border bg-subtle p-3 space-y-2">
+            <textarea
+              value={pasteText}
+              onChange={(event) => setPasteText(event.target.value)}
+              onPaste={(event) => {
+                const text = event.clipboardData.getData("text");
+                if (text && parseProviderPaste(text).detectedFields.length > 0) {
+                  event.preventDefault();
+                  handleSmartPasteApply(text);
+                }
+              }}
+              rows={3}
+              placeholder={t("providerForm.smartPastePlaceholder")}
+              className="w-full rounded-control border border-border bg-surface px-3 py-2 font-mono text-xs text-fg-1 placeholder:text-fg-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-caption text-fg-2">
+                {t("providerForm.smartPasteHint")}
+              </span>
+              <Button
+                type="button"
+                variant="solid"
+                size="compact"
+                disabled={!pasteText.trim()}
+                onClick={() => handleSmartPasteApply(pasteText)}
+              >
+                {t("providerForm.smartPasteApply")}
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="flex min-h-0 flex-1 gap-4 px-6 pb-4">
@@ -253,19 +362,31 @@ export function PresetPicker({
               onClick={() => setCategory(key)}
             />
           ))}
-          {onUniversalPresetSelect && (
+          {(onUniversalPresetSelect ||
+            (onSmartFill && reusableProviders.length > 0)) && (
             <>
               <div className="my-2 border-t border-border" />
               <div className="px-2 pb-1 text-badge text-fg-3">
                 {t("providerPreset.crossApp")}
               </div>
-              <CategoryButton
-                label={t("providerPreset.group.universal")}
-                count={countFor("universal")}
-                active={category === "universal"}
-                dim={searching && countFor("universal") === 0}
-                onClick={() => setCategory("universal")}
-              />
+              {onSmartFill && reusableProviders.length > 0 && (
+                <CategoryButton
+                  label={t("providerPreset.group.reuse")}
+                  count={countFor("reuse")}
+                  active={category === "reuse"}
+                  dim={searching && countFor("reuse") === 0}
+                  onClick={() => setCategory("reuse")}
+                />
+              )}
+              {onUniversalPresetSelect && (
+                <CategoryButton
+                  label={t("providerPreset.group.universal")}
+                  count={countFor("universal")}
+                  active={category === "universal"}
+                  dim={searching && countFor("universal") === 0}
+                  onClick={() => setCategory("universal")}
+                />
+              )}
             </>
           )}
         </div>
@@ -294,6 +415,22 @@ export function PresetPicker({
               >
                 {t("providerPreset.useCustom")}
               </Button>
+            </div>
+          ) : category === "reuse" ? (
+            <div className="grid grid-cols-2 gap-2">
+              {matchingReusable.map((item) => (
+                <PresetRow
+                  key={`${item.sourceApp}:${item.providerId}`}
+                  icon={
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-border bg-surface">
+                      <AppGlyph app={item.sourceApp} size={18} />
+                    </div>
+                  }
+                  name={item.name}
+                  detail={`${APP_DISPLAY_NAME[item.sourceApp]}${item.baseUrl ? ` · ${item.baseUrl.replace(/^https?:\/\//, "").split("/")[0]}` : ""}`}
+                  onClick={() => handleReusePick(item)}
+                />
+              ))}
             </div>
           ) : category === "universal" ? (
             <div className="grid grid-cols-2 gap-2">
@@ -324,9 +461,25 @@ export function PresetPicker({
               )}
             </div>
           ) : category === "all" ? (
-            // 「全部」按左侧分类分段，段内按名称；自定义配置固定在最上面
+            // 「全部」按左侧分类分段，段内按名称；自定义配置与跨 Agent 复用快捷入口置顶
             <div className="flex flex-col gap-4">
-              <div className="grid grid-cols-2 gap-2">{customRow}</div>
+              <div className="grid grid-cols-2 gap-2">
+                {customRow}
+                {onSmartFill && matchingReusable.length > 0 && (
+                  <PresetRow
+                    icon={
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-border bg-surface text-fg-2">
+                        <CopyPlus className="h-4 w-4" strokeWidth={1.5} />
+                      </div>
+                    }
+                    name={t("providerPreset.group.reuse")}
+                    detail={t("providerPreset.reuseCount", {
+                      count: matchingReusable.length,
+                    })}
+                    onClick={() => setCategory("reuse")}
+                  />
+                )}
+              </div>
               {sectionPresetRows(shown).map((section) => (
                 <section
                   key={section.group}

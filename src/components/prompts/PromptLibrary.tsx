@@ -17,6 +17,10 @@ interface PromptLibraryProps {
   searchQuery: string;
   listLabel: string;
   disabled?: boolean;
+  libraryOnly?: boolean;
+  appliedPromptId?: string | null;
+  appliedMatchesLibrary?: boolean;
+  onApply?: (id: string) => void;
   onClearSearch: () => void;
   onUsage: (id: string) => void;
   onEdit: (id: string) => void;
@@ -43,6 +47,10 @@ export function PromptLibrary({
   searchQuery,
   listLabel,
   disabled = false,
+  libraryOnly = false,
+  appliedPromptId,
+  appliedMatchesLibrary = false,
+  onApply,
   onClearSearch,
   onUsage,
   onEdit,
@@ -91,6 +99,9 @@ export function PromptLibrary({
             detail={detail}
             first={index === 0}
             disabled={disabled}
+            libraryOnly={libraryOnly}
+            isApplied={appliedPromptId === id && appliedMatchesLibrary}
+            onApply={onApply}
             onUsage={onUsage}
             onEdit={onEdit}
             onDelete={onDelete}

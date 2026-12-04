@@ -17,6 +17,53 @@ fn require_failover_app(app_type: &str) -> Result<AppType, String> {
     Ok(app)
 }
 
+fn is_auto_failover_candidate(app_type: &AppType, provider: &Provider) -> bool {
+    crate::proxy::provider_router::provider_supports_failover(app_type, provider)
+        && crate::mode::controller::reject_unsupported_official(app_type, provider).is_ok()
+}
+
+/// 收集可自动加入故障转移队列的供应商：若当前供应商符合条件则排在第一位（P1），
+/// 其余可用供应商按列表排序（sort_index → created_at → name → id）依次排在后面。
+fn collect_auto_failover_candidates(
+    app_type: &AppType,
+    all_providers: &indexmap::IndexMap<String, Provider>,
+    current_id: Option<&str>,
+) -> Vec<String> {
+    let mut ids = Vec::new();
+    if let Some(current_id) = current_id {
+        if all_providers
+            .get(current_id)
+            .is_some_and(|provider| is_auto_failover_candidate(app_type, provider))
+        {
+            ids.push(current_id.to_string());
+        }
+    }
+
+    let mut others: Vec<&Provider> = all_providers
+        .values()
+        .filter(|provider| {
+            ids.first().map(String::as_str) != Some(provider.id.as_str())
+                && is_auto_failover_candidate(app_type, provider)
+        })
+        .collect();
+    others.sort_by(|a, b| {
+        (
+            a.sort_index.unwrap_or(usize::MAX),
+            a.created_at.unwrap_or(0),
+            a.name.as_str(),
+            a.id.as_str(),
+        )
+            .cmp(&(
+                b.sort_index.unwrap_or(usize::MAX),
+                b.created_at.unwrap_or(0),
+                b.name.as_str(),
+                b.id.as_str(),
+            ))
+    });
+    ids.extend(others.into_iter().map(|provider| provider.id.clone()));
+    ids
+}
+
 fn require_failover_provider(
     db: &crate::database::Database,
     app_type: &AppType,
@@ -29,15 +76,20 @@ fn require_failover_provider(
     if !crate::proxy::provider_router::provider_supports_failover(app_type, &provider) {
         return Err("Codex Official 账号卡不支持自动故障转移".to_string());
     }
+    crate::mode::controller::reject_unsupported_official(app_type, &provider)?;
     Ok(provider)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{require_failover_app, require_failover_provider};
+    use super::{
+        collect_auto_failover_candidates, is_auto_failover_candidate, require_failover_app,
+        require_failover_provider,
+    };
     use crate::app_config::AppType;
     use crate::database::Database;
     use crate::provider::{AuthBinding, AuthBindingSource, Provider, ProviderMeta};
+    use indexmap::IndexMap;
     use serde_json::json;
 
     #[test]
@@ -78,6 +130,85 @@ mod tests {
         db.save_provider(&AppType::Codex, &unbound_official)
             .expect("save unbound official");
         assert!(require_failover_provider(&db, &AppType::Codex, &unbound_official.id).is_err());
+    }
+
+    #[test]
+    fn auto_failover_candidate_excludes_claude_official_subscription() {
+        let mut official = Provider::with_id(
+            "claude-official".to_string(),
+            "Claude Official".to_string(),
+            json!({}),
+            None,
+        );
+        official.category = Some("official".to_string());
+        assert!(!is_auto_failover_candidate(&AppType::Claude, &official));
+
+        let third_party = Provider::with_id(
+            "claude-relay".to_string(),
+            "Claude Relay".to_string(),
+            json!({}),
+            None,
+        );
+        assert!(is_auto_failover_candidate(&AppType::Claude, &third_party));
+    }
+
+    #[test]
+    fn collect_auto_failover_candidates_prioritizes_eligible_current_and_skips_ineligible_official()
+    {
+        let mut unbound_official = Provider::with_id(
+            "official".to_string(),
+            "OpenAI Official".to_string(),
+            json!({ "auth": {}, "config": "" }),
+            None,
+        );
+        unbound_official.category = Some("official".to_string());
+        unbound_official.sort_index = Some(0);
+
+        let mut relay_b = Provider::with_id(
+            "relay-b".to_string(),
+            "Relay B".to_string(),
+            json!({}),
+            None,
+        );
+        relay_b.sort_index = Some(2);
+
+        let mut relay_a = Provider::with_id(
+            "relay-a".to_string(),
+            "Relay A".to_string(),
+            json!({}),
+            None,
+        );
+        relay_a.sort_index = Some(1);
+
+        let mut providers = IndexMap::new();
+        providers.insert(unbound_official.id.clone(), unbound_official);
+        providers.insert(relay_b.id.clone(), relay_b);
+        providers.insert(relay_a.id.clone(), relay_a);
+
+        // Current provider is eligible -> placed first as P1, others follow by sort_index
+        assert_eq!(
+            collect_auto_failover_candidates(&AppType::Codex, &providers, Some("relay-b")),
+            vec!["relay-b".to_string(), "relay-a".to_string()]
+        );
+
+        // Current provider is an ineligible unbound official card -> falls back to remaining eligible providers
+        assert_eq!(
+            collect_auto_failover_candidates(&AppType::Codex, &providers, Some("official")),
+            vec!["relay-a".to_string(), "relay-b".to_string()]
+        );
+
+        // No eligible providers at all -> empty list
+        let mut only_official = IndexMap::new();
+        only_official.insert(
+            "official".to_string(),
+            providers.shift_remove("official").unwrap(),
+        );
+        assert!(collect_auto_failover_candidates(
+            &AppType::Codex,
+            &only_official,
+            Some("official")
+        )
+        .is_empty());
     }
 }
 
@@ -170,11 +301,11 @@ pub async fn set_auto_failover_enabled(
     let mut config = state.db.get_proxy_config_for_app(&app_enum).await?;
 
     if enabled && !crate::mode::current::is_proxy(&app_enum) {
-        return Err("需要先让该应用进入路由模式，再开启故障转移".to_string());
+        return Err("需要先让该应用进入本地代理模式，再开启故障转移".to_string());
     }
 
-    // 队列为空时把当前供应商自动加入作为 P1，避免用户陷入"必须先加队列才能开启"的死锁
-    let mut auto_added_provider_id: Option<String> = None;
+    // 队列为空时把当前默认供应商与其余可用供应商自动加入队列，避免用户陷入“开启后还得逐个添加”的额外步骤
+    let mut auto_added_provider_ids: Vec<String> = Vec::new();
     let p1_provider_id = if enabled {
         let all_providers = state
             .db
@@ -187,11 +318,7 @@ pub async fn set_auto_failover_enabled(
             .filter(|item| {
                 all_providers
                     .get(&item.provider_id)
-                    .is_some_and(|provider| {
-                        crate::proxy::provider_router::provider_supports_failover(
-                            &app_enum, provider,
-                        )
-                    })
+                    .is_some_and(|provider| is_auto_failover_candidate(&app_enum, provider))
             })
             .collect::<Vec<_>>();
 
@@ -202,14 +329,22 @@ pub async fn set_auto_failover_enabled(
                 crate::mode::current::Purpose::InUse,
             )?;
 
-            let Some(current_id) = current_id else {
-                return Err("故障转移队列为空，且未设置当前供应商，无法开启故障转移".to_string());
-            };
+            let candidates = collect_auto_failover_candidates(
+                &app_enum,
+                &all_providers,
+                current_id.as_deref(),
+            );
+            if candidates.is_empty() {
+                if let Some(current_id) = current_id {
+                    require_failover_provider(&state.db, &app_enum, &current_id)?;
+                }
+                return Err("故障转移队列为空，且没有可用于故障转移的供应商".to_string());
+            }
 
-            require_failover_provider(&state.db, &app_enum, &current_id)?;
-
-            state.db.add_to_failover_queue(&app_enum, &current_id)?;
-            auto_added_provider_id = Some(current_id);
+            for provider_id in candidates {
+                state.db.add_to_failover_queue(&app_enum, &provider_id)?;
+                auto_added_provider_ids.push(provider_id);
+            }
 
             queue = state
                 .db
@@ -218,11 +353,7 @@ pub async fn set_auto_failover_enabled(
                 .filter(|item| {
                     all_providers
                         .get(&item.provider_id)
-                        .is_some_and(|provider| {
-                            crate::proxy::provider_router::provider_supports_failover(
-                                &app_enum, provider,
-                            )
-                        })
+                        .is_some_and(|provider| is_auto_failover_candidate(&app_enum, provider))
                 })
                 .collect();
         }
@@ -246,7 +377,7 @@ pub async fn set_auto_failover_enabled(
         )
         .await
         {
-            if let Some(provider_id) = auto_added_provider_id {
+            for provider_id in auto_added_provider_ids {
                 let _ = state
                     .proxy_service
                     .remove_from_failover_queue(&app_enum, &provider_id)

@@ -1,14 +1,26 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowUpCircle, Loader2, RefreshCw } from "lucide-react";
+import {
+  ArrowUpCircle,
+  ChevronDown,
+  Loader2,
+  Plus,
+  RefreshCw,
+} from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Notice, NoticeSlot } from "@/components/ui/notice";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import type { AppId } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
-import { MatrixSearch } from "@/components/mcp/AppMatrix";
+import { MatrixSearch, NeutralBadge } from "@/components/mcp/AppMatrix";
 import { describeRepoFailures } from "../repoFailures";
 import { SkillsView, StatusFilter } from "./types";
 import type { SkillsPanelState } from "./useSkillsPanelState";
@@ -24,8 +36,11 @@ export function InstalledSkillsView({
 }: {
   state: Pick<
     SkillsPanelState,
+    | "agentApp"
+    | "libraryOnly"
     | "appIds"
     | "view"
+    | "setView"
     | "searchQuery"
     | "setSearchQuery"
     | "setStatusFilter"
@@ -62,7 +77,10 @@ export function InstalledSkillsView({
     SkillWriteActions,
     "handleSelectionToggle" | "updateIds" | "handleCheckUpdates"
   >;
-  transfers: Pick<SkillTransferActions, "handleOpenImport">;
+  transfers: Pick<
+    SkillTransferActions,
+    "handleOpenImport" | "handleInstallFromZip"
+  >;
   children: React.ReactNode;
   viewTabsTrailing: (
     owner: SkillsView,
@@ -71,8 +89,11 @@ export function InstalledSkillsView({
 }) {
   const { t } = useTranslation();
   const {
+    agentApp,
+    libraryOnly,
     appIds,
     view,
+    setView,
     searchQuery,
     setSearchQuery,
     setStatusFilter,
@@ -106,7 +127,7 @@ export function InstalledSkillsView({
     showInstalledToolbar,
   } = state;
   const { handleSelectionToggle, updateIds, handleCheckUpdates } = writes;
-  const { handleOpenImport } = transfers;
+  const { handleOpenImport, handleInstallFromZip } = transfers;
   const statusLabel = (value: StatusFilter) => {
     if (value === "updates") return t("skillsPage.filter.updates");
     if (value === "none") return t("resourceUsage.noGlobal");
@@ -116,6 +137,45 @@ export function InstalledSkillsView({
       });
     return t("skillsPage.filter.all");
   };
+  const statusFilterOptions: StatusFilter[] = libraryOnly
+    ? ["all", "updates"]
+    : agentApp
+      ? ["all", `app:${agentApp}` as StatusFilter, "updates"]
+      : [
+          "all",
+          "updates",
+          "none",
+          ...appIds.map((app) => `app:${app}` as StatusFilter),
+        ];
+  const agentAddMenu = agentApp ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="solid"
+          size="compact"
+          className="pe-2"
+          disabled={controlsDisabled}
+        >
+          <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+          {t("skillsPage.add")}
+          <ChevronDown className="h-3.5 w-3.5" strokeWidth={2} />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-[220px]">
+        <DropdownMenuItem onSelect={() => setView("discover")}>
+          {t("skillsPage.addMenu.discover")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void handleInstallFromZip()}>
+          {t("skillsPage.addMenu.zip")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void handleOpenImport()}>
+          <span className="flex-1">{t("skillsPage.addMenu.import")}</span>
+          {nUnmanaged > 0 && <NeutralBadge>{nUnmanaged}</NeutralBadge>}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null;
   return (
     <div
       className={cn(
@@ -125,21 +185,26 @@ export function InstalledSkillsView({
     >
       {viewTabsTrailing(
         "installed",
-        showInstalledToolbar ? (
-          <MatrixSearch
-            className="w-[280px] min-w-[160px] shrink"
-            value={searchQuery}
-            onValueChange={setSearchQuery}
-            placeholder={t("skillsPage.searchPlaceholder")}
-            ariaLabel={t("skills.installedSearchAriaLabel")}
-            status={
-              normalizedQuery
-                ? t("appMatrix.found", {
-                    count: filteredSkills.length,
-                  })
-                : ""
-            }
-          />
+        showInstalledToolbar || agentApp ? (
+          <div className="flex items-center gap-2">
+            {showInstalledToolbar && (
+              <MatrixSearch
+                className="w-[280px] min-w-[160px] shrink"
+                value={searchQuery}
+                onValueChange={setSearchQuery}
+                placeholder={t("skillsPage.searchPlaceholder")}
+                ariaLabel={t("skills.installedSearchAriaLabel")}
+                status={
+                  normalizedQuery
+                    ? t("appMatrix.found", {
+                        count: filteredSkills.length,
+                      })
+                    : ""
+                }
+              />
+            )}
+            {agentAddMenu}
+          </div>
         ) : null,
       )}
 
@@ -151,14 +216,7 @@ export function InstalledSkillsView({
             <FilterMenu
               label={statusLabel(statusFilter)}
               active={statusFilter !== "all"}
-              items={(
-                [
-                  "all",
-                  "updates",
-                  "none",
-                  ...appIds.map((app) => `app:${app}` as StatusFilter),
-                ] as StatusFilter[]
-              ).map((value) => ({
+              items={statusFilterOptions.map((value) => ({
                 key: value,
                 label: statusLabel(value),
                 checked: statusFilter === value,
@@ -225,24 +283,51 @@ export function InstalledSkillsView({
                 {t("skillsPage.bulk.selected", { count: selected.size })}
               </span>
               {/* 批量操作只作用于明确选中的资源。 */}
-              <AppMenuButton
-                label={t("skillsPage.bulk.enableTo")}
-                ariaLabel={t("skillsPage.bulk.enableToAria", {
-                  count: selected.size,
-                })}
-                apps={appIds}
-                disabled={controlsDisabled}
-                onPick={(app) => handleSelectionToggle(app, true)}
-              />
-              <AppMenuButton
-                label={t("skillsPage.bulk.disable")}
-                ariaLabel={t("skillsPage.bulk.disableAria", {
-                  count: selected.size,
-                })}
-                apps={appIds}
-                disabled={controlsDisabled}
-                onPick={(app) => handleSelectionToggle(app, false)}
-              />
+              {agentApp ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="neutral"
+                    size="compact"
+                    className="px-2"
+                    disabled={controlsDisabled}
+                    onClick={() => handleSelectionToggle(agentApp, true)}
+                  >
+                    {t("resourceUsage.enableGlobal")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    size="compact"
+                    className="px-2"
+                    disabled={controlsDisabled}
+                    onClick={() => handleSelectionToggle(agentApp, false)}
+                  >
+                    {t("resourceUsage.disableGlobal")}
+                  </Button>
+                </>
+              ) : !libraryOnly ? (
+                <>
+                  <AppMenuButton
+                    label={t("skillsPage.bulk.enableTo")}
+                    ariaLabel={t("skillsPage.bulk.enableToAria", {
+                      count: selected.size,
+                    })}
+                    apps={appIds}
+                    disabled={controlsDisabled}
+                    onPick={(app) => handleSelectionToggle(app, true)}
+                  />
+                  <AppMenuButton
+                    label={t("skillsPage.bulk.disable")}
+                    ariaLabel={t("skillsPage.bulk.disableAria", {
+                      count: selected.size,
+                    })}
+                    apps={appIds}
+                    disabled={controlsDisabled}
+                    onPick={(app) => handleSelectionToggle(app, false)}
+                  />
+                </>
+              ) : null}
               <Button
                 type="button"
                 variant="quiet"

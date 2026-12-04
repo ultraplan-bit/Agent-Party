@@ -12,6 +12,7 @@ import {
   completeModel,
   ompNode,
   openAdvancedOptions,
+  openRawConfig,
 } from "./piProviderFormTestHelpers";
 
 vi.mock("@/components/JsonEditor", () => ({
@@ -302,6 +303,7 @@ describe("PiProviderForm", () => {
     expect(
       screen.queryByLabelText(/pi\.form\.modelAdditionalConfig/),
     ).not.toBeInTheDocument();
+    openRawConfig();
     expect(screen.getByText("provider.configJson")).toBeInTheDocument();
     expect(screen.getByLabelText("provider.configJson")).not.toHaveAttribute(
       "readonly",
@@ -353,6 +355,7 @@ describe("PiProviderForm", () => {
     ).toHaveFocus();
     await user.tab();
 
+    openRawConfig();
     const preview = screen.getByLabelText(
       "provider.configJson",
     ) as HTMLTextAreaElement;
@@ -540,6 +543,7 @@ describe("PiProviderForm", () => {
         }}
       />,
     );
+    openRawConfig();
     const configEditor = screen.getByLabelText(
       "providerForm.nativeConfig.title",
     ) as HTMLTextAreaElement;
@@ -575,6 +579,7 @@ describe("PiProviderForm", () => {
     );
 
     fireEvent.click(screen.getByText("Kimi", { selector: "span" }));
+    openRawConfig();
     const configEditor = screen.getByLabelText(
       "providerForm.nativeConfig.title",
     ) as HTMLTextAreaElement;
@@ -634,6 +639,7 @@ describe("PiProviderForm", () => {
         }}
       />,
     );
+    openRawConfig();
     const editor = screen.getByLabelText(
       "providerForm.nativeConfig.title",
     ) as HTMLTextAreaElement;

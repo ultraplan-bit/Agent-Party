@@ -116,6 +116,11 @@ describe("McodeProviderForm", () => {
         onCancel={() => {}}
       />,
     );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /providerForm\.advancedOptionsToggle/,
+      }),
+    );
     const valueInputs = screen.getAllByPlaceholderText("600000");
     fireEvent.change(valueInputs[valueInputs.length - 1], {
       target: { value: "200" },
@@ -151,6 +156,11 @@ describe("McodeProviderForm", () => {
         onSubmit={submit}
         onCancel={() => {}}
       />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /providerForm\.advancedOptionsToggle/,
+      }),
     );
     const keyInputs = screen.getAllByPlaceholderText("timeout");
     fireEvent.change(keyInputs[keyInputs.length - 1], {
@@ -297,6 +307,9 @@ describe("McodeProviderForm", () => {
         onCancel={() => {}}
       />,
     );
+    fireEvent.click(
+      screen.getByRole("button", { name: /providerForm\.rawConfigToggle/ }),
+    );
     const text = (
       screen.getByLabelText(
         "providerForm.nativeConfig.title",
@@ -320,6 +333,9 @@ describe("McodeProviderForm", () => {
     fireEvent.change(screen.getByLabelText(/opencode\.providerKey/), {
       target: { value: "acme" },
     });
+    fireEvent.click(
+      screen.getByRole("button", { name: /providerForm\.rawConfigToggle/ }),
+    );
     expect(
       parseYaml(
         (
@@ -365,6 +381,9 @@ describe("McodeProviderForm", () => {
           onCancel={() => {}}
         />,
       );
+      fireEvent.click(
+        screen.getByRole("button", { name: /providerForm\.rawConfigToggle/ }),
+      );
       const editor = screen.getByLabelText("providerForm.nativeConfig.title");
       fireEvent.change(editor, { target: { value } });
       expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
@@ -389,6 +408,9 @@ describe("McodeProviderForm", () => {
         onSubmit={vi.fn()}
         onCancel={() => {}}
       />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /providerForm\.rawConfigToggle/ }),
     );
     expect(
       JSON.parse(

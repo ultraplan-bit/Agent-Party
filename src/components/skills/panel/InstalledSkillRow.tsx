@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { ArrowUpCircle, Loader2, MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,11 +13,14 @@ import { HoverTip } from "@/components/ui/hover-tip";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { type InstalledSkill } from "@/hooks/useSkills";
 import type { AppId } from "@/lib/api/types";
+import type { AppIdWith } from "@/config/appSpecs";
 import { cn } from "@/lib/utils";
 import { WriteFailure, failKey } from "./types";
 interface InstalledRowProps {
   skill: InstalledSkill;
   first: boolean;
+  agentApp?: AppIdWith<"skills">;
+  libraryOnly?: boolean;
   appIds: AppId[];
   batchMode: boolean;
   checked: boolean;
@@ -29,6 +33,7 @@ interface InstalledRowProps {
   disabled: boolean;
   sourceText: string;
   onPick: (checked: boolean) => void;
+  onToggleAgent?: (enabled: boolean) => void;
   onUsage: () => void;
   onOpenSource: () => void;
   onFixSync: () => void;
@@ -42,6 +47,8 @@ interface InstalledRowProps {
 export function InstalledRow({
   skill,
   first,
+  agentApp,
+  libraryOnly = false,
   appIds,
   batchMode,
   checked,
@@ -53,6 +60,7 @@ export function InstalledRow({
   disabled,
   sourceText,
   onPick,
+  onToggleAgent,
   onUsage,
   onOpenSource,
   onFixSync,
@@ -185,17 +193,31 @@ export function InstalledRow({
           )}
         </div>
       </div>
-      <Button
-        type="button"
-        variant="quiet"
-        size="compact"
-        className="shrink-0"
-        disabled={disabled}
-        aria-label={t("resourceUsage.buttonAria", { name: skill.name })}
-        onClick={onUsage}
-      >
-        {t("resourceUsage.button")}
-      </Button>
+      {agentApp && onToggleAgent ? (
+        <div className="flex shrink-0 items-center pe-1">
+          <Switch
+            checked={Boolean(skill.apps[agentApp])}
+            disabled={disabled}
+            aria-label={t("agentWorkspace.toggleForAgent", {
+              name: skill.name,
+              app: APP_DISPLAY_NAME[agentApp],
+            })}
+            onCheckedChange={onToggleAgent}
+          />
+        </div>
+      ) : !libraryOnly ? (
+        <Button
+          type="button"
+          variant="quiet"
+          size="compact"
+          className="shrink-0"
+          disabled={disabled}
+          aria-label={t("resourceUsage.buttonAria", { name: skill.name })}
+          onClick={onUsage}
+        >
+          {t("resourceUsage.button")}
+        </Button>
+      ) : null}
       {/* 行尾「⋯」：更新已经是第一行的「可更新」徽标，这里放打开文档、打开目录和单个卸载 */}
       <div className="flex w-10 shrink-0 justify-end">
         <DropdownMenu>

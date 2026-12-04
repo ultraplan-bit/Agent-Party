@@ -67,6 +67,8 @@ export function ProviderWorkspaceList({
         ? setTerminalProvider
         : undefined,
     onCreate: () => openAddProvider(currentModeView),
+    onCreateWithPreset: (presetId: string) =>
+      openAddProvider(currentModeView, presetId),
     searchOpen: providerSearchOpen,
     onSearchOpenChange: setProviderSearchOpen,
   };
