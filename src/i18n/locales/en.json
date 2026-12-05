@@ -3174,7 +3174,11 @@
     },
     "context": {
       "title": "Profiles",
-      "rowActions": "More actions for {{name}}"
+      "rowActions": "More actions for {{name}}",
+      "switcherAria": "Switch global profile",
+      "syncCurrent": "Sync current config",
+      "manage": "Manage profiles",
+      "backToWorkspace": "Back to workspace"
     },
     "inEffect": {
       "global": "In effect globally",
@@ -5063,7 +5067,12 @@
       "tags": "Tags",
       "tagsPlaceholder": "Comma-separated, e.g. docs, web",
       "homepage": "Homepage",
-      "docs": "Docs"
+      "docs": "Docs",
+      "writeToGlobalTarget": "{{app}} current global config",
+      "addToProfiles": "Also add to these profiles",
+      "followGlobalProfilesHint": "{{count}} other profile(s) follow global config and will include this automatically when enabled above.",
+      "globalOnlyActiveProfileWarn": "Active profile \"{{profile}}\" manages resources independently; leaving it unchecked writes to global config temporarily until the profile is re-applied.",
+      "profileSyncFailed": "MCP saved, but failed to sync to these profiles: {{profiles}}"
     },
     "resync": "Rewrite every app's config from these switches"
   },
@@ -5686,5 +5695,24 @@
     "copiedBundle": "Base URL and API Key copied",
     "copyUrl": "Copy URL",
     "copyUrlAndKey": "Copy URL + Key"
+  },
+  "resourceTags": {
+    "filterAria": "Filter by tags",
+    "all": "All",
+    "clear": "Clear",
+    "enableMatched": "Enable matching",
+    "disableMatched": "Disable matching",
+    "selectMatched": "Select matching",
+    "deselectMatched": "Deselect matching",
+    "editTags": "Edit tags",
+    "dialogTitle": "Edit tags",
+    "dialogDescription": "Assign custom tags to \"{{name}}\" for quick filtering and batch toggling.",
+    "currentTags": "Current tags",
+    "emptyCurrent": "No tags yet",
+    "addInputLabel": "Add tags",
+    "addInputPlaceholder": "Enter tag names, separated by commas",
+    "existingTags": "Existing tags (click to toggle)",
+    "removeTagAria": "Remove tag {{tag}}",
+    "saved": "Tags updated"
   }
 }

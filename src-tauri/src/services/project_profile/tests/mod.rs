@@ -98,6 +98,7 @@ fn seed_mcp_and_skill(state: &AppState) {
             installed_at: 1,
             content_hash: None,
             updated_at: 0,
+            tags: Vec::new(),
         })
         .unwrap();
 }

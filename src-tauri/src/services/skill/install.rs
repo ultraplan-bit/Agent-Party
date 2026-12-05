@@ -233,6 +233,7 @@ impl SkillService {
             installed_at: chrono::Utc::now().timestamp(),
             content_hash,
             updated_at: 0,
+            tags: Vec::new(),
         };
 
         Self::persist_and_sync_new_skill(db, &installed_skill, current_app)?;

@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
+import { ResourceTagBadges } from "@/components/resources/ResourceTagFilterBar";
 import { type InstalledSkill } from "@/hooks/useSkills";
 import type { AppId } from "@/lib/api/types";
 import type { AppIdWith } from "@/config/appSpecs";
@@ -41,6 +42,9 @@ interface InstalledRowProps {
   onOpenDocs: () => void;
   onCopyName: () => void;
   onOpenDir: () => void;
+  activeTags?: string[];
+  onToggleTag?: (tag: string) => void;
+  onEditTags: () => void;
   onUninstall: () => void;
 }
 
@@ -68,6 +72,9 @@ export function InstalledRow({
   onOpenDocs,
   onCopyName,
   onOpenDir,
+  activeTags = [],
+  onToggleTag,
+  onEditTags,
   onUninstall,
 }: InstalledRowProps) {
   const { t } = useTranslation();
@@ -81,7 +88,7 @@ export function InstalledRow({
       id={`sk-row-${skill.id}`}
       tabIndex={-1}
       className={cn(
-        "group relative flex h-14 items-center pe-2 outline-none transition-colors duration-150 hover:bg-subtle",
+        "group relative flex min-h-14 items-center py-1.5 pe-2 outline-none transition-colors duration-150 hover:bg-subtle",
         !first && "border-t border-border",
         // 黄色垫在内容下面的一层，靠它的透明度闪
         highlighted &&
@@ -156,6 +163,12 @@ export function InstalledRow({
                 </button>
               </HoverTip>
             )}
+            <ResourceTagBadges
+              tags={skill.tags}
+              activeTags={activeTags}
+              onToggleTag={onToggleTag}
+              className="shrink-0"
+            />
           </div>
           {/* 写入失败时整行第二行换成失败原因：接在描述后面会先被截掉 */}
           {failure && failedApp ? (
@@ -238,6 +251,9 @@ export function InstalledRow({
             </DropdownMenuTrigger>
           </HoverTip>
           <DropdownMenuContent align="end" className="min-w-[180px]">
+            <DropdownMenuItem onSelect={onEditTags}>
+              {t("resourceTags.editTags")}
+            </DropdownMenuItem>
             {(skill.readmeUrl || hasRepo) && (
               <DropdownMenuItem onSelect={onOpenDocs}>
                 {t("mcpPage.openDocs")}

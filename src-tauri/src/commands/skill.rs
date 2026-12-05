@@ -42,6 +42,22 @@ pub async fn get_installed_skills(
     .await
 }
 
+/// 更新已安装 Skill 的分类标签
+#[tauri::command]
+pub async fn update_skill_tags(
+    id: String,
+    tags: Vec<String>,
+    app_state: State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    run_db_task(&app_state, move |state| {
+        state
+            .db
+            .update_skill_tags(&id, tags)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
 /// 刷新本地 Skill 的过期元数据（手动编辑 SKILL.md 后同步名称/描述/哈希）。
 ///
 /// 全目录哈希可能读入较大的资源文件，放到阻塞线程池执行，避免占用同步命令

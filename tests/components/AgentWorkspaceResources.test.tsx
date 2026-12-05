@@ -13,17 +13,18 @@ describe("Phase 2 — agent workspace navigation", () => {
   it("aggregates supported resource tabs per Agent according to APP_SPECS", () => {
     expect(agentPagesFor("claude")).toEqual([
       "providers",
-      "profiles",
       "agentMcp",
       "agentSkills",
       "agentPrompts",
       "agentPlugins",
+      "agentSettings",
     ]);
     expect(agentPagesFor("openclaw")).toEqual([
       "providers",
       "agentPlugins",
       "workspace",
       "openclawConfig",
+      "agentSettings",
     ]);
     expect(agentPagesFor("hermes")).toEqual([
       "providers",
@@ -31,8 +32,9 @@ describe("Phase 2 — agent workspace navigation", () => {
       "agentSkills",
       "agentPrompts",
       "hermesMemory",
+      "agentSettings",
     ]);
-    expect(agentPagesFor("claude-desktop")).toEqual(["providers", "profiles"]);
+    expect(agentPagesFor("claude-desktop")).toEqual(["providers"]);
   });
 
   it("no longer accepts removed global plugins page in parseView", () => {

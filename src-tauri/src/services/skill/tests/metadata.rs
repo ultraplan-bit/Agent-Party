@@ -27,6 +27,7 @@ fn refresh_local_skill_metadata_updates_stale_snapshot() {
         installed_at: 1,
         content_hash: Some("stale-hash".to_string()),
         updated_at: 0,
+        tags: Vec::new(),
     };
     db.save_skill(&installed).unwrap();
 
@@ -82,6 +83,7 @@ fn refresh_local_skill_metadata_skips_repo_skills() {
         installed_at: 1,
         content_hash: Some("repo-hash".to_string()),
         updated_at: 0,
+        tags: Vec::new(),
     };
     db.save_skill(&installed).unwrap();
 
@@ -119,6 +121,7 @@ fn refresh_local_skill_metadata_discards_candidates_changed_during_scan() {
         installed_at: 1,
         content_hash: Some("stale-hash".to_string()),
         updated_at: 0,
+        tags: Vec::new(),
     };
     db.save_skill(&installed).unwrap();
 

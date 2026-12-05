@@ -39,6 +39,8 @@ export function useMcpPanelActions(
     | "interactionBlocked"
     | "beginWrite"
     | "endWrite"
+    | "activeTags"
+    | "filteredServerEntries"
     | "selectedEntries"
     | "noun"
   >,
@@ -67,6 +69,8 @@ export function useMcpPanelActions(
     interactionBlocked,
     beginWrite,
     endWrite,
+    activeTags,
+    filteredServerEntries,
     selectedEntries,
     noun,
   } = state;
@@ -241,10 +245,14 @@ export function useMcpPanelActions(
     }
   };
 
-  const handleBulk = async (app: AppIdWith<"mcp">, enabled: boolean) => {
-    if (!batchMode || !appIds.includes(app) || !beginWrite()) return;
+  const bulkToggleEntries = async (
+    entries: Array<[string, McpServer]>,
+    app: AppIdWith<"mcp">,
+    enabled: boolean,
+  ) => {
+    if (!appIds.includes(app) || !beginWrite()) return;
     try {
-      const targets = selectedEntries
+      const targets = entries
         .filter(([, server]) => Boolean(server.apps[app]) !== enabled)
         .map(([id]) => ({ id, app }));
       if (targets.length === 0) return;
@@ -292,6 +300,16 @@ export function useMcpPanelActions(
     } finally {
       endWrite();
     }
+  };
+
+  const handleBulk = async (app: AppIdWith<"mcp">, enabled: boolean) => {
+    if (!batchMode) return;
+    await bulkToggleEntries(selectedEntries, app, enabled);
+  };
+
+  const handleTagBulk = async (app: AppIdWith<"mcp">, enabled: boolean) => {
+    if (activeTags.length === 0) return;
+    await bulkToggleEntries(filteredServerEntries, app, enabled);
   };
 
   const handleRowAll = async (id: string, server: McpServer, on: boolean) => {
@@ -398,6 +416,7 @@ export function useMcpPanelActions(
     retryApp,
     handleResyncAll,
     handleBulk,
+    handleTagBulk,
     handleRowAll,
     openAdd,
     openEdit,

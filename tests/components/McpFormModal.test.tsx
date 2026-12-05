@@ -1,9 +1,10 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { McpServer } from "@/types";
 import McpFormModal from "@/components/mcp/McpFormModal";
 import { APP_IDS_WITH } from "@/config/appSpecs";
+import { renderWithQueryClient } from "../utils/testQueryClient";
 
 const mocks = vi.hoisted(() => ({
   upsert: vi.fn(),
@@ -42,7 +43,7 @@ function renderForm(
 ) {
   const onSave = vi.fn();
   const onClose = vi.fn();
-  render(
+  renderWithQueryClient(
     <McpFormModal
       onSave={onSave}
       onClose={onClose}

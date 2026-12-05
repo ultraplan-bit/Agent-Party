@@ -137,6 +137,7 @@ export function McpPanelDialogs({
             drawer.mode === "edit" ? serversMap?.[drawer.id] : undefined
           }
           existingServers={serversMap ?? {}}
+          agentApp={agentApp}
           visibleAppIds={appIds}
           defaultEnabledApps={
             agentApp ? [agentApp] : libraryOnly ? [] : undefined

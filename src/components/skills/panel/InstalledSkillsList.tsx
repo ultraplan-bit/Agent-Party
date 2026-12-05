@@ -22,6 +22,10 @@ export function InstalledSkillsList({
     | "setSearchQuery"
     | "setStatusFilter"
     | "setSourceFilter"
+    | "activeTags"
+    | "toggleTag"
+    | "clearTags"
+    | "setEditingTagsSkillId"
     | "selected"
     | "setSelected"
     | "batchMode"
@@ -61,6 +65,10 @@ export function InstalledSkillsList({
     setSearchQuery,
     setStatusFilter,
     setSourceFilter,
+    activeTags,
+    toggleTag,
+    clearTags,
+    setEditingTagsSkillId,
     selected,
     setSelected,
     batchMode,
@@ -228,6 +236,7 @@ export function InstalledSkillsList({
                   onClick={() => {
                     setStatusFilter("all");
                     setSourceFilter("all");
+                    clearTags();
                   }}
                 >
                   {t("skillsPage.clearFilters")}
@@ -284,6 +293,12 @@ export function InstalledSkillsList({
                 onOpenDocs={() => void openDocs(skill)}
                 onCopyName={() => void copyName(skill)}
                 onOpenDir={() => void openDirectory(skill)}
+                activeTags={activeTags}
+                onToggleTag={toggleTag}
+                onEditTags={() => {
+                  if (writeLockRef.current || interactionBlocked) return;
+                  setEditingTagsSkillId(skill.id);
+                }}
                 onUninstall={() => {
                   if (writeLockRef.current || interactionBlocked) return;
                   setConfirm({ kind: "uninstall", ids: [skill.id] });

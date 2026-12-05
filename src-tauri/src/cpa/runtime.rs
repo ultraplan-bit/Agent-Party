@@ -196,9 +196,20 @@ impl CpaRuntime {
             fs::File::create(&log_path).map_err(|e| format!("Create CPA probe log: {e}"))?;
         let mut command = Command::new(binary);
         // Do not inherit Home/remote-control credentials, proxy variables, .env,
-        // or real OAuth storage. SystemRoot is needed by Windows networking.
+        // or real OAuth storage. Preserve essential OS/runtime variables across
+        // Windows, macOS, and Linux.
         command.env_clear();
-        for name in ["SystemRoot", "WINDIR", "PATH", "TEMP", "TMP"] {
+        for name in [
+            "SystemRoot",
+            "WINDIR",
+            "PATH",
+            "TEMP",
+            "TMP",
+            "TMPDIR",
+            "SSL_CERT_FILE",
+            "SSL_CERT_DIR",
+            "XDG_RUNTIME_DIR",
+        ] {
             if let Some(value) = std::env::var_os(name) {
                 command.env(name, value);
             }

@@ -3174,7 +3174,11 @@
     },
     "context": {
       "title": "配置方案",
-      "rowActions": "{{name}} 的更多操作"
+      "rowActions": "{{name}} 的更多操作",
+      "switcherAria": "切换全局配置方案",
+      "syncCurrent": "同步当前配置",
+      "manage": "管理方案",
+      "backToWorkspace": "返回工作台"
     },
     "inEffect": {
       "global": "全局生效中",
@@ -5063,7 +5067,12 @@
       "tags": "标签",
       "tagsPlaceholder": "用逗号分隔，例如 docs, web",
       "homepage": "主页",
-      "docs": "文档"
+      "docs": "文档",
+      "writeToGlobalTarget": "{{app}} 全局当前配置",
+      "addToProfiles": "同时加入以下配置方案",
+      "followGlobalProfilesHint": "另有 {{count}} 个方案跟随全局配置，勾选上方全局配置即会自动包含。",
+      "globalOnlyActiveProfileWarn": "当前生效方案「{{profile}}」独立管理资源，未勾选时仅临时写入全局，重新应用该方案后会被覆盖。",
+      "profileSyncFailed": "MCP 已保存，但未能同步到以下方案：{{profiles}}"
     },
     "resync": "按这里的开关重写各应用配置"
   },
@@ -5686,5 +5695,24 @@
     "copiedBundle": "已复制 Base URL 与 API Key",
     "copyUrl": "复制地址",
     "copyUrlAndKey": "一键复制地址+Key"
+  },
+  "resourceTags": {
+    "filterAria": "按标签筛选",
+    "all": "全部",
+    "clear": "清除筛选",
+    "enableMatched": "一键启用本类",
+    "disableMatched": "一键停用本类",
+    "selectMatched": "全选本类",
+    "deselectMatched": "取消本类",
+    "editTags": "编辑标签",
+    "dialogTitle": "编辑标签",
+    "dialogDescription": "为「{{name}}」设置自定义分类标签，便于筛选与一键启停。",
+    "currentTags": "当前标签",
+    "emptyCurrent": "暂无标签",
+    "addInputLabel": "添加标签",
+    "addInputPlaceholder": "输入标签名，多个可用逗号分隔",
+    "existingTags": "已有标签（点击切换）",
+    "removeTagAria": "移除标签 {{tag}}",
+    "saved": "标签已更新"
   }
 }

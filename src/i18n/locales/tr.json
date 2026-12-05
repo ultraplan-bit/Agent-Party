@@ -3103,7 +3103,11 @@
     },
     "context": {
       "title": "Profiller",
-      "rowActions": "{{name}} için diğer işlemler"
+      "rowActions": "{{name}} için diğer işlemler",
+      "switcherAria": "Genel profili değiştir",
+      "syncCurrent": "Mevcut yapılandırmayı eşitle",
+      "manage": "Profilleri yönet",
+      "backToWorkspace": "Çalışma alanına dön"
     },
     "inEffect": {
       "global": "Genel olarak geçerli",
@@ -4992,7 +4996,12 @@
       "tags": "Etiketler",
       "tagsPlaceholder": "Virgülle ayırın, ör. docs, web",
       "homepage": "Ana sayfa",
-      "docs": "Dokümanlar"
+      "docs": "Dokümanlar",
+      "writeToGlobalTarget": "{{app}} mevcut genel yapılandırma",
+      "addToProfiles": "Şu profillere de ekle",
+      "followGlobalProfilesHint": "Diğer {{count}} profil genel yapılandırmayı izler ve yukarıda etkinleştirildiğinde bunu otomatik olarak içerir.",
+      "globalOnlyActiveProfileWarn": "Etkin profil \"{{profile}}\" kaynakları bağımsız yönetir; seçilmezse profil yeniden uygulanana kadar yalnızca geçici olarak genel yapılandırmaya yazılır.",
+      "profileSyncFailed": "MCP kaydedildi ancak şu profillerle eşitlenemedi: {{profiles}}"
     },
     "resync": "Bu anahtarlardan her uygulamanın yapılandırmasını yeniden yazın"
   },
@@ -5686,5 +5695,24 @@
     "copiedBundle": "Base URL ve API Anahtarı kopyalandı",
     "copyUrl": "URL Kopyala",
     "copyUrlAndKey": "URL + Anahtar Kopyala"
+  },
+  "resourceTags": {
+    "filterAria": "Etiketlere göre filtrele",
+    "all": "Tümü",
+    "clear": "Temizle",
+    "enableMatched": "Eşleşenleri etkinleştir",
+    "disableMatched": "Eşleşenleri devre dışı bırak",
+    "selectMatched": "Eşleşenleri seç",
+    "deselectMatched": "Seçimi kaldır",
+    "editTags": "Etiketleri düzenle",
+    "dialogTitle": "Etiketleri düzenle",
+    "dialogDescription": "Hızlı filtreleme ve toplu geçiş için \"{{name}}\" öğesine özel etiketler atayın.",
+    "currentTags": "Mevcut etiketler",
+    "emptyCurrent": "Henüz etiket yok",
+    "addInputLabel": "Etiket ekle",
+    "addInputPlaceholder": "Virgülle ayırarak etiket adlarını girin",
+    "existingTags": "Mevcut etiketler (değiştirmek için tıklayın)",
+    "removeTagAria": "{{tag}} etiketini kaldır",
+    "saved": "Etiketler güncellendi"
   }
 }

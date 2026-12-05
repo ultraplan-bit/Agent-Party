@@ -30,6 +30,8 @@ export interface McpFormModalProps {
   initialData?: McpServer;
   /** 现有全部服务器（查重、批量覆盖用） */
   existingServers?: Record<string, McpServer>;
+  /** 在单个 Agent 页签内打开时传入：用于关联该 Agent 的配置方案选择 */
+  agentApp?: AppIdWith<"mcp">;
   /** 「写入到」里列出的应用（应用页里设为显示的） */
   visibleAppIds?: AppIdWith<"mcp">[];
   /** 新建时默认勾选的应用；不传则沿用 visibleAppIds */

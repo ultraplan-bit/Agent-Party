@@ -3174,7 +3174,11 @@
     },
     "context": {
       "title": "프로필",
-      "rowActions": "{{name}} 추가 작업"
+      "rowActions": "{{name}} 추가 작업",
+      "switcherAria": "전역 프로필 전환",
+      "syncCurrent": "현재 설정 동기화",
+      "manage": "프로필 관리",
+      "backToWorkspace": "작업 공간으로 돌아가기"
     },
     "inEffect": {
       "global": "전역에서 적용 중",
@@ -5063,7 +5067,12 @@
       "tags": "태그",
       "tagsPlaceholder": "쉼표로 구분 (예: docs, web)",
       "homepage": "홈페이지",
-      "docs": "문서"
+      "docs": "문서",
+      "writeToGlobalTarget": "{{app}} 현재 전역 설정",
+      "addToProfiles": "다음 프로필에도 추가",
+      "followGlobalProfilesHint": "다른 {{count}}개 프로필이 전역 설정을 따르므로 위에서 활성화하면 자동으로 포함됩니다.",
+      "globalOnlyActiveProfileWarn": "현재 활성 프로필 \"{{profile}}\"은(는) 리소스를 독립적으로 관리합니다. 선택하지 않으면 전역에 임시로만 기록되며 프로필을 다시 적용하면 덮어씌워집니다.",
+      "profileSyncFailed": "MCP는 저장되었지만 다음 프로필에 동기화하지 못했습니다: {{profiles}}"
     },
     "resync": "이 스위치 상태에 따라 모든 앱의 설정 다시 쓰기"
   },
@@ -5686,5 +5695,24 @@
     "copiedBundle": "Base URL과 API Key가 복사되었습니다",
     "copyUrl": "URL 복사",
     "copyUrlAndKey": "URL + Key 복사"
+  },
+  "resourceTags": {
+    "filterAria": "태그로 필터링",
+    "all": "전체",
+    "clear": "필터 지우기",
+    "enableMatched": "일치 항목 일괄 활성화",
+    "disableMatched": "일치 항목 일괄 비활성화",
+    "selectMatched": "일치 항목 모두 선택",
+    "deselectMatched": "일치 항목 선택 해제",
+    "editTags": "태그 편집",
+    "dialogTitle": "태그 편집",
+    "dialogDescription": "\"{{name}}\"에 사용자 지정 태그를 설정하여 쉽게 필터링하고 일괄 전환하세요.",
+    "currentTags": "현재 태그",
+    "emptyCurrent": "태그가 없습니다",
+    "addInputLabel": "태그 추가",
+    "addInputPlaceholder": "태그 이름 입력 (쉼표로 구분)",
+    "existingTags": "기존 태그 (클릭하여 전환)",
+    "removeTagAria": "태그 {{tag}} 제거",
+    "saved": "태그가 업데이트되었습니다"
   }
 }

@@ -4,6 +4,7 @@ import "@testing-library/jest-dom";
 import type { ComponentProps } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { SettingsPage } from "@/components/settings/SettingsPage";
+import { AgentSettingsPanel } from "@/components/settings/AgentSettingsPanel";
 import { APP_IDS } from "@/config/appSpecs";
 import { createTestQueryClient } from "../utils/testQueryClient";
 
@@ -304,66 +305,6 @@ describe("SettingsPage", () => {
     expect(screen.getByText("log-config-panel")).toBeInTheDocument();
   });
 
-  it("shows only the selected Agent and routes its directory controls", async () => {
-    const { rerenderWith } = renderSettingsPage({
-      section: "appConfig",
-      activeApp: "codex",
-    });
-    expect(screen.getByText("codex-auth-settings")).toBeInTheDocument();
-    expect(
-      screen.getByRole("textbox", {
-        name: "Codex settings.appConfig.configDir",
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByPlaceholderText("settings.browsePlaceholderClaude"),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("switch", { name: "settings.skipClaudeOnboarding" }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("button", {
-        name: "settings.appConfig.saveDirectories",
-      }),
-    ).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: "settings.resetDefault" }),
-    );
-    expect(settingsMock.resetDirectory).toHaveBeenCalledWith("codex");
-
-    fireEvent.change(
-      screen.getByRole("combobox", { name: "settings.appConfig.selectAgent" }),
-      {
-        target: { value: "claude" },
-      },
-    );
-    expect(screen.queryByText("codex-auth-settings")).toBeNull();
-    expect(
-      screen.getByRole("switch", { name: "settings.skipClaudeOnboarding" }),
-    ).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: "settings.browseDirectory" }),
-    );
-    expect(settingsMock.browseDirectory).toHaveBeenCalledWith("claude");
-
-    settingsMock = createSettingsMock({
-      settings: { ...savedSettings, codexConfigDir: "/new/codex" },
-    });
-    rerenderWith({ section: "appConfig", activeApp: "codex" });
-    expect(
-      screen.getByPlaceholderText("settings.browsePlaceholderClaude"),
-    ).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "settings.appConfig.saveDirectories",
-      }),
-    );
-    await waitFor(() =>
-      expect(settingsMock.saveSettings).toHaveBeenCalledTimes(1),
-    );
-    expect(settingsMock.acknowledgeRestart).toHaveBeenCalledTimes(1);
-  });
-
   it("asks to restart after moving the data directory", async () => {
     settingsMock = createSettingsMock({
       appConfigDir: "/moved",
@@ -415,97 +356,94 @@ describe("SettingsPage", () => {
     expect(scrollContainer.scrollTop).toBe(0);
     expect(screen.getByText("about:false")).toBeInTheDocument();
   });
+});
 
-  it("selects the requested Agent and follows a later navigation target", () => {
-    const { rerenderWith } = renderSettingsPage({
-      section: "appConfig",
-      activeApp: "codex",
-      appConfigTarget: "pi",
-    });
-    expect(
-      screen.getByRole("combobox", { name: "settings.appConfig.selectAgent" }),
-    ).toHaveValue("pi");
-    expect(
-      screen.getByPlaceholderText("settings.browsePlaceholderPi"),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("codex-auth-settings")).toBeNull();
-    rerenderWith({ section: "appConfig", appConfigTarget: "gemini" });
-    expect(
-      screen.getByPlaceholderText("settings.browsePlaceholderGemini"),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByPlaceholderText("settings.browsePlaceholderPi"),
-    ).toBeNull();
+describe("AgentSettingsPanel", () => {
+  beforeEach(() => {
+    availability.apps = [...APP_IDS];
+    tMock.mockImplementation((key: string) => key);
+    settingsMock = createSettingsMock();
+    toastSuccessMock.mockReset();
+    toastErrorMock.mockReset();
   });
 
-  it("keeps an available Agent without dedicated settings selected", () => {
-    renderSettingsPage({ section: "appConfig", activeApp: "claude-desktop" });
+  const renderAgentSettings = (
+    app: ComponentProps<typeof AgentSettingsPanel>["app"],
+  ) => {
+    const client = createTestQueryClient();
+    const view = render(
+      <QueryClientProvider client={client}>
+        <AgentSettingsPanel app={app} />
+      </QueryClientProvider>,
+    );
+    return {
+      ...view,
+      rerenderApp: (
+        nextApp: ComponentProps<typeof AgentSettingsPanel>["app"],
+      ) =>
+        view.rerender(
+          <QueryClientProvider client={client}>
+            <AgentSettingsPanel app={nextApp} />
+          </QueryClientProvider>,
+        ),
+    };
+  };
+
+  it("shows only the selected Agent controls and routes its directory actions", async () => {
+    const { rerenderApp } = renderAgentSettings("codex");
+
+    expect(screen.getByText("codex-auth-settings")).toBeInTheDocument();
     expect(
-      screen.getByRole("combobox", { name: "settings.appConfig.selectAgent" }),
-    ).toHaveValue("claude-desktop");
+      screen.getByRole("textbox", {
+        name: "Codex settings.appConfig.configDir",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByPlaceholderText("settings.browsePlaceholderClaude"),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("switch", { name: "settings.skipClaudeOnboarding" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", {
+        name: "settings.appConfig.saveDirectories",
+      }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings.resetDefault" }),
+    );
+    expect(settingsMock.resetDirectory).toHaveBeenCalledWith("codex");
+
+    rerenderApp("claude");
+    expect(screen.queryByText("codex-auth-settings")).toBeNull();
+    expect(
+      screen.getByRole("switch", { name: "settings.skipClaudeOnboarding" }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings.browseDirectory" }),
+    );
+    expect(settingsMock.browseDirectory).toHaveBeenCalledWith("claude");
+
+    settingsMock = createSettingsMock({
+      settings: { ...savedSettings, codexConfigDir: "/new/codex" },
+    });
+    rerenderApp("codex");
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings.appConfig.saveDirectories",
+      }),
+    );
+    await waitFor(() =>
+      expect(settingsMock.saveSettings).toHaveBeenCalledTimes(1),
+    );
+  });
+
+  it("shows an empty hint for an Agent without dedicated directory settings", () => {
+    renderAgentSettings("claude-desktop");
     expect(screen.getByText("settings.appConfig.empty")).toBeInTheDocument();
     expect(screen.queryByRole("switch")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "settings.browseDirectory" }),
     ).toBeNull();
-  });
-
-  it("keeps all pending directories discoverable while another Agent is selected", () => {
-    settingsMock = createSettingsMock({
-      appConfigDir: "/moved",
-      settings: {
-        ...savedSettings,
-        claudeConfigDir: "/draft/claude",
-        codexConfigDir: "/draft/codex",
-      },
-    });
-    renderSettingsPage({ section: "appConfig", activeApp: "gemini" });
-    expect(tMock).toHaveBeenCalledWith(
-      "settings.appConfig.pendingDirectories",
-      {
-        apps: "Claude Code, Codex, Agent Party",
-      },
-    );
-    expect(
-      screen.getByRole("button", {
-        name: "settings.appConfig.saveDirectories",
-      }),
-    ).toBeEnabled();
-  });
-
-  it("only offers available Agents and replaces an unavailable selection", () => {
-    availability.apps = ["codex", "pi"];
-    const { rerenderWith } = renderSettingsPage({
-      section: "appConfig",
-      activeApp: "claude",
-    });
-    const selector = screen.getByRole("combobox", {
-      name: "settings.appConfig.selectAgent",
-    });
-    expect(selector).toHaveValue("codex");
-    expect(
-      screen
-        .getAllByRole("option")
-        .map((option) => option.getAttribute("value")),
-    ).toEqual(["codex", "pi"]);
-    expect(screen.getByText("codex-auth-settings")).toBeInTheDocument();
-
-    availability.apps = ["pi"];
-    rerenderWith({});
-    expect(selector).toHaveValue("pi");
-    expect(screen.queryByText("codex-auth-settings")).toBeNull();
-    expect(
-      screen.getByPlaceholderText("settings.browsePlaceholderPi"),
-    ).toBeInTheDocument();
-  });
-
-  it("does not mount Agent controls when no Agent is available", () => {
-    availability.apps = [];
-    renderSettingsPage({ section: "appConfig", activeApp: "codex" });
-    expect(screen.getByText("common.noAvailableAgents")).toBeInTheDocument();
-    expect(screen.queryByRole("combobox")).toBeNull();
-    expect(screen.queryByText("codex-auth-settings")).toBeNull();
-    expect(screen.queryByRole("textbox")).toBeNull();
-    expect(screen.queryByRole("switch")).toBeNull();
   });
 });

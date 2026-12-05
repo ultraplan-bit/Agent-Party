@@ -18,7 +18,12 @@ import {
   useToggleSkillApp,
   useUninstallSkill,
   useUpdateSkill,
+  useUpdateSkillTags,
 } from "@/hooks/useSkills";
+import {
+  collectTagCounts,
+  matchesSelectedTags,
+} from "@/components/resources/ResourceTagFilterBar";
 import type { AppId } from "@/lib/api/types";
 import { useVisibleAppIds } from "@/components/mcp/useVisibleAppIds";
 import { useSkillsResync } from "../useSkillsResync";
@@ -83,6 +88,10 @@ export function useSkillsPanelState({
       ? "all"
       : selectedStatusFilter;
   const [sourceFilter, setSourceFilter] = useState("all");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [editingTagsSkillId, setEditingTagsSkillId] = useState<string | null>(
+    null,
+  );
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [batchMode, setBatchMode] = useState(false);
   const [usageId, setUsageId] = useState<string | null>(null);
@@ -144,6 +153,7 @@ export function useSkillsPanelState({
   const skillUpdates = updateCheck?.updates;
   const updateRepoFailures = updateCheck?.failures ?? [];
   const updateSkillMutation = useUpdateSkill();
+  const updateTagsMutation = useUpdateSkillTags();
   const {
     resync: resyncToApps,
     isPending: resyncPending,
@@ -159,9 +169,14 @@ export function useSkillsPanelState({
     importMutation.isPending ||
     installFromZipMutation.isPending ||
     updateSkillMutation.isPending ||
+    updateTagsMutation.isPending ||
     isUpdatingMany;
   const dialogOpen =
-    importOpen || restoreOpen || confirm !== null || repoManagerOpen;
+    importOpen ||
+    restoreOpen ||
+    confirm !== null ||
+    repoManagerOpen ||
+    editingTagsSkillId !== null;
   const navigationBlocked =
     writePending || mutationPending || dialogOpen || usageId !== null;
   const interactionBlocked = navigationBlocked || isCheckingUpdates;
@@ -211,9 +226,17 @@ export function useSkillsPanelState({
   const noun = t("skillsPage.noun");
   const installedSkills = skills ?? [];
   const usageSkill = installedSkills.find((skill) => skill.id === usageId);
+  const editingTagsSkill = editingTagsSkillId
+    ? (installedSkills.find((skill) => skill.id === editingTagsSkillId) ?? null)
+    : null;
   useEffect(() => {
     if (usageId && !isLoading && !isError && !usageSkill) setUsageId(null);
   }, [usageId, usageSkill, isLoading, isError]);
+  useEffect(() => {
+    if (editingTagsSkillId && !isLoading && !isError && !editingTagsSkill) {
+      setEditingTagsSkillId(null);
+    }
+  }, [editingTagsSkillId, editingTagsSkill, isLoading, isError]);
 
   // ─── 更新 ───────────────────────────────────────────────────────────
   const applicableSkillUpdates = useMemo(() => {
@@ -265,6 +288,21 @@ export function useSkillsPanelState({
     });
   }, [installedSkills]);
 
+  const tagOptions = useMemo(
+    () => collectTagCounts(installedSkills),
+    [installedSkills],
+  );
+  const activeTags = useMemo(() => {
+    const valid = new Set(tagOptions.map((item) => item.tag));
+    return selectedTags.filter((tag) => valid.has(tag));
+  }, [selectedTags, tagOptions]);
+  const toggleTag = (tag: string) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag],
+    );
+  };
+  const clearTags = () => setSelectedTags([]);
+
   const enabledCount = (skill: InstalledSkill) =>
     appIds.filter((app) => skill.apps[app]).length;
 
@@ -280,12 +318,16 @@ export function useSkillsPanelState({
       if (sourceFilter !== "all" && sourceKey(skill) !== sourceFilter) {
         return false;
       }
+      if (!matchesSelectedTags(skill.tags, activeTags)) {
+        return false;
+      }
       if (!normalizedQuery) return true;
       return [
         skill.name,
         skill.id,
         skill.description,
         skill.directory,
+        ...(skill.tags ?? []),
         skill.repoOwner,
         skill.repoName,
         skill.repoOwner && skill.repoName
@@ -298,6 +340,7 @@ export function useSkillsPanelState({
     installedSkills,
     statusFilter,
     sourceFilter,
+    activeTags,
     normalizedQuery,
     updatesMap,
   ]);
@@ -350,6 +393,7 @@ export function useSkillsPanelState({
     setSearchQuery("");
     setStatusFilter("all");
     setSourceFilter("all");
+    setSelectedTags([]);
     setView("installed");
     setHighlightId(skillId);
   };
@@ -391,6 +435,13 @@ export function useSkillsPanelState({
     statusFilter,
     sourceFilter,
     setSourceFilter,
+    tagOptions,
+    activeTags,
+    toggleTag,
+    clearTags,
+    editingTagsSkillId,
+    setEditingTagsSkillId,
+    editingTagsSkill,
     selected,
     setSelected,
     batchMode,
@@ -447,6 +498,7 @@ export function useSkillsPanelState({
     skillUpdates,
     updateRepoFailures,
     updateSkillMutation,
+    updateTagsMutation,
     resyncToApps,
     resyncPending,
     canResync,

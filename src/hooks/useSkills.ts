@@ -358,6 +358,34 @@ export function useBulkToggleSkillApp() {
 }
 
 /**
+ * 更新已安装 Skill 的自定义分类标签
+ */
+export function useUpdateSkillTags() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: "always",
+    mutationFn: ({ id, tags }: { id: string; tags: string[] }) =>
+      skillsApi.updateTags(id, tags),
+    onSuccess: (normalizedTags, { id }) => {
+      queryClient.setQueryData<InstalledSkill[]>(
+        ["skills", "installed"],
+        (oldData) =>
+          oldData?.map((skill) =>
+            skill.id === id
+              ? {
+                  ...skill,
+                  tags: normalizedTags.length > 0 ? normalizedTags : undefined,
+                }
+              : skill,
+          ),
+      );
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: ["skills", "installed"] }),
+  });
+}
+
+/**
  * 扫描未管理的 Skills
  *
  * - 传 { enabled: true }（Skill 面板挂载时）会在进入页面时自动静默扫描一次，

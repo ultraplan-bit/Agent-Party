@@ -6,6 +6,7 @@ import { Notice, NoticeSlot } from "@/components/ui/notice";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { mcpApi } from "@/lib/api/mcp";
 import { UnreadableEntriesNotice } from "@/components/common/UnreadableEntriesNotice";
+import { ResourceTagFilterBar } from "@/components/resources/ResourceTagFilterBar";
 import { cn } from "@/lib/utils";
 import { MatrixSearch } from "../AppMatrix";
 import { type AppIdWith } from "@/config/appSpecs";
@@ -22,6 +23,10 @@ export function McpPanelToolbar({
     | "appIds"
     | "searchQuery"
     | "setSearchQuery"
+    | "tagOptions"
+    | "activeTags"
+    | "toggleTag"
+    | "clearTags"
     | "batchMode"
     | "setBatchMode"
     | "setSelected"
@@ -40,7 +45,7 @@ export function McpPanelToolbar({
   >;
   actions: Pick<
     McpPanelActions,
-    "retryApp" | "handleBulk" | "openAdd" | "handleImport"
+    "retryApp" | "handleBulk" | "handleTagBulk" | "openAdd" | "handleImport"
   >;
 }) {
   const { t } = useTranslation();
@@ -50,6 +55,10 @@ export function McpPanelToolbar({
     appIds,
     searchQuery,
     setSearchQuery,
+    tagOptions,
+    activeTags,
+    toggleTag,
+    clearTags,
     batchMode,
     setBatchMode,
     setSelected,
@@ -66,12 +75,24 @@ export function McpPanelToolbar({
     failedApps,
     showList,
   } = state;
-  const { retryApp, handleBulk, openAdd, handleImport } = actions;
+  const { retryApp, handleBulk, handleTagBulk, openAdd, handleImport } =
+    actions;
   const effectiveBatchApp = agentApp ?? selectedApp;
   const enabledCountForAgent = agentApp
     ? serverEntries.filter(([, server]) => Boolean(server.apps[agentApp]))
         .length
     : 0;
+  const hasFilter = Boolean(normalizedSearchQuery) || activeTags.length > 0;
+  const canEnableTagMatched = Boolean(
+    agentApp &&
+      filteredServerEntries.some(([, server]) => !server.apps[agentApp]),
+  );
+  const canDisableTagMatched = Boolean(
+    agentApp &&
+      filteredServerEntries.some(([, server]) =>
+        Boolean(server.apps[agentApp]),
+      ),
+  );
   return (
     <>
       {(showList || Boolean(agentApp)) && (
@@ -98,7 +119,7 @@ export function McpPanelToolbar({
                       enabled: enabledCountForAgent,
                       total: serverEntries.length,
                     })
-                  : normalizedSearchQuery
+                  : hasFilter
                     ? t("mcpPage.countFiltered", {
                         shown: filteredServerEntries.length,
                         count: serverEntries.length,
@@ -163,6 +184,24 @@ export function McpPanelToolbar({
             )}
           </div>
         </div>
+      )}
+
+      {showList && tagOptions.length > 0 && (
+        <ResourceTagFilterBar
+          tags={tagOptions}
+          selectedTags={activeTags}
+          onToggleTag={toggleTag}
+          onClearTags={clearTags}
+          actionsDisabled={controlsDisabled}
+          enableDisabled={!canEnableTagMatched}
+          disableDisabled={!canDisableTagMatched}
+          onEnableAll={
+            agentApp ? () => void handleTagBulk(agentApp, true) : undefined
+          }
+          onDisableAll={
+            agentApp ? () => void handleTagBulk(agentApp, false) : undefined
+          }
+        />
       )}
 
       {showList && batchMode && !libraryOnly && (

@@ -26,6 +26,7 @@ const m = vi.hoisted(() => ({
   restoreBackup: vi.fn(),
   checkUpdates: vi.fn(),
   updateSkill: vi.fn(),
+  updateTags: vi.fn(),
   resync: vi.fn(),
   refetchBackups: vi.fn(),
   toastError: vi.fn(),
@@ -113,6 +114,10 @@ vi.mock("@/hooks/useSkills", () => ({
   }),
   useUpdateSkill: () => ({
     mutateAsync: m.updateSkill,
+    isPending: false,
+  }),
+  useUpdateSkillTags: () => ({
+    mutateAsync: m.updateTags,
     isPending: false,
   }),
   useResyncSkillsToApps: () => ({ mutateAsync: m.resync, isPending: false }),
@@ -1182,5 +1187,67 @@ describe("UnifiedSkillsPanel", () => {
     );
     expect(m.toastError).not.toHaveBeenCalled();
     consoleErrorSpy.mockRestore();
+  });
+
+  it("edits tags from row menu and bulk-enables Skills by tag in Agent mode", async () => {
+    m.installed = [
+      makeSkill({
+        id: "s1",
+        name: "Alpha Skill",
+        tags: ["frontend"],
+        apps: { claude: false },
+      }),
+      makeSkill({
+        id: "s2",
+        name: "Beta Skill",
+        tags: ["backend"],
+        apps: { claude: false },
+      }),
+    ];
+    m.updateTags.mockResolvedValueOnce(["frontend", "ui"]);
+    m.bulkToggle.mockResolvedValueOnce({ succeeded: ["s1"], failed: [] });
+
+    renderPanel({ agentApp: "claude" });
+
+    // Edit tags on first skill via row menu
+    const moreButtons = screen.getAllByRole("button", {
+      name: "skillsPage.rowMoreAria",
+    });
+    await userEvent.click(moreButtons[0]);
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "resourceTags.editTags" }),
+    );
+    const input = await screen.findByLabelText("resourceTags.addInputLabel");
+    await userEvent.type(input, "ui");
+    await userEvent.click(screen.getByRole("button", { name: "common.save" }));
+    await waitFor(() =>
+      expect(m.updateTags).toHaveBeenCalledWith({
+        id: "s1",
+        tags: ["frontend", "ui"],
+      }),
+    );
+
+    // Filter by tag "frontend" and one-click enable matching skills for claude
+    const filterRegion = screen.getByRole("region", {
+      name: "resourceTags.filterAria",
+    });
+    await userEvent.click(
+      within(filterRegion).getByRole("button", { name: /frontend/ }),
+    );
+    expect(screen.getByText("Alpha Skill")).toBeInTheDocument();
+    expect(screen.queryByText("Beta Skill")).not.toBeInTheDocument();
+
+    await userEvent.click(
+      within(filterRegion).getByRole("button", {
+        name: "resourceTags.enableMatched",
+      }),
+    );
+    await waitFor(() =>
+      expect(m.bulkToggle).toHaveBeenCalledWith({
+        ids: ["s1"],
+        app: "claude",
+        enabled: true,
+      }),
+    );
   });
 });

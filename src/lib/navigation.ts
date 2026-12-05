@@ -1,13 +1,15 @@
 import type { AppId } from "@/lib/api";
 import { appHas } from "@/config/appSpecs";
+import { DIRECTORY_APPS } from "@/config/directoryApps";
 
 /**
  * 主窗口的导航模型（v7）：侧栏选一个应用或一个全局页；设置单独占一屏。
  *
- * - 应用页：按 APP_SPECS 能力在 Agent 页内聚合 供应商 / 配置方案 / MCP / Skills / 提示词 / 插件，
- *   以及 OpenClaw（工作区/配置）、Hermes（记忆）专属页。
+ * - 应用页：按 APP_SPECS 能力在 Agent 页内聚合 供应商 / MCP / Skills / 提示词 / 插件 / 设置，
+ *   以及 OpenClaw（工作区/配置）、Hermes（记忆）专属页；配置方案位于 Agent 顶部上下文栏，
+ *   可随时切换或进入「配置方案管理」视图。
  * - 全局页：共享资源库（MCP 库、Skills 库、提示词库）+ 会话、授权中心、用量统计、应用（安装与显示）。
- * - 设置：侧栏换成设置目录，6 个分组。
+ * - 设置：侧栏换成设置目录，5 个全局分组（Agent 专属配置与目录已迁至各 Agent 的「设置」页签）。
  */
 
 export type AppPage =
@@ -19,7 +21,8 @@ export type AppPage =
   | "agentPlugins"
   | "workspace"
   | "openclawConfig"
-  | "hermesMemory";
+  | "hermesMemory"
+  | "agentSettings";
 
 export type GlobalPage =
   | "usage"
@@ -35,7 +38,6 @@ export type View = AppPage | GlobalPage | "settings";
 
 export type SettingsSection =
   | "general"
-  | "appConfig"
   | "routing"
   | "network"
   | "data"
@@ -43,7 +45,6 @@ export type SettingsSection =
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   "general",
-  "appConfig",
   "routing",
   "network",
   "data",
@@ -60,6 +61,7 @@ const APP_PAGES: AppPage[] = [
   "workspace",
   "openclawConfig",
   "hermesMemory",
+  "agentSettings",
 ];
 
 const GLOBAL_PAGES: GlobalPage[] = [
@@ -108,12 +110,16 @@ export function appPageBelongsTo(page: AppPage, app: AppId): boolean {
       return app === "openclaw";
     case "hermesMemory":
       return app === "hermes";
+    case "agentSettings":
+      return DIRECTORY_APPS.some((entry) => entry.app === app);
   }
 }
 
-/** 按 APP_SPECS 能力返回指定 Agent 工作台应展示的全部页签。 */
+/** 按 APP_SPECS 能力返回指定 Agent 工作台的一级页签（配置方案位于顶部上下文栏，不作为平级页签）。 */
 export function agentPagesFor(app: AppId): AppPage[] {
-  return APP_PAGES.filter((page) => appPageBelongsTo(page, app));
+  return APP_PAGES.filter(
+    (page) => page !== "profiles" && appPageBelongsTo(page, app),
+  );
 }
 
 export function readStoredView(): View {

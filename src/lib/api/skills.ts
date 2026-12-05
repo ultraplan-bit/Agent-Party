@@ -58,6 +58,7 @@ export interface InstalledSkill {
   repoName?: string;
   repoBranch?: string;
   readmeUrl?: string;
+  tags?: string[];
   apps: SkillApps;
   installedAt: number;
   contentHash?: string;
@@ -246,6 +247,11 @@ export const skillsApi = {
   /** 切换 Skill 的应用启用状态 */
   async toggleApp(id: string, app: AppId, enabled: boolean): Promise<boolean> {
     return await invoke("toggle_skill_app", { id, app, enabled });
+  },
+
+  /** 更新已安装 Skill 的自定义分类标签 */
+  async updateTags(id: string, tags: string[]): Promise<string[]> {
+    return await invoke("update_skill_tags", { id, tags });
   },
 
   /** 扫描未管理的 Skills */

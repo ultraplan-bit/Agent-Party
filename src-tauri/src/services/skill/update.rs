@@ -206,6 +206,7 @@ impl SkillService {
             installed_at: skill.installed_at,
             content_hash: new_hash,
             updated_at: chrono::Utc::now().timestamp(),
+            tags: skill.tags.clone(),
         };
 
         let mut updated_skill = if skill.apps.mcode

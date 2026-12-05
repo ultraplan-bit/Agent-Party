@@ -838,4 +838,47 @@ describe("UnifiedMcpPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "mcpPage.add" }));
     expect(onBlocked).toHaveBeenLastCalledWith(false);
   });
+
+  it("filters by tag and bulk-enables matching MCP servers in Agent mode", async () => {
+    mocks.serversMap = {
+      docs1: makeServer("docs1", { tags: ["docs"], apps: { claude: false } }),
+      docs2: makeServer("docs2", { tags: ["docs"], apps: { claude: false } }),
+      db1: makeServer("db1", { tags: ["db"], apps: { claude: false } }),
+    };
+    mocks.bulkToggle.mockResolvedValueOnce({
+      succeeded: ["docs1", "docs2"],
+      failed: [],
+    });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <UnifiedMcpPanel agentApp="claude" />
+      </QueryClientProvider>,
+    );
+
+    const filterRegion = screen.getByRole("region", {
+      name: "resourceTags.filterAria",
+    });
+    await userEvent.click(
+      within(filterRegion).getByRole("button", { name: /docs/ }),
+    );
+    expect(screen.getByText("docs1")).toBeInTheDocument();
+    expect(screen.getByText("docs2")).toBeInTheDocument();
+    expect(screen.queryByText("db1")).not.toBeInTheDocument();
+
+    await userEvent.click(
+      within(filterRegion).getByRole("button", {
+        name: "resourceTags.enableMatched",
+      }),
+    );
+    await waitFor(() =>
+      expect(mocks.bulkToggle).toHaveBeenCalledWith({
+        serverIds: ["docs1", "docs2"],
+        app: "claude",
+        enabled: true,
+      }),
+    );
+  });
 });

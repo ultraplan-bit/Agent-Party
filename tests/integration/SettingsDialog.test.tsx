@@ -6,6 +6,7 @@ import { http, HttpResponse } from "msw";
 import type { Settings } from "@/types";
 import { APP_IDS } from "@/config/appSpecs";
 import { SettingsPage } from "@/components/settings/SettingsPage";
+import { AgentSettingsPanel } from "@/components/settings/AgentSettingsPanel";
 import {
   resetProviderState,
   getSettings,
@@ -103,6 +104,19 @@ const renderDialog = (
   );
 };
 
+const renderAgentSettings = (
+  app: React.ComponentProps<typeof AgentSettingsPanel>["app"],
+) => {
+  const client = new QueryClient();
+  return render(
+    <QueryClientProvider client={client}>
+      <Suspense fallback={<div data-testid="loading">loading</div>}>
+        <AgentSettingsPanel app={app} />
+      </Suspense>
+    </QueryClientProvider>,
+  );
+};
+
 beforeEach(() => {
   resetProviderState();
   toastSuccessMock.mockReset();
@@ -186,8 +200,8 @@ describe("SettingsPage integration", () => {
     await waitFor(() => expect(appInput.value).toBe("/home/mock/.agent-party"));
   });
 
-  it("allows browsing and resetting an app's config directory", async () => {
-    renderDialog({ section: "appConfig" });
+  it("allows browsing and resetting an app's config directory in AgentSettingsPanel", async () => {
+    renderAgentSettings("claude");
 
     const claudeInput = (await screen.findByPlaceholderText(
       "settings.browsePlaceholderClaude",
@@ -235,7 +249,7 @@ describe("SettingsPage integration", () => {
           return HttpResponse.json({ success: true });
         }),
       );
-      renderDialog({ section: "appConfig" });
+      renderAgentSettings("claude");
 
       const directory = await screen.findByPlaceholderText(
         "settings.browsePlaceholderClaude",
@@ -319,7 +333,7 @@ describe("SettingsPage integration", () => {
           return HttpResponse.json(null);
         }),
       );
-      renderDialog({ section: "appConfig" });
+      renderAgentSettings("claude");
       const directory = await screen.findByPlaceholderText(
         "settings.browsePlaceholderClaude",
       );
@@ -367,105 +381,6 @@ describe("SettingsPage integration", () => {
           name: "settings.appConfig.saveDirectories",
         }),
       ).toBeNull();
-    },
-  );
-
-  it.each([
-    ["claude", "claudeConfigDir", "settings.browsePlaceholderClaude", "/env/c"],
-    ["codex", "codexConfigDir", "settings.browsePlaceholderCodex", "/env/x"],
-    ["gemini", "geminiConfigDir", "settings.browsePlaceholderGemini", "/env/g"],
-    ["grokbuild", "grokConfigDir", "settings.browsePlaceholderGrok", "/env/k"],
-    [
-      "opencode",
-      "opencodeConfigDir",
-      "settings.browsePlaceholderOpencode",
-      "/env/o",
-    ],
-    [
-      "openclaw",
-      "openclawConfigDir",
-      "settings.browsePlaceholderOpenclaw",
-      "/env/w",
-    ],
-    [
-      "hermes",
-      "hermesConfigDir",
-      "settings.browsePlaceholderHermes",
-      "/env/hermes-home",
-    ],
-    ["pi", "piConfigDir", "settings.browsePlaceholderPi", "/env/pi-agent"],
-    ["omp", "ompConfigDir", "settings.browsePlaceholderOmp", "/env/omp-agent"],
-    ["dsh", "dshConfigDir", "settings.browsePlaceholderDsh", "/env/dsh-home"],
-  ] as const)(
-    "preserves a hidden %s directory draft through another Agent autosave",
-    async (targetApp, field, placeholder, backendDefault) => {
-      setSettings({ [field]: undefined });
-      const saves: Settings[] = [];
-      server.use(
-        http.post("http://tauri.local/get_config_dir", async ({ request }) => {
-          const { app } = (await request.json()) as { app: string };
-          return HttpResponse.json(
-            app === targetApp ? backendDefault : `/default/${app}`,
-          );
-        }),
-        http.post("http://tauri.local/save_settings", async ({ request }) => {
-          const { settings } = (await request.json()) as { settings: Settings };
-          saves.push(settings);
-          setSettings({ ...settings, [field]: settings[field] });
-          return HttpResponse.json(true);
-        }),
-      );
-      renderDialog({ section: "appConfig", activeApp: targetApp });
-      const directory = await screen.findByPlaceholderText(placeholder);
-      await waitFor(() => expect(directory).toHaveValue(backendDefault));
-      fireEvent.change(directory, { target: { value: `/draft/${targetApp}` } });
-      expect(directory).toHaveValue(`/draft/${targetApp}`);
-      fireEvent.change(
-        screen.getByRole("combobox", {
-          name: "settings.appConfig.selectAgent",
-        }),
-        {
-          target: { value: "claude" },
-        },
-      );
-      fireEvent.click(
-        screen.getByRole("switch", { name: "settings.skipClaudeOnboarding" }),
-      );
-      await waitFor(() =>
-        expect(getSettings().skipClaudeOnboarding).toBe(true),
-      );
-      expect(saves[0][field]).toBeUndefined();
-      expect(
-        screen.getByRole("button", {
-          name: "settings.appConfig.saveDirectories",
-        }),
-      ).toBeEnabled();
-      fireEvent.change(
-        screen.getByRole("combobox", {
-          name: "settings.appConfig.selectAgent",
-        }),
-        {
-          target: { value: targetApp },
-        },
-      );
-      expect(screen.getByPlaceholderText(placeholder)).toHaveValue(
-        `/draft/${targetApp}`,
-      );
-      fireEvent.click(
-        screen.getByRole("button", {
-          name: "settings.appConfig.saveDirectories",
-        }),
-      );
-      await waitFor(() =>
-        expect(getSettings()[field]).toBe(`/draft/${targetApp}`),
-      );
-      await waitFor(() =>
-        expect(
-          screen.queryByRole("button", {
-            name: "settings.appConfig.saveDirectories",
-          }),
-        ).toBeNull(),
-      );
     },
   );
 

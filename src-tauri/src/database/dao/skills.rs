@@ -11,7 +11,49 @@ use crate::database::{lock_conn, Database};
 use crate::error::AppError;
 use crate::services::skill::SkillRepo;
 use indexmap::IndexMap;
-use rusqlite::params;
+use rusqlite::{params, Connection};
+use std::collections::{HashMap, HashSet};
+
+const SKILL_TAGS_SETTING_KEY: &str = "skill_tags";
+
+fn normalize_skill_tags(tags: Vec<String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    tags.into_iter()
+        .map(|tag| tag.trim().to_string())
+        .filter(|tag| !tag.is_empty() && seen.insert(tag.clone()))
+        .collect()
+}
+
+fn read_skill_tags_map(conn: &Connection) -> Result<HashMap<String, Vec<String>>, AppError> {
+    let raw: Option<String> = match conn.query_row(
+        "SELECT value FROM settings WHERE key = ?1",
+        params![SKILL_TAGS_SETTING_KEY],
+        |row| row.get(0),
+    ) {
+        Ok(value) => Some(value),
+        Err(rusqlite::Error::QueryReturnedNoRows) => None,
+        Err(e) => return Err(AppError::Database(e.to_string())),
+    };
+    let Some(raw) = raw else {
+        return Ok(HashMap::new());
+    };
+    serde_json::from_str(&raw)
+        .map_err(|e| AppError::Database(format!("解析 skill_tags 失败: {e}")))
+}
+
+fn write_skill_tags_map(
+    conn: &Connection,
+    map: &HashMap<String, Vec<String>>,
+) -> Result<(), AppError> {
+    let encoded = serde_json::to_string(map)
+        .map_err(|e| AppError::Database(format!("序列化 skill_tags 失败: {e}")))?;
+    conn.execute(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+        params![SKILL_TAGS_SETTING_KEY, encoded],
+    )
+    .map_err(|e| AppError::Database(e.to_string()))?;
+    Ok(())
+}
 
 const INSTALLED_SKILL_SELECT: &str = "SELECT id, name, description, directory, repo_owner, repo_name, repo_branch,
         readme_url, enabled_claude, enabled_codex, enabled_gemini, enabled_grokbuild,
@@ -48,6 +90,7 @@ fn row_to_installed_skill(row: &rusqlite::Row<'_>) -> rusqlite::Result<Installed
         installed_at: row.get(14)?,
         content_hash: row.get(15)?,
         updated_at: row.get::<_, i64>(16).unwrap_or(0),
+        tags: Vec::new(),
     })
 }
 
@@ -57,6 +100,7 @@ impl Database {
     /// 获取所有已安装的 Skills
     pub fn get_all_installed_skills(&self) -> Result<IndexMap<String, InstalledSkill>, AppError> {
         let conn = lock_conn!(self.conn);
+        let mut tags_map = read_skill_tags_map(&conn)?;
         let mut stmt = conn
             .prepare(&format!("{INSTALLED_SKILL_SELECT} ORDER BY name ASC"))
             .map_err(|e| AppError::Database(e.to_string()))?;
@@ -67,7 +111,10 @@ impl Database {
 
         let mut skills = IndexMap::new();
         for skill_res in skill_iter {
-            let skill = skill_res.map_err(|e| AppError::Database(e.to_string()))?;
+            let mut skill = skill_res.map_err(|e| AppError::Database(e.to_string()))?;
+            if let Some(tags) = tags_map.remove(&skill.id) {
+                skill.tags = normalize_skill_tags(tags);
+            }
             skills.insert(skill.id.clone(), skill);
         }
         Ok(skills)
@@ -83,7 +130,13 @@ impl Database {
         let result = stmt.query_row([id], row_to_installed_skill);
 
         match result {
-            Ok(skill) => Ok(Some(skill)),
+            Ok(mut skill) => {
+                let mut tags_map = read_skill_tags_map(&conn)?;
+                if let Some(tags) = tags_map.remove(&skill.id) {
+                    skill.tags = normalize_skill_tags(tags);
+                }
+                Ok(Some(skill))
+            }
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
             Err(e) => Err(AppError::Database(e.to_string())),
         }
@@ -126,6 +179,11 @@ impl Database {
             ],
         )
         .map_err(|e| AppError::Database(e.to_string()))?;
+        if !skill.tags.is_empty() {
+            let mut tags_map = read_skill_tags_map(&conn)?;
+            tags_map.insert(skill.id.clone(), normalize_skill_tags(skill.tags.clone()));
+            write_skill_tags_map(&conn, &tags_map)?;
+        }
         Ok(())
     }
 
@@ -169,12 +227,42 @@ impl Database {
         Ok(affected > 0)
     }
 
+    /// 更新 Skill 的自定义分类标签
+    pub fn update_skill_tags(&self, id: &str, tags: Vec<String>) -> Result<Vec<String>, AppError> {
+        let conn = lock_conn!(self.conn);
+        let exists: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM skills WHERE id = ?1)",
+                params![id],
+                |row| row.get(0),
+            )
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        if !exists {
+            return Err(AppError::InvalidInput(format!("Skill not found: {id}")));
+        }
+        let normalized = normalize_skill_tags(tags);
+        let mut tags_map = read_skill_tags_map(&conn)?;
+        if normalized.is_empty() {
+            tags_map.remove(id);
+        } else {
+            tags_map.insert(id.to_string(), normalized.clone());
+        }
+        write_skill_tags_map(&conn, &tags_map)?;
+        Ok(normalized)
+    }
+
     /// 删除 Skill
     pub fn delete_skill(&self, id: &str) -> Result<bool, AppError> {
         let conn = lock_conn!(self.conn);
         let affected = conn
             .execute("DELETE FROM skills WHERE id = ?1", params![id])
             .map_err(|e| AppError::Database(e.to_string()))?;
+        if affected > 0 {
+            let mut tags_map = read_skill_tags_map(&conn)?;
+            if tags_map.remove(id).is_some() {
+                write_skill_tags_map(&conn, &tags_map)?;
+            }
+        }
         Ok(affected > 0)
     }
 
@@ -307,7 +395,40 @@ mod tests {
             installed_at: 1,
             content_hash: Some(format!("{name}-hash")),
             updated_at: 2,
+            tags: Vec::new(),
         }
+    }
+
+    #[test]
+    fn skill_tags_round_trip_and_cleanup_on_delete() {
+        let db = Database::memory().expect("memory db");
+        let item = skill("owner/repo:tagged", "tagged", SkillApps::default());
+        db.save_skill(&item).expect("save skill");
+
+        let saved = db
+            .update_skill_tags(
+                &item.id,
+                vec![
+                    " 前端 ".to_string(),
+                    "文档".to_string(),
+                    "前端".to_string(),
+                    "   ".to_string(),
+                ],
+            )
+            .expect("update tags");
+        assert_eq!(saved, vec!["前端".to_string(), "文档".to_string()]);
+
+        let fetched = db
+            .get_installed_skill(&item.id)
+            .expect("get skill")
+            .expect("exists");
+        assert_eq!(fetched.tags, vec!["前端".to_string(), "文档".to_string()]);
+
+        let all = db.get_all_installed_skills().expect("get all");
+        assert_eq!(all[&item.id].tags, vec!["前端".to_string(), "文档".to_string()]);
+
+        assert!(db.delete_skill(&item.id).expect("delete skill"));
+        assert!(db.update_skill_tags(&item.id, vec!["x".to_string()]).is_err());
     }
 
     #[test]

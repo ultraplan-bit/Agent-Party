@@ -3174,7 +3174,11 @@
     },
     "context": {
       "title": "Profile",
-      "rowActions": "Weitere Aktionen für {{name}}"
+      "rowActions": "Weitere Aktionen für {{name}}",
+      "switcherAria": "Globales Profil wechseln",
+      "syncCurrent": "Aktuelle Konfiguration synchronisieren",
+      "manage": "Profile verwalten",
+      "backToWorkspace": "Zurück zum Arbeitsbereich"
     },
     "inEffect": {
       "global": "Global wirksam",
@@ -5063,7 +5067,12 @@
       "tags": "Tags",
       "tagsPlaceholder": "Durch Komma getrennt, z. B. docs, web",
       "homepage": "Startseite",
-      "docs": "Doku"
+      "docs": "Doku",
+      "writeToGlobalTarget": "{{app}} aktuelle globale Konfiguration",
+      "addToProfiles": "Auch zu diesen Profilen hinzufügen",
+      "followGlobalProfilesHint": "{{count}} weitere(s) Profil(e) folgen der globalen Konfiguration und enthalten dies automatisch, wenn oben aktiviert.",
+      "globalOnlyActiveProfileWarn": "Das aktive Profil „{{profile}}“ verwaltet Ressourcen unabhängig; ohne Auswahl wird nur vorübergehend global geschrieben, bis das Profil erneut angewendet wird.",
+      "profileSyncFailed": "MCP gespeichert, aber Synchronisierung mit folgenden Profilen fehlgeschlagen: {{profiles}}"
     },
     "resync": "Konfiguration jeder App anhand dieser Schalter neu schreiben"
   },
@@ -5686,5 +5695,24 @@
     "copiedBundle": "Base-URL und API-Key kopiert",
     "copyUrl": "URL kopieren",
     "copyUrlAndKey": "URL + Key kopieren"
+  },
+  "resourceTags": {
+    "filterAria": "Nach Tags filtern",
+    "all": "Alle",
+    "clear": "Filter zurücksetzen",
+    "enableMatched": "Passende aktivieren",
+    "disableMatched": "Passende deaktivieren",
+    "selectMatched": "Passende auswählen",
+    "deselectMatched": "Auswahl aufheben",
+    "editTags": "Tags bearbeiten",
+    "dialogTitle": "Tags bearbeiten",
+    "dialogDescription": "Benutzerdefinierte Tags für „{{name}}“ zum schnellen Filtern und Umschalten festlegen.",
+    "currentTags": "Aktuelle Tags",
+    "emptyCurrent": "Noch keine Tags",
+    "addInputLabel": "Tags hinzufügen",
+    "addInputPlaceholder": "Tag-Namen eingeben, durch Kommas getrennt",
+    "existingTags": "Vorhandene Tags (zum Umschalten klicken)",
+    "removeTagAria": "Tag {{tag}} entfernen",
+    "saved": "Tags aktualisiert"
   }
 }
