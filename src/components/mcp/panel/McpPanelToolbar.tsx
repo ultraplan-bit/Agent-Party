@@ -204,6 +204,12 @@ export function McpPanelToolbar({
         />
       )}
 
+      {showList && tagOptions.length === 0 && (
+        <p className="shrink-0 px-6 pb-2 text-caption text-fg-3">
+          {t("resourceTags.emptyHint")}
+        </p>
+      )}
+
       {showList && batchMode && !libraryOnly && (
         <div className="flex shrink-0 flex-wrap items-center gap-3 border-y border-border bg-subtle px-6 py-3">
           <label className="flex cursor-pointer items-center gap-2 text-caption">

@@ -132,6 +132,7 @@ fn prompt_library_backup_roundtrip_and_sync_keep_application_ownership_local(
         name: "Shared rules".into(),
         content: "# Rules\nKeep tests passing.\n".into(),
         description: Some("Reusable across Agents".into()),
+        tags: None,
         created_at: Some(1),
         updated_at: Some(2),
     };

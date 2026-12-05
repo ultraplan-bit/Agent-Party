@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useIsMutating } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, FileText } from "lucide-react";
@@ -8,6 +8,11 @@ import { usePromptActions } from "@/hooks/usePromptActions";
 import { useTauriEvent } from "@/hooks/useTauriEvent";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { ManagedProfileNotice } from "@/components/resources/ManagedProfileNotice";
+import {
+  ResourceTagFilterBar,
+  collectTagCounts,
+} from "@/components/resources/ResourceTagFilterBar";
+import { ResourceTagsDialog } from "@/components/resources/ResourceTagsDialog";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -67,6 +72,8 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
   const [deleting, setDeleting] = useState<Prompt | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [editingTagsId, setEditingTagsId] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("library");
   const [nativeEditing, setNativeEditing] = useState(false);
   const [previewExpanded, setPreviewExpanded] = useState(false);
@@ -79,6 +86,7 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
     pending ||
     nativeSaving ||
     nativeEditing ||
+    editingTagsId !== null ||
     Boolean(editing || usagePrompt || deleting || removing);
   const loading = library.isPending;
   const controlsDisabled =
@@ -93,6 +101,21 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
   const appliedPrompt = snapshot?.appliedPromptId
     ? prompts[snapshot.appliedPromptId]
     : undefined;
+  const tagOptions = useMemo(
+    () => collectTagCounts(Object.values(prompts)),
+    [prompts],
+  );
+  const activeTags = useMemo(() => {
+    const valid = new Set(tagOptions.map((item) => item.tag));
+    return selectedTags.filter((tag) => valid.has(tag));
+  }, [selectedTags, tagOptions]);
+  const toggleTag = (tag: string) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag],
+    );
+  };
+  const clearTags = () => setSelectedTags([]);
+  const editingTagsPrompt = editingTagsId ? prompts[editingTagsId] : undefined;
   useEffect(() => {
     if (!agentApp && !libraryOnly && !blocked && !available && apps[0]) {
       setTab("library");
@@ -133,6 +156,15 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
     const saved = await actions.savePrompt(id, prompt);
     if (saved) toast.success(t("prompts.library.saved"));
     return saved;
+  };
+  const savePromptTags = async (id: string, tags: string[]) => {
+    const prompt = prompts[id];
+    if (!prompt) return;
+    const saved = await actions.savePrompt(id, { ...prompt, tags });
+    if (saved) {
+      setEditingTagsId(null);
+      toast.success(t("resourceTags.saved"));
+    }
   };
   const applyToAgent = async (id: string) => {
     if (!agentApp || !snapshot) return false;
@@ -348,7 +380,11 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
               ),
               resultCount:
                 activeTab === "library"
-                  ? filterPromptEntries(Object.entries(prompts), search).length
+                  ? filterPromptEntries(
+                      Object.entries(prompts),
+                      search,
+                      activeTags,
+                    ).length
                   : undefined,
             }
       }
@@ -544,23 +580,44 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
           onAdd={() => setEditing({})}
         />
       ) : (
-        <PromptLibrary
-          prompts={prompts}
-          searchQuery={search}
-          listLabel={t("prompts.library.title")}
-          disabled={controlsDisabled}
-          libraryOnly={libraryOnly}
-          appliedPromptId={agentApp ? snapshot?.appliedPromptId : undefined}
-          appliedMatchesLibrary={Boolean(snapshot?.matchesLibrary)}
-          onApply={
-            agentApp && snapshot ? (id) => void applyToAgent(id) : undefined
-          }
-          onClearSearch={() => setSearch("")}
-          onUsage={setUsageId}
-          onEdit={(id) => setEditing({ id, prompt: prompts[id] })}
-          onDelete={(id) => setDeleting(prompts[id])}
-          onCopyContent={(id) => void copyContent(id)}
-        />
+        <>
+          {tagOptions.length > 0 ? (
+            <ResourceTagFilterBar
+              compact
+              tags={tagOptions}
+              selectedTags={activeTags}
+              onToggleTag={toggleTag}
+              onClearTags={clearTags}
+            />
+          ) : (
+            <p className="mb-2 text-caption text-fg-3">
+              {t("resourceTags.emptyHint")}
+            </p>
+          )}
+          <PromptLibrary
+            prompts={prompts}
+            searchQuery={search}
+            listLabel={t("prompts.library.title")}
+            disabled={controlsDisabled}
+            libraryOnly={libraryOnly}
+            appliedPromptId={agentApp ? snapshot?.appliedPromptId : undefined}
+            appliedMatchesLibrary={Boolean(snapshot?.matchesLibrary)}
+            activeTags={activeTags}
+            onToggleTag={toggleTag}
+            onApply={
+              agentApp && snapshot ? (id) => void applyToAgent(id) : undefined
+            }
+            onClearSearch={() => {
+              setSearch("");
+              clearTags();
+            }}
+            onUsage={setUsageId}
+            onEdit={(id) => setEditing({ id, prompt: prompts[id] })}
+            onEditTags={setEditingTagsId}
+            onDelete={(id) => setDeleting(prompts[id])}
+            onCopyContent={(id) => void copyContent(id)}
+          />
+        </>
       )}
       {editing && (
         <PromptFormPanel
@@ -568,9 +625,21 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
           editingId={editing.id}
           initialData={editing.prompt}
           agentAppName={agentApp ? APP_DISPLAY_NAME[agentApp] : undefined}
+          suggestedTags={tagOptions.map((item) => item.tag)}
           onSave={save}
           onSaveAndApply={agentApp && snapshot ? saveAndApply : undefined}
           onClose={() => setEditing(null)}
+        />
+      )}
+      {editingTagsPrompt && (
+        <ResourceTagsDialog
+          open
+          resourceName={editingTagsPrompt.name}
+          initialTags={editingTagsPrompt.tags ?? []}
+          suggestedTags={tagOptions.map((item) => item.tag)}
+          saving={pending}
+          onSave={(tags) => void savePromptTags(editingTagsPrompt.id, tags)}
+          onClose={() => setEditingTagsId(null)}
         />
       )}
       {usagePrompt && (

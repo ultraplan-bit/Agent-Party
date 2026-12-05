@@ -8,6 +8,15 @@ use crate::database::{lock_conn, Database};
 use crate::error::AppError;
 use indexmap::IndexMap;
 use rusqlite::{params, OptionalExtension, Row};
+use std::collections::HashSet;
+
+fn normalize_mcp_tags(tags: Vec<String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    tags.into_iter()
+        .map(|tag| tag.trim().to_string())
+        .filter(|tag| !tag.is_empty() && seen.insert(tag.clone()))
+        .collect()
+}
 
 const MCP_SERVER_SELECT: &str =
     "SELECT id, name, server_config, description, homepage, docs, tags, enabled_claude, enabled_codex, enabled_gemini, enabled_grokbuild, enabled_opencode, enabled_hermes, enabled_mcode, enabled_pi, enabled_agy, enabled_kimi, enabled_omp, enabled_dsh, enabled_copilot, enabled_workbuddy FROM mcp_servers";
@@ -223,6 +232,30 @@ impl Database {
         Ok(())
     }
 
+    /// Update only the classification tags; live application configs stay untouched.
+    pub fn update_mcp_server_tags(
+        &self,
+        id: &str,
+        tags: Vec<String>,
+    ) -> Result<Vec<String>, AppError> {
+        let conn = lock_conn!(self.conn);
+        let normalized = normalize_mcp_tags(tags);
+        let encoded = serde_json::to_string(&normalized)
+            .map_err(|e| AppError::Database(format!("Failed to serialize tags: {e}")))?;
+        let affected = conn
+            .execute(
+                "UPDATE mcp_servers SET tags = ?1 WHERE id = ?2",
+                params![encoded, id],
+            )
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        if affected == 0 {
+            return Err(AppError::InvalidInput(format!(
+                "MCP server not found: {id}"
+            )));
+        }
+        Ok(normalized)
+    }
+
     /// 删除 MCP 服务器
     pub fn delete_mcp_server(&self, id: &str) -> Result<(), AppError> {
         let conn = lock_conn!(self.conn);
@@ -354,6 +387,27 @@ mod tests {
             .expect("server exists");
         assert!(returned.apps.pi);
         assert!(db.get_all_mcp_servers().unwrap()["shared-server"].apps.pi);
+    }
+
+    #[test]
+    fn update_tags_normalizes_without_touching_config_or_app_flags() {
+        let db = Database::memory().unwrap();
+        let original = test_server();
+        db.save_mcp_server(&original).unwrap();
+
+        let tags = db
+            .update_mcp_server_tags(
+                "shared-server",
+                vec![" docs ".into(), "".into(), "docs".into(), "ops".into()],
+            )
+            .unwrap();
+        assert_eq!(tags, vec!["docs".to_string(), "ops".to_string()]);
+
+        let stored = db.get_all_mcp_servers().unwrap()["shared-server"].clone();
+        assert_eq!(stored.tags, tags);
+        assert_eq!(stored.server, original.server);
+        assert_eq!(stored.apps, original.apps);
+        assert!(db.update_mcp_server_tags("missing", vec![]).is_err());
     }
 
     #[test]

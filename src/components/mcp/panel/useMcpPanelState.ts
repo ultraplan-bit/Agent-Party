@@ -12,6 +12,7 @@ import {
   useImportMcpFromApps,
   useResyncMcpToApps,
   useToggleMcpApp,
+  useUpdateMcpTags,
 } from "@/hooks/useMcp";
 import type { McpServer } from "@/types";
 import { useVisibleAppIds } from "../useVisibleAppIds";
@@ -46,6 +47,7 @@ export function useMcpPanelState({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [usageId, setUsageId] = useState<string | null>(null);
+  const [editingTagsId, setEditingTagsId] = useState<string | null>(null);
   const [batchMode, setBatchMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [batchApp, setBatchApp] = useState<AppIdWith<"mcp"> | null>(null);
@@ -83,18 +85,21 @@ export function useMcpPanelState({
   const deleteServerMutation = useDeleteMcpServer();
   const importMutation = useImportMcpFromApps();
   const resyncMutation = useResyncMcpToApps();
+  const updateTagsMutation = useUpdateMcpTags();
 
   const mutationPending =
     toggleAppMutation.isPending ||
     bulkToggleAppMutation.isPending ||
     deleteServerMutation.isPending ||
     importMutation.isPending ||
-    resyncMutation.isPending;
+    resyncMutation.isPending ||
+    updateTagsMutation.isPending;
   const dialogOpen =
     drawer !== null ||
     deleteId !== null ||
     importReport !== null ||
-    usageId !== null;
+    usageId !== null ||
+    editingTagsId !== null;
   const interactionBlocked = writePending || mutationPending || dialogOpen;
   // 外观上的禁用晚 300ms 才出现，快速写入时不让整页按钮闪一下变灰。
   // 写入本身仍由写锁（writeLockRef / interactionBlocked）拦着。
@@ -111,7 +116,8 @@ export function useMcpPanelState({
     editorSaving ||
     deleteId !== null ||
     importReport !== null ||
-    usageId !== null;
+    usageId !== null ||
+    editingTagsId !== null;
   React.useEffect(() => {
     onInteractionBlockedChange?.(navigationBlocked);
   }, [navigationBlocked, onInteractionBlockedChange]);
@@ -173,10 +179,19 @@ export function useMcpPanelState({
     selected.has(id),
   ).length;
   const usageTarget = usageId ? serversMap?.[usageId] : undefined;
+  const editingTagsServer = editingTagsId
+    ? (serversMap?.[editingTagsId] ?? null)
+    : null;
 
   React.useEffect(() => {
     if (usageId && !usageTarget && !isLoading) setUsageId(null);
   }, [usageId, usageTarget, isLoading]);
+
+  React.useEffect(() => {
+    if (editingTagsId && !editingTagsServer && !isLoading) {
+      setEditingTagsId(null);
+    }
+  }, [editingTagsId, editingTagsServer, isLoading]);
 
   const noun = t("mcpPage.noun");
 
@@ -226,6 +241,9 @@ export function useMcpPanelState({
     clearTags,
     usageId,
     setUsageId,
+    editingTagsId,
+    setEditingTagsId,
+    editingTagsServer,
     batchMode,
     setBatchMode,
     selected,
@@ -252,6 +270,7 @@ export function useMcpPanelState({
     deleteServerMutation,
     importMutation,
     resyncMutation,
+    updateTagsMutation,
     mutationPending,
     dialogOpen,
     interactionBlocked,

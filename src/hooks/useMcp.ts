@@ -33,6 +33,24 @@ export function useUpsertMcpServer() {
   });
 }
 
+/** 只更新 MCP 分类标签；返回后端规范化后的标签 */
+export function useUpdateMcpTags() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, tags }: { id: string; tags: string[] }) =>
+      mcpApi.updateTags(id, tags),
+    onSuccess: (normalizedTags, { id }) => {
+      queryClient.setQueryData<McpServersMap>(["mcp", "all"], (oldData) =>
+        oldData?.[id]
+          ? { ...oldData, [id]: { ...oldData[id], tags: normalizedTags } }
+          : oldData,
+      );
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: ["mcp", "all"] }),
+  });
+}
+
 /** Toggle multiple MCP servers serially to avoid lost whole-file writes. */
 export function useBulkToggleMcpApp() {
   const queryClient = useQueryClient();

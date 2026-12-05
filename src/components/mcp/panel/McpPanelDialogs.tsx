@@ -5,6 +5,7 @@ import {
   ResourceUsageSheet,
 } from "@/components/resources/ResourceUsageSheet";
 import { DialogTitle } from "@/components/ui/dialog";
+import { ResourceTagsDialog } from "@/components/resources/ResourceTagsDialog";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { settingsApi } from "@/lib/api";
 import McpFormModal from "../McpFormModal";
@@ -32,6 +33,9 @@ export function McpPanelDialogs({
     | "setImportFilesOpen"
     | "usageId"
     | "setUsageId"
+    | "editingTagsServer"
+    | "setEditingTagsId"
+    | "tagOptions"
     | "fails"
     | "writePending"
     | "writeLockRef"
@@ -42,7 +46,10 @@ export function McpPanelDialogs({
     | "deleteApps"
     | "listSeparator"
   >;
-  actions: Pick<McpPanelActions, "writeOne" | "confirmDelete">;
+  actions: Pick<
+    McpPanelActions,
+    "writeOne" | "confirmDelete" | "handleSaveMcpTags"
+  >;
 }) {
   const { t } = useTranslation();
   const {
@@ -59,6 +66,9 @@ export function McpPanelDialogs({
     setImportFilesOpen,
     usageId,
     setUsageId,
+    editingTagsServer,
+    setEditingTagsId,
+    tagOptions,
     fails,
     writePending,
     writeLockRef,
@@ -69,7 +79,7 @@ export function McpPanelDialogs({
     deleteApps,
     listSeparator,
   } = state;
-  const { writeOne, confirmDelete } = actions;
+  const { writeOne, confirmDelete, handleSaveMcpTags } = actions;
   return (
     <>
       {usageId && usageTarget && (
@@ -127,6 +137,18 @@ export function McpPanelDialogs({
             );
           })}
         </ResourceUsageSheet>
+      )}
+
+      {editingTagsServer && (
+        <ResourceTagsDialog
+          open
+          resourceName={editingTagsServer.name?.trim() || editingTagsServer.id}
+          initialTags={editingTagsServer.tags ?? []}
+          suggestedTags={tagOptions.map((item) => item.tag)}
+          saving={writePending}
+          onSave={(tags) => void handleSaveMcpTags(editingTagsServer.id, tags)}
+          onClose={() => setEditingTagsId(null)}
+        />
       )}
 
       {drawer && (

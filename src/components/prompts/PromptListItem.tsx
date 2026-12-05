@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { HoverTip } from "@/components/ui/hover-tip";
+import { ResourceTagEditor } from "@/components/resources/ResourceTagFilterBar";
 import type { Prompt } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { promptMenuContentClass, promptMenuItemClass } from "./PromptPageFrame";
@@ -26,6 +27,10 @@ interface PromptListItemProps {
   isApplied?: boolean;
   /** Single-Agent mode: one-click apply to the Agent's instruction file. */
   onApply?: (id: string) => void;
+  activeTags?: string[];
+  onToggleTag?: (tag: string) => void;
+  /** Opens the shared tag editor for this prompt. */
+  onEditTags?: () => void;
   onUsage: (id: string) => void;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
@@ -42,6 +47,9 @@ const PromptListItem: React.FC<PromptListItemProps> = ({
   libraryOnly = false,
   isApplied = false,
   onApply,
+  activeTags = [],
+  onToggleTag,
+  onEditTags,
   onUsage,
   onEdit,
   onDelete,
@@ -75,6 +83,16 @@ const PromptListItem: React.FC<PromptListItemProps> = ({
           >
             {prompt.name}
           </button>
+          {onEditTags ? (
+            <ResourceTagEditor
+              tags={prompt.tags}
+              activeTags={activeTags}
+              onToggleTag={onToggleTag}
+              onEditTags={onEditTags}
+              disabled={disabled}
+              className="shrink-0"
+            />
+          ) : null}
         </div>
         <span
           title={detail}
@@ -150,6 +168,14 @@ const PromptListItem: React.FC<PromptListItemProps> = ({
             ) : null}
             {onCopyContent ? (
               <DropdownMenuSeparator className="mx-1.5 my-1 bg-border" />
+            ) : null}
+            {onEditTags ? (
+              <DropdownMenuItem
+                className={promptMenuItemClass}
+                onSelect={onEditTags}
+              >
+                {t("resourceTags.editTags")}
+              </DropdownMenuItem>
             ) : null}
             <DropdownMenuItem
               onSelect={() => onDelete(id)}

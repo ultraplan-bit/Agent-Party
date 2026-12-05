@@ -13,6 +13,7 @@ fn shared_prompt_deploys_to_agent_specific_project_files_and_changes_only_on_rea
         name: "Shared instructions".into(),
         content: "Shared project rules".into(),
         description: None,
+        tags: None,
         created_at: None,
         updated_at: None,
     };
@@ -224,6 +225,7 @@ fn codex_instruction_deployment_warns_when_override_shadows_agents_md() {
             content: "profile instructions".into(),
             description: None,
 
+            tags: None,
             created_at: None,
             updated_at: None,
         })

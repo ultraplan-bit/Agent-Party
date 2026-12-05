@@ -13,6 +13,7 @@ fn prompt(id: &str, content: &str) -> Prompt {
         name: id.into(),
         content: content.into(),
         description: None,
+        tags: None,
         created_at: Some(1),
         updated_at: Some(1),
     }

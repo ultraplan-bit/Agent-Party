@@ -136,6 +136,7 @@ fn seed_model_profile(state: &AppState, root: &Path, scope: ProfileScope) {
             content: "project instructions".into(),
             description: None,
 
+            tags: None,
             created_at: None,
             updated_at: None,
         })

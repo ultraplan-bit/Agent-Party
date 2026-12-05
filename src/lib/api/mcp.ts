@@ -48,6 +48,11 @@ export const mcpApi = {
     return await invoke("upsert_mcp_server", { server });
   },
 
+  /** 只更新分类标签，不改动服务器配置和启用状态 */
+  async updateTags(id: string, tags: string[]): Promise<string[]> {
+    return await invoke("update_mcp_server_tags", { id, tags });
+  },
+
   /**
    * 删除 MCP 服务器
    */

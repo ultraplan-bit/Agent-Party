@@ -24,6 +24,7 @@ export function useMcpPanelActions(
     | "setImportReport"
     | "setImportFilesOpen"
     | "usageId"
+    | "setEditingTagsId"
     | "batchMode"
     | "fails"
     | "setFails"
@@ -36,6 +37,7 @@ export function useMcpPanelActions(
     | "deleteServerMutation"
     | "importMutation"
     | "resyncMutation"
+    | "updateTagsMutation"
     | "interactionBlocked"
     | "beginWrite"
     | "endWrite"
@@ -54,6 +56,7 @@ export function useMcpPanelActions(
     setImportReport,
     setImportFilesOpen,
     usageId,
+    setEditingTagsId,
     batchMode,
     fails,
     setFails,
@@ -66,6 +69,7 @@ export function useMcpPanelActions(
     deleteServerMutation,
     importMutation,
     resyncMutation,
+    updateTagsMutation,
     interactionBlocked,
     beginWrite,
     endWrite,
@@ -344,6 +348,26 @@ export function useMcpPanelActions(
     setDrawer({ mode: "edit", id });
   };
 
+  const openEditTags = (id: string) => {
+    if (writeLockRef.current || interactionBlocked) return;
+    setEditingTagsId(id);
+  };
+
+  const handleSaveMcpTags = async (id: string, tags: string[]) => {
+    if (!beginWrite(true)) return;
+    try {
+      await updateTagsMutation.mutateAsync({ id, tags });
+      setEditingTagsId(null);
+      toast.success(t("resourceTags.saved"), { closeButton: true });
+    } catch (error) {
+      toast.error(t("common.error"), {
+        description: extractErrorMessage(error) || String(error),
+      });
+    } finally {
+      endWrite();
+    }
+  };
+
   const handleImport = async () => {
     if (appIds.length === 0 || !beginWrite()) return;
     const before = new Set(Object.keys(serversMap ?? {}));
@@ -420,6 +444,8 @@ export function useMcpPanelActions(
     handleRowAll,
     openAdd,
     openEdit,
+    openEditTags,
+    handleSaveMcpTags,
     handleImport,
     copyJson,
     openDocs,

@@ -2,11 +2,13 @@ import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
+  ResourceTagEditor,
   ResourceTagFilterBar,
   collectTagCounts,
   matchesSelectedTags,
   normalizeTags,
 } from "@/components/resources/ResourceTagFilterBar";
+import { filterPromptEntries } from "@/components/prompts/PromptLibrary";
 import { ResourceTagsDialog } from "@/components/resources/ResourceTagsDialog";
 import { ProfileResourcesSection } from "@/components/profiles/sections/ProfileResourcesSection";
 import type { Profile, ProfileConfig } from "@/lib/api/profiles";
@@ -31,6 +33,44 @@ describe("ResourceTag helpers", () => {
     expect(matchesSelectedTags(["docs"], [])).toBe(true);
     expect(matchesSelectedTags(["docs"], ["frontend"])).toBe(false);
     expect(matchesSelectedTags(["docs"], ["frontend", "docs"])).toBe(true);
+  });
+});
+
+describe("ResourceTagEditor", () => {
+  it("always exposes a visible add/edit button", () => {
+    const onEditTags = vi.fn();
+    const { rerender } = render(
+      <ResourceTagEditor tags={[]} onEditTags={onEditTags} />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "resourceTags.addTags" }),
+    );
+    expect(onEditTags).toHaveBeenCalledTimes(1);
+
+    rerender(<ResourceTagEditor tags={["docs"]} onEditTags={onEditTags} />);
+    expect(screen.getByText("docs")).toBeVisible();
+    fireEvent.click(
+      screen.getByRole("button", { name: "resourceTags.editTags" }),
+    );
+    expect(onEditTags).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("filterPromptEntries", () => {
+  const entries = [
+    ["a", { id: "a", name: "Alpha", content: "one", tags: ["docs"] }],
+    ["b", { id: "b", name: "Beta", content: "two", tags: ["frontend"] }],
+  ] as Array<
+    [string, { id: string; name: string; content: string; tags: string[] }]
+  >;
+
+  it("filters by selected tags and searches tag names", () => {
+    expect(
+      filterPromptEntries(entries, "", ["docs"]).map(([id]) => id),
+    ).toEqual(["a"]);
+    expect(
+      filterPromptEntries(entries, "frontend", []).map(([id]) => id),
+    ).toEqual(["b"]);
   });
 });
 

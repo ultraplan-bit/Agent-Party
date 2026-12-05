@@ -97,6 +97,7 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::start_mcp_connectivity_checks,
         commands::cancel_mcp_connectivity_checks,
         commands::upsert_mcp_server,
+        commands::update_mcp_server_tags,
         commands::delete_mcp_server,
         commands::toggle_mcp_app,
         commands::import_mcp_from_apps,

@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
-import { ResourceTagBadges } from "@/components/resources/ResourceTagFilterBar";
+import { ResourceTagEditor } from "@/components/resources/ResourceTagFilterBar";
 import { mcpPresets } from "@/config/mcpPresets";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
@@ -58,6 +58,7 @@ export function McpServerList({
     | "handleRowAll"
     | "openAdd"
     | "openEdit"
+    | "openEditTags"
     | "handleImport"
     | "copyJson"
     | "openDocs"
@@ -95,6 +96,7 @@ export function McpServerList({
     handleRowAll,
     openAdd,
     openEdit,
+    openEditTags,
     handleImport,
     copyJson,
     openDocs,
@@ -276,10 +278,12 @@ export function McpServerList({
                             {id}
                           </span>
                         )}
-                        <ResourceTagBadges
+                        <ResourceTagEditor
                           tags={server.tags}
                           activeTags={activeTags}
                           onToggleTag={toggleTag}
+                          onEditTags={() => openEditTags(id)}
+                          disabled={controlsDisabled}
                           className="shrink-0"
                         />
                       </div>

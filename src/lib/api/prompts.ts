@@ -6,6 +6,8 @@ export interface Prompt {
   name: string;
   content: string;
   description?: string;
+  /** Library-only classification labels. Omit to leave stored tags unchanged. */
+  tags?: string[];
   createdAt?: number;
   updatedAt?: number;
 }

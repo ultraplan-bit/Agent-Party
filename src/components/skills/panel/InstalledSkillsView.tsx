@@ -457,6 +457,12 @@ export function InstalledSkillsView({
         />
       )}
 
+      {showInstalledToolbar && tagOptions.length === 0 && (
+        <p className="shrink-0 px-6 pb-2 text-caption text-fg-3">
+          {t("resourceTags.emptyHint")}
+        </p>
+      )}
+
       <NoticeSlot
         className={cn(
           showNotices && "px-6 pb-3",
