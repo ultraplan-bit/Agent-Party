@@ -24,6 +24,7 @@ fn resource_names_survive_missing_references_and_do_not_change_deployment_identi
             content: "Keep these instructions".into(),
             description: None,
 
+            tags: None,
             created_at: None,
             updated_at: None,
         })

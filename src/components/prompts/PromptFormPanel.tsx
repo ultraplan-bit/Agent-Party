@@ -10,6 +10,11 @@ import {
 } from "@/components/ui/sheet";
 import type { Prompt } from "@/lib/api";
 import { fieldClass } from "@/components/ui/input";
+import {
+  ResourceTagEditor,
+  normalizeTags,
+} from "@/components/resources/ResourceTagFilterBar";
+import { ResourceTagsDialog } from "@/components/resources/ResourceTagsDialog";
 import { cn } from "@/lib/utils";
 import { charCount, formatSize, utf8Bytes } from "./promptUtils";
 
@@ -18,6 +23,7 @@ interface PromptFormPanelProps {
   initialData?: Prompt;
   /** When opened from an Agent's Prompts tab, enables "Save and apply to Agent". */
   agentAppName?: string;
+  suggestedTags?: string[];
   onSave: (id: string, prompt: Prompt) => Promise<void | boolean>;
   onSaveAndApply?: (id: string, prompt: Prompt) => Promise<void | boolean>;
   onClose: () => void;
@@ -49,6 +55,7 @@ const PromptFormPanel: React.FC<PromptFormPanelProps> = ({
   editingId,
   initialData,
   agentAppName,
+  suggestedTags = [],
   onSave,
   onSaveAndApply,
   onClose,
@@ -59,11 +66,16 @@ const PromptFormPanel: React.FC<PromptFormPanelProps> = ({
   const [description, setDescription] = useState(
     initialData?.description ?? "",
   );
+  const [tags, setTags] = useState<string[]>(() =>
+    normalizeTags(initialData?.tags),
+  );
+  const [tagsOpen, setTagsOpen] = useState(false);
   const [content, setContent] = useState(initialData?.content ?? "");
   const initialDraft = useRef(
     JSON.stringify([
       initialData?.name ?? "",
       initialData?.description ?? "",
+      normalizeTags(initialData?.tags),
       initialData?.content ?? "",
     ]),
   );
@@ -94,6 +106,7 @@ const PromptFormPanel: React.FC<PromptFormPanelProps> = ({
         id,
         name: name.trim(),
         description: description.trim() || undefined,
+        tags: normalizeTags(tags),
         content,
         createdAt: initialData?.createdAt || timestamp,
         updatedAt: timestamp,
@@ -115,7 +128,10 @@ const PromptFormPanel: React.FC<PromptFormPanelProps> = ({
 
   const handleClose = () => {
     if (savingRef.current) return;
-    if (JSON.stringify([name, description, content]) !== initialDraft.current)
+    if (
+      JSON.stringify([name, description, normalizeTags(tags), content]) !==
+      initialDraft.current
+    )
       setConfirmDiscard(true);
     else onClose();
   };
@@ -203,6 +219,17 @@ const PromptFormPanel: React.FC<PromptFormPanelProps> = ({
                 autoCorrect="off"
                 autoCapitalize="off"
                 className={cn(promptFieldClass, "h-8")}
+              />
+            </div>
+
+            <div className="flex shrink-0 flex-col gap-1.5">
+              <span className="text-body font-medium text-fg-1">
+                {t("resourceTags.label")}
+              </span>
+              <ResourceTagEditor
+                tags={tags}
+                onEditTags={() => setTagsOpen(true)}
+                disabled={saving}
               />
             </div>
 
@@ -299,6 +326,20 @@ const PromptFormPanel: React.FC<PromptFormPanelProps> = ({
         onConfirm={onClose}
         onCancel={() => setConfirmDiscard(false)}
       />
+      {tagsOpen && (
+        <ResourceTagsDialog
+          open
+          resourceName={name.trim() || t("prompts.library.addTitle")}
+          initialTags={tags}
+          suggestedTags={suggestedTags}
+          saving={saving}
+          onSave={(nextTags) => {
+            setTags(nextTags);
+            setTagsOpen(false);
+          }}
+          onClose={() => setTagsOpen(false)}
+        />
+      )}
     </>
   );
 };

@@ -158,6 +158,7 @@ impl PromptService {
             ),
             content,
             description: Some(format!("Imported from {}", display_path(&target.path))),
+            tags: None,
             created_at: Some(timestamp),
             updated_at: Some(timestamp),
         })?;

@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   deleteServer: vi.fn(),
   importServers: vi.fn(),
   resync: vi.fn(),
+  updateTags: vi.fn(),
   refetch: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
@@ -64,6 +65,10 @@ vi.mock("@/hooks/useMcp", () => ({
   }),
   useResyncMcpToApps: () => ({
     mutateAsync: mocks.resync,
+    isPending: false,
+  }),
+  useUpdateMcpTags: () => ({
+    mutateAsync: mocks.updateTags,
     isPending: false,
   }),
 }));
@@ -184,6 +189,7 @@ describe("UnifiedMcpPanel", () => {
     }));
     mocks.deleteServer.mockReset().mockResolvedValue(true);
     mocks.importServers.mockReset().mockResolvedValue(0);
+    mocks.updateTags.mockReset().mockResolvedValue([]);
     mocks.resync.mockReset().mockImplementation(async (apps?: string[]) =>
       (apps ?? ["claude", "codex", "gemini"]).map((app) => ({
         app,
@@ -837,6 +843,25 @@ describe("UnifiedMcpPanel", () => {
     expect(onBlocked).toHaveBeenLastCalledWith(false);
     await userEvent.click(screen.getByRole("button", { name: "mcpPage.add" }));
     expect(onBlocked).toHaveBeenLastCalledWith(false);
+  });
+
+  it("edits tags from the always-visible row button", async () => {
+    mocks.serversMap = { alpha: makeServer("alpha") };
+    mocks.updateTags.mockResolvedValueOnce(["docs"]);
+    renderPanel();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "resourceTags.addTags" }),
+    );
+    const input = await screen.findByLabelText("resourceTags.addInputLabel");
+    await userEvent.type(input, "docs");
+    await userEvent.click(screen.getByRole("button", { name: "common.save" }));
+    await waitFor(() =>
+      expect(mocks.updateTags).toHaveBeenCalledWith({
+        id: "alpha",
+        tags: ["docs"],
+      }),
+    );
   });
 
   it("filters by tag and bulk-enables matching MCP servers in Agent mode", async () => {

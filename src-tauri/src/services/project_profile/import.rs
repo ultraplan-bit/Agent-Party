@@ -447,6 +447,7 @@ impl ProjectProfileService {
                         ),
                         content,
                         description: None,
+                        tags: None,
 
                         created_at: Some(now),
                         updated_at: Some(now),

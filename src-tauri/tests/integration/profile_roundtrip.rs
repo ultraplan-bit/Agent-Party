@@ -58,6 +58,7 @@ fn prompt(id: &str) -> Prompt {
         name: id.to_uppercase(),
         content: format!("# prompt {id}\n"),
         description: None,
+        tags: None,
         created_at: Some(1_000),
         updated_at: Some(1_000),
     }
@@ -81,6 +82,7 @@ fn installed_skill(id: &str, directory: &str, claude_enabled: bool) -> Installed
         installed_at: 1_000,
         content_hash: None,
         updated_at: 0,
+        tags: Vec::new(),
     }
 }
 

@@ -1,4 +1,4 @@
-import { Tag, X } from "lucide-react";
+import { Pencil, Plus, Tag, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -180,6 +180,63 @@ export function ResourceTagFilterBar({
         </div>
       )}
     </div>
+  );
+}
+
+interface ResourceTagEditorProps {
+  tags?: readonly string[];
+  activeTags?: readonly string[];
+  onToggleTag?: (tag: string) => void;
+  onEditTags: () => void;
+  disabled?: boolean;
+  className?: string;
+}
+
+/**
+ * 行内标签区：始终显示一个可见的「标签 / 编辑标签」按钮，避免标签功能只藏在
+ * 更多菜单里。已有标签时同时展示可点击筛选的徽章。
+ */
+export function ResourceTagEditor({
+  tags,
+  activeTags = [],
+  onToggleTag,
+  onEditTags,
+  disabled = false,
+  className,
+}: ResourceTagEditorProps) {
+  const { t } = useTranslation();
+  const normalized = normalizeTags(tags);
+  const label =
+    normalized.length > 0
+      ? t("resourceTags.editTags")
+      : t("resourceTags.addTags");
+
+  return (
+    <span className={cn("inline-flex min-w-0 items-center gap-1", className)}>
+      <ResourceTagBadges
+        tags={normalized}
+        activeTags={activeTags}
+        onToggleTag={onToggleTag}
+      />
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label={label}
+        title={label}
+        onClick={(event) => {
+          event.stopPropagation();
+          onEditTags();
+        }}
+        className="inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full border border-dashed border-border px-1.5 text-badge text-fg-3 transition-colors hover:border-route-border hover:bg-route-soft hover:text-route-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {normalized.length > 0 ? (
+          <Pencil className="h-2.5 w-2.5" aria-hidden="true" />
+        ) : (
+          <Plus className="h-2.5 w-2.5" aria-hidden="true" />
+        )}
+        {label}
+      </button>
+    </span>
   );
 }
 

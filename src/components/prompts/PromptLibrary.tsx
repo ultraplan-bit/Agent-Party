@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Download, FileText, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Prompt } from "@/lib/api";
+import { matchesSelectedTags } from "@/components/resources/ResourceTagFilterBar";
 import PromptListItem from "./PromptListItem";
 import {
   firstLine,
@@ -20,10 +21,13 @@ interface PromptLibraryProps {
   libraryOnly?: boolean;
   appliedPromptId?: string | null;
   appliedMatchesLibrary?: boolean;
+  activeTags?: string[];
+  onToggleTag?: (tag: string) => void;
   onApply?: (id: string) => void;
   onClearSearch: () => void;
   onUsage: (id: string) => void;
   onEdit: (id: string) => void;
+  onEditTags?: (id: string) => void;
   onDelete: (id: string) => void;
   onCopyContent?: (id: string) => void;
 }
@@ -31,14 +35,21 @@ interface PromptLibraryProps {
 export function filterPromptEntries(
   entries: Array<[string, Prompt]>,
   query: string,
+  activeTags: readonly string[] = [],
 ): Array<[string, Prompt]> {
   const normalized = query.trim().toLocaleLowerCase();
-  if (!normalized) return entries;
-  return entries.filter(([recordId, prompt]) =>
-    [recordId, prompt.id, prompt.name, prompt.description, prompt.content].some(
-      (value) => value?.toLocaleLowerCase().includes(normalized),
-    ),
-  );
+  return entries.filter(([recordId, prompt]) => {
+    if (!matchesSelectedTags(prompt.tags, activeTags)) return false;
+    if (!normalized) return true;
+    return [
+      recordId,
+      prompt.id,
+      prompt.name,
+      prompt.description,
+      prompt.content,
+      ...(prompt.tags ?? []),
+    ].some((value) => value?.toLocaleLowerCase().includes(normalized));
+  });
 }
 
 /** 提示库列表（Prompts.dc.html 第 165–190 行）。空库由页面自己画空状态，这里只管有条目时。 */
@@ -50,28 +61,35 @@ export function PromptLibrary({
   libraryOnly = false,
   appliedPromptId,
   appliedMatchesLibrary = false,
+  activeTags = [],
+  onToggleTag,
   onApply,
   onClearSearch,
   onUsage,
   onEdit,
+  onEditTags,
   onDelete,
   onCopyContent,
 }: PromptLibraryProps) {
   const { t, i18n } = useTranslation();
   const entries = useMemo(() => Object.entries(prompts), [prompts]);
   const filtered = useMemo(
-    () => filterPromptEntries(entries, searchQuery),
-    [entries, searchQuery],
+    () => filterPromptEntries(entries, searchQuery, activeTags),
+    [activeTags, entries, searchQuery],
   );
 
   if (filtered.length === 0) {
+    const hasQuery = searchQuery.trim().length > 0;
+    const tagOnly = !hasQuery && activeTags.length > 0;
     return (
       <div className="flex flex-col items-center gap-3 rounded-panel border border-border bg-surface px-6 py-10 text-center">
         <span className="text-body text-fg-2">
-          {t("prompts.noSearchResults", { query: searchQuery.trim() })}
+          {tagOnly
+            ? t("resourceTags.noMatches")
+            : t("prompts.noSearchResults", { query: searchQuery.trim() })}
         </span>
         <Button variant="neutral" size="compact" onClick={onClearSearch}>
-          {t("prompts.clearSearch")}
+          {tagOnly ? t("resourceTags.clear") : t("prompts.clearSearch")}
         </Button>
       </div>
     );
@@ -104,6 +122,9 @@ export function PromptLibrary({
             onApply={onApply}
             onUsage={onUsage}
             onEdit={onEdit}
+            onEditTags={onEditTags ? () => onEditTags(id) : undefined}
+            activeTags={activeTags}
+            onToggleTag={onToggleTag}
             onDelete={onDelete}
             onCopyContent={onCopyContent}
           />

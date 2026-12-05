@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
-import { ResourceTagBadges } from "@/components/resources/ResourceTagFilterBar";
+import { ResourceTagEditor } from "@/components/resources/ResourceTagFilterBar";
 import { type InstalledSkill } from "@/hooks/useSkills";
 import type { AppId } from "@/lib/api/types";
 import type { AppIdWith } from "@/config/appSpecs";
@@ -163,10 +163,12 @@ export function InstalledRow({
                 </button>
               </HoverTip>
             )}
-            <ResourceTagBadges
+            <ResourceTagEditor
               tags={skill.tags}
               activeTags={activeTags}
               onToggleTag={onToggleTag}
+              onEditTags={onEditTags}
+              disabled={disabled}
               className="shrink-0"
             />
           </div>

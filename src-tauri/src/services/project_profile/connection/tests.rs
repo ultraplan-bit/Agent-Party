@@ -569,6 +569,7 @@ fn later_deployment_failure_rolls_back_connection_ignore_file_and_manifest() {
             content: "original instructions".into(),
             description: None,
 
+            tags: None,
             created_at: None,
             updated_at: None,
         };

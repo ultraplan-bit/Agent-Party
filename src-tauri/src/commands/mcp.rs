@@ -64,6 +64,22 @@ pub async fn upsert_mcp_server(
     McpService::upsert_server(&state, server)
 }
 
+/// Update only an MCP server's classification tags.
+#[tauri::command]
+pub async fn update_mcp_server_tags(
+    state: State<'_, AppState>,
+    id: String,
+    tags: Vec<String>,
+) -> Result<Vec<String>, String> {
+    run_db_task(&state, move |state| {
+        state
+            .db
+            .update_mcp_server_tags(&id, tags)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn delete_mcp_server(state: State<'_, AppState>, id: String) -> Result<bool, AppError> {
     McpService::delete_server(&state, &id)

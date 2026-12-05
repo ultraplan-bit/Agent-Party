@@ -8,6 +8,7 @@ fn shared_prompt() -> Prompt {
         name: "Shared instructions".into(),
         content: "Follow project conventions.".into(),
         description: Some("One definition for all Agents".into()),
+        tags: None,
         created_at: Some(1),
         updated_at: Some(1),
     }

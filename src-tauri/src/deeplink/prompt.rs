@@ -62,6 +62,7 @@ pub fn import_prompt_from_deeplink(
         content,
         description: request.description,
 
+        tags: None,
         created_at: Some(timestamp),
         updated_at: Some(timestamp),
     };
