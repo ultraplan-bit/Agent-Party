@@ -3174,7 +3174,11 @@
     },
     "context": {
       "title": "設定方案",
-      "rowActions": "{{name}} 的更多操作"
+      "rowActions": "{{name}} 的更多操作",
+      "switcherAria": "切換全域設定方案",
+      "syncCurrent": "同步目前設定",
+      "manage": "管理方案",
+      "backToWorkspace": "返回工作台"
     },
     "inEffect": {
       "global": "全域生效中",
@@ -5063,7 +5067,12 @@
       "tags": "標籤",
       "tagsPlaceholder": "用逗號分隔，例如 docs, web",
       "homepage": "首頁",
-      "docs": "文件"
+      "docs": "文件",
+      "writeToGlobalTarget": "{{app}} 全域目前設定",
+      "addToProfiles": "同時加入以下設定方案",
+      "followGlobalProfilesHint": "另有 {{count}} 個方案跟隨全域設定，勾選上方全域設定即會自動包含。",
+      "globalOnlyActiveProfileWarn": "目前生效方案「{{profile}}」獨立管理資源，未勾選時僅暫時寫入全域，重新套用該方案後會被覆蓋。",
+      "profileSyncFailed": "MCP 已儲存，但未能同步到以下方案：{{profiles}}"
     },
     "resync": "按這裡的開關重寫各應用設定"
   },
@@ -5686,5 +5695,24 @@
     "copiedBundle": "已複製 Base URL 與 API Key",
     "copyUrl": "複製位址",
     "copyUrlAndKey": "一鍵複製位址+Key"
+  },
+  "resourceTags": {
+    "filterAria": "依標籤篩選",
+    "all": "全部",
+    "clear": "清除篩選",
+    "enableMatched": "一鍵啟用此類",
+    "disableMatched": "一鍵停用此類",
+    "selectMatched": "全選此類",
+    "deselectMatched": "取消此類",
+    "editTags": "編輯標籤",
+    "dialogTitle": "編輯標籤",
+    "dialogDescription": "為「{{name}}」設定自訂分類標籤，方便篩選與一鍵啟停。",
+    "currentTags": "目前標籤",
+    "emptyCurrent": "暫無標籤",
+    "addInputLabel": "新增標籤",
+    "addInputPlaceholder": "輸入標籤名稱，多個可用逗號分隔",
+    "existingTags": "現有標籤（點擊切換）",
+    "removeTagAria": "移除標籤 {{tag}}",
+    "saved": "標籤已更新"
   }
 }

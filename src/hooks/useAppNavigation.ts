@@ -58,7 +58,6 @@ export function useAppNavigation({
   const activeAppVisible = sidebarVisibleApps[activeApp];
   const [settingsSection, setSettingsSection] =
     useState<SettingsSection>("general");
-  const [appConfigTarget, setAppConfigTarget] = useState<AppId>();
   // 进设置前停留的页面：设置目录里的「← 返回」回到这里
   const settingsReturnViewRef = useRef<View>("providers");
   const [promptsApp, setPromptsApp] = useState<AppId>(() =>
@@ -139,18 +138,14 @@ export function useAppNavigation({
     isSettingsPending,
   ]);
 
-  const openSettings = (
-    section: SettingsSection = "general",
-    appConfigTarget?: AppId,
-  ) => {
+  const openSettings = (section: SettingsSection = "general") => {
     if (managementBusyRef.current) return;
-    if (confirmLeave(() => openSettings(section, appConfigTarget))) return;
+    if (confirmLeave(() => openSettings(section))) return;
     closeProviderPanels();
     if (currentViewRef.current !== "settings") {
       settingsReturnViewRef.current = currentViewRef.current;
     }
     setSettingsSection(section);
-    setAppConfigTarget(appConfigTarget);
     setCurrentView("settings");
   };
 
@@ -280,8 +275,6 @@ export function useAppNavigation({
   return {
     settingsSection,
     setSettingsSection,
-    appConfigTarget,
-    setAppConfigTarget,
     promptsApp,
     setPromptsApp,
     trayNeedsRoute,

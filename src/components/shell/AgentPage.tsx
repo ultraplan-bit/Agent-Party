@@ -25,6 +25,7 @@ import { extractErrorMessage } from "@/utils/errorUtils";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
 import { ProfilesPage } from "@/components/profiles/ProfilesPage";
+import { AgentProfileBar } from "@/components/profiles/AgentProfileBar";
 import OpenClawHealthBanner from "@/components/openclaw/OpenClawHealthBanner";
 import type { ProviderWorkspace } from "@/hooks/useProviderWorkspace";
 import type { AppNavigation } from "@/hooks/useAppNavigation";
@@ -65,6 +66,11 @@ const PluginsPage = lazy(() =>
     default: m.PluginsPage,
   })),
 );
+const AgentSettingsPanel = lazy(() =>
+  import("@/components/settings/AgentSettingsPanel").then((m) => ({
+    default: m.AgentSettingsPanel,
+  })),
+);
 
 export type OpenClawConfigTab = "env" | "tools" | "agents";
 interface AgentPageProps {
@@ -87,7 +93,6 @@ interface AgentPageProps {
   navigation: Pick<
     AppNavigation,
     | "openPage"
-    | "openSettings"
     | "setUsageAppFilter"
     | "confirmLeave"
     | "setMcpManagementBusy"
@@ -128,7 +133,6 @@ export function AgentPage({
   } = workspace;
   const {
     openPage,
-    openSettings,
     setUsageAppFilter,
     confirmLeave,
     setMcpManagementBusy,
@@ -193,9 +197,19 @@ export function AgentPage({
             {t("appPage.viewUsage")}
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem onSelect={() => openSettings("appConfig", activeApp)}>
-          {t("appPage.configDirectory")}
-        </DropdownMenuItem>
+        {appPageBelongsTo("agentSettings", activeApp) && (
+          <DropdownMenuItem
+            onSelect={() => {
+              const navigate = () => {
+                closeProviderPanels();
+                setCurrentView("agentSettings");
+              };
+              if (!confirmLeave(navigate)) navigate();
+            }}
+          >
+            {t("appPage.configDirectory")}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => openPage("apps")}>
           {t("appPage.installAndUpgrade")}
         </DropdownMenuItem>
@@ -310,6 +324,8 @@ export function AgentPage({
         return t("appPage.openclawConfig");
       case "hermesMemory":
         return t("appPage.memory");
+      case "agentSettings":
+        return t("nav.settings");
     }
   };
 
@@ -317,8 +333,17 @@ export function AgentPage({
     ? () => setCurrentView("profiles")
     : undefined;
 
+  const navigateToAgentView = (view: AppPage) => {
+    if (view === currentView) return;
+    const navigate = () => {
+      closeProviderPanels();
+      setCurrentView(view);
+    };
+    if (!confirmLeave(navigate)) navigate();
+  };
+
   const renderAppSegments = () => {
-    if (agentPages.length <= 1) return null;
+    if (agentPages.length <= 1 || currentView === "profiles") return null;
     const activeTab: AppPage = agentPages.includes(currentView as AppPage)
       ? (currentView as AppPage)
       : "providers";
@@ -329,14 +354,7 @@ export function AgentPage({
           idPrefix="agent-configuration"
           controls="main-content"
           value={activeTab}
-          onValueChange={(view) => {
-            if (view === currentView) return;
-            const navigate = () => {
-              closeProviderPanels();
-              setCurrentView(view);
-            };
-            if (!confirmLeave(navigate)) navigate();
-          }}
+          onValueChange={navigateToAgentView}
           items={agentPages.map((page) => ({
             value: page,
             label: pageTabLabel(page),
@@ -476,6 +494,18 @@ export function AgentPage({
             <HermesMemoryPanel onOpenWebUI={openHermesWebUI} />
           </div>
         );
+      case "agentSettings":
+        if (!appPageBelongsTo("agentSettings", activeApp)) return children;
+        return (
+          <div
+            id="main-content"
+            role="tabpanel"
+            aria-labelledby="agent-configuration-agentSettings"
+            className="min-h-0 flex-1 overflow-y-auto scroll-stable"
+          >
+            <AgentSettingsPanel key={activeApp} app={activeApp} />
+          </div>
+        );
       default:
         return children;
     }
@@ -484,6 +514,15 @@ export function AgentPage({
   return (
     <>
       {renderAppPageHeader()}
+      <AgentProfileBar
+        activeApp={activeApp}
+        managing={currentView === "profiles"}
+        onToggleManage={() =>
+          navigateToAgentView(
+            currentView === "profiles" ? "providers" : "profiles",
+          )
+        }
+      />
       {renderAppSegments()}
       {isOpenClawView && openclawHealthWarnings.length > 0 && (
         <OpenClawHealthBanner warnings={openclawHealthWarnings} />

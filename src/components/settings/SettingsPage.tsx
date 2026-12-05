@@ -9,7 +9,6 @@ import {
 } from "react";
 import {
   Database,
-  Folder,
   FolderOpen,
   Globe,
   Info,
@@ -28,7 +27,6 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { settingsApi, type AppId } from "@/lib/api";
-import { useSettingsQuery } from "@/lib/query";
 import type { SettingsSection } from "@/lib/navigation";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { DirectoryInput } from "@/components/settings/DirectorySettings";
@@ -42,7 +40,6 @@ import { GlobalProxySettings } from "@/components/settings/GlobalProxySettings";
 import { IpDiagnostics } from "@/components/settings/IpDiagnostics";
 import { LogConfigPanel } from "@/components/settings/LogConfigPanel";
 import { GeneralSection } from "@/components/settings/sections/GeneralSection";
-import { AppConfigSection } from "@/components/settings/sections/AppConfigSection";
 import {
   SettingsBlock,
   SettingsBody,
@@ -58,7 +55,6 @@ const SECTION_ICON: Record<
   ComponentType<{ className?: string; strokeWidth?: number | string }>
 > = {
   general: SlidersHorizontal,
-  appConfig: Folder,
   routing: Route,
   network: Globe,
   data: Database,
@@ -67,9 +63,6 @@ const SECTION_ICON: Record<
 
 interface SettingsPageProps {
   section: SettingsSection;
-  activeApp?: AppId;
-  /** 从应用页的「配置目录」进入时，选中该 Agent。 */
-  appConfigTarget?: AppId;
   onImportSuccess?: () => void | Promise<void>;
   /** 「在侧栏显示哪些应用」跳到「应用」页 */
   onOpenApps: () => void;
@@ -78,13 +71,11 @@ interface SettingsPageProps {
 }
 
 /**
- * 设置（v7）：侧栏换成设置目录，这里只渲染当前分组。设置里只放偏好，功能页都在侧栏。
+ * 设置（v7）：侧栏换成设置目录，这里只渲染当前分组。设置里只放全局偏好，Agent 专属配置在各 Agent「设置」页签。
  * 开关类即时保存；路径类改完点本节的「保存」。
  */
 export function SettingsPage({
   section,
-  activeApp = "claude",
-  appConfigTarget,
   onImportSuccess,
   onOpenApps,
   onOpenApp,
@@ -99,11 +90,8 @@ export function SettingsPage({
     initialAppConfigDir,
     resolvedDirs,
     updateSettings,
-    updateDirectory,
     updateAppConfigDir,
-    browseDirectory,
     browseAppConfigDir,
-    resetDirectory,
     resetAppConfigDir,
     saveSettings,
     autoSaveSettings,
@@ -112,7 +100,6 @@ export function SettingsPage({
     requiresRestart,
     acknowledgeRestart,
   } = useSettings();
-  const { data: savedSettings } = useSettingsQuery();
 
   const {
     selectedFile,
@@ -129,13 +116,6 @@ export function SettingsPage({
 
   const [showRestartPrompt, setShowRestartPrompt] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [configApp, setConfigApp] = useState<AppId>(
-    appConfigTarget ?? activeApp,
-  );
-
-  useEffect(() => {
-    setConfigApp(appConfigTarget ?? activeApp);
-  }, [activeApp, appConfigTarget]);
 
   useEffect(() => {
     resetStatus();
@@ -253,23 +233,6 @@ export function SettingsPage({
             settings={settings}
             onAutoSave={handleAutoSave}
             onOpenApps={onOpenApps}
-          />
-        );
-      case "appConfig":
-        return (
-          <AppConfigSection
-            app={configApp}
-            onAppChange={setConfigApp}
-            pendingDataDirectory={appConfigDirty}
-            settings={settings}
-            savedSettings={savedSettings}
-            resolvedDirs={resolvedDirs}
-            isSaving={isSaving}
-            onAutoSave={handleAutoSave}
-            onDirectoryChange={updateDirectory}
-            onBrowseDirectory={browseDirectory}
-            onResetDirectory={resetDirectory}
-            onSaveDirectories={handleSave}
           />
         );
       case "routing":

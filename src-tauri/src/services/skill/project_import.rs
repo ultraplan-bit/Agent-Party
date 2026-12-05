@@ -77,6 +77,7 @@ impl SkillService {
             installed_at: Utc::now().timestamp(),
             content_hash: Self::compute_dir_hash(&destination).ok(),
             updated_at: 0,
+            tags: Vec::new(),
         };
         if let Err(error) = db.save_skill(&skill) {
             // This directory was just created by this import; preserve it if an

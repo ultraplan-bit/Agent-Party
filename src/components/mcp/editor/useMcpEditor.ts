@@ -1,9 +1,22 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/toast";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import type { McpServer, McpServerSpec } from "@/types";
 import { mcpPresets, getMcpPresetWithDescription } from "@/config/mcpPresets";
+import {
+  profilesApi,
+  SCOPE_RESPONSE_KEY,
+  type Profile,
+  type ProfileConfig,
+  type ProfileScope,
+} from "@/lib/api/profiles";
+import {
+  APP_PROFILE_SCOPE,
+  followsGlobalResources,
+  hasScopeSnapshot,
+} from "@/components/profiles/scope";
 import {
   extractErrorMessage,
   translateMcpBackendError,
@@ -41,18 +54,154 @@ export function useMcpEditor({
   editingId,
   initialData,
   existingServers = {},
+  agentApp,
   visibleAppIds = APP_IDS_WITH.mcp,
   defaultEnabledApps,
   hideDeployment = false,
   onSave,
 }: Omit<McpFormModalProps, "onClose">) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const upsertMutation = useUpsertMcpServer();
   const isEdit = Boolean(editingId);
   const existingIds = useMemo(
     () => Object.keys(existingServers),
     [existingServers],
   );
+  const profileScope: ProfileScope | undefined =
+    !hideDeployment && agentApp ? APP_PROFILE_SCOPE[agentApp] : undefined;
+  const { data: profilesData } = useQuery({
+    queryKey: ["profiles"],
+    queryFn: () => profilesApi.list(),
+    enabled: Boolean(profileScope),
+    staleTime: 30_000,
+    retry: false,
+  });
+  const managedProfiles = useMemo<Profile[]>(() => {
+    if (!profileScope || !profilesData) return [];
+    return profilesData.profiles.filter(
+      (profile) =>
+        hasScopeSnapshot(profile, profileScope) &&
+        !followsGlobalResources(profile, profileScope),
+    );
+  }, [profileScope, profilesData]);
+  const followGlobalProfileCount = useMemo(() => {
+    if (!profileScope || !profilesData) return 0;
+    return profilesData.profiles.filter(
+      (profile) =>
+        hasScopeSnapshot(profile, profileScope) &&
+        followsGlobalResources(profile, profileScope),
+    ).length;
+  }, [profileScope, profilesData]);
+  const activeGlobalProfileId = profileScope
+    ? (profilesData?.current[SCOPE_RESPONSE_KEY[profileScope]]?.id ?? null)
+    : null;
+  const [selectedProfileIds, setSelectedProfileIds] = useState<string[]>([]);
+  const profilesInitializedRef = useRef(false);
+
+  useEffect(() => {
+    if (!profileScope || !profilesData || profilesInitializedRef.current) {
+      return;
+    }
+    profilesInitializedRef.current = true;
+    if (isEdit && editingId) {
+      setSelectedProfileIds(
+        managedProfiles
+          .filter((profile) =>
+            (profile.payload.mcp[profileScope] ?? []).includes(editingId),
+          )
+          .map((profile) => profile.id),
+      );
+    } else if (
+      activeGlobalProfileId &&
+      managedProfiles.some((profile) => profile.id === activeGlobalProfileId)
+    ) {
+      setSelectedProfileIds([activeGlobalProfileId]);
+    }
+  }, [
+    activeGlobalProfileId,
+    editingId,
+    isEdit,
+    managedProfiles,
+    profileScope,
+    profilesData,
+  ]);
+
+  const toggleProfileSelection = (profileId: string, checked: boolean) => {
+    profilesInitializedRef.current = true;
+    setSelectedProfileIds((prev) =>
+      checked
+        ? prev.includes(profileId)
+          ? prev
+          : [...prev, profileId]
+        : prev.filter((id) => id !== profileId),
+    );
+  };
+
+  const syncProfilesForSavedIds = async (savedIds: string[]) => {
+    if (
+      !profileScope ||
+      managedProfiles.length === 0 ||
+      savedIds.length === 0
+    ) {
+      return;
+    }
+    const selectedSet = new Set(selectedProfileIds);
+    let updatedAny = false;
+    const failedProfiles: string[] = [];
+
+    for (const profile of managedProfiles) {
+      const before = profile.payload.mcp[profileScope] ?? [];
+      const shouldInclude = selectedSet.has(profile.id);
+      const after = isEdit
+        ? shouldInclude
+          ? [...new Set([...before, ...savedIds])]
+          : before.filter((id) => !savedIds.includes(id))
+        : shouldInclude
+          ? [...new Set([...before, ...savedIds])]
+          : before;
+      const unchanged =
+        before.length === after.length &&
+        before.every((id, idx) => id === after[idx]);
+      if (unchanged) continue;
+
+      const config: ProfileConfig = {
+        providerId: profile.payload.providers[profileScope] ?? null,
+        ...(profile.target === "project" && profileScope === "claude"
+          ? {
+              claudeProjectConnection:
+                profile.payload.claudeProjectConnection ?? "inherit",
+            }
+          : {}),
+        model: profile.payload.models?.[profileScope] ?? "",
+        modelSettings: profile.payload.modelSettings?.[profileScope] ?? {},
+        modelCatalog: profile.payload.modelCatalog?.[profileScope] ?? null,
+        nativeConfig: profile.payload.nativeConfig?.[profileScope],
+        followGlobalResources: false,
+        mcpIds: after,
+        skillIds: [...(profile.payload.skills[profileScope] ?? [])],
+        promptId: profile.payload.prompts[profileScope] || null,
+      };
+      try {
+        await profilesApi.saveConfig(profile.id, profileScope, config);
+        updatedAny = true;
+      } catch {
+        failedProfiles.push(profile.name);
+      }
+    }
+
+    if (updatedAny) {
+      await queryClient.invalidateQueries({ queryKey: ["profiles"] });
+    }
+    if (failedProfiles.length > 0) {
+      toast.warning(
+        t("mcpPage.drawer.profileSyncFailed", {
+          profiles: failedProfiles.join(t("mcpPage.listSeparator")),
+        }),
+        { closeButton: true },
+      );
+    }
+  };
 
   const [name, setName] = useState(editingId ?? "");
   const [conn, setConn] = useState<McpDraftConnection>(() =>
@@ -332,6 +481,7 @@ export function useMcpEditor({
     setSaving(true);
     let added = 0;
     let replaced = 0;
+    const savedIds: string[] = [];
     const failed: string[] = [];
     try {
       for (const item of chosen) {
@@ -340,12 +490,16 @@ export function useMcpEditor({
           await upsertMutation.mutateAsync(
             buildEntry(item.name, item.spec, base),
           );
+          savedIds.push(item.name);
           if (item.exists) replaced += 1;
           else added += 1;
         } catch (error) {
           failed.push(item.name);
           reportSaveError(error);
         }
+      }
+      if (savedIds.length > 0) {
+        await syncProfilesForSavedIds(savedIds);
       }
     } finally {
       savingRef.current = false;
@@ -397,6 +551,7 @@ export function useMcpEditor({
       await upsertMutation.mutateAsync(
         buildEntry(id, specOf(current), initialData, meta),
       );
+      await syncProfilesForSavedIds([id]);
       toast.success(
         isEdit
           ? t("mcpPage.toast.saved", { id })
@@ -508,6 +663,11 @@ export function useMcpEditor({
     submitLabel,
     extraKeys,
     hasSecrets,
+    managedProfiles,
+    followGlobalProfileCount,
+    activeGlobalProfileId,
+    selectedProfileIds,
+    toggleProfileSelection,
   };
 }
 export type McpEditor = ReturnType<typeof useMcpEditor>;

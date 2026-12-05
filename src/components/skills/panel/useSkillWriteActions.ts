@@ -25,6 +25,10 @@ export function useSkillWriteActions(
     | "uninstallMutation"
     | "checkUpdates"
     | "updateSkillMutation"
+    | "updateTagsMutation"
+    | "setEditingTagsSkillId"
+    | "activeTags"
+    | "filteredSkills"
     | "resyncToApps"
     | "resyncPending"
     | "interactionBlocked"
@@ -51,6 +55,10 @@ export function useSkillWriteActions(
     uninstallMutation,
     checkUpdates,
     updateSkillMutation,
+    updateTagsMutation,
+    setEditingTagsSkillId,
+    activeTags,
+    filteredSkills,
     resyncToApps,
     resyncPending,
     interactionBlocked,
@@ -184,6 +192,33 @@ export function useSkillWriteActions(
       on: "appMatrix.toast.enabled",
       off: "skillsPage.toast.disabledSelection",
     });
+  };
+
+  const handleTagToggle = (app: AppId, enabled: boolean) => {
+    if (activeTags.length === 0) return;
+    const ids = filteredSkills
+      .filter((skill) => Boolean(skill.apps[app]) !== enabled)
+      .map((skill) => skill.id);
+    if (ids.length === 0) return;
+    void bulkToggle(ids, app, enabled, {
+      on: "appMatrix.toast.enabled",
+      off: "skillsPage.toast.disabledSelection",
+    });
+  };
+
+  const handleSaveSkillTags = async (id: string, tags: string[]) => {
+    if (!beginWrite(true)) return;
+    try {
+      await updateTagsMutation.mutateAsync({ id, tags });
+      setEditingTagsSkillId(null);
+      toast.success(t("resourceTags.saved"), { closeButton: true });
+    } catch (error) {
+      toast.error(t("common.error"), {
+        description: extractErrorMessage(error) || String(error),
+      });
+    } finally {
+      endWrite();
+    }
   };
 
   // ─── 卸载 / 更新 ────────────────────────────────────────────────────
@@ -324,6 +359,8 @@ export function useSkillWriteActions(
     recordEnableFailures,
     writeOne,
     handleSelectionToggle,
+    handleTagToggle,
+    handleSaveSkillTags,
     uninstallIds,
     updateIds,
     handleCheckUpdates,

@@ -190,6 +190,7 @@ fn poisoned_skill(id: &str, directory: &str) -> InstalledSkill {
         installed_at: 0,
         content_hash: None,
         updated_at: 0,
+        tags: Vec::new(),
     }
 }
 

@@ -107,8 +107,6 @@ function App() {
   const {
     settingsSection,
     setSettingsSection,
-    appConfigTarget,
-    setAppConfigTarget,
     exitSettings,
     selectApp,
     openPageFromNav,
@@ -120,9 +118,7 @@ function App() {
     if (currentView === "settings") {
       return (
         <SettingsPage
-          activeApp={activeApp}
           section={settingsSection}
-          appConfigTarget={appConfigTarget}
           onImportSuccess={workspace.handleImportSuccess}
           onOpenApps={() => setCurrentView("apps")}
           onOpenApp={selectApp}
@@ -177,7 +173,6 @@ function App() {
           onSelectApp={selectApp}
           onSelectPage={openPageFromNav}
           onSelectSettingsSection={(section) => {
-            setAppConfigTarget(undefined);
             setSettingsSection(section);
           }}
           onExitSettings={exitSettings}

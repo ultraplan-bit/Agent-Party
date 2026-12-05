@@ -609,13 +609,18 @@ describe("App integration with MSW", () => {
     renderApp(App);
     expect(await screen.findByTestId("provider-list")).toBeInTheDocument();
     expect(screen.queryByTestId("profile-context")).toBeNull();
-    fireEvent.click(screen.getByRole("tab", { name: "profiles.title" }));
+    // 配置方案位于 Agent 顶部上下文栏，不再是平级页签
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.context.manage" }),
+    );
     expect(await screen.findByTestId("profile-context")).toBeInTheDocument();
     expect(screen.queryByTestId("provider-list")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "provider.addProvider" }),
     ).toBeNull();
-    fireEvent.click(screen.getByRole("tab", { name: "appPage.providers" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.context.backToWorkspace" }),
+    );
     expect(await screen.findByTestId("provider-list")).toBeInTheDocument();
     const manage = sidebarApp("nav.apps");
     expect(manage.closest("[data-agent-management-nav]")).not.toBeNull();
@@ -627,7 +632,7 @@ describe("App integration with MSW", () => {
     fireEvent.click(sidebarApp("Claude Code"));
     expect(await screen.findByTestId("provider-list")).toBeInTheDocument();
     expect(
-      screen.getByRole("tab", { name: "profiles.title" }),
+      screen.getByRole("button", { name: "profiles.context.manage" }),
     ).toBeInTheDocument();
     expect(getSettings().visibleApps).toEqual(originalVisibility);
   });
@@ -1373,6 +1378,7 @@ describe("App integration with MSW", () => {
       "nav.plugins",
       "appPage.workspace",
       "appPage.openclawConfig",
+      "nav.settings",
     ]);
     expect(pageTabs[0]).toHaveAttribute("aria-selected", "true");
     expect(
@@ -1406,6 +1412,7 @@ describe("App integration with MSW", () => {
       "nav.skills",
       "nav.prompts",
       "appPage.memory",
+      "nav.settings",
     ]);
 
     // 记忆页：页头的 solid 主操作换成「保存」，两份记忆用二级页签

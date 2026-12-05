@@ -250,6 +250,7 @@ impl SkillService {
                 installed_at: chrono::Utc::now().timestamp(),
                 content_hash,
                 updated_at: 0,
+                tags: Vec::new(),
             };
 
             // 保存到数据库

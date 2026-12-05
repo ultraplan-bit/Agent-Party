@@ -1,0 +1,207 @@
+import { useState } from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import {
+  ResourceTagFilterBar,
+  collectTagCounts,
+  matchesSelectedTags,
+  normalizeTags,
+} from "@/components/resources/ResourceTagFilterBar";
+import { ResourceTagsDialog } from "@/components/resources/ResourceTagsDialog";
+import { ProfileResourcesSection } from "@/components/profiles/sections/ProfileResourcesSection";
+import type { Profile, ProfileConfig } from "@/lib/api/profiles";
+
+describe("ResourceTag helpers", () => {
+  it("normalizes, counts, and matches multi-tag selections", () => {
+    expect(normalizeTags([" frontend ", "", "docs", "frontend"])).toEqual([
+      "frontend",
+      "docs",
+    ]);
+    expect(
+      collectTagCounts([
+        { tags: ["docs", "frontend"] },
+        { tags: ["frontend", "backend"] },
+        { tags: [] },
+      ]),
+    ).toEqual([
+      { tag: "backend", count: 1 },
+      { tag: "docs", count: 1 },
+      { tag: "frontend", count: 2 },
+    ]);
+    expect(matchesSelectedTags(["docs"], [])).toBe(true);
+    expect(matchesSelectedTags(["docs"], ["frontend"])).toBe(false);
+    expect(matchesSelectedTags(["docs"], ["frontend", "docs"])).toBe(true);
+  });
+});
+
+describe("ResourceTagFilterBar", () => {
+  it("filters by multiple tags and invokes quick enable/disable actions", () => {
+    const onToggleTag = vi.fn();
+    const onClearTags = vi.fn();
+    const onEnableAll = vi.fn();
+    const onDisableAll = vi.fn();
+
+    const { rerender } = render(
+      <ResourceTagFilterBar
+        tags={[
+          { tag: "docs", count: 2 },
+          { tag: "frontend", count: 3 },
+        ]}
+        selectedTags={[]}
+        onToggleTag={onToggleTag}
+        onClearTags={onClearTags}
+        onEnableAll={onEnableAll}
+        onDisableAll={onDisableAll}
+      />,
+    );
+
+    // Quick actions stay hidden until at least one tag is selected
+    expect(
+      screen.queryByRole("button", { name: "resourceTags.enableMatched" }),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /docs/ }));
+    expect(onToggleTag).toHaveBeenCalledWith("docs");
+
+    rerender(
+      <ResourceTagFilterBar
+        tags={[
+          { tag: "docs", count: 2 },
+          { tag: "frontend", count: 3 },
+        ]}
+        selectedTags={["docs"]}
+        onToggleTag={onToggleTag}
+        onClearTags={onClearTags}
+        onEnableAll={onEnableAll}
+        onDisableAll={onDisableAll}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "resourceTags.enableMatched" }),
+    );
+    expect(onEnableAll).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "resourceTags.disableMatched" }),
+    );
+    expect(onDisableAll).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "resourceTags.clear" }));
+    expect(onClearTags).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ResourceTagsDialog", () => {
+  it("adds typed tags, toggles existing suggestions, and commits uncommitted input on save", () => {
+    const onSave = vi.fn();
+    render(
+      <ResourceTagsDialog
+        open
+        resourceName="React Skill"
+        initialTags={["frontend"]}
+        suggestedTags={["frontend", "docs", "testing"]}
+        onSave={onSave}
+        onClose={vi.fn()}
+      />,
+    );
+
+    // Toggle suggested tag "docs"
+    fireEvent.click(screen.getByRole("button", { name: "docs" }));
+
+    // Type comma-separated tags and save directly without pressing Enter
+    const input = screen.getByLabelText("resourceTags.addInputLabel");
+    fireEvent.change(input, { target: { value: "ui, perf" } });
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+
+    expect(onSave).toHaveBeenCalledWith(["frontend", "docs", "ui", "perf"]);
+  });
+});
+
+describe("ProfileResourcesSection tag filtering & batch select", () => {
+  function Harness() {
+    const [config, setConfig] = useState<ProfileConfig>({
+      providerId: "p1",
+      model: "",
+      modelSettings: {},
+      modelCatalog: null,
+      followGlobalResources: false,
+      mcpIds: [],
+      skillIds: [],
+      promptId: null,
+    });
+    const [search, setSearch] = useState("");
+    const profile: Profile = {
+      id: "prof-1",
+      name: "Work",
+      target: "global",
+      createdAt: 1,
+      updatedAt: 1,
+      payload: {
+        providers: { claude: "p1", codex: null, "claude-desktop": null },
+        mcp: { claude: [], codex: null, "claude-desktop": null },
+        skills: { claude: [], codex: null, "claude-desktop": null },
+        prompts: { claude: null, codex: null, "claude-desktop": null },
+      },
+    };
+    return (
+      <>
+        <div data-testid="selected-mcps">{config.mcpIds.join(",")}</div>
+        <ProfileResourcesSection
+          hidden={false}
+          profile={profile}
+          scope="claude"
+          project={false}
+          config={config}
+          setConfig={setConfig}
+          resourceSearch={search}
+          setResourceSearch={setSearch}
+          resources={[
+            {
+              key: "mcpIds",
+              kind: "mcp",
+              label: "MCP",
+              available: [
+                { id: "m1", name: "Context7", tags: ["docs"] },
+                { id: "m2", name: "Fetch", tags: ["docs", "web"] },
+                { id: "m3", name: "Postgres", tags: ["db"] },
+              ],
+            },
+          ]}
+          toggleResource={(key, id, checked) =>
+            setConfig((current) => ({
+              ...current,
+              [key]: checked
+                ? [...new Set([...current[key], id])]
+                : current[key].filter((item) => item !== id),
+            }))
+          }
+        />
+      </>
+    );
+  }
+
+  it("filters resources by tag and selects/deselects all matched resources in one click", () => {
+    render(<Harness />);
+
+    expect(screen.getByText("Postgres")).toBeInTheDocument();
+
+    // Filter by "docs"
+    fireEvent.click(screen.getByRole("button", { name: /^docs\s*2$/ }));
+    expect(screen.getByText("Context7")).toBeInTheDocument();
+    expect(screen.getByText("Fetch")).toBeInTheDocument();
+    expect(screen.queryByText("Postgres")).toBeNull();
+
+    // One-click select matching
+    fireEvent.click(
+      screen.getByRole("button", { name: "resourceTags.selectMatched" }),
+    );
+    expect(screen.getByTestId("selected-mcps").textContent).toBe("m1,m2");
+
+    // One-click deselect matching
+    fireEvent.click(
+      screen.getByRole("button", { name: "resourceTags.deselectMatched" }),
+    );
+    expect(screen.getByTestId("selected-mcps").textContent).toBe("");
+  });
+});

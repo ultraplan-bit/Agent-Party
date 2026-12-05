@@ -17,6 +17,10 @@ import type { McpServer } from "@/types";
 import { useVisibleAppIds } from "../useVisibleAppIds";
 import { APP_IDS_WITH, type AppIdWith } from "@/config/appSpecs";
 import {
+  collectTagCounts,
+  matchesSelectedTags,
+} from "@/components/resources/ResourceTagFilterBar";
+import {
   getMcpSearchText,
   WriteFailure,
   UnifiedMcpPanelProps,
@@ -40,6 +44,7 @@ export function useMcpPanelState({
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
   const [importFilesOpen, setImportFilesOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [usageId, setUsageId] = useState<string | null>(null);
   const [batchMode, setBatchMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -139,13 +144,29 @@ export function useMcpPanelState({
     return Object.entries(serversMap);
   }, [serversMap]);
 
+  const tagOptions = useMemo(
+    () => collectTagCounts(serverEntries.map(([, server]) => server)),
+    [serverEntries],
+  );
+  const activeTags = useMemo(() => {
+    const valid = new Set(tagOptions.map((item) => item.tag));
+    return selectedTags.filter((tag) => valid.has(tag));
+  }, [selectedTags, tagOptions]);
+  const toggleTag = (tag: string) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag],
+    );
+  };
+  const clearTags = () => setSelectedTags([]);
+
   const normalizedSearchQuery = searchQuery.trim().toLowerCase();
   const filteredServerEntries = useMemo(() => {
-    if (!normalizedSearchQuery) return serverEntries;
-    return serverEntries.filter(([id, server]) =>
-      getMcpSearchText(id, server).includes(normalizedSearchQuery),
-    );
-  }, [normalizedSearchQuery, serverEntries]);
+    return serverEntries.filter(([id, server]) => {
+      if (!matchesSelectedTags(server.tags, activeTags)) return false;
+      if (!normalizedSearchQuery) return true;
+      return getMcpSearchText(id, server).includes(normalizedSearchQuery);
+    });
+  }, [activeTags, normalizedSearchQuery, serverEntries]);
 
   const selectedEntries = serverEntries.filter(([id]) => selected.has(id));
   const visibleSelected = filteredServerEntries.filter(([id]) =>
@@ -199,6 +220,10 @@ export function useMcpPanelState({
     setImportFilesOpen,
     searchQuery,
     setSearchQuery,
+    tagOptions,
+    activeTags,
+    toggleTag,
+    clearTags,
     usageId,
     setUsageId,
     batchMode,

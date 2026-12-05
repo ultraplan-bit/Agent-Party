@@ -21,6 +21,7 @@ import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import type { AppId } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { MatrixSearch, NeutralBadge } from "@/components/mcp/AppMatrix";
+import { ResourceTagFilterBar } from "@/components/resources/ResourceTagFilterBar";
 import { describeRepoFailures } from "../repoFailures";
 import { SkillsView, StatusFilter } from "./types";
 import type { SkillsPanelState } from "./useSkillsPanelState";
@@ -47,6 +48,10 @@ export function InstalledSkillsView({
     | "statusFilter"
     | "sourceFilter"
     | "setSourceFilter"
+    | "tagOptions"
+    | "activeTags"
+    | "toggleTag"
+    | "clearTags"
     | "selected"
     | "setSelected"
     | "batchMode"
@@ -75,7 +80,10 @@ export function InstalledSkillsView({
   >;
   writes: Pick<
     SkillWriteActions,
-    "handleSelectionToggle" | "updateIds" | "handleCheckUpdates"
+    | "handleSelectionToggle"
+    | "handleTagToggle"
+    | "updateIds"
+    | "handleCheckUpdates"
   >;
   transfers: Pick<
     SkillTransferActions,
@@ -100,6 +108,10 @@ export function InstalledSkillsView({
     statusFilter,
     sourceFilter,
     setSourceFilter,
+    tagOptions,
+    activeTags,
+    toggleTag,
+    clearTags,
     selected,
     setSelected,
     batchMode,
@@ -126,8 +138,19 @@ export function InstalledSkillsView({
     showNotices,
     showInstalledToolbar,
   } = state;
-  const { handleSelectionToggle, updateIds, handleCheckUpdates } = writes;
+  const {
+    handleSelectionToggle,
+    handleTagToggle,
+    updateIds,
+    handleCheckUpdates,
+  } = writes;
   const { handleOpenImport, handleInstallFromZip } = transfers;
+  const canEnableTagMatched = Boolean(
+    agentApp && filteredSkills.some((skill) => !skill.apps[agentApp]),
+  );
+  const canDisableTagMatched = Boolean(
+    agentApp && filteredSkills.some((skill) => Boolean(skill.apps[agentApp])),
+  );
   const statusLabel = (value: StatusFilter) => {
     if (value === "updates") return t("skillsPage.filter.updates");
     if (value === "none") return t("resourceUsage.noGlobal");
@@ -414,6 +437,24 @@ export function InstalledSkillsView({
             </HoverTip>
           )}
         </div>
+      )}
+
+      {showInstalledToolbar && tagOptions.length > 0 && (
+        <ResourceTagFilterBar
+          tags={tagOptions}
+          selectedTags={activeTags}
+          onToggleTag={toggleTag}
+          onClearTags={clearTags}
+          actionsDisabled={controlsDisabled}
+          enableDisabled={!canEnableTagMatched}
+          disableDisabled={!canDisableTagMatched}
+          onEnableAll={
+            agentApp ? () => handleTagToggle(agentApp, true) : undefined
+          }
+          onDisableAll={
+            agentApp ? () => handleTagToggle(agentApp, false) : undefined
+          }
+        />
       )}
 
       <NoticeSlot

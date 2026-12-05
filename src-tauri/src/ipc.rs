@@ -188,6 +188,7 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::delete_env_vars,
         // Skill management (v3.10.0+ unified)
         commands::get_installed_skills,
+        commands::update_skill_tags,
         commands::refresh_local_skill_metadata,
         commands::get_skill_backups,
         commands::delete_skill_backup,

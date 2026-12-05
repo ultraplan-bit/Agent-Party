@@ -3,6 +3,7 @@ import {
   ResourceGlobalToggle,
   ResourceUsageSheet,
 } from "@/components/resources/ResourceUsageSheet";
+import { ResourceTagsDialog } from "@/components/resources/ResourceTagsDialog";
 import { V7ConfirmDialog } from "@/components/mcp/formBits";
 import { SkillImportDialog } from "../SkillImportDialog";
 import { SkillRestoreDialog } from "../SkillRestoreDialog";
@@ -22,6 +23,10 @@ export function SkillsPanelDialogs({
     | "appIds"
     | "targets"
     | "setUsageId"
+    | "tagOptions"
+    | "editingTagsSkill"
+    | "setEditingTagsSkillId"
+    | "updateTagsMutation"
     | "fails"
     | "confirm"
     | "setConfirm"
@@ -52,7 +57,10 @@ export function SkillsPanelDialogs({
     | "nUpdates"
     | "uninstallTargets"
   >;
-  writes: Pick<SkillWriteActions, "writeOne" | "uninstallIds" | "updateIds">;
+  writes: Pick<
+    SkillWriteActions,
+    "writeOne" | "uninstallIds" | "updateIds" | "handleSaveSkillTags"
+  >;
   transfers: Pick<
     SkillTransferActions,
     | "handleImport"
@@ -66,6 +74,10 @@ export function SkillsPanelDialogs({
     appIds,
     targets,
     setUsageId,
+    tagOptions,
+    editingTagsSkill,
+    setEditingTagsSkillId,
+    updateTagsMutation,
     fails,
     confirm,
     setConfirm,
@@ -96,7 +108,7 @@ export function SkillsPanelDialogs({
     nUpdates,
     uninstallTargets,
   } = state;
-  const { writeOne, uninstallIds, updateIds } = writes;
+  const { writeOne, uninstallIds, updateIds, handleSaveSkillTags } = writes;
   const {
     handleImport,
     handleRestoreFromBackup,
@@ -272,6 +284,18 @@ export function SkillsPanelDialogs({
             );
           })}
         </ResourceUsageSheet>
+      )}
+
+      {editingTagsSkill && (
+        <ResourceTagsDialog
+          open
+          resourceName={editingTagsSkill.name}
+          initialTags={editingTagsSkill.tags ?? []}
+          suggestedTags={tagOptions.map((item) => item.tag)}
+          saving={updateTagsMutation.isPending || writePending}
+          onSave={(tags) => void handleSaveSkillTags(editingTagsSkill.id, tags)}
+          onClose={() => setEditingTagsSkillId(null)}
+        />
       )}
 
       {repoManagerOpen && (

@@ -3174,7 +3174,11 @@
     },
     "context": {
       "title": "プロファイル",
-      "rowActions": "{{name}} のその他の操作"
+      "rowActions": "{{name}} のその他の操作",
+      "switcherAria": "グローバルプロファイルを切り替え",
+      "syncCurrent": "現在の設定を同期",
+      "manage": "プロファイル管理",
+      "backToWorkspace": "ワークスペースに戻る"
     },
     "inEffect": {
       "global": "グローバルで有効",
@@ -5063,7 +5067,12 @@
       "tags": "タグ",
       "tagsPlaceholder": "カンマ区切り（例：docs, web）",
       "homepage": "ホームページ",
-      "docs": "ドキュメント"
+      "docs": "ドキュメント",
+      "writeToGlobalTarget": "{{app}} の現在のグローバル設定",
+      "addToProfiles": "以下のプロファイルにも追加",
+      "followGlobalProfilesHint": "他に {{count}} 件のプロファイルがグローバル設定に追従しており、上で有効にすると自動的に含まれます。",
+      "globalOnlyActiveProfileWarn": "有効なプロファイル「{{profile}}」はリソースを独立管理しています。未選択のままでは一時的にグローバルへ書き込まれ、再適用時に上書きされます。",
+      "profileSyncFailed": "MCP は保存されましたが、次のプロファイルへの同期に失敗しました：{{profiles}}"
     },
     "resync": "ここのスイッチで各アプリの設定を書き直す"
   },
@@ -5686,5 +5695,24 @@
     "copiedBundle": "Base URL と API Key をコピーしました",
     "copyUrl": "URLをコピー",
     "copyUrlAndKey": "URL + Key をコピー"
+  },
+  "resourceTags": {
+    "filterAria": "タグで絞り込み",
+    "all": "すべて",
+    "clear": "クリア",
+    "enableMatched": "該当を一括有効化",
+    "disableMatched": "該当を一括無効化",
+    "selectMatched": "該当をすべて選択",
+    "deselectMatched": "該当の選択を解除",
+    "editTags": "タグを編集",
+    "dialogTitle": "タグを編集",
+    "dialogDescription": "「{{name}}」にカスタムタグを設定して、絞り込みや一括切替を簡単に行えます。",
+    "currentTags": "現在のタグ",
+    "emptyCurrent": "タグはまだありません",
+    "addInputLabel": "タグを追加",
+    "addInputPlaceholder": "タグ名を入力（カンマ区切りで複数指定可）",
+    "existingTags": "既存のタグ（クリックで切替）",
+    "removeTagAria": "タグ {{tag}} を削除",
+    "saved": "タグを更新しました"
   }
 }

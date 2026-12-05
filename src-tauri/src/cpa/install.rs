@@ -17,9 +17,14 @@ const EXECUTABLE_LIMIT: u64 = 120 * 1024 * 1024;
 const LICENSE_LIMIT: u64 = 32 * 1024;
 const MANIFEST_LIMIT: u64 = 4 * 1024;
 const MANIFEST_FILE: &str = ".cpa-manifest.json";
-const LICENSE_DIGEST: &str = "93df585e5fa07ead6d47a3ab2dbdf0255782a39fe830022c0274a70394223cc8";
+/// Windows release ZIPs package `LICENSE` with CRLF line endings.
+const LICENSE_DIGEST_WINDOWS: &str =
+    "93df585e5fa07ead6d47a3ab2dbdf0255782a39fe830022c0274a70394223cc8";
+/// macOS / Linux release tarballs package `LICENSE` with LF line endings.
+const LICENSE_DIGEST_UNIX: &str =
+    "879792e89cf1bdd6a8d446033ec87e30496f97dcafc4656dc53f641509b346a6";
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ArchiveKind {
     Zip,
     TarGz,
@@ -32,12 +37,12 @@ struct Artifact<'a> {
     kind: ArchiveKind,
     executable_name: &'a str,
     archive: &'a str,
-    /// When pinned directly in source (Windows x64), verified on every launch even without a manifest.
+    /// When pinned directly in source, verified on every launch even without a manifest.
     executable: Option<&'a str>,
     license: &'a str,
 }
 
-// Official v8.1.3 GitHub release asset digests.
+// Official v8.1.3 GitHub release asset and binary digests across all 6 desktop targets.
 #[cfg_attr(
     not(all(target_os = "windows", target_arch = "x86_64")),
     allow(dead_code)
@@ -49,7 +54,7 @@ const ARTIFACT_WINDOWS_X64: Artifact<'static> = Artifact {
     executable_name: "cli-proxy-api.exe",
     archive: "764a79b0734338be5c191ff72b72a1441f38cdfcbc40b5d40e4de13d648ca23c",
     executable: Some("9c7f1f125715ae2cbd00d9e1c1b98a80f95493bd2085f75302492903b9b777a4"),
-    license: LICENSE_DIGEST,
+    license: LICENSE_DIGEST_WINDOWS,
 };
 
 #[cfg_attr(
@@ -62,8 +67,8 @@ const ARTIFACT_WINDOWS_ARM64: Artifact<'static> = Artifact {
     kind: ArchiveKind::Zip,
     executable_name: "cli-proxy-api.exe",
     archive: "e9d8c3b817ae7b56dbf5a8be00d5f53afb88beac5ee36fddac80781bbb6d46c7",
-    executable: None,
-    license: LICENSE_DIGEST,
+    executable: Some("7b00d1580b601f8f21ef9c58dede3f9f910394341d5dbabf609cf1b5528520d5"),
+    license: LICENSE_DIGEST_WINDOWS,
 };
 
 #[cfg_attr(
@@ -76,8 +81,8 @@ const ARTIFACT_MACOS_ARM64: Artifact<'static> = Artifact {
     kind: ArchiveKind::TarGz,
     executable_name: "cli-proxy-api",
     archive: "c6eee7e616e3942e4ee279c93fbe7f989a337f91ac5b00665174244ae8b5726f",
-    executable: None,
-    license: LICENSE_DIGEST,
+    executable: Some("b578f4c19b23cd94f95ff9ccb78dd1f1f2944b87d1737a90a6c09a18685d7f68"),
+    license: LICENSE_DIGEST_UNIX,
 };
 
 #[cfg_attr(
@@ -90,8 +95,8 @@ const ARTIFACT_MACOS_X64: Artifact<'static> = Artifact {
     kind: ArchiveKind::TarGz,
     executable_name: "cli-proxy-api",
     archive: "5f4096e5f1b8a36588e17f5460902e9093c4caea955f045d6256ec7b8553ccf0",
-    executable: None,
-    license: LICENSE_DIGEST,
+    executable: Some("921406a25267cf42d2e25c17cb296be4cb945e4fd8a0c638010fb0783fc8b9ab"),
+    license: LICENSE_DIGEST_UNIX,
 };
 
 #[cfg_attr(
@@ -104,8 +109,8 @@ const ARTIFACT_LINUX_X64: Artifact<'static> = Artifact {
     kind: ArchiveKind::TarGz,
     executable_name: "cli-proxy-api",
     archive: "f9c6651318d833a6c84d8b260554872fdee04ab78cfa8e16e270bc4ba7e7947e",
-    executable: None,
-    license: LICENSE_DIGEST,
+    executable: Some("20a82370342cd9282187038253a95309c5f011921e13d370adc622cf941cd169"),
+    license: LICENSE_DIGEST_UNIX,
 };
 
 #[cfg_attr(
@@ -118,8 +123,8 @@ const ARTIFACT_LINUX_ARM64: Artifact<'static> = Artifact {
     kind: ArchiveKind::TarGz,
     executable_name: "cli-proxy-api",
     archive: "ea767472aaa8eedf0415a62942a55ea3f65f04f666b479b1e293effb4832df31",
-    executable: None,
-    license: LICENSE_DIGEST,
+    executable: Some("3d53c95ea3e5ecc7b1433a05e7e0c6cfbedd7845ecdd86a866e16f7b6b7d2d87"),
+    license: LICENSE_DIGEST_UNIX,
 };
 
 static INSTALL_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -299,7 +304,18 @@ pub fn installed_binary() -> Result<PathBuf, String> {
     if !verified_at(&directory, artifact)? {
         return Err("CPA core is not installed. Install it in Settings → Local routing".into());
     }
-    Ok(directory.join(artifact.executable_name))
+    let exe_path = directory.join(artifact.executable_name);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = fs::symlink_metadata(&exe_path) {
+            if meta.permissions().mode() & 0o111 == 0 {
+                fs::set_permissions(&exe_path, fs::Permissions::from_mode(0o755))
+                    .map_err(|e| format!("Restore CPA executable permissions: {e}"))?;
+            }
+        }
+    }
+    Ok(exe_path)
 }
 
 fn status() -> Result<CoreStatus, String> {
@@ -1009,5 +1025,42 @@ mod tests {
         };
         assert!(install_archive(&symlink_tar, &target, &artifact).is_err());
         assert!(!target.exists());
+    }
+
+    #[test]
+    fn all_platform_artifacts_have_pinned_hex_digests_and_os_license_checksums() {
+        let is_sha256_hex = |value: &str| {
+            value.len() == 64
+                && value
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        };
+        let all = [
+            ARTIFACT_WINDOWS_X64,
+            ARTIFACT_WINDOWS_ARM64,
+            ARTIFACT_MACOS_ARM64,
+            ARTIFACT_MACOS_X64,
+            ARTIFACT_LINUX_X64,
+            ARTIFACT_LINUX_ARM64,
+        ];
+        let mut targets = HashSet::new();
+        for artifact in all {
+            assert!(targets.insert(artifact.target));
+            assert!(is_sha256_hex(artifact.archive), "{}", artifact.target);
+            let exe = artifact
+                .executable
+                .expect("all targets must pin executable sha256");
+            assert!(is_sha256_hex(exe), "{}", artifact.target);
+            assert!(is_sha256_hex(artifact.license), "{}", artifact.target);
+            if artifact.target.starts_with("windows-") {
+                assert_eq!(artifact.kind, ArchiveKind::Zip);
+                assert_eq!(artifact.executable_name, "cli-proxy-api.exe");
+                assert_eq!(artifact.license, LICENSE_DIGEST_WINDOWS);
+            } else {
+                assert_eq!(artifact.kind, ArchiveKind::TarGz);
+                assert_eq!(artifact.executable_name, "cli-proxy-api");
+                assert_eq!(artifact.license, LICENSE_DIGEST_UNIX);
+            }
+        }
     }
 }
