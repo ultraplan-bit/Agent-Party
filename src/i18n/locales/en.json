@@ -3290,6 +3290,7 @@
       "newProvider": "New provider",
       "saveAndApply": "Save and apply",
       "savedApplyFailed": "Profile saved, but applying failed: {{detail}}",
+      "unsupportedLegacyFormat": "This profile uses an unsupported legacy format (missing MCP, Skills, or instruction selections) and cannot be saved or applied. Create a new profile instead; existing data will not be modified.",
       "globalSaveHint": "Save updates the profile; save and apply also updates this Agent’s global configuration immediately.",
       "projectSaveHint": "Saving updates this project profile. Deploy it to the selected directory to use the changes; other directories using it need separate deployment.",
       "projectModelProvider": "Model source provider",
@@ -3323,8 +3324,6 @@
       "global": "Global profile",
       "project": "Project profile"
     },
-    "createProviderHint": "Create a provider now to select it in the new profile, or choose one later in the editor.",
-    "createdProviderHint": "Saved in the provider library. Continue to use it in the profile draft, then save the profile to keep the reference.",
     "createGlobalDescription": "Continue to the editor, where you can save and apply this Agent’s global configuration.",
     "createProjectDescription": "Save this Agent’s project settings for deployment to one or more directories. Deploy manually when ready.",
     "copyToGlobal": "Copy as global profile",

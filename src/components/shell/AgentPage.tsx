@@ -113,9 +113,11 @@ export function AgentPage({
 }: AgentPageProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [profileTarget, setProfileTarget] = useState<"global" | "project">(
-    "global",
-  );
+  const [profileNav, setProfileNav] = useState<{
+    target: "global" | "project";
+    nonce: number;
+  }>({ target: "global", nonce: 0 });
+  const hasProfiles = appPageBelongsTo("profiles", activeApp);
   const { openclawHealthWarnings, modeAppId, providers, closeProviderPanels } =
     workspace;
   const {
@@ -294,7 +296,7 @@ export function AgentPage({
     }
   };
 
-  const openProfilesTab = appPageBelongsTo("profiles", activeApp)
+  const openProfilesTab = hasProfiles
     ? () => openProfileManagement("global")
     : undefined;
 
@@ -310,7 +312,7 @@ export function AgentPage({
   const openProfileManagement = (target: "global" | "project") => {
     const navigate = () => {
       closeProviderPanels();
-      setProfileTarget(target);
+      setProfileNav((prev) => ({ target, nonce: prev.nonce + 1 }));
       setCurrentView("profiles");
     };
     if (!confirmLeave(navigate)) navigate();
@@ -329,16 +331,16 @@ export function AgentPage({
           controls="main-content"
           value={activeTab}
           onValueChange={navigateToAgentView}
-          items={orderedPages.map((page) => ({
-            value: page,
-            label:
-              page === "agentPlugins" || page === "agentSettings" ? (
+          items={orderedPages.map((page) => {
+            const isGlobalOnlyPage =
+              hasProfiles &&
+              (page === "agentPlugins" || page === "agentSettings");
+            return {
+              value: page,
+              dividerBefore: isGlobalOnlyPage && page === globalPages[0],
+              label: isGlobalOnlyPage ? (
                 <span
-                  className={
-                    page === globalPages[0]
-                      ? "inline-flex items-center gap-1.5 border-s border-border ps-4"
-                      : "inline-flex items-center gap-1.5"
-                  }
+                  className="inline-flex items-center gap-1.5"
                   title={t("agentWorkspace.globalOnlyHint")}
                 >
                   {pageTabLabel(page)}
@@ -352,7 +354,7 @@ export function AgentPage({
               ) : (
                 <span
                   title={
-                    appPageBelongsTo("profiles", activeApp)
+                    hasProfiles
                       ? t("agentWorkspace.profileResourcesHint")
                       : undefined
                   }
@@ -360,7 +362,8 @@ export function AgentPage({
                   {pageTabLabel(page)}
                 </span>
               ),
-          }))}
+            };
+          })}
         />
       </div>
     );
@@ -377,9 +380,9 @@ export function AgentPage({
             className="min-h-0 flex-1 overflow-y-auto scroll-stable"
           >
             <ProfilesPage
-              key={`${activeApp}-${profileTarget}`}
+              key={`${activeApp}-${profileNav.target}-${profileNav.nonce}`}
               activeApp={activeApp}
-              initialTarget={profileTarget}
+              initialTarget={profileNav.target}
             />
           </div>
         );
@@ -446,9 +449,11 @@ export function AgentPage({
             aria-labelledby="agent-configuration-agentPlugins"
             className="flex min-h-0 flex-1 flex-col"
           >
-            <p className="mx-6 mt-4 rounded-control bg-subtle px-3 py-2 text-caption text-fg-2">
-              {t("agentWorkspace.globalOnlyHint")}
-            </p>
+            {hasProfiles && (
+              <p className="mx-6 mt-4 rounded-control bg-subtle px-3 py-2 text-caption text-fg-2">
+                {t("agentWorkspace.globalOnlyHint")}
+              </p>
+            )}
             <PluginsPage
               key={activeApp}
               embedded
@@ -533,7 +538,7 @@ export function AgentPage({
         }
         onOpenProjects={() => openProfileManagement("project")}
       />
-      {!appPageBelongsTo("profiles", activeApp) && (
+      {!hasProfiles && (
         <p
           className="mx-6 mt-2 text-caption text-fg-2"
           title={t("agentWorkspace.globalConfigHint")}

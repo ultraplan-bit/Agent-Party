@@ -3290,6 +3290,7 @@
       "newProvider": "新建供应商",
       "saveAndApply": "保存并应用",
       "savedApplyFailed": "方案已保存，但应用失败：{{detail}}",
+      "unsupportedLegacyFormat": "此方案属于旧版格式（缺少 MCP、Skills 或指令选择），无法直接保存或应用。请新建方案替代，原有数据不会被修改。",
       "globalSaveHint": "保存只更新方案；保存并应用会立即更新此 Agent 的全局配置。",
       "projectSaveHint": "保存只更新此项目方案；部署到所选目录后生效。其他引用此方案的目录需分别重新部署。",
       "projectModelProvider": "模型来源供应商",
@@ -3323,8 +3324,6 @@
       "global": "全局方案",
       "project": "项目方案"
     },
-    "createProviderHint": "可先新建供应商，创建方案后会自动选中；也可稍后在编辑器中选择。",
-    "createdProviderHint": "已保存到供应商库。继续创建后会带入方案草稿，保存方案才会保留引用。",
     "createGlobalDescription": "创建后进入编辑器，可保存并立即应用到此 Agent 的全局配置。",
     "createProjectDescription": "保存此 Agent 的项目配置，可部署到多个目录；创建后需手动部署。",
     "copyToGlobal": "复制为全局方案",

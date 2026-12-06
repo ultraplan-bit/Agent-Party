@@ -11,6 +11,8 @@ export interface PageTabItem<T extends string> {
   value: T;
   label: React.ReactNode;
   disabled?: boolean;
+  /** 在此页签前绘制视觉分隔线（不计入页签按钮宽度与下划线范围） */
+  dividerBefore?: boolean;
 }
 
 export interface PageTabsProps<T extends string> {
@@ -93,33 +95,43 @@ export function PageTabs<T extends string>({
         {items.map((item) => {
           const selected = item.value === value;
           return (
-            <button
-              key={item.value}
-              ref={(element) => {
-                refs.current[item.value] = element;
-              }}
-              type="button"
-              role="tab"
-              id={idPrefix ? `${idPrefix}-${item.value}` : undefined}
-              aria-selected={selected}
-              aria-controls={controls}
-              tabIndex={selected ? 0 : -1}
-              disabled={item.disabled}
-              onClick={() => onValueChange(item.value)}
-              onKeyDown={onKeyDown}
-              className={cn(
-                "h-full whitespace-nowrap border-b-2 px-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-fg-3",
-                small
-                  ? "inline-flex items-center gap-1.5 text-caption"
-                  : "-mb-px text-body",
-                "border-transparent",
-                selected
-                  ? "font-semibold text-fg-1"
-                  : "font-medium text-fg-2 hover:text-fg-1",
+            <React.Fragment key={item.value}>
+              {item.dividerBefore && (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "w-px shrink-0 bg-border",
+                    small ? "mb-2 h-3" : "mb-2.5 h-3.5",
+                  )}
+                />
               )}
-            >
-              {item.label}
-            </button>
+              <button
+                ref={(element) => {
+                  refs.current[item.value] = element;
+                }}
+                type="button"
+                role="tab"
+                id={idPrefix ? `${idPrefix}-${item.value}` : undefined}
+                aria-selected={selected}
+                aria-controls={controls}
+                tabIndex={selected ? 0 : -1}
+                disabled={item.disabled}
+                onClick={() => onValueChange(item.value)}
+                onKeyDown={onKeyDown}
+                className={cn(
+                  "h-full whitespace-nowrap border-b-2 px-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-fg-3",
+                  small
+                    ? "inline-flex items-center gap-1.5 text-caption"
+                    : "-mb-px text-body",
+                  "border-transparent",
+                  selected
+                    ? "font-semibold text-fg-1"
+                    : "font-medium text-fg-2 hover:text-fg-1",
+                )}
+              >
+                {item.label}
+              </button>
+            </React.Fragment>
           );
         })}
       </div>

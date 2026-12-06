@@ -3219,6 +3219,7 @@
       "newProvider": "Yeni sağlayıcı",
       "saveAndApply": "Kaydet ve uygula",
       "savedApplyFailed": "Profil kaydedildi ancak uygulanamadı: {{detail}}",
+      "unsupportedLegacyFormat": "Bu profil desteklenmeyen eski bir biçim kullanıyor (MCP, Skills veya talimat seçimleri eksik) ve kaydedilemez veya uygulanamaz. Bunun yerine yeni bir profil oluşturun; mevcut veriler değiştirilmez.",
       "globalSaveHint": "Kaydet yalnızca profili günceller; kaydet ve uygula, Agent genel yapılandırmasını da hemen günceller.",
       "projectSaveHint": "Kaydetme bu proje profilini günceller. Seçili dizine dağıtınca değişiklikler etkinleşir; diğer dizinlere ayrı ayrı dağıtılmalıdır.",
       "projectModelProvider": "Model kaynağı sağlayıcı",
@@ -3252,8 +3253,6 @@
       "global": "Genel profil",
       "project": "Proje profili"
     },
-    "createProviderHint": "Yeni profilde seçmek için şimdi bir sağlayıcı oluşturun veya daha sonra düzenleyicide seçin.",
-    "createdProviderHint": "Sağlayıcı kitaplığına kaydedildi. Devam ettiğinizde profil taslağına eklenir; bağlantıyı korumak için profili kaydedin.",
     "createGlobalDescription": "Oluşturduktan sonra düzenleyicide kaydedip bu Agent’ın genel yapılandırmasına uygulayabilirsiniz.",
     "createProjectDescription": "Bu Agent’ın proje ayarlarını bir veya daha fazla dizine dağıtmak için kaydeder. Hazır olduğunda elle dağıtın.",
     "copyToGlobal": "Genel profil olarak kopyala",

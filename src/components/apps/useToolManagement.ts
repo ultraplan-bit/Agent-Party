@@ -43,6 +43,7 @@ export function useToolManagement() {
     installationCheckErrors,
     toolActionErrors,
     loadingTools,
+    isCheckingUpdates,
   } = useSyncExternalStore(subscribeToolManagement, getToolManagementState);
   useEffect(ensureToolProgressListener, []);
   const toolVersions = toolVersionsCache?.data ?? EMPTY_TOOL_VERSIONS;
@@ -53,6 +54,7 @@ export function useToolManagement() {
       installReports,
       busyTools,
       loadingTools,
+      isCheckingUpdates,
       toolCheckErrors,
     },
     toolVersions,

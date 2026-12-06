@@ -23,6 +23,8 @@ import {
   recordInstallationCheck,
   recordActionError,
   commitToolVersionsToCache,
+  beginRemoteUpdateCheck,
+  endRemoteUpdateCheck,
   nextToolVersionRequest,
 } from "./toolStore";
 export function useToolInventory(
@@ -31,6 +33,7 @@ export function useToolInventory(
     installReports,
     busyTools,
     loadingTools,
+    isCheckingUpdates,
     toolCheckErrors,
   }: Pick<
     ReturnType<typeof getToolManagementState>,
@@ -38,6 +41,7 @@ export function useToolInventory(
     | "installReports"
     | "busyTools"
     | "loadingTools"
+    | "isCheckingUpdates"
     | "toolCheckErrors"
   >,
   toolVersions: ToolVersion[],
@@ -172,6 +176,7 @@ export function useToolInventory(
   // 仅当用户手动点击「检查更新」时请求远端最新版本，完成后更新全量检查时间戳。
   const loadAllToolVersions = useCallback(async () => {
     setIsLoadingTools(true);
+    beginRemoteUpdateCheck();
     const environmentRevision = toolEnvironmentSequence;
     try {
       await Promise.all(
@@ -190,6 +195,7 @@ export function useToolInventory(
           completedRemoteAt: Date.now(),
         });
       }
+      endRemoteUpdateCheck();
       setIsLoadingTools(false);
     }
   }, [wslShellByTool, refreshToolVersions]);
@@ -390,6 +396,7 @@ export function useToolInventory(
   return {
     isLoadingTools:
       isLoadingTools ||
+      isCheckingUpdates ||
       TOOL_NAMES.some(
         (name) =>
           loadingTools[name] &&

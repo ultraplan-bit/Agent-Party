@@ -179,8 +179,9 @@ impl ProviderService {
                     return Ok(true);
                 }
                 AppType::ClaudeDesktop => {
-                    // 要经路由的卡直连写不进去，路由模式下配置文件归路由那家：只存行。
-                    if !crate::mode::current::is_proxy(&app_type)
+                    // 要经路由的卡直连写不进去，路由模式下配置文件归路由那家；add_to_live=false（如 Profile 内新建供应商）只存行。
+                    if add_to_live
+                        && !crate::mode::current::is_proxy(&app_type)
                         && !crate::claude_desktop_config::needs_routing(&provider)
                     {
                         crate::claude_desktop_config::write_direct(

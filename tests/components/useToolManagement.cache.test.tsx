@@ -282,4 +282,45 @@ describe("tool inventory local and remote cache", () => {
       [["claude"], {}, true],
     ]);
   });
+
+  it("keeps isLoadingTools true across unmount and remount during a manual remote update check", async () => {
+    const { useToolManagement, TOOL_NAMES } = await loadTools();
+    const first = renderHook(() => useToolManagement());
+    await waitFor(() =>
+      expect(first.result.current.isLoadingTools).toBe(false),
+    );
+    const pendingRemote = new Map<string, ReturnType<typeof deferred<ToolVersion[]>>>(
+      TOOL_NAMES.map((tool) => [tool, deferred<ToolVersion[]>()]),
+    );
+    mocks.getToolVersions.mockImplementation(
+      (tools?: string[], _wsl?: unknown, skipRemote?: boolean) => {
+        if (!skipRemote && tools?.length === 1) {
+          const entry = pendingRemote.get(tools[0]);
+          if (entry) return entry.promise;
+        }
+        return Promise.resolve((tools ?? []).map((name) => version(name)));
+      },
+    );
+
+    let checkPromise!: Promise<void>;
+    act(() => {
+      checkPromise = first.result.current.checkForUpdates();
+    });
+    expect(first.result.current.isLoadingTools).toBe(true);
+    first.unmount();
+
+    const second = renderHook(() => useToolManagement());
+    expect(second.result.current.isLoadingTools).toBe(true);
+
+    await act(async () => {
+      for (const [tool, gate] of pendingRemote) {
+        gate.resolve([version(tool, "2.0.0")]);
+      }
+      await checkPromise;
+    });
+    await waitFor(() =>
+      expect(second.result.current.isLoadingTools).toBe(false),
+    );
+    expect(second.result.current.updatableToolNames).toEqual(TOOL_NAMES);
+  });
 });

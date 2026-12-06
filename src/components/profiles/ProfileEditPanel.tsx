@@ -25,7 +25,10 @@ import type { Prompt } from "@/lib/api/prompts";
 import type { InstalledSkill } from "@/lib/api/skills";
 import type { McpServersMap, Provider } from "@/types";
 import { extractErrorMessage } from "@/utils/errorUtils";
-import { providerModelDefaults } from "./ProfileModelFields";
+import {
+  applyProviderModelDefaults,
+  providerModelDefaults,
+} from "./ProfileModelFields";
 
 const ProfileAddProvider = lazy(() => import("./ProfileAddProvider"));
 
@@ -34,7 +37,6 @@ interface ProfileEditPanelProps {
   scope: ProfileScope;
   projectPath?: string;
   initialProjectConnection?: "direct";
-  initialProviderId?: string;
   initialTab?: "models" | "behavior" | "resources" | "instructions";
   onClose: () => void;
 }
@@ -44,7 +46,6 @@ export function ProfileEditPanel({
   scope,
   projectPath,
   initialProjectConnection,
-  initialProviderId,
   initialTab,
   onClose,
 }: ProfileEditPanelProps) {
@@ -81,7 +82,6 @@ export function ProfileEditPanel({
         scope={scope}
         projectPath={projectPath}
         initialProjectConnection={initialProjectConnection}
-        initialProviderId={initialProviderId}
         initialTab={initialTab}
         onClose={onClose}
         providers={providers.data ?? {}}
@@ -131,7 +131,6 @@ function ProfileEditForm({
   scope,
   projectPath,
   initialProjectConnection,
-  initialProviderId,
   initialTab = "models",
   onClose,
   providers,
@@ -150,6 +149,15 @@ function ProfileEditForm({
   const saving = useRef(false);
   const providerSelect = useRef<HTMLSelectElement>(null);
   const [addingProvider, setAddingProvider] = useState(false);
+  const [addedProviders, setAddedProviders] = useState<
+    Record<string, Provider>
+  >({});
+  const effectiveProviders = { ...addedProviders, ...providers };
+  const unsupportedLegacyResources =
+    scope !== "claude-desktop" &&
+    (profile.payload.mcp[scope] === null ||
+      profile.payload.skills[scope] === null ||
+      profile.payload.prompts[scope] === null);
   const connectionStatus = useQuery({
     queryKey: ["profile-connection", projectPath ?? null],
     queryFn: () => profilesApi.getConnectionStatus(projectPath),
@@ -207,7 +215,7 @@ function ProfileEditForm({
     if (draft !== initialDraft.current) setConfirmDiscard(true);
     else onClose();
   };
-  const provider = providers[config.providerId ?? ""];
+  const provider = effectiveProviders[config.providerId ?? ""];
   const projectDirect =
     project &&
     scope === "claude" &&
@@ -216,21 +224,18 @@ function ProfileEditForm({
   const checkingConnection =
     connectionStatus.isPending && !connectionStatus.data;
   useEffect(() => {
-    const projectConnection =
+    if (
       project &&
       scope === "claude" &&
-      (initialProjectConnection === "direct" || Boolean(initialProviderId));
-    if (projectConnection || initialProviderId) {
+      initialProjectConnection === "direct"
+    ) {
       setConfig((current) => ({
         ...current,
-        ...(initialProviderId ? { providerId: initialProviderId } : {}),
-        ...(projectConnection
-          ? { claudeProjectConnection: "direct" as const }
-          : {}),
+        claudeProjectConnection: "direct",
       }));
       providerSelect.current?.focus();
     }
-  }, [initialProjectConnection, initialProviderId, project, scope]);
+  }, [initialProjectConnection, project, scope]);
   const chooseProjectProvider = () => {
     setConfig((current) => ({ ...current, claudeProjectConnection: "direct" }));
     providerSelect.current?.focus();
@@ -262,6 +267,7 @@ function ProfileEditForm({
       !name.trim() ||
       saving.current ||
       busy ||
+      unsupportedLegacyResources ||
       invalidModel ||
       missingProjectProvider ||
       nativeError
@@ -373,6 +379,7 @@ function ProfileEditForm({
               disabled={
                 !name.trim() ||
                 busy ||
+                unsupportedLegacyResources ||
                 invalidModel ||
                 missingProjectProvider ||
                 Boolean(nativeError)
@@ -387,6 +394,7 @@ function ProfileEditForm({
                 disabled={
                   !name.trim() ||
                   busy ||
+                  unsupportedLegacyResources ||
                   invalidModel ||
                   missingProjectProvider ||
                   Boolean(nativeError)
@@ -455,6 +463,14 @@ function ProfileEditForm({
             void save(!project);
           }}
         >
+          {unsupportedLegacyResources && (
+            <div
+              role="alert"
+              className="rounded-control bg-warning-soft px-3 py-2 text-sm text-warning-text"
+            >
+              {t("profiles.editor.unsupportedLegacyFormat")}
+            </div>
+          )}
           {missingProjectProvider && tab !== "models" && (
             <div
               role="alert"
@@ -529,7 +545,7 @@ function ProfileEditForm({
                 setName={setName}
                 config={config}
                 setConfig={setConfig}
-                providers={providers}
+                providers={effectiveProviders}
                 provider={provider}
                 providerSelect={providerSelect}
                 connectionStatus={connectionStatus}
@@ -584,13 +600,20 @@ function ProfileEditForm({
             scope={scope}
             onClose={() => setAddingProvider(false)}
             onAdded={(added) => {
-              setConfig((current) => ({
-                ...current,
-                providerId: added.id,
-                ...(project && scope === "claude"
-                  ? { claudeProjectConnection: "direct" as const }
-                  : {}),
-              }));
+              setAddedProviders((prev) => ({ ...prev, [added.id]: added }));
+              setConfig((current) =>
+                applyProviderModelDefaults(
+                  {
+                    ...current,
+                    providerId: added.id,
+                    ...(project && scope === "claude"
+                      ? { claudeProjectConnection: "direct" as const }
+                      : {}),
+                  },
+                  added,
+                  scope,
+                ),
+              );
               setAddingProvider(false);
             }}
           />

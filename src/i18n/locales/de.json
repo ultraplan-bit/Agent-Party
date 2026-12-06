@@ -3290,6 +3290,7 @@
       "newProvider": "Neuer Anbieter",
       "saveAndApply": "Speichern und anwenden",
       "savedApplyFailed": "Profil gespeichert, aber Anwendung fehlgeschlagen: {{detail}}",
+      "unsupportedLegacyFormat": "Dieses Profil verwendet ein nicht unterstütztes altes Format (fehlende MCP-, Skills- oder Anweisungsauswahl) und kann nicht gespeichert oder angewendet werden. Erstellen Sie stattdessen ein neues Profil; bestehende Daten bleiben unverändert.",
       "globalSaveHint": "Speichern aktualisiert das Profil; Speichern und anwenden aktualisiert sofort auch die globale Agent-Konfiguration.",
       "projectSaveHint": "Speichern aktualisiert dieses Projektprofil. Änderungen im gewählten Verzeichnis bereitstellen; andere Verzeichnisse benötigen eine eigene Bereitstellung.",
       "projectModelProvider": "Anbieter der Modelle",
@@ -3323,8 +3324,6 @@
       "global": "Globales Profil",
       "project": "Projektprofil"
     },
-    "createProviderHint": "Erstellen Sie jetzt einen Anbieter für das neue Profil oder wählen Sie später einen im Editor aus.",
-    "createdProviderHint": "In der Anbieterbibliothek gespeichert. Beim Fortfahren wird er in den Profilentwurf übernommen. Speichern Sie das Profil, um die Verknüpfung zu behalten.",
     "createGlobalDescription": "Im Editor können Sie das Profil speichern und auf die globale Agent-Konfiguration anwenden.",
     "createProjectDescription": "Speichert Projekteinstellungen dieses Agents für ein oder mehrere Verzeichnisse. Anschließend manuell bereitstellen.",
     "copyToGlobal": "Als globales Profil kopieren",

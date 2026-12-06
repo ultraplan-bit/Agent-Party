@@ -146,7 +146,12 @@ const profile = (
       codex: null,
       [capturedScope]: [],
     },
-    prompts: { claude: null, "claude-desktop": null, codex: null },
+    prompts: {
+      claude: null,
+      "claude-desktop": null,
+      codex: null,
+      ...(capturedScope === "claude-desktop" ? {} : { [capturedScope]: "" }),
+    },
   },
 });
 
@@ -768,292 +773,102 @@ describe("ProfilesPage", () => {
     },
   );
 
-  it.each([
-    ["claude", "global", "blank", true],
-    ["claude", "project", "project", false],
-    ["codex", "global", "current", true],
-    ["codex", "project", "blank", false],
-    ["claude-desktop", "global", "blank", true],
-  ] as const)(
-    "creates a provider during the first %s %s profile step from %s (existing providers=%s)",
-    async (scope, target, source, withExistingProviders) => {
-      availableProviders = withExistingProviders ? { ...providerLibrary } : {};
-      const name = `New ${scope} ${target}`;
-      const created = { ...profile(scope, target), name };
-      if (source === "current") {
-        created.payload.providers[scope] = "provider-a";
-        created.payload.mcp[scope] = ["mcp-a"];
-        created.payload.skills[scope] = ["skill-a"];
-        created.payload.prompts[scope] = "prompt-a";
-      }
-      if (source === "project") created.payload.mcp[scope] = ["mcp-b"];
-      mocks.create.mockImplementation(async () => {
-        profiles = [created];
-        return created;
-      });
-      mocks.importProject.mockImplementation(async () => {
-        profiles = [created];
-        return { profile: created, warnings: [] };
-      });
-      renderWithQueryClient(
-        <ProfilesPage activeApp={scope} projectOnly={target === "project"} />,
-      );
-      fireEvent.click(
-        await screen.findByRole("button", {
-          name: "profiles.createFromCurrent",
-        }),
-      );
-      const creation = within(
-        screen.getByRole("region", { name: "profiles.createFromCurrent" }),
-      );
-      // The first step must offer this even before a Profile has been created.
-      expect(
-        creation.getByRole("button", { name: /profiles.editor.newProvider/ }),
-      ).toBeEnabled();
-      fireEvent.change(creation.getByLabelText("profiles.editor.name"), {
-        target: { value: name },
-      });
-      fireEvent.click(
-        creation.getByRole("radio", {
-          name: new RegExp(`profiles.createSource.${source}`),
-        }),
-      );
-      if (source === "project") {
-        fireEvent.click(
-          creation.getByRole("button", { name: "profiles.projectPath.pick" }),
-        );
-        await waitFor(() =>
-          expect(
-            creation.getByLabelText("profiles.projectPath.label"),
-          ).toHaveValue("/projects/demo"),
-        );
-      }
-      fireEvent.click(
-        creation.getByRole("button", { name: /profiles.editor.newProvider/ }),
-      );
-      expect(
-        await screen.findByRole("dialog", { name: "add-provider-direct" }),
-      ).toHaveAttribute("data-app", scope);
-      fireEvent.click(screen.getByRole("button", { name: "save-provider" }));
-      await waitFor(() =>
-        expect(
-          screen.queryByRole("dialog", { name: "add-provider-direct" }),
-        ).not.toBeInTheDocument(),
-      );
-      const added = Object.values(availableProviders).find(
-        (provider) => provider.name === "New project provider",
-      )!;
-      expect(added).toBeDefined();
-      expect(creation.getByText("New project provider")).toBeVisible();
-      expect(creation.getByLabelText("profiles.editor.name")).toHaveValue(name);
-      expect(
-        creation.getByRole("radio", {
-          name: new RegExp(`profiles.createSource.${source}`),
-        }),
-      ).toBeChecked();
-      if (source === "project")
-        expect(
-          creation.getByLabelText("profiles.projectPath.label"),
-        ).toHaveValue("/projects/demo");
-      expect(mocks.create).not.toHaveBeenCalled();
-      expect(mocks.importProject).not.toHaveBeenCalled();
-      expect(mocks.saveConfig).not.toHaveBeenCalled();
-      expect(mocks.apply).not.toHaveBeenCalled();
-      expect(mocks.deploy).not.toHaveBeenCalled();
-      expect(hasUnsavedChanges()).toBe(true);
-      expect(mocks.invoke).toHaveBeenCalledWith(
-        "add_provider",
-        expect.objectContaining({
-          app: scope,
-          addToLive: false,
-          editorSave:
-            scope === "claude-desktop"
-              ? undefined
-              : { base: {}, connectionOnly: true },
-        }),
-      );
-      fireEvent.click(
-        creation.getByRole("button", { name: "profiles.createAndEdit" }),
-      );
-      await waitFor(() =>
-        expect(
-          screen.getByLabelText(
-            scope === "codex" && target === "project"
-              ? "profiles.editor.projectModelProvider"
-              : "profiles.editor.provider",
-          ),
-        ).toHaveValue(added.id),
-      );
-      const editor = within(
-        screen.getByRole("region", { name: "profiles.editor.title" }),
-      );
-      expect(editor.getByLabelText("profiles.editor.name")).toHaveValue(name);
-      expect(hasUnsavedChanges()).toBe(true);
-      if (scope === "claude" && target === "project") {
-        expect(
-          editor.getByLabelText("profiles.editor.projectConnection"),
-        ).toHaveValue("direct");
-        expect(mocks.connectionStatus).toHaveBeenCalledWith({
-          projectPath: "/projects/demo",
-        });
-      } else {
-        expect(
-          editor.queryByLabelText("profiles.editor.projectConnection"),
-        ).not.toBeInTheDocument();
-      }
-      if (source === "project")
-        expect(mocks.importProject).toHaveBeenCalledWith({
-          name,
-          scope,
-          projectPath: "/projects/demo",
-        });
-      else
-        expect(mocks.create).toHaveBeenCalledWith({
-          name,
-          scope,
-          source,
-          target,
-        });
-      fireEvent.click(editor.getByRole("button", { name: "common.back" }));
-      expect(
-        await screen.findByText("common.unsavedLeaveTitle"),
-      ).toBeInTheDocument();
-      fireEvent.click(
-        screen.getByRole("button", { name: "common.unsavedLeaveCancel" }),
-      );
-      fireEvent.click(editor.getByRole("button", { name: "common.save" }));
-      await waitFor(() =>
-        expect(mocks.saveConfig).toHaveBeenCalledWith(
-          expect.objectContaining({
-            id: created.id,
-            scope,
-            config: expect.objectContaining({ providerId: added.id }),
-          }),
-        ),
-      );
-      const saved = mocks.saveConfig.mock.calls[0][0].config;
-      if (source === "current")
-        expect(saved).toEqual(
-          expect.objectContaining({
-            mcpIds: ["mcp-a"],
-            skillIds: ["skill-a"],
-            promptId: "prompt-a",
-          }),
-        );
-      if (source === "project") expect(saved.mcpIds).toEqual(["mcp-b"]);
-      if (scope === "claude" && target === "project")
-        expect(saved.claudeProjectConnection).toBe("direct");
-      else expect(saved).not.toHaveProperty("claudeProjectConnection");
-      expect(profiles[0].payload.providers[scope]).toBe(added.id);
-      expect(mocks.apply).not.toHaveBeenCalled();
-      expect(mocks.deploy).not.toHaveBeenCalled();
-    },
-  );
-
-  it("returns from cancelled provider creation with the first-step profile draft intact", async () => {
-    renderWithQueryClient(<ProfilesPage activeApp="claude" projectOnly />);
+  it("keeps provider creation inside the Models tab after creating a profile instead of the create dialog", async () => {
+    const created = { ...profile("claude", "global"), name: "Clean Start" };
+    mocks.create.mockImplementation(async () => {
+      profiles = [created];
+      return created;
+    });
+    renderWithQueryClient(<ProfilesPage activeApp="claude" />);
     fireEvent.click(
       await screen.findByRole("button", { name: "profiles.createFromCurrent" }),
     );
     const creation = within(
       screen.getByRole("region", { name: "profiles.createFromCurrent" }),
     );
+    expect(
+      creation.queryByRole("button", { name: /profiles.editor.newProvider/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      creation.queryByLabelText("profiles.editor.provider"),
+    ).not.toBeInTheDocument();
     fireEvent.change(creation.getByLabelText("profiles.editor.name"), {
-      target: { value: "Unfinished profile" },
+      target: { value: "Clean Start" },
     });
     fireEvent.click(
-      creation.getByRole("radio", { name: /profiles.createSource.project/ }),
-    );
-    fireEvent.click(
-      creation.getByRole("button", { name: "profiles.projectPath.pick" }),
-    );
-    await waitFor(() =>
-      expect(creation.getByLabelText("profiles.projectPath.label")).toHaveValue(
-        "/projects/demo",
-      ),
-    );
-    fireEvent.click(
-      creation.getByRole("button", { name: /profiles.editor.newProvider/ }),
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "cancel-provider" }),
-    );
-    expect(creation.getByLabelText("profiles.editor.name")).toHaveValue(
-      "Unfinished profile",
+      creation.getByRole("button", { name: "profiles.createAndEdit" }),
     );
     expect(
-      creation.getByRole("radio", { name: /profiles.createSource.project/ }),
-    ).toBeChecked();
-    expect(creation.getByLabelText("profiles.projectPath.label")).toHaveValue(
-      "/projects/demo",
+      await screen.findByRole("button", {
+        name: "profiles.editor.newProvider",
+      }),
+    ).toBeEnabled();
+    const editor = within(
+      screen.getByRole("region", { name: "profiles.editor.title" }),
     );
     expect(
-      mocks.invoke.mock.calls.filter(([command]) => command === "add_provider"),
-    ).toHaveLength(0);
-    expect(mocks.create).not.toHaveBeenCalled();
-    expect(mocks.importProject).not.toHaveBeenCalled();
-    expect(mocks.saveConfig).not.toHaveBeenCalled();
+      editor.getByRole("option", { name: "+ profiles.editor.newProvider" }),
+    ).toBeInTheDocument();
   });
 
-  it("keeps the new provider and first-step values when creating a profile fails, then retries without duplicating the provider", async () => {
-    const created = { ...profile("codex"), name: "Retry profile" };
-    mocks.create
-      .mockRejectedValueOnce(new Error("create rejected"))
-      .mockImplementationOnce(async () => {
-        profiles = [created];
-        return created;
-      });
-    renderWithQueryClient(<ProfilesPage activeApp="codex" />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "profiles.createFromCurrent" }),
-    );
-    const creation = within(
-      screen.getByRole("region", { name: "profiles.createFromCurrent" }),
-    );
-    fireEvent.change(creation.getByLabelText("profiles.editor.name"), {
-      target: { value: "Retry profile" },
+  it("fills empty model defaults from a newly created provider in the Models tab without overwriting edited models", async () => {
+    const blank = profile("claude", "global");
+    profiles = [blank];
+    availableProviders = {};
+    const prevImpl = mocks.invoke.getMockImplementation();
+    mocks.invoke.mockImplementation(async (command: string, args: unknown) => {
+      if (command === "add_provider") {
+        const provider = (args as { provider: Provider }).provider;
+        provider.settingsConfig = {
+          env: {
+            ANTHROPIC_BASE_URL: "https://project.example",
+            ANTHROPIC_AUTH_TOKEN: "test-only",
+            ANTHROPIC_MODEL: "preset-claude-model",
+          },
+        };
+        availableProviders[provider.id] = provider;
+        return true;
+      }
+      return prevImpl?.(command, args);
     });
-    fireEvent.click(
-      creation.getByRole("radio", { name: /profiles.createSource.current/ }),
+    renderWithQueryClient(
+      <ProfileEditPanel profile={blank} scope="claude" onClose={vi.fn()} />,
     );
     fireEvent.click(
-      creation.getByRole("button", { name: /profiles.editor.newProvider/ }),
+      await screen.findByRole("button", { name: "profiles.editor.newProvider" }),
     );
     fireEvent.click(
       await screen.findByRole("button", { name: "save-provider" }),
     );
     await waitFor(() =>
-      expect(creation.getByText("New project provider")).toBeVisible(),
+      expect(
+        screen.queryByRole("dialog", { name: "add-provider-direct" }),
+      ).not.toBeInTheDocument(),
     );
-    const added = Object.values(availableProviders).find(
-      (provider) => provider.name === "New project provider",
-    )!;
-    fireEvent.click(
-      creation.getByRole("button", { name: "profiles.createAndEdit" }),
-    );
-    await waitFor(() => expect(mocks.error).toHaveBeenCalled());
-    expect(creation.getByLabelText("profiles.editor.name")).toHaveValue(
-      "Retry profile",
+    const added = Object.values(availableProviders)[0];
+    expect(screen.getByLabelText("profiles.editor.provider")).toHaveValue(
+      added.id,
     );
     expect(
-      creation.getByRole("radio", { name: /profiles.createSource.current/ }),
-    ).toBeChecked();
-    expect(creation.getByText("New project provider")).toBeVisible();
-    expect(mocks.saveConfig).not.toHaveBeenCalled();
-    fireEvent.click(
-      creation.getByRole("button", { name: "profiles.createAndEdit" }),
+      screen.getByLabelText("profiles.editor.model", { selector: "input" }),
+    ).toHaveValue("preset-claude-model");
+  });
+
+  it("shows an explicit warning and disables save when opening a legacy profile with null resource slots", async () => {
+    const legacy = profile("claude", "global");
+    legacy.payload.mcp.claude = null;
+    legacy.payload.skills.claude = null;
+    legacy.payload.prompts.claude = null;
+    renderWithQueryClient(
+      <ProfileEditPanel profile={legacy} scope="claude" onClose={vi.fn()} />,
     );
-    await waitFor(() =>
-      expect(screen.getByLabelText("profiles.editor.provider")).toHaveValue(
-        added.id,
-      ),
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "profiles.editor.unsupportedLegacyFormat",
     );
+    expect(screen.getByRole("button", { name: "common.save" })).toBeDisabled();
     expect(
-      mocks.invoke.mock.calls.filter(([command]) => command === "add_provider"),
-    ).toHaveLength(1);
-    expect(mocks.create).toHaveBeenCalledTimes(2);
-    expect(mocks.apply).not.toHaveBeenCalled();
-    expect(mocks.deploy).not.toHaveBeenCalled();
+      screen.getByRole("button", { name: "profiles.editor.saveAndApply" }),
+    ).toBeDisabled();
   });
 
   it("keeps Claude Desktop global and returns from an unfinished create page without saving", async () => {
