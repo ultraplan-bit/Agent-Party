@@ -323,7 +323,8 @@ fn apply_to_target(
         &target.path,
         || target.replace(expected_revision, &prompt.content),
         || state.db.save_prompt_application(app, &application),
-    )
+    )?;
+    crate::services::profile::ProfileService::mark_current_stale(&state.db, app)
 }
 
 fn remove_from_target(
@@ -342,7 +343,8 @@ fn remove_from_target(
         ));
     }
     if snapshot.content.is_none() {
-        return state.db.delete_prompt_application(app);
+        state.db.delete_prompt_application(app)?;
+        return crate::services::profile::ProfileService::mark_current_stale(&state.db, app);
     }
     if !snapshot.managed {
         return Err(AppError::Conflict(format!(
@@ -354,7 +356,8 @@ fn remove_from_target(
         &target.path,
         || target.replace(expected_revision, ""),
         || state.db.delete_prompt_application(app),
-    )
+    )?;
+    crate::services::profile::ProfileService::mark_current_stale(&state.db, app)
 }
 
 #[cfg(test)]

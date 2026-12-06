@@ -60,7 +60,6 @@ fn resource_names_survive_missing_references_and_do_not_change_deployment_identi
     state.db.save_profile(&profile).unwrap();
     let config = ProfileConfig {
         claude_project_connection: Default::default(),
-        follow_global_resources: false,
         native_config: None,
         provider_id: None,
         model: String::new(),
@@ -219,6 +218,8 @@ fn editing_an_applied_profile_marks_only_that_agent_as_pending() {
     let mut profile = state.db.get_profile("profile").unwrap().unwrap();
     let mut payload: ProfilePayload = serde_json::from_str(&profile.payload).unwrap();
     payload.mcp.codex = Some(vec![]);
+    payload.skills.codex = Some(vec![]);
+    payload.prompts.codex = Some(NO_ACTIVE_PROMPT.into());
     profile.payload = serde_json::to_string(&payload).unwrap();
     state.db.save_profile(&profile).unwrap();
     test_projects::deploy(&state, &profile.id, ProfileScope::Claude, None).unwrap();
@@ -233,7 +234,6 @@ fn editing_an_applied_profile_marks_only_that_agent_as_pending() {
         ProfileScope::Claude,
         crate::services::profile::ProfileConfig {
             claude_project_connection: Default::default(),
-            follow_global_resources: false,
             native_config: None,
             provider_id: None,
             model: "claude-sonnet-4-6".into(),
@@ -280,6 +280,8 @@ fn deployed_profile_selection_is_shared_per_project_and_agent_and_tolerates_bad_
     let mut a = state.db.get_profile("profile").unwrap().unwrap();
     let mut payload: ProfilePayload = serde_json::from_str(&a.payload).unwrap();
     payload.mcp.codex = Some(vec!["filesystem".into()]);
+    payload.skills.codex = Some(vec![]);
+    payload.prompts.codex = Some(NO_ACTIVE_PROMPT.into());
     a.payload = serde_json::to_string(&payload).unwrap();
     state.db.save_profile(&a).unwrap();
     let mut b = a.clone();

@@ -4,6 +4,145 @@ use super::*;
 
 #[test]
 #[serial]
+fn blank_profiles_clear_managed_resources_globally_and_in_projects() {
+    use crate::services::profile::{ProfileService, ProfileSource};
+    use crate::services::{McpService, PromptService};
+
+    let (_home, state) = test_state();
+    seed_mcp_and_skill(&state);
+    state
+        .db
+        .save_prompt(&crate::prompt::Prompt {
+            id: "rules".into(),
+            name: "Rules".into(),
+            content: "Project rules".into(),
+            description: None,
+            tags: None,
+            created_at: None,
+            updated_at: None,
+        })
+        .unwrap();
+    for scope in [ProfileScope::Claude, ProfileScope::Codex] {
+        let app = scope.apps()[0].clone();
+        McpService::toggle_app(&state, "filesystem", app.clone(), true).unwrap();
+        SkillService::toggle_app(&state.db, "skill-id", &app, true).unwrap();
+        PromptService::enable_prompt(&state, app.clone(), "rules").unwrap();
+        let global = ProfileService::create_from(
+            &state,
+            "Empty",
+            scope,
+            ProfileSource::Blank,
+            crate::database::ProfileTarget::Global,
+        )
+        .unwrap();
+        let warnings = ProfileService::apply(&state, &global.id, scope).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(!state.db.get_all_mcp_servers().unwrap()["filesystem"]
+            .apps
+            .is_enabled_for(&app));
+        assert!(!state
+            .db
+            .get_installed_skill("skill-id")
+            .unwrap()
+            .unwrap()
+            .apps
+            .is_enabled_for(&app));
+        assert!(state.db.get_prompt_application(&app).unwrap().is_none());
+        assert!(!state.db.is_current_profile_stale(scope.as_str()).unwrap());
+        // A manual Skill change keeps the Profile selected and records the deviation.
+        SkillService::toggle_app(&state.db, "skill-id", &app, true).unwrap();
+        assert!(state.db.is_current_profile_stale(scope.as_str()).unwrap());
+        assert_eq!(
+            state
+                .db
+                .get_current_profile_id(scope.as_str())
+                .unwrap()
+                .as_deref(),
+            Some(global.id.as_str())
+        );
+        ProfileService::apply(&state, &global.id, scope).unwrap();
+
+        let project = tempfile::tempdir().unwrap();
+        seed_profile(
+            &state,
+            project.path(),
+            scope,
+            Some(vec!["filesystem".into()]),
+            Some(vec!["skill-id".into()]),
+        );
+        let mut selected = state.db.get_profile("profile").unwrap().unwrap();
+        let mut payload: ProfilePayload = serde_json::from_str(&selected.payload).unwrap();
+        *payload.prompts.get_mut(&app).unwrap() = Some("rules".into());
+        selected.payload = serde_json::to_string(&payload).unwrap();
+        state.db.save_profile(&selected).unwrap();
+        test_projects::deploy(&state, &selected.id, scope, None).unwrap();
+        let blank = ProfileService::create_from(
+            &state,
+            "Empty project",
+            scope,
+            ProfileSource::Blank,
+            crate::database::ProfileTarget::Project,
+        )
+        .unwrap();
+        let result = test_projects::deploy(&state, &blank.id, scope, None).unwrap();
+        assert!(matches!(result, ProjectDeployResult::Applied { .. }));
+        assert!(!project
+            .path()
+            .join(instruction_relative_path(&app).unwrap())
+            .exists());
+        assert!(!project
+            .path()
+            .join(skill_relative_path(&app, "project-skill").unwrap())
+            .exists());
+        let document =
+            ProjectMcpDocument::open(&project.path().canonicalize().unwrap(), &app).unwrap();
+        if scope == ProfileScope::Claude {
+            assert!(document.entry_hash("filesystem").unwrap().is_none());
+        } else {
+            let document: toml_edit::DocumentMut =
+                fs::read_to_string(project.path().join(".codex/config.toml"))
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+            assert_eq!(
+                document["mcp_servers"]["filesystem"]["enabled"].as_bool(),
+                Some(false)
+            );
+        }
+        let manifest = load_manifest(project.path(), app.as_str()).unwrap();
+        assert!(manifest.skills.is_empty());
+        assert!(manifest.instruction_hash.is_none());
+    }
+}
+
+#[test]
+#[serial]
+fn project_deployment_rejects_missing_resource_selection_before_writing() {
+    let (_home, state) = test_state();
+    let project = tempfile::tempdir().unwrap();
+    seed_profile(
+        &state,
+        project.path(),
+        ProfileScope::Claude,
+        Some(vec![]),
+        Some(vec![]),
+    );
+    let mut profile = state.db.get_profile("profile").unwrap().unwrap();
+    let mut payload: ProfilePayload = serde_json::from_str(&profile.payload).unwrap();
+    payload.skills.claude = None;
+    profile.payload = serde_json::to_string(&payload).unwrap();
+    state.db.save_profile(&profile).unwrap();
+    let error = test_projects::deploy(&state, &profile.id, ProfileScope::Claude, None).unwrap_err();
+    assert!(error.to_string().contains("不支持的"));
+    assert!(project.path().read_dir().unwrap().next().is_none());
+    assert_eq!(
+        state.db.get_profile(&profile.id).unwrap().unwrap().payload,
+        profile.payload
+    );
+}
+
+#[test]
+#[serial]
 fn deploys_claude_skills_and_mcp_without_changing_global_enable_flags() {
     let (_home, state) = test_state();
     let project = tempfile::tempdir().unwrap();

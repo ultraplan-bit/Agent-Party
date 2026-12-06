@@ -1,6 +1,7 @@
+import { webcrypto } from "node:crypto";
 import { useState } from "react";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import {
   ProfileModelFields,
   providerModelDefaults,
@@ -42,7 +43,6 @@ function Harness({
   const [config, setConfig] = useState<ProfileConfig>({
     providerId: provider.id,
     ...providerModelDefaults(provider, scope),
-    followGlobalResources: false,
     mcpIds: ["kept-mcp"],
     skillIds: ["kept-skill"],
     promptId: "kept-prompt",
@@ -61,6 +61,8 @@ function Harness({
   );
 }
 const draft = () => JSON.parse(screen.getByTestId("draft").textContent ?? "{}");
+
+afterEach(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
   mocks.fetch.mockReset().mockResolvedValue([]);
@@ -142,6 +144,47 @@ describe("Profile models reuse provider editing", () => {
         reasoningLevels: ["high"],
       }),
     ]);
+  });
+
+  it("restores fetched candidates in the profile mapping dropdown after reopening", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    Element.prototype.scrollIntoView ??= vi.fn();
+    localStorage.clear();
+    const provider: Provider = {
+      id: "cache-provider",
+      name: "Cached provider",
+      settingsConfig: {
+        env: {
+          ANTHROPIC_BASE_URL: "https://cache.example.test/v1",
+          ANTHROPIC_AUTH_TOKEN: "cache-fixture-key",
+          ANTHROPIC_MODEL: "existing-selection",
+        },
+      },
+    };
+    mocks.fetch.mockResolvedValue([
+      { id: "persisted-candidate", ownedBy: "cache-provider" },
+    ]);
+    const editor = renderWithQueryClient(
+      <Harness scope="claude" provider={provider} />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "providerForm.fetchModels" }),
+    );
+    await waitFor(() => expect(localStorage.length).toBe(1));
+    editor.unmount();
+    mocks.fetch.mockClear();
+    renderWithQueryClient(<Harness scope="claude" provider={provider} />);
+    fireEvent.click(
+      screen.getAllByRole("button", {
+        name: "providerForm.searchModelAriaLabel",
+      })[0],
+    );
+    fireEvent.click(await screen.findByText("persisted-candidate"));
+    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(draft().modelSettings.ANTHROPIC_DEFAULT_SONNET_MODEL).toBe(
+      "persisted-candidate",
+    );
+    expect(draft().model).toBe("existing-selection");
   });
 
   it("fetches with the referenced provider and edits role/1M values without copying connection data", async () => {

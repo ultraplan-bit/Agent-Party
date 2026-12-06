@@ -29,7 +29,10 @@ export function useUpsertMcpServer() {
     // The database is updated before live configs are synchronized, so an
     // error can still leave a persisted change that the list must reflect.
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["mcp", "all"] }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["mcp", "all"] }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
+      ]),
   });
 }
 
@@ -68,7 +71,10 @@ export function useBulkToggleMcpApp() {
         mcpApi.toggleApp(serverId, app, enabled),
       ),
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["mcp", "all"] }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["mcp", "all"] }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
+      ]),
   });
 }
 
@@ -108,7 +114,10 @@ export function useToggleMcpApp() {
     // The backend may update the database before a live-config write fails.
     // Always refresh so the UI reflects the persisted state after an error.
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["mcp", "all"] }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["mcp", "all"] }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
+      ]),
   });
 }
 
@@ -122,7 +131,10 @@ export function useDeleteMcpServer() {
     // Deletion reaches the database before live-config cleanup, so refresh
     // after both success and failure to avoid operating on a removed entry.
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["mcp", "all"] }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["mcp", "all"] }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
+      ]),
   });
 }
 

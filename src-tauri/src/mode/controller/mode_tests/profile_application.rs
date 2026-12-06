@@ -2,7 +2,7 @@ use super::*;
 
 #[tokio::test]
 #[serial]
-async fn explicit_mode_changes_clear_profile_markers_only_after_successful_configuration_changes() {
+async fn explicit_mode_changes_mark_profiles_stale_only_after_successful_configuration_changes() {
     let _home = Home::new();
     seed_settings(USER_SETTINGS);
     let state = state_with(
@@ -29,16 +29,40 @@ async fn explicit_mode_changes_clear_profile_markers_only_after_successful_confi
         Some("applied-profile")
     );
     enter(&state, &AppType::Claude, false).await.unwrap();
-    assert!(state.db.get_current_profile_id("claude").unwrap().is_none());
+    assert_eq!(
+        state
+            .db
+            .get_current_profile_id("claude")
+            .unwrap()
+            .as_deref(),
+        Some("applied-profile")
+    );
+    assert!(state.db.is_current_profile_stale("claude").unwrap());
     seed_applied_profile(&state, "a");
     exit(&state, &AppType::Claude).await.unwrap();
-    assert!(state.db.get_current_profile_id("claude").unwrap().is_none());
+    assert_eq!(
+        state
+            .db
+            .get_current_profile_id("claude")
+            .unwrap()
+            .as_deref(),
+        Some("applied-profile")
+    );
+    assert!(state.db.is_current_profile_stale("claude").unwrap());
     enter(&state, &AppType::Claude, true).await.unwrap();
     seed_applied_profile(&state, "a");
     set_stack_member(&state, &AppType::Claude, "b", true)
         .await
         .unwrap();
-    assert!(state.db.get_current_profile_id("claude").unwrap().is_none());
+    assert_eq!(
+        state
+            .db
+            .get_current_profile_id("claude")
+            .unwrap()
+            .as_deref(),
+        Some("applied-profile")
+    );
+    assert!(state.db.is_current_profile_stale("claude").unwrap());
     exit(&state, &AppType::Claude).await.unwrap();
 }
 

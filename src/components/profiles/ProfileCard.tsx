@@ -2,7 +2,6 @@ import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { CircleAlert, CircleCheck, Cpu, Layers, Plug } from "lucide-react";
 import type { Profile, ProfileScope } from "@/lib/api/profiles";
-import { followsGlobalResources } from "./scope";
 
 /** How the profile relates to the location being viewed (global, or one project). */
 export type ProfileUseStatus = "active" | "stale" | null;
@@ -94,23 +93,20 @@ export function ProfileCard({
               </span>
             </span>
           )}
-          {!desktop &&
-            (followsGlobalResources(profile, scope) ? (
-              <span>{t("profiles.followsResources")}</span>
-            ) : (
-              <>
-                {mcpCount > 0 && (
-                  <span>
-                    {t("profiles.editor.mcp")} · {mcpCount}
-                  </span>
-                )}
-                {skillCount > 0 && (
-                  <span>
-                    {t("profiles.editor.skills")} · {skillCount}
-                  </span>
-                )}
-              </>
-            ))}
+          {!desktop && (
+            <>
+              {mcpCount > 0 && (
+                <span>
+                  {t("profiles.editor.mcp")} · {mcpCount}
+                </span>
+              )}
+              {skillCount > 0 && (
+                <span>
+                  {t("profiles.editor.skills")} · {skillCount}
+                </span>
+              )}
+            </>
+          )}
         </div>
       </div>
       <div className="ms-auto flex shrink-0 flex-wrap items-center gap-2">

@@ -1,8 +1,8 @@
 use super::claude_contract::claude_contract;
 use super::{
-    clear_applied_profile, commit_state, direct_provider, err, published_members, route_provider,
-    settled_stack, AppError, AppState, AppType, Contract, ModeState, PendingTarget, Provider,
-    Value,
+    commit_state, direct_provider, err, mark_applied_profile_stale, published_members,
+    route_provider, settled_stack, AppError, AppState, AppType, Contract, ModeState, PendingTarget,
+    Provider, Value,
 };
 use crate::claude_desktop_config::{self, DesktopTarget};
 use crate::live::project::claude::{direct_patch, ClaudeProjection, PROXY_TOKEN_PLACEHOLDER};
@@ -312,7 +312,7 @@ pub(super) async fn write_proxy(
         _ => return Err(format!("{} 不支持本地路由", app.as_str())),
     };
     if !unchanged && op_name != op::ATTACH {
-        clear_applied_profile(state, app)?;
+        mark_applied_profile_stale(state, app)?;
     }
     state.proxy_service.publish_cpa(prepared_cpa).await;
     Ok(!unchanged)
@@ -427,7 +427,7 @@ pub(super) fn write_direct(
         _ => return Err(format!("{} 不支持本地路由", app.as_str())),
     }
     if op_name == op::EXIT {
-        clear_applied_profile(state, app)?;
+        mark_applied_profile_stale(state, app)?;
     }
     Ok(())
 }

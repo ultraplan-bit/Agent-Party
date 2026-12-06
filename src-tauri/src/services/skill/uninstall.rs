@@ -175,6 +175,9 @@ impl SkillService {
 
         // 从数据库删除
         db.delete_skill(id)?;
+        for app in skill.apps.enabled_apps() {
+            crate::services::profile::ProfileService::mark_current_stale(db, &app)?;
+        }
 
         log::info!(
             "Skill {} 卸载成功{}",

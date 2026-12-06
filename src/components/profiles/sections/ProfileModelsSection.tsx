@@ -1,4 +1,5 @@
 import type { Dispatch, RefObject, SetStateAction } from "react";
+import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -71,46 +72,65 @@ export function ProfileModelsSection({
             autoFocus
           />
         </label>
-        <label className="space-y-2 text-sm">
-          <span>
+        <div className="space-y-2 text-sm">
+          <label htmlFor={`${id}-provider`}>
             {t(
               project && !projectDirect
                 ? "profiles.editor.projectModelProvider"
                 : "profiles.editor.provider",
             )}
-          </span>
-          <select
-            ref={providerSelect}
-            className={selectClass}
-            value={config.providerId ?? ""}
-            aria-invalid={missingProjectProvider || undefined}
-            aria-describedby={
-              missingProjectProvider ? `${id}-provider-error` : undefined
-            }
-            onChange={(event) => {
-              const providerId = event.target.value || null;
-              setConfig((current) => ({ ...current, providerId }));
-            }}
-          >
-            <option value="">
-              {t(
-                projectDirect
-                  ? "profiles.editor.projectConnectionProviderPlaceholder"
-                  : "profiles.editor.inheritProvider",
+          </label>
+          <div className="flex flex-wrap items-start gap-2">
+            <select
+              id={`${id}-provider`}
+              ref={providerSelect}
+              className={`${selectClass} min-w-0 flex-1 basis-40`}
+              value={config.providerId ?? ""}
+              aria-invalid={missingProjectProvider || undefined}
+              aria-describedby={
+                missingProjectProvider ? `${id}-provider-error` : undefined
+              }
+              onChange={(event) => {
+                if (event.target.value === "__new_provider__") {
+                  onAddProvider();
+                  return;
+                }
+                const providerId = event.target.value || null;
+                setConfig((current) => ({ ...current, providerId }));
+              }}
+            >
+              <option value="">
+                {t(
+                  projectDirect
+                    ? "profiles.editor.projectConnectionProviderPlaceholder"
+                    : "profiles.editor.inheritProvider",
+                )}
+              </option>
+              {config.providerId && !providers[config.providerId] && (
+                <option value={config.providerId}>
+                  {t("profiles.editor.missing", { id: config.providerId })}
+                </option>
               )}
-            </option>
-            {config.providerId && !providers[config.providerId] && (
-              <option value={config.providerId}>
-                {t("profiles.editor.missing", { id: config.providerId })}
+              {Object.values(providers).map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+              <option value="__new_provider__">
+                + {t("profiles.editor.newProvider")}
               </option>
-            )}
-            {Object.values(providers).map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </label>
+            </select>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 shrink-0"
+              onClick={onAddProvider}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t("profiles.editor.newProvider")}
+            </Button>
+          </div>
+        </div>
         {missingProjectProvider && (
           <p
             id={`${id}-provider-error`}
@@ -242,18 +262,6 @@ export function ProfileModelsSection({
                   </Button>
                 </div>
               </div>
-            )}
-            {Object.keys(providers).length === 0 && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={onAddProvider}
-              >
-                {t("profiles.connection.addProvider", {
-                  defaultValue: "添加供应商",
-                })}
-              </Button>
             )}
           </div>
         )}

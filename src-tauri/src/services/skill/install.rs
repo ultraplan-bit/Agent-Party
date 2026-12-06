@@ -25,6 +25,7 @@ impl SkillService {
                     updated.apps.set_enabled_for(app, true);
                     db.save_skill(&updated)?;
                     Self::sync_to_app_dir(&updated.directory, app)?;
+                    crate::services::profile::ProfileService::mark_current_stale(db, app)?;
                 }
                 log::info!(
                     "Skill {} 已存在，更新 {:?} 启用状态",

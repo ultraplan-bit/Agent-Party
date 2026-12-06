@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
+import type { Profile } from "@/lib/api/profiles";
 import { AgentProfileBar } from "@/components/profiles/AgentProfileBar";
 import { server } from "../msw/server";
 import { renderWithQueryClient } from "../utils/testQueryClient";
@@ -11,7 +12,7 @@ function makeProfile(
   id: string,
   name: string,
   target: "global" | "project" = "global",
-) {
+): Profile {
   return {
     id,
     name,
@@ -20,9 +21,9 @@ function makeProfile(
     updatedAt: 1,
     payload: {
       providers: { claude: "p1", codex: null, "claude-desktop": null },
-      mcp: { claude: null, codex: null, "claude-desktop": null },
-      skills: { claude: null, codex: null, "claude-desktop": null },
-      prompts: { claude: null, codex: null, "claude-desktop": null },
+      mcp: { claude: [], codex: null, "claude-desktop": null },
+      skills: { claude: [], codex: null, "claude-desktop": null },
+      prompts: { claude: "", codex: null, "claude-desktop": null },
     },
   };
 }
@@ -67,7 +68,7 @@ describe("AgentProfileBar", () => {
       http.post(`${TAURI_ENDPOINT}/apply_profile`, async ({ request }) => {
         const body = (await request.json()) as { id: string; scope: string };
         applyCalls.push(body);
-        return HttpResponse.json({ applied: true, warnings: [] });
+        return HttpResponse.json([]);
       }),
       http.post(`${TAURI_ENDPOINT}/update_profile`, async ({ request }) => {
         const body = (await request.json()) as {
@@ -81,11 +82,13 @@ describe("AgentProfileBar", () => {
     );
 
     const onToggleManage = vi.fn();
+    const onOpenProjects = vi.fn();
     renderWithQueryClient(
       <AgentProfileBar
         activeApp="claude"
         managing={false}
         onToggleManage={onToggleManage}
+        onOpenProjects={onOpenProjects}
       />,
     );
 
@@ -97,6 +100,12 @@ describe("AgentProfileBar", () => {
     expect(screen.getAllByRole("option").map((opt) => opt.textContent)).toEqual(
       ["Work", "Review"],
     );
+
+    expect(screen.getByText("profiles.context.customized")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.context.projectCount" }),
+    );
+    expect(onOpenProjects).toHaveBeenCalledOnce();
 
     // Stale profile shows re-apply button
     fireEvent.click(
@@ -131,5 +140,73 @@ describe("AgentProfileBar", () => {
       screen.getByRole("button", { name: "profiles.context.manage" }),
     );
     expect(onToggleManage).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists inactive global profiles and exposes global configuration and project management", async () => {
+    server.use(
+      http.post(`${TAURI_ENDPOINT}/list_profiles`, () =>
+        HttpResponse.json({
+          profiles: [
+            makeProfile("g1", "Work"),
+            makeProfile("g2", "Review"),
+            makeProfile("p1", "Project", "project"),
+          ],
+          current: { claude: null },
+        }),
+      ),
+    );
+    renderWithQueryClient(
+      <AgentProfileBar
+        activeApp="claude"
+        managing={false}
+        onToggleManage={vi.fn()}
+        onOpenProjects={vi.fn()}
+      />,
+    );
+    const switcher = await screen.findByRole("combobox", {
+      name: "profiles.context.switcherAria",
+    });
+    expect(switcher).toHaveValue("");
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent),
+    ).toEqual(["profiles.context.available", "Work", "Review"]);
+    expect(screen.getByText("agentWorkspace.globalConfig")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "profiles.context.projectCount" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("profiles.context.customized"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps Desktop global and hides project management", async () => {
+    const desktop = makeProfile("desktop", "Desktop");
+    desktop.payload.providers = {
+      claude: null,
+      codex: null,
+      "claude-desktop": "desktop-provider",
+    };
+    server.use(
+      http.post(`${TAURI_ENDPOINT}/list_profiles`, () =>
+        HttpResponse.json({
+          profiles: [desktop],
+          current: { claudeDesktop: null },
+        }),
+      ),
+    );
+    renderWithQueryClient(
+      <AgentProfileBar
+        activeApp="claude-desktop"
+        managing={false}
+        onToggleManage={vi.fn()}
+        onOpenProjects={vi.fn()}
+      />,
+    );
+    expect(
+      await screen.findByRole("option", { name: "Desktop" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "profiles.context.projectCount" }),
+    ).not.toBeInTheDocument();
   });
 });

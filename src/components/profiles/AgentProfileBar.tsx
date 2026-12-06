@@ -1,5 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { Layers, RefreshCw, Save, SlidersHorizontal } from "lucide-react";
+import {
+  FolderCog,
+  Layers,
+  RefreshCw,
+  Save,
+  SlidersHorizontal,
+} from "lucide-react";
 import type { AppId } from "@/lib/api/types";
 import { SCOPE_RESPONSE_KEY } from "@/lib/api/profiles";
 import {
@@ -14,6 +20,7 @@ interface AgentProfileBarProps {
   activeApp: AppId;
   managing: boolean;
   onToggleManage: () => void;
+  onOpenProjects?: () => void;
 }
 
 /**
@@ -26,6 +33,7 @@ export function AgentProfileBar({
   activeApp,
   managing,
   onToggleManage,
+  onOpenProjects,
 }: AgentProfileBarProps) {
   const { t } = useTranslation();
   const scope = APP_PROFILE_SCOPE[activeApp];
@@ -39,6 +47,10 @@ export function AgentProfileBar({
     (profile) =>
       profile.target === "global" && hasScopeSnapshot(profile, scope),
   );
+  const projectCount = (data?.profiles ?? []).filter(
+    (profile) =>
+      profile.target === "project" && hasScopeSnapshot(profile, scope),
+  ).length;
   const currentUse = data?.current[SCOPE_RESPONSE_KEY[scope]] ?? null;
   const activeProfile = currentUse
     ? (globalProfiles.find((profile) => profile.id === currentUse.id) ?? null)
@@ -69,7 +81,11 @@ export function AgentProfileBar({
           className="h-7 min-w-[140px] max-w-[240px] rounded-control border border-border bg-surface px-2 text-caption font-medium text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {!activeProfile && (
-            <option value="">{t("profiles.inEffect.noProfile")}</option>
+            <option value="">
+              {t("profiles.context.available", {
+                count: globalProfiles.length,
+              })}
+            </option>
           )}
           {globalProfiles.map((profile) => (
             <option key={profile.id} value={profile.id}>
@@ -83,6 +99,15 @@ export function AgentProfileBar({
         </span>
       )}
 
+      {!activeProfile && (
+        <span
+          className="text-caption text-fg-2"
+          title={t("agentWorkspace.globalConfigHint")}
+        >
+          {t("agentWorkspace.globalConfig")}
+        </span>
+      )}
+
       {activeProfile && (
         <span
           className={
@@ -92,7 +117,7 @@ export function AgentProfileBar({
           }
         >
           {currentUse?.stale
-            ? t("profiles.pendingApply")
+            ? t("profiles.context.customized")
             : t("profiles.applied")}
         </span>
       )}
@@ -132,11 +157,25 @@ export function AgentProfileBar({
         </div>
       )}
 
+      {scope !== "claude-desktop" && onOpenProjects && (
+        <Button
+          type="button"
+          variant="quiet"
+          size="compact"
+          onClick={onOpenProjects}
+          className="ms-auto"
+        >
+          <FolderCog className="h-3.5 w-3.5" />
+          {t("profiles.context.projectCount", { count: projectCount })}
+        </Button>
+      )}
       <Button
         type="button"
         variant={managing ? "solid" : "quiet"}
         size="compact"
-        className="ms-auto"
+        className={
+          scope !== "claude-desktop" && onOpenProjects ? undefined : "ms-auto"
+        }
         onClick={onToggleManage}
       >
         <SlidersHorizontal className="h-3.5 w-3.5" />

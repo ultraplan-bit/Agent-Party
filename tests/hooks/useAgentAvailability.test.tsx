@@ -75,6 +75,28 @@ afterEach(() => {
 });
 
 describe("useAgentAvailability", () => {
+  it("reuses desktop presence across later subscribers until explicitly refreshed", async () => {
+    const first = renderHook(() => availability.useAgentAvailability(), {
+      wrapper,
+    });
+    await waitFor(() => expect(first.result.current.isPending).toBe(false));
+    first.unmount();
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+    try {
+      const second = renderHook(() => availability.useAgentAvailability(), {
+        wrapper,
+      });
+      expect(second.result.current.isPending).toBe(false);
+      await act(async () => Promise.resolve());
+      expect(mocks.providersApi.getClaudeDesktopStatus).toHaveBeenCalledTimes(
+        1,
+      );
+      expect(mocks.settingsApi.getConfigStatus).toHaveBeenCalledTimes(1);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it("finishes local installation checks offline and shares mapped results between subscribers", async () => {
     queryRuntime.onlineManager.setOnline(false);
     const first = renderHook(() => availability.useAgentAvailability(), {

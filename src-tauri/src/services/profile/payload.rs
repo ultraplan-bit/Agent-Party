@@ -1,4 +1,4 @@
-//! Profile 载荷、Agent 槽位和资源名称；保留未管理与空集的区别。
+//! Profile 载荷、Agent 槽位和资源名称；区分未配置的 Agent 与空资源选择。
 
 use crate::app_config::AppType;
 use crate::error::AppError;
@@ -68,7 +68,7 @@ impl ProfileScope {
 
 /// 提示词槽位的「拍到时没有启用中的提示词」标记（应用时停用当前启用项）。
 ///
-/// 不能用 None 表示：None 已约定为「该侧从未拍过、不动」。提示词 id 不会是空串。
+/// None 仅用于未配置的 Agent 或不支持指令的 Agent。提示词 id 不会是空串。
 pub const NO_ACTIVE_PROMPT: &str = "";
 
 /// 按 app 分槽的载荷容器；字段名与 AppType 的 serde 形式一致
@@ -149,9 +149,8 @@ pub enum ClaudeProjectConnection {
 
 /// Profile 的 JSON 快照结构（与前端 TS 类型严格对应）
 ///
-/// 配置槽位都是 Option：None = 该侧从未拍过快照（应用时不动），
-/// 与"拍到的就是空集/无激活项"（Some(空)，应用时清空启用）严格区分——
-/// 在 Codex 页选中一个只在 Claude 页建过的项目不能误清 Codex 的启用状态。
+/// 未配置的 Agent 槽位保留 None；配置过的 Claude Code / Codex 必须包含
+/// MCP、Skills 和指令选择（空集表示停用），不支持旧版“不管理资源”的格式。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ProfilePayload {
@@ -180,7 +179,7 @@ pub struct ProfilePayload {
 
 /// 编辑一个 Agent 的供应商引用、模型设置与资源引用；不修改资源库定义或 Agent 当前配置。
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProfileConfig {
     #[serde(default)]
     pub claude_project_connection: ClaudeProjectConnection,
@@ -195,11 +194,6 @@ pub struct ProfileConfig {
     pub mcp_ids: Vec<String>,
     pub skill_ids: Vec<String>,
     pub prompt_id: Option<String>,
-    /// The Profile does not manage MCP, Skills or instructions: applying it
-    /// leaves global enablement alone and deploying it leaves project
-    /// resources unmanaged. The three id fields above are ignored.
-    #[serde(default)]
-    pub follow_global_resources: bool,
 }
 
 /// What a new Profile starts from.
@@ -214,6 +208,25 @@ pub enum ProfileSource {
 }
 
 impl ProfilePayload {
+    /// Reject incomplete resource selections before writing any live or saved data.
+    pub(crate) fn validate_resources(&self, scope: ProfileScope) -> Result<(), AppError> {
+        if scope == ProfileScope::ClaudeDesktop || !self.scope_captured(scope) {
+            return Ok(());
+        }
+        for app in scope.apps() {
+            if self.mcp.get(app).is_none_or(Option::is_none)
+                || self.skills.get(app).is_none_or(Option::is_none)
+                || self.prompts.get(app).is_none_or(Option::is_none)
+            {
+                return Err(AppError::Config(format!(
+                    "不支持的 {} 方案格式：缺少 MCP、Skills 或指令选择；原有数据未修改",
+                    app.as_str()
+                )));
+            }
+        }
+        Ok(())
+    }
+
     /// 用另一份快照覆盖本载荷中某分组的槽位，其余分组原样保留
     /// （"以当前状态更新"只更新发起页所属分组，避免把别的应用
     /// 正处于其他项目的状态串进来）

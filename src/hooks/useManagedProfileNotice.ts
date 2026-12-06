@@ -6,8 +6,6 @@ import {
   type ProfileScope,
 } from "@/lib/api/profiles";
 
-export type ManagedResourceKind = "mcp" | "skills" | "prompts";
-
 export interface ManagedProfileInfo {
   profileId: string;
   profileName: string;
@@ -20,14 +18,14 @@ function isProfileScope(app: AppId): app is ProfileScope {
 
 /**
  * Checks whether the given Agent currently has a global Profile applied that
- * actively manages the requested resource kind (non-null slot in payload).
+ * manages its resource selections. Claude Desktop has no managed resources.
  */
 export function useManagedProfileNotice(
   app: AppId | undefined,
-  resource: ManagedResourceKind,
 ): ManagedProfileInfo | null {
   const scope = app && isProfileScope(app) ? app : null;
   const { data } = useQuery({
+    networkMode: "always",
     queryKey: ["profiles"],
     queryFn: () => profilesApi.list(),
     enabled: scope !== null,
@@ -35,15 +33,12 @@ export function useManagedProfileNotice(
     retry: false,
   });
 
-  if (!scope || !data) return null;
+  if (!scope || scope === "claude-desktop" || !data) return null;
   const currentUse = data.current[SCOPE_RESPONSE_KEY[scope]];
   if (!currentUse) return null;
 
   const profile = data.profiles.find((item) => item.id === currentUse.id);
   if (!profile) return null;
-
-  const slot = profile.payload[resource]?.[scope];
-  if (slot === null || slot === undefined) return null;
 
   return {
     profileId: profile.id,

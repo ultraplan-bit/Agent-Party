@@ -133,7 +133,6 @@ function App() {
           activeApp={activeApp}
           currentView={currentView}
           setCurrentView={setCurrentView}
-          settingsData={startup.settingsData}
           visibleApps={startup.visibleApps}
           workspace={workspace}
           navigation={navigation}

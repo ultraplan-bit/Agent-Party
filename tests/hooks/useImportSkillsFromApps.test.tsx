@@ -218,6 +218,7 @@ describe("Skills install and import mutation hooks", () => {
       ["skills", "unmanaged"],
       ["skills", "repos"],
       ["skills", "discoverable"],
+      ["profiles"],
     ]) {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
     }
@@ -279,7 +280,7 @@ describe("Skills install and import mutation hooks", () => {
       void mutation.catch(() => undefined);
     });
 
-    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(3));
     expect(result.current.isPending).toBe(true);
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ["skills", "installed"],
@@ -331,7 +332,9 @@ describe("Skills install and import mutation hooks", () => {
       .spyOn(queryClient, "invalidateQueries")
       .mockImplementation((filters) => {
         const scope = filters?.queryKey?.[1];
-        return scope === "installed" || scope === "unmanaged"
+        return scope === "installed" ||
+          scope === "unmanaged" ||
+          filters?.queryKey?.[0] === "profiles"
           ? localPending
           : new Promise<void>(() => undefined);
       });
@@ -352,7 +355,7 @@ describe("Skills install and import mutation hooks", () => {
       mutation = result.current.mutateAsync([]);
     });
 
-    await waitFor(() => expect(spy).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(5));
     expect(result.current.isPending).toBe(true);
 
     releaseLocal();
@@ -376,13 +379,14 @@ describe("Skills install and import mutation hooks", () => {
       void mutation.catch(() => undefined);
     });
 
-    await waitFor(() => expect(spy).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(5));
     expect(result.current.isPending).toBe(true);
     for (const queryKey of [
       ["skills", "installed"],
       ["skills", "unmanaged"],
       ["skills", "repos"],
       ["skills", "discoverable"],
+      ["profiles"],
     ]) {
       expect(spy).toHaveBeenCalledWith({ queryKey });
     }

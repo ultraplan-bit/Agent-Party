@@ -21,8 +21,8 @@ export interface PerApp<T> {
 /**
  * 配置方案的内容（与后端 ProfilePayload 严格对应）
  *
- * 槽位为 null = 方案不管这一项（应用和部署时都不动），与"空集"
- * （空数组，应用时清空启用）严格区分。
+ * 未捕获的 Agent 与不支持的能力使用 null。已捕获的 Claude/Codex
+ * 必须包含资源列表（可为空）和指令选择（空字符串表示不启用指令）。
  */
 export interface ProfilePayload {
   /** Claude Code project deployment only; credentials remain in the provider library. */
@@ -61,8 +61,6 @@ export interface ProfileConfig {
   modelSettings: Record<string, string>;
   modelCatalog: Record<string, unknown> | null;
   nativeConfig?: string | null;
-  /** The profile leaves MCP, Skills and instructions to the location it is used in. */
-  followGlobalResources: boolean;
   mcpIds: string[];
   skillIds: string[];
   promptId: string | null;

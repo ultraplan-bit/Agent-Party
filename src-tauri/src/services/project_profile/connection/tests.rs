@@ -48,6 +48,9 @@ fn profile(
         ..Default::default()
     };
     payload.native_config.claude = Some("{}".into());
+    payload.mcp.claude = Some(vec![]);
+    payload.skills.claude = Some(vec![]);
+    payload.prompts.claude = Some(String::new());
     payload.providers.claude = provider_id.map(str::to_string);
     payload.models.claude = Some(model.into());
     payload.model_settings.claude = Some(BTreeMap::new());

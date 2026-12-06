@@ -78,6 +78,7 @@ export function PromptUsageSheet({ prompt, apps, initialApp, onClose }: Props) {
           extractErrorMessage(error) || t("prompts.library.writeFailed"),
       }));
     } finally {
+      void queryClient.invalidateQueries({ queryKey: ["profiles"] });
       lock.current = false;
       setPending(false);
       setRemoving(null);

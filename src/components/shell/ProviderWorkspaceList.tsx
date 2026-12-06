@@ -7,6 +7,7 @@ import type { AppNavigation } from "@/hooks/useAppNavigation";
 import { appHas } from "@/config/appSpecs";
 import { ProviderList } from "@/components/providers/ProviderList";
 import { SwitchModePanel } from "@/components/providers/mode/SwitchModePanel";
+import { ProviderToolbarActions } from "@/components/providers/ProviderToolbarActions";
 
 export function ProviderWorkspaceList({
   activeApp,
@@ -36,7 +37,6 @@ export function ProviderWorkspaceList({
     providerSearchOpen,
     setProviderSearchOpen,
     modeAppId,
-    connectionStatusSlot,
     providers,
     currentProviderId,
     isLoading,
@@ -72,6 +72,13 @@ export function ProviderWorkspaceList({
     searchOpen: providerSearchOpen,
     onSearchOpenChange: setProviderSearchOpen,
   };
+  const toolbarActions = (
+    <ProviderToolbarActions
+      searchOpen={providerSearchOpen}
+      onToggleSearch={() => setProviderSearchOpen((open) => !open)}
+      onCreate={listCallbacks.onCreate}
+    />
+  );
   if (modeAppId) {
     const startupFailure = startupFailures.find(
       (failure) => failure.appType === modeAppId,
@@ -80,7 +87,7 @@ export function ProviderWorkspaceList({
       <SwitchModePanel
         key={modeAppId}
         app={modeAppId}
-        statusSlot={connectionStatusSlot}
+        toolbarActions={toolbarActions}
         providers={providers}
         currentProviderId={currentProviderId}
         isLoading={isLoading}
@@ -104,43 +111,51 @@ export function ProviderWorkspaceList({
   }
 
   return (
-    <div
-      ref={providerScrollContainerRef}
-      id="main-content"
-      className="min-h-0 flex-1 overflow-y-auto scroll-stable overflow-x-hidden px-6 pb-12 pt-4"
-    >
-      <div className="space-y-4">
-        <ProviderList
-          {...listCallbacks}
-          providers={providers}
-          currentProviderId={currentProviderId}
-          appId={activeApp}
-          isLoading={isLoading}
-          onSwitch={(provider) =>
-            void (appHas(activeApp, "piFamily")
-              ? handleEnablePiProvider(provider, activeApp)
-              : activeApp === "kimi" || activeApp === "copilot"
-                ? handleAddNativeProvider(provider, activeApp)
-                : switchProvider(provider))
-          }
-          onRemoveFromConfig={
-            appHas(activeApp, "additive")
-              ? (provider) => setConfirmAction({ provider, action: "remove" })
-              : undefined
-          }
-          onDisableOmo={activeApp === "opencode" ? handleDisableOmo : undefined}
-          onDisableOmoSlim={
-            activeApp === "opencode" ? handleDisableOmoSlim : undefined
-          }
-          onSetAsDefault={
-            activeApp === "openclaw" || activeApp === "opencode"
-              ? (provider, modelId) => void setAsDefaultModel(provider, modelId)
-              : activeApp === "hermes" || activeApp === "kimi"
-                ? (provider) => void switchProvider(provider)
-                : undefined
-          }
-        />
+    <>
+      <div className="flex min-h-12 shrink-0 items-center justify-end gap-2 px-6 pt-3">
+        {toolbarActions}
       </div>
-    </div>
+      <div
+        ref={providerScrollContainerRef}
+        id="main-content"
+        className="min-h-0 flex-1 overflow-y-auto scroll-stable overflow-x-hidden px-6 pb-12 pt-4"
+      >
+        <div className="space-y-4">
+          <ProviderList
+            {...listCallbacks}
+            providers={providers}
+            currentProviderId={currentProviderId}
+            appId={activeApp}
+            isLoading={isLoading}
+            onSwitch={(provider) =>
+              void (appHas(activeApp, "piFamily")
+                ? handleEnablePiProvider(provider, activeApp)
+                : activeApp === "kimi" || activeApp === "copilot"
+                  ? handleAddNativeProvider(provider, activeApp)
+                  : switchProvider(provider))
+            }
+            onRemoveFromConfig={
+              appHas(activeApp, "additive")
+                ? (provider) => setConfirmAction({ provider, action: "remove" })
+                : undefined
+            }
+            onDisableOmo={
+              activeApp === "opencode" ? handleDisableOmo : undefined
+            }
+            onDisableOmoSlim={
+              activeApp === "opencode" ? handleDisableOmoSlim : undefined
+            }
+            onSetAsDefault={
+              activeApp === "openclaw" || activeApp === "opencode"
+                ? (provider, modelId) =>
+                    void setAsDefaultModel(provider, modelId)
+                : activeApp === "hermes" || activeApp === "kimi"
+                  ? (provider) => void switchProvider(provider)
+                  : undefined
+            }
+          />
+        </div>
+      </div>
+    </>
   );
 }

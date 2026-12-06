@@ -27,6 +27,7 @@ vi.mock("@/hooks/useSkills", () => ({
   useInstalledSkills: () => ({ data: [], isPending: false }),
 }));
 vi.mock("@/lib/query/profiles", () => ({
+  useApplyProfileMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useSaveProfileConfigMutation: () => ({
     mutateAsync: mocks.save,
     isPending: false,

@@ -2,7 +2,6 @@ import { useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import {
   ResourceTagBadges,
   ResourceTagFilterBar,
@@ -41,7 +40,7 @@ interface ProfileResourcesSectionProps {
   ) => void;
 }
 
-/** 「资源」页签：是否跟随全局资源，以及按搜索筛选的 MCP / Skill 选择。 */
+/** 「资源」页签：按搜索和标签筛选的 MCP / Skill 选择。 */
 export function ProfileResourcesSection({
   hidden,
   profile,
@@ -99,36 +98,14 @@ export function ProfileResourcesSection({
 
   return (
     <div hidden={hidden} className="space-y-5">
-      <label className="flex cursor-pointer items-start gap-3 rounded-panel border border-border bg-surface p-4 text-sm">
-        <Switch
-          className="mt-0.5"
-          checked={!config.followGlobalResources}
-          onCheckedChange={(managed) =>
-            setConfig((current) => ({
-              ...current,
-              followGlobalResources: !managed,
-            }))
-          }
-          aria-label={t("profiles.editor.manageResources")}
-        />
-        <span className="min-w-0 space-y-1">
-          <span className="block font-medium">
-            {t("profiles.editor.manageResources")}
-          </span>
-          <span className="block text-xs leading-relaxed text-fg-2">
-            {t(
-              config.followGlobalResources
-                ? project
-                  ? "profiles.editor.projectResourcesFollowHint"
-                  : "profiles.editor.resourcesFollowHint"
-                : project
-                  ? "profiles.editor.projectResourcesManagedHint"
-                  : "profiles.editor.resourcesManagedHint",
-            )}
-          </span>
-        </span>
-      </label>
-      <div data-unsaved-ignore hidden={config.followGlobalResources}>
+      <p className="text-sm text-fg-2">
+        {t(
+          project
+            ? "profiles.editor.projectResourcesManagedHint"
+            : "profiles.editor.resourcesManagedHint",
+        )}
+      </p>
+      <div data-unsaved-ignore>
         <Input
           aria-label={t("profiles.editor.searchResources")}
           placeholder={t("profiles.editor.searchResources")}
@@ -136,10 +113,7 @@ export function ProfileResourcesSection({
           onChange={(event) => setResourceSearch(event.target.value)}
         />
       </div>
-      <div
-        className="grid gap-5 lg:grid-cols-2"
-        hidden={config.followGlobalResources}
-      >
+      <div className="grid gap-5 lg:grid-cols-2">
         {resources.map(({ key, kind, label, available }) => {
           const selected = config[key];
           const availableIds = new Set(available.map((item) => item.id));

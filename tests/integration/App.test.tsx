@@ -33,6 +33,9 @@ const updateMocks = vi.hoisted(() => ({ hasUpdate: false }));
 const skillsPanelMocks = vi.hoisted(() => ({
   initialViews: [] as string[],
 }));
+const pageLoadingMocks = vi.hoisted(() => ({
+  mcpPending: null as Promise<void> | null,
+}));
 const availabilityMocks = vi.hoisted(() => ({
   state: {
     installedApps: {} as Partial<Record<AppId, boolean>>,
@@ -241,11 +244,15 @@ vi.mock("@/components/mcp/UnifiedMcpPanel", async () => {
     typeof import("@/lib/unsavedChanges")
   >("@/lib/unsavedChanges");
   // 当作一直开着的 MCP 编辑页：输入即登记未保存的修改
-  const Body = () => (
-    <div data-testid="mcp-editor" {...useUnsavedChangesTracker()}>
-      <input aria-label="mcp-field" />
-    </div>
-  );
+  const Body = () => {
+    const tracker = useUnsavedChangesTracker();
+    if (pageLoadingMocks.mcpPending) throw pageLoadingMocks.mcpPending;
+    return (
+      <div data-testid="mcp-editor" {...tracker}>
+        <input aria-label="mcp-field" />
+      </div>
+    );
+  };
   return { default: Body };
 });
 
@@ -267,7 +274,11 @@ const renderApp = (AppComponent: ComponentType) => {
     </QueryClientProvider>
   );
   const rendered = render(element());
-  return { ...rendered, rerenderApp: () => rendered.rerender(element()) };
+  return {
+    ...rendered,
+    client,
+    rerenderApp: () => rendered.rerender(element()),
+  };
 };
 
 describe("App integration with MSW", () => {
@@ -277,6 +288,7 @@ describe("App integration with MSW", () => {
     toastErrorMock.mockReset();
     updateMocks.hasUpdate = false;
     skillsPanelMocks.initialViews = [];
+    pageLoadingMocks.mcpPending = null;
     availabilityMocks.state = {
       installedApps: Object.fromEntries(APP_IDS.map((app) => [app, true])),
       isPending: false,
@@ -599,6 +611,134 @@ describe("App integration with MSW", () => {
     });
 
     await waitFor(() => expect(modeRequests).toBeGreaterThan(before));
+  });
+
+  it.each(["claude", "codex"] as const)(
+    "keeps the %s connection summary across tabs and places provider actions beside the mode controls",
+    async (app) => {
+      setSettings({ firstRunNoticeConfirmed: true });
+      localStorage.setItem("agent-party-last-app", app);
+      server.use(
+        http.post("http://tauri.local/get_app_mode", () =>
+          HttpResponse.json({
+            mode: "direct",
+            attached: false,
+            routeProviderId: null,
+            directProviderId: `${app}-1`,
+          }),
+        ),
+      );
+      renderApp(App);
+      await screen.findByTestId("provider-list");
+      const header = document.querySelector("header")!;
+      const summary = await within(header).findByRole("button", {
+        name: /mode.status.directLead/,
+      });
+      expect(summary).not.toHaveTextContent("mode.noProvider");
+      expect(
+        within(header).queryByRole("button", { name: "provider.addProvider" }),
+      ).toBeNull();
+      expect(
+        within(header).queryByRole("button", {
+          name: "provider.searchAriaLabel",
+        }),
+      ).toBeNull();
+      const modeControls = screen.getByRole("group", {
+        name: "mode.tabsLabel",
+      });
+      const toolbar = within(modeControls.parentElement!);
+      expect(
+        toolbar.getByRole("button", { name: "provider.addProvider" }),
+      ).toBeVisible();
+      fireEvent.click(
+        toolbar.getByRole("button", { name: "provider.searchAriaLabel" }),
+      );
+      expect(
+        toolbar.getByRole("button", { name: "provider.searchAriaLabel" }),
+      ).toHaveAttribute("aria-pressed", "true");
+
+      for (const tab of [
+        "MCP",
+        "nav.skills",
+        "nav.prompts",
+        "nav.plugins",
+        "nav.settings",
+      ]) {
+        fireEvent.click(screen.getByRole("tab", { name: tab }));
+        await waitFor(() =>
+          expect(screen.getByRole("tab", { name: tab })).toHaveAttribute(
+            "aria-selected",
+            "true",
+          ),
+        );
+        expect(
+          within(header).getByRole("button", {
+            name: /mode.status.directLead/,
+          }),
+        ).toBe(summary);
+        expect(
+          screen.queryByRole("button", { name: "provider.addProvider" }),
+        ).toBeNull();
+      }
+      await waitFor(() =>
+        expect(screen.getByText("agentWorkspace.globalOnlyHint")).toBeVisible(),
+      );
+      fireEvent.click(summary);
+      expect(await screen.findByTestId("provider-list")).toBeVisible();
+      fireEvent.click(
+        screen.getByRole("button", { name: "provider.addProvider" }),
+      );
+      expect(await screen.findByTestId("add-provider-dialog")).toBeVisible();
+    },
+  );
+
+  it("refreshes prompt targets when a profile is applied from the tray", async () => {
+    setSettings({ firstRunNoticeConfirmed: true });
+    const { client } = renderApp(App);
+    await screen.findByTestId("provider-list");
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    emitTauriEvent("profile-applied", {});
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ["prompts"] }),
+    );
+  });
+
+  it("refreshes profile state after a manual connection change event", async () => {
+    setSettings({ firstRunNoticeConfirmed: true });
+    let reads = 0;
+    server.use(
+      http.post("http://tauri.local/list_profiles", () => {
+        reads += 1;
+        return HttpResponse.json({ profiles: [], current: {}, projects: [] });
+      }),
+    );
+    renderApp(App);
+    await waitFor(() => expect(reads).toBeGreaterThan(0));
+    const before = reads;
+    emitTauriEvent("profile-application-changed", {});
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+  });
+
+  it("keeps the Agent header visible while the next tab is loading", async () => {
+    setSettings({ firstRunNoticeConfirmed: true });
+    renderApp(App);
+    await screen.findByTestId("provider-list");
+    const header = document.querySelector("header")!;
+    let finishLoading!: () => void;
+    pageLoadingMocks.mcpPending = new Promise<void>((resolve) => {
+      finishLoading = resolve;
+    });
+    fireEvent.click(screen.getByRole("tab", { name: "MCP" }));
+    expect(header).toBeVisible();
+    expect(
+      within(header).getByRole("button", { name: /mode.status.directLead/ }),
+    ).toBeVisible();
+    expect(screen.getByText("common.loading")).toBeVisible();
+    await act(async () => {
+      pageLoadingMocks.mcpPending = null;
+      finishLoading();
+    });
+    expect(await screen.findByTestId("mcp-editor")).toBeVisible();
   });
 
   it("opens Agent management directly from the sidebar and keeps Profile visible", async () => {
@@ -1375,17 +1515,17 @@ describe("App integration with MSW", () => {
     const pageTabs = within(openclawTabs).getAllByRole("tab", { hidden: true });
     expect(pageTabs.map((tab) => tab.textContent)).toEqual([
       "appPage.providers",
-      "nav.plugins",
       "appPage.workspace",
       "appPage.openclawConfig",
-      "nav.settings",
+      "nav.pluginsagentWorkspace.globalOnly",
+      "nav.settingsagentWorkspace.globalOnly",
     ]);
     expect(pageTabs[0]).toHaveAttribute("aria-selected", "true");
     expect(
       screen.queryByRole("group", { name: "OpenClaw", hidden: true }),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(pageTabs[3]);
+    fireEvent.click(pageTabs[2]);
     const configTabs = await screen.findByRole("tablist", {
       name: "appPage.openclawConfig",
       hidden: true,
@@ -1412,7 +1552,7 @@ describe("App integration with MSW", () => {
       "nav.skills",
       "nav.prompts",
       "appPage.memory",
-      "nav.settings",
+      "nav.settingsagentWorkspace.globalOnly",
     ]);
 
     // 记忆页：页头的 solid 主操作换成「保存」，两份记忆用二级页签

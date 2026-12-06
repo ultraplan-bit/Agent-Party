@@ -15,7 +15,6 @@ import {
   createToolState,
   deferred,
   isReady,
-  mountApps,
   registerScrollIntoViewStub,
   renderApps,
   report,
@@ -244,7 +243,7 @@ describe("AppsPage concurrent CLI upgrades", () => {
     },
   );
 
-  it("ignores a late probe from the old page after the remounted page upgrades a tool", async () => {
+  it("ignores a late background probe after the remounted page upgrades a tool", async () => {
     const stale = deferred<ToolVersions>();
     const getVersions = mocks.getToolVersions.getMockImplementation()!;
     let firstClaudeProbe = true;
@@ -257,18 +256,20 @@ describe("AppsPage concurrent CLI upgrades", () => {
       }
       return getVersions(tools);
     });
-    const { AppsPage } = await import("@/components/apps/AppsPage");
-    const { TOOL_NAMES } = await import("@/components/apps/useToolManagement");
-    const view = mountApps(AppsPage);
-    await waitFor(() =>
-      expect(mocks.getToolVersions).toHaveBeenCalledTimes(TOOL_NAMES.length),
+    const { checkToolUpdatesInBackground } = await import(
+      "@/components/apps/useToolManagement"
     );
+    const background = checkToolUpdatesInBackground();
+    const view = await renderApps();
     view.unmount();
     const remounted = await renderApps();
     fireEvent.click(updateButton("Claude Code"));
     await waitFor(() => expect(isReady("Claude Code")).toBe(true));
 
-    await act(async () => stale.resolve(oldResult));
+    await act(async () => {
+      stale.resolve(oldResult);
+      await background;
+    });
     expect(isReady("Claude Code")).toBe(true);
     expect(card("Claude Code").queryByText("1.0.0")).not.toBeInTheDocument();
     remounted.unmount();
@@ -334,6 +335,7 @@ describe("AppsPage concurrent CLI upgrades", () => {
       expect(mocks.getToolVersions).toHaveBeenCalledWith(
         ["claude"],
         preferences,
+        true,
       );
     } finally {
       if (scrollIntoView) {

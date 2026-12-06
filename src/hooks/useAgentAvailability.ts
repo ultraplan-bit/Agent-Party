@@ -15,14 +15,14 @@ export function useAgentAvailability() {
   const desktop = useQuery({
     queryKey: ["claudeDesktopStatus"],
     queryFn: () => providersApi.getClaudeDesktopStatus(),
-    staleTime: 30_000,
+    staleTime: Infinity,
     retry: false,
     networkMode: "always",
   });
   const workbuddy = useQuery({
     queryKey: ["config-status", "workbuddy"],
     queryFn: () => settingsApi.getConfigStatus("workbuddy"),
-    staleTime: 30_000,
+    staleTime: Infinity,
     retry: false,
     networkMode: "always",
   });

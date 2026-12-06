@@ -113,7 +113,6 @@ fn codex_profile_catalog_without_provider_deploys_edits_and_preserves_connection
             ProfileScope::Codex,
             ProfileConfig {
                 claude_project_connection: Default::default(),
-                follow_global_resources: false,
                 native_config: None,
                 provider_id: None,
                 model: model.into(),

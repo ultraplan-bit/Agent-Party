@@ -21,6 +21,43 @@ fn prompt(id: &str, content: &str) -> Prompt {
 
 #[test]
 #[serial]
+fn manual_prompt_distribution_marks_the_current_profile_stale_but_library_edits_do_not() {
+    let _home = TestHome::new();
+    let state = state();
+    state
+        .db
+        .set_current_profile_id("claude", Some("current"))
+        .unwrap();
+    state
+        .db
+        .set_current_profile_id("codex", Some("other"))
+        .unwrap();
+    PromptService::upsert_prompt(&state, "shared", prompt("shared", "rules")).unwrap();
+    assert!(!state.db.is_current_profile_stale("claude").unwrap());
+    let target = PromptService::get_target(&state, AppType::Claude).unwrap();
+    let applied =
+        PromptService::apply_prompt(&state, AppType::Claude, "shared", &target.revision, "rules")
+            .unwrap();
+    assert!(state.db.is_current_profile_stale("claude").unwrap());
+    assert!(!state.db.is_current_profile_stale("codex").unwrap());
+    state
+        .db
+        .set_current_profile_id("claude", Some("current"))
+        .unwrap();
+    PromptService::remove_prompt_application(&state, AppType::Claude, &applied.revision).unwrap();
+    assert_eq!(
+        state
+            .db
+            .get_current_profile_id("claude")
+            .unwrap()
+            .as_deref(),
+        Some("current")
+    );
+    assert!(state.db.is_current_profile_stale("claude").unwrap());
+}
+
+#[test]
+#[serial]
 fn shared_library_distributes_only_on_request_to_agent_native_filenames() {
     let home = TestHome::new();
     let state = state();

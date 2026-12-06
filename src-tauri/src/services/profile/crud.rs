@@ -2,7 +2,7 @@
 
 use super::{
     native_config, ClaudeProjectConnection, PerApp, ProfilePayload, ProfileScope, ProfileService,
-    ProfileSource,
+    ProfileSource, NO_ACTIVE_PROMPT,
 };
 use crate::app_config::AppType;
 use crate::database::{Profile, ProfileTarget};
@@ -102,8 +102,8 @@ impl ProfileService {
         Ok(profile)
     }
 
-    /// A captured configuration that changes nothing: it inherits the current
-    /// connection and default model, and does not manage resources.
+    /// A blank Profile inherits the current connection and default model, with
+    /// empty MCP, Skills, and instruction selections for Agents that support them.
     fn blank_payload(scope: ProfileScope) -> Result<ProfilePayload, AppError> {
         let mut payload = ProfilePayload::default();
         for app in scope.apps() {
@@ -114,6 +114,10 @@ impl ProfileService {
             }
             *payload.models.get_mut(app).expect("validated app") = Some(String::new());
             *payload.model_settings.get_mut(app).expect("validated app") = Some(BTreeMap::new());
+            *payload.mcp.get_mut(app).expect("validated app") = Some(Vec::new());
+            *payload.skills.get_mut(app).expect("validated app") = Some(Vec::new());
+            *payload.prompts.get_mut(app).expect("validated app") =
+                Some(NO_ACTIVE_PROMPT.to_string());
             if app == &AppType::Codex {
                 *payload.model_catalog.get_mut(app).expect("validated app") =
                     Some(serde_json::json!({
@@ -145,6 +149,7 @@ impl ProfileService {
         }
         let source_payload: ProfilePayload = serde_json::from_str(&source.payload)
             .map_err(|e| AppError::Config(format!("解析 profile payload 失败: {e}")))?;
+        source_payload.validate_resources(scope)?;
         if !source_payload.scope_captured(scope) {
             return Err(AppError::InvalidInput(format!(
                 "Profile「{}」没有此 Agent 的配置",
@@ -209,7 +214,7 @@ impl ProfileService {
             }
             profile.name = name;
         }
-        let mut changed_scope = None;
+        let mut captured_scope = None;
         if resnapshot {
             if profile.target != ProfileTarget::Global {
                 return Err(AppError::InvalidInput(
@@ -221,20 +226,20 @@ impl ProfileService {
             })?;
             let mut payload: ProfilePayload = serde_json::from_str(&profile.payload)
                 .map_err(|e| AppError::Config(format!("解析 profile payload 失败: {e}")))?;
-            let previous = payload.clone();
+            payload.validate_resources(scope)?;
             payload.merge_scope_from(&Self::snapshot_current(state, scope)?, scope);
-            if payload != previous {
-                changed_scope = Some(scope);
-            }
+            captured_scope = Some(scope);
             profile.payload = serde_json::to_string(&payload)
                 .map_err(|e| AppError::Config(format!("序列化 profile payload 失败: {e}")))?;
         }
         profile.updated_at = Some(chrono::Utc::now().timestamp());
         state.db.save_profile(&profile)?;
-        if let Some(scope) = changed_scope {
-            state
-                .db
-                .mark_current_profile_stale(scope.as_str(), &profile.id)?;
+        if let Some(scope) = captured_scope {
+            if state.db.get_current_profile_id(scope.as_str())?.as_deref() == Some(&profile.id) {
+                state
+                    .db
+                    .set_current_profile_id(scope.as_str(), Some(&profile.id))?;
+            }
         }
         Ok(profile)
     }

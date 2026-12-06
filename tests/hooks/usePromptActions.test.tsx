@@ -24,7 +24,7 @@ function snapshot(app: string) {
 }
 function setup(available = true) {
   const client = createTestQueryClient();
-  return renderHook(
+  const hook = renderHook(
     ({ app }: { app: AppId }) => usePromptActions(app, available),
     {
       initialProps: { app: "claude" as AppId },
@@ -32,6 +32,7 @@ function setup(available = true) {
         createElement(QueryClientProvider, { client }, children),
     },
   );
+  return { ...hook, client };
 }
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -44,6 +45,32 @@ beforeEach(() => {
   vi.spyOn(promptsApi, "applyPrompt").mockResolvedValue(snapshot("claude"));
 });
 describe("usePromptActions shared library", () => {
+  it.each(["apply", "remove"] as const)(
+    "refreshes profile status after %s succeeds or fails",
+    async (operation) => {
+      vi.spyOn(promptsApi, "removePromptApplication").mockResolvedValue(
+        snapshot("claude"),
+      );
+      const { result, client } = setup();
+      await waitFor(() => expect(result.current.library.isSuccess).toBe(true));
+      const invalidate = vi.spyOn(client, "invalidateQueries");
+      const perform = () =>
+        operation === "apply"
+          ? result.current.applyPrompt(prompt.id, "claude", prompt.content)
+          : result.current.removeApplication("claude");
+      await act(async () => expect(await perform()).toBe(true));
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ["profiles"] });
+      invalidate.mockClear();
+      vi.mocked(
+        operation === "apply"
+          ? promptsApi.applyPrompt
+          : promptsApi.removePromptApplication,
+      ).mockRejectedValueOnce(new Error("write failed"));
+      await act(async () => expect(await perform()).toBe(false));
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ["profiles"] });
+    },
+  );
+
   it("allows library writes but rejects Agent operations when unavailable", async () => {
     const importFile = vi.spyOn(promptsApi, "importFromFile");
     const remove = vi.spyOn(promptsApi, "removePromptApplication");

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import type { Provider } from "@/types";
 import type { AppMode } from "@/types/proxy";
 import { SwitchModePanel } from "@/components/providers/mode/SwitchModePanel";
+import { AgentConnectionStatus } from "@/components/shell/AgentConnectionStatus";
 import { server } from "../msw/server";
 import { getSettings, setSettings } from "../msw/state";
 import { createTestQueryClient } from "../utils/testQueryClient";
@@ -101,18 +102,17 @@ function renderPanel(
   onSwitch = vi.fn(),
 ) {
   const queryClient = createTestQueryClient();
-  const statusSlot = document.createElement("div");
   const view = render(
     <QueryClientProvider client={queryClient}>
-      <div
-        data-testid="connection-header"
-        ref={(node) => {
-          node?.appendChild(statusSlot);
-        }}
-      />
+      <div data-testid="connection-header">
+        <AgentConnectionStatus
+          app={app}
+          providers={providers}
+          onOpenProviders={vi.fn()}
+        />
+      </div>
       <SwitchModePanel
         app={app}
-        statusSlot={statusSlot}
         providers={providers}
         currentProviderId={Object.keys(providers)[0] ?? ""}
         isLoading={false}

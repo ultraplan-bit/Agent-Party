@@ -8,13 +8,12 @@ use super::instructions::{apply_instruction_op, desired_instruction, plan_instru
 use super::manifest::{
     load_manifest, manifest_path, profile_scope_hash, restore_manifest, save_manifest,
 };
-use super::mcp::{apply_mcp_ops, load_desired_mcp, plan_mcp_ops, DesiredMcp};
+use super::mcp::{apply_mcp_ops, load_desired_mcp, plan_mcp_ops};
 use super::model_catalog::{desired_codex_model_catalog, plan_model_catalog_op};
 use super::model_selection::{desired_project_model, desired_project_model_settings};
 use super::models::{apply_model_op, plan_model_field_op, plan_model_op, plan_model_setting_ops};
 use super::skills::{
-    apply_skill_ops, cleanup_skill_backups, load_desired_skills, plan_skill_ops,
-    rollback_skill_ops, DesiredSkills,
+    apply_skill_ops, cleanup_skill_backups, load_desired_skills, plan_skill_ops, rollback_skill_ops,
 };
 use super::{
     connection, native, readiness, AppliedConnection, ConflictResolution, ProjectDeployResult,
@@ -93,6 +92,7 @@ impl ProjectProfileService {
 
         let payload: ProfilePayload = serde_json::from_str(&profile.payload)
             .map_err(|err| AppError::Config(format!("解析 Profile payload 失败: {err}")))?;
+        payload.validate_resources(scope)?;
         if !payload.scope_captured(scope) {
             return Err(AppError::InvalidInput(format!(
                 "Profile「{}」没有 Claude Code 或 Codex 的配置快照",
@@ -126,8 +126,16 @@ impl ProjectProfileService {
 
         let mut warnings = Vec::new();
         let mut changed = Vec::new();
-        let mcp_ids = payload.mcp.get(&app).and_then(Option::as_ref);
-        let skill_ids = payload.skills.get(&app).and_then(Option::as_ref);
+        let mcp_ids = payload
+            .mcp
+            .get(&app)
+            .and_then(Option::as_deref)
+            .expect("validated MCP selection");
+        let skill_ids = payload
+            .skills
+            .get(&app)
+            .and_then(Option::as_deref)
+            .expect("validated Skill selection");
         let aliases = payload
             .project_aliases
             .get(&app)
@@ -176,26 +184,8 @@ impl ProjectProfileService {
             );
         }
 
-        let mut mcp_doc = if mcp_ids.is_some()
-            || (app == AppType::Codex && native_config.is_some())
-            || (app == AppType::Codex
-                && (desired_model.is_some()
-                    || desired_model_settings.is_some()
-                    || desired_catalog.is_some()))
-        {
-            Some(ProjectMcpDocument::open(&project_root, &app)?)
-        } else {
-            None
-        };
-        let mut settings_doc = if app == AppType::Claude
-            && (desired_model.is_some()
-                || desired_model_settings.is_some()
-                || skill_ids.is_some()
-                || mcp_ids.is_some()
-                || native_config.is_some()
-                || direct_provider.is_some()
-                || !manifest.claude_connection_hashes.is_empty())
-        {
+        let mut mcp_doc = Some(ProjectMcpDocument::open(&project_root, &app)?);
+        let mut settings_doc = if app == AppType::Claude {
             Some(ClaudeSettingsDocument::open(&project_root)?)
         } else {
             None
@@ -258,20 +248,16 @@ impl ProjectProfileService {
         let instruction_op =
             plan_instruction_op(&project_root, &app, desired_instruction, &manifest)?;
 
-        let desired_mcp = if let Some(ids) = mcp_ids {
-            load_desired_mcp(
-                state.db.as_ref(),
-                ids,
-                &app,
-                &names.mcp,
-                &aliases.mcp,
-                &mut warnings,
-            )?
-        } else {
-            DesiredMcp::default()
-        };
+        let desired_mcp = load_desired_mcp(
+            state.db.as_ref(),
+            mcp_ids,
+            &app,
+            &names.mcp,
+            &aliases.mcp,
+            &mut warnings,
+        )?;
         let blocked_mcp = desired_mcp.blocked_ids.clone();
-        let mcp_ops = if mcp_ids.is_some() {
+        let mcp_ops = {
             let doc = mcp_doc
                 .as_ref()
                 .ok_or_else(|| AppError::Config("缺少项目 MCP 配置文档".to_string()))?;
@@ -283,57 +269,48 @@ impl ProjectProfileService {
                 state.db.as_ref(),
                 &mut warnings,
             )?
-        } else {
-            Vec::new()
         };
 
         let mcp_denial_ops = if app == AppType::Claude {
-            match (settings_doc.as_ref(), mcp_ids) {
-                (Some(settings), Some(ids)) => plan_claude_mcp_denials(
+            match settings_doc.as_ref() {
+                Some(settings) => plan_claude_mcp_denials(
                     &project_root,
                     settings,
                     &manifest,
                     state.db.as_ref(),
-                    &ids.iter()
+                    &mcp_ids
+                        .iter()
                         .map(|id| aliases.mcp.get(id).unwrap_or(id).clone())
                         .collect::<Vec<_>>(),
                     &desired_mcp,
                     &mut warnings,
                 )?,
-                _ => Vec::new(),
+                None => Vec::new(),
             }
         } else {
             Vec::new()
         };
 
-        let desired_skills = if let Some(ids) = skill_ids {
-            load_desired_skills(
-                state.db.as_ref(),
-                ids,
-                &names.skills,
-                &aliases.skills,
-                &mut warnings,
-            )?
-        } else {
-            DesiredSkills::default()
-        };
-        let skill_ops = if skill_ids.is_some() {
-            plan_skill_ops(&project_root, &app, &manifest, &desired_skills)?
-        } else {
-            Vec::new()
-        };
+        let desired_skills = load_desired_skills(
+            state.db.as_ref(),
+            skill_ids,
+            &names.skills,
+            &aliases.skills,
+            &mut warnings,
+        )?;
+        let skill_ops = plan_skill_ops(&project_root, &app, &manifest, &desired_skills)?;
         let skill_override_ops = if app == AppType::Claude {
-            match (settings_doc.as_ref(), skill_ids) {
-                (Some(settings), Some(ids)) => plan_claude_skill_overrides(
+            match settings_doc.as_ref() {
+                Some(settings) => plan_claude_skill_overrides(
                     &project_root,
                     settings,
                     &manifest,
                     state.db.as_ref(),
                     &desired_skills,
-                    ids,
+                    skill_ids,
                     &mut warnings,
                 )?,
-                _ => Vec::new(),
+                None => Vec::new(),
             }
         } else {
             Vec::new()

@@ -26,9 +26,11 @@ pub(super) fn desired_instruction(
     app: &AppType,
     warnings: &mut Vec<String>,
 ) -> Result<Option<Option<String>>, AppError> {
-    let Some(prompt_id) = payload.prompts.get(app).and_then(Option::as_deref) else {
-        return Ok(None);
-    };
+    let prompt_id = payload
+        .prompts
+        .get(app)
+        .and_then(Option::as_deref)
+        .ok_or_else(|| AppError::Config("方案缺少指令选择，原有数据未修改".into()))?;
     if prompt_id == NO_ACTIVE_PROMPT {
         return Ok(Some(None));
     }

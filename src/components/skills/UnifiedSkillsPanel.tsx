@@ -103,7 +103,6 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
         {agentApp && (
           <ManagedProfileNotice
             app={agentApp}
-            resource="skills"
             onOpenProfiles={onOpenProfiles}
             className="px-6 pt-3 empty:hidden"
           />

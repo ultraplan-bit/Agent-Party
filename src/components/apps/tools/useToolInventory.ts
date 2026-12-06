@@ -13,7 +13,6 @@ import {
   ONE_CLICK_INSTALL_COMMANDS,
 } from "./toolConfig";
 import {
-  TOOL_VERSIONS_CACHE_TTL_MS,
   latestToolVersionRequests,
   toolEnvironmentSequence,
   toolManagementState,
@@ -23,7 +22,7 @@ import {
   beginInstallationCheck,
   recordInstallationCheck,
   recordActionError,
-  mergeToolVersions,
+  commitToolVersionsToCache,
   nextToolVersionRequest,
 } from "./toolStore";
 export function useToolInventory(
@@ -44,10 +43,9 @@ export function useToolInventory(
   toolVersions: ToolVersion[],
 ) {
   const { t } = useTranslation();
-  // 有缓存（哪怕已超期）就先展示旧值、初始不 loading；超期时由挂载副作用触发后台
-  // 重查（stale-while-revalidate）。无缓存（首次）才从 loading 起步。
-  const [isLoadingTools, setIsLoadingTools] = useState(
-    () => toolVersionsCache === null,
+  // 所有工具都已有本地探测结果时直接展示缓存，初始不 loading；仅当仍有工具尚未完成首次本地探测时显示 loading。
+  const [isLoadingTools, setIsLoadingTools] = useState(() =>
+    TOOL_NAMES.some((name) => !toolVersionsCache?.localCheckedAt[name]),
   );
 
   const [wslShellByTool, setWslShellByTool] = useState<
@@ -93,8 +91,10 @@ export function useToolInventory(
     async (
       toolNames: ToolName[],
       wslOverrides?: Record<string, WslShellPreference>,
+      options?: { skipRemote?: boolean },
     ): Promise<ToolVersion[]> => {
       if (toolNames.length === 0) return [];
+      const skipRemote = options?.skipRemote ?? true;
 
       // 请求顺序跨组件挂载保留，旧页面的迟到响应不能覆盖后续刷新或升级结果。
       const requestId = nextToolVersionRequest();
@@ -111,24 +111,14 @@ export function useToolInventory(
       });
 
       try {
-        const updated = await settingsApi.getToolVersions(
-          toolNames,
-          wslOverrides,
-        );
+        const updated = skipRemote
+          ? await settingsApi.getToolVersions(toolNames, wslOverrides, true)
+          : await settingsApi.getToolVersions(toolNames, wslOverrides);
         const current = recordVersionCheck(toolNames, requestId, updated);
         if (current.length === 0) return [];
 
-        // 同步进模块缓存，供切 Tab 重挂时复用。时间戳沿用上次「全量加载」的（单工具
-        // 刷新不算全量、不重置 TTL）；缓存为空时以 at=0 起步——0 是「尚未完成全量加载」
-        // 的过期哨兵，确保探测中途切走/切回时，残缺缓存被判过期而触发重查，而非把半套
-        // 数据当成完整结果复用。真实时间戳只由 loadAllToolVersions 的 finally 盖上。
-        const cache = toolManagementState.toolVersionsCache;
-        updateToolManagementState({
-          toolVersionsCache: {
-            data: mergeToolVersions(cache?.data ?? [], current),
-            at: cache?.at ?? 0,
-          },
-        });
+        // 按单工具独立写入缓存与时间戳：切页中断不会丢掉已完成结果。
+        commitToolVersionsToCache(current, skipRemote ? "local" : "remote");
 
         // 返回刷新结果，调用方可据此判断版本是否真的探到（避免读 state 撞 stale closure）。
         return current;
@@ -154,47 +144,55 @@ export function useToolInventory(
     [],
   );
 
-  const loadAllToolVersions = useCallback(
-    async (options?: { force?: boolean }) => {
-      const force = options?.force ?? false;
-      const cache = toolManagementState.toolVersionsCache;
-      // 命中新鲜缓存：切回「关于」Tab 触发的重挂直接复用上次结果，跳过 6 个 `--version`
-      // 子进程 + 6 个 latest 版本网络请求。手动「刷新」传 force 绕过缓存强制重查。
-      if (
-        !force &&
-        cache &&
-        Date.now() - cache.at < TOOL_VERSIONS_CACHE_TTL_MS
-      ) {
-        setIsLoadingTools(false);
-        return;
+  // 进入「Agent 管理」默认只补齐尚未完成本地探测的工具（skipRemote=true），绝不自动联网检查远端更新。
+  const loadLocalToolVersions = useCallback(async () => {
+    const cache = toolManagementState.toolVersionsCache;
+    const pendingTools = TOOL_NAMES.filter(
+      (toolName) =>
+        !toolManagementState.busyTools.has(toolName) &&
+        !toolManagementState.loadingTools[toolName] &&
+        !cache?.localCheckedAt[toolName],
+    );
+    if (pendingTools.length === 0) {
+      setIsLoadingTools(false);
+      return;
+    }
+    setIsLoadingTools(true);
+    try {
+      await Promise.all(
+        pendingTools.map((toolName) =>
+          refreshToolVersions([toolName], wslShellByTool, { skipRemote: true }),
+        ),
+      );
+    } finally {
+      setIsLoadingTools(false);
+    }
+  }, [wslShellByTool, refreshToolVersions]);
+
+  // 仅当用户手动点击「检查更新」时请求远端最新版本，完成后更新全量检查时间戳。
+  const loadAllToolVersions = useCallback(async () => {
+    setIsLoadingTools(true);
+    const environmentRevision = toolEnvironmentSequence;
+    try {
+      await Promise.all(
+        TOOL_NAMES.filter(
+          (toolName) => !toolManagementState.busyTools.has(toolName),
+        ).map((toolName) =>
+          refreshToolVersions([toolName], wslShellByTool, {
+            skipRemote: false,
+          }),
+        ),
+      );
+    } finally {
+      const latestCache = toolManagementState.toolVersionsCache;
+      if (latestCache && environmentRevision === toolEnvironmentSequence) {
+        commitToolVersionsToCache([], "remote", {
+          completedRemoteAt: Date.now(),
+        });
       }
-      setIsLoadingTools(true);
-      const environmentRevision = toolEnvironmentSequence;
-      try {
-        // 逐工具并发探测：每个工具一完成就合并进 toolVersions（并写模块缓存）、清掉自己
-        // 的 loadingTools 标志，对应卡片随即独立刷新——而非等全部探测完才一次性显示（后端
-        // 原本对 6 个工具串行 await，总耗时累加；并发后压成「最慢的那一个」）。refreshTool-
-        // Versions 已内建按 name 合并 + per-tool loading + try/catch 兜底（单工具失败返回 []
-        // 不拖累其余），故 Promise.all 永不 reject。Respect current shell/flag overrides.
-        // 切页后即使缓存已过期，也跳过忙碌工具，由原任务在执行结束后刷新版本。
-        await Promise.all(
-          TOOL_NAMES.filter(
-            (toolName) => !toolManagementState.busyTools.has(toolName),
-          ).map((toolName) => refreshToolVersions([toolName], wslShellByTool)),
-        );
-      } finally {
-        // 全量探测结束：把缓存时间戳刷新为现在，标记「刚完成一次全量加载」、重置 TTL。
-        const latestCache = toolManagementState.toolVersionsCache;
-        if (latestCache && environmentRevision === toolEnvironmentSequence) {
-          updateToolManagementState({
-            toolVersionsCache: { ...latestCache, at: Date.now() },
-          });
-        }
-        setIsLoadingTools(false);
-      }
-    },
-    [wslShellByTool, refreshToolVersions],
-  );
+      setIsLoadingTools(false);
+    }
+  }, [wslShellByTool, refreshToolVersions]);
 
   const handleToolShellChange = async (toolName: ToolName, value: string) => {
     const wslShell = value === "auto" ? null : value;
@@ -203,7 +201,11 @@ export function useToolInventory(
       wslShell,
     };
     setWslShellByTool((prev) => ({ ...prev, [toolName]: nextPref }));
-    await refreshToolVersions([toolName], { [toolName]: nextPref });
+    await refreshToolVersions(
+      [toolName],
+      { [toolName]: nextPref },
+      { skipRemote: true },
+    );
   };
 
   const handleToolShellFlagChange = async (
@@ -216,7 +218,11 @@ export function useToolInventory(
       wslShellFlag,
     };
     setWslShellByTool((prev) => ({ ...prev, [toolName]: nextPref }));
-    await refreshToolVersions([toolName], { [toolName]: nextPref });
+    await refreshToolVersions(
+      [toolName],
+      { [toolName]: nextPref },
+      { skipRemote: true },
+    );
   };
 
   // 安装分布：路径、来源（npm / 原生 / Homebrew…）、有没有多处安装。只在本机探测，不联网。
@@ -246,17 +252,15 @@ export function useToolInventory(
   );
 
   useEffect(() => {
-    void loadAllToolVersions();
+    void loadLocalToolVersions();
     void loadInstallations();
-    // Mount-only: loadAllToolVersions is intentionally excluded to avoid
-    // re-fetching all tools whenever wslShellByTool changes. Single-tool
-    // refreshes are handled by refreshToolVersions in the shell/flag handlers.
+    // Mount-only: 只补探尚未缓存的本地状态，不触发远端版本检查。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const checkForUpdates = useCallback(async () => {
     await Promise.all([
-      loadAllToolVersions({ force: true }),
+      loadAllToolVersions(),
       loadInstallations({ force: true }),
     ]);
   }, [loadAllToolVersions, loadInstallations]);
@@ -384,7 +388,14 @@ export function useToolInventory(
   }, [t]);
 
   return {
-    isLoadingTools,
+    isLoadingTools:
+      isLoadingTools ||
+      TOOL_NAMES.some(
+        (name) =>
+          loadingTools[name] &&
+          !busyTools.has(name) &&
+          !toolVersionsCache?.localCheckedAt[name],
+      ),
     wslShellByTool,
     setToolDiagnostics,
     currentToolDiagnostics,

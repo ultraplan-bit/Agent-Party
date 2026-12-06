@@ -73,6 +73,7 @@ impl SkillService {
         }
 
         log::info!("Skill {} 的 {:?} 状态已更新为 {}", skill.name, app, enabled);
+        crate::services::profile::ProfileService::mark_current_stale(db, app)?;
 
         Ok(())
     }

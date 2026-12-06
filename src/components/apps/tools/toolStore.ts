@@ -15,11 +15,9 @@ import {
   PendingUpgrade,
   TOOL_APP_IDS,
 } from "./toolConfig";
-// 工具版本探测代价高：每个工具一次 `--version` 子进程 + 一次 npm/github/pypi 网络请求。
-// 「应用」页离开就卸载，每次回来都重挂，若都全量重查纯属浪费。用「模块级」缓存（生命周期 = JS 模块 = 应用会话，不随组件卸载销毁）
-// 跨重挂存活：重挂时若缓存仍新鲜（距上次全量加载 < TTL）直接复用、跳过探测；超期或用户
-// 手动「刷新」才强制重查。at = 最近一次「全量加载」完成时刻；单工具刷新（切 shell / 升级
-// 后）只更新数据、不重置 at，避免一次局部刷新把整体 TTL 续命。
+// 工具版本缓存：彻底解耦「本地已安装探测」与「远端最新版本检查」。
+// 「应用」页离开就卸载，每次回来都重挂；模块级缓存按单工具记录本地/远端探测时间戳，
+// 切页不会丢失已完成结果，进入页面默认只复用本地探测结果而不自动联网检查更新。
 export const TOOL_VERSIONS_CACHE_TTL_MS = 10 * 60 * 1000; // 10 分钟
 export const EMPTY_TOOL_VERSIONS: ToolVersion[] = [];
 let toolVersionRequestSequence = 0;
@@ -28,6 +26,16 @@ let installationRequestSequence = 0;
 const latestInstallationRequests = new Map<string, number>();
 export let toolEnvironmentSequence = 0;
 export const toolEnvironmentRevisions = new Map<ToolName, number>();
+
+export interface ToolVersionsCache {
+  data: ToolVersion[];
+  /** 最近一次远端更新检查完成的时刻；0 表示尚未执行过远端检查更新 */
+  at: number;
+  /** 每个工具独立完成本地探测的时间戳 */
+  localCheckedAt: Partial<Record<ToolName, number>>;
+  /** 每个工具独立完成远端版本检查的时间戳 */
+  remoteCheckedAt: Partial<Record<ToolName, number>>;
+}
 
 /**
  * 安装 / 升级 / 卸载的进度（后端 `tool-lifecycle-progress` 事件）。所有写入在后端
@@ -44,7 +52,7 @@ interface ToolLifecycleProgressEvent {
 }
 
 interface ToolManagementState {
-  toolVersionsCache: { data: ToolVersion[]; at: number } | null;
+  toolVersionsCache: ToolVersionsCache | null;
   installedTools: Partial<Record<ToolName, boolean>>;
   installationStatusChecked: boolean;
   loadingTools: Record<string, boolean>;
@@ -205,19 +213,74 @@ export function ensureToolProgressListener() {
 }
 
 // 把探测结果按 name 合并进已有列表：替换同名项、追加新项；空列表时直接采用新结果。
-// 组件 state 与模块缓存共用同一套合并语义（单工具与全量探测都经此函数）。
+// 本地探测（preserveRemote=true）在本地版本未变且未查询远端时保留此前已查到的远端版本信息。
 export function mergeToolVersions(
   prev: ToolVersion[],
   updated: ToolVersion[],
+  options?: { preserveRemote?: boolean },
 ): ToolVersion[] {
   if (prev.length === 0) return updated;
+  const preserveRemote = options?.preserveRemote ?? false;
   const byName = new Map(updated.map((t) => [t.name, t]));
-  const merged = prev.map((t) => byName.get(t.name) ?? t);
-  const existing = new Set(prev.map((t) => t.name));
+  const merged = prev.map((existing) => {
+    const incoming = byName.get(existing.name);
+    if (!incoming) return existing;
+    if (
+      preserveRemote &&
+      incoming.latest_version == null &&
+      existing.latest_version != null &&
+      incoming.version === existing.version
+    ) {
+      return {
+        ...incoming,
+        latest_version: existing.latest_version,
+        update_blocked_by_node:
+          incoming.update_blocked_by_node ?? existing.update_blocked_by_node,
+      };
+    }
+    return incoming;
+  });
+  const existingNames = new Set(prev.map((t) => t.name));
   for (const u of updated) {
-    if (!existing.has(u.name)) merged.push(u);
+    if (!existingNames.has(u.name)) merged.push(u);
   }
   return merged;
+}
+
+/**
+ * 将已完成的单工具或批量探测结果写入模块缓存，并按单工具独立记录时间戳。
+ */
+export function commitToolVersionsToCache(
+  results: ToolVersion[],
+  kind: "local" | "remote",
+  options?: { completedRemoteAt?: number },
+) {
+  if (results.length === 0 && options?.completedRemoteAt === undefined) return;
+  const now = Date.now();
+  const prev = toolManagementState.toolVersionsCache;
+  const localCheckedAt: Partial<Record<ToolName, number>> = {
+    ...(prev?.localCheckedAt ?? {}),
+  };
+  const remoteCheckedAt: Partial<Record<ToolName, number>> = {
+    ...(prev?.remoteCheckedAt ?? {}),
+  };
+  for (const item of results) {
+    const name = item.name as ToolName;
+    localCheckedAt[name] = now;
+    if (kind === "remote") {
+      remoteCheckedAt[name] = now;
+    }
+  }
+  updateToolManagementState({
+    toolVersionsCache: {
+      data: mergeToolVersions(prev?.data ?? [], results, {
+        preserveRemote: kind === "local",
+      }),
+      at: options?.completedRemoteAt ?? prev?.at ?? 0,
+      localCheckedAt,
+      remoteCheckedAt,
+    },
+  });
 }
 
 /**
@@ -226,7 +289,12 @@ export function mergeToolVersions(
  */
 export async function checkToolUpdatesInBackground(): Promise<void> {
   const cache = toolManagementState.toolVersionsCache;
-  if (cache && Date.now() - cache.at < TOOL_VERSIONS_CACHE_TTL_MS) return;
+  if (
+    cache &&
+    cache.at > 0 &&
+    Date.now() - cache.at < TOOL_VERSIONS_CACHE_TTL_MS
+  )
+    return;
   const requestId = ++toolVersionRequestSequence;
   const environmentRevision = toolEnvironmentSequence;
   TOOL_NAMES.forEach((name) => latestToolVersionRequests.set(name, requestId));
@@ -234,12 +302,9 @@ export async function checkToolUpdatesInBackground(): Promise<void> {
     const results = await settingsApi.getToolVersions([...TOOL_NAMES]);
     const current = recordVersionCheck(TOOL_NAMES, requestId, results);
     if (current.length === 0) return;
-    const latest = toolManagementState.toolVersionsCache;
-    updateToolManagementState({
-      toolVersionsCache: {
-        data: mergeToolVersions(latest?.data ?? [], current),
-        at: environmentRevision === toolEnvironmentSequence ? Date.now() : 0,
-      },
+    commitToolVersionsToCache(current, "remote", {
+      completedRemoteAt:
+        environmentRevision === toolEnvironmentSequence ? Date.now() : 0,
     });
   } catch (error) {
     recordVersionCheck(
@@ -270,7 +335,11 @@ let installedToolsCheck: Promise<void> | null = null;
 async function checkLocalToolVersion(tool: ToolName, requestId: number) {
   try {
     const results = await settingsApi.getToolVersions([tool], undefined, true);
-    return recordVersionCheck([tool], requestId, results);
+    const current = recordVersionCheck([tool], requestId, results);
+    if (current.length > 0) {
+      commitToolVersionsToCache(current, "local");
+    }
+    return current;
   } catch (error) {
     recordVersionCheck(
       [tool],
@@ -345,6 +414,12 @@ export async function refreshToolsForDirectoryChanges(
     loadingTools[tool] = true;
   }
   const cache = toolManagementState.toolVersionsCache;
+  const nextLocalCheckedAt = { ...(cache?.localCheckedAt ?? {}) };
+  const nextRemoteCheckedAt = { ...(cache?.remoteCheckedAt ?? {}) };
+  for (const tool of tools) {
+    delete nextLocalCheckedAt[tool];
+    delete nextRemoteCheckedAt[tool];
+  }
   updateToolManagementState({
     installedTools,
     installReports,
@@ -361,6 +436,8 @@ export async function refreshToolsForDirectoryChanges(
             (entry) => !tools.includes(entry.name as ToolName),
           ),
           at: 0,
+          localCheckedAt: nextLocalCheckedAt,
+          remoteCheckedAt: nextRemoteCheckedAt,
         }
       : null,
   });
@@ -368,19 +445,7 @@ export async function refreshToolsForDirectoryChanges(
   for (const tool of tools) {
     if (toolEnvironmentRevisions.get(tool) !== environmentRevision) continue;
     try {
-      const current = await checkLocalToolVersion(tool, versionRequest);
-      if (
-        current.length > 0 &&
-        latestToolVersionRequests.get(tool) === versionRequest
-      ) {
-        const latest = toolManagementState.toolVersionsCache;
-        updateToolManagementState({
-          toolVersionsCache: {
-            data: mergeToolVersions(latest?.data ?? [], current),
-            at: 0,
-          },
-        });
-      }
+      await checkLocalToolVersion(tool, versionRequest);
       if (toolEnvironmentRevisions.get(tool) !== environmentRevision) continue;
       try {
         const reports = await settingsApi.listToolInstallations([tool]);

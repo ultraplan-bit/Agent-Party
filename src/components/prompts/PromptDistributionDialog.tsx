@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/toast";
 import { promptsApi, type AppId, type Prompt } from "@/lib/api";
@@ -35,6 +35,7 @@ export function PromptDistributionDialog({
   onApplied,
 }: Props) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const [selected, setSelected] = useState<AppId[]>(
     apps.includes(initialApp) ? [initialApp] : apps.slice(0, 1),
   );
@@ -107,6 +108,7 @@ export function PromptDistributionDialog({
     setErrors(failures);
     setSelected(targets.map(({ app }) => app).filter((app) => app in failures));
     setConsentRevision(null);
+    void queryClient.invalidateQueries({ queryKey: ["profiles"] });
     onApplied();
     setPending(false);
     lock.current = false;

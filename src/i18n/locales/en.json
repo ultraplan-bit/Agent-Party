@@ -3136,7 +3136,7 @@
     "createSource": {
       "label": "Start from",
       "blank": "Blank profile",
-      "blankHint": "Uses the current connection and default model. MCP, Skills and instructions stay as they are where the profile is used.",
+      "blankHint": "Use the current connection and default model, with empty MCP, Skills and instruction selections.",
       "current": "Current global configuration",
       "currentHint": "Copies the connection, models, behavior, MCP, Skills and instructions this agent uses globally right now.",
       "project": "Existing project configuration",
@@ -3148,7 +3148,6 @@
     "applied": "In use globally",
     "pendingApply": "Needs reapplying",
     "pendingDeploy": "Needs redeploying",
-    "followsResources": "MCP, Skills and instructions not managed",
     "rename": "Rename",
     "duplicate": "Duplicate",
     "duplicateName": "{{name}} copy",
@@ -3178,6 +3177,9 @@
       "switcherAria": "Switch global profile",
       "syncCurrent": "Sync current config",
       "manage": "Manage profiles",
+      "available": "No active profile ({{count}} available)",
+      "customized": "Customized · differs from profile",
+      "projectCount": "Project profiles ({{count}})",
       "backToWorkspace": "Back to workspace"
     },
     "inEffect": {
@@ -3271,9 +3273,7 @@
       "nativeHint": "Permissions, sandbox, hooks, plugins and other agent settings belong to this profile. Models and resources have their own tabs; URLs, keys and accounts reference the provider. Save, then apply or deploy to use the changes.",
       "nativeObjectRequired": "Configuration must be a JSON object",
       "nativeInvalid": "Invalid configuration: {{detail}}",
-      "manageResources": "Manage MCP, Skills and instructions with this profile",
       "resourcesManagedHint": "Enable the selected resources globally and disable other global resources managed by this feature.",
-      "resourcesFollowHint": "Leave global MCP, Skills, and instructions unchanged.",
       "mcp": "MCP servers",
       "skills": "Skills",
       "searchResources": "Search MCP or Skills",
@@ -3287,13 +3287,14 @@
       "prompt": "Instruction template",
       "noPrompt": "No instruction template",
       "instructionHint": "Reference a prompt from the library. Applying or deploying writes it to this agent's instruction file.",
-      "instructionsFollowHint": "This profile does not manage instructions. Turn on resource management to choose a template.",
-      "globalSaveHint": "Saving updates this global profile. Apply it globally to use the changes.",
+      "newProvider": "New provider",
+      "saveAndApply": "Save and apply",
+      "savedApplyFailed": "Profile saved, but applying failed: {{detail}}",
+      "globalSaveHint": "Save updates the profile; save and apply also updates this Agent’s global configuration immediately.",
       "projectSaveHint": "Saving updates this project profile. Deploy it to the selected directory to use the changes; other directories using it need separate deployment.",
       "projectModelProvider": "Model source provider",
       "projectModelProviderHint": "This provider supplies models and availability checks; it does not switch the project connection. Models must be available through the current global connection or aggregation.",
-      "projectResourcesManagedHint": "Deploy selected resources using this Agent’s native inheritance rules. Unmanaged global resources may remain active.",
-      "projectResourcesFollowHint": "Keep existing project MCP, Skills, and instructions. Existing project overrides are not removed."
+      "projectResourcesManagedHint": "Deploy selected resources using this Agent’s native inheritance rules. Unmanaged global resources may remain active."
     },
     "connection": {
       "section": "API connection",
@@ -3303,7 +3304,6 @@
       "missingHint": "No API connection was found in the available sources. A model alone cannot send requests. Choose a project provider or save the profile for later.",
       "unknownHint": "The inherited connection could not be confirmed. Check Claude Code sign-in or configuration.",
       "chooseProvider": "Choose project provider",
-      "addProvider": "Add provider",
       "providerUnknown": "Existing native connection",
       "guardTitle": "No API connection detected for this project",
       "guardDescription": "Choose a project provider, or apply only models and other settings. If credentials are supplied by another terminal environment, verify them before continuing.",
@@ -3323,7 +3323,9 @@
       "global": "Global profile",
       "project": "Project profile"
     },
-    "createGlobalDescription": "Save this Agent’s global defaults. Apply the profile globally when ready.",
+    "createProviderHint": "Create a provider now to select it in the new profile, or choose one later in the editor.",
+    "createdProviderHint": "Saved in the provider library. Continue to use it in the profile draft, then save the profile to keep the reference.",
+    "createGlobalDescription": "Continue to the editor, where you can save and apply this Agent’s global configuration.",
     "createProjectDescription": "Save this Agent’s project settings for deployment to one or more directories. Deploy manually when ready.",
     "copyToGlobal": "Copy as global profile",
     "copyToProject": "Copy as project profile",
@@ -4457,6 +4459,11 @@
     "refresh": "Refresh"
   },
   "agentWorkspace": {
+    "globalConfig": "Global configuration (applies immediately)",
+    "globalConfigHint": "Changes take effect immediately for this Agent.",
+    "globalOnly": "Global only",
+    "globalOnlyHint": "Plugin installation and app/device settings do not change with profiles. Agent behavior settings are managed separately in the profile editor.",
+    "profileResourcesHint": "Providers, MCP, Skills and prompts can switch with profiles.",
     "managedByProfileTitle": "Managed by profile \"{{profile}}\"",
     "managedByProfileBody": "You can still adjust items here; re-applying profile \"{{profile}}\" will overwrite them with the profile's selections.",
     "viewProfile": "View profiles",
@@ -5070,7 +5077,6 @@
       "docs": "Docs",
       "writeToGlobalTarget": "{{app}} current global config",
       "addToProfiles": "Also add to these profiles",
-      "followGlobalProfilesHint": "{{count}} other profile(s) follow global config and will include this automatically when enabled above.",
       "globalOnlyActiveProfileWarn": "Active profile \"{{profile}}\" manages resources independently; leaving it unchecked writes to global config temporarily until the profile is re-applied.",
       "profileSyncFailed": "MCP saved, but failed to sync to these profiles: {{profiles}}"
     },

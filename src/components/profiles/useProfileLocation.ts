@@ -54,12 +54,21 @@ export type ProfileLocation =
 export function useProfileLocation(
   scope: ProfileScope,
   projects: ProfileProject[] | undefined,
-  options: { projectOnly?: boolean; initialProjectPath?: string } = {},
+  options: {
+    projectOnly?: boolean;
+    initialProjectPath?: string;
+    initialTarget?: "global" | "project";
+  } = {},
 ) {
   const [stored, setStored] = useState<Stored>(() => {
     const saved = read();
     return options.initialProjectPath === undefined
-      ? saved
+      ? options.initialTarget
+        ? {
+            ...saved,
+            [scope]: { ...saved[scope], mode: options.initialTarget },
+          }
+        : saved
       : {
           ...saved,
           [scope]: { mode: "project", path: options.initialProjectPath },

@@ -396,7 +396,6 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
             <>
               <ManagedProfileNotice
                 app={agentApp}
-                resource="prompts"
                 onOpenProfiles={onOpenProfiles}
               />
               {target.isError ? (

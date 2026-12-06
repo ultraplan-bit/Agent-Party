@@ -241,7 +241,8 @@ describe("shared prompt library", () => {
       managed: true,
       matchesLibrary: true,
     };
-    renderPanel();
+    const { client } = renderPanel();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
     const usage = await openUsage();
     const remove = await within(usage).findByRole("button", {
       name: "resourceUsage.promptRemoveAria:Codex",
@@ -265,6 +266,7 @@ describe("shared prompt library", () => {
     expect(
       await screen.findByRole("dialog", { name: "usage:Team rules" }),
     ).toBeVisible();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["profiles"] });
   });
 
   it("keeps externally edited global prompt content and explains why withdrawal is unavailable", async () => {
@@ -585,7 +587,8 @@ describe("shared prompt library", () => {
       if (app === "codex") throw new Error("target changed");
       return targets[app];
     });
-    renderPanel();
+    const { client } = renderPanel();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
     await openDistribution();
     const dialog = await screen.findByRole("dialog", {
       name: "prompts.library.distributeTitle:Team rules",
@@ -602,6 +605,7 @@ describe("shared prompt library", () => {
     ).toBeDisabled();
     expect(apply).toBeDisabled();
     expect(promptsApi.applyPrompt).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["profiles"] });
     expect(within(dialog).getByText("prompts.library.appliedTo")).toBeVisible();
     expect(mocks.success).not.toHaveBeenCalled();
     expect(mocks.error).toHaveBeenCalledWith(

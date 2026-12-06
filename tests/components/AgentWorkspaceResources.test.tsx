@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
@@ -54,8 +54,8 @@ describe("Phase 2 — ManagedProfileNotice", () => {
               name: "Work Profile",
               payload: {
                 mcp: { claude: ["server-1"] },
-                skills: { claude: null },
-                prompts: {},
+                skills: { claude: [] },
+                prompts: { claude: "" },
               },
             },
           ],
@@ -70,11 +70,7 @@ describe("Phase 2 — ManagedProfileNotice", () => {
 
     render(
       <QueryClientProvider client={client}>
-        <ManagedProfileNotice
-          app="claude"
-          resource="mcp"
-          onOpenProfiles={onOpenProfiles}
-        />
+        <ManagedProfileNotice app="claude" onOpenProfiles={onOpenProfiles} />
       </QueryClientProvider>,
     );
 
@@ -87,7 +83,7 @@ describe("Phase 2 — ManagedProfileNotice", () => {
     expect(onOpenProfiles).toHaveBeenCalledTimes(1);
   });
 
-  it("renders nothing when the applied profile does not manage that resource slot", async () => {
+  it("renders nothing when no profile is active", async () => {
     server.use(
       http.post(`${TAURI_ENDPOINT}/list_profiles`, () =>
         HttpResponse.json({
@@ -96,14 +92,14 @@ describe("Phase 2 — ManagedProfileNotice", () => {
               id: "p1",
               name: "Work Profile",
               payload: {
-                mcp: { claude: null },
-                skills: { claude: null },
-                prompts: {},
+                mcp: { claude: [] },
+                skills: { claude: [] },
+                prompts: { claude: "" },
               },
             },
           ],
           current: {
-            claude: { id: "p1", stale: false },
+            claude: null,
           },
         }),
       ),
@@ -111,11 +107,11 @@ describe("Phase 2 — ManagedProfileNotice", () => {
     const client = createTestQueryClient();
     const { container } = render(
       <QueryClientProvider client={client}>
-        <ManagedProfileNotice app="claude" resource="mcp" />
+        <ManagedProfileNotice app="claude" />
       </QueryClientProvider>,
     );
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(client.isFetching()).toBe(0);
     });
     expect(container).toBeEmptyDOMElement();

@@ -63,6 +63,7 @@ impl ProfileService {
         Self::require_target(&profile, ProfileTarget::Global)?;
         let payload: ProfilePayload = serde_json::from_str(&profile.payload)
             .map_err(|e| AppError::Config(format!("解析 profile payload 失败: {e}")))?;
+        payload.validate_resources(scope)?;
         if scope == ProfileScope::Codex
             && crate::mode::current::mode_state(&AppType::Codex).is_proxy()
             && crate::mode::state::stack(&crate::live::engine::DeviceStore::for_device(), "codex")?
@@ -115,7 +116,7 @@ impl ProfileService {
                         Ok(result) => {
                             // Live configuration left the previous Profile; this one
                             // becomes current only once the rest has been applied.
-                            state.db.set_current_profile_id(scope.as_str(), None)?;
+                            Self::mark_current_stale(&state.db, app)?;
                             warnings.extend(result.warnings)
                         }
                         Err(e) => warnings.push(format!(
@@ -137,7 +138,7 @@ impl ProfileService {
     }
 
     /// Everything a Profile applies besides switching the connection: model,
-    /// model catalog, native behavior and (only when managed) resources.
+    /// model catalog, native behavior and all resource selections.
     fn apply_configuration(
         state: &AppState,
         payload: &ProfilePayload,
@@ -173,15 +174,20 @@ impl ProfileService {
                 return Ok(());
             }
 
-            // 2. MCP diff（最小 toggle：仅动目标态≠当前态的条目；None = 该侧未拍过，不动）
-            if let Some(Some(target_ids)) = payload.mcp.get(app) {
+            // 2. MCP diff（最小 toggle：仅动目标态≠当前态的条目）
+            let target_mcp = payload
+                .mcp
+                .get(app)
+                .and_then(Option::as_deref)
+                .expect("validated MCP selection");
+            {
                 let servers = state.db.get_mcp_server_rows()?;
                 let current: Vec<(String, bool)> = servers
                     .readable
                     .values()
                     .map(|s| (s.id.clone(), s.apps.is_enabled_for(app)))
                     .collect();
-                let (toggles, dangling) = plan_toggles(&current, target_ids);
+                let (toggles, dangling) = plan_toggles(&current, target_mcp);
                 for id in dangling {
                     let unreadable = servers.unreadable.iter().find(|entry| entry.id == id);
                     let label = resource_label(
@@ -207,13 +213,18 @@ impl ProfileService {
             }
 
             // 3. Skills diff（SkillService 返回 anyhow::Result，收进 warning）
-            if let Some(Some(target_ids)) = payload.skills.get(app) {
+            let target_skills = payload
+                .skills
+                .get(app)
+                .and_then(Option::as_deref)
+                .expect("validated Skill selection");
+            {
                 let skills = state.db.get_all_installed_skills()?;
                 let current: Vec<(String, bool)> = skills
                     .values()
                     .map(|s| (s.id.clone(), s.apps.is_enabled_for(app)))
                     .collect();
-                let (toggles, dangling) = plan_toggles(&current, target_ids);
+                let (toggles, dangling) = plan_toggles(&current, target_skills);
                 for id in dangling {
                     let label = resource_label(&id, names.skills.get(&id));
                     warnings.push(format!(
@@ -229,9 +240,14 @@ impl ProfileService {
                 }
             }
 
-            // 4. Prompt（None = 不动；NO_ACTIVE_PROMPT = 撤下未被外部修改的托管文件）。
+            // 4. Prompt（NO_ACTIVE_PROMPT = 撤下未被外部修改的托管文件）。
             // Explicit reapplication resolves the current shared definition.
-            if let Some(Some(target_prompt)) = payload.prompts.get(app) {
+            let target_prompt = payload
+                .prompts
+                .get(app)
+                .and_then(Option::as_deref)
+                .expect("validated instruction selection");
+            {
                 let prompts = state.db.get_prompts()?;
                 match prompts.get(target_prompt) {
                     None if target_prompt == NO_ACTIVE_PROMPT => {

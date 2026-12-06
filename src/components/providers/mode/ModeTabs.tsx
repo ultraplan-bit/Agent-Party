@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import type { ReactNode } from "react";
 import { Plug, Route } from "lucide-react";
 import type { AppMode } from "@/types/proxy";
 import { HelpTip } from "@/components/ui/help-tip";
@@ -38,10 +39,7 @@ export const MODE_TONE: Record<
   },
 };
 
-const CONNECTION_TONE: Record<
-  ConnectionMode,
-  { text: string; dot: string }
-> = {
+const CONNECTION_TONE: Record<ConnectionMode, { text: string; dot: string }> = {
   direct: { text: MODE_TONE.direct.text, dot: MODE_TONE.direct.dot },
   proxy: { text: MODE_TONE.route.text, dot: MODE_TONE.route.dot },
 };
@@ -53,6 +51,7 @@ interface ModeTabsProps {
   onSelect: (mode: ConnectionMode) => void;
   /** 供应商搜索框挂在状态行右侧（由列表通过 portal 渲染进来） */
   searchSlotRef?: (node: HTMLDivElement | null) => void;
+  actions?: ReactNode;
 }
 
 /**
@@ -65,6 +64,7 @@ export function ModeTabs({
   pending = false,
   onSelect,
   searchSlotRef,
+  actions,
 }: ModeTabsProps) {
   const { t } = useTranslation();
   const indicator = useSlidingIndicator<HTMLDivElement>(
@@ -73,7 +73,7 @@ export function ModeTabs({
   );
 
   return (
-    <div className="flex min-h-12 shrink-0 items-center gap-4 px-6 pt-3">
+    <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-3 px-6 pt-3">
       <div
         ref={indicator.ref}
         role="group"
@@ -138,6 +138,7 @@ export function ModeTabs({
           className="flex min-w-0 shrink items-center empty:hidden"
         />
       )}
+      <div className="flex shrink-0 items-center gap-2">{actions}</div>
     </div>
   );
 }
