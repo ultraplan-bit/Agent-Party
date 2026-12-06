@@ -74,7 +74,7 @@ beforeEach(async () => {
       providers: { claude: null, codex: null, "claude-desktop": null },
       mcp: { claude: [], codex: [], "claude-desktop": null },
       skills: { claude: [], codex: [], "claude-desktop": null },
-      prompts: { claude: null, codex: null, "claude-desktop": null },
+      prompts: { claude: "", codex: "", "claude-desktop": null },
     },
   };
   mocks.versions.mockImplementation(async (tools: string[]) =>

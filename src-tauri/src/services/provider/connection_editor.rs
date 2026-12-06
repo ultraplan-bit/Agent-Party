@@ -335,4 +335,40 @@ mod tests {
         assert_eq!(merged["modelCatalog"], original["modelCatalog"]);
         assert_eq!(merged["auth"]["OPENAI_API_KEY"], "new");
     }
+
+    #[test]
+    #[serial]
+    fn claude_desktop_add_with_add_to_live_false_never_activates_globally() {
+        let _home = crate::test_support::TestHome::new();
+        let state = AppState::new(std::sync::Arc::new(
+            crate::database::Database::memory().unwrap(),
+        ));
+        let provider = Provider::with_id(
+            "desktop-profile-provider".into(),
+            "Desktop Profile Provider".into(),
+            json!({
+                "env": {
+                    "ANTHROPIC_BASE_URL": "https://desktop.example",
+                    "ANTHROPIC_AUTH_TOKEN": "desktop-key"
+                }
+            }),
+            None,
+        );
+        ProviderService::add_from_editor(
+            &state,
+            AppType::ClaudeDesktop,
+            provider.clone(),
+            false,
+            None,
+        )
+        .unwrap();
+        assert!(state
+            .db
+            .get_provider_by_id(&provider.id, &AppType::ClaudeDesktop)
+            .unwrap()
+            .is_some());
+        assert!(ProviderService::current(&state, AppType::ClaudeDesktop)
+            .unwrap()
+            .is_empty());
+    }
 }

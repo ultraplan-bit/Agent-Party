@@ -211,11 +211,22 @@ vi.mock("@/components/plugins/PluginsPage", () => ({
   ),
 }));
 
-vi.mock("@/components/profiles/ProfilesPage", () => ({
-  ProfilesPage: () => (
-    <section data-testid="profile-context">Profile context</section>
-  ),
-}));
+vi.mock("@/components/profiles/ProfilesPage", async () => {
+  const React = await import("react");
+  return {
+    ProfilesPage: ({ initialTarget }: { initialTarget?: string }) => {
+      const [mode, setMode] = React.useState(initialTarget ?? "global");
+      return (
+        <section data-testid="profile-context" data-mode={mode}>
+          Profile context
+          <button type="button" onClick={() => setMode("global")}>
+            switch-profile-global
+          </button>
+        </section>
+      );
+    },
+  };
+});
 vi.mock("@/components/apps/AppsPage", () => ({
   AppsPage: () => <div data-testid="agent-management-page" />,
 }));
@@ -762,6 +773,46 @@ describe("App integration with MSW", () => {
       screen.getByRole("button", { name: "profiles.context.backToWorkspace" }),
     );
     expect(await screen.findByTestId("provider-list")).toBeInTheDocument();
+    // 顶部栏「项目方案」即使在页内切回全局后再点，也应重新切回项目方案
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.context.projectCount" }),
+    );
+    expect(await screen.findByTestId("profile-context")).toHaveAttribute(
+      "data-mode",
+      "project",
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "switch-profile-global" }),
+    );
+    expect(screen.getByTestId("profile-context")).toHaveAttribute(
+      "data-mode",
+      "global",
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.context.projectCount" }),
+    );
+    expect(await screen.findByTestId("profile-context")).toHaveAttribute(
+      "data-mode",
+      "project",
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.context.backToWorkspace" }),
+    );
+    expect(await screen.findByTestId("provider-list")).toBeInTheDocument();
+    // 支持 Profile 的 Claude Code 在插件/设置页签显示「仅全局」标记
+    const claudeTabs = screen.getByRole("tablist", { name: "Claude Code" });
+    expect(
+      within(claudeTabs)
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent),
+    ).toEqual([
+      "appPage.providers",
+      "MCP",
+      "nav.skills",
+      "nav.prompts",
+      "nav.pluginsagentWorkspace.globalOnly",
+      "nav.settingsagentWorkspace.globalOnly",
+    ]);
     const manage = sidebarApp("nav.apps");
     expect(manage.closest("[data-agent-management-nav]")).not.toBeNull();
     fireEvent.click(manage);
@@ -1517,8 +1568,8 @@ describe("App integration with MSW", () => {
       "appPage.providers",
       "appPage.workspace",
       "appPage.openclawConfig",
-      "nav.pluginsagentWorkspace.globalOnly",
-      "nav.settingsagentWorkspace.globalOnly",
+      "nav.plugins",
+      "nav.settings",
     ]);
     expect(pageTabs[0]).toHaveAttribute("aria-selected", "true");
     expect(
@@ -1552,7 +1603,7 @@ describe("App integration with MSW", () => {
       "nav.skills",
       "nav.prompts",
       "appPage.memory",
-      "nav.settingsagentWorkspace.globalOnly",
+      "nav.settings",
     ]);
 
     // 记忆页：页头的 solid 主操作换成「保存」，两份记忆用二级页签

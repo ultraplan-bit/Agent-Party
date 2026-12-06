@@ -94,6 +94,44 @@ export function providerModelDefaults(
   };
 }
 
+/**
+ * Fill empty model fields from a newly selected/created provider's defaults
+ * without overwriting anything the user or snapshot already configured.
+ */
+export function applyProviderModelDefaults(
+  current: ProfileConfig,
+  provider: Provider | undefined,
+  scope: ProfileScope,
+): ProfileConfig {
+  if (!provider || scope === "claude-desktop") return current;
+  const defaults = providerModelDefaults(provider, scope);
+  const nextModelSettings = { ...current.modelSettings };
+  for (const [key, value] of Object.entries(defaults.modelSettings)) {
+    if (!nextModelSettings[key]?.trim() && value.trim()) {
+      nextModelSettings[key] = value;
+    }
+  }
+  let nextModelCatalog = current.modelCatalog;
+  if (scope === "codex" && defaults.modelCatalog) {
+    const currentCatalog = asRecord(current.modelCatalog);
+    const hasCurrentCatalog =
+      (Array.isArray(currentCatalog.models) &&
+        currentCatalog.models.length > 0) ||
+      (typeof currentCatalog.autoReviewModel === "string" &&
+        currentCatalog.autoReviewModel.trim().length > 0) ||
+      currentCatalog.officialSpeedTiers === true;
+    if (!hasCurrentCatalog) {
+      nextModelCatalog = defaults.modelCatalog;
+    }
+  }
+  return {
+    ...current,
+    model: current.model.trim() ? current.model : defaults.model,
+    modelSettings: nextModelSettings,
+    modelCatalog: nextModelCatalog,
+  };
+}
+
 interface ProfileModelFieldsProps {
   provider: Provider | undefined;
   scope: "claude" | "codex";

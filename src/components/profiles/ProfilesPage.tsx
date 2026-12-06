@@ -76,7 +76,6 @@ function ProfilesPageContent({
     scope: ProfileScope;
     projectPath?: string;
     initialProjectConnection?: "direct";
-    initialProviderId?: string;
   } | null>(null);
   const [removingProject, setRemovingProject] = useState<string | null>(null);
 
@@ -419,14 +418,13 @@ function ProfilesPageContent({
           target={creating.target}
           projectPath={creating.projectPath}
           onClose={() => setCreating(null)}
-          onCreated={(created, projectPath, initialProviderId) => {
+          onCreated={(created, projectPath) => {
             const createdScope = creating.scope;
             setCreating(null);
             setSearch("");
             setEditing({
               profile: created,
               scope: createdScope,
-              initialProviderId,
               projectPath:
                 created.target === "project" ? projectPath : undefined,
             });
@@ -470,7 +468,6 @@ function ProfilesPageContent({
           scope={editing.scope}
           projectPath={editing.projectPath}
           initialProjectConnection={editing.initialProjectConnection}
-          initialProviderId={editing.initialProviderId}
           onClose={() => setEditing(null)}
         />
       )}

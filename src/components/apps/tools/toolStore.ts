@@ -55,6 +55,7 @@ interface ToolManagementState {
   toolVersionsCache: ToolVersionsCache | null;
   installedTools: Partial<Record<ToolName, boolean>>;
   installationStatusChecked: boolean;
+  isCheckingUpdates: boolean;
   loadingTools: Record<string, boolean>;
   busyTools: ReadonlyMap<ToolName, ToolLifecycleAction>;
   toolProgress: ReadonlyMap<ToolName, ToolProgress>;
@@ -73,6 +74,7 @@ export let toolManagementState: ToolManagementState = {
   toolVersionsCache: null,
   installedTools: {},
   installationStatusChecked: false,
+  isCheckingUpdates: false,
   loadingTools: {},
   busyTools: new Map(),
   toolProgress: new Map(),
@@ -281,6 +283,22 @@ export function commitToolVersionsToCache(
       remoteCheckedAt,
     },
   });
+}
+
+let activeRemoteUpdateChecks = 0;
+
+export function beginRemoteUpdateCheck() {
+  activeRemoteUpdateChecks += 1;
+  if (!toolManagementState.isCheckingUpdates) {
+    updateToolManagementState({ isCheckingUpdates: true });
+  }
+}
+
+export function endRemoteUpdateCheck() {
+  activeRemoteUpdateChecks = Math.max(0, activeRemoteUpdateChecks - 1);
+  if (activeRemoteUpdateChecks === 0 && toolManagementState.isCheckingUpdates) {
+    updateToolManagementState({ isCheckingUpdates: false });
+  }
 }
 
 /**
