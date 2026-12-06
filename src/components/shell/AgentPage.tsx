@@ -1,15 +1,16 @@
 import {
   lazy,
   Suspense,
+  useState,
   type Dispatch,
   type SetStateAction,
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, MoreHorizontal, Plus, Search } from "lucide-react";
+import { ExternalLink, MoreHorizontal } from "lucide-react";
 import { settingsApi, type AppId } from "@/lib/api";
-import type { Settings, VisibleApps } from "@/types";
+import type { VisibleApps } from "@/types";
 import { KNOWN_APP_TYPES, type AppTypeFilter } from "@/types/usage";
 import {
   agentPagesFor,
@@ -19,10 +20,10 @@ import {
   type View,
 } from "@/lib/navigation";
 import { appHas } from "@/config/appSpecs";
-import { isMac } from "@/lib/platform";
 import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
+import { AgentConnectionStatus } from "@/components/shell/AgentConnectionStatus";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
 import { ProfilesPage } from "@/components/profiles/ProfilesPage";
 import { AgentProfileBar } from "@/components/profiles/AgentProfileBar";
@@ -77,18 +78,10 @@ interface AgentPageProps {
   activeApp: AppId;
   currentView: View;
   setCurrentView: Dispatch<SetStateAction<View>>;
-  settingsData: Settings | undefined;
   visibleApps: VisibleApps;
   workspace: Pick<
     ProviderWorkspace,
-    | "openclawHealthWarnings"
-    | "modeAppId"
-    | "setConnectionStatusSlot"
-    | "providerSearchOpen"
-    | "setProviderSearchOpen"
-    | "openAddProvider"
-    | "currentModeView"
-    | "closeProviderPanels"
+    "openclawHealthWarnings" | "modeAppId" | "providers" | "closeProviderPanels"
   >;
   navigation: Pick<
     AppNavigation,
@@ -110,7 +103,6 @@ export function AgentPage({
   activeApp,
   currentView,
   setCurrentView,
-  settingsData,
   visibleApps,
   workspace,
   navigation,
@@ -121,16 +113,11 @@ export function AgentPage({
 }: AgentPageProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const {
-    openclawHealthWarnings,
-    modeAppId,
-    setConnectionStatusSlot,
-    providerSearchOpen,
-    setProviderSearchOpen,
-    openAddProvider,
-    currentModeView,
-    closeProviderPanels,
-  } = workspace;
+  const [profileTarget, setProfileTarget] = useState<"global" | "project">(
+    "global",
+  );
+  const { openclawHealthWarnings, modeAppId, providers, closeProviderPanels } =
+    workspace;
   const {
     openPage,
     setUsageAppFilter,
@@ -235,19 +222,19 @@ export function AgentPage({
       variant="app"
       icon={<AppGlyph app={activeApp} size={20} badgeClassName="bg-app" />}
       title={APP_DISPLAY_NAME[activeApp]}
-      truncateTitle={currentView === "providers" && Boolean(modeAppId)}
+      truncateTitle={Boolean(modeAppId)}
       titleExtra={
-        currentView === "providers" && modeAppId ? (
-          <div
-            ref={setConnectionStatusSlot}
-            className="ms-2 flex min-w-0 max-w-[280px] items-center"
+        modeAppId ? (
+          <AgentConnectionStatus
+            key={modeAppId}
+            app={modeAppId}
+            providers={providers}
+            onOpenProviders={() => navigateToAgentView("providers")}
           />
         ) : undefined
       }
       subtitle={
-        activeApp === "openclaw" ||
-        activeApp === "hermes" ||
-        (currentView === "providers" && modeAppId)
+        activeApp === "openclaw" || activeApp === "hermes" || modeAppId
           ? undefined
           : appPageName
       }
@@ -263,35 +250,6 @@ export function AgentPage({
               <ExternalLink className="h-3.5 w-3.5" />
             </Button>
           )}
-          {currentView === "providers" &&
-            (settingsData?.showProviderSearch ?? true) && (
-              <HoverTip
-                content={t("provider.searchButtonTip", {
-                  shortcut: isMac() ? "⌘F" : "Ctrl+F",
-                })}
-              >
-                <Button
-                  variant="quiet"
-                  size="icon-compact"
-                  className="h-8 w-8"
-                  aria-label={t("provider.searchAriaLabel")}
-                  aria-pressed={providerSearchOpen}
-                  onClick={() => setProviderSearchOpen((open) => !open)}
-                >
-                  <Search className="h-4 w-4" />
-                </Button>
-              </HoverTip>
-            )}
-          {currentView === "providers" && (
-            <Button
-              variant="solid"
-              size="regular"
-              onClick={() => openAddProvider(currentModeView)}
-            >
-              <Plus className="h-4 w-4" />
-              {t("provider.addProvider")}
-            </Button>
-          )}
           {currentView === "hermesMemory" && (
             <Suspense fallback={null}>
               <HermesMemorySaveButton />
@@ -304,6 +262,13 @@ export function AgentPage({
   );
 
   const agentPages = agentPagesFor(activeApp);
+  const globalPages: AppPage[] = agentPages.filter(
+    (page) => page === "agentPlugins" || page === "agentSettings",
+  );
+  const orderedPages = [
+    ...agentPages.filter((page) => !globalPages.includes(page)),
+    ...globalPages,
+  ];
   const pageTabLabel = (page: AppPage): string => {
     switch (page) {
       case "providers":
@@ -330,7 +295,7 @@ export function AgentPage({
   };
 
   const openProfilesTab = appPageBelongsTo("profiles", activeApp)
-    ? () => setCurrentView("profiles")
+    ? () => openProfileManagement("global")
     : undefined;
 
   const navigateToAgentView = (view: AppPage) => {
@@ -338,6 +303,15 @@ export function AgentPage({
     const navigate = () => {
       closeProviderPanels();
       setCurrentView(view);
+    };
+    if (!confirmLeave(navigate)) navigate();
+  };
+
+  const openProfileManagement = (target: "global" | "project") => {
+    const navigate = () => {
+      closeProviderPanels();
+      setProfileTarget(target);
+      setCurrentView("profiles");
     };
     if (!confirmLeave(navigate)) navigate();
   };
@@ -355,9 +329,37 @@ export function AgentPage({
           controls="main-content"
           value={activeTab}
           onValueChange={navigateToAgentView}
-          items={agentPages.map((page) => ({
+          items={orderedPages.map((page) => ({
             value: page,
-            label: pageTabLabel(page),
+            label:
+              page === "agentPlugins" || page === "agentSettings" ? (
+                <span
+                  className={
+                    page === globalPages[0]
+                      ? "inline-flex items-center gap-1.5 border-s border-border ps-4"
+                      : "inline-flex items-center gap-1.5"
+                  }
+                  title={t("agentWorkspace.globalOnlyHint")}
+                >
+                  {pageTabLabel(page)}
+                  <span
+                    aria-hidden="true"
+                    className="text-[10px] font-normal text-fg-3"
+                  >
+                    {t("agentWorkspace.globalOnly")}
+                  </span>
+                </span>
+              ) : (
+                <span
+                  title={
+                    appPageBelongsTo("profiles", activeApp)
+                      ? t("agentWorkspace.profileResourcesHint")
+                      : undefined
+                  }
+                >
+                  {pageTabLabel(page)}
+                </span>
+              ),
           }))}
         />
       </div>
@@ -374,7 +376,11 @@ export function AgentPage({
             aria-labelledby="agent-configuration-profiles"
             className="min-h-0 flex-1 overflow-y-auto scroll-stable"
           >
-            <ProfilesPage activeApp={activeApp} />
+            <ProfilesPage
+              key={`${activeApp}-${profileTarget}`}
+              activeApp={activeApp}
+              initialTarget={profileTarget}
+            />
           </div>
         );
       case "agentMcp":
@@ -440,6 +446,9 @@ export function AgentPage({
             aria-labelledby="agent-configuration-agentPlugins"
             className="flex min-h-0 flex-1 flex-col"
           >
+            <p className="mx-6 mt-4 rounded-control bg-subtle px-3 py-2 text-caption text-fg-2">
+              {t("agentWorkspace.globalOnlyHint")}
+            </p>
             <PluginsPage
               key={activeApp}
               embedded
@@ -518,16 +527,33 @@ export function AgentPage({
         activeApp={activeApp}
         managing={currentView === "profiles"}
         onToggleManage={() =>
-          navigateToAgentView(
-            currentView === "profiles" ? "providers" : "profiles",
-          )
+          currentView === "profiles"
+            ? navigateToAgentView("providers")
+            : openProfileManagement("global")
         }
+        onOpenProjects={() => openProfileManagement("project")}
       />
+      {!appPageBelongsTo("profiles", activeApp) && (
+        <p
+          className="mx-6 mt-2 text-caption text-fg-2"
+          title={t("agentWorkspace.globalConfigHint")}
+        >
+          {t("agentWorkspace.globalConfig")}
+        </p>
+      )}
       {renderAppSegments()}
       {isOpenClawView && openclawHealthWarnings.length > 0 && (
         <OpenClawHealthBanner warnings={openclawHealthWarnings} />
       )}
-      {body}
+      <Suspense
+        fallback={
+          <div role="status" className="px-6 py-4 text-caption text-fg-3">
+            {t("common.loading")}
+          </div>
+        }
+      >
+        {body}
+      </Suspense>
     </>
   );
 }

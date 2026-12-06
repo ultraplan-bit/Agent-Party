@@ -200,6 +200,9 @@ fn first_profile_apply_and_reattach_do_not_resurrect_removed_provider_behavior()
     .unwrap();
     let mut payload = ProfilePayload::default();
     payload.providers.claude = Some(provider.id.clone());
+    payload.mcp.claude = Some(vec![]);
+    payload.skills.claude = Some(vec![]);
+    payload.prompts.claude = Some(String::new());
     payload.native_config.claude = Some("{}".into());
     let profile = crate::database::Profile {
         id: "removed-default".into(),

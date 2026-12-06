@@ -62,13 +62,13 @@ export function AppsPage() {
   const { data: desktopStatus, refetch: refetchDesktopStatus } = useQuery({
     queryKey: ["claudeDesktopStatus"],
     queryFn: () => providersApi.getClaudeDesktopStatus(),
-    staleTime: 30_000,
+    staleTime: Infinity,
     networkMode: "always",
   });
   const { data: workbuddyStatus, refetch: refetchWorkbuddyStatus } = useQuery({
     queryKey: ["config-status", "workbuddy"],
     queryFn: () => settingsApi.getConfigStatus("workbuddy"),
-    staleTime: 30_000,
+    staleTime: Infinity,
     networkMode: "always",
   });
 

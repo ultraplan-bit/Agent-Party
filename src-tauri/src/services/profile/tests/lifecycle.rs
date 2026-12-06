@@ -246,14 +246,20 @@ fn blank_profiles_are_captured_and_inherit_the_current_connection() -> Result<()
             assert_eq!(payload.scope_captured(other), other == scope);
         }
         assert_eq!(payload.providers.get(app).unwrap(), &None);
-        assert_eq!(payload.mcp.get(app).unwrap(), &None);
-        assert_eq!(payload.skills.get(app).unwrap(), &None);
-        assert_eq!(payload.prompts.get(app).unwrap(), &None);
         assert!(payload.native_config.get(app).unwrap().is_some());
         if scope == ProfileScope::ClaudeDesktop {
+            assert_eq!(payload.mcp.get(app).unwrap(), &None);
+            assert_eq!(payload.skills.get(app).unwrap(), &None);
+            assert_eq!(payload.prompts.get(app).unwrap(), &None);
             assert_eq!(payload.models.claude_desktop, None);
             assert_eq!(payload.model_settings.claude_desktop, None);
         } else {
+            assert_eq!(payload.mcp.get(app).unwrap(), &Some(vec![]));
+            assert_eq!(payload.skills.get(app).unwrap(), &Some(vec![]));
+            assert_eq!(
+                payload.prompts.get(app).unwrap().as_deref(),
+                Some(NO_ACTIVE_PROMPT)
+            );
             assert_eq!(payload.models.get(app).unwrap().as_deref(), Some(""));
             assert_eq!(
                 payload.model_settings.get(app).unwrap(),
@@ -299,7 +305,8 @@ fn blank_profiles_are_captured_and_inherit_the_current_connection() -> Result<()
 
 #[test]
 #[serial_test::serial]
-fn recapturing_the_current_profile_marks_it_pending_only_when_it_changed() -> Result<(), AppError> {
+fn recapturing_the_current_profile_accepts_live_changes_and_clears_stale_state(
+) -> Result<(), AppError> {
     let _home = crate::test_support::TempUserHome::new();
     let state = memory_state();
     let path = crate::config::get_claude_settings_path();
@@ -332,6 +339,7 @@ fn recapturing_the_current_profile_marks_it_pending_only_when_it_changed() -> Re
         &path,
         &serde_json::json!({"env": {"ANTHROPIC_MODEL": "second"}}),
     )?;
+    state.db.mark_current_profile_stale("claude", &profile.id)?;
     let recaptured =
         ProfileService::update(&state, &profile.id, None, true, Some(ProfileScope::Claude))?;
     let payload: ProfilePayload = serde_json::from_str(&recaptured.payload).unwrap();
@@ -340,7 +348,17 @@ fn recapturing_the_current_profile_marks_it_pending_only_when_it_changed() -> Re
         state.db.get_current_profile_id("claude")?.as_deref(),
         Some(profile.id.as_str())
     );
-    assert_eq!(state.db.get_applied_profile_id("claude")?, None);
+    assert_eq!(
+        state.db.get_applied_profile_id("claude")?.as_deref(),
+        Some(profile.id.as_str())
+    );
+    assert!(!state.db.is_current_profile_stale("claude")?);
+    state.db.mark_current_profile_stale("claude", &profile.id)?;
+    ProfileService::update(&state, &profile.id, None, true, Some(ProfileScope::Claude))?;
+    assert!(
+        !state.db.is_current_profile_stale("claude")?,
+        "recapturing identical data also accepts the live state"
+    );
     assert_eq!(
         state.db.get_applied_profile_id("codex")?.as_deref(),
         Some(profile.id.as_str())

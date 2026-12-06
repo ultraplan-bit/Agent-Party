@@ -2,7 +2,8 @@ use super::*;
 
 #[test]
 #[serial_test::serial]
-fn profiles_that_follow_global_resources_leave_enablement_alone() -> Result<(), AppError> {
+fn profiles_always_apply_their_resource_selection_including_an_empty_selection(
+) -> Result<(), AppError> {
     let _home = crate::test_support::TempUserHome::new();
     let state = memory_state();
     let mut server = crate::app_config::McpServer {
@@ -32,7 +33,7 @@ fn profiles_that_follow_global_resources_leave_enablement_alone() -> Result<(), 
     assert_eq!(captured.mcp.claude, Some(vec!["enabled".to_string()]));
     assert_eq!(captured.resource_names.claude.mcp["enabled"], "Enabled");
 
-    let config = |follow: bool, mcp_ids: Vec<String>| ProfileConfig {
+    let config = |mcp_ids: Vec<String>| ProfileConfig {
         claude_project_connection: ClaudeProjectConnection::Inherit,
         native_config: None,
         provider_id: None,
@@ -42,34 +43,35 @@ fn profiles_that_follow_global_resources_leave_enablement_alone() -> Result<(), 
         mcp_ids,
         skill_ids: vec![],
         prompt_id: None,
-        follow_global_resources: follow,
     };
-    // Ids sent along with "follow" are ignored, not validated or stored.
-    let following = ProfileService::update_config(
+    let selecting = ProfileService::update_config(
         &state,
         &profile.id,
         ProfileScope::Claude,
-        config(true, vec!["no-such-resource".into()]),
+        config(vec!["enabled".into()]),
         None,
     )?;
-    let payload: ProfilePayload = serde_json::from_str(&following.payload).unwrap();
-    assert_eq!(payload.mcp.claude, None);
-    assert_eq!(payload.skills.claude, None);
-    assert_eq!(payload.prompts.claude, None);
-    assert!(payload.resource_names.claude.mcp.is_empty());
-    assert!(
-        payload.scope_captured(ProfileScope::Claude),
-        "model and behavior are still configured"
-    );
+    let payload: ProfilePayload = serde_json::from_str(&selecting.payload).unwrap();
+    assert_eq!(payload.mcp.claude, Some(vec!["enabled".into()]));
+    assert_eq!(payload.resource_names.claude.mcp["enabled"], "Enabled");
     ProfileService::apply(&state, &profile.id, ProfileScope::Claude)?;
-    assert!(enabled(&state), "an unmanaged resource stays as it was");
+    assert!(enabled(&state));
+    crate::services::McpService::toggle_app(&state, "enabled", AppType::Claude, false)?;
+    assert_eq!(
+        state.db.get_current_profile_id("claude")?.as_deref(),
+        Some(profile.id.as_str())
+    );
+    assert!(state.db.is_current_profile_stale("claude")?);
+    ProfileService::apply(&state, &profile.id, ProfileScope::Claude)?;
+    assert!(enabled(&state));
+    assert!(!state.db.is_current_profile_stale("claude")?);
 
-    // Managing an empty selection is a different choice: it disables.
+    // Empty selections disable the previously selected resources.
     let managing = ProfileService::update_config(
         &state,
         &profile.id,
         ProfileScope::Claude,
-        config(false, vec![]),
+        config(vec![]),
         None,
     )?;
     let payload: ProfilePayload = serde_json::from_str(&managing.payload).unwrap();
@@ -83,7 +85,37 @@ fn profiles_that_follow_global_resources_leave_enablement_alone() -> Result<(), 
 
 #[test]
 #[serial_test::serial]
-fn global_apply_failure_clears_active_marker_and_never_resnapshots_another_saved_profile() {
+fn incomplete_resource_selections_are_rejected_without_changing_data() {
+    let _home = crate::test_support::TempUserHome::new();
+    let state = memory_state();
+    let profile = ProfileService::create_from(
+        &state,
+        "Invalid",
+        ProfileScope::Claude,
+        ProfileSource::Blank,
+        crate::database::ProfileTarget::Global,
+    )
+    .unwrap();
+    let mut payload: ProfilePayload = serde_json::from_str(&profile.payload).unwrap();
+    payload.mcp.claude = None;
+    let invalid = Profile {
+        payload: serde_json::to_string(&payload).unwrap(),
+        ..profile
+    };
+    state.db.save_profile(&invalid).unwrap();
+    let error = ProfileService::apply(&state, &invalid.id, ProfileScope::Claude).unwrap_err();
+    assert!(error.to_string().contains("不支持的"));
+    assert_eq!(
+        state.db.get_profile(&invalid.id).unwrap().unwrap().payload,
+        invalid.payload
+    );
+    assert!(!crate::config::get_claude_settings_path().exists());
+    assert_eq!(state.db.get_current_profile_id("claude").unwrap(), None);
+}
+
+#[test]
+#[serial_test::serial]
+fn global_apply_warnings_keep_the_target_stale_and_never_resnapshot_another_saved_profile() {
     let _home = crate::test_support::TempUserHome::new();
     let state = AppState::new(std::sync::Arc::new(
         crate::database::Database::memory().unwrap(),
@@ -103,6 +135,9 @@ fn global_apply_failure_clears_active_marker_and_never_resnapshots_another_saved
         .set_current_profile_id("claude", Some(&previous.id))
         .unwrap();
     let mut payload = ProfilePayload::default();
+    payload.mcp.claude = Some(vec![]);
+    payload.skills.claude = Some(vec![]);
+    payload.prompts.claude = Some(NO_ACTIVE_PROMPT.into());
     payload.native_config.claude = Some(r#"{"env":{"ANTHROPIC_AUTH_TOKEN":"forbidden"}}"#.into());
     let target = Profile {
         id: "target".into(),
@@ -147,6 +182,9 @@ fn codex_global_catalog_can_use_current_connection_without_a_profile_provider_re
     )
     .unwrap();
     let mut payload = ProfilePayload::default();
+    payload.mcp.codex = Some(vec![]);
+    payload.skills.codex = Some(vec![]);
+    payload.prompts.codex = Some(NO_ACTIVE_PROMPT.into());
     payload.models.codex = Some("independent".into());
     payload.model_catalog.codex =
         Some(serde_json::json!({"models":[{"model":"independent","contextWindow":123456}]}));
@@ -201,6 +239,9 @@ fn independent_profile_catalog_is_rejected_before_touching_an_active_stack() {
     let original = r#"{"models":[{"slug":"stack-one"},{"slug":"stack-two"}]}"#;
     std::fs::write(&path, original).unwrap();
     let mut payload = ProfilePayload::default();
+    payload.mcp.codex = Some(vec![]);
+    payload.skills.codex = Some(vec![]);
+    payload.prompts.codex = Some(NO_ACTIVE_PROMPT.into());
     payload.model_catalog.codex = Some(serde_json::json!({"models":[{"model":"private"}]}));
     payload.native_config.codex = Some("[features]\nshould_not_apply=true".into());
     let profile = Profile {

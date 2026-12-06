@@ -121,6 +121,7 @@ impl SkillService {
                 let _ = fs::remove_dir_all(&restore_path);
                 return Err(err);
             }
+            crate::services::profile::ProfileService::mark_current_stale(db, app)?;
         }
 
         log::info!(

@@ -31,7 +31,6 @@ fn config() -> ProfileConfig {
         mcp_ids: vec![],
         skill_ids: vec![],
         prompt_id: None,
-        follow_global_resources: true,
     }
 }
 

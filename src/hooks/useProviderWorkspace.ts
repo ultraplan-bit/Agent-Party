@@ -36,10 +36,8 @@ export function useProviderWorkspace(activeApp: AppId, currentView: View) {
   useEffect(() => {
     if (isAddOpen) setHasOpenedAdd(true);
   }, [isAddOpen]);
-  // 供应商搜索面板：页头按钮和 ⌘F 都能打开；换应用或离开供应商页就收起
+  // 供应商搜索面板：内容工具栏和 ⌘F 都能打开；换应用或离开供应商页就收起
   const [providerSearchOpen, setProviderSearchOpen] = useState(false);
-  const [connectionStatusSlot, setConnectionStatusSlot] =
-    useState<HTMLDivElement | null>(null);
   useEffect(() => {
     setProviderSearchOpen(false);
   }, [activeApp, currentView]);
@@ -362,8 +360,6 @@ export function useProviderWorkspace(activeApp: AppId, currentView: View) {
     modeAppId,
     currentModeView,
     providerScrollContainerRef,
-    connectionStatusSlot,
-    setConnectionStatusSlot,
     providerSearchOpen,
     setProviderSearchOpen,
     handleProviderModeViewChange,

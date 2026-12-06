@@ -19,19 +19,13 @@ impl ProfileService {
         config: ProfileConfig,
         name: Option<String>,
     ) -> Result<Profile, AppError> {
-        let mut config = config;
-        let follow_global_resources = config.follow_global_resources;
-        if follow_global_resources {
-            config.mcp_ids.clear();
-            config.skill_ids.clear();
-            config.prompt_id = None;
-        }
         let mut profile = state
             .db
             .get_profile(id)?
             .ok_or_else(|| AppError::InvalidInput(format!("Profile not found: {id}")))?;
         let mut payload: ProfilePayload = serde_json::from_str(&profile.payload)
             .map_err(|error| AppError::Config(format!("解析 Profile payload 失败: {error}")))?;
+        payload.validate_resources(scope)?;
         Self::validate_target_scope(profile.target, scope)?;
         let app = &scope.apps()[0];
         if config.claude_project_connection == ClaudeProjectConnection::Direct {
@@ -256,12 +250,6 @@ impl ProfileService {
                     .prompt_id
                     .unwrap_or_else(|| NO_ACTIVE_PROMPT.to_string()),
             );
-        }
-        if follow_global_resources {
-            // None means the Profile does not manage this resource type.
-            *payload.mcp.get_mut(app).expect("validated profile app") = None;
-            *payload.skills.get_mut(app).expect("validated profile app") = None;
-            *payload.prompts.get_mut(app).expect("validated profile app") = None;
         }
         profile.payload = serde_json::to_string(&payload)
             .map_err(|error| AppError::Config(format!("序列化 Profile payload 失败: {error}")))?;

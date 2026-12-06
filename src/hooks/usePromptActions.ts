@@ -30,7 +30,10 @@ export function usePromptActions(appId: AppId, available = true) {
     await queryClient.invalidateQueries({ queryKey: promptKeys.all });
     return queryClient.getQueryState(promptKeys.list())?.status !== "error";
   };
-  const write = async (action: () => Promise<void>): Promise<boolean> => {
+  const write = async (
+    action: () => Promise<void>,
+    changesApplication = false,
+  ): Promise<boolean> => {
     if (writeLock.current) return false;
     writeLock.current = true;
     setPending(true);
@@ -48,6 +51,9 @@ export function usePromptActions(appId: AppId, available = true) {
       );
       return false;
     } finally {
+      if (changesApplication) {
+        void queryClient.invalidateQueries({ queryKey: ["profiles"] });
+      }
       writeLock.current = false;
       setPending(false);
     }
@@ -98,13 +104,13 @@ export function usePromptActions(appId: AppId, available = true) {
               expectedRevision,
               expectedContent,
             );
-          })
+          }, true)
         : Promise.resolve(false),
     removeApplication: (revision: string) =>
       available
         ? write(async () => {
             await promptsApi.removePromptApplication(appId, revision);
-          })
+          }, true)
         : Promise.resolve(false),
   };
 }

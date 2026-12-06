@@ -237,6 +237,7 @@ export const useApplyProfileMutation = () => {
       await queryClient.invalidateQueries({ queryKey: ["providers", "codex"] });
       await queryClient.invalidateQueries({ queryKey: ["mcp", "all"] });
       await queryClient.invalidateQueries({ queryKey: ["skills"] });
+      await queryClient.invalidateQueries({ queryKey: ["prompts"] });
       await updateTrayMenuSafely();
 
       if (warnings.length > 0) {

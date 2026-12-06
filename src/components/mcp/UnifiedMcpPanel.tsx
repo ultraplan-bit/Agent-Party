@@ -34,7 +34,6 @@ const UnifiedMcpPanel: React.FC<UnifiedMcpPanelProps> = ({
         {agentApp && (
           <ManagedProfileNotice
             app={agentApp}
-            resource="mcp"
             onOpenProfiles={onOpenProfiles}
             className="px-6 pt-3 empty:hidden"
           />

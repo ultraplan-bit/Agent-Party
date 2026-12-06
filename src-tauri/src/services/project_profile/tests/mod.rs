@@ -40,8 +40,9 @@ fn seed_profile(
 ) {
     let app = scope.apps()[0].clone();
     let mut payload = ProfilePayload::default();
-    *payload.mcp.get_mut(&app).unwrap() = mcp_ids;
-    *payload.skills.get_mut(&app).unwrap() = skill_ids;
+    *payload.mcp.get_mut(&app).unwrap() = Some(mcp_ids.unwrap_or_default());
+    *payload.skills.get_mut(&app).unwrap() = Some(skill_ids.unwrap_or_default());
+    *payload.prompts.get_mut(&app).unwrap() = Some(NO_ACTIVE_PROMPT.into());
     let profile = Profile {
         id: "profile".to_string(),
         target: crate::database::ProfileTarget::Project,

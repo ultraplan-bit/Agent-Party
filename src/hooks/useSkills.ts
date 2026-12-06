@@ -227,6 +227,7 @@ export function useInstallSkill() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["skills", "installed"] }),
         queryClient.invalidateQueries({ queryKey: ["skills", "unmanaged"] }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
       ]),
   });
 }
@@ -268,6 +269,7 @@ export function useUninstallSkill() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["skills", "backups"] }),
         queryClient.invalidateQueries({ queryKey: ["skills", "unmanaged"] }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
       ]),
   });
 }
@@ -287,6 +289,7 @@ export function useRestoreSkillBackup() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["skills", "installed"] }),
         queryClient.invalidateQueries({ queryKey: ["skills", "backups"] }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
       ]),
   });
 }
@@ -331,8 +334,11 @@ export function useToggleSkillApp() {
         queryClient.setQueryData(["skills", "installed"], context.previous);
       }
     },
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["skills", "installed"] }),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["skills", "installed"] }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
+      ]),
   });
 }
 
@@ -353,7 +359,10 @@ export function useBulkToggleSkillApp() {
         skillsApi.toggleApp(id, app, enabled),
       ),
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["skills", "installed"] }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["skills", "installed"] }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
+      ]),
   });
 }
 
@@ -420,7 +429,7 @@ export function useImportSkillsFromApps() {
     },
     // Import may persist Skills or auto-discovered repositories before a
     // later item fails, so refresh every affected authoritative collection.
-    // 只等导入弹窗关心的两个列表：mutation 要等 onSettled 返回的 Promise
+    // 只等本地资源与方案状态：mutation 要等 onSettled 返回的 Promise
     // 才结束，「发现」重拉要从 GitHub 下载仓库，等它会让弹窗一直锁着（#7994）
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ["skills", "repos"] });
@@ -436,6 +445,7 @@ export function useImportSkillsFromApps() {
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: ["skills", "installed"] }),
         queryClient.invalidateQueries({ queryKey: ["skills", "unmanaged"] }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
       ]);
     },
   });
@@ -573,6 +583,7 @@ export function useInstallSkillsFromZip() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["skills", "installed"] }),
         queryClient.invalidateQueries({ queryKey: ["skills", "unmanaged"] }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
       ]),
   });
 }
@@ -622,7 +633,10 @@ export function useUpdateSkill() {
     // Updating creates an uninstall-style backup before replacing SSOT files;
     // refresh even when replacement or persistence fails later.
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["skills", "backups"] }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["skills", "backups"] }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
+      ]),
   });
 }
 

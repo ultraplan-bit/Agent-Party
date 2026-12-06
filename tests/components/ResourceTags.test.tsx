@@ -165,7 +165,6 @@ describe("ProfileResourcesSection tag filtering & batch select", () => {
       model: "",
       modelSettings: {},
       modelCatalog: null,
-      followGlobalResources: false,
       mcpIds: [],
       skillIds: [],
       promptId: null,

@@ -14,7 +14,6 @@ import {
 } from "@/lib/api/profiles";
 import {
   APP_PROFILE_SCOPE,
-  followsGlobalResources,
   hasScopeSnapshot,
 } from "@/components/profiles/scope";
 import {
@@ -81,17 +80,9 @@ export function useMcpEditor({
     if (!profileScope || !profilesData) return [];
     return profilesData.profiles.filter(
       (profile) =>
-        hasScopeSnapshot(profile, profileScope) &&
-        !followsGlobalResources(profile, profileScope),
+        profileScope !== "claude-desktop" &&
+        hasScopeSnapshot(profile, profileScope),
     );
-  }, [profileScope, profilesData]);
-  const followGlobalProfileCount = useMemo(() => {
-    if (!profileScope || !profilesData) return 0;
-    return profilesData.profiles.filter(
-      (profile) =>
-        hasScopeSnapshot(profile, profileScope) &&
-        followsGlobalResources(profile, profileScope),
-    ).length;
   }, [profileScope, profilesData]);
   const activeGlobalProfileId = profileScope
     ? (profilesData?.current[SCOPE_RESPONSE_KEY[profileScope]]?.id ?? null)
@@ -177,7 +168,6 @@ export function useMcpEditor({
         modelSettings: profile.payload.modelSettings?.[profileScope] ?? {},
         modelCatalog: profile.payload.modelCatalog?.[profileScope] ?? null,
         nativeConfig: profile.payload.nativeConfig?.[profileScope],
-        followGlobalResources: false,
         mcpIds: after,
         skillIds: [...(profile.payload.skills[profileScope] ?? [])],
         promptId: profile.payload.prompts[profileScope] || null,
@@ -664,7 +654,6 @@ export function useMcpEditor({
     extraKeys,
     hasSecrets,
     managedProfiles,
-    followGlobalProfileCount,
     activeGlobalProfileId,
     selectedProfileIds,
     toggleProfileSelection,

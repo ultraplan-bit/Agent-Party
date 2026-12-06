@@ -212,6 +212,7 @@ mod tests {
             .set_current_profile_id("claude", Some("previous-profile"))
             .unwrap();
         assert!(ProviderService::switch(&state, AppType::Claude, "missing").is_err());
+        assert!(!state.db.is_current_profile_stale("claude").unwrap());
         assert_eq!(
             state
                 .db
@@ -224,7 +225,15 @@ mod tests {
         assert!(state.db.get_all_profiles().unwrap().is_empty());
         ProviderService::switch(&state, AppType::Claude, "connection").unwrap();
         assert!(state.db.get_all_profiles().unwrap().is_empty());
-        assert_eq!(state.db.get_current_profile_id("claude").unwrap(), None);
+        assert_eq!(
+            state
+                .db
+                .get_current_profile_id("claude")
+                .unwrap()
+                .as_deref(),
+            Some("previous-profile")
+        );
+        assert!(state.db.is_current_profile_stale("claude").unwrap());
     }
 
     #[test]

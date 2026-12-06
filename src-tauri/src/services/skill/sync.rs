@@ -116,6 +116,7 @@ impl SkillService {
             }
             return Err(error);
         }
+        crate::services::profile::ProfileService::mark_current_stale(db, app)?;
         Ok(())
     }
 

@@ -272,6 +272,8 @@ impl SkillService {
             }
             if let Err(e) = Self::sync_to_app_dir(&updated_skill.directory, &app) {
                 log::warn!("同步更新后的 skill 到 {:?} 失败: {e}", app);
+            } else {
+                crate::services::profile::ProfileService::mark_current_stale(db, &app)?;
             }
         }
 

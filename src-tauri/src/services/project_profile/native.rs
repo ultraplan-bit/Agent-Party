@@ -271,6 +271,9 @@ mod tests {
     fn seed(state: &AppState, root: &Path, scope: ProfileScope, text: &str) -> Profile {
         let mut payload = ProfilePayload::default();
         *payload.native_config.get_mut(&scope.apps()[0]).unwrap() = Some(text.into());
+        *payload.mcp.get_mut(&scope.apps()[0]).unwrap() = Some(vec![]);
+        *payload.skills.get_mut(&scope.apps()[0]).unwrap() = Some(vec![]);
+        *payload.prompts.get_mut(&scope.apps()[0]).unwrap() = Some(String::new());
         let profile = Profile {
             id: "native".into(),
             target: crate::database::ProfileTarget::Project,

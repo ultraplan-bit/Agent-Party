@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { useUnsavedChanges } from "@/lib/unsavedChanges";
 import { parse as parseToml } from "smol-toml";
 import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -14,7 +15,10 @@ import { providersApi, promptsApi } from "@/lib/api";
 import { promptKeys } from "@/lib/query/prompts";
 import { useAllMcpServers } from "@/hooks/useMcp";
 import { useInstalledSkills } from "@/hooks/useSkills";
-import { useSaveProfileConfigMutation } from "@/lib/query/profiles";
+import {
+  useApplyProfileMutation,
+  useSaveProfileConfigMutation,
+} from "@/lib/query/profiles";
 import type { Profile, ProfileConfig, ProfileScope } from "@/lib/api/profiles";
 import { profilesApi } from "@/lib/api/profiles";
 import type { Prompt } from "@/lib/api/prompts";
@@ -22,7 +26,6 @@ import type { InstalledSkill } from "@/lib/api/skills";
 import type { McpServersMap, Provider } from "@/types";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { providerModelDefaults } from "./ProfileModelFields";
-import { followsGlobalResources } from "./scope";
 
 const ProfileAddProvider = lazy(() => import("./ProfileAddProvider"));
 
@@ -31,6 +34,7 @@ interface ProfileEditPanelProps {
   scope: ProfileScope;
   projectPath?: string;
   initialProjectConnection?: "direct";
+  initialProviderId?: string;
   initialTab?: "models" | "behavior" | "resources" | "instructions";
   onClose: () => void;
 }
@@ -40,6 +44,7 @@ export function ProfileEditPanel({
   scope,
   projectPath,
   initialProjectConnection,
+  initialProviderId,
   initialTab,
   onClose,
 }: ProfileEditPanelProps) {
@@ -76,6 +81,7 @@ export function ProfileEditPanel({
         scope={scope}
         projectPath={projectPath}
         initialProjectConnection={initialProjectConnection}
+        initialProviderId={initialProviderId}
         initialTab={initialTab}
         onClose={onClose}
         providers={providers.data ?? {}}
@@ -125,6 +131,7 @@ function ProfileEditForm({
   scope,
   projectPath,
   initialProjectConnection,
+  initialProviderId,
   initialTab = "models",
   onClose,
   providers,
@@ -151,6 +158,8 @@ function ProfileEditForm({
     networkMode: "always",
   });
   const mutation = useSaveProfileConfigMutation();
+  const applyMutation = useApplyProfileMutation();
+  const busy = mutation.isPending || applyMutation.isPending;
   const [name, setName] = useState(profile.name);
   const [tab, setTab] = useState<
     "models" | "behavior" | "resources" | "instructions"
@@ -173,8 +182,6 @@ function ProfileEditForm({
       modelCatalog:
         profile.payload.modelCatalog?.[scope] ?? defaults.modelCatalog,
       nativeConfig: profile.payload.nativeConfig?.[scope],
-      followGlobalResources:
-        scope === "claude-desktop" || followsGlobalResources(profile, scope),
       mcpIds: [...(profile.payload.mcp[scope] ?? [])],
       skillIds: [...(profile.payload.skills[scope] ?? [])],
       promptId: profile.payload.prompts[scope] || null,
@@ -194,8 +201,9 @@ function ProfileEditForm({
     ),
   });
   const initialDraft = useRef(draft);
+  useUnsavedChanges(draft !== initialDraft.current);
   const requestClose = () => {
-    if (saving.current || mutation.isPending || confirmDiscard) return;
+    if (saving.current || busy || confirmDiscard || addingProvider) return;
     if (draft !== initialDraft.current) setConfirmDiscard(true);
     else onClose();
   };
@@ -208,18 +216,21 @@ function ProfileEditForm({
   const checkingConnection =
     connectionStatus.isPending && !connectionStatus.data;
   useEffect(() => {
-    if (
+    const projectConnection =
       project &&
       scope === "claude" &&
-      initialProjectConnection === "direct"
-    ) {
+      (initialProjectConnection === "direct" || Boolean(initialProviderId));
+    if (projectConnection || initialProviderId) {
       setConfig((current) => ({
         ...current,
-        claudeProjectConnection: "direct",
+        ...(initialProviderId ? { providerId: initialProviderId } : {}),
+        ...(projectConnection
+          ? { claudeProjectConnection: "direct" as const }
+          : {}),
       }));
       providerSelect.current?.focus();
     }
-  }, [initialProjectConnection, project, scope]);
+  }, [initialProjectConnection, initialProviderId, project, scope]);
   const chooseProjectProvider = () => {
     setConfig((current) => ({ ...current, claudeProjectConnection: "direct" }));
     providerSelect.current?.focus();
@@ -246,11 +257,11 @@ function ProfileEditForm({
       nativeError = extractErrorMessage(failure);
     }
   }
-  const save = async () => {
+  const save = async (apply = false) => {
     if (
       !name.trim() ||
       saving.current ||
-      mutation.isPending ||
+      busy ||
       invalidModel ||
       missingProjectProvider ||
       nativeError
@@ -274,6 +285,19 @@ function ProfileEditForm({
           ),
         },
       });
+      initialDraft.current = draft;
+      if (apply) {
+        try {
+          await applyMutation.mutateAsync({ id: profile.id, scope });
+        } catch (failure) {
+          setError(
+            t("profiles.editor.savedApplyFailed", {
+              detail: extractErrorMessage(failure),
+            }),
+          );
+          return;
+        }
+      }
       onClose();
     } catch (failure) {
       setError(extractErrorMessage(failure) || t("common.unknown"));
@@ -317,148 +341,128 @@ function ProfileEditForm({
   const selectedPrompt = config.promptId ? prompts[config.promptId] : undefined;
   const selectClass =
     "h-10 w-full rounded-control border border-border bg-surface px-3 text-sm text-fg-1";
-  if (addingProvider) {
-    return (
-      <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
-        <ProfileAddProvider
-          onClose={() => setAddingProvider(false)}
-          onAdded={(added) => {
-            setConfig((current) => ({
-              ...current,
-              providerId: added.id,
-              claudeProjectConnection: "direct",
-            }));
-            setAddingProvider(false);
-          }}
-        />
-      </Suspense>
-    );
-  }
   return (
-    <FullScreenPanel
-      isOpen
-      title={t("profiles.editor.title")}
-      subtitle={profile.name}
-      onClose={requestClose}
-      trackUnsavedChanges
-      contentClassName="mx-auto max-w-5xl"
-      footer={
-        <>
-          <span className="mr-auto hidden text-xs text-fg-2 sm:block">
-            {t(
-              project
-                ? "profiles.editor.projectSaveHint"
-                : "profiles.editor.globalSaveHint",
-            )}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={mutation.isPending}
-            onClick={onClose}
-          >
-            {t("common.cancel")}
-          </Button>
-          <Button
-            type="submit"
-            form="profile-editor-form"
-            disabled={
-              !name.trim() ||
-              mutation.isPending ||
-              invalidModel ||
-              missingProjectProvider ||
-              Boolean(nativeError)
-            }
-          >
-            {t("common.save")}
-          </Button>
-        </>
-      }
-    >
-      <ConfirmDialog
-        isOpen={confirmDiscard}
-        title={t("common.unsavedLeaveTitle")}
-        message={t("common.unsavedLeaveMessage")}
-        confirmText={t("common.unsavedLeaveConfirm")}
-        cancelText={t("common.unsavedLeaveCancel")}
-        onConfirm={() => {
-          setConfirmDiscard(false);
-          onClose();
-        }}
-        onCancel={() => setConfirmDiscard(false)}
-      />
-      <p className="text-sm text-fg-2">
-        {t("profiles.editor.scopeSummary", {
-          agent:
-            scope === "claude"
-              ? "Claude Code"
-              : scope === "codex"
-                ? "Codex"
-                : "Claude Desktop",
-        })}{" "}
-        · {t(project ? "profiles.target.project" : "profiles.target.global")}
-      </p>
-      <div data-unsaved-ignore>
-        <PageTabs
-          value={tab}
-          onValueChange={setTab}
-          aria-label={t("profiles.editor.sections")}
-          idPrefix={`${id}-tab`}
-          controls={`${id}-panel`}
-          items={[
-            { value: "models", label: t("profiles.editor.modelsTab") },
-            { value: "behavior", label: t("profiles.editor.behaviorTab") },
-            ...(scope === "claude-desktop"
-              ? []
-              : [
-                  {
-                    value: "resources" as const,
-                    label: config.followGlobalResources
-                      ? t("profiles.editor.resourcesTab")
-                      : `${t("profiles.editor.resourcesTab")} (${config.mcpIds.length + config.skillIds.length})`,
-                  },
-                  {
-                    value: "instructions" as const,
-                    label: t("profiles.editor.instructionsTab"),
-                  },
-                ]),
-          ]}
-        />
-      </div>
-      <form
-        id="profile-editor-form"
-        noValidate
-        className="space-y-5"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
-        {missingProjectProvider && tab !== "models" && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-2 text-sm text-danger-text"
-          >
-            <span>
-              {t("profiles.editor.projectConnectionProviderRequired")}
+    <>
+      <FullScreenPanel
+        isOpen
+        title={t("profiles.editor.title")}
+        subtitle={profile.name}
+        onClose={requestClose}
+        contentClassName="mx-auto max-w-5xl"
+        footer={
+          <>
+            <span className="mr-auto hidden text-xs text-fg-2 sm:block">
+              {t(
+                project
+                  ? "profiles.editor.projectSaveHint"
+                  : "profiles.editor.globalSaveHint",
+              )}
             </span>
             <Button
               type="button"
-              variant="link"
-              size="sm"
-              onClick={() => setTab("models")}
+              variant="outline"
+              disabled={busy}
+              onClick={onClose}
             >
-              {t("profiles.editor.modelsTab")}
+              {t("common.cancel")}
             </Button>
-          </div>
-        )}
-        {invalidModel && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-2 text-sm text-danger-text"
-          >
-            <span>{t("profiles.editor.incompleteModels")}</span>
-            {tab !== "models" && (
+            <Button
+              type="button"
+              variant={project ? "default" : "outline"}
+              onClick={() => void save()}
+              disabled={
+                !name.trim() ||
+                busy ||
+                invalidModel ||
+                missingProjectProvider ||
+                Boolean(nativeError)
+              }
+            >
+              {t("common.save")}
+            </Button>
+            {!project && (
+              <Button
+                type="submit"
+                form="profile-editor-form"
+                disabled={
+                  !name.trim() ||
+                  busy ||
+                  invalidModel ||
+                  missingProjectProvider ||
+                  Boolean(nativeError)
+                }
+              >
+                {t("profiles.editor.saveAndApply")}
+              </Button>
+            )}
+          </>
+        }
+      >
+        <ConfirmDialog
+          isOpen={confirmDiscard}
+          title={t("common.unsavedLeaveTitle")}
+          message={t("common.unsavedLeaveMessage")}
+          confirmText={t("common.unsavedLeaveConfirm")}
+          cancelText={t("common.unsavedLeaveCancel")}
+          onConfirm={() => {
+            setConfirmDiscard(false);
+            onClose();
+          }}
+          onCancel={() => setConfirmDiscard(false)}
+        />
+        <p className="text-sm text-fg-2">
+          {t("profiles.editor.scopeSummary", {
+            agent:
+              scope === "claude"
+                ? "Claude Code"
+                : scope === "codex"
+                  ? "Codex"
+                  : "Claude Desktop",
+          })}{" "}
+          · {t(project ? "profiles.target.project" : "profiles.target.global")}
+        </p>
+        <div data-unsaved-ignore>
+          <PageTabs
+            value={tab}
+            onValueChange={setTab}
+            aria-label={t("profiles.editor.sections")}
+            idPrefix={`${id}-tab`}
+            controls={`${id}-panel`}
+            items={[
+              { value: "models", label: t("profiles.editor.modelsTab") },
+              { value: "behavior", label: t("profiles.editor.behaviorTab") },
+              ...(scope === "claude-desktop"
+                ? []
+                : [
+                    {
+                      value: "resources" as const,
+                      label: `${t("profiles.editor.resourcesTab")} (${config.mcpIds.length + config.skillIds.length})`,
+                    },
+                    {
+                      value: "instructions" as const,
+                      label: t("profiles.editor.instructionsTab"),
+                    },
+                  ]),
+            ]}
+          />
+        </div>
+        <form
+          id="profile-editor-form"
+          noValidate
+          className="space-y-5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save(!project);
+          }}
+        >
+          {missingProjectProvider && tab !== "models" && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-2 text-sm text-danger-text"
+            >
+              <span>
+                {t("profiles.editor.projectConnectionProviderRequired")}
+              </span>
               <Button
                 type="button"
                 variant="link"
@@ -467,96 +471,131 @@ function ProfileEditForm({
               >
                 {t("profiles.editor.modelsTab")}
               </Button>
-            )}
-          </div>
-        )}
-        {nativeError && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-2 text-sm text-danger-text"
-          >
-            <span>
-              {t("profiles.editor.nativeInvalid", { detail: nativeError })}
-            </span>
-            {tab !== "behavior" && (
-              <Button
-                type="button"
-                variant="link"
-                size="sm"
-                onClick={() => setTab("behavior")}
-              >
-                {t("profiles.editor.behaviorTab")}
-              </Button>
-            )}
-          </div>
-        )}
-        <fieldset disabled={mutation.isPending} className="space-y-5">
-          <div
-            id={`${id}-panel`}
-            role="tabpanel"
-            aria-labelledby={`${id}-tab-${tab}`}
-          >
-            <ProfileModelsSection
-              hidden={tab !== "models"}
-              id={id}
-              scope={scope}
-              project={project}
-              projectDirect={projectDirect}
-              missingProjectProvider={missingProjectProvider}
-              checkingConnection={checkingConnection}
-              name={name}
-              setName={setName}
-              config={config}
-              setConfig={setConfig}
-              providers={providers}
-              provider={provider}
-              providerSelect={providerSelect}
-              connectionStatus={connectionStatus}
-              selectClass={selectClass}
-              onChooseProjectProvider={chooseProjectProvider}
-              onAddProvider={() => setAddingProvider(true)}
-            />
-            <ProfileBehaviorSection
-              hidden={tab !== "behavior"}
-              scope={scope}
-              config={config}
-              setConfig={setConfig}
-            />
-            {scope !== "claude-desktop" && (
-              <ProfileResourcesSection
-                hidden={tab !== "resources"}
-                profile={profile}
+            </div>
+          )}
+          {invalidModel && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-2 text-sm text-danger-text"
+            >
+              <span>{t("profiles.editor.incompleteModels")}</span>
+              {tab !== "models" && (
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  onClick={() => setTab("models")}
+                >
+                  {t("profiles.editor.modelsTab")}
+                </Button>
+              )}
+            </div>
+          )}
+          {nativeError && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-2 text-sm text-danger-text"
+            >
+              <span>
+                {t("profiles.editor.nativeInvalid", { detail: nativeError })}
+              </span>
+              {tab !== "behavior" && (
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  onClick={() => setTab("behavior")}
+                >
+                  {t("profiles.editor.behaviorTab")}
+                </Button>
+              )}
+            </div>
+          )}
+          <fieldset disabled={busy} className="space-y-5">
+            <div
+              id={`${id}-panel`}
+              role="tabpanel"
+              aria-labelledby={`${id}-tab-${tab}`}
+            >
+              <ProfileModelsSection
+                hidden={tab !== "models"}
+                id={id}
                 scope={scope}
                 project={project}
+                projectDirect={projectDirect}
+                missingProjectProvider={missingProjectProvider}
+                checkingConnection={checkingConnection}
+                name={name}
+                setName={setName}
                 config={config}
                 setConfig={setConfig}
-                resourceSearch={resourceSearch}
-                setResourceSearch={setResourceSearch}
-                resources={resources}
-                toggleResource={toggleResource}
-              />
-            )}
-            {scope !== "claude-desktop" && (
-              <ProfileInstructionsSection
-                hidden={tab !== "instructions"}
-                config={config}
-                setConfig={setConfig}
-                prompts={prompts}
-                selectedPrompt={selectedPrompt}
-                missingPromptId={missingPromptId}
-                missingPromptName={missingPromptName}
+                providers={providers}
+                provider={provider}
+                providerSelect={providerSelect}
+                connectionStatus={connectionStatus}
                 selectClass={selectClass}
-                onOpenResources={() => setTab("resources")}
+                onChooseProjectProvider={chooseProjectProvider}
+                onAddProvider={() => setAddingProvider(true)}
               />
+              <ProfileBehaviorSection
+                hidden={tab !== "behavior"}
+                scope={scope}
+                config={config}
+                setConfig={setConfig}
+              />
+              {scope !== "claude-desktop" && (
+                <ProfileResourcesSection
+                  hidden={tab !== "resources"}
+                  profile={profile}
+                  scope={scope}
+                  project={project}
+                  config={config}
+                  setConfig={setConfig}
+                  resourceSearch={resourceSearch}
+                  setResourceSearch={setResourceSearch}
+                  resources={resources}
+                  toggleResource={toggleResource}
+                />
+              )}
+              {scope !== "claude-desktop" && (
+                <ProfileInstructionsSection
+                  hidden={tab !== "instructions"}
+                  config={config}
+                  setConfig={setConfig}
+                  prompts={prompts}
+                  selectedPrompt={selectedPrompt}
+                  missingPromptId={missingPromptId}
+                  missingPromptName={missingPromptName}
+                  selectClass={selectClass}
+                />
+              )}
+            </div>
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
             )}
-          </div>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-        </fieldset>
-      </form>
-    </FullScreenPanel>
+          </fieldset>
+        </form>
+      </FullScreenPanel>
+      {addingProvider && (
+        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+          <ProfileAddProvider
+            scope={scope}
+            onClose={() => setAddingProvider(false)}
+            onAdded={(added) => {
+              setConfig((current) => ({
+                ...current,
+                providerId: added.id,
+                ...(project && scope === "claude"
+                  ? { claudeProjectConnection: "direct" as const }
+                  : {}),
+              }));
+              setAddingProvider(false);
+            }}
+          />
+        </Suspense>
+      )}
+    </>
   );
 }

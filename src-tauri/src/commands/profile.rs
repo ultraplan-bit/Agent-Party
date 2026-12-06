@@ -61,7 +61,7 @@ pub struct PerScope<T> {
     pub codex: T,
 }
 
-/// 某个 Agent 当前使用的方案。`stale` 表示方案在应用后被修改，或应用时有警告：
+/// 某个 Agent 当前使用的方案。`stale` 表示方案或当前配置在应用后被修改，或应用时有警告：
 /// 全局配置与它不完全一致，需要重新应用。
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

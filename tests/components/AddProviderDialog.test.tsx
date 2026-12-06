@@ -667,4 +667,22 @@ context_window = 500000
     expect(universalProps.onUniversalPresetSelect).toBeUndefined();
     expect(universalProps.onManageUniversalProviders).toBeUndefined();
   });
+  it("hides immediate activation when creating a Desktop provider for a profile", async () => {
+    connectionMode.connectionsOnly = false;
+    render(
+      <AddProviderDialog
+        open
+        onOpenChange={vi.fn()}
+        appId="claude-desktop"
+        allowImmediateActivate={false}
+        onSubmit={vi.fn()}
+      />,
+    );
+    expect(
+      await screen.findByRole("button", { name: "common.add" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "provider.saveAndEnable" }),
+    ).not.toBeInTheDocument();
+  });
 });

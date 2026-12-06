@@ -3136,7 +3136,7 @@
     "createSource": {
       "label": "Ausgangsinhalt",
       "blank": "Leeres Profil",
-      "blankHint": "Verwendet die aktuelle Verbindung und das Standardmodell. MCP, Skills und Anweisungen bleiben am Einsatzort unverändert.",
+      "blankHint": "Aktuelle Verbindung und Standardmodell verwenden; MCP, Skills und Anweisungen sind zunächst leer.",
       "current": "Aktuelle globale Konfiguration",
       "currentHint": "Kopiert Verbindung, Modelle, Verhalten, MCP, Skills und Anweisungen, die dieser Agent derzeit global verwendet.",
       "project": "Vorhandene Projektkonfiguration",
@@ -3148,7 +3148,6 @@
     "applied": "Global in Verwendung",
     "pendingApply": "Erneut anwenden erforderlich",
     "pendingDeploy": "Erneut bereitstellen erforderlich",
-    "followsResources": "MCP, Skills und Anweisungen nicht verwaltet",
     "rename": "Umbenennen",
     "duplicate": "Duplizieren",
     "duplicateName": "{{name}} – Kopie",
@@ -3178,6 +3177,9 @@
       "switcherAria": "Globales Profil wechseln",
       "syncCurrent": "Aktuelle Konfiguration synchronisieren",
       "manage": "Profile verwalten",
+      "available": "Kein aktives Profil ({{count}} verfügbar)",
+      "customized": "Angepasst · weicht vom Profil ab",
+      "projectCount": "Projektprofile ({{count}})",
       "backToWorkspace": "Zurück zum Arbeitsbereich"
     },
     "inEffect": {
@@ -3271,9 +3273,7 @@
       "nativeHint": "Berechtigungen, Sandbox, Hooks, Plugins und weitere Agent-Einstellungen gehören zu diesem Profil. Modelle und Ressourcen haben eigene Tabs; Adressen, Schlüssel und Konten verweisen auf den Anbieter. Nach dem Speichern anwenden oder bereitstellen.",
       "nativeObjectRequired": "Die Konfiguration muss ein JSON-Objekt sein",
       "nativeInvalid": "Ungültige Konfiguration: {{detail}}",
-      "manageResources": "MCP, Skills und Anweisungen mit diesem Profil verwalten",
       "resourcesManagedHint": "Ausgewählte Ressourcen global aktivieren und andere durch diese Funktion verwaltete globale Ressourcen deaktivieren.",
-      "resourcesFollowHint": "Globale MCP, Skills und Anweisungen unverändert lassen.",
       "mcp": "MCP-Server",
       "skills": "Skills",
       "searchResources": "MCP oder Skills suchen",
@@ -3287,13 +3287,14 @@
       "prompt": "Anweisungsvorlage",
       "noPrompt": "Keine Anweisungsvorlage",
       "instructionHint": "Verweist auf eine Vorlage aus der Bibliothek. Beim Anwenden oder Bereitstellen wird sie in die Anweisungsdatei dieses Agents geschrieben.",
-      "instructionsFollowHint": "Dieses Profil verwaltet keine Anweisungen. Aktivieren Sie die Ressourcenverwaltung, um eine Vorlage zu wählen.",
-      "globalSaveHint": "Speichern aktualisiert dieses globale Profil. Änderungen anschließend global anwenden.",
+      "newProvider": "Neuer Anbieter",
+      "saveAndApply": "Speichern und anwenden",
+      "savedApplyFailed": "Profil gespeichert, aber Anwendung fehlgeschlagen: {{detail}}",
+      "globalSaveHint": "Speichern aktualisiert das Profil; Speichern und anwenden aktualisiert sofort auch die globale Agent-Konfiguration.",
       "projectSaveHint": "Speichern aktualisiert dieses Projektprofil. Änderungen im gewählten Verzeichnis bereitstellen; andere Verzeichnisse benötigen eine eigene Bereitstellung.",
       "projectModelProvider": "Anbieter der Modelle",
       "projectModelProviderHint": "Dieser Anbieter dient zum Abrufen und Prüfen von Modellen und ändert die Projektverbindung nicht. Modelle müssen über die globale Verbindung oder Aggregation verfügbar sein.",
-      "projectResourcesManagedHint": "Ausgewählte Ressourcen nach den nativen Vererbungsregeln dieses Agents bereitstellen. Nicht verwaltete globale Ressourcen können weiterhin aktiv sein.",
-      "projectResourcesFollowHint": "Vorhandene MCP, Skills und Anweisungen des Projekts beibehalten. Bestehende Projektüberschreibungen werden nicht entfernt."
+      "projectResourcesManagedHint": "Ausgewählte Ressourcen nach den nativen Vererbungsregeln dieses Agents bereitstellen. Nicht verwaltete globale Ressourcen können weiterhin aktiv sein."
     },
     "connection": {
       "section": "API-Verbindung",
@@ -3303,7 +3304,6 @@
       "missingHint": "In den verfügbaren Quellen wurde keine API-Verbindung gefunden. Ein Modell allein kann keine Anfragen senden. Wählen Sie einen Projektanbieter oder speichern Sie das Profil für später.",
       "unknownHint": "Die geerbte Verbindung konnte nicht bestätigt werden. Prüfen Sie die Anmeldung oder Konfiguration von Claude Code.",
       "chooseProvider": "Projektanbieter auswählen",
-      "addProvider": "Anbieter hinzufügen",
       "providerUnknown": "Vorhandene native Verbindung",
       "guardTitle": "Keine API-Verbindung für dieses Projekt erkannt",
       "guardDescription": "Wählen Sie einen Projektanbieter oder wenden Sie nur Modelle und andere Einstellungen an. Falls Anmeldedaten aus einer anderen Terminalumgebung stammen, prüfen Sie diese vor dem Fortfahren.",
@@ -3323,7 +3323,9 @@
       "global": "Globales Profil",
       "project": "Projektprofil"
     },
-    "createGlobalDescription": "Speichert die globalen Standardeinstellungen dieses Agents. Das Profil anschließend manuell global anwenden.",
+    "createProviderHint": "Erstellen Sie jetzt einen Anbieter für das neue Profil oder wählen Sie später einen im Editor aus.",
+    "createdProviderHint": "In der Anbieterbibliothek gespeichert. Beim Fortfahren wird er in den Profilentwurf übernommen. Speichern Sie das Profil, um die Verknüpfung zu behalten.",
+    "createGlobalDescription": "Im Editor können Sie das Profil speichern und auf die globale Agent-Konfiguration anwenden.",
     "createProjectDescription": "Speichert Projekteinstellungen dieses Agents für ein oder mehrere Verzeichnisse. Anschließend manuell bereitstellen.",
     "copyToGlobal": "Als globales Profil kopieren",
     "copyToProject": "Als Projektprofil kopieren",
@@ -4457,6 +4459,11 @@
     "refresh": "Aktualisieren"
   },
   "agentWorkspace": {
+    "globalConfig": "Globale Konfiguration (sofort wirksam)",
+    "globalConfigHint": "Änderungen gelten sofort für diesen Agent.",
+    "globalOnly": "Nur global",
+    "globalOnlyHint": "Plugin-Installationen und App-/Geräteeinstellungen ändern sich nicht mit Profilen. Agent-Verhalten wird separat im Profileditor verwaltet.",
+    "profileResourcesHint": "Anbieter, MCP, Skills und Prompts können mit Profilen wechseln.",
     "managedByProfileTitle": "Verwaltet durch Profil „{{profile}}“",
     "managedByProfileBody": "Sie können Einträge hier weiterhin anpassen; ein erneutes Anwenden von „{{profile}}“ überschreibt diese Änderungen.",
     "viewProfile": "Profile anzeigen",
@@ -5070,7 +5077,6 @@
       "docs": "Doku",
       "writeToGlobalTarget": "{{app}} aktuelle globale Konfiguration",
       "addToProfiles": "Auch zu diesen Profilen hinzufügen",
-      "followGlobalProfilesHint": "{{count}} weitere(s) Profil(e) folgen der globalen Konfiguration und enthalten dies automatisch, wenn oben aktiviert.",
       "globalOnlyActiveProfileWarn": "Das aktive Profil „{{profile}}“ verwaltet Ressourcen unabhängig; ohne Auswahl wird nur vorübergehend global geschrieben, bis das Profil erneut angewendet wird.",
       "profileSyncFailed": "MCP gespeichert, aber Synchronisierung mit folgenden Profilen fehlgeschlagen: {{profiles}}"
     },

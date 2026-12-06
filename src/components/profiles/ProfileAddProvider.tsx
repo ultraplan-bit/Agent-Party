@@ -1,21 +1,25 @@
 import { AddProviderDialog } from "@/components/providers/AddProviderDialog";
 import { useAddProviderMutation } from "@/lib/query/mutations";
+import type { ProfileScope } from "@/lib/api/profiles";
 import type { Provider } from "@/types";
 
 export default function ProfileAddProvider({
+  scope,
   onClose,
   onAdded,
 }: {
+  scope: ProfileScope;
   onClose: () => void;
   onAdded: (provider: Provider) => void;
 }) {
-  const add = useAddProviderMutation("claude");
+  const add = useAddProviderMutation(scope);
   return (
     <AddProviderDialog
       open
-      appId="claude"
+      appId={scope}
       modeView="direct"
       allowUniversal={false}
+      allowImmediateActivate={false}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
@@ -23,7 +27,9 @@ export default function ProfileAddProvider({
         const provider = await add.mutateAsync({
           ...input,
           addToLive: false,
-          editorSave: { base: {}, connectionOnly: true },
+          ...(scope !== "claude-desktop"
+            ? { editorSave: { base: {}, connectionOnly: true } }
+            : {}),
         });
         onAdded(provider);
       }}

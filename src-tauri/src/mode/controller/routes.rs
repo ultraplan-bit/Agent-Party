@@ -1,7 +1,7 @@
 use super::projection::{write_proxy, LiveNow};
 use super::stack_ops::add_default;
 use super::{
-    attached_route, clear_applied_profile, commit_state, current, lock_settled, mode_label,
+    attached_route, commit_state, current, lock_settled, mark_applied_profile_stale, mode_label,
     provider, reject_unsupported_official, require_proxy_app, rewrite_label, route_mode_apps,
     settled_stack, AppState, AppType, ModeState, PendingTarget, Provider,
 };
@@ -83,7 +83,7 @@ pub async fn switch_route_locked(
     }
     state.proxy_service.set_active_target(app, target).await;
     if !mode.routes_to(&target.id) {
-        clear_applied_profile(state, app)?;
+        mark_applied_profile_stale(state, app)?;
     }
     Ok(RouteSwitchResult {
         kind: if !mode.attached {
@@ -266,6 +266,6 @@ pub async fn record_failover_route(
         },
     )?;
     state.proxy_service.set_active_target(app, &target).await;
-    clear_applied_profile(state, app)?;
+    mark_applied_profile_stale(state, app)?;
     Ok(true)
 }

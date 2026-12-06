@@ -3065,7 +3065,7 @@
     "createSource": {
       "label": "Başlangıç içeriği",
       "blank": "Boş profil",
-      "blankHint": "Geçerli bağlantıyı ve varsayılan modeli kullanır. MCP, Skills ve talimatlar kullanıldığı yerde olduğu gibi kalır.",
+      "blankHint": "Geçerli bağlantıyı ve varsayılan modeli kullanın; MCP, Skills ve talimat seçimleri başlangıçta boştur.",
       "current": "Geçerli genel yapılandırma",
       "currentHint": "Bu Agent’ın şu anda genel olarak kullandığı bağlantıyı, modelleri, davranışı, MCP, Skills ve talimatları kopyalar.",
       "project": "Mevcut proje yapılandırması",
@@ -3077,7 +3077,6 @@
     "applied": "Genel olarak kullanımda",
     "pendingApply": "Yeniden uygulanmalı",
     "pendingDeploy": "Yeniden dağıtılmalı",
-    "followsResources": "MCP, Skills ve talimatlar yönetilmiyor",
     "rename": "Yeniden adlandır",
     "duplicate": "Çoğalt",
     "duplicateName": "{{name}} kopyası",
@@ -3107,6 +3106,9 @@
       "switcherAria": "Genel profili değiştir",
       "syncCurrent": "Mevcut yapılandırmayı eşitle",
       "manage": "Profilleri yönet",
+      "available": "Etkin profil yok ({{count}} kullanılabilir)",
+      "customized": "Özelleştirildi · profilden farklı",
+      "projectCount": "Proje profilleri ({{count}})",
       "backToWorkspace": "Çalışma alanına dön"
     },
     "inEffect": {
@@ -3200,9 +3202,7 @@
       "nativeHint": "İzinler, korumalı alan, Hooks, eklentiler ve diğer Agent ayarları bu profilde saklanır. Model ve kaynakların ayrı sekmeleri vardır; adres, anahtar ve hesaplar sağlayıcıdan alınır. Kaydettikten sonra uygulayın veya dağıtın.",
       "nativeObjectRequired": "Yapılandırma bir JSON nesnesi olmalıdır",
       "nativeInvalid": "Geçersiz yapılandırma: {{detail}}",
-      "manageResources": "MCP, Skills ve talimatları bu profille yönet",
       "resourcesManagedHint": "Seçili kaynakları genel olarak etkinleştirir ve bu özelliğin yönettiği diğer genel kaynakları devre dışı bırakır.",
-      "resourcesFollowHint": "Genel MCP, Skills ve talimatları değiştirmez.",
       "mcp": "MCP sunucuları",
       "skills": "Beceriler",
       "searchResources": "MCP veya Skills ara",
@@ -3216,13 +3216,14 @@
       "prompt": "Talimat şablonu",
       "noPrompt": "Talimat şablonu yok",
       "instructionHint": "Kitaplıktaki bir istemi kullanır. Uygulama veya dağıtım sırasında bu Agent’ın talimat dosyasına yazılır.",
-      "instructionsFollowHint": "Bu profil talimatları yönetmiyor. Şablon seçmek için kaynak yönetimini açın.",
-      "globalSaveHint": "Kaydetme bu genel profili günceller. Değişiklikleri kullanmak için genele uygulayın.",
+      "newProvider": "Yeni sağlayıcı",
+      "saveAndApply": "Kaydet ve uygula",
+      "savedApplyFailed": "Profil kaydedildi ancak uygulanamadı: {{detail}}",
+      "globalSaveHint": "Kaydet yalnızca profili günceller; kaydet ve uygula, Agent genel yapılandırmasını da hemen günceller.",
       "projectSaveHint": "Kaydetme bu proje profilini günceller. Seçili dizine dağıtınca değişiklikler etkinleşir; diğer dizinlere ayrı ayrı dağıtılmalıdır.",
       "projectModelProvider": "Model kaynağı sağlayıcı",
       "projectModelProviderHint": "Bu sağlayıcı modelleri almak ve kullanılabilirliği denetlemek içindir; proje bağlantısını değiştirmez. Modeller mevcut genel bağlantı veya toplama üzerinden kullanılabilir olmalıdır.",
-      "projectResourcesManagedHint": "Seçili kaynakları bu Agent’ın yerel devralma kurallarına göre dağıtın. Yönetilmeyen genel kaynaklar etkin kalabilir.",
-      "projectResourcesFollowHint": "Projedeki mevcut MCP, Skills ve talimatları korur. Mevcut proje geçersiz kılmaları kaldırılmaz."
+      "projectResourcesManagedHint": "Seçili kaynakları bu Agent’ın yerel devralma kurallarına göre dağıtın. Yönetilmeyen genel kaynaklar etkin kalabilir."
     },
     "connection": {
       "section": "API bağlantısı",
@@ -3232,7 +3233,6 @@
       "missingHint": "Erişilebilir kaynaklarda API bağlantısı bulunamadı. Yalnızca model seçmek istek göndermek için yeterli değildir. Proje sağlayıcısını seçin veya profili daha sonrası için kaydedin.",
       "unknownHint": "Devralınan bağlantı doğrulanamadı. Claude Code oturumunu veya yapılandırmasını kontrol edin.",
       "chooseProvider": "Proje sağlayıcısını seç",
-      "addProvider": "Sağlayıcı ekle",
       "providerUnknown": "Mevcut yerel bağlantı",
       "guardTitle": "Bu proje için API bağlantısı bulunamadı",
       "guardDescription": "Proje sağlayıcısını seçin veya yalnızca modelleri ve diğer ayarları uygulayın. Kimlik bilgileri başka bir terminal ortamından sağlanıyorsa devam etmeden önce doğrulayın.",
@@ -3252,7 +3252,9 @@
       "global": "Genel profil",
       "project": "Proje profili"
     },
-    "createGlobalDescription": "Bu Agent’ın genel varsayılanlarını kaydeder. Hazır olduğunda profili genele elle uygulayın.",
+    "createProviderHint": "Yeni profilde seçmek için şimdi bir sağlayıcı oluşturun veya daha sonra düzenleyicide seçin.",
+    "createdProviderHint": "Sağlayıcı kitaplığına kaydedildi. Devam ettiğinizde profil taslağına eklenir; bağlantıyı korumak için profili kaydedin.",
+    "createGlobalDescription": "Oluşturduktan sonra düzenleyicide kaydedip bu Agent’ın genel yapılandırmasına uygulayabilirsiniz.",
     "createProjectDescription": "Bu Agent’ın proje ayarlarını bir veya daha fazla dizine dağıtmak için kaydeder. Hazır olduğunda elle dağıtın.",
     "copyToGlobal": "Genel profil olarak kopyala",
     "copyToProject": "Proje profili olarak kopyala",
@@ -4386,6 +4388,11 @@
     "refresh": "Yenile"
   },
   "agentWorkspace": {
+    "globalConfig": "Genel yapılandırma (hemen geçerli)",
+    "globalConfigHint": "Değişiklikler bu Agent için hemen geçerli olur.",
+    "globalOnly": "Yalnızca genel",
+    "globalOnlyHint": "Eklenti kurulumu ve uygulama/cihaz ayarları profille değişmez. Agent davranış ayarları profil düzenleyicisinde ayrı yönetilir.",
+    "profileResourcesHint": "Sağlayıcılar, MCP, Skills ve istemler profillerle değişebilir.",
     "managedByProfileTitle": "\"{{profile}}\" profili tarafından yönetiliyor",
     "managedByProfileBody": "Ögeleri buradan yine de ayarlayabilirsiniz; \"{{profile}}\" profilini yeniden uyguladığınızda profildeki seçimler geçerli olur.",
     "viewProfile": "Profilleri görüntüle",
@@ -4999,7 +5006,6 @@
       "docs": "Dokümanlar",
       "writeToGlobalTarget": "{{app}} mevcut genel yapılandırma",
       "addToProfiles": "Şu profillere de ekle",
-      "followGlobalProfilesHint": "Diğer {{count}} profil genel yapılandırmayı izler ve yukarıda etkinleştirildiğinde bunu otomatik olarak içerir.",
       "globalOnlyActiveProfileWarn": "Etkin profil \"{{profile}}\" kaynakları bağımsız yönetir; seçilmezse profil yeniden uygulanana kadar yalnızca geçici olarak genel yapılandırmaya yazılır.",
       "profileSyncFailed": "MCP kaydedildi ancak şu profillerle eşitlenemedi: {{profiles}}"
     },

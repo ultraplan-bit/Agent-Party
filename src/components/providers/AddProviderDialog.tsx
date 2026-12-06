@@ -62,7 +62,9 @@ interface AddProviderDialogProps {
   ) => Promise<void> | void;
   /** 从供应商页哪一格打开的，见 ProviderForm 的同名参数 */
   modeView?: AppMode;
-  /** Project profiles only add one connection; universal sync is a global action. */
+  /** Profile editors save provider references without activating them globally. */
+  allowImmediateActivate?: boolean;
+  /** Profiles only add one connection; universal sync is a global action. */
   allowUniversal?: boolean;
   /** 从空状态卡片直达某个预设时预选 */
   initialPresetId?: string | null;
@@ -75,6 +77,7 @@ export function AddProviderDialog({
   onSubmit,
   modeView,
   allowUniversal = true,
+  allowImmediateActivate = true,
   initialPresetId,
 }: AddProviderDialogProps) {
   const { t } = useTranslation();
@@ -132,7 +135,8 @@ export function AddProviderDialog({
     return items;
   }, [otherApps, otherProviderQueries]);
 
-  const supportsImmediateActivate = !connectionsOnly && appId !== "agy";
+  const supportsImmediateActivate =
+    allowImmediateActivate && !connectionsOnly && appId !== "agy";
   const activateOnSubmitRef = useRef<boolean>(supportsImmediateActivate);
   useEffect(() => {
     activateOnSubmitRef.current = supportsImmediateActivate;

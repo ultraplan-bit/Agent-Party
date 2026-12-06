@@ -255,6 +255,9 @@ impl SkillService {
 
             // 保存到数据库
             db.save_skill(&skill)?;
+            for app in skill.apps.enabled_apps() {
+                crate::services::profile::ProfileService::mark_current_stale(db, &app)?;
+            }
 
             imported.push(skill);
         }

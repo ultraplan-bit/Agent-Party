@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useCachedModelList } from "@/hooks/useCachedModelList";
 import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/toast";
 import {
@@ -17,10 +18,28 @@ import {
 } from "@/lib/api/model-fetch";
 import { providerPresets } from "@/config/claudeProviderPresets";
 import type { ClaudeFieldValues } from "./claudeFieldValues";
-/** 清空列表的 state 更新：已经是空的就原样返回，React 不会因此重渲染 */
-function keepEmpty<T>(prev: T[]): T[] {
-  return prev.length === 0 ? prev : [];
+function isFetchedModel(value: unknown): value is FetchedModel {
+  if (!value || typeof value !== "object") return false;
+  const model = value as FetchedModel;
+  return (
+    typeof model.id === "string" &&
+    (model.ownedBy === null || typeof model.ownedBy === "string")
+  );
 }
+
+function isCopilotModel(value: unknown): value is CopilotModel {
+  if (!value || typeof value !== "object") return false;
+  const model = value as CopilotModel;
+  return (
+    typeof model.id === "string" &&
+    typeof model.name === "string" &&
+    typeof model.vendor === "string" &&
+    typeof model.model_picker_enabled === "boolean" &&
+    (model.context_window === undefined ||
+      typeof model.context_window === "number")
+  );
+}
+
 export function useClaudeModelFetch({
   providerId,
   apiKey,
@@ -64,36 +83,74 @@ export function useClaudeModelFetch({
   | "onStackModelRowsChange"
 >) {
   const { t } = useTranslation();
-  const [copilotModels, setCopilotModels] = useState<CopilotModel[]>([]);
+  const copilotCacheIdentity =
+    isCopilotPreset && isCopilotAuthenticated && selectedGitHubAccountId
+      ? JSON.stringify(["claude", "copilot", selectedGitHubAccountId])
+      : null;
+  const [copilotModels, setCopilotModels] = useCachedModelList(
+    copilotCacheIdentity,
+    isCopilotModel,
+  );
   const [modelsLoading, setModelsLoading] = useState(false);
   const copilotModelsRequestRef = useRef(0);
 
   // Codex OAuth 可用模型列表
-  const [codexOauthModels, setCodexOauthModels] = useState<FetchedModel[]>([]);
+  const codexCacheIdentity =
+    isCodexOauthPreset && isCodexOauthAuthenticated && selectedCodexAccountId
+      ? JSON.stringify(["claude", "codex-oauth", selectedCodexAccountId])
+      : null;
+  const [codexOauthModels, setCodexOauthModels] = useCachedModelList(
+    codexCacheIdentity,
+    isFetchedModel,
+  );
   const [codexOauthModelsLoading, setCodexOauthModelsLoading] = useState(false);
   const codexOauthModelsRequestRef = useRef(0);
 
-  const [xaiOauthModels, setXaiOauthModels] = useState<FetchedModel[]>([]);
+  const xaiCacheIdentity =
+    isXaiOauthPreset && isXaiOauthAuthenticated && selectedXaiAccountId
+      ? JSON.stringify(["claude", "xai-oauth", selectedXaiAccountId])
+      : null;
+  const [xaiOauthModels, setXaiOauthModels] = useCachedModelList(
+    xaiCacheIdentity,
+    isFetchedModel,
+  );
   const [xaiOauthModelsLoading, setXaiOauthModelsLoading] = useState(false);
   const xaiOauthModelsRequestRef = useRef(0);
 
   // 通用模型获取（非 Copilot 供应商）
-  const [fetchedModels, setFetchedModels] = useState<FetchedModel[]>([]);
+  // Include the effective request identity so endpoints, credentials and headers
+  // never borrow another connection's candidates. The cache stores only a digest.
+  const matchedPreset = providerPresets.find((preset) => {
+    const env = (preset.settingsConfig as { env?: Record<string, string> })
+      ?.env;
+    return env?.ANTHROPIC_BASE_URL === baseUrl;
+  });
+  const modelsUrl = matchedPreset?.modelsUrl;
+  const requestHeaders = modelFetchRequestHeaders(localProxyHeadersOverride);
+  const requestIdentity = JSON.stringify([
+    "claude",
+    "api",
+    baseUrl,
+    apiKey,
+    isFullUrl,
+    modelsUrl,
+    apiFormat,
+    customUserAgent,
+    Object.entries(requestHeaders ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+  ]);
+  const [fetchedModels, setFetchedModels] = useCachedModelList(
+    requestIdentity,
+    isFetchedModel,
+  );
   const [isFetchingModels, setIsFetchingModels] = useState(false);
   const modelsRequestRef = useRef(0);
   useEffect(() => {
     modelsRequestRef.current += 1;
-    setFetchedModels(keepEmpty);
     setIsFetchingModels(false);
-  }, [
-    providerId,
-    baseUrl,
-    apiKey,
-    isFullUrl,
-    customUserAgent,
-    apiFormat,
-    localProxyHeadersOverride,
-  ]);
+    return () => {
+      modelsRequestRef.current += 1;
+    };
+  }, [providerId, requestIdentity]);
 
   const withSuggestions = (models: FetchedModel[]) => {
     if (modelSuggestions.length === 0) return models;
@@ -123,14 +180,6 @@ export function useClaudeModelFetch({
       });
       return;
     }
-    // 当 baseURL 仍是某预设的默认值时，优先使用预设上的 modelsUrl 覆写
-    // 避免多走一次失败的候选请求（如 DeepSeek 把 /models 挂在根，而不是 /anthropic 子路径下）
-    const matchedPreset = providerPresets.find((p) => {
-      const env = (p.settingsConfig as { env?: Record<string, string> })?.env;
-      return env?.ANTHROPIC_BASE_URL === baseUrl;
-    });
-    const modelsUrl = matchedPreset?.modelsUrl;
-
     const request = ++modelsRequestRef.current;
     setIsFetchingModels(true);
     fetchModelsForConfig(
@@ -164,6 +213,8 @@ export function useClaudeModelFetch({
     customUserAgent,
     apiFormat,
     localProxyHeadersOverride,
+    modelsUrl,
+    setFetchedModels,
     showModelFetchResult,
     t,
   ]);
@@ -213,6 +264,7 @@ export function useClaudeModelFetch({
   }, [
     isCopilotAuthenticated,
     selectedGitHubAccountId,
+    setCopilotModels,
     showModelFetchResult,
     t,
   ]);
@@ -249,6 +301,7 @@ export function useClaudeModelFetch({
   }, [
     isCodexOauthAuthenticated,
     selectedCodexAccountId,
+    setCodexOauthModels,
     showModelFetchResult,
     t,
   ]);
@@ -282,40 +335,61 @@ export function useClaudeModelFetch({
           setXaiOauthModelsLoading(false);
         }
       });
-  }, [isXaiOauthAuthenticated, selectedXaiAccountId, showModelFetchResult, t]);
+  }, [
+    isXaiOauthAuthenticated,
+    selectedXaiAccountId,
+    setXaiOauthModels,
+    showModelFetchResult,
+    t,
+  ]);
 
-  // 已经是空列表时保留原数组：挂载时新建的 [] 会让表单白白多渲染一轮
+  // Without an explicit authenticated account, keep results session-only.
   useEffect(() => {
     copilotModelsRequestRef.current += 1;
-    setCopilotModels(keepEmpty);
+    if (!copilotCacheIdentity) setCopilotModels([]);
     setModelsLoading(false);
+    return () => {
+      copilotModelsRequestRef.current += 1;
+    };
   }, [
     providerId,
     isCopilotPreset,
     isCopilotAuthenticated,
     selectedGitHubAccountId,
+    copilotCacheIdentity,
+    setCopilotModels,
   ]);
 
   useEffect(() => {
     codexOauthModelsRequestRef.current += 1;
-    setCodexOauthModels(keepEmpty);
+    if (!codexCacheIdentity) setCodexOauthModels([]);
     setCodexOauthModelsLoading(false);
+    return () => {
+      codexOauthModelsRequestRef.current += 1;
+    };
   }, [
     providerId,
     isCodexOauthPreset,
     isCodexOauthAuthenticated,
     selectedCodexAccountId,
+    codexCacheIdentity,
+    setCodexOauthModels,
   ]);
 
   useEffect(() => {
     xaiOauthModelsRequestRef.current += 1;
-    setXaiOauthModels(keepEmpty);
+    if (!xaiCacheIdentity) setXaiOauthModels([]);
     setXaiOauthModelsLoading(false);
+    return () => {
+      xaiOauthModelsRequestRef.current += 1;
+    };
   }, [
     providerId,
     isXaiOauthPreset,
     isXaiOauthAuthenticated,
     selectedXaiAccountId,
+    xaiCacheIdentity,
+    setXaiOauthModels,
   ]);
 
   const modelFetchLoading = isCopilotPreset

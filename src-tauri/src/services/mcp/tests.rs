@@ -16,6 +16,40 @@ fn server(id: &str) -> McpServer {
     }
 }
 
+#[test]
+#[serial_test::serial]
+fn saved_mcp_changes_mark_profile_stale_even_when_live_sync_fails() {
+    let _home = crate::test_support::TempUserHome::new();
+    let state = AppState::new(Arc::new(Database::memory().unwrap()));
+    let path = crate::config::get_claude_mcp_path();
+    std::fs::write(&path, "{invalid").unwrap();
+    state
+        .db
+        .set_current_profile_id("claude", Some("current"))
+        .unwrap();
+    let mut selected = server("selected");
+    selected.apps.claude = true;
+    assert!(McpService::upsert_server(&state, selected.clone()).is_err());
+    assert!(state.db.is_current_profile_stale("claude").unwrap());
+    assert!(
+        state.db.get_all_mcp_servers().unwrap()["selected"]
+            .apps
+            .claude
+    );
+    state
+        .db
+        .set_current_profile_id("claude", Some("current"))
+        .unwrap();
+    assert!(McpService::delete_server(&state, &selected.id).is_err());
+    assert!(state.db.is_current_profile_stale("claude").unwrap());
+    assert!(!state
+        .db
+        .get_all_mcp_servers()
+        .unwrap()
+        .contains_key(&selected.id));
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "{invalid");
+}
+
 fn stored(state: &AppState, id: &str) -> Option<String> {
     use rusqlite::OptionalExtension;
     state

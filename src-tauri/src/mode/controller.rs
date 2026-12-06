@@ -65,21 +65,16 @@ fn err(error: impl std::fmt::Display) -> String {
 }
 
 /// A mode write changed the effective configuration outside explicit Profile application.
-fn clear_applied_profile(state: &AppState, app: &AppType) -> Result<(), String> {
-    if !matches!(
-        app,
-        AppType::Claude | AppType::Codex | AppType::ClaudeDesktop
-    ) || state
-        .db
-        .get_current_profile_id(app.as_str())
-        .map_err(err)?
-        .is_none()
-    {
+fn mark_applied_profile_stale(state: &AppState, app: &AppType) -> Result<(), String> {
+    if crate::services::profile::ProfileScope::for_app(app).is_none() {
         return Ok(());
     }
+    let Some(current) = state.db.get_current_profile_id(app.as_str()).map_err(err)? else {
+        return Ok(());
+    };
     state
         .db
-        .set_current_profile_id(app.as_str(), None)
+        .mark_current_profile_stale(app.as_str(), &current)
         .map_err(err)?;
     // Controller calls can originate from the tray or background recovery rather than a UI mutation.
     if let Ok(runtime) = tokio::runtime::Handle::try_current() {
@@ -88,7 +83,7 @@ fn clear_applied_profile(state: &AppState, app: &AppType) -> Result<(), String> 
         runtime.spawn(async move {
             service
                 .emit(
-                    "profile-application-cleared",
+                    "profile-application-changed",
                     json!({ "appType": app_type }),
                 )
                 .await;

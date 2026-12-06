@@ -21,9 +21,9 @@ impl ProviderService {
     /// - 直连模式：切换式应用只替换客户端文件里的关键字段（不回填），文件和指针在同一个
     ///   操作里提交；累加式应用按各自的规则写入。
     ///
-    /// 显式切换连接后清除当前方案标记，不创建或自动应用配置方案。
+    /// 显式切换连接后将当前方案标记为已偏离，保留恢复或更新方案的入口。
     pub fn switch(state: &AppState, app_type: AppType, id: &str) -> Result<SwitchResult, AppError> {
-        // Connection switching and clearing the Profile marker are one operation.
+        // Connection switching and marking the Profile stale are one operation.
         let _profile_guard = crate::services::profile::ProfileScope::for_app(&app_type)
             .map(|_| futures::executor::block_on(crate::services::profile::PROFILE_LOCK.lock()));
         Self::switch_with(state, app_type, id, true)
@@ -42,19 +42,17 @@ impl ProviderService {
         state: &AppState,
         app_type: AppType,
         id: &str,
-        clear_profile: bool,
+        mark_profile_stale: bool,
     ) -> Result<SwitchResult, AppError> {
         let app = app_type.as_str().to_string();
         let mut result = Self::switch_inner(state, app_type.clone(), id);
-        if let (true, Ok(result), Some(scope)) = (
-            clear_profile,
-            &mut result,
-            crate::services::profile::ProfileScope::for_app(&app_type),
-        ) {
-            if let Err(error) = state.db.set_current_profile_id(scope.as_str(), None) {
+        if let (true, Ok(result)) = (mark_profile_stale, &mut result) {
+            if let Err(error) =
+                crate::services::profile::ProfileService::mark_current_stale(&state.db, &app_type)
+            {
                 result
                     .warnings
-                    .push(format!("无法清除当前配置方案标记: {error}"));
+                    .push(format!("无法标记当前配置方案为已偏离: {error}"));
             }
         }
         match &result {

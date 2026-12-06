@@ -88,7 +88,7 @@ describe("OpenCode built-in provider editing", () => {
         options: { apiKey: "test-key" },
       };
       const onSubmit = renderOverride(settingsConfig);
-      await screen.findByText("该供应商已添加到应用配置中，供应商标识不可修改");
+      await screen.findByText("opencode.providerKeyLockedHint");
       fireEvent.change(screen.getByDisplayValue("test-key"), {
         target: { value: "edited-test-key" },
       });
@@ -134,7 +134,7 @@ describe("OpenCode built-in provider editing", () => {
       ),
     );
     const onSubmit = renderOverride({ options: { apiKey: "test-key" } });
-    await screen.findByText("该供应商已添加到应用配置中，供应商标识不可修改");
+    await screen.findByText("opencode.providerKeyLockedHint");
     // Simulate a stale/programmatic ID change despite the normal input lock.
     fireEvent.change(screen.getByDisplayValue("opencode-go"), {
       target: { value: "opencode-go-copy" },
@@ -228,7 +228,7 @@ describe("OpenCode built-in provider editing", () => {
 
       // The input is also disabled while loading; wait for the loaded lock hint.
       expandProviderKey();
-      await screen.findByText("该供应商已添加到应用配置中，供应商标识不可修改");
+      await screen.findByText("opencode.providerKeyLockedHint");
       expect(screen.getByDisplayValue("opencode-go")).toBeDisabled();
       expect(screen.getByText("opencode.builtinDefaults")).toBeInTheDocument();
       expect(screen.getByDisplayValue(baseURL)).toBeInTheDocument();

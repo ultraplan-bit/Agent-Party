@@ -48,11 +48,3 @@ export function hasScopeSnapshot(profile: Profile, scope: ProfileScope) {
     prompts[scope] !== null
   );
 }
-
-/** 方案不管理 MCP、Skills 和指令：应用或部署时保持所在位置的现状 */
-export function followsGlobalResources(profile: Profile, scope: ProfileScope) {
-  const { mcp, skills, prompts } = profile.payload;
-  return (
-    mcp[scope] === null && skills[scope] === null && prompts[scope] === null
-  );
-}

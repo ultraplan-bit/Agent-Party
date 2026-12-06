@@ -1,7 +1,7 @@
 use super::projection::{write_direct, write_proxy, LiveNow};
 use super::stack_ops::add_default;
 use super::{
-    clear_applied_profile, current, direct_provider, lock_settled, mode_label, provider,
+    current, direct_provider, lock_settled, mark_applied_profile_stale, mode_label, provider,
     reject_unsupported_official, require_proxy_app, rewrite_label, route_mode_apps, route_provider,
     settled_stack, AppState, AppType, Mode, ModeState, Provider,
 };
@@ -248,7 +248,7 @@ pub(super) fn exit_locked(state: &AppState, app: &AppType, keep_mode: bool) -> R
     let was_stack = settled_stack(app).is_ok_and(|stack| stack.enabled);
     let result = write_direct_for_exit(state, app, op_name, keep_mode, &mode);
     if result.is_ok() && !keep_mode {
-        clear_applied_profile(state, app)?;
+        mark_applied_profile_stale(state, app)?;
     }
     match &result {
         Ok(()) => log::info!(

@@ -44,6 +44,18 @@ pub(crate) static PROFILE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::con
 pub struct ProfileService;
 
 impl ProfileService {
+    pub(crate) fn mark_current_stale(
+        db: &crate::database::Database,
+        app: &AppType,
+    ) -> Result<(), AppError> {
+        if let Some(scope) = ProfileScope::for_app(app) {
+            if let Some(current) = db.get_current_profile_id(scope.as_str())? {
+                db.mark_current_profile_stale(scope.as_str(), &current)?;
+            }
+        }
+        Ok(())
+    }
+
     fn validate_target_scope(target: ProfileTarget, scope: ProfileScope) -> Result<(), AppError> {
         if target == ProfileTarget::Project && scope == ProfileScope::ClaudeDesktop {
             return Err(AppError::InvalidInput(

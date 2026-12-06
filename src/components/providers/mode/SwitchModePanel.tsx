@@ -1,10 +1,12 @@
-import { createPortal } from "react-dom";
 import { ListPlus, Route, Settings2 } from "lucide-react";
-import { badgeVariants } from "@/components/ui/badge";
-import { HoverTip } from "@/components/ui/hover-tip";
 import { Switch } from "@/components/ui/switch";
-import { cn } from "@/lib/utils";
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type RefObject,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
@@ -53,7 +55,7 @@ import {
   queueMoveSortUpdates,
 } from "@/components/providers/presentation";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
-import { ModeTabs, MODE_TONE, type ConnectionMode } from "./ModeTabs";
+import { ModeTabs, type ConnectionMode } from "./ModeTabs";
 import { ModeDialog, type ModeDialogState } from "./ModeDialog";
 import { CpaInstallBanner } from "./CpaInstallBanner";
 import { LocalProxyStackSection } from "./LocalProxyStackSection";
@@ -79,7 +81,7 @@ type ListCallbacks = Pick<
 
 interface SwitchModePanelProps extends ListCallbacks {
   app: AppIdWith<"routeMode">;
-  statusSlot?: HTMLDivElement | null;
+  toolbarActions?: ReactNode;
   providers: Record<string, Provider>;
   currentProviderId: string;
   isLoading: boolean;
@@ -105,7 +107,7 @@ interface SwitchModePanelProps extends ListCallbacks {
  * 2. 多供应商模型聚合（按 APP_SPECS.stack 按需呈现）
  */
 export function SwitchModePanel({
-  statusSlot,
+  toolbarActions,
   app,
   providers,
   currentProviderId,
@@ -308,33 +310,6 @@ export function SwitchModePanel({
         isProxy ? void onSwitch(provider) : void rememberDefault(provider),
     },
   };
-
-  // 页头始终显示实际生效的连接状态
-  const routeTarget = effectiveFailoverOn
-    ? t("mode.status.byQueue")
-    : nameOf(routeId);
-  const otherMembers = (stack?.members ?? []).filter(
-    (member) => member.providerId !== routeId,
-  );
-  const otherModels = otherMembers.reduce(
-    (sum, member) => sum + member.modelIds.length,
-    0,
-  );
-  const status = !isProxy
-    ? { lead: t("mode.status.directLead"), value: nameOf(directId) }
-    : stackActive
-      ? {
-          lead: t("mode.status.stackLead"),
-          value: t("mode.status.stackValue", {
-            name: nameOf(routeId),
-            count: otherMembers.length,
-            models: otherModels,
-          }),
-        }
-      : {
-          lead: t("mode.status.routeLead"),
-          value: routeTarget,
-        };
 
   const applyFailover = async (enabled: boolean) => {
     setCapabilityBusy(true);
@@ -736,45 +711,6 @@ export function SwitchModePanel({
 
   return (
     <>
-      {statusSlot &&
-        createPortal(
-          <HoverTip content={`${status.lead} ${status.value}`}>
-            <span
-              tabIndex={0}
-              aria-label={`${status.lead} ${status.value}`}
-              className={cn(
-                badgeVariants({ variant: "outline" }),
-                "max-w-full gap-1 border-border bg-surface px-2.5 py-1 text-body font-normal",
-              )}
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "me-1 h-1.5 w-1.5 shrink-0 rounded-full",
-                  (
-                    !isProxy
-                      ? Boolean(directId && providers[directId])
-                      : serviceRunning &&
-                        modeView?.attached &&
-                        Boolean(routeId && providers[routeId])
-                  )
-                    ? MODE_TONE[active].dot
-                    : "bg-fg-3",
-                )}
-              />
-              <span className="shrink-0 text-fg-2">
-                {t(`mode.names.${connectionMode}`)}
-              </span>
-              <span aria-hidden="true" className="text-fg-3">
-                ·
-              </span>
-              <span className="min-w-0 truncate font-medium text-fg-1">
-                {stackActive ? nameOf(routeId) : status.value}
-              </span>
-            </span>
-          </HoverTip>,
-          statusSlot,
-        )}
       <ModeTabs
         active={connectionMode}
         supportsStack={supportsStack}
@@ -783,6 +719,7 @@ export function SwitchModePanel({
           setDialog(next === "proxy" ? { kind: "enter" } : { kind: "exit" })
         }
         searchSlotRef={setSearchSlot}
+        actions={toolbarActions}
       />
       <div
         ref={scrollRef}

@@ -75,7 +75,8 @@ describe("MCP management mutation hooks", () => {
     await waitFor(() => expect(toggleAppMock).toHaveBeenCalledTimes(1));
     releaseFirst?.();
     await waitFor(() => expect(toggleAppMock).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(2));
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["profiles"] });
     expect(result.current.isPending).toBe(true);
     releaseInvalidation?.();
     await act(async () => {
@@ -86,7 +87,7 @@ describe("MCP management mutation hooks", () => {
       ["alpha", "claude", true],
       ["beta", "claude", true],
     ]);
-    expect(invalidateSpy).toHaveBeenCalledTimes(1);
+    expect(invalidateSpy).toHaveBeenCalledTimes(2);
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["mcp", "all"] });
     await waitFor(() => expect(result.current.isPending).toBe(false));
   });
@@ -139,7 +140,8 @@ describe("MCP management mutation hooks", () => {
       });
     });
 
-    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(2));
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["profiles"] });
     expect(result.current.isPending).toBe(true);
 
     releaseInvalidation?.();
@@ -170,7 +172,8 @@ describe("MCP management mutation hooks", () => {
       mutation = result.current.mutateAsync({ id: "alpha" } as McpServer);
     });
 
-    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(2));
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["profiles"] });
     expect(result.current.isPending).toBe(true);
 
     releaseInvalidation?.();
@@ -201,7 +204,8 @@ describe("MCP management mutation hooks", () => {
       mutation = result.current.mutateAsync("alpha");
     });
 
-    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(2));
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["profiles"] });
     expect(result.current.isPending).toBe(true);
 
     releaseInvalidation?.();

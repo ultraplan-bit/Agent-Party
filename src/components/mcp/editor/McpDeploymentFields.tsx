@@ -30,7 +30,6 @@ export function McpDeploymentFields({
     | "sseRejectedApps"
     | "appNames"
     | "managedProfiles"
-    | "followGlobalProfileCount"
     | "activeGlobalProfileId"
     | "selectedProfileIds"
     | "toggleProfileSelection"
@@ -52,7 +51,6 @@ export function McpDeploymentFields({
     sseRejectedApps,
     appNames,
     managedProfiles,
-    followGlobalProfileCount,
     activeGlobalProfileId,
     selectedProfileIds,
     toggleProfileSelection,
@@ -150,14 +148,6 @@ export function McpDeploymentFields({
                     })}
                   </div>
                 </div>
-              )}
-
-              {followGlobalProfileCount > 0 && (
-                <p className="m-0 text-caption text-fg-3">
-                  {t("mcpPage.drawer.followGlobalProfilesHint", {
-                    count: followGlobalProfileCount,
-                  })}
-                </p>
               )}
 
               {globalOnlyWhileActiveManaged && activeManagedProfile && (

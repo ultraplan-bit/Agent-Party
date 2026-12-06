@@ -3136,7 +3136,7 @@
     "createSource": {
       "label": "初始內容",
       "blank": "空白方案",
-      "blankHint": "沿用目前連線和預設模型；MCP、Skills 和指令維持使用位置的現狀。",
+      "blankHint": "沿用目前連線和預設模型，MCP、Skills 和指令的初始選擇為空。",
       "current": "目前全域設定",
       "currentHint": "複製此 Agent 目前在全域使用的連線、模型、行為、MCP、Skills 和指令。",
       "project": "專案現有設定",
@@ -3148,7 +3148,6 @@
     "applied": "全域生效中",
     "pendingApply": "需要重新套用",
     "pendingDeploy": "需要重新部署",
-    "followsResources": "不管理 MCP、Skills 和指令",
     "rename": "重新命名",
     "duplicate": "複製",
     "duplicateName": "{{name}} 副本",
@@ -3178,6 +3177,9 @@
       "switcherAria": "切換全域設定方案",
       "syncCurrent": "同步目前設定",
       "manage": "管理方案",
+      "available": "未使用方案（共 {{count}} 個可選）",
+      "customized": "已自訂 · 偏離方案",
+      "projectCount": "專案方案（{{count}}）",
       "backToWorkspace": "返回工作台"
     },
     "inEffect": {
@@ -3271,9 +3273,7 @@
       "nativeHint": "權限、沙箱、Hooks、外掛及其他 Agent 設定儲存在目前方案。模型與資源使用各自頁籤；位址、金鑰與帳號引用供應商。儲存後需套用或部署才生效。",
       "nativeObjectRequired": "設定必須是 JSON 物件",
       "nativeInvalid": "設定格式有誤：{{detail}}",
-      "manageResources": "由此方案管理 MCP、Skills 和指令",
       "resourcesManagedHint": "套用到全域時啟用此處選取的資源，停用其他由此功能管理的全域資源。",
-      "resourcesFollowHint": "此方案不變更全域 MCP、Skills 和指令，保留現有設定。",
       "mcp": "MCP 伺服器",
       "skills": "Skills",
       "searchResources": "搜尋 MCP 或 Skills",
@@ -3287,13 +3287,14 @@
       "prompt": "指令範本",
       "noPrompt": "不使用指令範本",
       "instructionHint": "引用提示詞庫的內容，套用或部署時寫入此 Agent 的指令檔。",
-      "instructionsFollowHint": "此方案不管理指令。開啟資源管理後可選擇指令範本。",
-      "globalSaveHint": "儲存只更新此全域方案；套用到全域後生效。",
+      "newProvider": "新增供應商",
+      "saveAndApply": "儲存並套用",
+      "savedApplyFailed": "方案已儲存，但套用失敗：{{detail}}",
+      "globalSaveHint": "儲存只更新方案；儲存並套用會立即更新此 Agent 的全域設定。",
       "projectSaveHint": "儲存只更新此專案方案；部署到所選目錄後生效。其他使用此方案的目錄需分別重新部署。",
       "projectModelProvider": "模型來源供應商",
       "projectModelProviderHint": "供應商用於取得模型及驗證可用性，不會切換專案連線。模型須由目前全域連線或聚合提供。",
-      "projectResourcesManagedHint": "將所選資源部署到專案，仍遵循此 Agent 的原生繼承規則，未託管的全域資源可能繼續生效。",
-      "projectResourcesFollowHint": "保留專案現有 MCP、Skills 和指令，不會移除既有專案覆寫。"
+      "projectResourcesManagedHint": "將所選資源部署到專案，仍遵循此 Agent 的原生繼承規則，未託管的全域資源可能繼續生效。"
     },
     "connection": {
       "section": "API 接入",
@@ -3303,7 +3304,6 @@
       "missingHint": "目前可偵測來源中沒有 API 接入。只設定模型還不能傳送請求，請選擇專案供應商，或先儲存方案。",
       "unknownHint": "暫時無法確認可繼承的連線，請檢查 Claude Code 的登入或設定。",
       "chooseProvider": "選擇專案供應商",
-      "addProvider": "新增供應商",
       "providerUnknown": "既有原生連線",
       "guardTitle": "專案尚未偵測到 API 接入",
       "guardDescription": "可以先選擇專案供應商，也可以只套用模型與其他設定。若接入設定在其他終端環境中，請確認後繼續。",
@@ -3323,7 +3323,9 @@
       "global": "全域方案",
       "project": "專案方案"
     },
-    "createGlobalDescription": "儲存此 Agent 的全域預設設定；建立後需手動套用到全域。",
+    "createProviderHint": "可先新增供應商，建立方案後會自動選取；也可稍後在編輯器中選擇。",
+    "createdProviderHint": "已儲存至供應商庫。繼續建立後會帶入方案草稿，儲存方案才會保留引用。",
+    "createGlobalDescription": "建立後進入編輯器，可儲存並立即套用至此 Agent 的全域設定。",
     "createProjectDescription": "儲存此 Agent 的專案設定，可部署到多個目錄；建立後需手動部署。",
     "copyToGlobal": "複製為全域方案",
     "copyToProject": "複製為專案方案",
@@ -4457,6 +4459,11 @@
     "refresh": "重新整理"
   },
   "agentWorkspace": {
+    "globalConfig": "全域設定（立即生效）",
+    "globalConfigHint": "對目前 Agent 的修改立即生效。",
+    "globalOnly": "僅全域",
+    "globalOnlyHint": "外掛安裝與應用程式／裝置設定不隨方案切換。Agent 原生行為設定在方案編輯器中單獨管理。",
+    "profileResourcesHint": "供應商、MCP、Skills 和提示詞可隨方案切換。",
     "managedByProfileTitle": "目前由設定方案「{{profile}}」接管",
     "managedByProfileBody": "你仍可在此直接調整；下次重新套用設定方案「{{profile}}」時將依方案內容覆寫。",
     "viewProfile": "檢視設定方案",
@@ -5070,7 +5077,6 @@
       "docs": "文件",
       "writeToGlobalTarget": "{{app}} 全域目前設定",
       "addToProfiles": "同時加入以下設定方案",
-      "followGlobalProfilesHint": "另有 {{count}} 個方案跟隨全域設定，勾選上方全域設定即會自動包含。",
       "globalOnlyActiveProfileWarn": "目前生效方案「{{profile}}」獨立管理資源，未勾選時僅暫時寫入全域，重新套用該方案後會被覆蓋。",
       "profileSyncFailed": "MCP 已儲存，但未能同步到以下方案：{{profiles}}"
     },

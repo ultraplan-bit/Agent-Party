@@ -3136,7 +3136,7 @@
     "createSource": {
       "label": "初期内容",
       "blank": "空のプロファイル",
-      "blankHint": "現在の接続と既定のモデルを使用します。MCP、Skills、指示は使用先の現状のままです。",
+      "blankHint": "現在の接続と既定モデルを使用し、MCP、Skills、指示は未選択の状態で開始します。",
       "current": "現在のグローバル設定",
       "currentHint": "この Agent が現在グローバルで使用している接続、モデル、動作、MCP、Skills、指示をコピーします。",
       "project": "既存のプロジェクト設定",
@@ -3148,7 +3148,6 @@
     "applied": "グローバルで使用中",
     "pendingApply": "再適用が必要",
     "pendingDeploy": "再デプロイが必要",
-    "followsResources": "MCP・Skills・指示は管理しない",
     "rename": "名前を変更",
     "duplicate": "複製",
     "duplicateName": "{{name}} のコピー",
@@ -3178,6 +3177,9 @@
       "switcherAria": "グローバルプロファイルを切り替え",
       "syncCurrent": "現在の設定を同期",
       "manage": "プロファイル管理",
+      "available": "使用中のプロファイルなし（{{count}} 件から選択可能）",
+      "customized": "カスタマイズ済み · プロファイルと差異あり",
+      "projectCount": "プロジェクトプロファイル（{{count}}）",
       "backToWorkspace": "ワークスペースに戻る"
     },
     "inEffect": {
@@ -3271,9 +3273,7 @@
       "nativeHint": "権限、サンドボックス、Hooks、プラグインなどの Agent 設定はこのプロファイルに保存します。モデルとリソースは専用タブで編集し、URL、キー、アカウントはプロバイダーを参照します。保存後に適用またはデプロイしてください。",
       "nativeObjectRequired": "設定は JSON オブジェクトである必要があります",
       "nativeInvalid": "設定形式が無効です：{{detail}}",
-      "manageResources": "このプロファイルで MCP、Skills、指示を管理する",
       "resourcesManagedHint": "選択したリソースをグローバルに有効化し、この機能が管理する他のグローバルリソースを無効化します。",
-      "resourcesFollowHint": "グローバルの MCP、Skills、指示を変更しません。",
       "mcp": "MCP サーバー",
       "skills": "Skills",
       "searchResources": "MCP または Skills を検索",
@@ -3287,13 +3287,14 @@
       "prompt": "指示テンプレート",
       "noPrompt": "指示テンプレートなし",
       "instructionHint": "ライブラリのプロンプトを参照します。適用またはデプロイ時に、この Agent の指示ファイルへ書き込みます。",
-      "instructionsFollowHint": "このプロファイルは指示を管理しません。リソース管理をオンにするとテンプレートを選択できます。",
-      "globalSaveHint": "保存はこのグローバルプロファイルのみを更新します。変更を使うにはグローバルに適用してください。",
+      "newProvider": "プロバイダーを新規作成",
+      "saveAndApply": "保存して適用",
+      "savedApplyFailed": "プロファイルは保存されましたが、適用に失敗しました：{{detail}}",
+      "globalSaveHint": "保存はプロファイルのみを更新します。「保存して適用」は Agent のグローバル設定もすぐに更新します。",
       "projectSaveHint": "保存はこのプロジェクトプロファイルのみを更新します。選択したディレクトリに配置すると反映されます。他のディレクトリには個別の再配置が必要です。",
       "projectModelProvider": "モデルの取得元プロバイダー",
       "projectModelProviderHint": "このプロバイダーはモデルの取得と利用可否の確認に使われ、プロジェクトの接続は切り替えません。モデルは現在のグローバル接続または集約で利用可能である必要があります。",
-      "projectResourcesManagedHint": "この Agent のネイティブな継承ルールに従って選択したリソースを配置します。管理対象外のグローバルリソースが引き続き有効になる場合があります。",
-      "projectResourcesFollowHint": "プロジェクトの既存 MCP、Skills、指示を保持します。既存のプロジェクト上書き設定は削除しません。"
+      "projectResourcesManagedHint": "この Agent のネイティブな継承ルールに従って選択したリソースを配置します。管理対象外のグローバルリソースが引き続き有効になる場合があります。"
     },
     "connection": {
       "section": "API 接続",
@@ -3303,7 +3304,6 @@
       "missingHint": "確認できる設定に API 接続がありません。モデルの設定だけではリクエストを送信できません。プロジェクトのプロバイダーを選ぶか、構成を保存してください。",
       "unknownHint": "継承する接続を確認できませんでした。Claude Code のログインまたは設定を確認してください。",
       "chooseProvider": "プロジェクトのプロバイダーを選択",
-      "addProvider": "プロバイダーを追加",
       "providerUnknown": "既存のネイティブ接続",
       "guardTitle": "プロジェクトの API 接続が見つかりません",
       "guardDescription": "プロジェクトのプロバイダーを選ぶか、モデルとその他の設定のみを適用できます。別のターミナル環境で認証情報を設定している場合は、確認してから続行してください。",
@@ -3323,7 +3323,9 @@
       "global": "グローバルプロファイル",
       "project": "プロジェクトプロファイル"
     },
-    "createGlobalDescription": "この Agent のグローバル既定設定を保存します。作成後、手動でグローバルに適用してください。",
+    "createProviderHint": "ここでプロバイダーを作成すると、新しいプロファイルで自動選択されます。後でエディターから選ぶこともできます。",
+    "createdProviderHint": "プロバイダーライブラリに保存しました。続行するとプロファイルの下書きに引き継がれます。参照を保持するにはプロファイルを保存してください。",
+    "createGlobalDescription": "作成後のエディターで保存し、この Agent のグローバル設定に適用できます。",
     "createProjectDescription": "この Agent のプロジェクト設定を保存し、複数のディレクトリに配置できます。作成後、手動で配置してください。",
     "copyToGlobal": "グローバルプロファイルとして複製",
     "copyToProject": "プロジェクトプロファイルとして複製",
@@ -4457,6 +4459,11 @@
     "refresh": "更新"
   },
   "agentWorkspace": {
+    "globalConfig": "グローバル設定（即時反映）",
+    "globalConfigHint": "変更はこの Agent に即時反映されます。",
+    "globalOnly": "全体のみ",
+    "globalOnlyHint": "プラグインのインストール状態とアプリ／デバイス設定はプロファイルで切り替わりません。Agent の動作設定はプロファイルエディターで別途管理します。",
+    "profileResourcesHint": "プロバイダー、MCP、Skills、プロンプトはプロファイルで切り替えられます。",
     "managedByProfileTitle": "プロファイル「{{profile}}」によって管理中",
     "managedByProfileBody": "ここでも個別に調整できますが、プロファイル「{{profile}}」を再適用すると上書きされます。",
     "viewProfile": "プロファイルを表示",
@@ -5070,7 +5077,6 @@
       "docs": "ドキュメント",
       "writeToGlobalTarget": "{{app}} の現在のグローバル設定",
       "addToProfiles": "以下のプロファイルにも追加",
-      "followGlobalProfilesHint": "他に {{count}} 件のプロファイルがグローバル設定に追従しており、上で有効にすると自動的に含まれます。",
       "globalOnlyActiveProfileWarn": "有効なプロファイル「{{profile}}」はリソースを独立管理しています。未選択のままでは一時的にグローバルへ書き込まれ、再適用時に上書きされます。",
       "profileSyncFailed": "MCP は保存されましたが、次のプロファイルへの同期に失敗しました：{{profiles}}"
     },

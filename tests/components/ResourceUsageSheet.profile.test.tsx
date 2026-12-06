@@ -39,6 +39,7 @@ vi.mock("@/hooks/useSkills", () => ({
 vi.mock("@/components/JsonEditor", () => ({ default: () => null }));
 vi.mock("@/lib/query/profiles", () => ({
   useProfilesQuery: () => ({ data: { profiles: [profile] } }),
+  useApplyProfileMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useSaveProfileConfigMutation: () => useMutation({ mutationFn: mocks.save }),
 }));
 

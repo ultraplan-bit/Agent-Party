@@ -2,30 +2,25 @@ import { useTranslation } from "react-i18next";
 import type { AppId } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
-import {
-  useManagedProfileNotice,
-  type ManagedResourceKind,
-} from "@/hooks/useManagedProfileNotice";
+import { useManagedProfileNotice } from "@/hooks/useManagedProfileNotice";
 
 interface ManagedProfileNoticeProps {
   app: AppId;
-  resource: ManagedResourceKind;
   onOpenProfiles?: () => void;
   className?: string;
 }
 
 /**
  * Lightweight banner shown at the top of an Agent's MCP / Skills / Prompts tab
- * when the active global Profile manages that resource slot.
+ * when the active global Profile manages its resource selections.
  */
 export function ManagedProfileNotice({
   app,
-  resource,
   onOpenProfiles,
   className,
 }: ManagedProfileNoticeProps) {
   const { t } = useTranslation();
-  const managed = useManagedProfileNotice(app, resource);
+  const managed = useManagedProfileNotice(app);
 
   if (!managed) return null;
 

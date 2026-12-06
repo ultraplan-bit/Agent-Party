@@ -160,6 +160,17 @@ impl McpService {
             save_with_pi()?;
         }
 
+        // The saved selection/definition has changed even if a later app write fails.
+        for app in AppType::all().filter(|app| {
+            prev_apps.is_enabled_for(app) != server.apps.is_enabled_for(app)
+                || (server.apps.is_enabled_for(app)
+                    && previous
+                        .as_ref()
+                        .is_none_or(|saved| saved.server != server.server))
+        }) {
+            crate::services::profile::ProfileService::mark_current_stale(&state.db, &app)?;
+        }
+
         // 处理禁用：若旧版本启用但新版本取消，则需要从该应用的 live 配置移除
         for app in AppType::all().filter(|app| !commits_with_db(app)) {
             if prev_apps.is_enabled_for(&app) && !server.apps.is_enabled_for(&app) {
@@ -260,6 +271,9 @@ impl McpService {
                     log::warn!("Cleaning disabled Oh My Pi MCP '{id}' failed: {err}");
                 }
             }
+            for app in server.apps.enabled_apps() {
+                crate::services::profile::ProfileService::mark_current_stale(&state.db, &app)?;
+            }
             // 从所有应用的 live 配置中移除
             Self::remove_server_from_all_apps(id, &server)?;
             Ok(true)
@@ -335,6 +349,7 @@ impl McpService {
             .db
             .update_mcp_server_app_enabled(server_id, &app, enabled)?
         {
+            crate::services::profile::ProfileService::mark_current_stale(&state.db, &app)?;
             // 同步到对应应用
             if enabled {
                 Self::sync_server_to_app(&server, &app)?;

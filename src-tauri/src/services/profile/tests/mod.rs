@@ -11,6 +11,10 @@ fn memory_state() -> AppState {
 
 fn two_agent_profile(state: &AppState, id: &str) -> (Profile, ProfilePayload) {
     let mut payload = ProfilePayload::default();
+    payload.skills.claude = Some(vec![]);
+    payload.prompts.claude = Some(NO_ACTIVE_PROMPT.into());
+    payload.mcp.codex = Some(vec![]);
+    payload.prompts.codex = Some(NO_ACTIVE_PROMPT.into());
     payload.providers.claude = Some("provider-a".into());
     payload.models.claude = Some("claude-model".into());
     payload.native_config.claude = Some("{}".into());

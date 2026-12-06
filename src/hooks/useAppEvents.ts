@@ -34,7 +34,7 @@ export function useAppEvents() {
             await queryClient.invalidateQueries({
               queryKey: ["providers", event.appType],
             });
-            // Tray/provider switches can clear an applied Profile marker.
+            // Tray/provider switches can make the applied Profile stale.
             await queryClient.invalidateQueries({ queryKey: ["profiles"] });
             if (event.appType === "pi") {
               await invalidatePiProviderCaches(queryClient);
@@ -90,6 +90,7 @@ export function useAppEvents() {
     await queryClient.invalidateQueries({ queryKey: ["profiles"] });
     await queryClient.invalidateQueries({ queryKey: ["mcp", "all"] });
     await queryClient.invalidateQueries({ queryKey: ["skills"] });
+    await queryClient.invalidateQueries({ queryKey: ["prompts"] });
     await queryClient.invalidateQueries({
       queryKey: proxyKeys.takeoverStatus,
     });
@@ -99,7 +100,7 @@ export function useAppEvents() {
     });
   });
 
-  useTauriEvent("profile-application-cleared", async () => {
+  useTauriEvent("profile-application-changed", async () => {
     await queryClient.invalidateQueries({ queryKey: ["profiles"] });
   });
 

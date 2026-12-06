@@ -41,6 +41,7 @@ interface ProfilesPageProps {
   /** Opened from Agent management: only project deployment, no global application. */
   projectOnly?: boolean;
   initialProjectPath?: string;
+  initialTarget?: ProfileTarget;
   /** The Agent is not verified as runnable yet; profiles can still be prepared. */
   deploymentDisabled?: boolean;
 }
@@ -59,6 +60,7 @@ function ProfilesPageContent({
   scope,
   projectOnly = false,
   initialProjectPath,
+  initialTarget,
   deploymentDisabled = false,
 }: Omit<ProfilesPageProps, "activeApp"> & { scope: ProfileScope }) {
   const { t } = useTranslation();
@@ -74,6 +76,7 @@ function ProfilesPageContent({
     scope: ProfileScope;
     projectPath?: string;
     initialProjectConnection?: "direct";
+    initialProviderId?: string;
   } | null>(null);
   const [removingProject, setRemovingProject] = useState<string | null>(null);
 
@@ -91,6 +94,7 @@ function ProfilesPageContent({
     useProfileLocation(scope, data?.projects, {
       projectOnly,
       initialProjectPath,
+      initialTarget,
     });
 
   useEffect(() => setSearch(""), [scope, location.mode]);
@@ -415,13 +419,14 @@ function ProfilesPageContent({
           target={creating.target}
           projectPath={creating.projectPath}
           onClose={() => setCreating(null)}
-          onCreated={(created, projectPath) => {
+          onCreated={(created, projectPath, initialProviderId) => {
             const createdScope = creating.scope;
             setCreating(null);
             setSearch("");
             setEditing({
               profile: created,
               scope: createdScope,
+              initialProviderId,
               projectPath:
                 created.target === "project" ? projectPath : undefined,
             });
@@ -465,6 +470,7 @@ function ProfilesPageContent({
           scope={editing.scope}
           projectPath={editing.projectPath}
           initialProjectConnection={editing.initialProjectConnection}
+          initialProviderId={editing.initialProviderId}
           onClose={() => setEditing(null)}
         />
       )}

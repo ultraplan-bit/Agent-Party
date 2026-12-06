@@ -55,7 +55,6 @@ fn manual_profile_edits_are_scoped_and_not_overwritten_by_global_autosave() {
         mcp_ids: vec![],
         skill_ids: vec![],
         prompt_id: None,
-        follow_global_resources: false,
     };
     let edited = ProfileService::update_config(
         &state,
@@ -199,7 +198,6 @@ fn claude_project_connection_saves_and_copies_without_credentials_or_cross_agent
         mcp_ids: vec![],
         skill_ids: vec![],
         prompt_id: None,
-        follow_global_resources: true,
     };
     let saved = ProfileService::update_config(
         &state,
@@ -336,7 +334,6 @@ fn claude_project_connection_rejects_invalid_inputs_without_saving() {
                 mcp_ids: vec![],
                 skill_ids: vec![],
                 prompt_id: None,
-                follow_global_resources: true,
             },
             Some("Must not save".into()),
         );
