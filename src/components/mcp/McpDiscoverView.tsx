@@ -1,0 +1,455 @@
+import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  Check,
+  ExternalLink,
+  KeyRound,
+  Plus,
+  Settings2,
+  ShieldCheck,
+} from "lucide-react";
+import { toast } from "@/lib/toast";
+import { settingsApi } from "@/lib/api";
+import type { McpServer } from "@/types";
+import {
+  MCP_CATALOG_ENTRIES,
+  loadCustomMcpCatalog,
+  parseCustomMcpCatalogJson,
+  saveCustomMcpCatalog,
+  type McpCatalogCategory,
+  type McpCatalogEntry,
+} from "@/config/mcpCatalog";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { SearchField } from "@/components/ui/search-field";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import {
+  ResourceTagBadges,
+  ResourceTagFilterBar,
+  collectTagCounts,
+  matchesSelectedTags,
+} from "@/components/resources/ResourceTagFilterBar";
+import { cn } from "@/lib/utils";
+
+type CategoryFilter = "all" | McpCatalogCategory;
+type TransportFilter = "all" | "stdio" | "http" | "sse";
+
+interface McpDiscoverViewProps {
+  existingServers: Record<string, McpServer>;
+  disabled?: boolean;
+  onInstall: (entry: McpCatalogEntry) => void;
+}
+
+const CATEGORIES: readonly CategoryFilter[] = [
+  "all",
+  "search",
+  "dev",
+  "data",
+  "productivity",
+];
+
+const CUSTOM_CATALOG_EXAMPLE = JSON.stringify(
+  [
+    {
+      id: "my-mcp",
+      name: "My Team MCP",
+      category: "dev",
+      description: "Internal team MCP server",
+      tags: ["internal", "http"],
+      server: { type: "http", url: "https://mcp.example.com/mcp" },
+      repoUrl: "https://github.com/example/my-mcp",
+    },
+  ],
+  null,
+  2,
+);
+
+export function McpDiscoverView({
+  existingServers,
+  disabled = false,
+  onInstall,
+}: McpDiscoverViewProps) {
+  const { t } = useTranslation();
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState<CategoryFilter>("all");
+  const [transport, setTransport] = useState<TransportFilter>("all");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [customEntries, setCustomEntries] = useState<McpCatalogEntry[]>(() =>
+    loadCustomMcpCatalog(),
+  );
+  const [customDialogOpen, setCustomDialogOpen] = useState(false);
+  const [customJsonDraft, setCustomJsonDraft] = useState("");
+  const [customError, setCustomError] = useState("");
+
+  const allEntries = useMemo<McpCatalogEntry[]>(() => {
+    const byId = new Map<string, McpCatalogEntry>();
+    for (const entry of MCP_CATALOG_ENTRIES) {
+      byId.set(entry.id, entry);
+    }
+    for (const entry of customEntries) {
+      byId.set(entry.id, entry);
+    }
+    return [...byId.values()];
+  }, [customEntries]);
+
+  const tagOptions = useMemo(() => collectTagCounts(allEntries), [allEntries]);
+  const activeTags = useMemo(() => {
+    const valid = new Set(tagOptions.map((item) => item.tag));
+    return selectedTags.filter((tag) => valid.has(tag));
+  }, [selectedTags, tagOptions]);
+
+  const resolveDescription = (entry: McpCatalogEntry) =>
+    entry.descriptionKey
+      ? t(entry.descriptionKey, { defaultValue: entry.description ?? "" })
+      : (entry.description ?? "");
+
+  const filteredEntries = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    return allEntries.filter((entry) => {
+      if (category !== "all" && entry.category !== category) return false;
+      if (transport !== "all" && entry.transport !== transport) return false;
+      if (!matchesSelectedTags(entry.tags, activeTags)) return false;
+      if (!query) return true;
+      const desc = resolveDescription(entry);
+      return [
+        entry.id,
+        entry.name,
+        desc,
+        entry.transport,
+        ...entry.tags,
+        ...(entry.requiredEnv?.map((env) => env.key) ?? []),
+      ].some((value) => value.toLocaleLowerCase().includes(query));
+    });
+  }, [activeTags, allEntries, category, search, t, transport]);
+
+  const toggleTag = (tag: string) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag],
+    );
+  };
+
+  const openCustomDialog = () => {
+    setCustomJsonDraft(
+      customEntries.length > 0
+        ? JSON.stringify(customEntries, null, 2)
+        : CUSTOM_CATALOG_EXAMPLE,
+    );
+    setCustomError("");
+    setCustomDialogOpen(true);
+  };
+
+  const handleSaveCustomCatalog = () => {
+    if (!customJsonDraft.trim()) {
+      setCustomEntries([]);
+      saveCustomMcpCatalog([]);
+      setCustomDialogOpen(false);
+      toast.success(t("mcpPage.discover.customCleared"), { closeButton: true });
+      return;
+    }
+    const parsed = parseCustomMcpCatalogJson(customJsonDraft);
+    if (!parsed.ok) {
+      setCustomError(parsed.error);
+      return;
+    }
+    setCustomEntries(parsed.entries);
+    saveCustomMcpCatalog(parsed.entries);
+    setCustomDialogOpen(false);
+    toast.success(
+      t("mcpPage.discover.customSaved", { count: parsed.entries.length }),
+      { closeButton: true },
+    );
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-3 px-6 py-2">
+        <div className="w-[300px] min-w-[180px] shrink">
+          <SearchField
+            value={search}
+            onValueChange={setSearch}
+            clearLabel={t("mcpPage.clearSearch")}
+            aria-label={t("mcpPage.discover.searchAria")}
+            placeholder={t("mcpPage.discover.searchPlaceholder")}
+          />
+        </div>
+        <SegmentedControl<TransportFilter>
+          size="sm"
+          aria-label={t("mcpPage.discover.transportAria")}
+          value={transport}
+          onValueChange={setTransport}
+          items={[
+            { value: "all", label: t("mcpPage.discover.transportAll") },
+            { value: "stdio", label: "stdio" },
+            { value: "http", label: "HTTP" },
+            { value: "sse", label: "SSE" },
+          ]}
+        />
+        <span className="shrink-0 text-caption tabular-nums text-fg-2">
+          {t("mcpPage.discover.count", { count: filteredEntries.length })}
+        </span>
+        <div className="ms-auto flex items-center gap-2">
+          <Button
+            type="button"
+            variant="quiet"
+            size="compact"
+            onClick={openCustomDialog}
+          >
+            <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
+            {t("mcpPage.discover.customSource")}
+            {customEntries.length > 0 ? ` (${customEntries.length})` : ""}
+          </Button>
+        </div>
+      </div>
+
+      <div
+        role="group"
+        aria-label={t("mcpPage.discover.categoryAria")}
+        className="flex shrink-0 flex-wrap items-center gap-1.5 px-6 pb-2"
+      >
+        {CATEGORIES.map((item) => {
+          const active = category === item;
+          return (
+            <button
+              key={item}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setCategory(item)}
+              className={cn(
+                "inline-flex h-7 items-center rounded-full border px-3 text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                active
+                  ? "border-route-border bg-route-soft font-medium text-route-text"
+                  : "border-border bg-surface text-fg-2 hover:bg-subtle hover:text-fg-1",
+              )}
+            >
+              {t(`mcpPage.discover.categories.${item}`)}
+            </button>
+          );
+        })}
+      </div>
+
+      {tagOptions.length > 0 && (
+        <ResourceTagFilterBar
+          tags={tagOptions}
+          selectedTags={activeTags}
+          onToggleTag={toggleTag}
+          onClearTags={() => setSelectedTags([])}
+        />
+      )}
+
+      <div className="flex min-h-0 flex-1 flex-col px-6 pb-5">
+        {filteredEntries.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 rounded-panel border border-border bg-surface px-6 py-10 text-center">
+            <span className="text-body text-fg-2">
+              {t("mcpPage.discover.empty")}
+            </span>
+            <Button
+              type="button"
+              variant="neutral"
+              size="compact"
+              onClick={() => {
+                setSearch("");
+                setCategory("all");
+                setTransport("all");
+                setSelectedTags([]);
+              }}
+            >
+              {t("skillsPage.clearFilters")}
+            </Button>
+          </div>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto scroll-stable">
+            <ul
+              aria-label={t("mcpPage.discover.listAria")}
+              className="m-0 grid list-none gap-3 p-0 md:grid-cols-2"
+            >
+              {filteredEntries.map((entry) => {
+                const installed = Boolean(existingServers[entry.id]);
+                const description = resolveDescription(entry);
+                const repoLink = entry.repoUrl || entry.docs || entry.homepage;
+                return (
+                  <li
+                    key={entry.id}
+                    data-testid={`mcp-discover-card-${entry.id}`}
+                    className="flex flex-col justify-between gap-3 rounded-panel border border-border bg-surface p-4 transition-colors hover:border-border-strong"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-body font-semibold text-fg-1">
+                              {entry.name}
+                            </span>
+                            {entry.verified && (
+                              <ShieldCheck
+                                aria-label={t("mcpPage.discover.verified")}
+                                className="h-3.5 w-3.5 shrink-0 text-route-text"
+                              />
+                            )}
+                            {entry.custom && (
+                              <span className="rounded-full bg-subtle px-1.5 py-0.5 text-badge text-fg-2">
+                                {t("mcpPage.discover.customBadge")}
+                              </span>
+                            )}
+                            <span className="rounded-full border border-border bg-subtle px-2 py-0.5 font-mono text-badge text-fg-2">
+                              {entry.transport}
+                            </span>
+                          </div>
+                          <span className="font-mono text-caption text-fg-3">
+                            {entry.id}
+                          </span>
+                        </div>
+                        {installed && (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-badge font-medium text-success-text">
+                            <Check className="h-3 w-3" aria-hidden="true" />
+                            {t("mcpPage.discover.installedBadge")}
+                          </span>
+                        )}
+                      </div>
+
+                      {description && (
+                        <p className="m-0 text-caption leading-relaxed text-fg-2">
+                          {description}
+                        </p>
+                      )}
+
+                      {entry.tags.length > 0 && (
+                        <ResourceTagBadges
+                          tags={entry.tags}
+                          activeTags={activeTags}
+                          onToggleTag={toggleTag}
+                        />
+                      )}
+
+                      {entry.requiredEnv && entry.requiredEnv.length > 0 ? (
+                        <div className="rounded-control border border-border bg-subtle/70 px-2.5 py-2 text-caption">
+                          <div className="mb-1 flex items-center gap-1 font-medium text-fg-2">
+                            <KeyRound
+                              className="h-3 w-3 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span>{t("mcpPage.discover.requiredEnvTitle")}</span>
+                          </div>
+                          <ul className="m-0 list-none space-y-1 p-0">
+                            {entry.requiredEnv.map((env) => (
+                              <li
+                                key={env.key}
+                                className="flex flex-wrap items-baseline gap-1.5"
+                              >
+                                <code className="font-mono text-badge text-fg-1">
+                                  {env.key}
+                                </code>
+                                <span className="text-badge text-fg-3">
+                                  {env.descriptionKey
+                                    ? t(env.descriptionKey, {
+                                        defaultValue: env.description ?? "",
+                                      })
+                                    : (env.description ?? "")}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : (
+                        <p className="m-0 text-badge text-fg-3">
+                          {t("mcpPage.discover.noEnvRequired")}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5">
+                      {repoLink ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void settingsApi
+                              .openExternal(repoLink)
+                              .catch(() => undefined)
+                          }
+                          className="inline-flex min-w-0 items-center gap-1 truncate text-caption text-fg-2 underline decoration-border-strong underline-offset-2 hover:text-fg-1"
+                        >
+                          <ExternalLink
+                            className="h-3.5 w-3.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">
+                            {t("mcpPage.discover.sourceRepo")}
+                          </span>
+                        </button>
+                      ) : (
+                        <span />
+                      )}
+                      <Button
+                        type="button"
+                        variant={installed ? "neutral" : "solid"}
+                        size="compact"
+                        disabled={disabled}
+                        onClick={() => onInstall(entry)}
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        {installed
+                          ? t("mcpPage.discover.installAgain")
+                          : t("mcpPage.discover.install")}
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+      </div>
+
+      <Dialog open={customDialogOpen} onOpenChange={setCustomDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("mcpPage.discover.customDialogTitle")}</DialogTitle>
+            <DialogDescription>
+              {t("mcpPage.discover.customDialogDescription")}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 px-6 py-2">
+            <textarea
+              aria-label={t("mcpPage.discover.customJsonAria")}
+              value={customJsonDraft}
+              onChange={(event) => {
+                setCustomJsonDraft(event.target.value);
+                setCustomError("");
+              }}
+              rows={12}
+              spellCheck={false}
+              className="w-full rounded-control border border-border bg-subtle p-3 font-mono text-caption text-fg-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            {customError && (
+              <p role="alert" className="m-0 text-caption text-danger-text">
+                {customError}
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="quiet"
+              onClick={() => setCustomDialogOpen(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              type="button"
+              variant="solid"
+              onClick={handleSaveCustomCatalog}
+            >
+              {t("common.save")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

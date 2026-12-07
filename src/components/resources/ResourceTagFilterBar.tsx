@@ -1,4 +1,4 @@
-import { Pencil, Plus, Tag, X } from "lucide-react";
+import { CheckSquare, Pencil, Plus, Tag, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -57,6 +57,11 @@ interface ResourceTagFilterBarProps {
   disableLabel?: string;
   onEnableAll?: () => void;
   onDisableAll?: () => void;
+  /** Number of items currently matching the active tag/search filter. */
+  matchedCount?: number;
+  /** One-click enter batch mode and pre-select all matched items. */
+  onSelectMatched?: () => void;
+  selectMatchedLabel?: string;
   actionsDisabled?: boolean;
   enableDisabled?: boolean;
   disableDisabled?: boolean;
@@ -67,7 +72,7 @@ interface ResourceTagFilterBarProps {
 /**
  * 统一的资源多标签筛选栏：
  * - 展示所有可用标签胶囊及条目数，支持多选；
- * - 选中标签后可按需展示「一键启用本类 / 一键停用本类」或「全选本类 / 取消本类」操作按钮。
+ * - 选中标签后可按需展示「全选当前标签项 (N)」「一键启用本类 / 一键停用本类」操作按钮。
  */
 export function ResourceTagFilterBar({
   tags,
@@ -78,6 +83,9 @@ export function ResourceTagFilterBar({
   disableLabel,
   onEnableAll,
   onDisableAll,
+  matchedCount,
+  onSelectMatched,
+  selectMatchedLabel,
   actionsDisabled = false,
   enableDisabled = false,
   disableDisabled = false,
@@ -89,8 +97,11 @@ export function ResourceTagFilterBar({
   if (tags.length === 0) return null;
 
   const hasSelection = selectedTags.length > 0;
+  const showSelectMatched =
+    hasSelection && Boolean(onSelectMatched) && (matchedCount ?? 0) > 0;
   const showQuickActions =
-    hasSelection && (Boolean(onEnableAll) || Boolean(onDisableAll));
+    hasSelection &&
+    (showSelectMatched || Boolean(onEnableAll) || Boolean(onDisableAll));
 
   return (
     <div
@@ -155,6 +166,21 @@ export function ResourceTagFilterBar({
 
       {showQuickActions && (
         <div className="ms-auto flex flex-wrap items-center gap-1.5">
+          {showSelectMatched && onSelectMatched && (
+            <Button
+              type="button"
+              variant="neutral"
+              size="compact"
+              disabled={actionsDisabled}
+              onClick={onSelectMatched}
+            >
+              <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />
+              {selectMatchedLabel ??
+                t("resourceTags.selectAllTagged", {
+                  count: matchedCount ?? 0,
+                })}
+            </Button>
+          )}
           {onEnableAll && (
             <Button
               type="button"

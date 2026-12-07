@@ -23,6 +23,7 @@ import { McpDeploymentFields } from "./editor/McpDeploymentFields";
 const McpFormModal: React.FC<McpFormModalProps> = ({
   editingId,
   initialData,
+  initialPreset,
   existingServers = {},
   agentApp,
   visibleAppIds = APP_IDS_WITH.mcp,
@@ -35,6 +36,7 @@ const McpFormModal: React.FC<McpFormModalProps> = ({
   const editor = useMcpEditor({
     editingId,
     initialData,
+    initialPreset,
     existingServers,
     agentApp,
     visibleAppIds,

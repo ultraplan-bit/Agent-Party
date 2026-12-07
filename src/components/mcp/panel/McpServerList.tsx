@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Download, MoreHorizontal, Plus } from "lucide-react";
+import { Compass, Download, MoreHorizontal, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { HelpTip } from "@/components/ui/help-tip";
@@ -30,6 +30,7 @@ export function McpServerList({
     | "agentApp"
     | "libraryOnly"
     | "appIds"
+    | "setView"
     | "setDeleteId"
     | "searchQuery"
     | "setSearchQuery"
@@ -69,6 +70,7 @@ export function McpServerList({
     agentApp,
     libraryOnly,
     appIds,
+    setView,
     setDeleteId,
     searchQuery,
     setSearchQuery,
@@ -135,7 +137,17 @@ export function McpServerList({
               {t("mcpPage.importHelp")}
             </HelpTip>
           </div>
-          <div className="mt-2 flex gap-2">
+          <div className="mt-2 flex flex-wrap justify-center gap-2">
+            <Button
+              type="button"
+              variant="neutral"
+              size="regular"
+              disabled={controlsDisabled}
+              onClick={() => setView("discover")}
+            >
+              <Compass className="h-3.5 w-3.5" strokeWidth={2} />
+              {t("mcpPage.viewDiscover")}
+            </Button>
             <Button
               type="button"
               variant="neutral"

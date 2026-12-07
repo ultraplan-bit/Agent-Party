@@ -1,4 +1,5 @@
 import type { McpServer } from "@/types";
+import type { McpCatalogEntry } from "@/config/mcpCatalog";
 import { type PastedServer } from "../mcpDraft";
 import { APP_IDS_WITH, type AppIdWith } from "@/config/appSpecs";
 export type AppsState = Record<AppIdWith<"mcp">, boolean>;
@@ -28,6 +29,8 @@ export interface McpFormModalProps {
   /** 编辑时传：服务器的键名（不能改） */
   editingId?: string;
   initialData?: McpServer;
+  /** 从「发现」市场一键填表安装时传入的结构化条目 */
+  initialPreset?: McpCatalogEntry;
   /** 现有全部服务器（查重、批量覆盖用） */
   existingServers?: Record<string, McpServer>;
   /** 在单个 Agent 页签内打开时传入：用于关联该 Agent 的配置方案选择 */

@@ -49,6 +49,11 @@ impl SkillService {
         tokio::task::spawn_blocking(move || store.get(&host)).await?
     }
 
+    /// 获取已配置的 GitHub 访问令牌（供 Prompt 仓库发现复用，仅用于直连 GitHub 官方域名）。
+    pub(crate) async fn github_token(&self) -> Result<Option<String>> {
+        self.repo_token(GITHUB_HOST).await
+    }
+
     /// 设置了访问令牌的主机，给仓库管理面板看（不含令牌本身）。
     pub fn repo_token_list(&self) -> Result<RepoTokenList> {
         self.repo_tokens.list()

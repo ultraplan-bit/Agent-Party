@@ -182,8 +182,12 @@ export function ProfileResourcesSection({
                     selectedTags={activeTags}
                     onToggleTag={(tag) => toggleGroupTag(key, tag)}
                     onClearTags={() => clearGroupTags(key)}
-                    enableLabel={t("resourceTags.selectMatched")}
-                    disableLabel={t("resourceTags.deselectMatched")}
+                    enableLabel={t("resourceTags.selectMatchedCount", {
+                      count: visibleIds.length,
+                    })}
+                    disableLabel={t("resourceTags.deselectMatchedCount", {
+                      count: visibleIds.length,
+                    })}
                     enableDisabled={!canSelectAllVisible}
                     disableDisabled={!canDeselectAnyVisible}
                     onEnableAll={() => batchSetResources(key, visibleIds, true)}
@@ -228,6 +232,7 @@ export function ProfileResourcesSection({
                         <ResourceTagBadges
                           tags={resource.tags}
                           activeTags={activeTags}
+                          onToggleTag={(tag) => toggleGroupTag(key, tag)}
                           className="mt-1.5"
                         />
                       )}

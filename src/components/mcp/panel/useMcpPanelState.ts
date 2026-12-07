@@ -15,6 +15,7 @@ import {
   useUpdateMcpTags,
 } from "@/hooks/useMcp";
 import type { McpServer } from "@/types";
+import type { McpCatalogEntry } from "@/config/mcpCatalog";
 import { useVisibleAppIds } from "../useVisibleAppIds";
 import { APP_IDS_WITH, type AppIdWith } from "@/config/appSpecs";
 import {
@@ -38,8 +39,11 @@ export function useMcpPanelState({
     () => (agentApp ? [agentApp] : visibleAppIds),
     [agentApp, visibleAppIds],
   );
+  const [view, setView] = useState<"installed" | "discover">("installed");
   const [drawer, setDrawer] = useState<
-    { mode: "add" } | { mode: "edit"; id: string } | null
+    | { mode: "add"; preset?: McpCatalogEntry }
+    | { mode: "edit"; id: string }
+    | null
   >(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
@@ -48,6 +52,7 @@ export function useMcpPanelState({
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [usageId, setUsageId] = useState<string | null>(null);
   const [editingTagsId, setEditingTagsId] = useState<string | null>(null);
+  const [batchTagsOpen, setBatchTagsOpen] = useState(false);
   const [batchMode, setBatchMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [batchApp, setBatchApp] = useState<AppIdWith<"mcp"> | null>(null);
@@ -99,7 +104,8 @@ export function useMcpPanelState({
     deleteId !== null ||
     importReport !== null ||
     usageId !== null ||
-    editingTagsId !== null;
+    editingTagsId !== null ||
+    batchTagsOpen;
   const interactionBlocked = writePending || mutationPending || dialogOpen;
   // 外观上的禁用晚 300ms 才出现，快速写入时不让整页按钮闪一下变灰。
   // 写入本身仍由写锁（writeLockRef / interactionBlocked）拦着。
@@ -117,7 +123,8 @@ export function useMcpPanelState({
     deleteId !== null ||
     importReport !== null ||
     usageId !== null ||
-    editingTagsId !== null;
+    editingTagsId !== null ||
+    batchTagsOpen;
   React.useEffect(() => {
     onInteractionBlockedChange?.(navigationBlocked);
   }, [navigationBlocked, onInteractionBlockedChange]);
@@ -225,6 +232,8 @@ export function useMcpPanelState({
     agentApp,
     libraryOnly,
     appIds,
+    view,
+    setView,
     drawer,
     setDrawer,
     deleteId,
@@ -244,6 +253,8 @@ export function useMcpPanelState({
     editingTagsId,
     setEditingTagsId,
     editingTagsServer,
+    batchTagsOpen,
+    setBatchTagsOpen,
     batchMode,
     setBatchMode,
     selected,

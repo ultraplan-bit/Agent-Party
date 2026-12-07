@@ -28,6 +28,31 @@ pub struct PromptApplication {
     pub content_hash: String,
 }
 
+fn default_prompt_repo_branch() -> String {
+    "main".to_string()
+}
+
+fn default_prompt_repo_enabled() -> bool {
+    true
+}
+
+/// User-configured GitHub prompt repository for discovery and batch import.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptRepo {
+    pub id: String,
+    pub owner: String,
+    pub name: String,
+    #[serde(default = "default_prompt_repo_branch")]
+    pub branch: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subpath: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirror_url: Option<String>,
+    #[serde(default = "default_prompt_repo_enabled")]
+    pub enabled: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::Prompt;

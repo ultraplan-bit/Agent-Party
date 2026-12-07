@@ -3121,7 +3121,94 @@
       "discardHint": "這些修改尚未儲存至提示詞庫。",
       "discard": "放棄修改",
       "keepEditing": "繼續編輯",
-      "distributionFailed": "{{count}} 個目標套用失敗，請查看明細並重試。"
+      "distributionFailed": "{{count}} 個目標套用失敗，請查看明細並重試。",
+      "viewCount": "提示詞庫 ({{count}})",
+      "batchDelete": "批次刪除",
+      "batchDeleteTitle": "刪除已選的 {{count}} 條提示詞？",
+      "batchDeleteHint": "將從共用提示詞庫刪除這 {{count}} 條提示詞，已套用至各 Agent 的本機指令檔不受影響。",
+      "batchDeleted": "已刪除 {{count}} 條提示詞"
+    },
+    "discover": {
+      "viewAria": "提示詞檢視",
+      "tabLabel": "探索與匯入",
+      "sourceAria": "提示詞探索來源",
+      "sourceTemplates": "精選範本",
+      "sourceGithub": "GitHub 倉庫 ({{count}})",
+      "sourceLocal": "本機目錄",
+      "templatesHint": "內建通用工程協作規範範本，支援預覽與勾選匯入。",
+      "githubHint": "從任意 GitHub 倉庫掃描 Markdown 提示詞（支援 YAML frontmatter 解析）。",
+      "localHint": "批次掃描本機目錄中的 Markdown 檔案（自動略過 README、隱藏檔與空檔）。",
+      "curatedBadge": "通用工程協作範本",
+      "searchCandidatesAria": "搜尋可匯入的提示詞",
+      "searchPlaceholder": "搜尋名稱、ID、路徑或標籤...",
+      "conflictLabel": "同名策略",
+      "conflictSkip": "略過已有",
+      "conflictOverwrite": "覆寫已有",
+      "importSelected": "匯入已選 ({{count}})",
+      "importOne": "匯入",
+      "preview": "預覽",
+      "alreadyInLibrary": "庫中已有",
+      "skippedHint": "已略過 {{count}} 項",
+      "noMatchingCandidates": "找不到符合的提示詞。",
+      "candidatesListAria": "可匯入提示詞清單",
+      "importSummary": "匯入完成：新增 {{imported}}，覆寫 {{overwritten}}，略過 {{skipped}}",
+      "importFailed": "匯入提示詞失敗",
+      "scanEmpty": "未掃描到可匯入的 Markdown 提示詞。",
+      "scanFailed": "掃描提示詞失敗",
+      "repoSpecLabel": "GitHub 倉庫",
+      "repoSpecPlaceholder": "owner/repo、owner/repo@branch 或 https://github.com/owner/repo/tree/main/prompts",
+      "branchLabel": "分支（選填）",
+      "branchPlaceholder": "預設依序嘗試 main / master",
+      "subpathLabel": "子路徑（選填）",
+      "subpathPlaceholder": "例如 prompts/coding",
+      "mirrorLabel": "GitHub 鏡像加速網址（選填）",
+      "mirrorPlaceholder": "例如 https://ghfast.top",
+      "mirrorSecurityHint": "安全保護：設定鏡像網址時絕不會附帶傳送 GitHub Token。",
+      "addAndScanRepo": "儲存並掃描",
+      "scanOnce": "僅掃描",
+      "savedReposTitle": "已儲存的提示詞倉庫",
+      "repoAdded": "已儲存倉庫 {{repo}}",
+      "repoAddFailed": "新增提示詞倉庫失敗",
+      "repoRemoved": "已移除倉庫 {{repo}}",
+      "toggleRepoAria": "切換倉庫 {{repo}}",
+      "scanRepo": "掃描",
+      "openRepoAria": "在 GitHub 開啟 {{repo}}",
+      "removeRepoAria": "移除倉庫 {{repo}}",
+      "localDirLabel": "本機目錄路徑",
+      "localDirPlaceholder": "選擇或貼上包含 .md 提示詞檔案的資料夾路徑",
+      "chooseFolder": "選擇資料夾",
+      "scanDirectory": "掃描目錄",
+      "frontmatterHelp": "支援解析 YAML frontmatter（id、name、description、tags）；無 frontmatter 時以標題或檔名兜底。",
+      "templates": {
+        "codeReview": {
+          "name": "程式碼審查專家",
+          "description": "聚焦正確性、併發風險、安全邊界與最小修復方案。"
+        },
+        "safeRefactor": {
+          "name": "安全增量重構",
+          "description": "保持行為等價、控制修改範圍，避免過度抽象。"
+        },
+        "testing": {
+          "name": "測試與邊界覆蓋",
+          "description": "強調邊界條件、錯誤路徑與確定性回歸測試。"
+        },
+        "docs": {
+          "name": "技術文件與註解規範",
+          "description": "解釋關鍵設計不變量並維持文件與程式碼同步。"
+        },
+        "zhCollab": {
+          "name": "簡潔中文工程協作",
+          "description": "直接清晰的中文工程溝通、範圍控制與驗證回報規範。"
+        },
+        "debugging": {
+          "name": "根因除錯與最小修復",
+          "description": "先定位根因再修復，並補齊回歸測試。"
+        },
+        "architecture": {
+          "name": "架構設計與方案評審",
+          "description": "釐清目標邊界、狀態歸屬、錯誤路徑與關鍵權衡。"
+        }
+      }
     }
   },
   "profiles": {
@@ -5079,7 +5166,66 @@
       "globalOnlyActiveProfileWarn": "目前生效方案「{{profile}}」獨立管理資源，未勾選時僅暫時寫入全域，重新套用該方案後會被覆蓋。",
       "profileSyncFailed": "MCP 已儲存，但未能同步到以下方案：{{profiles}}"
     },
-    "resync": "按這裡的開關重寫各應用設定"
+    "resync": "按這裡的開關重寫各應用設定",
+    "viewAria": "MCP 檢視",
+    "viewInstalled": "已安裝",
+    "viewInstalledCount": "已安裝 ({{count}})",
+    "viewDiscover": "探索",
+    "discover": {
+      "searchAria": "搜尋 MCP 精選清單",
+      "searchPlaceholder": "搜尋 MCP 名稱、標籤或環境變數...",
+      "transportAria": "依傳輸類型篩選",
+      "transportAll": "全部",
+      "count": "共 {{count}} 個可選",
+      "customSource": "自訂清單",
+      "categoryAria": "依分類篩選",
+      "categories": {
+        "all": "全部",
+        "search": "搜尋與文件",
+        "dev": "開發與程式碼",
+        "data": "資料庫與儲存",
+        "productivity": "效率與協作"
+      },
+      "empty": "精選清單中沒有符合的 MCP 伺服器。",
+      "listAria": "可探索的 MCP 清單",
+      "verified": "精選",
+      "customBadge": "自訂",
+      "installedBadge": "已安裝",
+      "requiredEnvTitle": "所需環境變數 / 金鑰",
+      "noEnvRequired": "無需額外金鑰",
+      "sourceRepo": "來源倉庫 / 文件",
+      "install": "一鍵填表安裝",
+      "installAgain": "再裝一份",
+      "customDialogTitle": "自訂 MCP 清單（JSON）",
+      "customDialogDescription": "貼上 MCP 清單 JSON 陣列以擴充「探索」清單，留空儲存可清除自訂項目。",
+      "customJsonAria": "自訂 MCP 清單 JSON",
+      "customSaved": "已儲存 {{count}} 筆自訂 MCP 清單",
+      "customCleared": "已清除自訂 MCP 清單",
+      "items": {
+        "braveSearch": "基於 Brave Search API 的網頁與本地搜尋服務。",
+        "exa": "面向 AI 的語意網頁搜尋與內容擷取服務。",
+        "tavily": "專為 AI Agent 打造的即時網路搜尋與正文擷取工具。",
+        "github": "透過 GitHub API 查詢倉庫、Issue、PR 與程式碼。",
+        "filesystem": "在指定本機目錄範圍內安全讀寫檔案。",
+        "git": "讀取、檢索、對比本機 Git 倉庫歷史與狀態。",
+        "playwright": "基於 Playwright 的瀏覽器自動化、頁面檢查與端對端測試。",
+        "postgres": "對 PostgreSQL 資料庫執行結構檢查與唯讀 SQL 查詢。",
+        "sqlite": "查詢與檢查本機 SQLite 資料庫檔案。",
+        "supabase": "管理 Supabase 專案、資料表結構、遷移與 SQL 查詢。",
+        "notion": "檢索、讀取與更新 Notion 工作區頁面和資料庫。",
+        "linear": "透過 Streamable HTTP 管理 Linear Issue 與專案進度。"
+      },
+      "env": {
+        "context7ApiKey": "選填 API 金鑰，用於提升 Context7 請求配額。",
+        "braveApiKey": "Brave Search API 訂閱金鑰。",
+        "exaApiKey": "於 dashboard.exa.ai 取得的 Exa API 金鑰。",
+        "tavilyApiKey": "於 app.tavily.com 取得的 Tavily API 金鑰。",
+        "githubToken": "具備所需倉庫權限的 GitHub 個人存取權杖。",
+        "postgresUrl": "PostgreSQL 連線字串（如 postgresql://user:pass@host/db）。",
+        "supabaseToken": "Supabase 個人存取權杖。",
+        "notionToken": "Notion 內部整合密鑰。"
+      }
+    }
   },
   "skillsPage": {
     "noun": "Skill",
@@ -5722,6 +5868,24 @@
     "addInputPlaceholder": "輸入標籤名稱，多個可用逗號分隔",
     "existingTags": "現有標籤（點擊切換）",
     "removeTagAria": "移除標籤 {{tag}}",
-    "saved": "標籤已更新"
+    "saved": "標籤已更新",
+    "selectAllTagged": "全選目前標籤項目 ({{count}})",
+    "selectMatchedCount": "全選本類 ({{count}})",
+    "deselectMatchedCount": "取消本類 ({{count}})",
+    "batchManage": "批次管理標籤",
+    "batchDialogTitle": "批次管理標籤",
+    "batchDialogDescription": "同時為已選 {{count}} 個項目新增或移除分類標籤。",
+    "batchModeAria": "批次標籤操作方式",
+    "batchAddTab": "新增標籤",
+    "batchRemoveTab": "移除標籤",
+    "batchPendingAdd": "待新增的標籤",
+    "batchPendingAddEmpty": "輸入新標籤或點擊下方已有標籤。",
+    "batchRemoveHint": "選擇要從已選項目移除的標籤",
+    "batchRemoveEmpty": "目前選取的項目都沒有標籤。",
+    "batchAddSubmit": "批次新增",
+    "batchRemoveSubmit": "批次移除",
+    "batchSaved": "已更新 {{count}} 個項目的標籤",
+    "batchNoChange": "所選項目的標籤無需變更",
+    "batchPartialFailed": "已更新 {{updated}} 項，{{failed}} 項失敗"
   }
 }

@@ -73,6 +73,24 @@ export function usePromptActions(appId: AppId, available = true) {
           (current) => ({ ...current, [id]: prompt }),
         );
       }),
+    savePromptsBatch: (entries: Array<{ id: string; prompt: Prompt }>) =>
+      entries.length === 0
+        ? Promise.resolve(true)
+        : write(async () => {
+            for (const { id, prompt } of entries) {
+              await promptsApi.upsertPrompt(id, prompt);
+            }
+            queryClient.setQueryData<Record<string, Prompt>>(
+              promptKeys.list(),
+              (current) => {
+                const next = { ...current };
+                for (const { id, prompt } of entries) {
+                  next[id] = prompt;
+                }
+                return next;
+              },
+            );
+          }),
     deletePrompt: (id: string) =>
       write(async () => {
         await promptsApi.deletePrompt(id);
@@ -85,6 +103,24 @@ export function usePromptActions(appId: AppId, available = true) {
           },
         );
       }),
+    deletePromptsBatch: (ids: string[]) =>
+      ids.length === 0
+        ? Promise.resolve(true)
+        : write(async () => {
+            for (const id of ids) {
+              await promptsApi.deletePrompt(id);
+            }
+            queryClient.setQueryData<Record<string, Prompt>>(
+              promptKeys.list(),
+              (current) => {
+                const next = { ...current };
+                for (const id of ids) {
+                  delete next[id];
+                }
+                return next;
+              },
+            );
+          }),
     importFromFile: () =>
       available
         ? write(async () => {

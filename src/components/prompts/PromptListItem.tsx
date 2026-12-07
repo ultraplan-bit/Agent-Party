@@ -2,6 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { Check, MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,6 +24,9 @@ interface PromptListItemProps {
   first: boolean;
   disabled?: boolean;
   libraryOnly?: boolean;
+  batchMode?: boolean;
+  checked?: boolean;
+  onPick?: (checked: boolean) => void;
   /** Single-Agent mode: whether this prompt is currently applied to the Agent. */
   isApplied?: boolean;
   /** Single-Agent mode: one-click apply to the Agent's instruction file. */
@@ -45,6 +49,9 @@ const PromptListItem: React.FC<PromptListItemProps> = ({
   first,
   disabled = false,
   libraryOnly = false,
+  batchMode = false,
+  checked = false,
+  onPick,
   isApplied = false,
   onApply,
   activeTags = [],
@@ -64,6 +71,10 @@ const PromptListItem: React.FC<PromptListItemProps> = ({
         if (disabled) return;
         const target = event.target as HTMLElement;
         if (target.closest("button, a, input, label, [role='menu']")) return;
+        if (batchMode && onPick) {
+          onPick(!checked);
+          return;
+        }
         onEdit(id);
       }}
       className={cn(
@@ -71,6 +82,14 @@ const PromptListItem: React.FC<PromptListItemProps> = ({
         !first && "border-t border-border",
       )}
     >
+      {batchMode && onPick ? (
+        <Checkbox
+          aria-label={t("resourceUsage.selectResource", { name: prompt.name })}
+          checked={checked}
+          disabled={disabled}
+          onCheckedChange={(value) => onPick(value === true)}
+        />
+      ) : null}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex min-w-0 items-center gap-1.5">
           <button

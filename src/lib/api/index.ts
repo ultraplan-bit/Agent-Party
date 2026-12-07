@@ -13,7 +13,15 @@ export { sessionsApi } from "./sessions";
 export * as authApi from "./auth";
 export * as copilotApi from "./copilot";
 export type { ProviderSwitchEvent } from "./providers";
-export type { Prompt } from "./prompts";
+export type {
+  Prompt,
+  PromptRepo,
+  PromptImportCandidate,
+  PromptImportScanResult,
+  PromptImportConflictStrategy,
+  PromptBatchImportItem,
+  PromptBatchImportResult,
+} from "./prompts";
 export type { GitHubAccount } from "./copilot";
 export type {
   AuthCenterTarget,

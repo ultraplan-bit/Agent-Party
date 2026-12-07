@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Activity, Download, Plus } from "lucide-react";
+import { Activity, Download, Plus, Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Notice, NoticeSlot } from "@/components/ui/notice";
@@ -29,6 +29,7 @@ export function McpPanelToolbar({
     | "clearTags"
     | "batchMode"
     | "setBatchMode"
+    | "setBatchTagsOpen"
     | "setSelected"
     | "setBatchApp"
     | "selectedApp"
@@ -61,6 +62,7 @@ export function McpPanelToolbar({
     clearTags,
     batchMode,
     setBatchMode,
+    setBatchTagsOpen,
     setSelected,
     setBatchApp,
     selectedApp,
@@ -163,7 +165,7 @@ export function McpPanelToolbar({
                 </Button>
               </>
             )}
-            {showList && !libraryOnly && (
+            {showList && (
               <Button
                 type="button"
                 variant="quiet"
@@ -192,6 +194,12 @@ export function McpPanelToolbar({
           selectedTags={activeTags}
           onToggleTag={toggleTag}
           onClearTags={clearTags}
+          matchedCount={filteredServerEntries.length}
+          onSelectMatched={() => {
+            if (interactionBlocked) return;
+            setBatchMode(true);
+            setSelected(new Set(filteredServerEntries.map(([id]) => id)));
+          }}
           actionsDisabled={controlsDisabled}
           enableDisabled={!canEnableTagMatched}
           disableDisabled={!canDisableTagMatched}
@@ -210,7 +218,7 @@ export function McpPanelToolbar({
         </p>
       )}
 
-      {showList && batchMode && !libraryOnly && (
+      {showList && batchMode && (
         <div className="flex shrink-0 flex-wrap items-center gap-3 border-y border-border bg-subtle px-6 py-3">
           <label className="flex cursor-pointer items-center gap-2 text-caption">
             <Checkbox
@@ -218,6 +226,10 @@ export function McpPanelToolbar({
               checked={
                 filteredServerEntries.length > 0 &&
                 visibleSelected === filteredServerEntries.length
+                  ? true
+                  : visibleSelected > 0
+                    ? "indeterminate"
+                    : false
               }
               disabled={controlsDisabled || filteredServerEntries.length === 0}
               onCheckedChange={(checked) => {
@@ -235,52 +247,68 @@ export function McpPanelToolbar({
               count: selectedEntries.length,
             })}
           </label>
-          {!agentApp && (
-            <select
-              value={selectedApp ?? ""}
-              aria-label={t("resourceUsage.globalTarget")}
-              disabled={controlsDisabled || appIds.length === 0}
-              className="h-8 max-w-full rounded-control border border-border bg-surface px-2 text-caption outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              onChange={(event) =>
-                setBatchApp(event.target.value as AppIdWith<"mcp">)
-              }
-            >
-              {appIds.map((app) => (
-                <option key={app} value={app}>
-                  {APP_DISPLAY_NAME[app]}
-                </option>
-              ))}
-            </select>
+          {!libraryOnly && (
+            <>
+              {!agentApp && (
+                <select
+                  value={selectedApp ?? ""}
+                  aria-label={t("resourceUsage.globalTarget")}
+                  disabled={controlsDisabled || appIds.length === 0}
+                  className="h-8 max-w-full rounded-control border border-border bg-surface px-2 text-caption outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onChange={(event) =>
+                    setBatchApp(event.target.value as AppIdWith<"mcp">)
+                  }
+                >
+                  {appIds.map((app) => (
+                    <option key={app} value={app}>
+                      {APP_DISPLAY_NAME[app]}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <Button
+                type="button"
+                variant="neutral"
+                size="compact"
+                disabled={
+                  controlsDisabled ||
+                  !effectiveBatchApp ||
+                  selectedEntries.length === 0
+                }
+                onClick={() =>
+                  effectiveBatchApp && void handleBulk(effectiveBatchApp, true)
+                }
+              >
+                {t("resourceUsage.enableGlobal")}
+              </Button>
+              <Button
+                type="button"
+                variant="quiet"
+                size="compact"
+                disabled={
+                  controlsDisabled ||
+                  !effectiveBatchApp ||
+                  selectedEntries.length === 0
+                }
+                onClick={() =>
+                  effectiveBatchApp && void handleBulk(effectiveBatchApp, false)
+                }
+              >
+                {t("resourceUsage.disableGlobal")}
+              </Button>
+            </>
           )}
-          <Button
-            type="button"
-            variant="neutral"
-            size="compact"
-            disabled={
-              controlsDisabled ||
-              !effectiveBatchApp ||
-              selectedEntries.length === 0
-            }
-            onClick={() =>
-              effectiveBatchApp && void handleBulk(effectiveBatchApp, true)
-            }
-          >
-            {t("resourceUsage.enableGlobal")}
-          </Button>
           <Button
             type="button"
             variant="quiet"
             size="compact"
-            disabled={
-              controlsDisabled ||
-              !effectiveBatchApp ||
-              selectedEntries.length === 0
-            }
-            onClick={() =>
-              effectiveBatchApp && void handleBulk(effectiveBatchApp, false)
-            }
+            disabled={controlsDisabled || selectedEntries.length === 0}
+            onClick={() => {
+              if (!interactionBlocked) setBatchTagsOpen(true);
+            }}
           >
-            {t("resourceUsage.disableGlobal")}
+            <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+            {t("resourceTags.batchManage")}
           </Button>
         </div>
       )}

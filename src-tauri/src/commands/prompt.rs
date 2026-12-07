@@ -5,12 +5,17 @@ use std::str::FromStr;
 use tauri::State;
 
 use crate::app_config::AppType;
-use crate::prompt::Prompt;
+use crate::commands::skill::SkillServiceState;
+use crate::prompt::{Prompt, PromptRepo};
 use crate::services::pi_prompt_files::{
     PiPromptFileKind, PiPromptFileService, PiPromptFileSnapshot, PiPromptTemplate,
     PiPromptTemplateService,
 };
 use crate::services::prompt::{PromptService, PromptTargetSnapshot};
+use crate::services::prompt_import::{
+    PromptBatchImportItem, PromptBatchImportResult, PromptImportConflictStrategy,
+    PromptImportScanResult, PromptImportService,
+};
 use crate::store::AppState;
 
 #[tauri::command]
@@ -115,4 +120,90 @@ pub async fn delete_pi_prompt_template(
     #[allow(non_snake_case)] expectedRevision: String,
 ) -> Result<bool, String> {
     PiPromptTemplateService::delete(&slug, &expectedRevision).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn get_prompt_repos(state: State<'_, AppState>) -> Result<Vec<PromptRepo>, AppError> {
+    PromptImportService::list_repos(&state)
+}
+
+#[tauri::command]
+pub async fn add_prompt_repo(
+    spec: String,
+    branch: Option<String>,
+    subpath: Option<String>,
+    mirror_url: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<PromptRepo, AppError> {
+    PromptImportService::add_repo(
+        &state,
+        &spec,
+        branch.as_deref(),
+        subpath.as_deref(),
+        mirror_url.as_deref(),
+    )
+}
+
+#[tauri::command]
+pub async fn remove_prompt_repo(id: String, state: State<'_, AppState>) -> Result<(), AppError> {
+    PromptImportService::remove_repo(&state, &id)
+}
+
+#[tauri::command]
+pub async fn toggle_prompt_repo(
+    id: String,
+    enabled: bool,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    PromptImportService::toggle_repo(&state, &id, enabled)
+}
+
+#[tauri::command]
+pub async fn scan_prompt_repo(
+    spec: String,
+    branch: Option<String>,
+    subpath: Option<String>,
+    mirror_url: Option<String>,
+    state: State<'_, AppState>,
+    skill_service: State<'_, SkillServiceState>,
+) -> Result<PromptImportScanResult, AppError> {
+    let token = if mirror_url
+        .as_deref()
+        .is_some_and(|value| !value.trim().is_empty())
+    {
+        None
+    } else {
+        skill_service.0.github_token().await.ok().flatten()
+    };
+    PromptImportService::scan_github_repo(
+        &state,
+        &spec,
+        branch.as_deref(),
+        subpath.as_deref(),
+        mirror_url.as_deref(),
+        token,
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn scan_prompt_directory(
+    path: String,
+    state: State<'_, AppState>,
+) -> Result<PromptImportScanResult, AppError> {
+    let app_state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        PromptImportService::scan_local_directory(&app_state, &path)
+    })
+    .await
+    .map_err(|e| AppError::Message(format!("Directory scan task failed: {e}")))?
+}
+
+#[tauri::command]
+pub async fn import_prompts_batch(
+    items: Vec<PromptBatchImportItem>,
+    strategy: PromptImportConflictStrategy,
+    state: State<'_, AppState>,
+) -> Result<PromptBatchImportResult, AppError> {
+    PromptImportService::import_batch(&state, items, strategy)
 }

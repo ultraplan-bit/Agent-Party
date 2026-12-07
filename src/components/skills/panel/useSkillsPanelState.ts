@@ -92,6 +92,7 @@ export function useSkillsPanelState({
   const [editingTagsSkillId, setEditingTagsSkillId] = useState<string | null>(
     null,
   );
+  const [batchTagsOpen, setBatchTagsOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [batchMode, setBatchMode] = useState(false);
   const [usageId, setUsageId] = useState<string | null>(null);
@@ -176,7 +177,8 @@ export function useSkillsPanelState({
     restoreOpen ||
     confirm !== null ||
     repoManagerOpen ||
-    editingTagsSkillId !== null;
+    editingTagsSkillId !== null ||
+    batchTagsOpen;
   const navigationBlocked =
     writePending || mutationPending || dialogOpen || usageId !== null;
   const interactionBlocked = navigationBlocked || isCheckingUpdates;
@@ -442,6 +444,8 @@ export function useSkillsPanelState({
     editingTagsSkillId,
     setEditingTagsSkillId,
     editingTagsSkill,
+    batchTagsOpen,
+    setBatchTagsOpen,
     selected,
     setSelected,
     batchMode,

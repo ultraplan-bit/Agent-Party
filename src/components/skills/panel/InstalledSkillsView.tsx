@@ -6,6 +6,7 @@ import {
   Loader2,
   Plus,
   RefreshCw,
+  Tag,
 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,7 @@ export function InstalledSkillsView({
     | "setSelected"
     | "batchMode"
     | "setBatchMode"
+    | "setBatchTagsOpen"
     | "setConfirm"
     | "setDismissedUnmanaged"
     | "setDismissedRepoFailAt"
@@ -116,6 +118,7 @@ export function InstalledSkillsView({
     setSelected,
     batchMode,
     setBatchMode,
+    setBatchTagsOpen,
     setConfirm,
     setDismissedUnmanaged,
     setDismissedRepoFailAt,
@@ -357,6 +360,17 @@ export function InstalledSkillsView({
                 size="compact"
                 className="px-2"
                 disabled={controlsDisabled}
+                onClick={() => setBatchTagsOpen(true)}
+              >
+                <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("resourceTags.batchManage")}
+              </Button>
+              <Button
+                type="button"
+                variant="quiet"
+                size="compact"
+                className="px-2"
+                disabled={controlsDisabled}
                 onClick={() => {
                   const ids = [...selected].filter((id) => updatesMap[id]);
                   if (ids.length === 0) {
@@ -445,6 +459,11 @@ export function InstalledSkillsView({
           selectedTags={activeTags}
           onToggleTag={toggleTag}
           onClearTags={clearTags}
+          matchedCount={filteredSkills.length}
+          onSelectMatched={() => {
+            setBatchMode(true);
+            setSelected(new Set(filteredSkills.map((skill) => skill.id)));
+          }}
           actionsDisabled={controlsDisabled}
           enableDisabled={!canEnableTagMatched}
           disableDisabled={!canDisableTagMatched}
