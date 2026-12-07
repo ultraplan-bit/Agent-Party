@@ -3050,7 +3050,94 @@
       "discardHint": "Değişiklikler henüz kitaplığa kaydedilmedi.",
       "discard": "Değişiklikleri bırak",
       "keepEditing": "Düzenlemeye devam et",
-      "distributionFailed": "{{count}} hedefe uygulanamadı. Ayrıntıları kontrol edip tekrar deneyin."
+      "distributionFailed": "{{count}} hedefe uygulanamadı. Ayrıntıları kontrol edip tekrar deneyin.",
+      "viewCount": "Prompt library ({{count}})",
+      "batchDelete": "Delete selected",
+      "batchDeleteTitle": "Delete {{count}} prompts?",
+      "batchDeleteHint": "Remove {{count}} selected prompts from the shared library. Deployed instruction files are not modified.",
+      "batchDeleted": "Deleted {{count}} prompts"
+    },
+    "discover": {
+      "viewAria": "Prompt views",
+      "tabLabel": "Discover & Import",
+      "sourceAria": "Prompt discovery source",
+      "sourceTemplates": "Templates",
+      "sourceGithub": "GitHub repos ({{count}})",
+      "sourceLocal": "Local folder",
+      "templatesHint": "Curated general-purpose engineering prompts ready to preview and import.",
+      "githubHint": "Scan Markdown prompts with optional YAML frontmatter from any GitHub repository.",
+      "localHint": "Batch scan a local folder of Markdown files (skips README, hidden, and empty files).",
+      "curatedBadge": "General engineering collaboration templates",
+      "searchCandidatesAria": "Search discoverable prompts",
+      "searchPlaceholder": "Search name, id, path, or tag...",
+      "conflictLabel": "If exists",
+      "conflictSkip": "Skip existing",
+      "conflictOverwrite": "Overwrite existing",
+      "importSelected": "Import selected ({{count}})",
+      "importOne": "Import",
+      "preview": "Preview",
+      "alreadyInLibrary": "In library",
+      "skippedHint": "{{count}} skipped",
+      "noMatchingCandidates": "No matching prompts found.",
+      "candidatesListAria": "Discoverable prompts",
+      "importSummary": "Imported {{imported}}, overwritten {{overwritten}}, skipped {{skipped}}",
+      "importFailed": "Failed to import prompts",
+      "scanEmpty": "No importable Markdown prompts were found.",
+      "scanFailed": "Failed to scan prompts",
+      "repoSpecLabel": "GitHub repository",
+      "repoSpecPlaceholder": "owner/repo, owner/repo@branch, or https://github.com/owner/repo/tree/main/prompts",
+      "branchLabel": "Branch (optional)",
+      "branchPlaceholder": "Default: main / master",
+      "subpathLabel": "Subpath (optional)",
+      "subpathPlaceholder": "e.g. prompts/coding",
+      "mirrorLabel": "GitHub mirror URL (optional)",
+      "mirrorPlaceholder": "e.g. https://ghfast.top",
+      "mirrorSecurityHint": "For security, your GitHub token is never sent when a mirror URL is configured.",
+      "addAndScanRepo": "Save & scan",
+      "scanOnce": "Scan without saving",
+      "savedReposTitle": "Saved prompt repositories",
+      "repoAdded": "Saved repository {{repo}}",
+      "repoAddFailed": "Failed to add prompt repository",
+      "repoRemoved": "Removed repository {{repo}}",
+      "toggleRepoAria": "Toggle repository {{repo}}",
+      "scanRepo": "Scan",
+      "openRepoAria": "Open {{repo}} on GitHub",
+      "removeRepoAria": "Remove repository {{repo}}",
+      "localDirLabel": "Local directory path",
+      "localDirPlaceholder": "Select or paste a folder containing .md prompt files",
+      "chooseFolder": "Choose folder",
+      "scanDirectory": "Scan folder",
+      "frontmatterHelp": "Supports YAML frontmatter (id, name, description, tags). Falls back to heading or filename when omitted.",
+      "templates": {
+        "codeReview": {
+          "name": "Code Review Expert",
+          "description": "Prioritize correctness, concurrency, security boundaries, and concrete fixes."
+        },
+        "safeRefactor": {
+          "name": "Incremental Safe Refactoring",
+          "description": "Preserve behavior, keep diffs focused, and avoid speculative abstractions."
+        },
+        "testing": {
+          "name": "Testing & Edge-Case Discipline",
+          "description": "Cover boundaries, error paths, and regression tests deterministically."
+        },
+        "docs": {
+          "name": "Technical Documentation",
+          "description": "Explain non-obvious invariants and keep guides aligned with code."
+        },
+        "zhCollab": {
+          "name": "Concise Chinese Collaboration",
+          "description": "Direct Simplified Chinese engineering workflow with strict scope control."
+        },
+        "debugging": {
+          "name": "Root-Cause Debugging",
+          "description": "Trace defects to root causes instead of masking symptoms."
+        },
+        "architecture": {
+          "name": "Architecture & RFC Review",
+          "description": "Clarify goals, data ownership, failure modes, and key trade-offs."
+        }
+      }
     }
   },
   "profiles": {
@@ -5008,7 +5095,66 @@
       "globalOnlyActiveProfileWarn": "Etkin profil \"{{profile}}\" kaynakları bağımsız yönetir; seçilmezse profil yeniden uygulanana kadar yalnızca geçici olarak genel yapılandırmaya yazılır.",
       "profileSyncFailed": "MCP kaydedildi ancak şu profillerle eşitlenemedi: {{profiles}}"
     },
-    "resync": "Bu anahtarlardan her uygulamanın yapılandırmasını yeniden yazın"
+    "resync": "Bu anahtarlardan her uygulamanın yapılandırmasını yeniden yazın",
+    "viewAria": "MCP views",
+    "viewInstalled": "Installed",
+    "viewInstalledCount": "Installed ({{count}})",
+    "viewDiscover": "Discover",
+    "discover": {
+      "searchAria": "Search MCP catalog",
+      "searchPlaceholder": "Search MCP servers, tags, or env keys...",
+      "transportAria": "Filter by transport",
+      "transportAll": "All",
+      "count": "{{count}} available",
+      "customSource": "Custom manifest",
+      "categoryAria": "Filter by category",
+      "categories": {
+        "all": "All",
+        "search": "Search & Docs",
+        "dev": "Development",
+        "data": "Data & DB",
+        "productivity": "Productivity"
+      },
+      "empty": "No matching MCP servers in catalog.",
+      "listAria": "Discoverable MCP servers",
+      "verified": "Curated",
+      "customBadge": "Custom",
+      "installedBadge": "Installed",
+      "requiredEnvTitle": "Required environment variables / keys",
+      "noEnvRequired": "No API key required",
+      "sourceRepo": "Source / Docs",
+      "install": "Install",
+      "installAgain": "Install copy",
+      "customDialogTitle": "Custom MCP manifest (JSON)",
+      "customDialogDescription": "Paste a JSON array of MCP catalog entries to append to Discover. Leave empty to clear.",
+      "customJsonAria": "Custom MCP catalog JSON",
+      "customSaved": "Saved {{count}} custom MCP entries",
+      "customCleared": "Cleared custom MCP manifest",
+      "items": {
+        "braveSearch": "Web and local search powered by the Brave Search API.",
+        "exa": "AI-native semantic web search and content retrieval via Exa.",
+        "tavily": "Real-time web search and content extraction tailored for AI agents.",
+        "github": "Inspect repositories, issues, pull requests, and code via GitHub API.",
+        "filesystem": "Scoped read and write access to local project directories.",
+        "git": "Read, search, diff, and inspect local Git repositories.",
+        "playwright": "Browser automation, page inspection, and end-to-end testing via Playwright.",
+        "postgres": "Read-only schema inspection and SQL queries against PostgreSQL databases.",
+        "sqlite": "Query and inspect local SQLite database files.",
+        "supabase": "Manage Supabase projects, schemas, migrations, and SQL queries.",
+        "notion": "Search, read, and update pages and databases in Notion workspaces.",
+        "linear": "Manage Linear issues, cycles, and project status over Streamable HTTP."
+      },
+      "env": {
+        "context7ApiKey": "Optional API key for higher Context7 rate limits.",
+        "braveApiKey": "Brave Search API subscription token.",
+        "exaApiKey": "Exa API key from dashboard.exa.ai.",
+        "tavilyApiKey": "Tavily API key from app.tavily.com.",
+        "githubToken": "GitHub Personal Access Token with required repo scopes.",
+        "postgresUrl": "PostgreSQL connection URI (e.g. postgresql://user:pass@host/db).",
+        "supabaseToken": "Supabase personal access token.",
+        "notionToken": "Notion internal integration secret token."
+      }
+    }
   },
   "skillsPage": {
     "noun": "Beceriler",
@@ -5722,6 +5868,24 @@
     "addInputPlaceholder": "Virgülle ayırarak etiket adlarını girin",
     "existingTags": "Mevcut etiketler (değiştirmek için tıklayın)",
     "removeTagAria": "{{tag}} etiketini kaldır",
-    "saved": "Etiketler güncellendi"
+    "saved": "Etiketler güncellendi",
+    "selectAllTagged": "Select tagged ({{count}})",
+    "selectMatchedCount": "Select matched ({{count}})",
+    "deselectMatchedCount": "Deselect matched ({{count}})",
+    "batchManage": "Batch tags",
+    "batchDialogTitle": "Batch manage tags",
+    "batchDialogDescription": "Add or remove tags across {{count}} selected items.",
+    "batchModeAria": "Batch tag operation mode",
+    "batchAddTab": "Add tags",
+    "batchRemoveTab": "Remove tags",
+    "batchPendingAdd": "Tags to add",
+    "batchPendingAddEmpty": "Enter new tags or pick existing ones below.",
+    "batchRemoveHint": "Select tags to remove from the selected items",
+    "batchRemoveEmpty": "None of the selected items currently have tags.",
+    "batchAddSubmit": "Add tags",
+    "batchRemoveSubmit": "Remove tags",
+    "batchSaved": "Updated tags for {{count}} items",
+    "batchNoChange": "Selected items already match the tag changes",
+    "batchPartialFailed": "Updated {{updated}} items; {{failed}} failed"
   }
 }

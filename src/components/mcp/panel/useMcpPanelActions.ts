@@ -4,6 +4,7 @@ import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import type { McpServer } from "@/types";
 import { type McpAppSyncOutcome } from "@/lib/api/mcp";
 import { mcpPresets } from "@/config/mcpPresets";
+import type { McpCatalogEntry } from "@/config/mcpCatalog";
 import { settingsApi } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import {
@@ -11,6 +12,10 @@ import {
   translateMcpBackendError,
 } from "@/utils/errorUtils";
 import { showUndoToast } from "../AppMatrix";
+import {
+  applyBatchTagOperation,
+  type BatchTagMode,
+} from "@/components/resources/BatchResourceTagsDialog";
 import { type AppIdWith, appHas } from "@/config/appSpecs";
 import { WRITE_THEN_SAVE_APPS, failKey } from "./mcpPanelState";
 import type { McpPanelState } from "./useMcpPanelState";
@@ -25,6 +30,7 @@ export function useMcpPanelActions(
     | "setImportFilesOpen"
     | "usageId"
     | "setEditingTagsId"
+    | "setBatchTagsOpen"
     | "batchMode"
     | "fails"
     | "setFails"
@@ -57,6 +63,7 @@ export function useMcpPanelActions(
     setImportFilesOpen,
     usageId,
     setEditingTagsId,
+    setBatchTagsOpen,
     batchMode,
     fails,
     setFails,
@@ -343,6 +350,11 @@ export function useMcpPanelActions(
     setDrawer({ mode: "add" });
   };
 
+  const openAddWithPreset = (preset: McpCatalogEntry) => {
+    if (writeLockRef.current || interactionBlocked) return;
+    setDrawer({ mode: "add", preset });
+  };
+
   const openEdit = (id: string) => {
     if (writeLockRef.current || interactionBlocked) return;
     setDrawer({ mode: "edit", id });
@@ -363,6 +375,49 @@ export function useMcpPanelActions(
       toast.error(t("common.error"), {
         description: extractErrorMessage(error) || String(error),
       });
+    } finally {
+      endWrite();
+    }
+  };
+
+  const handleBatchUpdateMcpTags = async (
+    mode: BatchTagMode,
+    tags: string[],
+  ) => {
+    if (selectedEntries.length === 0 || !beginWrite(true)) return;
+    let updated = 0;
+    let failed = 0;
+    try {
+      for (const [id, server] of selectedEntries) {
+        const { nextTags, changed } = applyBatchTagOperation(
+          server.tags,
+          mode,
+          tags,
+        );
+        if (!changed) continue;
+        try {
+          await updateTagsMutation.mutateAsync({ id, tags: nextTags });
+          updated += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      setBatchTagsOpen(false);
+      if (failed > 0) {
+        toast.warning(
+          t("resourceTags.batchPartialFailed", {
+            updated,
+            failed,
+          }),
+          { closeButton: true },
+        );
+      } else if (updated === 0) {
+        toast.info(t("resourceTags.batchNoChange"), { closeButton: true });
+      } else {
+        toast.success(t("resourceTags.batchSaved", { count: updated }), {
+          closeButton: true,
+        });
+      }
     } finally {
       endWrite();
     }
@@ -443,9 +498,11 @@ export function useMcpPanelActions(
     handleTagBulk,
     handleRowAll,
     openAdd,
+    openAddWithPreset,
     openEdit,
     openEditTags,
     handleSaveMcpTags,
+    handleBatchUpdateMcpTags,
     handleImport,
     copyJson,
     openDocs,

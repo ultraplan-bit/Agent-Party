@@ -6,6 +6,7 @@ import {
 } from "@/components/resources/ResourceUsageSheet";
 import { DialogTitle } from "@/components/ui/dialog";
 import { ResourceTagsDialog } from "@/components/resources/ResourceTagsDialog";
+import { BatchResourceTagsDialog } from "@/components/resources/BatchResourceTagsDialog";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { settingsApi } from "@/lib/api";
 import McpFormModal from "../McpFormModal";
@@ -35,6 +36,9 @@ export function McpPanelDialogs({
     | "setUsageId"
     | "editingTagsServer"
     | "setEditingTagsId"
+    | "batchTagsOpen"
+    | "setBatchTagsOpen"
+    | "selectedEntries"
     | "tagOptions"
     | "fails"
     | "writePending"
@@ -48,7 +52,10 @@ export function McpPanelDialogs({
   >;
   actions: Pick<
     McpPanelActions,
-    "writeOne" | "confirmDelete" | "handleSaveMcpTags"
+    | "writeOne"
+    | "confirmDelete"
+    | "handleSaveMcpTags"
+    | "handleBatchUpdateMcpTags"
   >;
 }) {
   const { t } = useTranslation();
@@ -68,6 +75,9 @@ export function McpPanelDialogs({
     setUsageId,
     editingTagsServer,
     setEditingTagsId,
+    batchTagsOpen,
+    setBatchTagsOpen,
+    selectedEntries,
     tagOptions,
     fails,
     writePending,
@@ -79,7 +89,12 @@ export function McpPanelDialogs({
     deleteApps,
     listSeparator,
   } = state;
-  const { writeOne, confirmDelete, handleSaveMcpTags } = actions;
+  const {
+    writeOne,
+    confirmDelete,
+    handleSaveMcpTags,
+    handleBatchUpdateMcpTags,
+  } = actions;
   return (
     <>
       {usageId && usageTarget && (
@@ -151,13 +166,32 @@ export function McpPanelDialogs({
         />
       )}
 
+      {batchTagsOpen && (
+        <BatchResourceTagsDialog
+          open
+          selectedCount={selectedEntries.length}
+          selectedItemsTags={selectedEntries.map(([, server]) => server.tags)}
+          suggestedTags={tagOptions.map((item) => item.tag)}
+          saving={writePending}
+          onApply={(mode, tags) => void handleBatchUpdateMcpTags(mode, tags)}
+          onClose={() => setBatchTagsOpen(false)}
+        />
+      )}
+
       {drawer && (
         <McpFormModal
-          key={drawer.mode === "edit" ? `edit:${drawer.id}` : "add"}
+          key={
+            drawer.mode === "edit"
+              ? `edit:${drawer.id}`
+              : drawer.preset
+                ? `add:${drawer.preset.id}`
+                : "add"
+          }
           editingId={drawer.mode === "edit" ? drawer.id : undefined}
           initialData={
             drawer.mode === "edit" ? serversMap?.[drawer.id] : undefined
           }
+          initialPreset={drawer.mode === "add" ? drawer.preset : undefined}
           existingServers={serversMap ?? {}}
           agentApp={agentApp}
           visibleAppIds={appIds}

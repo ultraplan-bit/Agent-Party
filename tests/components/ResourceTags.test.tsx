@@ -10,6 +10,10 @@ import {
 } from "@/components/resources/ResourceTagFilterBar";
 import { filterPromptEntries } from "@/components/prompts/PromptLibrary";
 import { ResourceTagsDialog } from "@/components/resources/ResourceTagsDialog";
+import {
+  BatchResourceTagsDialog,
+  applyBatchTagOperation,
+} from "@/components/resources/BatchResourceTagsDialog";
 import { ProfileResourcesSection } from "@/components/profiles/sections/ProfileResourcesSection";
 import type { Profile, ProfileConfig } from "@/lib/api/profiles";
 
@@ -233,14 +237,91 @@ describe("ProfileResourcesSection tag filtering & batch select", () => {
 
     // One-click select matching
     fireEvent.click(
-      screen.getByRole("button", { name: "resourceTags.selectMatched" }),
+      screen.getByRole("button", { name: "resourceTags.selectMatchedCount" }),
     );
     expect(screen.getByTestId("selected-mcps").textContent).toBe("m1,m2");
 
     // One-click deselect matching
     fireEvent.click(
-      screen.getByRole("button", { name: "resourceTags.deselectMatched" }),
+      screen.getByRole("button", { name: "resourceTags.deselectMatchedCount" }),
     );
     expect(screen.getByTestId("selected-mcps").textContent).toBe("");
+  });
+});
+
+describe("BatchResourceTagsDialog & applyBatchTagOperation", () => {
+  it("computes batch add and remove tag updates deterministically", () => {
+    expect(
+      applyBatchTagOperation(["docs", "web"], "add", ["web", "api"]),
+    ).toEqual({
+      nextTags: ["docs", "web", "api"],
+      changed: true,
+    });
+    expect(applyBatchTagOperation(["docs"], "add", ["docs"])).toEqual({
+      nextTags: ["docs"],
+      changed: false,
+    });
+    expect(
+      applyBatchTagOperation(["docs", "web", "api"], "remove", ["web", "none"]),
+    ).toEqual({
+      nextTags: ["docs", "api"],
+      changed: true,
+    });
+    expect(applyBatchTagOperation(["docs"], "remove", ["missing"])).toEqual({
+      nextTags: ["docs"],
+      changed: false,
+    });
+  });
+
+  it("supports batch adding and batch removing tags via dialog", () => {
+    const onApply = vi.fn();
+    render(
+      <BatchResourceTagsDialog
+        open
+        selectedCount={2}
+        selectedItemsTags={[["docs", "web"], ["docs"]]}
+        suggestedTags={["docs", "web", "backend"]}
+        onApply={onApply}
+        onClose={vi.fn()}
+      />,
+    );
+
+    // Add mode: pick suggestion + type new tag
+    fireEvent.click(screen.getByRole("button", { name: "backend" }));
+    fireEvent.change(screen.getByLabelText("resourceTags.addInputLabel"), {
+      target: { value: "core" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "resourceTags.batchAddSubmit" }),
+    );
+    expect(onApply).toHaveBeenCalledWith("add", ["backend", "core"]);
+
+    // Switch to remove mode and remove "docs"
+    fireEvent.click(
+      screen.getByRole("button", { name: "resourceTags.batchRemoveTab" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^docs\s*2$/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "resourceTags.batchRemoveSubmit" }),
+    );
+    expect(onApply).toHaveBeenLastCalledWith("remove", ["docs"]);
+  });
+
+  it("exposes one-click select all tagged items in ResourceTagFilterBar", () => {
+    const onSelectMatched = vi.fn();
+    render(
+      <ResourceTagFilterBar
+        tags={[{ tag: "docs", count: 2 }]}
+        selectedTags={["docs"]}
+        onToggleTag={vi.fn()}
+        onClearTags={vi.fn()}
+        matchedCount={2}
+        onSelectMatched={onSelectMatched}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "resourceTags.selectAllTagged" }),
+    );
+    expect(onSelectMatched).toHaveBeenCalledTimes(1);
   });
 });

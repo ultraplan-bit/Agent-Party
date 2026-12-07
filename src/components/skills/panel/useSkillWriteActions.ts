@@ -5,6 +5,10 @@ import { type InstalledSkill } from "@/hooks/useSkills";
 import type { AppId } from "@/lib/api/types";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { showUndoToast } from "@/components/mcp/AppMatrix";
+import {
+  applyBatchTagOperation,
+  type BatchTagMode,
+} from "@/components/resources/BatchResourceTagsDialog";
 import { BACKUP_DIR, failKey } from "./types";
 import type { SkillsPanelState } from "./useSkillsPanelState";
 export function useSkillWriteActions(
@@ -27,6 +31,7 @@ export function useSkillWriteActions(
     | "updateSkillMutation"
     | "updateTagsMutation"
     | "setEditingTagsSkillId"
+    | "setBatchTagsOpen"
     | "activeTags"
     | "filteredSkills"
     | "resyncToApps"
@@ -57,6 +62,7 @@ export function useSkillWriteActions(
     updateSkillMutation,
     updateTagsMutation,
     setEditingTagsSkillId,
+    setBatchTagsOpen,
     activeTags,
     filteredSkills,
     resyncToApps,
@@ -221,6 +227,53 @@ export function useSkillWriteActions(
     }
   };
 
+  const handleBatchUpdateSkillTags = async (
+    mode: BatchTagMode,
+    tags: string[],
+  ) => {
+    const chosen = installedSkills.filter((skill) => selected.has(skill.id));
+    if (chosen.length === 0 || !beginWrite(true)) return;
+    let updated = 0;
+    let failed = 0;
+    try {
+      for (const skill of chosen) {
+        const { nextTags, changed } = applyBatchTagOperation(
+          skill.tags,
+          mode,
+          tags,
+        );
+        if (!changed) continue;
+        try {
+          await updateTagsMutation.mutateAsync({
+            id: skill.id,
+            tags: nextTags,
+          });
+          updated += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      setBatchTagsOpen(false);
+      if (failed > 0) {
+        toast.warning(
+          t("resourceTags.batchPartialFailed", {
+            updated,
+            failed,
+          }),
+          { closeButton: true },
+        );
+      } else if (updated === 0) {
+        toast.info(t("resourceTags.batchNoChange"), { closeButton: true });
+      } else {
+        toast.success(t("resourceTags.batchSaved", { count: updated }), {
+          closeButton: true,
+        });
+      }
+    } finally {
+      endWrite();
+    }
+  };
+
   // ─── 卸载 / 更新 ────────────────────────────────────────────────────
   const uninstallIds = async (ids: string[]) => {
     if (!beginWrite(true)) return;
@@ -361,6 +414,7 @@ export function useSkillWriteActions(
     handleSelectionToggle,
     handleTagToggle,
     handleSaveSkillTags,
+    handleBatchUpdateSkillTags,
     uninstallIds,
     updateIds,
     handleCheckUpdates,

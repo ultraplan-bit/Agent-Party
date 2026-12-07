@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useIsMutating } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronRight, FileText } from "lucide-react";
+import { ChevronDown, ChevronRight, FileText, Tag, Trash2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { settingsApi, type AppId, type Prompt } from "@/lib/api";
 import { usePromptActions } from "@/hooks/usePromptActions";
@@ -13,10 +13,18 @@ import {
   collectTagCounts,
 } from "@/components/resources/ResourceTagFilterBar";
 import { ResourceTagsDialog } from "@/components/resources/ResourceTagsDialog";
+import {
+  BatchResourceTagsDialog,
+  applyBatchTagOperation,
+  type BatchTagMode,
+} from "@/components/resources/BatchResourceTagsDialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { PageTabs } from "@/components/ui/page-tabs";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import PromptFormPanel from "./PromptFormPanel";
+import { PromptDiscoverView } from "./PromptDiscoverView";
 import {
   PromptEmptyState,
   PromptLibrary,
@@ -47,6 +55,7 @@ export interface PromptPanelProps {
   onNavigationBlockedChange?: (blocked: boolean) => void;
 }
 type Tab = "library" | "system" | "templates";
+type PromptLibraryView = "saved" | "discover";
 const PromptPanel: React.FC<PromptPanelProps> = ({
   appId,
   apps,
@@ -70,11 +79,16 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
   const [usageId, setUsageId] = useState<string | null>(null);
   const usagePrompt = usageId ? prompts[usageId] : undefined;
   const [deleting, setDeleting] = useState<Prompt | null>(null);
+  const [batchDeleting, setBatchDeleting] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [editingTagsId, setEditingTagsId] = useState<string | null>(null);
+  const [batchMode, setBatchMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [batchTagsOpen, setBatchTagsOpen] = useState(false);
   const [tab, setTab] = useState<Tab>("library");
+  const [libraryView, setLibraryView] = useState<PromptLibraryView>("saved");
   const [nativeEditing, setNativeEditing] = useState(false);
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const templateRef = useRef<PiPromptTemplatesHandle>(null);
@@ -87,6 +101,8 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
     nativeSaving ||
     nativeEditing ||
     editingTagsId !== null ||
+    batchTagsOpen ||
+    batchDeleting ||
     Boolean(editing || usagePrompt || deleting || removing);
   const loading = library.isPending;
   const controlsDisabled =
@@ -116,6 +132,27 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
   };
   const clearTags = () => setSelectedTags([]);
   const editingTagsPrompt = editingTagsId ? prompts[editingTagsId] : undefined;
+  const promptEntries = useMemo(() => Object.entries(prompts), [prompts]);
+  const filteredEntries = useMemo(
+    () => filterPromptEntries(promptEntries, search, activeTags),
+    [activeTags, promptEntries, search],
+  );
+  const selectedPrompts = useMemo(
+    () =>
+      promptEntries
+        .filter(([id]) => selectedIds.has(id))
+        .map(([, prompt]) => prompt),
+    [promptEntries, selectedIds],
+  );
+  const visibleSelectedCount = useMemo(
+    () => filteredEntries.filter(([id]) => selectedIds.has(id)).length,
+    [filteredEntries, selectedIds],
+  );
+  useEffect(() => {
+    if (selectedIds.size === 0) return;
+    const next = new Set([...selectedIds].filter((id) => Boolean(prompts[id])));
+    if (next.size !== selectedIds.size) setSelectedIds(next);
+  }, [prompts, selectedIds]);
   useEffect(() => {
     if (!agentApp && !libraryOnly && !blocked && !available && apps[0]) {
       setTab("library");
@@ -164,6 +201,42 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
     if (saved) {
       setEditingTagsId(null);
       toast.success(t("resourceTags.saved"));
+    }
+  };
+  const batchUpdatePromptTags = async (mode: BatchTagMode, tags: string[]) => {
+    const updates: Array<{ id: string; prompt: Prompt }> = [];
+    for (const prompt of selectedPrompts) {
+      const { nextTags, changed } = applyBatchTagOperation(
+        prompt.tags,
+        mode,
+        tags,
+      );
+      if (changed) {
+        updates.push({ id: prompt.id, prompt: { ...prompt, tags: nextTags } });
+      }
+    }
+    if (updates.length === 0) {
+      setBatchTagsOpen(false);
+      toast.info(t("resourceTags.batchNoChange"));
+      return;
+    }
+    const saved = await actions.savePromptsBatch(updates);
+    if (saved) {
+      setBatchTagsOpen(false);
+      toast.success(t("resourceTags.batchSaved", { count: updates.length }));
+    }
+  };
+  const batchDeleteSelected = async () => {
+    const ids = selectedPrompts.map((prompt) => prompt.id);
+    if (ids.length === 0) {
+      setBatchDeleting(false);
+      return;
+    }
+    const deleted = await actions.deletePromptsBatch(ids);
+    if (deleted) {
+      setBatchDeleting(false);
+      setSelectedIds(new Set());
+      toast.success(t("prompts.library.batchDeleted", { count: ids.length }));
     }
   };
   const applyToAgent = async (id: string) => {
@@ -332,6 +405,36 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
               },
             ]
       }
+      topTabs={
+        activeTab === "library" ? (
+          <PageTabs<PromptLibraryView>
+            size={agentApp ? "sm" : undefined}
+            aria-label={t("prompts.discover.viewAria")}
+            idPrefix="prompts-view"
+            className="h-11"
+            value={libraryView}
+            onValueChange={(next) => {
+              if (next === "discover" && blocked) return;
+              setLibraryView(next);
+            }}
+            items={[
+              {
+                value: "saved",
+                label: loading
+                  ? t("prompts.library.title")
+                  : t("prompts.library.viewCount", {
+                      count: promptEntries.length,
+                    }),
+              },
+              {
+                value: "discover",
+                label: t("prompts.discover.tabLabel"),
+              },
+            ]}
+          />
+        ) : undefined
+      }
+      hideToolbar={activeTab === "library" && libraryView === "discover"}
       segments={
         effectiveApp === "pi" &&
         !libraryOnly &&
@@ -379,17 +482,28 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
                   : "prompts.searchAriaLabel",
               ),
               resultCount:
-                activeTab === "library"
-                  ? filterPromptEntries(
-                      Object.entries(prompts),
-                      search,
-                      activeTags,
-                    ).length
-                  : undefined,
+                activeTab === "library" ? filteredEntries.length : undefined,
             }
       }
+      toolbarExtra={
+        activeTab === "library" && promptEntries.length > 0 ? (
+          <Button
+            type="button"
+            variant="quiet"
+            size="compact"
+            disabled={controlsDisabled}
+            aria-pressed={batchMode}
+            onClick={() => {
+              setBatchMode((current) => !current);
+              setSelectedIds(new Set());
+            }}
+          >
+            {t(batchMode ? "resourceUsage.finishBatch" : "resourceUsage.batch")}
+          </Button>
+        ) : null
+      }
       notices={
-        activeTab === "library" ? (
+        activeTab === "library" && libraryView === "saved" ? (
           libraryOnly ? (
             <p className="text-sm text-fg-2">{t("prompts.library.saveHint")}</p>
           ) : agentApp ? (
@@ -559,6 +673,12 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
           search={search}
           onClearSearch={() => setSearch("")}
         />
+      ) : libraryView === "discover" ? (
+        <PromptDiscoverView
+          existingPrompts={prompts}
+          disabled={controlsDisabled}
+          onImported={actions.refresh}
+        />
       ) : library.isError && !library.data ? (
         <div role="alert" className="py-10 text-center">
           <p>{t("prompts.loadFailed")}</p>
@@ -577,6 +697,7 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
           disabled={controlsDisabled}
           onImport={() => void importFile()}
           onAdd={() => setEditing({})}
+          onDiscover={() => setLibraryView("discover")}
         />
       ) : (
         <>
@@ -587,11 +708,69 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
               selectedTags={activeTags}
               onToggleTag={toggleTag}
               onClearTags={clearTags}
+              matchedCount={filteredEntries.length}
+              onSelectMatched={() => {
+                setBatchMode(true);
+                setSelectedIds(new Set(filteredEntries.map(([id]) => id)));
+              }}
+              actionsDisabled={controlsDisabled}
             />
           ) : (
             <p className="mb-2 text-caption text-fg-3">
               {t("resourceTags.emptyHint")}
             </p>
+          )}
+          {batchMode && (
+            <div className="mb-3 flex shrink-0 flex-wrap items-center gap-3 rounded-panel border border-border bg-subtle px-4 py-2.5">
+              <label className="flex cursor-pointer items-center gap-2 text-caption">
+                <Checkbox
+                  aria-label={t("resourceUsage.selectAll")}
+                  checked={
+                    filteredEntries.length > 0 &&
+                    visibleSelectedCount === filteredEntries.length
+                      ? true
+                      : visibleSelectedCount > 0
+                        ? "indeterminate"
+                        : false
+                  }
+                  disabled={controlsDisabled || filteredEntries.length === 0}
+                  onCheckedChange={(checked) => {
+                    setSelectedIds((current) => {
+                      const next = new Set(current);
+                      for (const [id] of filteredEntries) {
+                        if (checked) next.add(id);
+                        else next.delete(id);
+                      }
+                      return next;
+                    });
+                  }}
+                />
+                {t("resourceUsage.selectedCount", {
+                  count: selectedPrompts.length,
+                })}
+              </label>
+              <Button
+                type="button"
+                variant="neutral"
+                size="compact"
+                disabled={controlsDisabled || selectedPrompts.length === 0}
+                onClick={() => setBatchTagsOpen(true)}
+              >
+                <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("resourceTags.batchManage")}
+              </Button>
+              <Button
+                type="button"
+                variant="quiet"
+                size="compact"
+                className="text-danger-text hover:text-danger-text"
+                disabled={controlsDisabled || selectedPrompts.length === 0}
+                onClick={() => setBatchDeleting(true)}
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("prompts.library.batchDelete")}
+              </Button>
+            </div>
           )}
           <PromptLibrary
             prompts={prompts}
@@ -599,6 +778,16 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
             listLabel={t("prompts.library.title")}
             disabled={controlsDisabled}
             libraryOnly={libraryOnly}
+            batchMode={batchMode}
+            selectedIds={selectedIds}
+            onToggleSelect={(id, checked) =>
+              setSelectedIds((current) => {
+                const next = new Set(current);
+                if (checked) next.add(id);
+                else next.delete(id);
+                return next;
+              })
+            }
             appliedPromptId={agentApp ? snapshot?.appliedPromptId : undefined}
             appliedMatchesLibrary={Boolean(snapshot?.matchesLibrary)}
             activeTags={activeTags}
@@ -641,6 +830,17 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
           onClose={() => setEditingTagsId(null)}
         />
       )}
+      {batchTagsOpen && (
+        <BatchResourceTagsDialog
+          open
+          selectedCount={selectedPrompts.length}
+          selectedItemsTags={selectedPrompts.map((item) => item.tags)}
+          suggestedTags={tagOptions.map((item) => item.tag)}
+          saving={pending}
+          onApply={(mode, tags) => void batchUpdatePromptTags(mode, tags)}
+          onClose={() => setBatchTagsOpen(false)}
+        />
+      )}
       {usagePrompt && (
         <PromptUsageSheet
           prompt={usagePrompt}
@@ -656,6 +856,18 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
         pending={pending}
         onConfirm={() => void deletePrompt()}
         onCancel={() => setDeleting(null)}
+      />
+      <ConfirmDialog
+        isOpen={batchDeleting}
+        title={t("prompts.library.batchDeleteTitle", {
+          count: selectedPrompts.length,
+        })}
+        message={t("prompts.library.batchDeleteHint", {
+          count: selectedPrompts.length,
+        })}
+        pending={pending}
+        onConfirm={() => void batchDeleteSelected()}
+        onCancel={() => setBatchDeleting(false)}
       />
       <ConfirmDialog
         isOpen={Boolean(removing) && available}

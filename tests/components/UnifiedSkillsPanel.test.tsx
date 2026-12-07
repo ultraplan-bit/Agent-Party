@@ -1250,4 +1250,67 @@ describe("UnifiedSkillsPanel", () => {
       }),
     );
   });
+
+  it("pre-selects tagged Skills into batch mode and batch-manages tags", async () => {
+    m.installed = [
+      makeSkill({
+        id: "s1",
+        name: "Alpha Skill",
+        tags: ["frontend", "legacy"],
+      }),
+      makeSkill({
+        id: "s2",
+        name: "Beta Skill",
+        tags: ["frontend"],
+      }),
+      makeSkill({
+        id: "s3",
+        name: "Gamma Skill",
+        tags: ["backend"],
+      }),
+    ];
+    m.updateTags.mockResolvedValue([]);
+
+    renderPanel({ agentApp: "claude" });
+
+    const filterRegion = screen.getByRole("region", {
+      name: "resourceTags.filterAria",
+    });
+    await userEvent.click(
+      within(filterRegion).getByRole("button", { name: /frontend/ }),
+    );
+    await userEvent.click(
+      within(filterRegion).getByRole("button", {
+        name: "resourceTags.selectAllTagged",
+      }),
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "resourceTags.batchManage" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(
+      within(dialog).getByLabelText("resourceTags.addInputLabel"),
+      "core",
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", {
+        name: "resourceTags.batchAddSubmit",
+      }),
+    );
+
+    await waitFor(() => {
+      expect(m.updateTags).toHaveBeenCalledWith({
+        id: "s1",
+        tags: ["frontend", "legacy", "core"],
+      });
+      expect(m.updateTags).toHaveBeenCalledWith({
+        id: "s2",
+        tags: ["frontend", "core"],
+      });
+    });
+    expect(m.updateTags).not.toHaveBeenCalledWith(
+      expect.objectContaining({ id: "s3" }),
+    );
+  });
 });

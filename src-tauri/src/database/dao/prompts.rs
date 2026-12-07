@@ -3,12 +3,13 @@
 use crate::app_config::AppType;
 use crate::database::{lock_conn, Database};
 use crate::error::AppError;
-use crate::prompt::{Prompt, PromptApplication};
+use crate::prompt::{Prompt, PromptApplication, PromptRepo};
 use indexmap::IndexMap;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::{HashMap, HashSet};
 
 const PROMPT_TAGS_SETTING_KEY: &str = "prompt_tags";
+const PROMPT_REPOS_SETTING_KEY: &str = "prompt_repos";
 
 fn normalize_prompt_tags(tags: Vec<String>) -> Vec<String> {
     let mut seen = HashSet::new();
@@ -177,6 +178,36 @@ impl Database {
         conn.execute(
             "DELETE FROM prompt_applications WHERE app_type = ?1",
             params![app],
+        )
+        .map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(())
+    }
+
+    pub fn get_prompt_repos(&self) -> Result<Vec<PromptRepo>, AppError> {
+        let conn = lock_conn!(self.conn);
+        let raw: Option<String> = match conn.query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            params![PROMPT_REPOS_SETTING_KEY],
+            |row| row.get(0),
+        ) {
+            Ok(value) => Some(value),
+            Err(rusqlite::Error::QueryReturnedNoRows) => None,
+            Err(e) => return Err(AppError::Database(e.to_string())),
+        };
+        let Some(raw) = raw else {
+            return Ok(Vec::new());
+        };
+        serde_json::from_str(&raw)
+            .map_err(|e| AppError::Database(format!("解析 prompt_repos 失败: {e}")))
+    }
+
+    pub fn save_prompt_repos(&self, repos: &[PromptRepo]) -> Result<(), AppError> {
+        let conn = lock_conn!(self.conn);
+        let encoded = serde_json::to_string(repos)
+            .map_err(|e| AppError::Database(format!("序列化 prompt_repos 失败: {e}")))?;
+        conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+            params![PROMPT_REPOS_SETTING_KEY, encoded],
         )
         .map_err(|e| AppError::Database(e.to_string()))?;
         Ok(())

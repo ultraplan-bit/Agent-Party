@@ -60,6 +60,12 @@ interface PromptPageFrameProps {
   moreItems: PromptMoreItem[];
   /** 应用下拉右边的附加控件（Pi 的三段分段） */
   segments?: ReactNode;
+  /** 页面顶部导航页签（如 提示词库 / 发现与导入） */
+  topTabs?: ReactNode;
+  /** 工具栏中搜索框旁的附加按钮（如 批量） */
+  toolbarExtra?: ReactNode;
+  /** 隐藏工具栏行（如切换到「发现与导入」视图时） */
+  hideToolbar?: boolean;
   target?: { label: string; path: string; meta?: string } | null;
   search?: {
     value: string;
@@ -88,6 +94,9 @@ export function PromptPageFrame({
   primary,
   moreItems,
   segments,
+  topTabs,
+  toolbarExtra,
+  hideToolbar = false,
   target,
   search,
   notices,
@@ -167,43 +176,47 @@ export function PromptPageFrame({
           {t("prompts.library.title")} · {count}
         </div>
       )}
-      <div
-        className={cn(
-          "flex min-h-14 shrink-0 flex-wrap items-center gap-3 px-6 py-2",
-          embedded ? "pt-3" : "mt-0.5",
-        )}
-      >
-        {!embedded &&
-          !libraryOnly &&
-          (apps.includes(app) ? (
-            <PromptAppPicker
-              app={app}
-              apps={apps}
-              disabled={appSwitchDisabled}
-              onAppChange={onAppChange}
-            />
-          ) : (
-            <span className="text-body text-fg-2">
-              {t("common.noAvailableAgents")}
+      {topTabs ? <div className="shrink-0 px-6 pt-1">{topTabs}</div> : null}
+      {!hideToolbar && (
+        <div
+          className={cn(
+            "flex min-h-14 shrink-0 flex-wrap items-center gap-3 px-6 py-2",
+            embedded ? "pt-3" : "mt-0.5",
+          )}
+        >
+          {!embedded &&
+            !libraryOnly &&
+            (apps.includes(app) ? (
+              <PromptAppPicker
+                app={app}
+                apps={apps}
+                disabled={appSwitchDisabled}
+                onAppChange={onAppChange}
+              />
+            ) : (
+              <span className="text-body text-fg-2">
+                {t("common.noAvailableAgents")}
+              </span>
+            ))}
+          {segments}
+          {target ? (
+            <span
+              title={`${target.label} ${target.path}${target.meta ?? ""}`}
+              className="min-w-0 shrink truncate text-caption text-fg-2"
+            >
+              {target.label}{" "}
+              <code className="font-mono text-caption text-fg-1">
+                {target.path}
+              </code>
+              {target.meta}
             </span>
-          ))}
-        {segments}
-        {target ? (
-          <span
-            title={`${target.label} ${target.path}${target.meta ?? ""}`}
-            className="min-w-0 shrink truncate text-caption text-fg-2"
-          >
-            {target.label}{" "}
-            <code className="font-mono text-caption text-fg-1">
-              {target.path}
-            </code>
-            {target.meta}
-          </span>
-        ) : null}
-        <div className="flex-1" />
-        {search ? <PromptSearch {...search} /> : null}
-        {embedded ? actionsBlock : null}
-      </div>
+          ) : null}
+          <div className="flex-1" />
+          {search ? <PromptSearch {...search} /> : null}
+          {toolbarExtra}
+          {embedded ? actionsBlock : null}
+        </div>
+      )}
 
       {notices ? (
         <div role="status" className="flex shrink-0 flex-col gap-2 px-6 pb-3">

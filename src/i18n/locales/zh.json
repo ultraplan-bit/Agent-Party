@@ -3121,7 +3121,94 @@
       "discardHint": "这些修改尚未保存到提示词库。",
       "discard": "放弃修改",
       "keepEditing": "继续编辑",
-      "distributionFailed": "{{count}} 个目标应用失败，请查看明细并重试。"
+      "distributionFailed": "{{count}} 个目标应用失败，请查看明细并重试。",
+      "viewCount": "提示词库 ({{count}})",
+      "batchDelete": "批量删除",
+      "batchDeleteTitle": "删除已选的 {{count}} 条提示词？",
+      "batchDeleteHint": "将从共享提示词库删除这 {{count}} 条提示词，已写入各 Agent 的本地指令文件不会被修改。",
+      "batchDeleted": "已删除 {{count}} 条提示词"
+    },
+    "discover": {
+      "viewAria": "提示词视图",
+      "tabLabel": "发现与导入",
+      "sourceAria": "提示词发现来源",
+      "sourceTemplates": "精选模板",
+      "sourceGithub": "GitHub 仓库 ({{count}})",
+      "sourceLocal": "本地目录",
+      "templatesHint": "内置通用工程协作规范模板，支持预览与勾选导入。",
+      "githubHint": "从任意 GitHub 仓库扫描 Markdown 提示词（支持 YAML frontmatter 解析）。",
+      "localHint": "批量扫描本地目录中的 Markdown 文件（自动跳过 README、隐藏文件与空文件）。",
+      "curatedBadge": "通用工程协作模板",
+      "searchCandidatesAria": "搜索可导入提示词",
+      "searchPlaceholder": "搜索名称、ID、路径或标签...",
+      "conflictLabel": "同名策略",
+      "conflictSkip": "跳过已有",
+      "conflictOverwrite": "覆盖已有",
+      "importSelected": "导入已选 ({{count}})",
+      "importOne": "导入",
+      "preview": "预览",
+      "alreadyInLibrary": "库中已有",
+      "skippedHint": "已跳过 {{count}} 项",
+      "noMatchingCandidates": "没有找到匹配的提示词。",
+      "candidatesListAria": "可导入提示词列表",
+      "importSummary": "导入完成：新增 {{imported}}，覆盖 {{overwritten}}，跳过 {{skipped}}",
+      "importFailed": "导入提示词失败",
+      "scanEmpty": "未扫描到可导入的 Markdown 提示词。",
+      "scanFailed": "扫描提示词失败",
+      "repoSpecLabel": "GitHub 仓库",
+      "repoSpecPlaceholder": "owner/repo、owner/repo@branch 或 https://github.com/owner/repo/tree/main/prompts",
+      "branchLabel": "分支（可选）",
+      "branchPlaceholder": "默认依次尝试 main / master",
+      "subpathLabel": "子路径（可选）",
+      "subpathPlaceholder": "例如 prompts/coding",
+      "mirrorLabel": "GitHub 镜像加速地址（可选）",
+      "mirrorPlaceholder": "例如 https://ghfast.top",
+      "mirrorSecurityHint": "安全保护：配置镜像地址时绝不会附带发送 GitHub Token。",
+      "addAndScanRepo": "保存并扫描",
+      "scanOnce": "仅扫描",
+      "savedReposTitle": "已保存的提示词仓库",
+      "repoAdded": "已保存仓库 {{repo}}",
+      "repoAddFailed": "添加提示词仓库失败",
+      "repoRemoved": "已移除仓库 {{repo}}",
+      "toggleRepoAria": "切换仓库 {{repo}}",
+      "scanRepo": "扫描",
+      "openRepoAria": "在 GitHub 打开 {{repo}}",
+      "removeRepoAria": "移除仓库 {{repo}}",
+      "localDirLabel": "本地目录路径",
+      "localDirPlaceholder": "选择或粘贴包含 .md 提示词文件的目录路径",
+      "chooseFolder": "选择文件夹",
+      "scanDirectory": "扫描目录",
+      "frontmatterHelp": "支持解析 YAML frontmatter（id、name、description、tags）；无 frontmatter 时以标题或文件名兜底。",
+      "templates": {
+        "codeReview": {
+          "name": "代码审查专家",
+          "description": "聚焦正确性、并发风险、安全边界与最小修复方案。"
+        },
+        "safeRefactor": {
+          "name": "安全增量重构",
+          "description": "保持行为等价、控制改动范围，避免过度抽象。"
+        },
+        "testing": {
+          "name": "测试与边界覆盖",
+          "description": "强调边界条件、错误路径与确定性回归测试。"
+        },
+        "docs": {
+          "name": "技术文档与注释规范",
+          "description": "解释关键设计不变量并保持文档与代码同步。"
+        },
+        "zhCollab": {
+          "name": "简洁中文工程协作",
+          "description": "直接清晰的中文工程沟通、范围控制与验证汇报规范。"
+        },
+        "debugging": {
+          "name": "根因调试与最小修复",
+          "description": "先定位根因再修复，并补充回归测试。"
+        },
+        "architecture": {
+          "name": "架构设计与方案评审",
+          "description": "理清目标边界、状态归属、错误路径与关键权衡。"
+        }
+      }
     }
   },
   "profiles": {
@@ -5079,7 +5166,66 @@
       "globalOnlyActiveProfileWarn": "当前生效方案「{{profile}}」独立管理资源，未勾选时仅临时写入全局，重新应用该方案后会被覆盖。",
       "profileSyncFailed": "MCP 已保存，但未能同步到以下方案：{{profiles}}"
     },
-    "resync": "按这里的开关重写各应用配置"
+    "resync": "按这里的开关重写各应用配置",
+    "viewAria": "MCP 视图",
+    "viewInstalled": "已安装",
+    "viewInstalledCount": "已安装 ({{count}})",
+    "viewDiscover": "发现",
+    "discover": {
+      "searchAria": "搜索 MCP 精选清单",
+      "searchPlaceholder": "搜索 MCP 名称、标签或环境变量...",
+      "transportAria": "按传输类型筛选",
+      "transportAll": "全部",
+      "count": "共 {{count}} 个可选",
+      "customSource": "自定义清单",
+      "categoryAria": "按分类筛选",
+      "categories": {
+        "all": "全部",
+        "search": "搜索与文档",
+        "dev": "开发与代码",
+        "data": "数据库与存储",
+        "productivity": "效率与协作"
+      },
+      "empty": "精选清单中没有匹配的 MCP 服务器。",
+      "listAria": "可发现的 MCP 列表",
+      "verified": "精选",
+      "customBadge": "自定义",
+      "installedBadge": "已安装",
+      "requiredEnvTitle": "所需环境变量 / 密钥",
+      "noEnvRequired": "无需额外密钥",
+      "sourceRepo": "来源仓库 / 文档",
+      "install": "一键填表安装",
+      "installAgain": "再装一份",
+      "customDialogTitle": "自定义 MCP 清单（JSON）",
+      "customDialogDescription": "粘贴 MCP 清单 JSON 数组以扩展「发现」列表，留空保存可清空自定义条目。",
+      "customJsonAria": "自定义 MCP 清单 JSON",
+      "customSaved": "已保存 {{count}} 条自定义 MCP 清单",
+      "customCleared": "已清空自定义 MCP 清单",
+      "items": {
+        "braveSearch": "基于 Brave Search API 的网页与本地搜索服务。",
+        "exa": "面向 AI 的语义网页搜索与内容抓取服务。",
+        "tavily": "专为 AI Agent 打造的实时网络搜索与正文提取工具。",
+        "github": "通过 GitHub API 查询仓库、Issue、PR 与代码。",
+        "filesystem": "在指定本地目录范围内安全读写文件。",
+        "git": "读取、检索、对比本地 Git 仓库历史与状态。",
+        "playwright": "基于 Playwright 的浏览器自动化、页面检查与端到端测试。",
+        "postgres": "对 PostgreSQL 数据库执行结构检查与只读 SQL 查询。",
+        "sqlite": "查询与检查本地 SQLite 数据库文件。",
+        "supabase": "管理 Supabase 项目、表结构、迁移与 SQL 查询。",
+        "notion": "检索、读取与更新 Notion 工作区页面和数据库。",
+        "linear": "通过 Streamable HTTP 管理 Linear Issue 与项目进度。"
+      },
+      "env": {
+        "context7ApiKey": "可选 API 密钥，用于提升 Context7 请求配额。",
+        "braveApiKey": "Brave Search API 订阅密钥。",
+        "exaApiKey": "在 dashboard.exa.ai 获取的 Exa API 密钥。",
+        "tavilyApiKey": "在 app.tavily.com 获取的 Tavily API 密钥。",
+        "githubToken": "具备所需仓库权限的 GitHub 个人访问令牌。",
+        "postgresUrl": "PostgreSQL 连接串（如 postgresql://user:pass@host/db）。",
+        "supabaseToken": "Supabase 个人访问令牌。",
+        "notionToken": "Notion 内部集成密钥。"
+      }
+    }
   },
   "skillsPage": {
     "noun": "Skill",
@@ -5722,6 +5868,24 @@
     "addInputPlaceholder": "输入标签名，多个可用逗号分隔",
     "existingTags": "已有标签（点击切换）",
     "removeTagAria": "移除标签 {{tag}}",
-    "saved": "标签已更新"
+    "saved": "标签已更新",
+    "selectAllTagged": "全选当前标签项 ({{count}})",
+    "selectMatchedCount": "全选本类 ({{count}})",
+    "deselectMatchedCount": "取消本类 ({{count}})",
+    "batchManage": "批量管理标签",
+    "batchDialogTitle": "批量管理标签",
+    "batchDialogDescription": "同时为已选 {{count}} 项追加或移除分类标签。",
+    "batchModeAria": "批量标签操作方式",
+    "batchAddTab": "追加标签",
+    "batchRemoveTab": "移除标签",
+    "batchPendingAdd": "待追加的标签",
+    "batchPendingAddEmpty": "输入新标签或点击下方已有标签。",
+    "batchRemoveHint": "选择要从已选条目中移除的标签",
+    "batchRemoveEmpty": "当前已选条目都没有标签。",
+    "batchAddSubmit": "批量追加",
+    "batchRemoveSubmit": "批量移除",
+    "batchSaved": "已更新 {{count}} 项标签",
+    "batchNoChange": "所选条目的标签无需变更",
+    "batchPartialFailed": "已更新 {{updated}} 项，{{failed}} 项失败"
   }
 }

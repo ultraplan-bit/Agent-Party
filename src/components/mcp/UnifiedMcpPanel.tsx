@@ -1,4 +1,6 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
+import { PageTabs } from "@/components/ui/page-tabs";
 import { ManagedProfileNotice } from "@/components/resources/ManagedProfileNotice";
 import { UnifiedMcpPanelProps } from "./panel/mcpPanelState";
 import { useMcpPanelState } from "./panel/useMcpPanelState";
@@ -7,6 +9,7 @@ import { McpPanelHeader } from "./panel/McpPanelHeader";
 import { McpPanelToolbar } from "./panel/McpPanelToolbar";
 import { McpServerList } from "./panel/McpServerList";
 import { McpPanelDialogs } from "./panel/McpPanelDialogs";
+import { McpDiscoverView } from "./McpDiscoverView";
 /**
  * MCP 资源库 / Agent MCP 页签：
  * - 传 `agentApp` 时以单 Agent 视角呈现（每行直接开关、页内添加默认启用该 Agent）
@@ -18,12 +21,16 @@ const UnifiedMcpPanel: React.FC<UnifiedMcpPanelProps> = ({
   onOpenProfiles,
   onInteractionBlockedChange,
 }) => {
+  const { t } = useTranslation();
   const state = useMcpPanelState({
     agentApp,
     libraryOnly,
     onInteractionBlockedChange,
   });
   const actions = useMcpPanelActions(state);
+  const { view, setView, navigationBlocked, isLoading, isError, serverEntries } =
+    state;
+  const loadOk = !isLoading && !isError;
   return (
     <>
       {!agentApp && <McpPanelHeader state={state} actions={actions} />}
@@ -38,8 +45,45 @@ const UnifiedMcpPanel: React.FC<UnifiedMcpPanelProps> = ({
             className="px-6 pt-3 empty:hidden"
           />
         )}
-        <McpPanelToolbar state={state} actions={actions} />
-        <McpServerList state={state} actions={actions} />
+        <div className="shrink-0 px-6 pt-1">
+          <PageTabs<"installed" | "discover">
+            size={agentApp ? "sm" : undefined}
+            aria-label={t("mcpPage.viewAria")}
+            idPrefix="mcp-view"
+            className="h-11"
+            value={view}
+            onValueChange={(next) => {
+              if (next === "discover" && navigationBlocked) return;
+              setView(next);
+            }}
+            items={[
+              {
+                value: "installed",
+                label: loadOk
+                  ? t("mcpPage.viewInstalledCount", {
+                      count: serverEntries.length,
+                    })
+                  : t("mcpPage.viewInstalled"),
+              },
+              {
+                value: "discover",
+                label: t("mcpPage.viewDiscover"),
+              },
+            ]}
+          />
+        </div>
+        {view === "discover" ? (
+          <McpDiscoverView
+            existingServers={state.serversMap ?? {}}
+            disabled={state.controlsDisabled}
+            onInstall={actions.openAddWithPreset}
+          />
+        ) : (
+          <>
+            <McpPanelToolbar state={state} actions={actions} />
+            <McpServerList state={state} actions={actions} />
+          </>
+        )}
       </div>
       <McpPanelDialogs state={state} actions={actions} />
     </>

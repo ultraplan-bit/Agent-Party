@@ -5,6 +5,7 @@ import { toast } from "@/lib/toast";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import type { McpServer, McpServerSpec } from "@/types";
 import { mcpPresets, getMcpPresetWithDescription } from "@/config/mcpPresets";
+import { buildCatalogServerSpec } from "@/config/mcpCatalog";
 import {
   profilesApi,
   SCOPE_RESPONSE_KEY,
@@ -52,6 +53,7 @@ import {
 export function useMcpEditor({
   editingId,
   initialData,
+  initialPreset,
   existingServers = {},
   agentApp,
   visibleAppIds = APP_IDS_WITH.mcp,
@@ -193,14 +195,43 @@ export function useMcpEditor({
     }
   };
 
-  const [name, setName] = useState(editingId ?? "");
+  const [name, setName] = useState(() =>
+    editingId
+      ? editingId
+      : initialPreset
+        ? uniqueId(initialPreset.id, Object.keys(existingServers))
+        : "",
+  );
   const [conn, setConn] = useState<McpDraftConnection>(() =>
-    connectionOf(initialData?.server ?? { type: "stdio" }),
+    connectionOf(
+      initialData?.server ??
+        (initialPreset
+          ? buildCatalogServerSpec(initialPreset)
+          : { type: "stdio" }),
+    ),
   );
   const [apps, setApps] = useState<AppsState>(() =>
     appsOf(initialData, defaultEnabledApps ?? visibleAppIds),
   );
-  const [meta, setMeta] = useState<MetaDraft>(() => metaOf(initialData));
+  const [meta, setMeta] = useState<MetaDraft>(() => {
+    if (initialData) return metaOf(initialData);
+    if (!initialPreset) return emptyMeta();
+    const resolvedDesc = initialPreset.descriptionKey
+      ? t(initialPreset.descriptionKey, {
+          defaultValue: initialPreset.description ?? "",
+        })
+      : (initialPreset.description ?? "");
+    return {
+      name:
+        initialPreset.name && initialPreset.name !== initialPreset.id
+          ? initialPreset.name
+          : "",
+      description: resolvedDesc,
+      tags: initialPreset.tags.join(", "),
+      homepage: initialPreset.homepage ?? "",
+      docs: initialPreset.docs ?? initialPreset.repoUrl ?? "",
+    };
+  });
   const [metaOpen, setMetaOpen] = useState(false);
   const [tab, setTab] = useState<"form" | "json">("form");
   const [jsonText, setJsonText] = useState("");
@@ -208,7 +239,11 @@ export function useMcpEditor({
   const [revealJson, setRevealJson] = useState(false);
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const [attempted, setAttempted] = useState(false);
-  const [template, setTemplate] = useState<string | null>(null);
+  const [template, setTemplate] = useState<string | null>(() =>
+    initialPreset && mcpPresets.some((item) => item.id === initialPreset.id)
+      ? initialPreset.id
+      : null,
+  );
   const [pasteText, setPasteText] = useState("");
   const [paste, setPaste] = useState<
     | { ok: true; format: PasteFormat; name: string; count: number }

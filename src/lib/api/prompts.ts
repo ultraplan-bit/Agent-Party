@@ -40,6 +40,50 @@ export interface PiPromptTemplate {
   revision: string;
 }
 
+export interface PromptRepo {
+  id: string;
+  owner: string;
+  name: string;
+  branch: string;
+  subpath?: string;
+  mirrorUrl?: string;
+  enabled: boolean;
+}
+
+export interface PromptImportCandidate {
+  id: string;
+  name: string;
+  content: string;
+  description?: string;
+  tags: string[];
+  sourcePath: string;
+  sourceLabel: string;
+  existsInLibrary: boolean;
+}
+
+export interface PromptImportScanResult {
+  sourceLabel: string;
+  resolvedBranch?: string;
+  items: PromptImportCandidate[];
+  skipped: number;
+}
+
+export type PromptImportConflictStrategy = "skip" | "overwrite";
+
+export interface PromptBatchImportItem {
+  id: string;
+  name: string;
+  content: string;
+  description?: string;
+  tags: string[];
+}
+
+export interface PromptBatchImportResult {
+  imported: number;
+  overwritten: number;
+  skipped: number;
+}
+
 export const promptsApi = {
   async getPrompts(): Promise<Record<string, Prompt>> {
     return await invoke("get_prompts");
@@ -131,5 +175,56 @@ export const promptsApi = {
       slug,
       expectedRevision,
     });
+  },
+
+  async getPromptRepos(): Promise<PromptRepo[]> {
+    return await invoke("get_prompt_repos");
+  },
+
+  async addPromptRepo(params: {
+    spec: string;
+    branch?: string;
+    subpath?: string;
+    mirrorUrl?: string;
+  }): Promise<PromptRepo> {
+    return await invoke("add_prompt_repo", {
+      spec: params.spec,
+      branch: params.branch ?? null,
+      subpath: params.subpath ?? null,
+      mirrorUrl: params.mirrorUrl ?? null,
+    });
+  },
+
+  async removePromptRepo(id: string): Promise<void> {
+    return await invoke("remove_prompt_repo", { id });
+  },
+
+  async togglePromptRepo(id: string, enabled: boolean): Promise<void> {
+    return await invoke("toggle_prompt_repo", { id, enabled });
+  },
+
+  async scanPromptRepo(params: {
+    spec: string;
+    branch?: string;
+    subpath?: string;
+    mirrorUrl?: string;
+  }): Promise<PromptImportScanResult> {
+    return await invoke("scan_prompt_repo", {
+      spec: params.spec,
+      branch: params.branch ?? null,
+      subpath: params.subpath ?? null,
+      mirrorUrl: params.mirrorUrl ?? null,
+    });
+  },
+
+  async scanPromptDirectory(path: string): Promise<PromptImportScanResult> {
+    return await invoke("scan_prompt_directory", { path });
+  },
+
+  async importPromptsBatch(
+    items: PromptBatchImportItem[],
+    strategy: PromptImportConflictStrategy,
+  ): Promise<PromptBatchImportResult> {
+    return await invoke("import_prompts_batch", { items, strategy });
   },
 };

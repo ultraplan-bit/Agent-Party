@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Download, FileText, Plus } from "lucide-react";
+import { Compass, Download, FileText, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Prompt } from "@/lib/api";
 import { matchesSelectedTags } from "@/components/resources/ResourceTagFilterBar";
@@ -19,6 +19,9 @@ interface PromptLibraryProps {
   listLabel: string;
   disabled?: boolean;
   libraryOnly?: boolean;
+  batchMode?: boolean;
+  selectedIds?: ReadonlySet<string>;
+  onToggleSelect?: (id: string, checked: boolean) => void;
   appliedPromptId?: string | null;
   appliedMatchesLibrary?: boolean;
   activeTags?: string[];
@@ -59,6 +62,9 @@ export function PromptLibrary({
   listLabel,
   disabled = false,
   libraryOnly = false,
+  batchMode = false,
+  selectedIds,
+  onToggleSelect,
   appliedPromptId,
   appliedMatchesLibrary = false,
   activeTags = [],
@@ -118,6 +124,13 @@ export function PromptLibrary({
             first={index === 0}
             disabled={disabled}
             libraryOnly={libraryOnly}
+            batchMode={batchMode}
+            checked={Boolean(selectedIds?.has(id))}
+            onPick={
+              onToggleSelect
+                ? (checked) => onToggleSelect(id, checked)
+                : undefined
+            }
             isApplied={appliedPromptId === id && appliedMatchesLibrary}
             onApply={onApply}
             onUsage={onUsage}
@@ -141,6 +154,7 @@ interface PromptEmptyStateProps {
   disabled?: boolean;
   onImport: () => void;
   onAdd: () => void;
+  onDiscover?: () => void;
 }
 
 /**
@@ -153,6 +167,7 @@ export function PromptEmptyState({
   disabled = false,
   onImport,
   onAdd,
+  onDiscover,
 }: PromptEmptyStateProps) {
   const { t } = useTranslation();
   const hasFile = Boolean(fileText?.trim());
@@ -198,7 +213,7 @@ export function PromptEmptyState({
           </div>
         </div>
       ) : null}
-      <div className="mt-2 flex gap-2">
+      <div className="mt-2 flex flex-wrap justify-center gap-2">
         {hasFile ? (
           <Button
             variant="neutral"
@@ -209,6 +224,17 @@ export function PromptEmptyState({
           >
             <Download className="h-3.5 w-3.5" />
             {t("prompts.importExisting")}
+          </Button>
+        ) : null}
+        {onDiscover ? (
+          <Button
+            variant="neutral"
+            size="regular"
+            disabled={disabled}
+            onClick={onDiscover}
+          >
+            <Compass className="h-3.5 w-3.5" />
+            {t("prompts.discover.tabLabel")}
           </Button>
         ) : null}
         <Button

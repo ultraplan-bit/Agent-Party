@@ -4,6 +4,7 @@ import {
   ResourceUsageSheet,
 } from "@/components/resources/ResourceUsageSheet";
 import { ResourceTagsDialog } from "@/components/resources/ResourceTagsDialog";
+import { BatchResourceTagsDialog } from "@/components/resources/BatchResourceTagsDialog";
 import { V7ConfirmDialog } from "@/components/mcp/formBits";
 import { SkillImportDialog } from "../SkillImportDialog";
 import { SkillRestoreDialog } from "../SkillRestoreDialog";
@@ -26,6 +27,9 @@ export function SkillsPanelDialogs({
     | "tagOptions"
     | "editingTagsSkill"
     | "setEditingTagsSkillId"
+    | "batchTagsOpen"
+    | "setBatchTagsOpen"
+    | "selected"
     | "updateTagsMutation"
     | "fails"
     | "confirm"
@@ -59,7 +63,11 @@ export function SkillsPanelDialogs({
   >;
   writes: Pick<
     SkillWriteActions,
-    "writeOne" | "uninstallIds" | "updateIds" | "handleSaveSkillTags"
+    | "writeOne"
+    | "uninstallIds"
+    | "updateIds"
+    | "handleSaveSkillTags"
+    | "handleBatchUpdateSkillTags"
   >;
   transfers: Pick<
     SkillTransferActions,
@@ -77,6 +85,9 @@ export function SkillsPanelDialogs({
     tagOptions,
     editingTagsSkill,
     setEditingTagsSkillId,
+    batchTagsOpen,
+    setBatchTagsOpen,
+    selected,
     updateTagsMutation,
     fails,
     confirm,
@@ -108,7 +119,13 @@ export function SkillsPanelDialogs({
     nUpdates,
     uninstallTargets,
   } = state;
-  const { writeOne, uninstallIds, updateIds, handleSaveSkillTags } = writes;
+  const {
+    writeOne,
+    uninstallIds,
+    updateIds,
+    handleSaveSkillTags,
+    handleBatchUpdateSkillTags,
+  } = writes;
   const {
     handleImport,
     handleRestoreFromBackup,
@@ -295,6 +312,20 @@ export function SkillsPanelDialogs({
           saving={updateTagsMutation.isPending || writePending}
           onSave={(tags) => void handleSaveSkillTags(editingTagsSkill.id, tags)}
           onClose={() => setEditingTagsSkillId(null)}
+        />
+      )}
+
+      {batchTagsOpen && (
+        <BatchResourceTagsDialog
+          open
+          selectedCount={selected.size}
+          selectedItemsTags={installedSkills
+            .filter((skill) => selected.has(skill.id))
+            .map((skill) => skill.tags)}
+          suggestedTags={tagOptions.map((item) => item.tag)}
+          saving={updateTagsMutation.isPending || writePending}
+          onApply={(mode, tags) => void handleBatchUpdateSkillTags(mode, tags)}
+          onClose={() => setBatchTagsOpen(false)}
         />
       )}
 
