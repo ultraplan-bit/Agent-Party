@@ -107,7 +107,9 @@ describe("PromptPanel batch operations and Discover & Import", () => {
     const filterRegion = screen.getByRole("region", {
       name: "resourceTags.filterAria",
     });
-    fireEvent.click(within(filterRegion).getByRole("button", { name: /^review/ }));
+    fireEvent.click(
+      within(filterRegion).getByRole("button", { name: /^review/ }),
+    );
     expect(screen.queryByText("Docs Rules")).toBeNull();
 
     // One-click select all tagged items enters batch mode with p1 & p2 checked
@@ -154,11 +156,124 @@ describe("PromptPanel batch operations and Discover & Import", () => {
     expect(library.p3).toBeDefined();
   });
 
+  it("adds and scans a market, restores candidates on return, and imports only on request", async () => {
+    const repo = {
+      id: "example/prompts@main",
+      owner: "example",
+      name: "prompts",
+      branch: "main",
+      enabled: true,
+    };
+    vi.spyOn(promptsApi, "addPromptRepo").mockImplementation(async () => {
+      vi.mocked(promptsApi.getPromptRepos).mockResolvedValue([repo]);
+      return repo;
+    });
+    const scan = vi.spyOn(promptsApi, "scanPromptRepo").mockResolvedValue({
+      sourceLabel: repo.id,
+      resolvedBranch: "main",
+      skipped: 0,
+      failures: [],
+      items: [
+        {
+          id: "market-rule",
+          name: "Market Rule",
+          content: "Use good rules.",
+          tags: [],
+          sourcePath: "rule.md",
+          sourceLabel: repo.id,
+          existsInLibrary: false,
+        },
+      ],
+    });
+    renderPromptPanel();
+    await screen.findByText("Review Rules");
+    fireEvent.click(
+      screen.getByRole("tab", { name: "prompts.discover.tabLabel" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "prompts.discover.sourceGithub" }),
+    );
+    fireEvent.change(screen.getByLabelText("prompts.discover.repoSpecLabel"), {
+      target: { value: "https://github.com/example/prompts" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "prompts.discover.addAndScanRepo" }),
+    );
+    await waitFor(() => expect(promptsApi.addPromptRepo).toHaveBeenCalled());
+    await waitFor(() => expect(scan).toHaveBeenCalled());
+    await waitFor(() => expect(toastMocks.error.mock.calls).toEqual([]));
+    await waitFor(() =>
+      expect(document.body.textContent).toContain("Market Rule"),
+    );
+    expect(promptsApi.importPromptsBatch).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "prompts.discover.scanRepo" }),
+      ).toBeEnabled(),
+    );
+    const scansBeforeReturn = scan.mock.calls.length;
+    fireEvent.click(
+      screen.getByRole("tab", { name: "prompts.library.viewCount" }),
+    );
+    fireEvent.click(
+      screen.getByRole("tab", { name: "prompts.discover.tabLabel" }),
+    );
+    expect(await screen.findByText("Market Rule")).toBeInTheDocument();
+    expect(scan).toHaveBeenCalledTimes(scansBeforeReturn);
+    fireEvent.click(
+      screen.getByRole("button", { name: "prompts.discover.importOne" }),
+    );
+    await waitFor(() =>
+      expect(promptsApi.importPromptsBatch).toHaveBeenCalledWith(
+        [expect.objectContaining({ id: "market-rule" })],
+        "skip",
+      ),
+    );
+  });
+
+  it("automatically scans enabled saved repositories and shows errors in the page", async () => {
+    vi.mocked(promptsApi.getPromptRepos).mockResolvedValue([
+      {
+        id: "disabled",
+        owner: "example",
+        name: "disabled",
+        branch: "main",
+        enabled: false,
+      },
+      {
+        id: "enabled",
+        owner: "example",
+        name: "enabled",
+        branch: "main",
+        enabled: true,
+      },
+    ]);
+    const scan = vi
+      .spyOn(promptsApi, "scanPromptRepo")
+      .mockRejectedValue(new Error("GitHub API HTTP 403"));
+    renderPromptPanel();
+    await screen.findByText("Review Rules");
+    fireEvent.click(
+      screen.getByRole("tab", { name: "prompts.discover.tabLabel" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "prompts.discover.sourceGithub" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "GitHub API HTTP 403",
+    );
+    expect(scan).toHaveBeenCalledTimes(1);
+    expect(scan).toHaveBeenCalledWith(
+      expect.objectContaining({ spec: "example/enabled" }),
+    );
+  });
+
   it("imports built-in templates and scans GitHub repos and local directories in Discover view", async () => {
     const scanRepoSpy = vi
       .spyOn(promptsApi, "scanPromptRepo")
       .mockResolvedValue({
         sourceLabel: "acme/prompts@main",
+        failures: [],
         resolvedBranch: "main",
         skipped: 1,
         items: [
@@ -178,6 +293,7 @@ describe("PromptPanel batch operations and Discover & Import", () => {
       .spyOn(promptsApi, "scanPromptDirectory")
       .mockResolvedValue({
         sourceLabel: "my-prompts",
+        failures: [],
         skipped: 0,
         items: [
           {
@@ -218,14 +334,12 @@ describe("PromptPanel batch operations and Discover & Import", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "prompts.discover.sourceGithub" }),
     );
-    fireEvent.change(
-      screen.getByLabelText("prompts.discover.repoSpecLabel"),
-      { target: { value: "acme/prompts@main" } },
-    );
-    fireEvent.change(
-      screen.getByLabelText("prompts.discover.mirrorLabel"),
-      { target: { value: "https://ghfast.top" } },
-    );
+    fireEvent.change(screen.getByLabelText("prompts.discover.repoSpecLabel"), {
+      target: { value: "acme/prompts@main" },
+    });
+    fireEvent.change(screen.getByLabelText("prompts.discover.mirrorLabel"), {
+      target: { value: "https://ghfast.top" },
+    });
     fireEvent.click(
       screen.getByRole("button", { name: "prompts.discover.scanOnce" }),
     );

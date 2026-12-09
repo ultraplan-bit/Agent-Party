@@ -50,6 +50,23 @@ interface PromptDiscoverViewProps {
 }
 
 const PROMPT_REPOS_QUERY_KEY = ["prompts", "repos"] as const;
+const PROMPT_SCAN_SELECTION_KEY = ["promptDiscovery", "selection"] as const;
+
+type RepoScanParams = {
+  spec: string;
+  branch?: string;
+  subpath?: string;
+  mirrorUrl?: string;
+  repoId?: string;
+};
+
+const scanParamsForRepo = (repo: PromptRepo): RepoScanParams => ({
+  spec: `${repo.owner}/${repo.name}`,
+  branch: repo.branch,
+  subpath: repo.subpath,
+  mirrorUrl: repo.mirrorUrl,
+  repoId: repo.id,
+});
 
 export function PromptDiscoverView({
   existingPrompts,
@@ -58,7 +75,11 @@ export function PromptDiscoverView({
 }: PromptDiscoverViewProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [source, setSource] = useState<DiscoverSource>("templates");
+  const [source, setSource] = useState<DiscoverSource>(() =>
+    queryClient.getQueryData(PROMPT_SCAN_SELECTION_KEY)
+      ? "github"
+      : "templates",
+  );
   const [strategy, setStrategy] =
     useState<PromptImportConflictStrategy>("skip");
   const [importing, setImporting] = useState(false);
@@ -77,7 +98,11 @@ export function PromptDiscoverView({
   const [repoSubpath, setRepoSubpath] = useState("");
   const [repoMirror, setRepoMirror] = useState("");
   const [repoBusy, setRepoBusy] = useState(false);
-  const [repoScan, setRepoScan] = useState<PromptImportScanResult | null>(null);
+  const [scanParams, setScanParams] = useState<RepoScanParams | null>(
+    () =>
+      queryClient.getQueryData<RepoScanParams>(PROMPT_SCAN_SELECTION_KEY) ??
+      null,
+  );
   const [repoScanSearch, setRepoScanSearch] = useState("");
   const [selectedRepoItemIds, setSelectedRepoItemIds] = useState<Set<string>>(
     new Set(),
@@ -100,6 +125,30 @@ export function PromptDiscoverView({
     networkMode: "always",
   });
   const repos = reposQuery.data ?? [];
+  const selectedRepo = scanParams?.repoId
+    ? repos.find((repo) => repo.id === scanParams.repoId && repo.enabled)
+    : undefined;
+  const fallbackRepo = repos.find((repo) => repo.enabled);
+  const activeScanParams =
+    scanParams && !scanParams.repoId
+      ? scanParams
+      : selectedRepo
+        ? scanParamsForRepo(selectedRepo)
+        : fallbackRepo
+          ? scanParamsForRepo(fallbackRepo)
+          : null;
+  const scanEnabled = source === "github" && activeScanParams !== null;
+  const repoScanQuery = useQuery({
+    queryKey: ["promptDiscovery", "scan", activeScanParams],
+    queryFn: () => promptsApi.scanPromptRepo(activeScanParams!),
+    enabled: scanEnabled,
+    networkMode: "always",
+    staleTime: Infinity,
+    retry: false,
+  });
+  const repoScan = scanEnabled ? repoScanQuery.data : undefined;
+  const repoScanning = scanEnabled && repoScanQuery.isFetching;
+  const repoControlsDisabled = repoBusy || repoScanning || disabled;
 
   const templateCandidates = useMemo<PromptImportCandidate[]>(() => {
     return BUILTIN_PROMPT_TEMPLATES.map((tpl) => ({
@@ -155,14 +204,17 @@ export function PromptDiscoverView({
         setSelectedTemplateIds(new Set());
       } else if (source === "github" && repoScan) {
         const importedIds = new Set(items.map((item) => item.id));
-        setRepoScan({
-          ...repoScan,
-          items: repoScan.items.map((item) =>
-            importedIds.has(item.id)
-              ? { ...item, existsInLibrary: true }
-              : item,
-          ),
-        });
+        queryClient.setQueryData<PromptImportScanResult>(
+          ["promptDiscovery", "scan", activeScanParams],
+          {
+            ...repoScan,
+            items: repoScan.items.map((item) =>
+              importedIds.has(item.id)
+                ? { ...item, existsInLibrary: true }
+                : item,
+            ),
+          },
+        );
         setSelectedRepoItemIds(new Set());
       } else if (source === "local" && localScan) {
         const importedIds = new Set(items.map((item) => item.id));
@@ -195,19 +247,21 @@ export function PromptDiscoverView({
         subpath: repoSubpath.trim() || undefined,
         mirrorUrl: repoMirror.trim() || undefined,
       });
-      await queryClient.invalidateQueries({ queryKey: PROMPT_REPOS_QUERY_KEY });
+      await queryClient.cancelQueries({ queryKey: PROMPT_REPOS_QUERY_KEY });
+      queryClient.setQueryData<PromptRepo[]>(
+        PROMPT_REPOS_QUERY_KEY,
+        (previous = []) => [
+          ...previous.filter((repo) => repo.id !== added.id),
+          added,
+        ],
+      );
       toast.success(t("prompts.discover.repoAdded", { repo: added.id }), {
         closeButton: true,
       });
       setRepoSpec("");
       setRepoBranch("");
       setRepoSubpath("");
-      await handleScanRepo({
-        spec: `${added.owner}/${added.name}`,
-        branch: added.branch,
-        subpath: added.subpath,
-        mirrorUrl: added.mirrorUrl,
-      });
+      await handleScanRepo(scanParamsForRepo(added));
     } catch (error) {
       toast.error(
         extractErrorMessage(error) || t("prompts.discover.repoAddFailed"),
@@ -217,17 +271,19 @@ export function PromptDiscoverView({
     }
   };
 
-  const handleScanRepo = async (params: {
-    spec: string;
-    branch?: string;
-    subpath?: string;
-    mirrorUrl?: string;
-  }) => {
+  const handleScanRepo = async (params: RepoScanParams) => {
     if (!params.spec.trim()) return;
     setRepoBusy(true);
+    setScanParams(params);
+    queryClient.setQueryData(PROMPT_SCAN_SELECTION_KEY, params);
     try {
-      const scan = await promptsApi.scanPromptRepo(params);
-      setRepoScan(scan);
+      const scan = await queryClient.fetchQuery({
+        queryKey: ["promptDiscovery", "scan", params],
+        queryFn: () => promptsApi.scanPromptRepo(params),
+        networkMode: "always",
+        staleTime: 0,
+        retry: false,
+      });
       setRepoScanSearch("");
       setSelectedRepoItemIds(
         new Set(
@@ -251,6 +307,11 @@ export function PromptDiscoverView({
   const handleToggleRepo = async (repo: PromptRepo, enabled: boolean) => {
     try {
       await promptsApi.togglePromptRepo(repo.id, enabled);
+      if (enabled) {
+        const params = scanParamsForRepo(repo);
+        setScanParams(params);
+        queryClient.setQueryData(PROMPT_SCAN_SELECTION_KEY, params);
+      }
       await queryClient.invalidateQueries({ queryKey: PROMPT_REPOS_QUERY_KEY });
     } catch (error) {
       toast.error(extractErrorMessage(error) || t("common.error"));
@@ -260,6 +321,17 @@ export function PromptDiscoverView({
   const handleRemoveRepo = async (repo: PromptRepo) => {
     try {
       await promptsApi.removePromptRepo(repo.id);
+      if (scanParams?.repoId === repo.id) {
+        setScanParams(null);
+        queryClient.removeQueries({
+          queryKey: PROMPT_SCAN_SELECTION_KEY,
+          exact: true,
+        });
+      }
+      queryClient.removeQueries({
+        queryKey: ["promptDiscovery", "scan", scanParamsForRepo(repo)],
+        exact: true,
+      });
       await queryClient.invalidateQueries({ queryKey: PROMPT_REPOS_QUERY_KEY });
       toast.success(t("prompts.discover.repoRemoved", { repo: repo.id }), {
         closeButton: true,
@@ -607,7 +679,7 @@ export function PromptDiscoverView({
       )}
 
       {source === "github" && (
-        <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto scroll-stable">
           <div className="rounded-panel border border-border bg-surface p-4">
             <div className="grid gap-3 md:grid-cols-2">
               <div className="space-y-1 md:col-span-2">
@@ -620,7 +692,7 @@ export function PromptDiscoverView({
                 <Input
                   id="prompt-repo-spec"
                   value={repoSpec}
-                  disabled={repoBusy || disabled}
+                  disabled={repoControlsDisabled}
                   placeholder={t("prompts.discover.repoSpecPlaceholder")}
                   onChange={(event) => setRepoSpec(event.target.value)}
                 />
@@ -635,7 +707,7 @@ export function PromptDiscoverView({
                 <Input
                   id="prompt-repo-branch"
                   value={repoBranch}
-                  disabled={repoBusy || disabled}
+                  disabled={repoControlsDisabled}
                   placeholder={t("prompts.discover.branchPlaceholder")}
                   onChange={(event) => setRepoBranch(event.target.value)}
                 />
@@ -650,7 +722,7 @@ export function PromptDiscoverView({
                 <Input
                   id="prompt-repo-subpath"
                   value={repoSubpath}
-                  disabled={repoBusy || disabled}
+                  disabled={repoControlsDisabled}
                   placeholder={t("prompts.discover.subpathPlaceholder")}
                   onChange={(event) => setRepoSubpath(event.target.value)}
                 />
@@ -665,7 +737,7 @@ export function PromptDiscoverView({
                 <Input
                   id="prompt-repo-mirror"
                   value={repoMirror}
-                  disabled={repoBusy || disabled}
+                  disabled={repoControlsDisabled}
                   placeholder={t("prompts.discover.mirrorPlaceholder")}
                   onChange={(event) => setRepoMirror(event.target.value)}
                 />
@@ -680,7 +752,7 @@ export function PromptDiscoverView({
                 type="button"
                 variant="solid"
                 size="compact"
-                disabled={repoBusy || disabled || !repoSpec.trim()}
+                disabled={repoControlsDisabled || !repoSpec.trim()}
                 onClick={() => void handleAddRepo()}
               >
                 {repoBusy ? (
@@ -694,7 +766,7 @@ export function PromptDiscoverView({
                 type="button"
                 variant="neutral"
                 size="compact"
-                disabled={repoBusy || disabled || !repoSpec.trim()}
+                disabled={repoControlsDisabled || !repoSpec.trim()}
                 onClick={() =>
                   void handleScanRepo({
                     spec: repoSpec.trim(),
@@ -726,7 +798,7 @@ export function PromptDiscoverView({
                         repo: repo.id,
                       })}
                       checked={repo.enabled}
-                      disabled={repoBusy || disabled}
+                      disabled={repoControlsDisabled}
                       onCheckedChange={(checked) =>
                         void handleToggleRepo(repo, checked === true)
                       }
@@ -749,14 +821,9 @@ export function PromptDiscoverView({
                         type="button"
                         variant="neutral"
                         size="compact"
-                        disabled={repoBusy || disabled}
+                        disabled={repoControlsDisabled || !repo.enabled}
                         onClick={() =>
-                          void handleScanRepo({
-                            spec: `${repo.owner}/${repo.name}`,
-                            branch: repo.branch,
-                            subpath: repo.subpath,
-                            mirrorUrl: repo.mirrorUrl,
-                          })
+                          void handleScanRepo(scanParamsForRepo(repo))
                         }
                       >
                         <RefreshCw className="h-3.5 w-3.5" />
@@ -787,7 +854,7 @@ export function PromptDiscoverView({
                         aria-label={t("prompts.discover.removeRepoAria", {
                           repo: repo.id,
                         })}
-                        disabled={repoBusy || disabled}
+                        disabled={repoControlsDisabled}
                         onClick={() => void handleRemoveRepo(repo)}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -799,6 +866,33 @@ export function PromptDiscoverView({
             </div>
           )}
 
+          {repoScanning && (
+            <p role="status" className="text-caption text-fg-2">
+              {t("common.loading")}
+            </p>
+          )}
+          {scanEnabled && repoScanQuery.isError && (
+            <p role="alert" className="text-caption text-danger-text">
+              {extractErrorMessage(repoScanQuery.error) ||
+                t("prompts.discover.scanFailed")}
+            </p>
+          )}
+          {repoScan?.failures.map((failure) => (
+            <p
+              key={failure}
+              role="alert"
+              className="text-caption text-danger-text"
+            >
+              {failure}
+            </p>
+          ))}
+          {repoScan && (
+            <p role="status" className="text-caption text-fg-2">
+              {t("prompts.discover.scanSummary", {
+                count: repoScan.items.length,
+              })}
+            </p>
+          )}
           {repoScan &&
             renderCandidateList({
               items: repoScan.items,

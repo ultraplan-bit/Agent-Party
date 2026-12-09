@@ -40,6 +40,17 @@ pub fn cancel_mcp_connectivity_checks(batch_id: String) {
 
 use crate::app_config::McpServer;
 
+/// Read repository catalogs for preview; this does not install any servers.
+#[tauri::command]
+pub async fn scan_mcp_repo(
+    repo: crate::services::skill::SkillRepo,
+    service: State<'_, super::skill::SkillServiceState>,
+) -> Result<serde_json::Value, String> {
+    crate::services::mcp_catalog::scan_repo(&service.0, &repo)
+        .await
+        .map_err(|error| error.to_string())
+}
+
 /// 获取所有 MCP 服务器（统一结构）
 #[tauri::command]
 pub async fn get_mcp_servers(

@@ -1,5 +1,6 @@
 import { isWindows } from "@/lib/platform";
 import type { McpServerSpec } from "@/types";
+import { normalizeSpec, recognizePaste } from "@/components/mcp/mcpDraft";
 
 export type McpCatalogCategory = "search" | "dev" | "data" | "productivity";
 
@@ -176,9 +177,7 @@ export const MCP_CATALOG_ENTRIES: readonly McpCatalogEntry[] = [
     descriptionKey: "mcpPage.discover.items.filesystem",
     tags: ["files", "local", "stdio"],
     transport: "stdio",
-    server: createNpxSpec("@modelcontextprotocol/server-filesystem", [
-      "-y",
-    ]),
+    server: createNpxSpec("@modelcontextprotocol/server-filesystem", ["-y"]),
     homepage: "https://github.com/modelcontextprotocol/servers",
     docs: "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
     repoUrl: "https://github.com/modelcontextprotocol/servers",
@@ -399,38 +398,69 @@ export function parseCustomMcpCatalogJson(
   } catch (error) {
     return { ok: false, error: String(error) };
   }
+  const pasted = isRecord(parsed) ? recognizePaste(raw) : null;
   const list = Array.isArray(parsed)
     ? parsed
     : isRecord(parsed) && Array.isArray(parsed.entries)
       ? parsed.entries
-      : null;
+      : pasted?.ok
+        ? pasted.items.map(({ name, spec }) => ({ id: name, server: spec }))
+        : null;
   if (!list) {
-    return { ok: false, error: "Expected a JSON array or { entries: [...] }" };
+    return {
+      ok: false,
+      error:
+        "Expected a JSON array, { entries: [...] }, or an MCP configuration",
+    };
   }
 
   const entries: McpCatalogEntry[] = [];
-  for (const item of list) {
-    if (!isRecord(item)) continue;
+  for (const [index, item] of list.entries()) {
+    const invalid = (reason: string) => ({
+      ok: false as const,
+      error: `Entry ${index + 1}: ${reason}`,
+    });
+    if (!isRecord(item)) return invalid("Expected an object");
     const id = typeof item.id === "string" ? item.id.trim() : "";
     const name = typeof item.name === "string" ? item.name.trim() : id;
-    if (!id || !isRecord(item.server)) continue;
+    if (!id || /\s/.test(id) || !isRecord(item.server)) {
+      return invalid(
+        "A server ID without spaces and a server object are required",
+      );
+    }
 
-    const rawServer = item.server;
-    const rawType =
-      rawServer.type === "http" || rawServer.type === "sse"
-        ? rawServer.type
-        : "stdio";
+    const rawServer = normalizeSpec(item.server);
+    const rawType = rawServer.type;
+    if (rawType !== "stdio" && rawType !== "http" && rawType !== "sse") {
+      return invalid("Unsupported MCP transport");
+    }
     if (
       rawType === "stdio" &&
       (typeof rawServer.command !== "string" || !rawServer.command.trim())
     ) {
-      continue;
+      return invalid("A stdio command is required");
     }
     if (
-      (rawType === "http" || rawType === "sse") &&
-      (typeof rawServer.url !== "string" || !rawServer.url.trim())
+      rawType !== "stdio" &&
+      (typeof rawServer.url !== "string" ||
+        !/^https?:\/\//i.test(rawServer.url))
     ) {
-      continue;
+      return invalid("An HTTP or HTTPS server URL is required");
+    }
+    if (
+      (rawServer.args !== undefined &&
+        (!Array.isArray(rawServer.args) ||
+          rawServer.args.some((arg) => typeof arg !== "string"))) ||
+      [rawServer.env, rawServer.headers].some(
+        (value) =>
+          value !== undefined &&
+          (!isRecord(value) ||
+            Object.values(value).some((item) => typeof item !== "string")),
+      )
+    ) {
+      return invalid(
+        "Arguments, environment variables and headers must contain strings",
+      );
     }
 
     const category: McpCatalogCategory =
@@ -441,7 +471,9 @@ export function parseCustomMcpCatalogJson(
 
     const tags = Array.isArray(item.tags)
       ? item.tags
-          .filter((t): t is string => typeof t === "string" && Boolean(t.trim()))
+          .filter(
+            (t): t is string => typeof t === "string" && Boolean(t.trim()),
+          )
           .map((t) => t.trim())
       : [rawType];
 
@@ -509,7 +541,7 @@ export function saveCustomMcpCatalog(entries: McpCatalogEntry[]): void {
         JSON.stringify(entries),
       );
     }
-  } catch {
-    // ignore storage quota errors
+  } catch (error) {
+    throw new Error(`Could not save MCP catalog: ${String(error)}`);
   }
 }

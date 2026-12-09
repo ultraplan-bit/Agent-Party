@@ -295,7 +295,7 @@ impl SkillService {
 
     /// 下载仓库并套上总时长上限。停滞判定在 `download_and_extract` 里逐块做，
     /// 这里只兜底「一直有零星数据却始终下不完」这种不该无限挂着的情况。
-    pub(super) async fn download_repo_bounded(
+    pub(crate) async fn download_repo_bounded(
         &self,
         repo: &SkillRepo,
     ) -> Result<(tempfile::TempDir, String)> {

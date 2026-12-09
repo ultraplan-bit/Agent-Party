@@ -10,6 +10,9 @@ import {
 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { settingsApi } from "@/lib/api";
+import { mcpApi } from "@/lib/api/mcp";
+import { parseRepoUrl, isInsecureRepoUrl } from "@/components/skills/repoUrl";
+import { MONO_FIELD_CLASS } from "./formBits";
 import type { McpServer } from "@/types";
 import {
   MCP_CATALOG_ENTRIES,
@@ -87,6 +90,9 @@ export function McpDiscoverView({
   const [customDialogOpen, setCustomDialogOpen] = useState(false);
   const [customJsonDraft, setCustomJsonDraft] = useState("");
   const [customError, setCustomError] = useState("");
+  const [repoUrl, setRepoUrl] = useState("");
+  const [repoBranch, setRepoBranch] = useState("");
+  const [loadingRepo, setLoadingRepo] = useState(false);
 
   const allEntries = useMemo<McpCatalogEntry[]>(() => {
     const byId = new Map<string, McpCatalogEntry>();
@@ -137,32 +143,74 @@ export function McpDiscoverView({
 
   const openCustomDialog = () => {
     setCustomJsonDraft(
-      customEntries.length > 0
-        ? JSON.stringify(customEntries, null, 2)
-        : CUSTOM_CATALOG_EXAMPLE,
+      customEntries.length > 0 ? JSON.stringify(customEntries, null, 2) : "",
     );
     setCustomError("");
+    setRepoUrl("");
+    setRepoBranch("");
     setCustomDialogOpen(true);
   };
 
-  const handleSaveCustomCatalog = () => {
-    if (!customJsonDraft.trim()) {
-      setCustomEntries([]);
-      saveCustomMcpCatalog([]);
-      setCustomDialogOpen(false);
-      toast.success(t("mcpPage.discover.customCleared"), { closeButton: true });
+  const handleLoadRepo = async () => {
+    const repo = parseRepoUrl(repoUrl);
+    if (!repo || isInsecureRepoUrl(repoUrl)) {
+      setCustomError(t("skills.repo.invalidUrl"));
       return;
     }
-    const parsed = parseCustomMcpCatalogJson(customJsonDraft);
+    const draft = customJsonDraft.trim()
+      ? parseCustomMcpCatalogJson(customJsonDraft)
+      : { ok: true as const, entries: [] };
+    if (!draft.ok) {
+      setCustomError(draft.error);
+      return;
+    }
+    setCustomError("");
+    setLoadingRepo(true);
+    try {
+      const result = await mcpApi.scanRepo({
+        ...repo,
+        branch: repoBranch.trim() || "main",
+        enabled: true,
+      });
+      const parsed = parseCustomMcpCatalogJson(JSON.stringify(result));
+      if (!parsed.ok) throw new Error(parsed.error);
+      const byId = new Map(draft.entries.map((entry) => [entry.id, entry]));
+      for (const entry of parsed.entries) byId.set(entry.id, entry);
+      setCustomJsonDraft(JSON.stringify([...byId.values()], null, 2));
+      toast.success(
+        t("mcpPage.discover.repoLoaded", { count: parsed.entries.length }),
+      );
+    } catch (error) {
+      setCustomError(String(error));
+    } finally {
+      setLoadingRepo(false);
+    }
+  };
+
+  const handleSaveCustomCatalog = () => {
+    const parsed = customJsonDraft.trim()
+      ? parseCustomMcpCatalogJson(customJsonDraft)
+      : { ok: true as const, entries: [] };
     if (!parsed.ok) {
       setCustomError(parsed.error);
       return;
     }
+    try {
+      saveCustomMcpCatalog(parsed.entries);
+    } catch (error) {
+      setCustomError(String(error));
+      return;
+    }
     setCustomEntries(parsed.entries);
-    saveCustomMcpCatalog(parsed.entries);
+    setSearch("");
+    setCategory("all");
+    setTransport("all");
+    setSelectedTags([]);
     setCustomDialogOpen(false);
     toast.success(
-      t("mcpPage.discover.customSaved", { count: parsed.entries.length }),
+      parsed.entries.length > 0
+        ? t("mcpPage.discover.customSaved", { count: parsed.entries.length })
+        : t("mcpPage.discover.customCleared"),
       { closeButton: true },
     );
   };
@@ -334,7 +382,9 @@ export function McpDiscoverView({
                               className="h-3 w-3 shrink-0"
                               aria-hidden="true"
                             />
-                            <span>{t("mcpPage.discover.requiredEnvTitle")}</span>
+                            <span>
+                              {t("mcpPage.discover.requiredEnvTitle")}
+                            </span>
                           </div>
                           <ul className="m-0 list-none space-y-1 p-0">
                             {entry.requiredEnv.map((env) => (
@@ -406,7 +456,12 @@ export function McpDiscoverView({
         )}
       </div>
 
-      <Dialog open={customDialogOpen} onOpenChange={setCustomDialogOpen}>
+      <Dialog
+        open={customDialogOpen}
+        onOpenChange={(open) => {
+          if (!loadingRepo) setCustomDialogOpen(open);
+        }}
+      >
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>{t("mcpPage.discover.customDialogTitle")}</DialogTitle>
@@ -415,8 +470,53 @@ export function McpDiscoverView({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 px-6 py-2">
+            <label
+              htmlFor="mcp-catalog-repo"
+              className="block text-caption font-medium"
+            >
+              {t("skills.repo.url")}
+            </label>
+            <input
+              id="mcp-catalog-repo"
+              className={MONO_FIELD_CLASS}
+              placeholder={t("skills.repo.urlPlaceholder")}
+              value={repoUrl}
+              disabled={loadingRepo}
+              onChange={(event) => setRepoUrl(event.target.value)}
+            />
+            <label
+              htmlFor="mcp-catalog-branch"
+              className="block text-caption font-medium"
+            >
+              {t("skills.repo.branch")}
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                id="mcp-catalog-branch"
+                className={MONO_FIELD_CLASS}
+                placeholder="main"
+                value={repoBranch}
+                disabled={loadingRepo}
+                onChange={(event) => setRepoBranch(event.target.value)}
+              />
+              <Button
+                type="button"
+                variant="neutral"
+                disabled={loadingRepo || !repoUrl.trim()}
+                onClick={() => void handleLoadRepo()}
+              >
+                {loadingRepo
+                  ? t("common.loading")
+                  : t("mcpPage.discover.loadRepo")}
+              </Button>
+            </div>
+            <p className="text-caption text-fg-3">
+              {t("mcpPage.discover.repoHint")}
+            </p>
             <textarea
+              disabled={loadingRepo}
               aria-label={t("mcpPage.discover.customJsonAria")}
+              placeholder={CUSTOM_CATALOG_EXAMPLE}
               value={customJsonDraft}
               onChange={(event) => {
                 setCustomJsonDraft(event.target.value);
@@ -436,6 +536,7 @@ export function McpDiscoverView({
             <Button
               type="button"
               variant="quiet"
+              disabled={loadingRepo}
               onClick={() => setCustomDialogOpen(false)}
             >
               {t("common.cancel")}
@@ -443,6 +544,7 @@ export function McpDiscoverView({
             <Button
               type="button"
               variant="solid"
+              disabled={loadingRepo}
               onClick={handleSaveCustomCatalog}
             >
               {t("common.save")}

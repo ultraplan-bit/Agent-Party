@@ -66,6 +66,7 @@ export interface PromptImportScanResult {
   resolvedBranch?: string;
   items: PromptImportCandidate[];
   skipped: number;
+  failures: string[];
 }
 
 export type PromptImportConflictStrategy = "skip" | "overwrite";

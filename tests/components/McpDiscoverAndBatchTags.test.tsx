@@ -1,5 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import UnifiedMcpPanel from "@/components/mcp/UnifiedMcpPanel";
 import {
@@ -8,6 +14,7 @@ import {
   parseCustomMcpCatalogJson,
 } from "@/config/mcpCatalog";
 import type { McpServer } from "@/types";
+import { mcpApi } from "@/lib/api/mcp";
 import { createTestQueryClient } from "../utils/testQueryClient";
 
 const mocks = vi.hoisted(() => ({
@@ -103,6 +110,26 @@ describe("mcpCatalog helpers", () => {
     expect(spec.env).toEqual({ GITHUB_PERSONAL_ACCESS_TOKEN: "" });
   });
 
+  it("accepts MCP configurations and rejects invalid entries without discarding good ones silently", () => {
+    const result = parseCustomMcpCatalogJson(
+      '{"mcpServers":{"remote":{"url":"https://example.com/mcp"},"local":{"command":"uvx"}}}',
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok)
+      expect(result.entries.map((entry) => entry.transport)).toEqual([
+        "http",
+        "stdio",
+      ]);
+    expect(
+      parseCustomMcpCatalogJson(
+        JSON.stringify([
+          { id: "valid", server: { command: "uvx" } },
+          { id: "invalid", server: { command: 42 } },
+        ]),
+      ),
+    ).toEqual({ ok: false, error: expect.stringContaining("Entry 2") });
+  });
+
   it("parses valid custom MCP catalog JSON and rejects invalid payloads", () => {
     const ok = parseCustomMcpCatalogJson(
       JSON.stringify([
@@ -183,6 +210,97 @@ describe("UnifiedMcpPanel Discover view and batch tag management", () => {
         tags: ["web", "docs", "prod"],
       });
     });
+  });
+
+  it("loads a repository catalog, saves it visibly despite filters, and restores it on return", async () => {
+    const scan = vi.spyOn(mcpApi, "scanRepo").mockResolvedValue({
+      entries: [
+        {
+          id: "team-search",
+          name: "Team Search",
+          server: { url: "https://example.com/mcp" },
+        },
+      ],
+    });
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <UnifiedMcpPanel agentApp="claude" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "mcpPage.viewDiscover" }));
+    fireEvent.change(screen.getByLabelText("mcpPage.discover.searchAria"), {
+      target: { value: "context7" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "mcpPage.discover.customSource" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("skills.repo.url"), {
+      target: { value: "https://github.com/example/catalog" },
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "mcpPage.discover.loadRepo" }),
+    );
+    await waitFor(() =>
+      expect(scan).toHaveBeenCalledWith({
+        owner: "example",
+        name: "catalog",
+        branch: "main",
+        enabled: true,
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        (
+          within(dialog).getByLabelText(
+            "mcpPage.discover.customJsonAria",
+          ) as HTMLTextAreaElement
+        ).value,
+      ).toContain("team-search"),
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "common.save" }),
+    );
+    expect(
+      await screen.findByTestId("mcp-discover-card-team-search"),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("tab", { name: "mcpPage.viewInstalledCount" }),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "mcpPage.viewDiscover" }));
+    expect(
+      screen.getByTestId("mcp-discover-card-team-search"),
+    ).toBeInTheDocument();
+    scan.mockRestore();
+  });
+
+  it("keeps the catalog editor open when persistence fails", async () => {
+    const save = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new Error("Storage full");
+      });
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <UnifiedMcpPanel agentApp="claude" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "mcpPage.viewDiscover" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "mcpPage.discover.customSource" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(
+      within(dialog).getByLabelText("mcpPage.discover.customJsonAria"),
+      { target: { value: '{"mcpServers":{"team":{"command":"test"}}}' } },
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "common.save" }),
+    );
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Storage full");
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("mcp-discover-card-team")).toBeNull();
+    save.mockRestore();
   });
 
   it("filters curated MCP catalog in Discover view and pre-fills McpFormModal on Install", async () => {
