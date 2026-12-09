@@ -1,0 +1,11 @@
+<svg width="208" height="208" viewBox="90 74 208 208" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title">
+  <title id="title">Agent Party menu bar template</title>
+  <defs>
+    <mask id="eyes" maskUnits="userSpaceOnUse" x="90" y="74" width="208" height="208" style="mask-type:luminance">
+      <rect x="90" y="74" width="208" height="208" fill="white"/>
+      <circle cx="160" cy="182" r="9.5" fill="black"/>
+      <path d="M 211,184 Q 224,170 237,184" fill="none" stroke="black" stroke-width="9" stroke-linecap="round"/>
+    </mask>
+  </defs>
+  <path d="M 150,134 Q 194,122 238,134 C 254,114 268,96 276,102 C 283,108 280,132 276,158 C 286,178 284,206 260,226 Q 194,252 128,226 C 104,206 102,178 112,158 C 108,132 105,108 112,102 C 120,96 134,114 150,134 Z" fill="black" mask="url(#eyes)"/>
+</svg>
