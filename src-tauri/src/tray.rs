@@ -29,7 +29,7 @@ use status::clear_app_problems;
 pub use actions::apply_tray_policy;
 pub use actions::{handle_tray_menu_event, show_main_window, TrayNavigation};
 pub(crate) use actions::{hide_main_to_tray, reveal_main_window};
-pub(crate) use menu::routing_in_use;
+pub(crate) use menu::{refresh_app_availability, routing_in_use};
 pub use native::{
     apply_tray_style, base_tray_icon, create_tray_menu, handle_tray_icon_event,
     native_menu_on_left_click, refresh_tray_menu, schedule_tray_status_check, TRAY_TOOLTIP_ENABLED,
