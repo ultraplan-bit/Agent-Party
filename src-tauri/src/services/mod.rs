@@ -14,6 +14,7 @@ pub mod exchange_rates;
 pub mod ip_diagnostics;
 pub mod kimi_oauth;
 pub mod mcp;
+pub(crate) mod mcp_catalog;
 pub mod mcp_connectivity;
 pub mod model_fetch;
 pub mod model_pricing;

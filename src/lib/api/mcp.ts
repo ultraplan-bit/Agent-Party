@@ -1,6 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { McpServer, McpServersMap, UnreadableEntry } from "@/types";
 import type { AppId } from "./types";
+import type { SkillRepo } from "./skills";
 
 export interface McpConnectivityResult {
   serverId: string;
@@ -9,6 +10,10 @@ export interface McpConnectivityResult {
 }
 
 export const mcpApi = {
+  async scanRepo(repo: SkillRepo): Promise<unknown> {
+    return await invoke("scan_mcp_repo", { repo });
+  },
+
   async startConnectivityChecks(
     serverIds: string[],
     onResult: (result: McpConnectivityResult) => void,

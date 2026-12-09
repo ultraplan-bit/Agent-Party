@@ -75,6 +75,7 @@ pub struct PromptImportScanResult {
     pub resolved_branch: Option<String>,
     pub items: Vec<PromptImportCandidate>,
     pub skipped: usize,
+    pub failures: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -177,7 +178,10 @@ pub fn validate_mirror_url(raw: Option<&str>) -> Result<Option<String>, AppError
         return Ok(None);
     };
     let test_str = if raw.contains("{url}") {
-        raw.replace("{url}", "https://raw.githubusercontent.com/owner/repo/main/a.md")
+        raw.replace(
+            "{url}",
+            "https://raw.githubusercontent.com/owner/repo/main/a.md",
+        )
     } else {
         raw.to_string()
     };
@@ -217,7 +221,10 @@ pub fn should_send_github_token(request_url: &str, mirror_url: Option<&str>) -> 
         return false;
     }
     matches!(
-        parsed.host_str().map(|host| host.to_ascii_lowercase()).as_deref(),
+        parsed
+            .host_str()
+            .map(|host| host.to_ascii_lowercase())
+            .as_deref(),
         Some("api.github.com") | Some("raw.githubusercontent.com")
     )
 }
@@ -367,8 +374,9 @@ pub fn parse_github_prompt_spec(
         None => normalize_subpath(parsed_subpath.as_deref())?,
     };
 
-    SkillService::validate_repo_ref(&owner, &name, final_branch.as_deref().unwrap_or(""))
-        .map_err(|e| AppError::InvalidInput(format!("Invalid GitHub repository coordinate: {e}")))?;
+    SkillService::validate_repo_ref(&owner, &name, final_branch.as_deref().unwrap_or("")).map_err(
+        |e| AppError::InvalidInput(format!("Invalid GitHub repository coordinate: {e}")),
+    )?;
 
     Ok(ParsedGitHubPromptSpec {
         owner,
@@ -523,16 +531,15 @@ pub fn parse_prompt_markdown(
         Some(doc) => {
             let tags = match doc.tags {
                 Some(FrontmatterTags::List(items)) => normalize_tags(items),
-                Some(FrontmatterTags::Single(value)) => normalize_tags(
-                    value
-                        .split([',', '，'])
-                        .map(str::to_string)
-                        .collect(),
-                ),
+                Some(FrontmatterTags::Single(value)) => {
+                    normalize_tags(value.split([',', '，']).map(str::to_string).collect())
+                }
                 None => Vec::new(),
             };
             (
-                doc.id.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
+                doc.id
+                    .map(|v| v.trim().to_string())
+                    .filter(|v| !v.is_empty()),
                 doc.name
                     .or(doc.title)
                     .map(|v| v.trim().to_string())
@@ -734,6 +741,35 @@ async fn fetch_github_blob_text(
     } else {
         Ok(blob.content)
     }
+}
+
+fn collect_remote_candidates(
+    fetched: Vec<(String, Result<Option<PromptImportCandidate>, AppError>)>,
+    skipped: &mut usize,
+) -> Result<(Vec<PromptImportCandidate>, Vec<String>), AppError> {
+    let mut items = Vec::new();
+    let mut failures = Vec::new();
+    let mut read_count = 0;
+    for (path, result) in fetched {
+        match result {
+            Ok(candidate) => {
+                read_count += 1;
+                if let Some(candidate) = candidate {
+                    items.push(candidate);
+                } else {
+                    *skipped += 1;
+                }
+            }
+            Err(error) => failures.push(format!("{path}: {error}")),
+        }
+    }
+    if read_count == 0 && !failures.is_empty() {
+        return Err(AppError::Message(format!(
+            "Failed to read prompt files: {}",
+            failures.join("; ")
+        )));
+    }
+    Ok((items, failures))
 }
 
 pub struct PromptImportService;
@@ -951,14 +987,22 @@ impl PromptImportService {
                     )
                     .await
                     {
-                        Ok(resp) if resp.status().is_success() => resp.text().await.ok(),
-                        _ => None,
+                        Ok(resp) if resp.status().is_success() => {
+                            resp.text().await.map_err(|error| {
+                                AppError::Message(format!("Failed to read prompt: {error}"))
+                            })
+                        }
+                        Ok(resp) => Err(AppError::Message(format!(
+                            "Raw file returned HTTP {}",
+                            resp.status()
+                        ))),
+                        Err(error) => Err(error),
                     };
 
                     // Fallback: raw -> GitHub Git Blob API (still obeying mirror/token rules).
                     let content = match raw_result {
-                        Some(text) => Some(text),
-                        None => fetch_github_blob_text(
+                        Ok(text) => Ok(text),
+                        Err(raw_error) => fetch_github_blob_text(
                             &client,
                             &owner,
                             &name,
@@ -967,10 +1011,15 @@ impl PromptImportService {
                             token.as_deref(),
                         )
                         .await
-                        .ok(),
+                        .map_err(|blob_error| {
+                            AppError::Message(format!("{raw_error}; {blob_error}"))
+                        }),
                     };
 
-                    content.and_then(|text| parse_prompt_markdown(&text, &rel_path, &source_label))
+                    (
+                        rel_path.clone(),
+                        content.map(|text| parse_prompt_markdown(&text, &rel_path, &source_label)),
+                    )
                 }
             },
         ))
@@ -978,13 +1027,7 @@ impl PromptImportService {
         .collect::<Vec<_>>()
         .await;
 
-        let mut items = Vec::new();
-        for maybe_candidate in fetched {
-            match maybe_candidate {
-                Some(candidate) => items.push(candidate),
-                None => skipped += 1,
-            }
-        }
+        let (mut items, failures) = collect_remote_candidates(fetched, &mut skipped)?;
         items.sort_by(|a, b| a.source_path.cmp(&b.source_path));
         ensure_unique_candidate_ids(&mut items);
 
@@ -998,6 +1041,7 @@ impl PromptImportService {
             resolved_branch: Some(active_branch),
             items,
             skipped,
+            failures,
         })
     }
 
@@ -1056,6 +1100,7 @@ impl PromptImportService {
             resolved_branch: None,
             items,
             skipped,
+            failures: Vec::new(),
         })
     }
 
@@ -1122,6 +1167,54 @@ mod tests {
         AppState::new(db)
     }
 
+    #[tokio::test]
+    #[ignore = "requires network and AGENT_PARTY_PROMPT_TEST_REPO"]
+    async fn scans_configured_remote_repository() {
+        let spec = std::env::var("AGENT_PARTY_PROMPT_TEST_REPO").expect("repository to verify");
+        let scan =
+            PromptImportService::scan_github_repo(&test_state(), &spec, None, None, None, None)
+                .await
+                .expect("remote repository scan");
+        println!(
+            "Scanned {}: {} candidates, {} skipped, {} failures",
+            scan.source_label,
+            scan.items.len(),
+            scan.skipped,
+            scan.failures.len()
+        );
+        assert!(!scan.items.is_empty());
+        assert!(scan.failures.is_empty(), "{:?}", scan.failures);
+    }
+
+    #[test]
+    fn reports_download_failures_instead_of_succeeding_with_an_empty_scan() {
+        let failure = || Err(AppError::Message("HTTP 403".to_string()));
+        let mut skipped = 0;
+        let error = collect_remote_candidates(vec![("rule.md".into(), failure())], &mut skipped)
+            .unwrap_err();
+        assert!(error.to_string().contains("rule.md"));
+        assert!(error.to_string().contains("HTTP 403"));
+        assert_eq!(skipped, 0);
+
+        let candidate = parse_prompt_markdown(
+            "---\nid: example\nname: Example\nharness: any\nmodel: any\norder: 1\n---\n# A prompt\nKeep useful rules.",
+            "example.md", "example/prompts@main",
+        ).unwrap();
+        let (items, failures) = collect_remote_candidates(
+            vec![
+                ("example.md".into(), Ok(Some(candidate))),
+                ("rule.md".into(), failure()),
+                ("empty.md".into(), Ok(None)),
+            ],
+            &mut skipped,
+        )
+        .unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "example");
+        assert_eq!(failures, vec!["rule.md: HTTP 403"]);
+        assert_eq!(skipped, 1);
+    }
+
     #[test]
     fn parses_shorthand_and_full_github_urls_with_branch_and_subpath() {
         let basic = parse_github_prompt_spec("acme/prompts", None, None).unwrap();
@@ -1166,7 +1259,9 @@ mod tests {
     #[test]
     fn enforces_mirror_validation_and_never_sends_token_to_mirrors() {
         assert_eq!(
-            validate_mirror_url(Some("https://ghfast.top/")).unwrap().as_deref(),
+            validate_mirror_url(Some("https://ghfast.top/"))
+                .unwrap()
+                .as_deref(),
             Some("https://ghfast.top")
         );
         assert!(validate_mirror_url(Some("http://ghfast.top")).is_err());
@@ -1219,7 +1314,10 @@ mod tests {
         let parsed = parse_prompt_markdown(with_fm, "eng/review.md", "acme/prompts@main").unwrap();
         assert_eq!(parsed.id, "custom-review");
         assert_eq!(parsed.name, "Code Review Expert");
-        assert_eq!(parsed.description.as_deref(), Some("Strict review checklist"));
+        assert_eq!(
+            parsed.description.as_deref(),
+            Some("Strict review checklist")
+        );
         assert_eq!(parsed.tags, vec!["review", "quality"]);
         assert_eq!(parsed.content, "Always inspect edge cases.");
 
@@ -1254,13 +1352,18 @@ mod tests {
         std::fs::create_dir_all(&nested).unwrap();
         std::fs::write(nested.join("docs.md"), "# Docs Helper\nWrite clear docs.").unwrap();
 
-        let scan =
-            PromptImportService::scan_local_directory(&state, dir.path().to_str().unwrap())
-                .unwrap();
+        let scan = PromptImportService::scan_local_directory(&state, dir.path().to_str().unwrap())
+            .unwrap();
         assert_eq!(scan.items.len(), 2);
         assert!(scan.skipped >= 2);
-        assert!(scan.items.iter().any(|i| i.id == "code-review" && i.tags == vec!["review", "quality"]));
-        assert!(scan.items.iter().any(|i| i.id == "nested-docs" && i.name == "Docs Helper"));
+        assert!(scan
+            .items
+            .iter()
+            .any(|i| i.id == "code-review" && i.tags == vec!["review", "quality"]));
+        assert!(scan
+            .items
+            .iter()
+            .any(|i| i.id == "nested-docs" && i.name == "Docs Helper"));
 
         let batch_items: Vec<PromptBatchImportItem> = scan
             .items
