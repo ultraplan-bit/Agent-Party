@@ -13,6 +13,14 @@ use super::{TrayTexts, TRAY_APPS};
 use crate::app_config::AppType;
 use crate::error::AppError;
 use crate::store::AppState;
+use crate::sync_utils::MutexExt;
+use std::collections::HashSet;
+use std::sync::{LazyLock, Mutex};
+use tauri::Manager;
+
+/// Filled asynchronously at startup so probing CLI installs never delays tray construction.
+pub(super) static INSTALLED_TRAY_APPS: LazyLock<Mutex<Option<HashSet<AppType>>>> =
+    LazyLock::new(|| Mutex::new(None));
 
 /// 问题区最多几行，再多写「还有 N 个问题」。
 const MAX_PROBLEM_ROWS: usize = 2;
@@ -418,20 +426,80 @@ pub(super) struct TrayModel {
     pub(super) status: MenuStatus,
 }
 
+pub(crate) fn refresh_app_availability(app: &tauri::AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(app_state) = app.try_state::<AppState>() else {
+            return;
+        };
+        let installed = TRAY_APPS
+            .iter()
+            .filter(|app_type| tray_app_installed(app_state.inner(), app_type))
+            .cloned()
+            .collect();
+        *INSTALLED_TRAY_APPS.lock_recover() = Some(installed);
+        super::native::refresh_tray_menu(&app);
+    });
+}
+
+fn tray_app_installed(app_state: &AppState, app: &AppType) -> bool {
+    if *app == AppType::ClaudeDesktop {
+        return crate::claude_desktop_config::get_status(
+            app_state.db.as_ref(),
+            app_state.proxy_service.running_now().unwrap_or(false),
+        )
+        .is_ok_and(|status| status.installed);
+    }
+
+    let tool = match app {
+        AppType::Claude => "claude",
+        AppType::Codex => "codex",
+        AppType::Gemini => "gemini",
+        AppType::GrokBuild => "grok",
+        _ => return false,
+    };
+    let (_, wsl_distro) = crate::tool_runtime::environment::tool_env_type_and_wsl_distro(tool);
+    matches!(
+        crate::tool_runtime::local_version::probe_local_version(
+            tool,
+            wsl_distro.as_deref(),
+            None,
+            None,
+        ),
+        crate::tool_runtime::local_version::ShellProbe::Found(_)
+            | crate::tool_runtime::local_version::ShellProbe::FoundButFailed(_)
+    )
+}
+
+fn filter_tray_apps(
+    installed: &HashSet<AppType>,
+    is_visible: impl Fn(&AppType) -> bool,
+) -> Vec<AppType> {
+    TRAY_APPS
+        .iter()
+        .filter(|app| is_visible(app) && installed.contains(*app))
+        .cloned()
+        .collect()
+}
+
 pub(super) fn collect_snapshots(
     app_state: &AppState,
     texts: &TrayTexts,
 ) -> Result<(Vec<AppSnapshot>, Vec<TrayProblem>), AppError> {
     let settings = crate::settings::get_settings();
     let visible_apps = settings.visible_apps.clone().unwrap_or_default();
+    let installed_apps = INSTALLED_TRAY_APPS
+        .lock_recover()
+        .clone()
+        .unwrap_or_default();
     let running = service_running(app_state);
     let profiles = app_state.db.get_all_profiles()?;
 
     let accounts = TrayAccountLabels::load_from_disk(&crate::config::get_app_config_dir());
     let mut snapshots = Vec::new();
-    for app in TRAY_APPS.iter().filter(|app| visible_apps.is_visible(app)) {
+    for app in filter_tray_apps(&installed_apps, |app| visible_apps.is_visible(app)) {
         snapshots.push(collect_app_snapshot(
-            app_state, texts, app, running, &profiles, &accounts,
+            app_state, texts, &app, running, &profiles, &accounts,
         )?);
     }
 
@@ -493,4 +561,20 @@ pub(super) fn collect_model(
 /// `controller::stop_server_if_unused` 的「在用」同一口径，隐藏的应用也算）。
 pub(crate) fn routing_in_use(app_state: &AppState) -> bool {
     app_state.proxy_service.running_now() == Some(true) && crate::mode::current::any_proxy()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tray_shortcuts_require_both_installation_and_visibility() {
+        let installed = HashSet::from([AppType::ClaudeDesktop, AppType::Codex]);
+        let visible = HashSet::from([AppType::Claude, AppType::ClaudeDesktop, AppType::Gemini]);
+
+        assert_eq!(
+            filter_tray_apps(&installed, |app| visible.contains(app)),
+            vec![AppType::ClaudeDesktop]
+        );
+    }
 }

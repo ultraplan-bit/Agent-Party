@@ -126,6 +126,10 @@ pub async fn save_settings(
             != existing.codex_stack_subagent_reasoning_effort
         || merged.codex_stack_auto_review_model != existing.codex_stack_auto_review_model;
     let tray_style_changed = merged.native_tray_menu != existing.native_tray_menu;
+    let tray_tool_dirs_changed = merged.claude_config_dir != existing.claude_config_dir
+        || merged.codex_config_dir != existing.codex_config_dir
+        || merged.gemini_config_dir != existing.gemini_config_dir
+        || merged.grok_config_dir != existing.grok_config_dir;
     let auto_update_disabled = existing.auto_update_enabled && !merged.auto_update_enabled;
     let without_login_changed =
         merged.codex_proxy_without_official_login != existing.codex_proxy_without_official_login;
@@ -206,6 +210,9 @@ pub async fn save_settings(
     // 原生托盘菜单 / 托盘面板当场切换，不用重启（在可失败的 Codex 重写都通过后再执行）。
     if tray_style_changed {
         crate::tray::apply_tray_style(&app);
+    }
+    if tray_tool_dirs_changed {
+        crate::tray::refresh_app_availability(&app);
     }
 
     // 关闭自动更新时立即释放内存里已下载的安装包字节，避免几十 MB 常驻进程。

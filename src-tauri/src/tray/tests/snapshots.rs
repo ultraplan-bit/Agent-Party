@@ -174,6 +174,8 @@ fn the_tray_still_builds_when_the_provider_in_use_is_unreadable() {
 #[test]
 #[serial_test::serial]
 fn managed_account_changes_invalidate_native_menu_status() {
+    *super::super::menu::INSTALLED_TRAY_APPS.lock_recover() =
+        Some(TRAY_APPS.iter().cloned().collect());
     let _home = crate::test_support::TestHome::new();
     let state = AppState::new(std::sync::Arc::new(
         crate::database::Database::memory().unwrap(),

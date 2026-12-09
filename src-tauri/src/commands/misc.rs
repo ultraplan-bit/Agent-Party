@@ -337,6 +337,10 @@ pub async fn run_tool_lifecycle_action(
     if requested.is_empty() {
         return Err("No supported tools selected".to_string());
     }
+    let refresh_tray = requested
+        .iter()
+        .any(|tool| matches!(*tool, "claude" | "codex" | "gemini" | "grok"));
+    let availability_app = app.clone();
 
     if action == "uninstall" {
         let plan = uninstall_plan.ok_or("Preview the uninstall plan before confirming.")?;
@@ -345,7 +349,7 @@ pub async fn run_tool_lifecycle_action(
         }
         let progress = ToolLifecycleProgress::from_app(app, &requested);
         let queued = progress.clone();
-        return TOOL_LIFECYCLE
+        let result = TOOL_LIFECYCLE
             .run_with_queue_notice(
                 requested,
                 move || queued.queued(),
@@ -361,6 +365,10 @@ pub async fn run_tool_lifecycle_action(
                 },
             )
             .await;
+        if result.is_ok() && refresh_tray {
+            crate::tray::refresh_app_availability(&availability_app);
+        }
+        return result;
     }
     let action = ToolLifecycleAction::from_str(&action)?;
     if matches!(action, ToolLifecycleAction::Update) {
@@ -377,7 +385,7 @@ pub async fn run_tool_lifecycle_action(
     // 排队结束后再探测安装目标，与执行一起持锁，避免读到另一升级的中间状态。
     let progress = ToolLifecycleProgress::from_app(app, &requested);
     let queued = progress.clone();
-    TOOL_LIFECYCLE
+    let result = TOOL_LIFECYCLE
         .run_with_queue_notice(
             requested,
             move || queued.queued(),
@@ -388,7 +396,11 @@ pub async fn run_tool_lifecycle_action(
                 run_tool_lifecycle_silently(&command_line, label, &progress)
             },
         )
-        .await
+        .await;
+    if result.is_ok() && refresh_tray {
+        crate::tray::refresh_app_availability(&availability_app);
+    }
+    result
 }
 
 /// 静默执行工具安装/更新脚本：直接捕获子进程输出并阻塞到命令真正结束，

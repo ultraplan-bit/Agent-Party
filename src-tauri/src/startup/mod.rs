@@ -233,6 +233,8 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     services::initialize(app);
 
     background::start(app);
+    // Probe install presence off the startup/UI thread; tray shortcuts stay hidden until resolved.
+    tray::refresh_app_availability(app.handle());
 
     // 静默启动：根据设置决定是否显示主窗口
     let settings = crate::settings::get_settings();
