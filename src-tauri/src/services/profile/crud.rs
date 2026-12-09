@@ -83,10 +83,13 @@ impl ProfileService {
         if name.is_empty() {
             return Err(AppError::InvalidInput("Profile name is empty".to_string()));
         }
-        let payload = match source {
+        let mut payload = match source {
             ProfileSource::Current => Self::snapshot_current(state, scope)?,
             ProfileSource::Blank => Self::blank_payload(scope)?,
         };
+        if target == ProfileTarget::Project && scope == ProfileScope::Claude {
+            payload.claude_project_connection = ClaudeProjectConnection::Direct;
+        }
         let now = chrono::Utc::now().timestamp();
         let profile = Profile {
             id: uuid::Uuid::new_v4().to_string(),
@@ -102,8 +105,7 @@ impl ProfileService {
         Ok(profile)
     }
 
-    /// A blank Profile inherits the current connection and default model, with
-    /// empty MCP, Skills, and instruction selections for Agents that support them.
+    /// Empty model, behavior, and resource selections; creation sets the target's connection policy.
     fn blank_payload(scope: ProfileScope) -> Result<ProfilePayload, AppError> {
         let mut payload = ProfilePayload::default();
         for app in scope.apps() {
@@ -160,7 +162,12 @@ impl ProfileService {
         let mut payload = ProfilePayload::default();
         payload.merge_scope_from(&source_payload, scope);
         if target == ProfileTarget::Global || source.target != target {
-            payload.claude_project_connection = ClaudeProjectConnection::Inherit;
+            payload.claude_project_connection =
+                if target == ProfileTarget::Project && scope == ProfileScope::Claude {
+                    ClaudeProjectConnection::Direct
+                } else {
+                    ClaudeProjectConnection::Inherit
+                };
             payload.project_aliases = PerApp::default();
         }
         let now = chrono::Utc::now().timestamp();

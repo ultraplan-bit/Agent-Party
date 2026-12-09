@@ -204,7 +204,7 @@ fn profile_target_copies_are_independent_and_remove_fields_of_the_other_target()
     assert_eq!(independent.target, ProfileTarget::Project);
     assert_eq!(
         copied.claude_project_connection,
-        ClaudeProjectConnection::Inherit
+        ClaudeProjectConnection::Direct
     );
     ProfileService::update_config(
         &state,

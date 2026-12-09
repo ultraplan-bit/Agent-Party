@@ -9,7 +9,10 @@ import type {
   ProfileScope,
 } from "@/lib/api/profiles";
 import type { Provider } from "@/types";
-import { ProfileModelFields, applyProviderModelDefaults } from "../ProfileModelFields";
+import {
+  ProfileModelFields,
+  applyProviderModelDefaults,
+} from "../ProfileModelFields";
 
 /** 项目连接探测状态（与 ProfileEditPanel 内的 useQuery 结果一致）。 */
 export interface ProfileConnectionStatus {
@@ -207,16 +210,14 @@ export function ProfileModelsSection({
                 missingProjectProvider ? `${id}-provider-error` : undefined
               }
               onChange={(event) => {
-                if (event.target.value === "__new_provider__") {
-                  onAddProvider();
-                  return;
-                }
                 const providerId = event.target.value || null;
-                setConfig((current) => applyProviderModelDefaults(
-                  { ...current, providerId },
-                  providers[providerId ?? ""],
-                  scope,
-                ));
+                setConfig((current) =>
+                  applyProviderModelDefaults(
+                    { ...current, providerId },
+                    providers[providerId ?? ""],
+                    scope,
+                  ),
+                );
               }}
             >
               <option value="">
@@ -236,9 +237,6 @@ export function ProfileModelsSection({
                   {item.name}
                 </option>
               ))}
-              <option value="__new_provider__">
-                + {t("profiles.editor.newProvider")}
-              </option>
             </select>
             <Button
               type="button"
@@ -269,7 +267,6 @@ export function ProfileModelsSection({
             )}
           </p>
         )}
-
       </div>
       {scope !== "claude-desktop" && (
         <ProfileModelFields

@@ -186,7 +186,7 @@ fn claude_project_connection_saves_and_copies_without_credentials_or_cross_agent
     let initial: ProfilePayload = serde_json::from_str(&profile.payload).unwrap();
     assert_eq!(
         initial.claude_project_connection,
-        ClaudeProjectConnection::Inherit
+        ClaudeProjectConnection::Direct
     );
     let config = ProfileConfig {
         claude_project_connection: ClaudeProjectConnection::Direct,

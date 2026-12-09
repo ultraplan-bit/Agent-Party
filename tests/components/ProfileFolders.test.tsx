@@ -188,9 +188,12 @@ beforeEach(() => {
   current = { claude: null, claudeDesktop: null, codex: null };
   mocks.updateTrayMenu.mockResolvedValue(true);
   mocks.pickDirectory.mockResolvedValue("/projects/demo");
-  mocks.create.mockImplementation(({ scope, target }) =>
-    Promise.resolve(profile(scope, target)),
-  );
+  mocks.create.mockImplementation(({ scope, target }) => {
+    const created = profile(scope, target);
+    if (scope === "claude" && target === "project")
+      created.payload.claudeProjectConnection = "direct";
+    return Promise.resolve(created);
+  });
   mocks.apply.mockResolvedValue([]);
   mocks.connectionStatus.mockResolvedValue({
     status: "configured",
@@ -423,8 +426,12 @@ describe("ProfilesPage", () => {
     fireEvent.click(
       within(row).getByRole("button", { name: "profiles.apply" }),
     );
-    await screen.findByLabelText("profiles.editor.model", { selector: "input" });
-    fireEvent.click(screen.getByRole("button", { name: "profiles.editor.saveAndApply" }));
+    await screen.findByLabelText("profiles.editor.model", {
+      selector: "input",
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.editor.saveAndApply" }),
+    );
     await waitFor(() =>
       expect(mocks.apply).toHaveBeenCalledWith({ id: "demo", scope: "claude" }),
     );
@@ -450,7 +457,9 @@ describe("ProfilesPage", () => {
       }),
     );
     await screen.findByRole("region", { name: "profiles.editor.title" });
-    fireEvent.click(screen.getByRole("button", { name: "profiles.editor.saveAndDeploy" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.editor.saveAndDeploy" }),
+    );
     await waitFor(() =>
       expect(mocks.deploy).toHaveBeenCalledWith({
         id: "project",
@@ -525,6 +534,8 @@ describe("ProfilesPage", () => {
     async (sourceTarget) => {
       const destination = sourceTarget === "global" ? "project" : "global";
       const original = profile("claude", sourceTarget);
+      if (destination === "project")
+        original.payload.providers.claude = "provider-a";
       original.payload.models = {
         claude: "original-model",
         codex: null,
@@ -542,6 +553,8 @@ describe("ProfilesPage", () => {
           name,
           target,
         };
+        if (target === "project")
+          copied.payload.claudeProjectConnection = "direct";
         profiles = [...profiles, copied];
         return Promise.resolve(copied);
       });
@@ -578,6 +591,9 @@ describe("ProfilesPage", () => {
       });
       expect(model).toHaveValue("original-model");
       if (destination === "project") {
+        expect(
+          screen.getByLabelText("profiles.editor.projectConnection"),
+        ).toHaveValue("direct");
         expect(mocks.connectionStatus).toHaveBeenCalledWith({
           projectPath: "/demo",
         });
@@ -666,8 +682,12 @@ describe("ProfilesPage", () => {
         name: "profiles.projectDeploy.button",
       }),
     );
-    await screen.findByLabelText("profiles.editor.model", { selector: "input" });
-    fireEvent.click(screen.getByRole("button", { name: "profiles.editor.saveAndDeploy" }));
+    await screen.findByLabelText("profiles.editor.model", {
+      selector: "input",
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.editor.saveAndDeploy" }),
+    );
     const overwrite = await screen.findByRole("button", {
       name: "profiles.projectDeploy.overwrite",
     });
@@ -751,7 +771,7 @@ describe("ProfilesPage", () => {
       if (target === "project") {
         expect(
           screen.getByLabelText("profiles.editor.projectConnection"),
-        ).toHaveValue("inherit");
+        ).toHaveValue(source === "project" ? "inherit" : "direct");
         expect(mocks.connectionStatus).toHaveBeenCalledWith({
           projectPath: source === "project" ? "/projects/demo" : null,
         });
@@ -813,8 +833,8 @@ describe("ProfilesPage", () => {
       screen.getByRole("region", { name: "profiles.editor.title" }),
     );
     expect(
-      editor.getByRole("option", { name: "+ profiles.editor.newProvider" }),
-    ).toBeInTheDocument();
+      editor.queryByRole("option", { name: "+ profiles.editor.newProvider" }),
+    ).not.toBeInTheDocument();
   });
 
   it("fills empty model defaults from a newly created provider in the Models tab without overwriting edited models", async () => {
@@ -841,7 +861,9 @@ describe("ProfilesPage", () => {
       <ProfileEditPanel profile={blank} scope="claude" onClose={vi.fn()} />,
     );
     fireEvent.click(
-      await screen.findByRole("button", { name: "profiles.editor.newProvider" }),
+      await screen.findByRole("button", {
+        name: "profiles.editor.newProvider",
+      }),
     );
     fireEvent.click(
       await screen.findByRole("button", { name: "save-provider" }),
@@ -891,7 +913,9 @@ describe("ProfilesPage", () => {
     fireEvent.change(screen.getByPlaceholderText("profiles.namePlaceholder"), {
       target: { value: "draft" },
     });
-    expect(screen.getByRole("dialog", { name: "profiles.createFromCurrent" })).toBeVisible();
+    expect(
+      screen.getByRole("dialog", { name: "profiles.createFromCurrent" }),
+    ).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "common.back" }));
     await waitFor(() =>
       expect(
@@ -944,6 +968,12 @@ describe("ProfilesPage", () => {
         ([args]) => args.projectPath === "/projects/original",
       ),
     ).toBe(true);
+    expect(
+      screen.getByLabelText("profiles.editor.projectConnection"),
+    ).toHaveValue("direct");
+    fireEvent.change(screen.getByLabelText("profiles.editor.provider"), {
+      target: { value: "provider-a" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     await waitFor(() =>
       expect(mocks.saveConfig).toHaveBeenCalledWith(
@@ -1037,8 +1067,12 @@ describe("direct profile configuration editing", () => {
       fireEvent.change(await screen.findByLabelText("profiles.editor.name"), {
         target: { value: "Ready to apply" },
       });
-      fireEvent.click(screen.getByRole("button", { name: "profiles.editor.reviewAndApply" }));
-      const submit = screen.getByRole("button", { name: "profiles.editor.saveAndApply" });
+      fireEvent.click(
+        screen.getByRole("button", { name: "profiles.editor.reviewAndApply" }),
+      );
+      const submit = screen.getByRole("button", {
+        name: "profiles.editor.saveAndApply",
+      });
       act(() => {
         fireEvent.click(submit);
         fireEvent.click(submit);
@@ -1074,8 +1108,12 @@ describe("direct profile configuration editing", () => {
     fireEvent.change(await screen.findByLabelText("profiles.editor.name"), {
       target: { value: "Keep this draft" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "profiles.editor.reviewAndApply" }));
-    fireEvent.click(screen.getByRole("button", { name: "profiles.editor.saveAndApply" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.editor.reviewAndApply" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.editor.saveAndApply" }),
+    );
     expect(await screen.findByRole("alert")).toHaveTextContent("save rejected");
     expect(screen.getByLabelText("profiles.editor.name")).toHaveValue(
       "Keep this draft",
@@ -1101,8 +1139,12 @@ describe("direct profile configuration editing", () => {
         target: { value: "saved-model" },
       },
     );
-    fireEvent.click(screen.getByRole("button", { name: "profiles.editor.reviewAndApply" }));
-    fireEvent.click(screen.getByRole("button", { name: "profiles.editor.saveAndApply" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.editor.reviewAndApply" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.editor.saveAndApply" }),
+    );
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "profiles.editor.savedApplyFailed",
     );
@@ -1291,9 +1333,12 @@ describe("direct profile configuration editing", () => {
       );
       expect(providerSelect()).toHaveValue(existing ? "provider-a" : "");
 
-      fireEvent.change(providerSelect(), {
-        target: { value: "__new_provider__" },
-      });
+      expect(
+        screen.queryByRole("option", { name: "+ profiles.editor.newProvider" }),
+      ).not.toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole("button", { name: "profiles.editor.newProvider" }),
+      );
       fireEvent.click(
         await screen.findByRole("button", { name: "save-provider" }),
       );
@@ -1463,8 +1508,12 @@ describe("direct profile configuration editing", () => {
         name: "profiles.projectDeploy.button",
       }),
     );
-    await screen.findByLabelText("profiles.editor.model", { selector: "input" });
-    fireEvent.click(screen.getByRole("button", { name: "profiles.editor.saveAndDeploy" }));
+    await screen.findByLabelText("profiles.editor.model", {
+      selector: "input",
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.editor.saveAndDeploy" }),
+    );
     const applyOnly = await screen.findByRole("button", { name: "只应用配置" });
     expect(mocks.deploy).toHaveBeenCalledTimes(1);
     rerender(<ProfilesPage activeApp="codex" projectOnly />);
@@ -1501,8 +1550,12 @@ describe("direct profile configuration editing", () => {
         name: "profiles.projectDeploy.button",
       }),
     );
-    await screen.findByLabelText("profiles.editor.model", { selector: "input" });
-    fireEvent.click(screen.getByRole("button", { name: "profiles.editor.saveAndDeploy" }));
+    await screen.findByLabelText("profiles.editor.model", {
+      selector: "input",
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.editor.saveAndDeploy" }),
+    );
     fireEvent.click(
       await screen.findByRole("button", { name: "选择项目供应商" }),
     );
@@ -1603,8 +1656,12 @@ describe("direct profile configuration editing", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "profiles.projectDeploy.button" }),
     );
-    await screen.findByLabelText("profiles.editor.model", { selector: "input" });
-    fireEvent.click(screen.getByRole("button", { name: "profiles.editor.saveAndDeploy" }));
+    await screen.findByLabelText("profiles.editor.model", {
+      selector: "input",
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.editor.saveAndDeploy" }),
+    );
     await waitFor(() =>
       expect(mocks.invoke).toHaveBeenCalledWith("deploy_profile_to_project", {
         id: item.id,
@@ -1682,9 +1739,7 @@ describe("direct profile configuration editing", () => {
     );
     await waitFor(() => expect(trigger).toHaveFocus());
     expect(model).toHaveValue("parent-draft");
-    expect(
-      screen.getByRole("button", { name: "common.save" }),
-    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "common.save" })).toBeEnabled();
     expect(mocks.saveConfig).not.toHaveBeenCalled();
   });
 
