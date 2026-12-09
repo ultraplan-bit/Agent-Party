@@ -102,14 +102,18 @@ export function CodexFormFields(props: CodexFormFieldsProps) {
   if (supportsThinking || supportsEffort) {
     codexAdvancedSummaryParts.push(t("providerForm.summaryThinking"));
   }
-  if (isFullUrl) codexAdvancedSummaryParts.push(t("providerForm.summaryFullUrl"));
+  if (isFullUrl)
+    codexAdvancedSummaryParts.push(t("providerForm.summaryFullUrl"));
   if (customUserAgent) codexAdvancedSummaryParts.push("UA");
-  if (billingMultiplier) codexAdvancedSummaryParts.push(`×${billingMultiplier}`);
+  if (billingMultiplier)
+    codexAdvancedSummaryParts.push(`×${billingMultiplier}`);
   if (maxOutputTokens) codexAdvancedSummaryParts.push(`${maxOutputTokens} tok`);
   if (hasRequestOverrides) {
     codexAdvancedSummaryParts.push(t("providerForm.summaryOverrides"));
   }
-  const codexAdvancedSummary = codexAdvancedSummaryParts.slice(0, 3).join(" · ");
+  const codexAdvancedSummary = codexAdvancedSummaryParts
+    .slice(0, 3)
+    .join(" · ");
 
   const codexStackSummaryParts: string[] = [];
   if (isFullUrl) codexStackSummaryParts.push(t("providerForm.summaryFullUrl"));
@@ -189,6 +193,20 @@ export function CodexFormFields(props: CodexFormFieldsProps) {
         {showFormatFields && isAnthropicFormat && maxOutputTokensField}
         {isChatFormat && canEditReasoning && reasoningFields}
         {userAgentAndOverrides}
+        {(canEditCatalog || fields.onModelChange) && (
+          <div className="space-y-4 border-t border-border pt-4">
+            {canEditCatalog && catalogSection}
+            {defaultModelField}
+            <CodexSecondaryModelFields
+              {...fields}
+              agentMaxThreads=""
+              onAgentMaxThreadsChange={undefined}
+              subagentReasoningEffort=""
+              onSubagentReasoningEffortChange={undefined}
+              catalog={catalog}
+            />
+          </div>
+        )}
         {speedTestModal}
       </>
     );

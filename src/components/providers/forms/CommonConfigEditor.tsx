@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { Label } from "@/components/ui/label";
-import { HelpTip } from "@/components/ui/help-tip";
 import JsonEditor from "@/components/JsonEditor";
 import type { ProviderEditorInactiveField } from "@/lib/api/providers";
 import { CLAUDE_AUTO_MODE_SERVER_ENV } from "@/utils/claudeEditorOverlay";
@@ -9,14 +8,9 @@ import { InactiveFieldsPanel } from "./InactiveFieldsPanel";
 
 /**
  * Claude Code 快捷开关拆分：
- * - 全局偏好（`hideAttribution`、`disableAutoUpgrade`）：归位到「设置 → 应用设置 → Claude Code」及配置方案行为页；
+ * - 全局偏好（`hideAttribution`、`disableAutoUpgrade`）：仅归当前 Agent 的设置；
  * - 供应商兼容开关（`enableToolSearch`、`disableArtifact`、`disableAutoModeServer`）：收进供应商表单「高级/兼容」折叠区。
  */
-export const CLAUDE_GLOBAL_PREF_TOGGLES = [
-  "hideAttribution",
-  "disableAutoUpgrade",
-] as const;
-
 export const CLAUDE_COMPAT_TOGGLES = [
   "enableToolSearch",
   "disableArtifact",
@@ -96,13 +90,10 @@ export function applyClaudeCompatToggle(
   }
 }
 
-const PROFILE_QUICK_TOGGLES = CLAUDE_GLOBAL_PREF_TOGGLES;
-
 interface CommonConfigEditorProps {
   value: string;
   onChange: (value: string) => void;
   context?: "provider" | "profile";
-  showQuickToggles?: boolean;
   /** 行里保存着、但不随切换生效的字段；可以一键加进上方 JSON（保存后成为全局设置）。 */
   inactiveFields?: ProviderEditorInactiveField[];
 }
@@ -133,7 +124,6 @@ export function CommonConfigEditor({
   value,
   onChange,
   context = "provider",
-  showQuickToggles = true,
   inactiveFields = [],
 }: CommonConfigEditorProps) {
   const { t } = useTranslation();
@@ -168,58 +158,6 @@ export function CommonConfigEditor({
       onChange(newValue);
     },
     [onChange],
-  );
-
-  const toggleStates = useMemo(() => {
-    try {
-      const config = JSON.parse(localValue);
-      return {
-        hideAttribution:
-          config?.attribution?.commit === "" &&
-          config?.attribution?.pr === "" &&
-          config?.attribution?.sessionUrl === false,
-        disableAutoUpgrade:
-          config?.env?.DISABLE_AUTOUPDATER === "1" ||
-          config?.env?.DISABLE_AUTOUPDATER === 1,
-      };
-    } catch {
-      return {
-        hideAttribution: false,
-        disableAutoUpgrade: false,
-      };
-    }
-  }, [localValue]);
-
-  const handleToggle = useCallback(
-    (toggleKey: (typeof PROFILE_QUICK_TOGGLES)[number], checked: boolean) => {
-      try {
-        const config = JSON.parse(localValue || "{}");
-
-        switch (toggleKey) {
-          case "hideAttribution":
-            if (checked) {
-              config.attribution = { commit: "", pr: "", sessionUrl: false };
-            } else {
-              delete config.attribution;
-            }
-            break;
-          case "disableAutoUpgrade":
-            if (!config.env) config.env = {};
-            if (checked) {
-              config.env.DISABLE_AUTOUPDATER = "1";
-            } else {
-              delete config.env.DISABLE_AUTOUPDATER;
-              if (Object.keys(config.env).length === 0) delete config.env;
-            }
-            break;
-        }
-
-        handleLocalChange(JSON.stringify(config, null, 2));
-      } catch {
-        // Don't modify if JSON is invalid
-      }
-    },
-    [localValue, handleLocalChange],
   );
 
   const handleAddInactiveField = useCallback(
@@ -259,26 +197,6 @@ export function CommonConfigEditor({
                 "地址、Key、模型、上下文窗口和兼容开关随供应商切换；其余字段是 Claude Code 全局设置，保存后对所有供应商生效。",
             })}
       </p>
-      {showQuickToggles && context === "profile" && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          {PROFILE_QUICK_TOGGLES.map((key) => (
-            <span key={key} className="inline-flex items-center gap-1">
-              <label className="inline-flex items-center gap-2 text-sm text-fg-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={toggleStates[key]}
-                  onChange={(e) => handleToggle(key, e.target.checked)}
-                  className="ui-checkbox"
-                />
-                <span>{t(`claudeConfig.${key}`)}</span>
-              </label>
-              <HelpTip title={t(`claudeConfig.${key}`)}>
-                {t(`claudeConfig.${key}Help`)}
-              </HelpTip>
-            </span>
-          ))}
-        </div>
-      )}
       <JsonEditor
         value={localValue}
         onChange={handleLocalChange}

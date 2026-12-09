@@ -32,6 +32,7 @@ function displayWarnings(warnings: string[], sensitiveMessage: string) {
 export function useProjectProfileDeployment(
   scope: ProfileScope,
   canDeploy = true,
+  onApplied?: () => void,
 ) {
   const { t } = useTranslation();
   const mutation = useDeployProfileToProjectMutation();
@@ -142,6 +143,7 @@ export function useProjectProfileDeployment(
           duration: 7000,
         });
       }
+      onApplied?.();
     } catch (error) {
       toast.error(
         t("profiles.projectDeploy.failed", {

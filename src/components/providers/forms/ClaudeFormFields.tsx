@@ -188,6 +188,11 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
         {fullUrlToggle}
         {category !== "official" && userAgentAndOverrides}
         {compatTogglesBlock}
+        {shouldShowModelSelector && (
+          <div className="space-y-4 border-t border-border pt-4">
+            <ClaudeRoleModels fields={fields} modelFetch={modelFetch} />
+          </div>
+        )}
         {speedTestModal}
       </>
     );

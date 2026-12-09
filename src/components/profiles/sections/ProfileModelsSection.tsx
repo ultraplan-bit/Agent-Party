@@ -9,7 +9,7 @@ import type {
   ProfileScope,
 } from "@/lib/api/profiles";
 import type { Provider } from "@/types";
-import { ProfileModelFields } from "../ProfileModelFields";
+import { ProfileModelFields, applyProviderModelDefaults } from "../ProfileModelFields";
 
 /** 项目连接探测状态（与 ProfileEditPanel 内的 useQuery 结果一致）。 */
 export interface ProfileConnectionStatus {
@@ -72,83 +72,6 @@ export function ProfileModelsSection({
             autoFocus
           />
         </label>
-        <div className="space-y-2 text-sm">
-          <label htmlFor={`${id}-provider`}>
-            {t(
-              project && !projectDirect
-                ? "profiles.editor.projectModelProvider"
-                : "profiles.editor.provider",
-            )}
-          </label>
-          <div className="flex flex-wrap items-start gap-2">
-            <select
-              id={`${id}-provider`}
-              ref={providerSelect}
-              className={`${selectClass} min-w-0 flex-1 basis-40`}
-              value={config.providerId ?? ""}
-              aria-invalid={missingProjectProvider || undefined}
-              aria-describedby={
-                missingProjectProvider ? `${id}-provider-error` : undefined
-              }
-              onChange={(event) => {
-                if (event.target.value === "__new_provider__") {
-                  onAddProvider();
-                  return;
-                }
-                const providerId = event.target.value || null;
-                setConfig((current) => ({ ...current, providerId }));
-              }}
-            >
-              <option value="">
-                {t(
-                  projectDirect
-                    ? "profiles.editor.projectConnectionProviderPlaceholder"
-                    : "profiles.editor.inheritProvider",
-                )}
-              </option>
-              {config.providerId && !providers[config.providerId] && (
-                <option value={config.providerId}>
-                  {t("profiles.editor.missing", { id: config.providerId })}
-                </option>
-              )}
-              {Object.values(providers).map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-              <option value="__new_provider__">
-                + {t("profiles.editor.newProvider")}
-              </option>
-            </select>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10 shrink-0"
-              onClick={onAddProvider}
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              {t("profiles.editor.newProvider")}
-            </Button>
-          </div>
-        </div>
-        {missingProjectProvider && (
-          <p
-            id={`${id}-provider-error`}
-            role="alert"
-            className="text-sm text-danger-text sm:col-span-2"
-          >
-            {t("profiles.editor.projectConnectionProviderRequired")}
-          </p>
-        )}
-        {!projectDirect && (
-          <p className="text-xs leading-relaxed text-fg-2 sm:col-span-2">
-            {t(
-              project
-                ? "profiles.editor.projectModelProviderHint"
-                : "profiles.editor.providerReferenceHint",
-            )}
-          </p>
-        )}
         {project && scope === "claude" && (
           <div className="space-y-2 sm:col-span-2">
             <h2 className="text-sm font-medium">
@@ -265,6 +188,88 @@ export function ProfileModelsSection({
             )}
           </div>
         )}
+        <div className="space-y-2 text-sm">
+          <label htmlFor={`${id}-provider`}>
+            {t(
+              project && !projectDirect
+                ? "profiles.editor.projectModelProvider"
+                : "profiles.editor.provider",
+            )}
+          </label>
+          <div className="flex flex-wrap items-start gap-2">
+            <select
+              id={`${id}-provider`}
+              ref={providerSelect}
+              className={`${selectClass} min-w-0 flex-1 basis-40`}
+              value={config.providerId ?? ""}
+              aria-invalid={missingProjectProvider || undefined}
+              aria-describedby={
+                missingProjectProvider ? `${id}-provider-error` : undefined
+              }
+              onChange={(event) => {
+                if (event.target.value === "__new_provider__") {
+                  onAddProvider();
+                  return;
+                }
+                const providerId = event.target.value || null;
+                setConfig((current) => applyProviderModelDefaults(
+                  { ...current, providerId },
+                  providers[providerId ?? ""],
+                  scope,
+                ));
+              }}
+            >
+              <option value="">
+                {t(
+                  projectDirect
+                    ? "profiles.editor.projectConnectionProviderPlaceholder"
+                    : "profiles.editor.inheritProvider",
+                )}
+              </option>
+              {config.providerId && !providers[config.providerId] && (
+                <option value={config.providerId}>
+                  {t("profiles.editor.missing", { id: config.providerId })}
+                </option>
+              )}
+              {Object.values(providers).map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+              <option value="__new_provider__">
+                + {t("profiles.editor.newProvider")}
+              </option>
+            </select>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 shrink-0"
+              onClick={onAddProvider}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t("profiles.editor.newProvider")}
+            </Button>
+          </div>
+        </div>
+        {missingProjectProvider && (
+          <p
+            id={`${id}-provider-error`}
+            role="alert"
+            className="text-sm text-danger-text sm:col-span-2"
+          >
+            {t("profiles.editor.projectConnectionProviderRequired")}
+          </p>
+        )}
+        {!projectDirect && (
+          <p className="text-xs leading-relaxed text-fg-2 sm:col-span-2">
+            {t(
+              project
+                ? "profiles.editor.projectModelProviderHint"
+                : "profiles.editor.providerReferenceHint",
+            )}
+          </p>
+        )}
+
       </div>
       {scope !== "claude-desktop" && (
         <ProfileModelFields

@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+import { useTranslation } from "react-i18next";
 import { CommonConfigEditor } from "@/components/providers/forms/CommonConfigEditor";
 import { CodexConfigSection } from "@/components/providers/forms/CodexConfigSections";
 import type { ProfileConfig, ProfileScope } from "@/lib/api/profiles";
@@ -17,6 +18,7 @@ export function ProfileBehaviorSection({
   config,
   setConfig,
 }: ProfileBehaviorSectionProps) {
+  const { t } = useTranslation();
   const update = (nativeConfig: string) =>
     setConfig((current) => ({ ...current, nativeConfig }));
   return (
@@ -24,6 +26,10 @@ export function ProfileBehaviorSection({
       hidden={hidden}
       className="space-y-4 rounded-panel border border-border bg-surface p-4"
     >
+      <p className="text-sm leading-relaxed text-fg-2">{t("profiles.editor.behaviorScopeHint")}</p>
+      <details open={Boolean(config.nativeConfig?.trim() && config.nativeConfig.trim() !== "{}") }>
+        <summary className="cursor-pointer py-2 text-sm font-medium">{t("profiles.editor.advancedNativeConfig")}</summary>
+        <div className="pt-3">
       {scope === "codex" ? (
         <CodexConfigSection
           context="profile"
@@ -33,11 +39,12 @@ export function ProfileBehaviorSection({
       ) : (
         <CommonConfigEditor
           context="profile"
-          showQuickToggles={scope === "claude"}
           value={config.nativeConfig ?? "{}"}
           onChange={update}
         />
       )}
+        </div>
+      </details>
     </div>
   );
 }

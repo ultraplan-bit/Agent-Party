@@ -150,6 +150,7 @@ impl ProfileService {
         let source_payload: ProfilePayload = serde_json::from_str(&source.payload)
             .map_err(|e| AppError::Config(format!("解析 profile payload 失败: {e}")))?;
         source_payload.validate_resources(scope)?;
+        source_payload.validate_global_preferences(scope)?;
         if !source_payload.scope_captured(scope) {
             return Err(AppError::InvalidInput(format!(
                 "Profile「{}」没有此 Agent 的配置",
@@ -227,6 +228,7 @@ impl ProfileService {
             let mut payload: ProfilePayload = serde_json::from_str(&profile.payload)
                 .map_err(|e| AppError::Config(format!("解析 profile payload 失败: {e}")))?;
             payload.validate_resources(scope)?;
+            payload.validate_global_preferences(scope)?;
             payload.merge_scope_from(&Self::snapshot_current(state, scope)?, scope);
             captured_scope = Some(scope);
             profile.payload = serde_json::to_string(&payload)

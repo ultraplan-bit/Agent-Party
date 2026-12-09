@@ -319,7 +319,10 @@
     "connectionConfigInvalid": "接続設定の形式を修正してから保存してください。",
     "saveOnly": "保存のみ",
     "saveAndEnable": "保存して有効化",
-    "quickStartTitle": "または人気のプリセットからすぐに開始"
+    "quickStartTitle": "または人気のプリセットからすぐに開始",
+    "connectionProviderSavedNotice": "APIと既定モデルを保存しました。通常の有効化時に適用され、プロファイルのモデル設定で個別に上書きできます。",
+    "connectionProviderConfigHint": "API、エンドポイント、モデルの既定値、接続設定を編集します。Agentの動作とモデルの上書きはプロファイルで管理します。",
+    "connectionProviderConfigOnly": "ここではAPI、エンドポイント、モデルの既定値、接続項目のみ編集できます。Agentの動作設定はプロファイルで管理します。"
   },
   "claudeCode": {
     "needsRouting": "ルーティングが必要"
@@ -3262,13 +3265,15 @@
     "context": {
       "title": "プロファイル",
       "rowActions": "{{name}} のその他の操作",
-      "switcherAria": "グローバルプロファイルを切り替え",
+      "switcherAria": "編集するプロファイルを選択",
       "syncCurrent": "現在の設定を同期",
       "manage": "プロファイル管理",
       "available": "使用中のプロファイルなし（{{count}} 件から選択可能）",
       "customized": "カスタマイズ済み · プロファイルと差異あり",
       "projectCount": "プロジェクトプロファイル（{{count}}）",
-      "backToWorkspace": "ワークスペースに戻る"
+      "backToWorkspace": "ワークスペースに戻る",
+      "active": "適用中：{{name}}",
+      "pending": "再適用が必要：{{name}}"
     },
     "inEffect": {
       "global": "グローバルで有効",
@@ -3383,7 +3388,15 @@
       "projectSaveHint": "保存はこのプロジェクトプロファイルのみを更新します。選択したディレクトリに配置すると反映されます。他のディレクトリには個別の再配置が必要です。",
       "projectModelProvider": "モデルの取得元プロバイダー",
       "projectModelProviderHint": "このプロバイダーはモデルの取得と利用可否の確認に使われ、プロジェクトの接続は切り替えません。モデルは現在のグローバル接続または集約で利用可能である必要があります。",
-      "projectResourcesManagedHint": "この Agent のネイティブな継承ルールに従って選択したリソースを配置します。管理対象外のグローバルリソースが引き続き有効になる場合があります。"
+      "projectResourcesManagedHint": "この Agent のネイティブな継承ルールに従って選択したリソースを配置します。管理対象外のグローバルリソースが引き続き有効になる場合があります。",
+      "reviewAndApply": "確認して適用",
+      "reviewAndDeploy": "確認してデプロイ",
+      "saveAndDeploy": "保存してデプロイ",
+      "unsavedDraft": "未保存の変更があります",
+      "savedDraft": "変更を保存済み",
+      "agentPreferenceError": "これはAgent全体の設定です（{{fields}}）。Agent設定で変更し、このプロファイルのネイティブ設定から削除してください。",
+      "behaviorScopeHint": "プロファイル切り替えに合わせて変える権限や動作を設定します。固定のAgent設定はAgent設定で管理します。",
+      "advancedNativeConfig": "ネイティブ設定（詳細）"
     },
     "connection": {
       "section": "API 接続",
@@ -3416,7 +3429,42 @@
     "createProjectDescription": "この Agent のプロジェクト設定を保存し、複数のディレクトリに配置できます。作成後、手動で配置してください。",
     "copyToGlobal": "グローバルプロファイルとして複製",
     "copyToProject": "プロジェクトプロファイルとして複製",
-    "copyTargetHint": "複製は独立して保存され、対象でサポートされる設定のみを保持します。複製だけでは適用・配置されません。"
+    "copyTargetHint": "複製は独立して保存され、対象でサポートされる設定のみを保持します。複製だけでは適用・配置されません。",
+    "review": {
+      "tab": "確認",
+      "title": "適用前の確認",
+      "description": "適用先と、このプロファイルによって変更される内容を確認してください。",
+      "destination": "適用先",
+      "noProject": "プロジェクトディレクトリが選択されていません",
+      "globalComparison": "現在のグローバルリソースとの比較：",
+      "projectComparison": "保存済みプロファイルで選択中のリソース：",
+      "noneSelected": "選択なし",
+      "added": "追加／有効化：{{names}}",
+      "removedFromProfile": "このプロファイルから削除：{{names}}",
+      "disabled": "グローバルで無効化：{{names}}",
+      "missing": "利用できないため適用時にスキップ：{{names}}",
+      "applyHint": "保存するとプロファイルが更新されます。Agentの設定ファイルは適用後に変更されます。"
+    },
+    "resources": {
+      "draftHint": "このプロファイルで使うリソースを選びます。新規作成・インポートしたリソースはライブラリに保存され、この下書きに追加されます。適用後に有効になります。",
+      "newMcp": "MCPを追加",
+      "market": "マーケット",
+      "import": "インポート",
+      "newPrompt": "プロンプトを作成",
+      "editPromptCopy": "コピーを編集",
+      "promptCopyName": "{{name}}（コピー）",
+      "promptCopyHint": "このプロファイル用の新しいコピーとして保存します。共有元や他のプロファイルは変更されません。",
+      "promptMarket": "プロンプトを探してインポート",
+      "promptsImported": "{{count}}件のプロンプトをライブラリに保存し、このプロファイルの下書きで選択しました。",
+      "libraryDraftHint": "リソースは共有ライブラリに保存され、このプロファイルの下書きでのみ選択されます。適用後に有効になります。プロファイルをキャンセルしてもライブラリ項目は残ります。",
+      "existingMcp": "このMCP IDはすでに存在します。プロファイルのリソース一覧から選択するか、新しいIDを使用してください。共有リソースは上書きされません。",
+      "mcpMarket": "MCPマーケット",
+      "skillMarket": "Skillマーケット",
+      "importSkills": "Skillsをインポート",
+      "skillImportHint": "Skill ZIPをインポートするか、ローカルSkillをライブラリにコピーします。この操作ではAgentを有効化しません。",
+      "importZip": "ZIPをインポート",
+      "importLocal": "ローカルSkillsをインポート"
+    }
   },
   "workspace": {
     "title": "ワークスペースファイル",

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Check, Pencil, Plus, Unlink, Upload } from "lucide-react";
@@ -18,7 +18,6 @@ import {
 } from "@/lib/api/profiles";
 import {
   useAddProfileProjectMutation,
-  useApplyProfileMutation,
   useProfilesQuery,
   useRemoveProfileProjectMutation,
 } from "@/lib/query/profiles";
@@ -29,10 +28,6 @@ import { ProfileCard, type ProfileUseStatus } from "./ProfileCard";
 import { ProfileCreateDialog } from "./ProfileCreateDialog";
 import { ProfileEditPanel } from "./ProfileEditPanel";
 import { ProjectPicker } from "./ProjectPicker";
-import {
-  ProjectProfileConflictDialog,
-  useProjectProfileDeployment,
-} from "./ProjectProfileDeployment";
 import { APP_PROFILE_SCOPE, hasScopeSnapshot } from "./scope";
 import { isProjectScope, useProfileLocation } from "./useProfileLocation";
 
@@ -42,6 +37,8 @@ interface ProfilesPageProps {
   projectOnly?: boolean;
   initialProjectPath?: string;
   initialTarget?: ProfileTarget;
+  initialProfileId?: string;
+  initialTab?: "models" | "review";
   /** The Agent is not verified as runnable yet; profiles can still be prepared. */
   deploymentDisabled?: boolean;
 }
@@ -61,6 +58,8 @@ function ProfilesPageContent({
   projectOnly = false,
   initialProjectPath,
   initialTarget,
+  initialProfileId,
+  initialTab,
   deploymentDisabled = false,
 }: Omit<ProfilesPageProps, "activeApp"> & { scope: ProfileScope }) {
   const { t } = useTranslation();
@@ -76,6 +75,7 @@ function ProfilesPageContent({
     scope: ProfileScope;
     projectPath?: string;
     initialProjectConnection?: "direct";
+    initialTab?: "models" | "review";
   } | null>(null);
   const [removingProject, setRemovingProject] = useState<string | null>(null);
 
@@ -85,10 +85,8 @@ function ProfilesPageContent({
     queryFn: () => providersApi.getAll(scope),
     networkMode: "always",
   });
-  const applyMutation = useApplyProfileMutation();
   const addProjectMutation = useAddProfileProjectMutation();
   const removeProjectMutation = useRemoveProfileProjectMutation();
-  const deployment = useProjectProfileDeployment(scope, !deploymentDisabled);
   const { location, selectedProjectPath, setMode, selectProject } =
     useProfileLocation(scope, data?.projects, {
       projectOnly,
@@ -97,6 +95,14 @@ function ProfilesPageContent({
     });
 
   useEffect(() => setSearch(""), [scope, location.mode]);
+  const openedProfile = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialProfileId || openedProfile.current === initialProfileId || !data) return;
+    const profile = data.profiles.find((item) => item.id === initialProfileId && hasScopeSnapshot(item, scope));
+    if (!profile || (projectOnly && profile.target !== "project")) return;
+    openedProfile.current = initialProfileId;
+    setEditing({ profile, scope, initialTab });
+  }, [initialProfileId, initialTab, data, scope, projectOnly]);
 
   const providerName = (id: string | null | undefined) =>
     id ? (providers?.[id]?.name ?? id) : null;
@@ -155,10 +161,10 @@ function ProfilesPageContent({
           size="sm"
           variant={variant}
           disabled={
-            !project?.available || deploymentDisabled || deployment.isPending
+            !project?.available || deploymentDisabled
           }
           onClick={() =>
-            project && void deployment.deployToProject(profile.id, project.path)
+            project && setEditing({ profile, scope, projectPath: project.path, initialTab: "review" })
           }
         >
           <Upload className="h-3.5 w-3.5" />
@@ -175,8 +181,7 @@ function ProfilesPageContent({
         type="button"
         size="sm"
         variant={variant}
-        disabled={applyMutation.isPending}
-        onClick={() => applyMutation.mutate({ id: profile.id, scope })}
+        onClick={() => setEditing({ profile, scope, initialTab: "review" })}
       >
         <Check className="h-3.5 w-3.5" />
         {t(status === "active" ? "profiles.applyAgain" : "profiles.apply")}
@@ -448,26 +453,14 @@ function ProfilesPageContent({
           onCancel={() => setRemovingProject(null)}
         />
       )}
-      <ProjectProfileConflictDialog
-        deployment={deployment}
-        deploymentDisabled={deploymentDisabled}
-        onChooseProvider={(pending) => {
-          const profile = data?.profiles.find((item) => item.id === pending.id);
-          if (!profile) return;
-          setEditing({
-            profile,
-            scope: pending.scope,
-            projectPath: pending.projectPath,
-            initialProjectConnection: "direct",
-          });
-        }}
-      />
       {editing && (
         <ProfileEditPanel
           profile={editing.profile}
           scope={editing.scope}
           projectPath={editing.projectPath}
           initialProjectConnection={editing.initialProjectConnection}
+          deploymentDisabled={deploymentDisabled}
+          initialTab={editing.initialTab}
           onClose={() => setEditing(null)}
         />
       )}

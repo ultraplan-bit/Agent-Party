@@ -23,7 +23,6 @@ import { appHas } from "@/config/appSpecs";
 import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
-import { AgentConnectionStatus } from "@/components/shell/AgentConnectionStatus";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
 import { ProfilesPage } from "@/components/profiles/ProfilesPage";
 import { AgentProfileBar } from "@/components/profiles/AgentProfileBar";
@@ -116,9 +115,11 @@ export function AgentPage({
   const [profileNav, setProfileNav] = useState<{
     target: "global" | "project";
     nonce: number;
+    profileId?: string;
+    tab?: "models" | "review";
   }>({ target: "global", nonce: 0 });
   const hasProfiles = appPageBelongsTo("profiles", activeApp);
-  const { openclawHealthWarnings, modeAppId, providers, closeProviderPanels } =
+  const { openclawHealthWarnings, modeAppId, closeProviderPanels } =
     workspace;
   const {
     openPage,
@@ -225,16 +226,6 @@ export function AgentPage({
       icon={<AppGlyph app={activeApp} size={20} badgeClassName="bg-app" />}
       title={APP_DISPLAY_NAME[activeApp]}
       truncateTitle={Boolean(modeAppId)}
-      titleExtra={
-        modeAppId ? (
-          <AgentConnectionStatus
-            key={modeAppId}
-            app={modeAppId}
-            providers={providers}
-            onOpenProviders={() => navigateToAgentView("providers")}
-          />
-        ) : undefined
-      }
       subtitle={
         activeApp === "openclaw" || activeApp === "hermes" || modeAppId
           ? undefined
@@ -309,10 +300,10 @@ export function AgentPage({
     if (!confirmLeave(navigate)) navigate();
   };
 
-  const openProfileManagement = (target: "global" | "project") => {
+  const openProfileManagement = (target: "global" | "project", profileId?: string, tab?: "models" | "review") => {
     const navigate = () => {
       closeProviderPanels();
-      setProfileNav((prev) => ({ target, nonce: prev.nonce + 1 }));
+      setProfileNav((prev) => ({ target, nonce: prev.nonce + 1, profileId, tab }));
       setCurrentView("profiles");
     };
     if (!confirmLeave(navigate)) navigate();
@@ -383,6 +374,8 @@ export function AgentPage({
               key={`${activeApp}-${profileNav.target}-${profileNav.nonce}`}
               activeApp={activeApp}
               initialTarget={profileNav.target}
+              initialProfileId={profileNav.profileId}
+              initialTab={profileNav.tab}
             />
           </div>
         );
@@ -537,6 +530,7 @@ export function AgentPage({
             : openProfileManagement("global")
         }
         onOpenProjects={() => openProfileManagement("project")}
+        onEditProfile={(profileId, tab) => openProfileManagement("global", profileId, tab)}
       />
       {!hasProfiles && (
         <p

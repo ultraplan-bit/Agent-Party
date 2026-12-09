@@ -149,6 +149,20 @@ describe("ClaudeFormFields", () => {
     expect(copilotApiMock.copilotGetModelsForAccount).not.toHaveBeenCalled();
   });
 
+  it("connections layout exposes provider model defaults", () => {
+    renderCopilotForm({
+      isCopilotPreset: false,
+      usesOAuth: false,
+      category: "third_party",
+      variant: "connections",
+      shouldShowModelSelector: true,
+    });
+
+    expect(
+      screen.getByText(/providerForm\.modelMappingLabel/),
+    ).toBeInTheDocument();
+  });
+
   it.each(["classic", "stack"] as const)(
     "Copilot %s 布局显示自动协议并禁用无效的手选格式",
     (variant) => {

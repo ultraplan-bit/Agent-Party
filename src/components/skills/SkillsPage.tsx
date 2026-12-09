@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
@@ -29,6 +30,8 @@ export function SkillsPage({
   onOpenRepoManager,
   onEnableFailures,
   initialQuery = "",
+  libraryOnly = false,
+  onBusyChange,
 }: SkillsPageProps) {
   const {
     t,
@@ -78,6 +81,8 @@ export function SkillsPage({
     onEnableFailures,
     initialQuery,
   });
+  const busy = installing.size > 0;
+  useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* 页签行在外层（UnifiedSkillsPanel），这里只把右侧控件交出去 */}
@@ -201,7 +206,7 @@ export function SkillsPage({
               </>
             )}
             <div className="flex-1" />
-            <InstallToPopover
+            {!libraryOnly && <InstallToPopover
               label={installToLabel}
               fullLabel={t("skillsPage.installTo.button", {
                 apps: names(installTargets),
@@ -209,7 +214,7 @@ export function SkillsPage({
               visibleAppIds={visibleAppIds}
               targets={installTargets}
               onChange={onInstallTargetsChange}
-            />
+            />}
           </div>
           <div
             ref={listScrollRef}

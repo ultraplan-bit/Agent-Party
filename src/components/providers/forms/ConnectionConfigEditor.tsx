@@ -136,7 +136,10 @@ export function ConnectionConfigEditor({
   providerName?: string;
   showRemoteCompaction?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const connectionConfigOnlyDefault = i18n.language.startsWith("zh")
+    ? "仅支持编辑 API、端点、模型默认值及连接参数；Agent 行为设置由 Profile 管理。"
+    : "Only API, endpoint, model defaults, and connection fields can be edited here; Agent behavior settings are managed by Profiles.";
   const connection = extractConnectionSettings(app, value);
   const serialized =
     app === "codex"
@@ -164,9 +167,10 @@ export function ConnectionConfigEditor({
         {t("provider.connectionConfig", { defaultValue: "高级连接配置" })}
       </Label>
       <p className="text-caption text-fg-2">
-        {t("provider.connectionConfigHint", {
-          defaultValue:
-            "仅编辑认证、端点和连接参数。模型与 Agent 行为请在 Profile 中配置。",
+        {t("provider.connectionProviderConfigHint", {
+          defaultValue: i18n.language.startsWith("zh")
+            ? "可编辑 API、端点、模型默认值和连接参数。Agent 行为及模型覆盖仍由 Profile 管理。"
+            : "Edit API, endpoints, model defaults, and connection settings here. Agent behavior and model overrides remain in Profiles.",
         })}
       </p>
       {app === "codex" && showRemoteCompaction && (
@@ -238,8 +242,8 @@ export function ConnectionConfigEditor({
                 ).some((key) => !codexConnectionTop(key))
               ) {
                 throw new Error(
-                  t("provider.connectionConfigOnly", {
-                    defaultValue: "模型和行为字段请移到 Profile。",
+                  t("provider.connectionProviderConfigOnly", {
+                    defaultValue: connectionConfigOnlyDefault,
                   }),
                 );
               }
@@ -252,8 +256,8 @@ export function ConnectionConfigEditor({
               )
             ) {
               throw new Error(
-                t("provider.connectionConfigOnly", {
-                  defaultValue: "模型和行为字段请移到 Profile。",
+                t("provider.connectionProviderConfigOnly", {
+                  defaultValue: connectionConfigOnlyDefault,
                 }),
               );
             }

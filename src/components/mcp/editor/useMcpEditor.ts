@@ -59,6 +59,8 @@ export function useMcpEditor({
   visibleAppIds = APP_IDS_WITH.mcp,
   defaultEnabledApps,
   hideDeployment = false,
+  libraryOnly = false,
+  onSavedIds,
   onSave,
 }: Omit<McpFormModalProps, "onClose">) {
   const { t } = useTranslation();
@@ -70,7 +72,7 @@ export function useMcpEditor({
     [existingServers],
   );
   const profileScope: ProfileScope | undefined =
-    !hideDeployment && agentApp ? APP_PROFILE_SCOPE[agentApp] : undefined;
+    !hideDeployment && !libraryOnly && agentApp ? APP_PROFILE_SCOPE[agentApp] : undefined;
   const { data: profilesData } = useQuery({
     queryKey: ["profiles"],
     queryFn: () => profilesApi.list(),
@@ -451,7 +453,7 @@ export function useMcpEditor({
     // 只用「写入到」里能看到的勾选覆盖原值：隐藏只影响界面，覆盖已有服务器时隐藏
     // 应用的开关原样带回，否则会被当成关掉、从那些应用的配置里删掉；不支持 MCP 的
     // 应用（OpenClaw 等）沿用原值，新建时为 false
-    const visibleApps = hideDeployment
+    const visibleApps = hideDeployment || libraryOnly
       ? {}
       : Object.fromEntries(visibleAppIds.map((app) => [app, apps[app]]));
     const entry: McpServer = {
@@ -498,6 +500,12 @@ export function useMcpEditor({
   const submitBatch = async () => {
     if (!batch) return;
     const chosen = batch.items.filter((item) => item.include);
+    if (libraryOnly && chosen.some((item) => existingServers[item.name])) {
+      toast.error(t("profiles.resources.existingMcp", {
+        defaultValue: "An MCP ID already exists. Select it from the profile resource list or use a new ID; importing here never overwrites shared resources.",
+      }));
+      return;
+    }
     if (chosen.length === 0) {
       setBatchError(true);
       return;
@@ -525,6 +533,13 @@ export function useMcpEditor({
       }
       if (savedIds.length > 0) {
         await syncProfilesForSavedIds(savedIds);
+        await onSavedIds?.(savedIds);
+        if (failed.length) {
+          setBatch((current) => current ? {
+            ...current,
+            items: current.items.map((item) => savedIds.includes(item.name) ? { ...item, include: false } : item),
+          } : current);
+        }
       }
     } finally {
       savingRef.current = false;
@@ -577,6 +592,7 @@ export function useMcpEditor({
         buildEntry(id, specOf(current), initialData, meta),
       );
       await syncProfilesForSavedIds([id]);
+      await onSavedIds?.([id]);
       toast.success(
         isEdit
           ? t("mcpPage.toast.saved", { id })

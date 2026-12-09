@@ -8,6 +8,7 @@ import {
   WindowControlsContext,
 } from "@/components/shell/AppPageHeader";
 import { Button } from "@/components/ui/button";
+import { DialogPortalContainerContext } from "@/components/ui/dialog";
 import { DRAG_REGION_ATTR } from "@/lib/platform";
 import { useUnsavedChangesTracker } from "@/lib/unsavedChanges";
 import { cn } from "@/lib/utils";
@@ -123,8 +124,43 @@ const SheetPageContent = React.forwardRef<
     title: React.ReactNode;
     /** 返回按钮的无障碍名字 */
     closeLabel: string;
+    presentation?: "page" | "dialog";
   }
->(({ title, closeLabel, children, ...props }, ref) => (
+>(({ title, closeLabel, children, presentation = "page", ...props }, ref) => {
+  const parentContainer = React.useContext(DialogPortalContainerContext);
+  const [portalContainer, setPortalContainer] = React.useState<HTMLDivElement | null>(null);
+  const returnFocus = React.useRef(document.activeElement as HTMLElement | null);
+  if (presentation === "dialog") {
+    return (
+      <DialogPrimitive.Portal container={parentContainer}>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-overlay" />
+        <DialogPrimitive.Content
+          ref={ref}
+          className="fixed inset-0 z-[60] m-auto flex h-[min(760px,88vh)] w-[min(920px,calc(100vw-48px))] flex-col overflow-hidden rounded-dialog border border-border bg-surface text-fg-1 shadow-v7-lg outline-none pointer-events-auto"
+          onInteractOutside={(event) => event.preventDefault()}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            returnFocus.current?.focus();
+          }}
+          {...props}
+        >
+          <div className="flex shrink-0 items-center justify-between gap-4 border-b border-border px-6 py-4">
+            <DialogPrimitive.Title className="truncate text-section">{title}</DialogPrimitive.Title>
+            <DialogPrimitive.Close asChild>
+              <Button variant="quiet" size="icon-compact" aria-label={closeLabel}>
+                <X className="h-4 w-4" strokeWidth={1.5} />
+              </Button>
+            </DialogPrimitive.Close>
+          </div>
+          <DialogPortalContainerContext.Provider value={portalContainer ?? undefined}>
+            <UnsavedChangesScope>{children}</UnsavedChangesScope>
+          </DialogPortalContainerContext.Provider>
+          <div ref={setPortalContainer} className="pointer-events-none fixed inset-0 z-[60]" />
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    );
+  }
+  return (
   <DialogPrimitive.Portal
     container={document.getElementById("content-area") ?? undefined}
   >
@@ -158,7 +194,8 @@ const SheetPageContent = React.forwardRef<
       <UnsavedChangesScope>{children}</UnsavedChangesScope>
     </DialogPrimitive.Content>
   </DialogPrimitive.Portal>
-));
+  );
+});
 SheetPageContent.displayName = "SheetPageContent";
 
 const SheetHeader = ({

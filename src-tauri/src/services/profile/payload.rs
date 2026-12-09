@@ -227,6 +227,32 @@ impl ProfilePayload {
         Ok(())
     }
 
+    /// Agent global preferences cannot be supplied through a current-format payload.
+    pub(crate) fn validate_global_preferences(&self, scope: ProfileScope) -> Result<(), AppError> {
+        for app in scope.apps() {
+            if let Some(text) = self.native_config.get(app).and_then(Option::as_deref) {
+                super::native_config::validate_global_preferences(app, text)?;
+            }
+            if let Some(settings) = self.model_settings.get(app).and_then(Option::as_ref) {
+                let paths = settings
+                    .keys()
+                    .map(|key| {
+                        if app == &AppType::Claude {
+                            vec!["env".to_string(), key.clone()]
+                        } else {
+                            key.split('.').map(str::to_string).collect()
+                        }
+                    })
+                    .collect::<Vec<Vec<String>>>();
+                super::native_config::validate_preference_paths(
+                    app,
+                    paths.iter().map(Vec::as_slice),
+                )?;
+            }
+        }
+        Ok(())
+    }
+
     /// 用另一份快照覆盖本载荷中某分组的槽位，其余分组原样保留
     /// （"以当前状态更新"只更新发起页所属分组，避免把别的应用
     /// 正处于其他项目的状态串进来）

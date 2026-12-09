@@ -319,7 +319,10 @@
     "connectionConfigInvalid": "Kaydetmeden önce bağlantı yapılandırmasını düzeltin.",
     "saveOnly": "Sadece Kaydet",
     "saveAndEnable": "Kaydet ve Etkinleştir",
-    "quickStartTitle": "Veya popüler bir şablonla hızlıca başlayın"
+    "quickStartTitle": "Veya popüler bir şablonla hızlıca başlayın",
+    "connectionProviderSavedNotice": "API ve varsayılan modeller kaydedildi ve sağlayıcı normal biçimde etkinleştirildiğinde uygulanır; profil model ayarları bunları geçersiz kılabilir.",
+    "connectionProviderConfigHint": "API, uç noktalar, varsayılan modeller ve bağlantı ayarlarını burada düzenleyin. Agent davranışı ve model geçersiz kılmaları profillerde yönetilir.",
+    "connectionProviderConfigOnly": "Burada yalnızca API, uç nokta, varsayılan model ve bağlantı alanları düzenlenebilir; Agent davranış ayarları profillerde yönetilir."
   },
   "claudeCode": {
     "needsRouting": "Yönlendirme Gerekiyor"
@@ -3191,13 +3194,15 @@
     "context": {
       "title": "Profiller",
       "rowActions": "{{name}} için diğer işlemler",
-      "switcherAria": "Genel profili değiştir",
+      "switcherAria": "Düzenlenecek profili seç",
       "syncCurrent": "Mevcut yapılandırmayı eşitle",
       "manage": "Profilleri yönet",
       "available": "Etkin profil yok ({{count}} kullanılabilir)",
       "customized": "Özelleştirildi · profilden farklı",
       "projectCount": "Proje profilleri ({{count}})",
-      "backToWorkspace": "Çalışma alanına dön"
+      "backToWorkspace": "Çalışma alanına dön",
+      "active": "Etkin: {{name}}",
+      "pending": "Yeniden uygulanmalı: {{name}}"
     },
     "inEffect": {
       "global": "Genel olarak geçerli",
@@ -3312,7 +3317,15 @@
       "projectSaveHint": "Kaydetme bu proje profilini günceller. Seçili dizine dağıtınca değişiklikler etkinleşir; diğer dizinlere ayrı ayrı dağıtılmalıdır.",
       "projectModelProvider": "Model kaynağı sağlayıcı",
       "projectModelProviderHint": "Bu sağlayıcı modelleri almak ve kullanılabilirliği denetlemek içindir; proje bağlantısını değiştirmez. Modeller mevcut genel bağlantı veya toplama üzerinden kullanılabilir olmalıdır.",
-      "projectResourcesManagedHint": "Seçili kaynakları bu Agent’ın yerel devralma kurallarına göre dağıtın. Yönetilmeyen genel kaynaklar etkin kalabilir."
+      "projectResourcesManagedHint": "Seçili kaynakları bu Agent’ın yerel devralma kurallarına göre dağıtın. Yönetilmeyen genel kaynaklar etkin kalabilir.",
+      "reviewAndApply": "İncele ve uygula",
+      "reviewAndDeploy": "İncele ve dağıt",
+      "saveAndDeploy": "Kaydet ve dağıt",
+      "unsavedDraft": "Kaydedilmemiş değişiklikler",
+      "savedDraft": "Değişiklikler kaydedildi",
+      "agentPreferenceError": "Bunlar Agent genel ayarlarıdır ({{fields}}). Agent ayarlarından değiştirin ve bu profilin yerel yapılandırmasından kaldırın.",
+      "behaviorScopeHint": "Bu bölümde profille birlikte değişmesi gereken izin ve davranışlar bulunur. Kalıcı Agent tercihleri Agent ayarlarında yer alır.",
+      "advancedNativeConfig": "Gelişmiş yerel yapılandırma"
     },
     "connection": {
       "section": "API bağlantısı",
@@ -3345,7 +3358,42 @@
     "createProjectDescription": "Bu Agent’ın proje ayarlarını bir veya daha fazla dizine dağıtmak için kaydeder. Hazır olduğunda elle dağıtın.",
     "copyToGlobal": "Genel profil olarak kopyala",
     "copyToProject": "Proje profili olarak kopyala",
-    "copyTargetHint": "Kopya bağımsızdır ve yalnızca hedefin desteklediği ayarları korur. Kopyalama uygulama veya dağıtım yapmaz."
+    "copyTargetHint": "Kopya bağımsızdır ve yalnızca hedefin desteklediği ayarları korur. Kopyalama uygulama veya dağıtım yapmaz.",
+    "review": {
+      "tab": "İncele",
+      "title": "Uygulamadan önce incele",
+      "description": "Hedefi ve bu profilin yapacağı değişiklikleri doğrulayın.",
+      "destination": "Hedef",
+      "noProject": "Proje klasörü seçilmedi",
+      "globalComparison": "Mevcut genel kaynaklarla karşılaştırma:",
+      "projectComparison": "Kaydedilmiş profilde seçilen kaynaklar:",
+      "noneSelected": "Seçim yok",
+      "added": "Eklenecek/etkinleştirilecek: {{names}}",
+      "removedFromProfile": "Bu profilden kaldırılacak: {{names}}",
+      "disabled": "Genel olarak devre dışı bırakılacak: {{names}}",
+      "missing": "Kullanılamıyor ve atlanacak: {{names}}",
+      "applyHint": "Kaydetmek profili günceller. Agent dosyaları yalnızca uyguladığınızda değişir."
+    },
+    "resources": {
+      "draftHint": "Bu profil için kaynakları seçin. Yeni ve içe aktarılan kaynaklar kitaplığa eklenir ve burada seçilir; profil uygulanınca etkinleşir.",
+      "newMcp": "Yeni MCP",
+      "market": "Pazar",
+      "import": "İçe aktar",
+      "newPrompt": "Yeni istem",
+      "editPromptCopy": "Bir kopyayı düzenle",
+      "promptCopyName": "{{name}} (kopya)",
+      "promptCopyHint": "Bu profil için yeni bir kopya kaydedin. Paylaşılan özgün içerik ve diğer profiller değişmez.",
+      "promptMarket": "İstemleri keşfet ve içe aktar",
+      "promptsImported": "{{count}} istem kitaplığa kaydedildi ve bu profil taslağında seçildi.",
+      "libraryDraftHint": "Kaynaklar paylaşılan kitaplığa kaydedilir ve yalnızca bu profil taslağında seçilir. Profil uygulanınca etkinleşir. Profil iptal edilse de kitaplık kaynakları kalır.",
+      "existingMcp": "Bu MCP kimliği zaten var. Profil kaynak listesinden seçin veya yeni bir kimlik kullanın; içe aktarma paylaşılan kaynağın üzerine yazmaz.",
+      "mcpMarket": "MCP pazarı",
+      "skillMarket": "Skill pazarı",
+      "importSkills": "Skills içe aktar",
+      "skillImportHint": "Bir Skill ZIP dosyasını içe aktarın veya yerel Skills ögelerini kitaplığa kopyalayın. Bu işlem hiçbir Agent’ı etkinleştirmez.",
+      "importZip": "ZIP içe aktar",
+      "importLocal": "Yerel Skills ögelerini içe aktar"
+    }
   },
   "workspace": {
     "title": "Çalışma Alanı Dosyaları",

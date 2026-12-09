@@ -1,6 +1,6 @@
-//! Save reusable provider connections without applying an Agent configuration.
+//! Save reusable provider API/model defaults without applying them to the live Agent configuration.
 use serde_json::{Map, Value};
-use toml_edit::DocumentMut;
+use toml_edit::{DocumentMut, Item, TableLike};
 
 use super::ProviderService;
 use crate::app_config::AppType;
@@ -10,6 +10,31 @@ use crate::services::profile::native_config::{
     claude_connection_env, claude_connection_top, codex_connection_top,
 };
 use crate::store::AppState;
+
+const CLAUDE_PROVIDER_MODEL_ENV: &[&str] = &[
+    "ANTHROPIC_MODEL",
+    "ANTHROPIC_SMALL_FAST_MODEL",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME",
+    "CLAUDE_CODE_SUBAGENT_MODEL",
+];
+
+const CODEX_PROVIDER_MODEL_KEYS: &[&[&str]] = &[&["model"], &["agents", "default_subagent_model"]];
+
+fn item_at(doc: &DocumentMut, path: &[&str]) -> Option<Item> {
+    let (last, parents) = path.split_last()?;
+    let mut current: &dyn TableLike = doc.as_table();
+    for segment in parents {
+        current = current.get(segment)?.as_table_like()?;
+    }
+    current.get(last).cloned()
+}
 
 fn merge_settings(app: &AppType, stored: &Value, edited: &Value) -> Result<Value, AppError> {
     let mut result = stored
@@ -32,7 +57,9 @@ fn merge_settings(app: &AppType, stored: &Value, edited: &Value) -> Result<Value
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
-        env.retain(|key, _| !claude_connection_env(key));
+        env.retain(|key, _| {
+            !claude_connection_env(key) && !CLAUDE_PROVIDER_MODEL_ENV.contains(&key.as_str())
+        });
         if let Some(next) = edited.get("env") {
             let next = next
                 .as_object()
@@ -40,6 +67,17 @@ fn merge_settings(app: &AppType, stored: &Value, edited: &Value) -> Result<Value
             env.extend(
                 next.iter()
                     .filter(|(key, _)| claude_connection_env(key))
+                    .map(|(key, value)| (key.clone(), value.clone())),
+            );
+        }
+        if let Some(edited_env) = edited.get("env") {
+            let edited_env = edited_env
+                .as_object()
+                .ok_or_else(|| AppError::InvalidInput("供应商 env 必须是对象".into()))?;
+            env.extend(
+                edited_env
+                    .iter()
+                    .filter(|(key, _)| CLAUDE_PROVIDER_MODEL_ENV.contains(&key.as_str()))
                     .map(|(key, value)| (key.clone(), value.clone())),
             );
         }
@@ -74,6 +112,27 @@ fn merge_settings(app: &AppType, stored: &Value, edited: &Value) -> Result<Value
             .filter(|(key, _)| codex_connection_top(key))
         {
             config.insert(key, value.clone());
+        }
+        for segments in CODEX_PROVIDER_MODEL_KEYS {
+            let path: Vec<_> = segments
+                .iter()
+                .map(|segment| (*segment).to_string())
+                .collect();
+            if let Some(value) = item_at(&edited_config, segments) {
+                super::editor_toml::insert_at(&mut config, &path, value);
+            } else {
+                super::editor_toml::remove_at(&mut config, &path);
+            }
+        }
+        if let Some(model_catalog) = edited.get("modelCatalog") {
+            if !model_catalog.is_object() {
+                return Err(AppError::InvalidInput(
+                    "Codex modelCatalog 必须是对象".into(),
+                ));
+            }
+            result.insert("modelCatalog".into(), model_catalog.clone());
+        } else {
+            result.remove("modelCatalog");
         }
         let auth = edited
             .get("auth")
@@ -193,7 +252,7 @@ mod tests {
         changed.settings_config["env"]["ANTHROPIC_MODEL"] = json!("stale-model");
         ProviderService::update_from_editor(&state, AppType::Claude, None, changed, Some(editor()))
             .unwrap();
-        assert_eq!(std::fs::read_to_string(path).unwrap(), live);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), live);
         let saved = state
             .db
             .get_provider_by_id("connection", &AppType::Claude)
@@ -205,7 +264,7 @@ mod tests {
         );
         assert_eq!(
             saved.settings_config["env"]["ANTHROPIC_MODEL"],
-            "preset-model"
+            "stale-model"
         );
         state
             .db
@@ -224,6 +283,8 @@ mod tests {
         // Saving or switching a new connection never creates a Profile.
         assert!(state.db.get_all_profiles().unwrap().is_empty());
         ProviderService::switch(&state, AppType::Claude, "connection").unwrap();
+        let activated: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(activated["env"]["ANTHROPIC_MODEL"], "stale-model");
         assert!(state.db.get_all_profiles().unwrap().is_empty());
         assert_eq!(
             state
@@ -304,14 +365,19 @@ mod tests {
         }
     }
     #[test]
-    fn connection_edits_preserve_claude_models_behavior_and_unknown_fields() {
-        let original = json!({"env": {"ANTHROPIC_BASE_URL":"old", "ANTHROPIC_AUTH_TOKEN":"old-key", "ANTHROPIC_MODEL":"profile-model", "DEBUG":"1"}, "hooks":{"Stop":[]}, "future":{"value":42}, "apiKeyHelper":"old-helper"});
-        let edited = json!({"env":{"ANTHROPIC_BASE_URL":"new", "ANTHROPIC_API_KEY":"new-key", "ANTHROPIC_MODEL":"stale-model", "DEBUG":"0"}, "hooks":{}, "apiKeyHelper":"new-helper"});
+    fn connection_edits_update_claude_model_defaults_and_preserve_other_fields() {
+        let original = json!({"env": {"ANTHROPIC_BASE_URL":"old", "ANTHROPIC_AUTH_TOKEN":"old-key", "ANTHROPIC_MODEL":"profile-model", "ANTHROPIC_DEFAULT_SONNET_MODEL":"old-sonnet", "ANTHROPIC_DEFAULT_OPUS_MODEL":"old-opus", "DEBUG":"1"}, "hooks":{"Stop":[]}, "future":{"value":42}, "apiKeyHelper":"old-helper"});
+        let edited = json!({"env":{"ANTHROPIC_BASE_URL":"new", "ANTHROPIC_API_KEY":"new-key", "ANTHROPIC_MODEL":"stale-model", "ANTHROPIC_DEFAULT_SONNET_MODEL":"new-sonnet", "DEBUG":"0"}, "hooks":{}, "apiKeyHelper":"new-helper"});
         let merged = merge_settings(&AppType::Claude, &original, &edited).unwrap();
         assert_eq!(merged["env"]["ANTHROPIC_BASE_URL"], "new");
         assert!(merged["env"].get("ANTHROPIC_AUTH_TOKEN").is_none());
         assert_eq!(merged["env"]["ANTHROPIC_API_KEY"], "new-key");
-        assert_eq!(merged["env"]["ANTHROPIC_MODEL"], "profile-model");
+        assert_eq!(merged["env"]["ANTHROPIC_MODEL"], "stale-model");
+        assert_eq!(
+            merged["env"]["ANTHROPIC_DEFAULT_SONNET_MODEL"],
+            "new-sonnet"
+        );
+        assert!(merged["env"].get("ANTHROPIC_DEFAULT_OPUS_MODEL").is_none());
         assert_eq!(merged["env"]["DEBUG"], "1");
         assert_eq!(merged["hooks"], original["hooks"]);
         assert_eq!(merged["future"], original["future"]);
@@ -319,20 +385,25 @@ mod tests {
     }
 
     #[test]
-    fn connection_edits_preserve_codex_models_catalog_behavior_and_comments() {
-        let original = json!({"auth":{"OPENAI_API_KEY":"old"}, "config":"# keep behavior\nmodel = \"profile-model\"\nmodel_reasoning_effort = \"high\"\napproval_policy = \"on-request\"\nmodel_provider = \"custom\"\n[model_providers.custom]\nbase_url = \"https://old.example\"\n", "modelCatalog":{"models":[{"model":"profile-model"}]}});
-        let edited = json!({"auth":{"OPENAI_API_KEY":"new"}, "config":"model = \"stale-model\"\nmodel_provider = \"custom\"\n[model_providers.custom]\nbase_url = \"https://new.example\"\nhttp_headers = {X-Custom = \"value\"}\n"});
+    fn connection_edits_update_codex_model_defaults_and_preserve_agent_behavior() {
+        let original = json!({"auth":{"OPENAI_API_KEY":"old"}, "config":"# keep behavior\nmodel = \"profile-model\"\nmodel_reasoning_effort = \"high\"\napproval_policy = \"on-request\"\nmodel_provider = \"custom\"\n[model_providers.custom]\nbase_url = \"https://old.example\"\n[agents]\ndefault_subagent_model = \"old-subagent\"\n", "modelCatalog":{"models":[{"model":"profile-model"}]}});
+        let edited = json!({"auth":{"OPENAI_API_KEY":"new"}, "config":"model = \"new-model\"\nmodel_provider = \"custom\"\n[model_providers.custom]\nbase_url = \"https://new.example\"\nhttp_headers = {X-Custom = \"value\"}\n[agents]\ndefault_subagent_model = \"new-subagent\"\n", "modelCatalog":{"models":[{"model":"new-model"}]}});
         let merged = merge_settings(&AppType::Codex, &original, &edited).unwrap();
         let text = merged["config"].as_str().unwrap();
         let config: toml::Value = text.parse().unwrap();
         assert!(text.contains("# keep behavior"));
-        assert_eq!(config["model"].as_str(), Some("profile-model"));
+        assert_eq!(config["model"].as_str(), Some("new-model"));
+        assert_eq!(
+            config["agents"]["default_subagent_model"].as_str(),
+            Some("new-subagent")
+        );
+        assert_eq!(config["model_reasoning_effort"].as_str(), Some("high"));
         assert_eq!(config["approval_policy"].as_str(), Some("on-request"));
         assert_eq!(
             config["model_providers"]["custom"]["base_url"].as_str(),
             Some("https://new.example")
         );
-        assert_eq!(merged["modelCatalog"], original["modelCatalog"]);
+        assert_eq!(merged["modelCatalog"]["models"][0]["model"], "new-model");
         assert_eq!(merged["auth"]["OPENAI_API_KEY"], "new");
     }
 

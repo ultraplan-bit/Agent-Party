@@ -95,6 +95,7 @@ export function ProfileCreateDialog({
   return (
     <FullScreenPanel
       isOpen
+      presentation="dialog"
       title={t("profiles.createFromCurrent")}
       onClose={() => {
         if (!pending) onClose();

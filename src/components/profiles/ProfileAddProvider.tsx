@@ -20,6 +20,7 @@ export default function ProfileAddProvider({
       modeView="direct"
       allowUniversal={false}
       allowImmediateActivate={false}
+      presentation="dialog"
       onOpenChange={(open) => {
         if (!open) onClose();
       }}

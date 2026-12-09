@@ -93,6 +93,7 @@ impl ProjectProfileService {
         let payload: ProfilePayload = serde_json::from_str(&profile.payload)
             .map_err(|err| AppError::Config(format!("解析 Profile payload 失败: {err}")))?;
         payload.validate_resources(scope)?;
+        payload.validate_global_preferences(scope)?;
         if !payload.scope_captured(scope) {
             return Err(AppError::InvalidInput(format!(
                 "Profile「{}」没有 Claude Code 或 Codex 的配置快照",

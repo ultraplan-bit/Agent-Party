@@ -47,6 +47,7 @@ impl ProfileService {
         {
             return Ok(provider.clone());
         }
+        payload.validate_global_preferences(scope)?;
         let mut result = provider.clone();
         if app == &AppType::Claude {
             let mut document = native_config::NativeDocument::Json(result.settings_config.clone());

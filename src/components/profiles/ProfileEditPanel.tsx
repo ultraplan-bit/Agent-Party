@@ -7,6 +7,12 @@ import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { PageTabs } from "@/components/ui/page-tabs";
+import { ProfileReviewSection } from "./sections/ProfileReviewSection";
+import { agentPreferenceFields } from "./profileNativeConfig";
+import {
+  ProjectProfileConflictDialog,
+  useProjectProfileDeployment,
+} from "./ProjectProfileDeployment";
 import { ProfileBehaviorSection } from "./sections/ProfileBehaviorSection";
 import { ProfileInstructionsSection } from "./sections/ProfileInstructionsSection";
 import { ProfileModelsSection } from "./sections/ProfileModelsSection";
@@ -36,8 +42,9 @@ interface ProfileEditPanelProps {
   profile: Profile;
   scope: ProfileScope;
   projectPath?: string;
+  deploymentDisabled?: boolean;
   initialProjectConnection?: "direct";
-  initialTab?: "models" | "behavior" | "resources" | "instructions";
+  initialTab?: "models" | "behavior" | "resources" | "instructions" | "review";
   onClose: () => void;
 }
 
@@ -45,6 +52,7 @@ export function ProfileEditPanel({
   profile,
   scope,
   projectPath,
+  deploymentDisabled = false,
   initialProjectConnection,
   initialTab,
   onClose,
@@ -81,6 +89,7 @@ export function ProfileEditPanel({
         profile={profile}
         scope={scope}
         projectPath={projectPath}
+        deploymentDisabled={deploymentDisabled}
         initialProjectConnection={initialProjectConnection}
         initialTab={initialTab}
         onClose={onClose}
@@ -130,6 +139,7 @@ function ProfileEditForm({
   profile,
   scope,
   projectPath,
+  deploymentDisabled = false,
   initialProjectConnection,
   initialTab = "models",
   onClose,
@@ -149,6 +159,7 @@ function ProfileEditForm({
   const saving = useRef(false);
   const providerSelect = useRef<HTMLSelectElement>(null);
   const [addingProvider, setAddingProvider] = useState(false);
+  const [focusProjectProvider, setFocusProjectProvider] = useState(false);
   const [addedProviders, setAddedProviders] = useState<
     Record<string, Provider>
   >({});
@@ -167,10 +178,15 @@ function ProfileEditForm({
   });
   const mutation = useSaveProfileConfigMutation();
   const applyMutation = useApplyProfileMutation();
-  const busy = mutation.isPending || applyMutation.isPending;
+  const deployment = useProjectProfileDeployment(scope, !deploymentDisabled, onClose);
+  const [resourceDialogOpen, setResourceDialogOpen] = useState(false);
+  const [promptDialogOpen, setPromptDialogOpen] = useState(false);
+  const childOpen = addingProvider || resourceDialogOpen || promptDialogOpen;
+  const deploying = deployment.isPending || Boolean(deployment.pendingDeploy || deployment.pendingConnection);
+  const busy = mutation.isPending || applyMutation.isPending || deploying;
   const [name, setName] = useState(profile.name);
   const [tab, setTab] = useState<
-    "models" | "behavior" | "resources" | "instructions"
+    "models" | "behavior" | "resources" | "instructions" | "review"
   >(initialTab);
   const [resourceSearch, setResourceSearch] = useState("");
   const [config, setConfig] = useState<ProfileConfig>(() => {
@@ -211,7 +227,7 @@ function ProfileEditForm({
   const initialDraft = useRef(draft);
   useUnsavedChanges(draft !== initialDraft.current);
   const requestClose = () => {
-    if (saving.current || busy || confirmDiscard || addingProvider) return;
+    if (saving.current || busy || confirmDiscard || childOpen) return;
     if (draft !== initialDraft.current) setConfirmDiscard(true);
     else onClose();
   };
@@ -236,9 +252,16 @@ function ProfileEditForm({
       providerSelect.current?.focus();
     }
   }, [initialProjectConnection, project, scope]);
+  useEffect(() => {
+    if (focusProjectProvider && tab === "models") {
+      providerSelect.current?.focus();
+      setFocusProjectProvider(false);
+    }
+  }, [focusProjectProvider, tab]);
   const chooseProjectProvider = () => {
     setConfig((current) => ({ ...current, claudeProjectConnection: "direct" }));
-    providerSelect.current?.focus();
+    setTab("models");
+    setFocusProjectProvider(true);
   };
   const catalogRows = Array.isArray(config.modelCatalog?.models)
     ? config.modelCatalog.models
@@ -257,6 +280,11 @@ function ProfileEditForm({
           : JSON.parse(config.nativeConfig);
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
         nativeError = t("profiles.editor.nativeObjectRequired");
+      } else {
+        const fields = agentPreferenceFields(scope, parsed);
+        if (fields.length) {
+          nativeError = t("profiles.editor.agentPreferenceError", { fields: fields.join(", ") });
+        }
       }
     } catch (failure) {
       nativeError = extractErrorMessage(failure);
@@ -267,6 +295,7 @@ function ProfileEditForm({
       !name.trim() ||
       saving.current ||
       busy ||
+      childOpen ||
       unsupportedLegacyResources ||
       invalidModel ||
       missingProjectProvider ||
@@ -292,7 +321,11 @@ function ProfileEditForm({
         },
       });
       initialDraft.current = draft;
-      if (apply) {
+      if (apply && project && projectPath) {
+        await deployment.deployToProject(profile.id, projectPath);
+        return;
+      }
+      if (apply && !project) {
         try {
           await applyMutation.mutateAsync({ id: profile.id, scope });
         } catch (failure) {
@@ -347,6 +380,8 @@ function ProfileEditForm({
   const selectedPrompt = config.promptId ? prompts[config.promptId] : undefined;
   const selectClass =
     "h-10 w-full rounded-control border border-border bg-surface px-3 text-sm text-fg-1";
+  const invalid = !name.trim() || busy || childOpen || unsupportedLegacyResources || invalidModel || missingProjectProvider || Boolean(nativeError);
+  const canWriteTarget = !project || Boolean(projectPath);
   return (
     <>
       <FullScreenPanel
@@ -354,7 +389,7 @@ function ProfileEditForm({
         title={t("profiles.editor.title")}
         subtitle={profile.name}
         onClose={requestClose}
-        contentClassName="mx-auto max-w-5xl"
+        contentClassName="mx-auto max-w-6xl"
         footer={
           <>
             <span className="mr-auto hidden text-xs text-fg-2 sm:block">
@@ -367,40 +402,30 @@ function ProfileEditForm({
             <Button
               type="button"
               variant="outline"
-              disabled={busy}
+              disabled={busy || childOpen}
               onClick={onClose}
             >
               {t("common.cancel")}
             </Button>
             <Button
               type="button"
-              variant={project ? "default" : "outline"}
+              variant={canWriteTarget ? "outline" : "default"}
               onClick={() => void save()}
-              disabled={
-                !name.trim() ||
-                busy ||
-                unsupportedLegacyResources ||
-                invalidModel ||
-                missingProjectProvider ||
-                Boolean(nativeError)
-              }
+              disabled={invalid}
             >
               {t("common.save")}
             </Button>
-            {!project && (
+            {canWriteTarget && (
               <Button
-                type="submit"
-                form="profile-editor-form"
-                disabled={
-                  !name.trim() ||
-                  busy ||
-                  unsupportedLegacyResources ||
-                  invalidModel ||
-                  missingProjectProvider ||
-                  Boolean(nativeError)
-                }
+                type="button"
+                disabled={invalid || (project && deploymentDisabled)}
+                onClick={() => tab === "review" ? void save(true) : setTab("review")}
               >
-                {t("profiles.editor.saveAndApply")}
+                {busy ? t("common.saving") : t(
+                  tab === "review"
+                    ? project ? "profiles.editor.saveAndDeploy" : "profiles.editor.saveAndApply"
+                    : project ? "profiles.editor.reviewAndDeploy" : "profiles.editor.reviewAndApply",
+                )}
               </Button>
             )}
           </>
@@ -418,6 +443,7 @@ function ProfileEditForm({
           }}
           onCancel={() => setConfirmDiscard(false)}
         />
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-border bg-surface px-4 py-3">
         <p className="text-sm text-fg-2">
           {t("profiles.editor.scopeSummary", {
             agent:
@@ -428,17 +454,23 @@ function ProfileEditForm({
                   : "Claude Desktop",
           })}{" "}
           · {t(project ? "profiles.target.project" : "profiles.target.global")}
+          {projectPath && project && <span className="mt-1 block text-xs [overflow-wrap:anywhere]">{projectPath}</span>}
         </p>
-        <div data-unsaved-ignore>
+        <span role="status" className={`text-xs ${draft !== initialDraft.current ? "text-warning-text" : "text-fg-2"}`}>
+          {t(draft !== initialDraft.current ? "profiles.editor.unsavedDraft" : "profiles.editor.savedDraft")}
+        </span>
+        </div>
+        <div className="grid gap-6 md:grid-cols-[180px_minmax(0,1fr)]">
+        <div data-unsaved-ignore className="md:sticky md:top-0 md:self-start">
           <PageTabs
             value={tab}
+            orientation="vertical"
             onValueChange={setTab}
             aria-label={t("profiles.editor.sections")}
             idPrefix={`${id}-tab`}
             controls={`${id}-panel`}
             items={[
               { value: "models", label: t("profiles.editor.modelsTab") },
-              { value: "behavior", label: t("profiles.editor.behaviorTab") },
               ...(scope === "claude-desktop"
                 ? []
                 : [
@@ -451,6 +483,8 @@ function ProfileEditForm({
                       label: t("profiles.editor.instructionsTab"),
                     },
                   ]),
+              { value: "behavior", label: t("profiles.editor.behaviorTab") },
+              { value: "review", label: t("profiles.review.tab") },
             ]}
           />
         </div>
@@ -460,7 +494,8 @@ function ProfileEditForm({
           className="space-y-5"
           onSubmit={(event) => {
             event.preventDefault();
-            void save(!project);
+            if (canWriteTarget && tab !== "review") setTab("review");
+            else void save(canWriteTarget && !(project && deploymentDisabled));
           }}
         >
           {unsupportedLegacyResources && (
@@ -571,6 +606,7 @@ function ProfileEditForm({
                   setResourceSearch={setResourceSearch}
                   resources={resources}
                   toggleResource={toggleResource}
+                  onInteractionBlockedChange={setResourceDialogOpen}
                 />
               )}
               {scope !== "claude-desktop" && (
@@ -580,11 +616,24 @@ function ProfileEditForm({
                   setConfig={setConfig}
                   prompts={prompts}
                   selectedPrompt={selectedPrompt}
+                  onInteractionBlockedChange={setPromptDialogOpen}
                   missingPromptId={missingPromptId}
                   missingPromptName={missingPromptName}
                   selectClass={selectClass}
                 />
               )}
+              <ProfileReviewSection
+                hidden={tab !== "review"}
+                profile={profile}
+                scope={scope}
+                projectPath={projectPath}
+                config={config}
+                provider={provider}
+                prompt={selectedPrompt}
+                resources={resources}
+                currentMcpIds={Object.values(mcp).filter((item) => item.apps?.[scope]).map((item) => item.id)}
+                currentSkillIds={skills.filter((item) => item.apps?.[scope]).map((item) => item.id)}
+              />
             </div>
             {error && (
               <p role="alert" className="text-sm text-destructive">
@@ -593,7 +642,16 @@ function ProfileEditForm({
             )}
           </fieldset>
         </form>
+        </div>
       </FullScreenPanel>
+      <ProjectProfileConflictDialog
+        deployment={deployment}
+        deploymentDisabled={deploymentDisabled}
+        onChooseProvider={() => {
+          setTab("models");
+          chooseProjectProvider();
+        }}
+      />
       {addingProvider && (
         <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
           <ProfileAddProvider

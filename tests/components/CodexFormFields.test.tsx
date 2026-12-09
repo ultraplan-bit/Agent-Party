@@ -154,6 +154,19 @@ function changeHeadersOverride(value: string) {
   });
 }
 
+describe("CodexFormFields connections layout", () => {
+  it("shows provider model defaults without Agent behavior fields", () => {
+    render(
+      <FormShell>
+        <CodexFormFields {...baseCodexProps()} variant="connections" />
+      </FormShell>,
+    );
+
+    expect(document.getElementById("codexDefaultModel")).not.toBeNull();
+    expect(document.getElementById("codexAgentMaxThreads")).toBeNull();
+  });
+});
+
 describe("CodexFormFields model fetch identity", () => {
   beforeEach(() => {
     modelFetchApiMock.fetchModelsForConfig.mockReset();

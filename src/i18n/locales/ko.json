@@ -319,7 +319,10 @@
     "connectionConfigInvalid": "저장하기 전에 연결 설정 형식을 수정하세요.",
     "saveOnly": "저장만",
     "saveAndEnable": "저장 및 활성화",
-    "quickStartTitle": "또는 인기 프리셋으로 빠르게 시작"
+    "quickStartTitle": "또는 인기 프리셋으로 빠르게 시작",
+    "connectionProviderSavedNotice": "API와 기본 모델이 저장되었으며 일반 활성화 시 적용됩니다. 프로필의 모델 설정으로 덮어쓸 수 있습니다.",
+    "connectionProviderConfigHint": "여기에서 API, 엔드포인트, 모델 기본값과 연결 설정을 편집합니다. Agent 동작과 모델 재정의는 프로필에서 관리합니다.",
+    "connectionProviderConfigOnly": "여기서는 API, 엔드포인트, 모델 기본값 및 연결 항목만 편집할 수 있습니다. Agent 동작 설정은 프로필에서 관리합니다."
   },
   "claudeCode": {
     "needsRouting": "라우팅 필요"
@@ -3262,13 +3265,15 @@
     "context": {
       "title": "프로필",
       "rowActions": "{{name}} 추가 작업",
-      "switcherAria": "전역 프로필 전환",
+      "switcherAria": "편집할 프로필 선택",
       "syncCurrent": "현재 설정 동기화",
       "manage": "프로필 관리",
       "available": "사용 중인 프로필 없음 ({{count}}개 선택 가능)",
       "customized": "사용자 지정됨 · 프로필과 다름",
       "projectCount": "프로젝트 프로필 ({{count}})",
-      "backToWorkspace": "작업 공간으로 돌아가기"
+      "backToWorkspace": "작업 공간으로 돌아가기",
+      "active": "적용 중: {{name}}",
+      "pending": "다시 적용 필요: {{name}}"
     },
     "inEffect": {
       "global": "전역에서 적용 중",
@@ -3383,7 +3388,15 @@
       "projectSaveHint": "저장은 이 프로젝트 프로필만 업데이트합니다. 선택한 디렉터리에 배포하면 반영되며, 다른 디렉터리는 각각 다시 배포해야 합니다.",
       "projectModelProvider": "모델 제공 공급자",
       "projectModelProviderHint": "이 공급자는 모델 조회와 사용 가능 여부 확인에 사용되며 프로젝트 연결을 전환하지 않습니다. 모델은 현재 전역 연결 또는 집계에서 사용 가능해야 합니다.",
-      "projectResourcesManagedHint": "이 Agent의 기본 상속 규칙에 따라 선택한 리소스를 프로젝트에 배포합니다. 관리하지 않는 전역 리소스는 계속 활성화될 수 있습니다."
+      "projectResourcesManagedHint": "이 Agent의 기본 상속 규칙에 따라 선택한 리소스를 프로젝트에 배포합니다. 관리하지 않는 전역 리소스는 계속 활성화될 수 있습니다.",
+      "reviewAndApply": "검토 후 적용",
+      "reviewAndDeploy": "검토 후 배포",
+      "saveAndDeploy": "저장 및 배포",
+      "unsavedDraft": "저장되지 않은 변경 사항",
+      "savedDraft": "변경 사항 저장됨",
+      "agentPreferenceError": "다음은 Agent 전역 설정입니다({{fields}}). Agent 설정에서 변경하고 이 프로필의 네이티브 설정에서 제거하세요.",
+      "behaviorScopeHint": "프로필에 따라 바뀌어야 하는 권한과 동작을 설정합니다. 안정적인 Agent 설정은 Agent 설정에서 관리합니다.",
+      "advancedNativeConfig": "고급 네이티브 설정"
     },
     "connection": {
       "section": "API 연결",
@@ -3416,7 +3429,42 @@
     "createProjectDescription": "이 Agent의 프로젝트 설정을 저장하여 여러 디렉터리에 배포할 수 있습니다. 준비되면 수동으로 배포하세요.",
     "copyToGlobal": "전역 프로필로 복사",
     "copyToProject": "프로젝트 프로필로 복사",
-    "copyTargetHint": "복사본은 독립적으로 저장되며 대상에서 지원하는 설정만 유지합니다. 복사만으로 적용되거나 배포되지는 않습니다."
+    "copyTargetHint": "복사본은 독립적으로 저장되며 대상에서 지원하는 설정만 유지합니다. 복사만으로 적용되거나 배포되지는 않습니다.",
+    "review": {
+      "tab": "검토",
+      "title": "적용 전 검토",
+      "description": "대상과 이 프로필이 적용할 변경 사항을 확인하세요.",
+      "destination": "대상",
+      "noProject": "프로젝트 디렉터리를 선택하지 않았습니다",
+      "globalComparison": "현재 전역 리소스와 비교:",
+      "projectComparison": "저장된 프로필에서 선택된 리소스:",
+      "noneSelected": "선택 항목 없음",
+      "added": "추가/활성화 예정: {{names}}",
+      "removedFromProfile": "이 프로필에서 제거 예정: {{names}}",
+      "disabled": "전역에서 비활성화 예정: {{names}}",
+      "missing": "사용할 수 없어 건너뜀: {{names}}",
+      "applyHint": "저장하면 프로필만 업데이트됩니다. Agent 파일은 적용 후 변경됩니다."
+    },
+    "resources": {
+      "draftHint": "이 프로필에서 사용할 리소스를 선택하세요. 새로 만들거나 가져온 리소스는 라이브러리에 저장하고 이 초안에 추가되며, 프로필을 적용한 뒤 효력이 있습니다.",
+      "newMcp": "새 MCP",
+      "market": "마켓",
+      "import": "가져오기",
+      "newPrompt": "새 프롬프트",
+      "editPromptCopy": "사본 편집",
+      "promptCopyName": "{{name}} 사본",
+      "promptCopyHint": "이 프로필용 새 사본으로 저장합니다. 공유 원본과 다른 프로필은 변경되지 않습니다.",
+      "promptMarket": "프롬프트 검색 및 가져오기",
+      "promptsImported": "프롬프트 {{count}}개를 라이브러리에 저장하고 이 프로필 초안에서 첫 항목을 선택했습니다.",
+      "libraryDraftHint": "리소스는 공유 라이브러리에 저장되고 이 프로필 초안에서만 선택됩니다. 프로필을 적용한 뒤 효력이 있습니다. 프로필을 취소해도 라이브러리 리소스는 유지됩니다.",
+      "existingMcp": "이미 존재하는 MCP ID입니다. 프로필 리소스 목록에서 선택하거나 새 ID를 사용하세요. 여기서 가져와도 공유 리소스를 덮어쓰지 않습니다.",
+      "mcpMarket": "MCP 마켓",
+      "skillMarket": "Skill 마켓",
+      "importSkills": "Skills 가져오기",
+      "skillImportHint": "Skill ZIP을 가져오거나 로컬 Skills를 라이브러리에 복사합니다. 가져오기만으로 Agent가 활성화되지는 않습니다.",
+      "importZip": "ZIP 가져오기",
+      "importLocal": "로컬 Skills 가져오기"
+    }
   },
   "workspace": {
     "title": "작업 공간 파일",

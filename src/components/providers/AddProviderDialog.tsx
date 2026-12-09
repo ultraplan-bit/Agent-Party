@@ -62,6 +62,7 @@ interface AddProviderDialogProps {
   ) => Promise<void> | void;
   /** 从供应商页哪一格打开的，见 ProviderForm 的同名参数 */
   modeView?: AppMode;
+  presentation?: "page" | "dialog";
   /** Profile editors save provider references without activating them globally. */
   allowImmediateActivate?: boolean;
   /** Profiles only add one connection; universal sync is a global action. */
@@ -76,11 +77,12 @@ export function AddProviderDialog({
   appId,
   onSubmit,
   modeView,
+  presentation = "page",
   allowUniversal = true,
   allowImmediateActivate = true,
   initialPresetId,
 }: AddProviderDialogProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { connectionsOnly, pending: resolvingConnectionMode } =
     useProviderConnectionMode(appId, open, modeView);
   // OpenCode and OpenClaw don't support universal providers
@@ -647,6 +649,7 @@ export function AddProviderDialog({
   return (
     <FullScreenPanel
       isOpen={open}
+      presentation={presentation}
       trackUnsavedChanges={step === "form" && !accountLogin}
       title={t("provider.addNewProvider")}
       subtitle={
@@ -675,8 +678,10 @@ export function AddProviderDialog({
       {connectionsOnly && step === "form" && (
         <Notice
           tone="neutral"
-          title={t("provider.connectionsSavedNotice", {
-            defaultValue: "连接保存到供应商库。直连配置需重新应用 Profile。",
+          title={t("provider.connectionProviderSavedNotice", {
+            defaultValue: i18n.language.startsWith("zh")
+              ? "已保存 API 与默认模型，常规启用时生效；方案里的模型设置可单独覆盖。"
+              : "API and default models are saved and applied on regular activation; Profile model settings can override them.",
           })}
         />
       )}

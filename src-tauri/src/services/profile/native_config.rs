@@ -42,6 +42,48 @@ pub(crate) fn codex_connection_top(key: &str) -> bool {
     )
 }
 
+fn agent_global_preference(app: &AppType, path: &[String]) -> bool {
+    match (app, path) {
+        (AppType::Claude, [parent, key]) => {
+            parent == "attribution" && matches!(key.as_str(), "commit" | "pr" | "sessionUrl")
+                || parent == "env" && key == "DISABLE_AUTOUPDATER"
+        }
+        (AppType::Codex, [parent, key]) => {
+            parent == "features" && key == "local_thread_store_compression"
+        }
+        _ => false,
+    }
+}
+
+pub(crate) fn validate_preference_paths<'a>(
+    app: &AppType,
+    paths: impl IntoIterator<Item = &'a [String]>,
+) -> Result<(), AppError> {
+    let mut fields = std::collections::BTreeSet::new();
+    for path in paths {
+        for length in 1..=path.len() {
+            if agent_global_preference(app, &path[..length]) {
+                fields.insert(path[..length].join("."));
+                break;
+            }
+        }
+    }
+    if !fields.is_empty() {
+        return Err(AppError::InvalidInput(format!(
+            "[PROFILE_AGENT_GLOBAL_PREFERENCE] {} 的以下字段仅属于 Agent 全局偏好，不能保存在方案中：{}。请在 Agent 设置中调整这些偏好，并手动从方案原生配置中移除这些字段后重试；原有数据未修改",
+            app.as_str(),
+            fields.into_iter().collect::<Vec<_>>().join(", ")
+        )));
+    }
+    Ok(())
+}
+
+/// Validate saved payloads without filtering or rewriting any user values.
+pub(crate) fn validate_global_preferences(app: &AppType, text: &str) -> Result<(), AppError> {
+    let entries = NativeDocument::parse(app, text)?.entries()?;
+    validate_preference_paths(app, entries.values().map(|entry| entry.path.as_slice()))
+}
+
 fn reserved(app: &AppType, path: &[String]) -> bool {
     let Some(first) = path.first().map(String::as_str) else {
         return false;
@@ -270,28 +312,33 @@ impl NativeDocument {
 /// cannot believe a connection/typed field was saved while it was discarded.
 pub(crate) fn normalize(app: &AppType, text: &str, strict: bool) -> Result<String, AppError> {
     let mut document = NativeDocument::parse(app, text)?;
-    let shared_container = if app == &AppType::Codex {
-        "agents"
-    } else {
-        "env"
+    let shared_containers: &[&str] = match app {
+        AppType::Claude => &["env", "attribution"],
+        AppType::Codex => &["agents", "features"],
+        _ => &["env"],
     };
-    let valid_container = match &document {
-        NativeDocument::Json(value) => value.get(shared_container).is_none_or(Value::is_object),
-        NativeDocument::Toml(value) => value
-            .get(shared_container)
-            .is_none_or(|item| item.as_table_like().is_some()),
-    };
-    if !valid_container {
-        return Err(AppError::InvalidInput(format!(
-            "{shared_container} 必须是对象或表，不能覆盖连接与模型容器"
-        )));
+    for container in shared_containers {
+        let valid = match &document {
+            NativeDocument::Json(value) => value.get(*container).is_none_or(Value::is_object),
+            NativeDocument::Toml(value) => value
+                .get(*container)
+                .is_none_or(|item| item.as_table_like().is_some()),
+        };
+        if !valid {
+            return Err(AppError::InvalidInput(format!(
+                "{container} 必须是对象或表，不能覆盖连接、模型或 Agent 全局偏好容器"
+            )));
+        }
     }
     let entries = document.entries()?;
+    if strict {
+        validate_preference_paths(app, entries.values().map(|entry| entry.path.as_slice()))?;
+    }
     let mut removed = BTreeMap::new();
     for entry in entries.values() {
         for length in 1..=entry.path.len() {
             let prefix = &entry.path[..length];
-            if reserved(app, prefix) {
+            if reserved(app, prefix) || agent_global_preference(app, prefix) {
                 removed.insert(
                     serde_json::to_string(prefix).expect("path serializes"),
                     prefix.to_vec(),
@@ -313,30 +360,26 @@ pub(crate) fn normalize(app: &AppType, text: &str, strict: bool) -> Result<Strin
     for path in removed.into_values() {
         document.set(Path::new("profile-native-config"), path, None)?;
     }
-    // Empty shared containers cannot replace their connection/model children.
-    // Removing their last filtered key must not turn extraction into a whole-env
-    // assignment that would clear credentials when applied later.
-    let shared_container = if app == &AppType::Codex {
-        "agents"
-    } else {
-        "env"
-    };
-    let empty = match &document {
-        NativeDocument::Json(value) => value
-            .get(shared_container)
-            .and_then(Value::as_object)
-            .is_some_and(|value| value.is_empty()),
-        NativeDocument::Toml(value) => value
-            .get(shared_container)
-            .and_then(Item::as_table_like)
-            .is_some_and(|value| value.is_empty()),
-    };
-    if empty {
-        document.set(
-            Path::new("profile-native-config"),
-            vec![shared_container.into()],
-            None,
-        )?;
+    // Empty shared containers cannot replace connection, model or global
+    // preference children after extraction removes their last protected key.
+    for container in shared_containers {
+        let empty = match &document {
+            NativeDocument::Json(value) => value
+                .get(*container)
+                .and_then(Value::as_object)
+                .is_some_and(|value| value.is_empty()),
+            NativeDocument::Toml(value) => value
+                .get(*container)
+                .and_then(Item::as_table_like)
+                .is_some_and(|value| value.is_empty()),
+        };
+        if empty {
+            document.set(
+                Path::new("profile-native-config"),
+                vec![(*container).into()],
+                None,
+            )?;
+        }
     }
     document.text()
 }
@@ -440,6 +483,23 @@ pub(crate) fn capture(app: &AppType) -> Result<String, AppError> {
         Err(error) => return Err(AppError::io(&path, error)),
     };
     normalize(app, &text, false)
+}
+
+/// Refuse unsupported saved ownership before a Profile changes connections or models.
+pub(crate) fn validate_global_ownership(app: &AppType) -> Result<(), AppError> {
+    let path = crate::live::engine::DeviceStore::for_device()
+        .file(&format!("profile-native-{}.config", app.as_str()));
+    match std::fs::read_to_string(&path) {
+        Ok(text) => match validate_global_preferences(app, &text) {
+            Err(AppError::InvalidInput(message)) => Err(AppError::InvalidInput(format!(
+                "{message}；请检查方案归属记录：{}",
+                path.display()
+            ))),
+            result => result,
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(AppError::io(&path, error)),
+    }
 }
 
 struct NativeGlobalPatch {

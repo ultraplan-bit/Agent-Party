@@ -20,6 +20,7 @@ const IMPORT_APP_IDS = APP_IDS_WITH.skills.filter(
 interface SkillImportDialogProps {
   skills: UnmanagedSkill[];
   visibleAppIds: AppId[];
+  libraryOnly?: boolean;
   isImporting: boolean;
   onImport: (imports: ImportSkillSelection[]) => void;
   onClose: () => void;
@@ -32,6 +33,7 @@ const isAppId = (value: string): value is AppId =>
 export function SkillImportDialog({
   skills,
   visibleAppIds,
+  libraryOnly = false,
   isImporting,
   onImport,
   onClose,
@@ -42,7 +44,7 @@ export function SkillImportDialog({
     () => new Set(skills.map((skill) => skill.directory)),
   );
   const appChoices = IMPORT_APP_IDS.filter((app) =>
-    visibleAppIds.includes(app),
+    !libraryOnly && visibleAppIds.includes(app),
   );
   // 默认勾「发现于」里出现过的应用
   const defaultApps = useMemo(() => {
@@ -135,7 +137,9 @@ export function SkillImportDialog({
           </HelpTip>
         </div>
         <DialogDescription className="text-caption text-fg-2">
-          {t("skillsPage.import.lead")}
+          {libraryOnly ? t("profiles.resources.libraryDraftHint", {
+            defaultValue: "Resources are saved to the shared library and selected only in this profile draft. They take effect when the profile is applied. Cancelling the profile keeps library resources.",
+          }) : t("skillsPage.import.lead")}
         </DialogDescription>
       </div>
 
@@ -216,7 +220,7 @@ export function SkillImportDialog({
         })}
       </ul>
 
-      <section className="flex shrink-0 flex-col gap-2">
+      {!libraryOnly && <section className="flex shrink-0 flex-col gap-2">
         <div className="flex items-center gap-0.5">
           <h3 className="m-0 text-body font-semibold">
             {t("skillsPage.import.appsTitle")}
@@ -249,7 +253,7 @@ export function SkillImportDialog({
             </label>
           ))}
         </div>
-      </section>
+      </section>}
 
       <div className="flex shrink-0 justify-end gap-2 pt-1">
         <Button
