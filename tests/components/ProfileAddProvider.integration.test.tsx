@@ -244,7 +244,7 @@ describe("ProfileAddProvider real AddProviderDialog integration", () => {
       />,
     );
 
-    const providerSelect = await screen.findByLabelText(
+    await screen.findByLabelText(
       "profiles.editor.projectModelProvider",
       undefined,
       { timeout: 10_000 },
@@ -252,9 +252,11 @@ describe("ProfileAddProvider real AddProviderDialog integration", () => {
     const editPanel = screen.getByRole("region", {
       name: "profiles.editor.title",
     });
-    fireEvent.change(providerSelect, {
-      target: { value: "__new_provider__" },
-    });
+    fireEvent.click(
+      within(editPanel).getByRole("button", {
+        name: "profiles.editor.newProvider",
+      }),
+    );
 
     const addPanel = await screen.findByRole(
       "dialog",

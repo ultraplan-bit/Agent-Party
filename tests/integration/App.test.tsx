@@ -214,13 +214,26 @@ vi.mock("@/components/plugins/PluginsPage", () => ({
 vi.mock("@/components/profiles/ProfilesPage", async () => {
   const React = await import("react");
   return {
-    ProfilesPage: ({ initialTarget }: { initialTarget?: string }) => {
+    ProfilesPage: ({
+      initialTarget,
+      onLocationChange,
+    }: {
+      initialTarget?: string;
+      onLocationChange?: (target: "global" | "project") => void;
+    }) => {
       const [mode, setMode] = React.useState(initialTarget ?? "global");
+      const changeMode = (next: "global" | "project") => {
+        setMode(next);
+        onLocationChange?.(next);
+      };
       return (
         <section data-testid="profile-context" data-mode={mode}>
           Profile context
-          <button type="button" onClick={() => setMode("global")}>
+          <button type="button" onClick={() => changeMode("global")}>
             switch-profile-global
+          </button>
+          <button type="button" onClick={() => changeMode("project")}>
+            switch-profile-project
           </button>
         </section>
       );
@@ -318,6 +331,7 @@ describe("App integration with MSW", () => {
     windowMocks.onScaleChanged.mockImplementation(listen);
     localStorage.removeItem("agent-party-last-view");
     localStorage.removeItem("agent-party-last-app");
+    localStorage.removeItem("agent-party:profiles:location:v2");
   });
 
   it("waits for installation checks and shows only installed enabled Agents", async () => {
@@ -760,43 +774,34 @@ describe("App integration with MSW", () => {
     renderApp(App);
     expect(await screen.findByTestId("provider-list")).toBeInTheDocument();
     expect(screen.queryByTestId("profile-context")).toBeNull();
-    // 配置方案位于 Agent 顶部上下文栏，不再是平级页签
+    // Profiles has its own management view; the top context remains its single source of target.
     fireEvent.click(
       screen.getByRole("button", { name: "profiles.context.manage" }),
     );
-    expect(await screen.findByTestId("profile-context")).toBeInTheDocument();
+    expect(await screen.findByTestId("profile-context")).toHaveAttribute(
+      "data-mode",
+      "global",
+    );
     expect(screen.queryByTestId("provider-list")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "provider.addProvider" }),
     ).toBeNull();
     fireEvent.click(
-      screen.getByRole("button", { name: "profiles.context.backToWorkspace" }),
-    );
-    expect(await screen.findByTestId("provider-list")).toBeInTheDocument();
-    // 顶部栏「项目方案」即使在页内切回全局后再点，也应重新切回项目方案
-    fireEvent.click(
-      screen.getByRole("button", { name: "profiles.context.projectCount" }),
-    );
-    expect(await screen.findByTestId("profile-context")).toHaveAttribute(
-      "data-mode",
-      "project",
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "switch-profile-global" }),
+      screen.getByRole("button", { name: "switch-profile-project" }),
     );
     expect(screen.getByTestId("profile-context")).toHaveAttribute(
       "data-mode",
-      "global",
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "profiles.context.projectCount" }),
-    );
-    expect(await screen.findByTestId("profile-context")).toHaveAttribute(
-      "data-mode",
       "project",
     );
     fireEvent.click(
       screen.getByRole("button", { name: "profiles.context.backToWorkspace" }),
+    );
+    expect(screen.queryByTestId("provider-list")).toBeNull();
+    expect(
+      screen.getByText("profiles.context.projectProfileRequired"),
+    ).toBeVisible();
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.scope.global" }),
     );
     expect(await screen.findByTestId("provider-list")).toBeInTheDocument();
     // 支持 Profile 的 Claude Code 在插件/设置页签显示「仅全局」标记

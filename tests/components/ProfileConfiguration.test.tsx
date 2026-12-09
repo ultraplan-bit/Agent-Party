@@ -5,7 +5,11 @@ import { hasScopeSnapshot } from "@/components/profiles/scope";
 import type { Profile, ProfileScope } from "@/lib/api/profiles";
 import { renderWithQueryClient } from "../utils/testQueryClient";
 
-const mocks = vi.hoisted(() => ({ save: vi.fn(), invoke: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  save: vi.fn(),
+  apply: vi.fn(),
+  invoke: vi.fn(),
+}));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
 vi.mock("@/lib/api", () => ({
   providersApi: {
@@ -27,8 +31,14 @@ vi.mock("@/hooks/useSkills", () => ({
   useInstalledSkills: () => ({ data: [], isPending: false }),
 }));
 vi.mock("@/lib/query/profiles", () => ({
-  useApplyProfileMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useDeployProfileToProjectMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useApplyProfileMutation: () => ({
+    mutateAsync: mocks.apply,
+    isPending: false,
+  }),
+  useDeployProfileToProjectMutation: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
   useSaveProfileConfigMutation: () => ({
     mutateAsync: mocks.save,
     isPending: false,
@@ -82,6 +92,7 @@ function profile(
 
 beforeEach(() => {
   mocks.save.mockReset().mockResolvedValue({});
+  mocks.apply.mockReset().mockResolvedValue([]);
   mocks.invoke.mockReset().mockResolvedValue({});
 });
 
@@ -109,6 +120,76 @@ describe("Profile owns Agent configuration", () => {
       "claudeProjectConnection",
     );
     expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("edits a shared workspace draft and saves without applying it", async () => {
+    const onClose = vi.fn();
+    const item = profile("claude", "{}");
+    const { rerender } = renderWithQueryClient(
+      <ProfileEditPanel
+        profile={item}
+        scope="claude"
+        workspaceView="providers"
+        onClose={onClose}
+      />,
+    );
+
+    const provider = await screen.findByLabelText("profiles.editor.provider");
+    fireEvent.change(provider, { target: { value: "second" } });
+    expect(provider).toHaveValue("second");
+    rerender(
+      <ProfileEditPanel
+        profile={item}
+        scope="claude"
+        workspaceView="agentMcp"
+        onClose={onClose}
+      />,
+    );
+    expect(
+      screen
+        .getByText(/profiles.editor.mcp/, { selector: "legend" })
+        .closest("[hidden]"),
+    ).toBeNull();
+    expect(
+      screen.queryByText(/profiles.editor.skills/, { selector: "legend" }),
+    ).toBeNull();
+    expect(screen.queryByRole("tablist")).toBeNull();
+    rerender(
+      <ProfileEditPanel
+        profile={item}
+        scope="claude"
+        workspaceView="agentSkills"
+        onClose={onClose}
+      />,
+    );
+    expect(
+      screen
+        .getByText(/profiles.editor.skills/, { selector: "legend" })
+        .closest("[hidden]"),
+    ).toBeNull();
+    expect(
+      screen.queryByText(/profiles.editor.mcp/, { selector: "legend" }),
+    ).toBeNull();
+    rerender(
+      <ProfileEditPanel
+        profile={item}
+        scope="claude"
+        workspaceView="providers"
+        onClose={onClose}
+      />,
+    );
+    expect(screen.getByLabelText("profiles.editor.provider")).toHaveValue(
+      "second",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
+    expect(mocks.save.mock.calls[0][0].config).toMatchObject({
+      providerId: "second",
+      model: "profile-model",
+    });
+    expect(mocks.apply).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("inherits the global connection by default and saves only the project connection choice", async () => {

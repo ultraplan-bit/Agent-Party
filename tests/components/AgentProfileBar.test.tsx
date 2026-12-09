@@ -1,78 +1,155 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
-import type { Profile } from "@/lib/api/profiles";
+import type { Profile, ProfileScope, ProfileTarget } from "@/lib/api/profiles";
+import type { AppId } from "@/lib/api/types";
+import type { AgentProfileBarProps } from "@/components/profiles/AgentProfileBar";
 import { AgentProfileBar } from "@/components/profiles/AgentProfileBar";
 import { server } from "../msw/server";
 import { renderWithQueryClient } from "../utils/testQueryClient";
 
 const TAURI_ENDPOINT = "http://tauri.local";
-function makeProfile(id: string, name: string, target: "global" | "project" = "global"): Profile {
-  return {
-    id, name, target,
+function makeProfile(
+  id: string,
+  name: string,
+  target: ProfileTarget = "global",
+  scope: ProfileScope = "claude",
+): Profile {
+  const profile = {
+    id,
+    name,
+    target,
     payload: {
-      providers: { claude: "p1", codex: null, "claude-desktop": null },
-      mcp: { claude: [], codex: null, "claude-desktop": null },
-      skills: { claude: [], codex: null, "claude-desktop": null },
-      prompts: { claude: "", codex: null, "claude-desktop": null },
+      providers: { claude: null, codex: null, "claude-desktop": null },
+      mcp: { claude: null, codex: null, "claude-desktop": null },
+      skills: { claude: null, codex: null, "claude-desktop": null },
+      prompts: { claude: null, codex: null, "claude-desktop": null },
     },
-  };
+  } as Profile;
+  profile.payload.providers[scope] = "p1";
+  profile.payload.mcp[scope] = [];
+  profile.payload.skills[scope] = [];
+  profile.payload.prompts[scope] = "";
+  return profile;
 }
+
+const baseProps = (
+  activeApp: AppId,
+  overrides: Partial<AgentProfileBarProps> = {},
+): AgentProfileBarProps => ({
+  activeApp,
+  target: "global",
+  selectedProfileId: null,
+  managing: false,
+  onToggleManage: vi.fn(),
+  onTargetChange: vi.fn(),
+  onSelectProfile: vi.fn(),
+  onSelectProject: vi.fn(),
+  onAddProject: vi.fn(),
+  ...overrides,
+});
 
 beforeEach(() => vi.clearAllMocks());
 describe("AgentProfileBar", () => {
   it("renders nothing for apps without profile scope", () => {
-    const { container } = renderWithQueryClient(<AgentProfileBar activeApp="gemini" managing={false} onToggleManage={vi.fn()} />);
+    const { container } = renderWithQueryClient(
+      <AgentProfileBar {...baseProps("gemini")} />,
+    );
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("opens the chosen draft and review without writing Agent files or capturing current config", async () => {
-    const apply = vi.fn();
-    const capture = vi.fn();
+  it("changes the draft context without applying or saving the profile", async () => {
     server.use(
-      http.post(`${TAURI_ENDPOINT}/list_profiles`, () => HttpResponse.json({
-        profiles: [makeProfile("g1", "Work"), makeProfile("g2", "Review"), makeProfile("p1", "Project", "project")],
-        current: { claude: { id: "g1", stale: true } },
-      })),
-      http.post(`${TAURI_ENDPOINT}/apply_profile`, () => { apply(); return HttpResponse.json([]); }),
-      http.post(`${TAURI_ENDPOINT}/update_profile`, () => { capture(); return HttpResponse.json({}); }),
+      http.post(`${TAURI_ENDPOINT}/list_profiles`, () =>
+        HttpResponse.json({
+          profiles: [
+            makeProfile("g1", "Work"),
+            makeProfile("g2", "Review"),
+            makeProfile("p1", "Project", "project"),
+          ],
+          current: { claude: { id: "g1", stale: true } },
+        }),
+      ),
+      http.post(`${TAURI_ENDPOINT}/apply_profile`, () => HttpResponse.json([])),
+      http.post(`${TAURI_ENDPOINT}/update_profile`, () =>
+        HttpResponse.json({}),
+      ),
     );
-    const edit = vi.fn();
+    const selectProfile = vi.fn();
     const manage = vi.fn();
-    const projects = vi.fn();
-    renderWithQueryClient(<AgentProfileBar activeApp="claude" managing={false} onToggleManage={manage} onOpenProjects={projects} onEditProfile={edit} />);
-    const choice = await screen.findByRole("combobox", { name: "profiles.context.switcherAria" });
+    renderWithQueryClient(
+      <AgentProfileBar
+        {...baseProps("claude", {
+          selectedProfileId: "g1",
+          onSelectProfile: selectProfile,
+          onToggleManage: manage,
+        })}
+      />,
+    );
+
+    const choice = await screen.findByRole("combobox", {
+      name: "profiles.context.switcherAria",
+    });
+    await screen.findByRole("option", { name: "Work" });
     expect(choice).toHaveValue("g1");
-    expect(screen.getAllByRole("option").map((item) => item.textContent)).toEqual(["Work", "Review"]);
-    expect(screen.getByRole("status")).toHaveTextContent("profiles.context.pending");
+    expect(
+      screen.getAllByRole("option").map((item) => item.textContent),
+    ).toEqual(["profiles.context.liveConfiguration", "Work", "Review"]);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "profiles.pendingApply",
+    );
+
     fireEvent.change(choice, { target: { value: "g2" } });
-    expect(edit).toHaveBeenLastCalledWith("g2", "models");
-    fireEvent.click(screen.getByRole("button", { name: "profiles.editor.reviewAndApply" }));
-    expect(edit).toHaveBeenLastCalledWith("g2", "review");
-    expect(apply).not.toHaveBeenCalled();
-    expect(capture).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "profiles.context.projectCount" }));
-    expect(projects).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole("button", { name: "profiles.context.manage" }));
+    expect(selectProfile).toHaveBeenCalledWith("g2");
+    expect(
+      screen.getByRole("button", { name: "profiles.context.manage" }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.context.manage" }),
+    );
     expect(manage).toHaveBeenCalledOnce();
   });
 
-  it("offers saved profiles when no profile has been applied", async () => {
-    server.use(http.post(`${TAURI_ENDPOINT}/list_profiles`, () => HttpResponse.json({
-      profiles: [makeProfile("g1", "Work")], current: { claude: null },
-    })));
-    renderWithQueryClient(<AgentProfileBar activeApp="claude" managing={false} onToggleManage={vi.fn()} />);
-    expect(await screen.findByRole("option", { name: "Work" })).toBeInTheDocument();
+  it("shows live global configuration when no profile is selected", async () => {
+    server.use(
+      http.post(`${TAURI_ENDPOINT}/list_profiles`, () =>
+        HttpResponse.json({
+          profiles: [makeProfile("g1", "Work")],
+          current: { claude: null },
+        }),
+      ),
+    );
+    renderWithQueryClient(<AgentProfileBar {...baseProps("claude")} />);
+    expect(
+      await screen.findByRole("option", { name: "Work" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("combobox")).toHaveValue("");
-    expect(screen.getByRole("status")).toHaveTextContent("agentWorkspace.globalConfig");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "profiles.context.liveGlobal",
+    );
   });
 
-  it("keeps Desktop global and hides project management", async () => {
-    const desktop = makeProfile("desktop", "Desktop");
-    desktop.payload.providers = { claude: null, codex: null, "claude-desktop": "desktop-provider" };
-    server.use(http.post(`${TAURI_ENDPOINT}/list_profiles`, () => HttpResponse.json({ profiles: [desktop], current: { claudeDesktop: null } })));
-    renderWithQueryClient(<AgentProfileBar activeApp="claude-desktop" managing={false} onToggleManage={vi.fn()} onOpenProjects={vi.fn()} />);
-    expect(await screen.findByRole("option", { name: "Desktop" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "profiles.context.projectCount" })).not.toBeInTheDocument();
+  it("keeps Claude Desktop global-only", async () => {
+    const desktop = makeProfile(
+      "desktop",
+      "Desktop",
+      "global",
+      "claude-desktop",
+    );
+    server.use(
+      http.post(`${TAURI_ENDPOINT}/list_profiles`, () =>
+        HttpResponse.json({
+          profiles: [desktop],
+          current: { claudeDesktop: null },
+        }),
+      ),
+    );
+    renderWithQueryClient(<AgentProfileBar {...baseProps("claude-desktop")} />);
+    expect(
+      await screen.findByRole("option", { name: "Desktop" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "profiles.scope.label" }),
+    ).toBeNull();
   });
 });

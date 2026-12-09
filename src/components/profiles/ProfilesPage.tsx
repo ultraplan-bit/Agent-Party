@@ -41,6 +41,13 @@ interface ProfilesPageProps {
   initialTab?: "models" | "review";
   /** The Agent is not verified as runnable yet; profiles can still be prepared. */
   deploymentDisabled?: boolean;
+  /** Return the selected profile to the Agent workspace instead of opening the full editor. */
+  onReturnToWorkspace?: (
+    profileId: string,
+    target: ProfileTarget,
+    projectPath?: string,
+  ) => void;
+  onLocationChange?: (target: ProfileTarget, projectPath?: string) => void;
 }
 
 /**
@@ -61,6 +68,8 @@ function ProfilesPageContent({
   initialProfileId,
   initialTab,
   deploymentDisabled = false,
+  onReturnToWorkspace,
+  onLocationChange,
 }: Omit<ProfilesPageProps, "activeApp"> & { scope: ProfileScope }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
@@ -97,8 +106,15 @@ function ProfilesPageContent({
   useEffect(() => setSearch(""), [scope, location.mode]);
   const openedProfile = useRef<string | null>(null);
   useEffect(() => {
-    if (!initialProfileId || openedProfile.current === initialProfileId || !data) return;
-    const profile = data.profiles.find((item) => item.id === initialProfileId && hasScopeSnapshot(item, scope));
+    if (
+      !initialProfileId ||
+      openedProfile.current === initialProfileId ||
+      !data
+    )
+      return;
+    const profile = data.profiles.find(
+      (item) => item.id === initialProfileId && hasScopeSnapshot(item, scope),
+    );
     if (!profile || (projectOnly && profile.target !== "project")) return;
     openedProfile.current = initialProfileId;
     setEditing({ profile, scope, initialTab });
@@ -147,7 +163,12 @@ function ProfilesPageContent({
     }
     if (picked === null) return;
     const path = picked;
-    addProjectMutation.mutate(path, { onSuccess: () => selectProject(path) });
+    addProjectMutation.mutate(path, {
+      onSuccess: () => {
+        selectProject(path);
+        onLocationChange?.("project", path);
+      },
+    });
   };
 
   const primaryAction = (profile: Profile) => {
@@ -160,11 +181,15 @@ function ProfilesPageContent({
           type="button"
           size="sm"
           variant={variant}
-          disabled={
-            !project?.available || deploymentDisabled
-          }
+          disabled={!project?.available || deploymentDisabled}
           onClick={() =>
-            project && setEditing({ profile, scope, projectPath: project.path, initialTab: "review" })
+            project &&
+            setEditing({
+              profile,
+              scope,
+              projectPath: project.path,
+              initialTab: "review",
+            })
           }
         >
           <Upload className="h-3.5 w-3.5" />
@@ -203,7 +228,10 @@ function ProfilesPageContent({
             <SegmentedControl
               aria-label={t("profiles.scope.label")}
               value={location.mode}
-              onValueChange={setMode}
+              onValueChange={(mode) => {
+                setMode(mode);
+                onLocationChange?.(mode, selectedProjectPath);
+              }}
               items={[
                 { value: "global", label: t("profiles.scope.global") },
                 { value: "project", label: t("profiles.scope.project") },
@@ -214,7 +242,10 @@ function ProfilesPageContent({
             <ProjectPicker
               projects={data?.projects ?? []}
               selected={project}
-              onSelect={selectProject}
+              onSelect={(path) => {
+                selectProject(path);
+                onLocationChange?.("project", path);
+              }}
               onAdd={() => void addProject()}
               adding={addProjectMutation.isPending}
             />
@@ -383,9 +414,17 @@ function ProfilesPageContent({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() =>
-                    setEditing({ profile, scope, projectPath: project?.path })
-                  }
+                  onClick={() => {
+                    if (onReturnToWorkspace) {
+                      onReturnToWorkspace(
+                        profile.id,
+                        location.mode,
+                        project?.path,
+                      );
+                      return;
+                    }
+                    setEditing({ profile, scope, projectPath: project?.path });
+                  }}
                 >
                   <Pencil className="h-3.5 w-3.5" />
                   {t("common.edit")}
@@ -397,13 +436,22 @@ function ProfilesPageContent({
                   onCopied={(copied) => {
                     setMode(copied.target);
                     setSearch("");
+                    const copiedProjectPath =
+                      copied.target === "project"
+                        ? selectedProjectPath
+                        : undefined;
+                    if (onReturnToWorkspace) {
+                      onReturnToWorkspace(
+                        copied.id,
+                        copied.target,
+                        copiedProjectPath,
+                      );
+                      return;
+                    }
                     setEditing({
                       profile: copied,
                       scope,
-                      projectPath:
-                        copied.target === "project"
-                          ? selectedProjectPath
-                          : undefined,
+                      projectPath: copiedProjectPath,
                     });
                   }}
                 />
@@ -427,11 +475,20 @@ function ProfilesPageContent({
             const createdScope = creating.scope;
             setCreating(null);
             setSearch("");
+            const createdProjectPath =
+              created.target === "project" ? projectPath : undefined;
+            if (onReturnToWorkspace) {
+              onReturnToWorkspace(
+                created.id,
+                created.target,
+                createdProjectPath,
+              );
+              return;
+            }
             setEditing({
               profile: created,
               scope: createdScope,
-              projectPath:
-                created.target === "project" ? projectPath : undefined,
+              projectPath: createdProjectPath,
             });
           }}
         />

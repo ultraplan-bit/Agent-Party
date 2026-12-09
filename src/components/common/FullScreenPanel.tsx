@@ -25,6 +25,8 @@ interface FullScreenPanelProps {
   footer?: React.ReactNode;
   /** Defaults to a full content-area page; dialogs keep the parent page visible. */
   presentation?: "page" | "dialog";
+  /** Render content and footer in the current page instead of a portal panel. */
+  inline?: boolean;
   /** Defaults to no motion to avoid revealing the underlying page during panel transitions. */
   motionPreset?: "none" | "slide-from-right";
   /**
@@ -113,6 +115,7 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
   children,
   footer,
   presentation = "page",
+  inline = false,
   contentClassName,
   motionPreset = "none",
   trackUnsavedChanges = false,
@@ -218,6 +221,32 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
       }
     };
   }, [isOpen, previousFocus]);
+
+  if (inline) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <DialogPortalContainerContext.Provider value={dialogPortalContainer}>
+          <div
+            className="min-h-0 flex-1 overflow-y-auto scroll-stable"
+            {...unsavedChangesHandlers}
+          >
+            <div className={cn("w-full space-y-6 px-6 py-6", contentClassName)}>
+              {children}
+            </div>
+          </div>
+          {footer && (
+            <div className="flex min-h-14 shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border bg-surface px-6 py-2">
+              {footer}
+            </div>
+          )}
+          <div
+            ref={(element) => setDialogPortalContainer(element ?? undefined)}
+            className="pointer-events-none fixed inset-0 z-[70]"
+          />
+        </DialogPortalContainerContext.Provider>
+      </div>
+    );
+  }
 
   const host =
     typeof document !== "undefined"

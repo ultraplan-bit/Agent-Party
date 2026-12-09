@@ -25,6 +25,7 @@ interface ProjectPickerProps {
   onSelect: (path: string) => void;
   onAdd: () => void;
   adding: boolean;
+  disabled?: boolean;
 }
 
 /** Chooses which registered project the page shows. Adding a folder is a separate button. */
@@ -34,6 +35,7 @@ export function ProjectPicker({
   onSelect,
   onAdd,
   adding,
+  disabled = false,
 }: ProjectPickerProps) {
   const { t } = useTranslation();
   const labelId = useId();
@@ -53,6 +55,7 @@ export function ProjectPicker({
               role="combobox"
               aria-expanded={open}
               aria-labelledby={labelId}
+              disabled={disabled}
               title={selected?.path}
               data-project-path={selected?.path ?? ""}
               className="h-9 w-72 min-w-0 max-w-full justify-between gap-2 px-3"
@@ -119,7 +122,7 @@ export function ProjectPicker({
         type="button"
         variant="outline"
         className="h-9"
-        disabled={adding}
+        disabled={adding || disabled}
         onClick={onAdd}
       >
         <FolderPlus className="h-4 w-4" />

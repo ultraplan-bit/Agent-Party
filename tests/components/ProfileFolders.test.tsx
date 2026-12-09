@@ -394,6 +394,58 @@ describe("ProfilesPage", () => {
     },
   );
 
+  it("returns a newly created profile to the Agent workspace when requested", async () => {
+    const returnToWorkspace = vi.fn();
+    renderWithQueryClient(
+      <ProfilesPage
+        activeApp="claude"
+        onReturnToWorkspace={returnToWorkspace}
+      />,
+    );
+    await screen.findByText("profiles.empty");
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.createFromCurrent" }),
+    );
+    fireEvent.change(screen.getByLabelText("profiles.editor.name"), {
+      target: { value: "Workspace profile" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.createAndEdit" }),
+    );
+
+    await waitFor(() => expect(returnToWorkspace).toHaveBeenCalledOnce());
+    expect(returnToWorkspace).toHaveBeenCalledWith(
+      expect.any(String),
+      "global",
+      undefined,
+    );
+    expect(
+      screen.queryByRole("region", { name: "profiles.editor.title" }),
+    ).toBeNull();
+  });
+
+  it("returns profile-card edits to the Agent workspace when embedded there", async () => {
+    const item = profile();
+    profiles = [item];
+    const onReturnToWorkspace = vi.fn();
+    renderWithQueryClient(
+      <ProfilesPage
+        activeApp="claude"
+        onReturnToWorkspace={onReturnToWorkspace}
+      />,
+    );
+    const card = await screen.findByRole("listitem", { name: item.name });
+    fireEvent.click(within(card).getByRole("button", { name: "common.edit" }));
+    expect(onReturnToWorkspace).toHaveBeenCalledWith(
+      item.id,
+      "global",
+      undefined,
+    );
+    expect(
+      screen.queryByRole("region", { name: "profiles.editor.title" }),
+    ).toBeNull();
+  });
+
   it("separates profiles by Agent and target while reusing project profiles across directories", async () => {
     profiles = [
       profile(),

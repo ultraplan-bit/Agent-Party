@@ -23,6 +23,7 @@ export interface ProfileConnectionStatus {
 
 interface ProfileModelsSectionProps {
   hidden: boolean;
+  autoFocusName?: boolean;
   id: string;
   scope: ProfileScope;
   project: boolean;
@@ -45,6 +46,7 @@ interface ProfileModelsSectionProps {
 /** 「模型」页签：名称、供应商/连接选择、项目接入状态与模型字段。 */
 export function ProfileModelsSection({
   hidden,
+  autoFocusName = true,
   id,
   scope,
   project,
@@ -72,7 +74,7 @@ export function ProfileModelsSection({
           <Input
             value={name}
             onChange={(event) => setName(event.target.value)}
-            autoFocus
+            autoFocus={autoFocusName}
           />
         </label>
         {project && scope === "claude" && (
