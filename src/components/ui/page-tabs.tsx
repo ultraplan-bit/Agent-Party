@@ -31,6 +31,7 @@ export interface PageTabsProps<T extends string> {
    * 不画整行底线，只在选中项下面画线），两层叠在一起时层级才分得清。
    */
   size?: "default" | "sm";
+  orientation?: "horizontal" | "vertical";
   className?: string;
 }
 
@@ -42,10 +43,12 @@ export function PageTabs<T extends string>({
   idPrefix,
   controls,
   size = "default",
+  orientation = "horizontal",
   className,
   ...rest
 }: PageTabsProps<T>) {
   const small = size === "sm";
+  const vertical = orientation === "vertical";
   const refs = React.useRef<Partial<Record<T, HTMLButtonElement | null>>>({});
   const enabled = items.filter((item) => !item.disabled);
   const indicator = useSlidingIndicator<HTMLDivElement>(
@@ -56,8 +59,8 @@ export function PageTabs<T extends string>({
   const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     const index = enabled.findIndex((item) => item.value === value);
     let next = -1;
-    if (event.key === "ArrowRight") next = (index + 1) % enabled.length;
-    else if (event.key === "ArrowLeft")
+    if (event.key === (vertical ? "ArrowDown" : "ArrowRight")) next = (index + 1) % enabled.length;
+    else if (event.key === (vertical ? "ArrowUp" : "ArrowLeft"))
       next = (index - 1 + enabled.length) % enabled.length;
     else if (event.key === "Home") next = 0;
     else if (event.key === "End") next = enabled.length - 1;
@@ -71,9 +74,11 @@ export function PageTabs<T extends string>({
   return (
     <div
       className={cn(
-        small
-          ? "flex h-8 items-end gap-3"
-          : "flex h-9 items-end gap-4 border-b border-border",
+        vertical
+          ? "flex flex-col gap-1"
+          : small
+            ? "flex h-8 items-end gap-3"
+            : "flex h-9 items-end gap-4 border-b border-border",
         className,
       )}
     >
@@ -81,17 +86,20 @@ export function PageTabs<T extends string>({
         ref={indicator.ref}
         role="tablist"
         aria-label={rest["aria-label"]}
+        aria-orientation={orientation}
         className={cn(
-          "relative flex h-full items-end",
-          small ? "gap-3" : "gap-4",
+          vertical ? "flex w-full flex-col gap-1" : "relative flex h-full items-end",
+          !vertical && (small ? "gap-3" : "gap-4"),
         )}
       >
         {/* 下划线单独一条，切换时滑过去；一级页签压住整行底线 */}
-        <TabUnderline
-          rect={indicator.rect}
-          animate={indicator.animate}
-          className={small ? undefined : "-bottom-px"}
-        />
+        {!vertical && (
+          <TabUnderline
+            rect={indicator.rect}
+            animate={indicator.animate}
+            className={small ? undefined : "-bottom-px"}
+          />
+        )}
         {items.map((item) => {
           const selected = item.value === value;
           return (
@@ -119,10 +127,14 @@ export function PageTabs<T extends string>({
                 onClick={() => onValueChange(item.value)}
                 onKeyDown={onKeyDown}
                 className={cn(
-                  "h-full whitespace-nowrap border-b-2 px-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-fg-3",
-                  small
+                  "whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-fg-3",
+                  vertical
+                    ? "min-h-10 rounded-control px-3 py-2 text-start text-body"
+                    : "h-full border-b-2 px-0.5",
+                  vertical && selected && "bg-primary/10 text-primary",
+                  !vertical && (small
                     ? "inline-flex items-center gap-1.5 text-caption"
-                    : "-mb-px text-body",
+                    : "-mb-px text-body"),
                   "border-transparent",
                   selected
                     ? "font-semibold text-fg-1"

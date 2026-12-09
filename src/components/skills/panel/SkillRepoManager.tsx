@@ -7,7 +7,7 @@ import {
 } from "@/hooks/useSkills";
 import { useSkillRepoActions } from "../SkillsPage";
 import { RepoManagerPanel } from "../RepoManagerPanel";
-export function RepoManagerContainer({ onClose }: { onClose: () => void }) {
+export function RepoManagerContainer({ onClose, presentation }: { onClose: () => void; presentation?: "page" | "dialog" }) {
   const { data: repos = [] } = useSkillRepos();
   const { data: discoverable = [] } = useDiscoverableSkills();
   const { data: failures = [] } = useDiscoverableSkillsFailures();
@@ -16,6 +16,7 @@ export function RepoManagerContainer({ onClose }: { onClose: () => void }) {
   const { setToken, deleteToken } = useSkillRepoTokenActions();
   return (
     <RepoManagerPanel
+      presentation={presentation}
       repos={repos}
       skills={discoverable}
       failures={failures}

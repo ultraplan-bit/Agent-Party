@@ -165,145 +165,133 @@ describe("ProfileAddProvider real AddProviderDialog integration", () => {
     );
   });
 
-  it(
-    "opens real AddProviderDialog from global ProfileEditPanel Models tab and selects the created provider",
-    async () => {
-      renderInContentArea(
-        <ProfileEditPanel
-          profile={blankProfile("claude", "global")}
-          scope="claude"
-          onClose={vi.fn()}
-        />,
-      );
+  it("opens real AddProviderDialog from global ProfileEditPanel Models tab and selects the created provider", async () => {
+    renderInContentArea(
+      <ProfileEditPanel
+        profile={blankProfile("claude", "global")}
+        scope="claude"
+        onClose={vi.fn()}
+      />,
+    );
 
-      const newProviderButton = await screen.findByRole(
-        "button",
-        { name: "profiles.editor.newProvider" },
-        { timeout: 10_000 },
-      );
-      const editPanel = screen.getByRole("region", {
-        name: "profiles.editor.title",
-      });
-      fireEvent.click(newProviderButton);
+    const newProviderButton = await screen.findByRole(
+      "button",
+      { name: "profiles.editor.newProvider" },
+      { timeout: 10_000 },
+    );
+    const editPanel = screen.getByRole("region", {
+      name: "profiles.editor.title",
+    });
+    fireEvent.click(newProviderButton);
 
-      const addPanel = await screen.findByRole(
-        "region",
-        { name: "provider.addNewProvider" },
-        { timeout: 10_000 },
-      );
-      expect(editPanel).toHaveAttribute("inert");
-      expect(addPanel).not.toHaveAttribute("inert");
+    const addPanel = await screen.findByRole(
+      "dialog",
+      { name: "provider.addNewProvider" },
+      { timeout: 10_000 },
+    );
+    expect(editPanel).toHaveAttribute("inert");
+    expect(addPanel).not.toHaveAttribute("inert");
 
-      fireEvent.click(
-        await within(addPanel).findByText("providerPreset.custom"),
-      );
-      const nameInput = await within(addPanel).findByPlaceholderText(
-        /provider\.namePlaceholder/,
-      );
-      fireEvent.change(nameInput, { target: { value: "Global Relay" } });
-      fireEvent.click(
-        within(addPanel).getByRole("button", { name: "common.add" }),
-      );
-      fireEvent.click(
-        await screen.findByRole("button", {
-          name: /saveAnyway|仍要保存/,
-        }),
-      );
+    fireEvent.click(await within(addPanel).findByText("providerPreset.custom"));
+    const nameInput = await within(addPanel).findByPlaceholderText(
+      /provider\.namePlaceholder/,
+    );
+    fireEvent.change(nameInput, { target: { value: "Global Relay" } });
+    fireEvent.click(
+      within(addPanel).getByRole("button", { name: "common.add" }),
+    );
+    const saveAnyway = await screen.findByRole("button", {
+      name: /saveAnyway|仍要保存/,
+    });
+    expect(addPanel).toContainElement(saveAnyway);
+    fireEvent.click(saveAnyway);
 
-      await waitFor(() =>
-        expect(
-          screen.queryByRole("region", { name: "provider.addNewProvider" }),
-        ).not.toBeInTheDocument(),
-      );
-      expect(editPanel).not.toHaveAttribute("inert");
-
-      const addCall = mocks.invoke.mock.calls.find(
-        ([command]) => command === "add_provider",
-      );
-      expect(addCall?.[1]).toEqual(
-        expect.objectContaining({
-          app: "claude",
-          addToLive: false,
-          editorSave: { base: {}, connectionOnly: true },
-          provider: expect.objectContaining({ name: "Global Relay" }),
-        }),
-      );
-
-      const added = Object.values(providersByApp.claude)[0];
-      expect(added?.name).toBe("Global Relay");
-      await waitFor(() =>
-        expect(
-          within(editPanel).getByLabelText("profiles.editor.provider"),
-        ).toHaveValue(added.id),
-      );
-    },
-    15_000,
-  );
-
-  it(
-    "opens real AddProviderDialog from project ProfileEditPanel dropdown option and switches Claude project connection to direct",
-    async () => {
-      renderInContentArea(
-        <ProfileEditPanel
-          profile={blankProfile("claude", "project")}
-          scope="claude"
-          projectPath="/projects/demo"
-          onClose={vi.fn()}
-        />,
-      );
-
-      const providerSelect = await screen.findByLabelText(
-        "profiles.editor.projectModelProvider",
-        undefined,
-        { timeout: 10_000 },
-      );
-      const editPanel = screen.getByRole("region", {
-        name: "profiles.editor.title",
-      });
-      fireEvent.change(providerSelect, {
-        target: { value: "__new_provider__" },
-      });
-
-      const addPanel = await screen.findByRole(
-        "region",
-        { name: "provider.addNewProvider" },
-        { timeout: 10_000 },
-      );
-      expect(editPanel).toHaveAttribute("inert");
-
-      fireEvent.click(
-        await within(addPanel).findByText("providerPreset.custom"),
-      );
-      const nameInput = await within(addPanel).findByPlaceholderText(
-        /provider\.namePlaceholder/,
-      );
-      fireEvent.change(nameInput, { target: { value: "Project Relay" } });
-      fireEvent.click(
-        within(addPanel).getByRole("button", { name: "common.add" }),
-      );
-      fireEvent.click(
-        await screen.findByRole("button", {
-          name: /saveAnyway|仍要保存/,
-        }),
-      );
-
-      await waitFor(() =>
-        expect(
-          screen.queryByRole("region", { name: "provider.addNewProvider" }),
-        ).not.toBeInTheDocument(),
-      );
-
-      const added = Object.values(providersByApp.claude)[0];
-      expect(added?.name).toBe("Project Relay");
-      await waitFor(() =>
-        expect(
-          within(editPanel).getByLabelText("profiles.editor.provider"),
-        ).toHaveValue(added.id),
-      );
+    await waitFor(() =>
       expect(
-        within(editPanel).getByLabelText("profiles.editor.projectConnection"),
-      ).toHaveValue("direct");
-    },
-    15_000,
-  );
+        screen.queryByRole("dialog", { name: "provider.addNewProvider" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(editPanel).not.toHaveAttribute("inert");
+
+    const addCall = mocks.invoke.mock.calls.find(
+      ([command]) => command === "add_provider",
+    );
+    expect(addCall?.[1]).toEqual(
+      expect.objectContaining({
+        app: "claude",
+        addToLive: false,
+        editorSave: { base: {}, connectionOnly: true },
+        provider: expect.objectContaining({ name: "Global Relay" }),
+      }),
+    );
+
+    const added = Object.values(providersByApp.claude)[0];
+    expect(added?.name).toBe("Global Relay");
+    await waitFor(() =>
+      expect(
+        within(editPanel).getByLabelText("profiles.editor.provider"),
+      ).toHaveValue(added.id),
+    );
+  }, 15_000);
+
+  it("opens real AddProviderDialog from project ProfileEditPanel dropdown option and switches Claude project connection to direct", async () => {
+    renderInContentArea(
+      <ProfileEditPanel
+        profile={blankProfile("claude", "project")}
+        scope="claude"
+        projectPath="/projects/demo"
+        onClose={vi.fn()}
+      />,
+    );
+
+    const providerSelect = await screen.findByLabelText(
+      "profiles.editor.projectModelProvider",
+      undefined,
+      { timeout: 10_000 },
+    );
+    const editPanel = screen.getByRole("region", {
+      name: "profiles.editor.title",
+    });
+    fireEvent.change(providerSelect, {
+      target: { value: "__new_provider__" },
+    });
+
+    const addPanel = await screen.findByRole(
+      "dialog",
+      { name: "provider.addNewProvider" },
+      { timeout: 10_000 },
+    );
+    expect(editPanel).toHaveAttribute("inert");
+
+    fireEvent.click(await within(addPanel).findByText("providerPreset.custom"));
+    const nameInput = await within(addPanel).findByPlaceholderText(
+      /provider\.namePlaceholder/,
+    );
+    fireEvent.change(nameInput, { target: { value: "Project Relay" } });
+    fireEvent.click(
+      within(addPanel).getByRole("button", { name: "common.add" }),
+    );
+    const saveAnyway = await screen.findByRole("button", {
+      name: /saveAnyway|仍要保存/,
+    });
+    expect(addPanel).toContainElement(saveAnyway);
+    fireEvent.click(saveAnyway);
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "provider.addNewProvider" }),
+      ).not.toBeInTheDocument(),
+    );
+
+    const added = Object.values(providersByApp.claude)[0];
+    expect(added?.name).toBe("Project Relay");
+    await waitFor(() =>
+      expect(
+        within(editPanel).getByLabelText("profiles.editor.provider"),
+      ).toHaveValue(added.id),
+    );
+    expect(
+      within(editPanel).getByLabelText("profiles.editor.projectConnection"),
+    ).toHaveValue("direct");
+  }, 15_000);
 });

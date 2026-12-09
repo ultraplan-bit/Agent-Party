@@ -29,6 +29,295 @@ fn native_config_extraction_keeps_unknown_behavior_and_additional_models_but_not
     assert!(normalize(&AppType::Codex, "[agents]\nmax_threads=2", true).is_err());
 }
 
+const GLOBAL_PREFERENCES: &[(ProfileScope, &str, &[&str])] = &[
+    (
+        ProfileScope::Claude,
+        r#"{"env":{"DISABLE_AUTOUPDATER":"1","CUSTOM_FEATURE":"keep"},"attribution":{"commit":"private-commit","pr":"private-pr","sessionUrl":false,"other":"keep"},"permissions":{"allow":["Read"]},"sandbox":{"enabled":true},"hooks":{"Stop":[{"command":"keep"}]},"enabledPlugins":{"example":true}}"#,
+        &[
+            "attribution.commit",
+            "attribution.pr",
+            "attribution.sessionUrl",
+            "env.DISABLE_AUTOUPDATER",
+        ],
+    ),
+    (
+        ProfileScope::Codex,
+        "sandbox_mode='read-only'\n[features]\nlocal_thread_store_compression=false\nother=true\n",
+        &["features.local_thread_store_compression"],
+    ),
+];
+
+#[test]
+#[serial]
+fn native_capture_filters_only_agent_global_preferences_without_modifying_source() {
+    let _home = TempUserHome::new();
+    let state = AppState::new(std::sync::Arc::new(Database::memory().unwrap()));
+    for &(scope, source, _) in GLOBAL_PREFERENCES {
+        let app = &scope.apps()[0];
+        let path = global_path(app).unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, source).unwrap();
+        let payload = super::super::ProfileService::snapshot_current(&state, scope).unwrap();
+        let captured = payload.native_config.get(app).unwrap().as_ref().unwrap();
+        validate_global_preferences(app, captured).unwrap();
+        let provider_settings = if app == &AppType::Codex {
+            serde_json::json!({"config": source})
+        } else {
+            serde_json::from_str(source).unwrap()
+        };
+        assert_eq!(captured, &from_provider(app, &provider_settings).unwrap());
+        if app == &AppType::Claude {
+            let value: Value = serde_json::from_str(captured).unwrap();
+            let mut expected: Value = serde_json::from_str(source).unwrap();
+            expected["env"]
+                .as_object_mut()
+                .unwrap()
+                .remove("DISABLE_AUTOUPDATER");
+            for key in ["commit", "pr", "sessionUrl"] {
+                expected["attribution"].as_object_mut().unwrap().remove(key);
+            }
+            assert_eq!(value, expected);
+            assert_eq!(
+                normalize(
+                    app,
+                    r#"{"attribution":{"commit":""},"env":{"DISABLE_AUTOUPDATER":"0"}}"#,
+                    false
+                )
+                .unwrap(),
+                "{}"
+            );
+        } else {
+            let value: toml::Value = toml::from_str(captured).unwrap();
+            assert_eq!(value["sandbox_mode"].as_str(), Some("read-only"));
+            assert_eq!(value["features"]["other"].as_bool(), Some(true));
+            assert!(value["features"]
+                .get("local_thread_store_compression")
+                .is_none());
+            assert!(normalize(
+                app,
+                "[features]\nlocal_thread_store_compression=true",
+                false
+            )
+            .unwrap()
+            .trim()
+            .is_empty());
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
+    }
+}
+
+#[test]
+fn native_manual_edits_reject_each_global_preference_including_nested_values() {
+    for (app, text, field) in [
+        (
+            AppType::Claude,
+            r#"{"attribution":{"commit":""}}"#,
+            "attribution.commit",
+        ),
+        (
+            AppType::Claude,
+            r#"{"attribution":{"pr":null}}"#,
+            "attribution.pr",
+        ),
+        (
+            AppType::Claude,
+            r#"{"attribution":{"sessionUrl":{"future":false}}}"#,
+            "attribution.sessionUrl",
+        ),
+        (
+            AppType::Claude,
+            r#"{"env":{"DISABLE_AUTOUPDATER":"0"}}"#,
+            "env.DISABLE_AUTOUPDATER",
+        ),
+        (
+            AppType::Codex,
+            "features.local_thread_store_compression=false",
+            "features.local_thread_store_compression",
+        ),
+        (
+            AppType::Codex,
+            "features={local_thread_store_compression=true,other=true}",
+            "features.local_thread_store_compression",
+        ),
+    ] {
+        let error = normalize(&app, text, true).unwrap_err().to_string();
+        assert!(error.contains("PROFILE_AGENT_GLOBAL_PREFERENCE"), "{error}");
+        assert!(error.contains(field), "{error}");
+        assert!(error.contains("Agent 设置"));
+        assert!(error.contains("原有数据未修改"));
+    }
+    assert!(normalize(&AppType::Claude, r#"{"attribution":"replace-all"}"#, true).is_err());
+    assert!(normalize(&AppType::Codex, "features=false", true).is_err());
+    assert!(normalize(
+        &AppType::ClaudeDesktop,
+        r#"{"attribution":{"commit":"desktop"},"env":{"DISABLE_AUTOUPDATER":"1"}}"#,
+        true
+    )
+    .is_ok());
+    assert!(normalize(
+        &AppType::Codex,
+        "\"features.local_thread_store_compression\"=true",
+        true
+    )
+    .is_ok());
+}
+
+#[test]
+#[serial]
+fn native_save_rejects_global_preferences_and_requires_explicit_removal_from_saved_payload() {
+    use super::super::{ClaudeProjectConnection, ProfileConfig, ProfileService, ProfileSource};
+    use crate::database::ProfileTarget;
+
+    let _home = TempUserHome::new();
+    let state = AppState::new(std::sync::Arc::new(Database::memory().unwrap()));
+    for &(scope, source, _) in GLOBAL_PREFERENCES {
+        let app = &scope.apps()[0];
+        let profile = ProfileService::create_from(
+            &state,
+            "Preferences",
+            scope,
+            ProfileSource::Blank,
+            ProfileTarget::Global,
+        )
+        .unwrap();
+        let config = |native_config| ProfileConfig {
+            claude_project_connection: ClaudeProjectConnection::Inherit,
+            native_config,
+            provider_id: None,
+            model: String::new(),
+            model_settings: Some(BTreeMap::new()),
+            model_catalog: None,
+            mcp_ids: vec![],
+            skill_ids: vec![],
+            prompt_id: None,
+        };
+        assert!(ProfileService::update_config(
+            &state,
+            &profile.id,
+            scope,
+            config(Some(source.into())),
+            None
+        )
+        .unwrap_err()
+        .to_string()
+        .contains("PROFILE_AGENT_GLOBAL_PREFERENCE"));
+        assert_eq!(
+            state.db.get_profile(&profile.id).unwrap().unwrap().payload,
+            profile.payload
+        );
+
+        let mut payload: ProfilePayload = serde_json::from_str(&profile.payload).unwrap();
+        *payload.native_config.get_mut(app).unwrap() = Some(source.into());
+        let invalid = crate::database::Profile {
+            payload: serde_json::to_string(&payload).unwrap(),
+            ..profile
+        };
+        state.db.save_profile(&invalid).unwrap();
+        assert!(
+            ProfileService::update_config(&state, &invalid.id, scope, config(None), None)
+                .unwrap_err()
+                .to_string()
+                .contains("PROFILE_AGENT_GLOBAL_PREFERENCE")
+        );
+        assert!(ProfileService::duplicate(
+            &state,
+            &invalid.id,
+            "Copy",
+            scope,
+            ProfileTarget::Global
+        )
+        .is_err());
+        assert!(ProfileService::update(&state, &invalid.id, None, true, Some(scope)).is_err());
+        assert_eq!(
+            state.db.get_profile(&invalid.id).unwrap().unwrap().payload,
+            invalid.payload
+        );
+        let cleaned = normalize(app, source, false).unwrap();
+        let saved = ProfileService::update_config(
+            &state,
+            &invalid.id,
+            scope,
+            config(Some(cleaned.clone())),
+            None,
+        )
+        .unwrap();
+        let saved: ProfilePayload = serde_json::from_str(&saved.payload).unwrap();
+        assert_eq!(
+            saved.native_config.get(app).unwrap().as_ref(),
+            Some(&cleaned)
+        );
+    }
+}
+
+#[test]
+#[serial]
+fn native_global_apply_rejects_payload_and_ledger_preferences_before_any_writes() {
+    use super::super::{ProfileService, ProfileSource};
+    use crate::database::ProfileTarget;
+
+    let _home = TempUserHome::new();
+    let state = AppState::new(std::sync::Arc::new(Database::memory().unwrap()));
+    for &(scope, source, fields) in GLOBAL_PREFERENCES {
+        let app = &scope.apps()[0];
+        let profile = ProfileService::create_from(
+            &state,
+            "Apply",
+            scope,
+            ProfileSource::Blank,
+            ProfileTarget::Global,
+        )
+        .unwrap();
+        let path = global_path(app).unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, source).unwrap();
+        let mut payload: ProfilePayload = serde_json::from_str(&profile.payload).unwrap();
+        *payload.models.get_mut(app).unwrap() = Some("must-not-apply".into());
+        *payload.native_config.get_mut(app).unwrap() = Some(source.into());
+        let mut invalid = crate::database::Profile {
+            payload: serde_json::to_string(&payload).unwrap(),
+            ..profile
+        };
+        state.db.save_profile(&invalid).unwrap();
+        let error = ProfileService::apply(&state, &invalid.id, scope)
+            .unwrap_err()
+            .to_string();
+        for field in fields {
+            assert!(error.contains(*field), "{error}");
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
+        assert_eq!(
+            state.db.get_profile(&invalid.id).unwrap().unwrap().payload,
+            invalid.payload
+        );
+        assert_eq!(
+            state.db.get_current_profile_id(scope.as_str()).unwrap(),
+            None
+        );
+
+        *payload.native_config.get_mut(app).unwrap() = Some(normalize(app, source, false).unwrap());
+        invalid.payload = serde_json::to_string(&payload).unwrap();
+        state.db.save_profile(&invalid).unwrap();
+        let ledger = crate::live::engine::DeviceStore::for_device()
+            .file(&format!("profile-native-{}.config", app.as_str()));
+        std::fs::create_dir_all(ledger.parent().unwrap()).unwrap();
+        std::fs::write(&ledger, source).unwrap();
+        assert!(ProfileService::apply(&state, &invalid.id, scope)
+            .unwrap_err()
+            .to_string()
+            .contains("PROFILE_AGENT_GLOBAL_PREFERENCE"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
+        assert_eq!(std::fs::read_to_string(&ledger).unwrap(), source);
+        assert_eq!(
+            state.db.get_profile(&invalid.id).unwrap().unwrap().payload,
+            invalid.payload
+        );
+        assert_eq!(
+            state.db.get_current_profile_id(scope.as_str()).unwrap(),
+            None
+        );
+    }
+}
+
 #[test]
 fn desktop_provider_native_extraction_never_copies_environment_credentials_or_mapping_metadata() {
     let source = serde_json::json!({"env":{"ANTHROPIC_AUTH_TOKEN":"private","ANTHROPIC_BASE_URL":"https://private.test","ANTHROPIC_MODEL":"model"},"modelMapping":{"x":"y"},"disableDeploymentModeChooser":true,"coworkEgressAllowedHosts":["example.test"]});
@@ -51,7 +340,7 @@ fn native_global_application_preserves_connections_and_unowned_fields_and_remove
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(
         &path,
-        r#"{"env":{"ANTHROPIC_AUTH_TOKEN":"keep"},"unrelated":7}"#,
+        r#"{"env":{"ANTHROPIC_AUTH_TOKEN":"keep","DISABLE_AUTOUPDATER":"1"},"attribution":{"commit":"","pr":"","sessionUrl":false,"other":"keep"},"unrelated":7}"#,
     )
     .unwrap();
     let mut payload = ProfilePayload::default();
@@ -68,6 +357,11 @@ fn native_global_application_preserves_connections_and_unowned_fields_and_remove
     assert_eq!(value["future"], "scalar");
     assert!(value["permissions"].get("allow").is_none());
     assert_eq!(value["env"]["ANTHROPIC_AUTH_TOKEN"], "keep");
+    assert_eq!(value["env"]["DISABLE_AUTOUPDATER"], "1");
+    assert_eq!(
+        value["attribution"],
+        serde_json::json!({"commit":"","pr":"","sessionUrl":false,"other":"keep"})
+    );
     let ledger =
         crate::live::engine::DeviceStore::for_device().file("profile-native-claude.config");
     assert!(ledger.is_file());

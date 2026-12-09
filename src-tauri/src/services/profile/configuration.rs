@@ -251,6 +251,7 @@ impl ProfileService {
                     .unwrap_or_else(|| NO_ACTIVE_PROMPT.to_string()),
             );
         }
+        payload.validate_global_preferences(scope)?;
         profile.payload = serde_json::to_string(&payload)
             .map_err(|error| AppError::Config(format!("序列化 Profile payload 失败: {error}")))?;
         profile.updated_at = Some(chrono::Utc::now().timestamp());

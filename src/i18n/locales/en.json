@@ -319,7 +319,10 @@
     "connectionConfigInvalid": "Fix the connection configuration before saving.",
     "saveOnly": "Save Only",
     "saveAndEnable": "Save & Enable",
-    "quickStartTitle": "Or start quickly with a popular preset"
+    "quickStartTitle": "Or start quickly with a popular preset",
+    "connectionProviderSavedNotice": "API and default models are saved and applied on regular activation; profile model settings can override them.",
+    "connectionProviderConfigHint": "Edit API, endpoints, model defaults, and connection settings here. Agent behavior and model overrides remain in profiles.",
+    "connectionProviderConfigOnly": "Only API, endpoint, model defaults, and connection fields can be edited here; Agent behavior settings are managed by profiles."
   },
   "claudeCode": {
     "needsRouting": "Needs Routing"
@@ -3262,13 +3265,15 @@
     "context": {
       "title": "Profiles",
       "rowActions": "More actions for {{name}}",
-      "switcherAria": "Switch global profile",
+      "switcherAria": "Choose a profile to edit",
       "syncCurrent": "Sync current config",
       "manage": "Manage profiles",
       "available": "No active profile ({{count}} available)",
       "customized": "Customized · differs from profile",
       "projectCount": "Project profiles ({{count}})",
-      "backToWorkspace": "Back to workspace"
+      "backToWorkspace": "Back to workspace",
+      "active": "Active: {{name}}",
+      "pending": "Needs reapplying: {{name}}"
     },
     "inEffect": {
       "global": "In effect globally",
@@ -3383,7 +3388,15 @@
       "projectSaveHint": "Saving updates this project profile. Deploy it to the selected directory to use the changes; other directories using it need separate deployment.",
       "projectModelProvider": "Model source provider",
       "projectModelProviderHint": "This provider supplies models and availability checks; it does not switch the project connection. Models must be available through the current global connection or aggregation.",
-      "projectResourcesManagedHint": "Deploy selected resources using this Agent’s native inheritance rules. Unmanaged global resources may remain active."
+      "projectResourcesManagedHint": "Deploy selected resources using this Agent’s native inheritance rules. Unmanaged global resources may remain active.",
+      "reviewAndApply": "Review and apply",
+      "reviewAndDeploy": "Review and deploy",
+      "saveAndDeploy": "Save and deploy",
+      "unsavedDraft": "Unsaved changes",
+      "savedDraft": "All changes saved",
+      "agentPreferenceError": "These are Agent-wide preferences ({{fields}}). Change them in Agent settings and remove them from this profile’s native configuration.",
+      "behaviorScopeHint": "Use this section for permissions and behavior that should change with this profile. Stable Agent preferences live in Agent settings.",
+      "advancedNativeConfig": "Advanced native configuration"
     },
     "connection": {
       "section": "API connection",
@@ -3416,7 +3429,42 @@
     "createProjectDescription": "Save this Agent’s project settings for deployment to one or more directories. Deploy manually when ready.",
     "copyToGlobal": "Copy as global profile",
     "copyToProject": "Copy as project profile",
-    "copyTargetHint": "The copy is independent and keeps only settings supported by its target. Copying does not apply or deploy it."
+    "copyTargetHint": "The copy is independent and keeps only settings supported by its target. Copying does not apply or deploy it.",
+    "review": {
+      "tab": "Review",
+      "title": "Review before applying",
+      "description": "Confirm the target and the changes this profile will make.",
+      "destination": "Target",
+      "noProject": "No project folder selected",
+      "globalComparison": "Compared with the current global resources:",
+      "projectComparison": "Resources selected in this saved profile:",
+      "noneSelected": "None selected",
+      "added": "Will be added: {{names}}",
+      "removedFromProfile": "Will be removed from this profile: {{names}}",
+      "disabled": "Will be disabled globally: {{names}}",
+      "missing": "Unavailable and skipped: {{names}}",
+      "applyHint": "Saving updates this profile. Agent files change only when you apply it."
+    },
+    "resources": {
+      "draftHint": "Choose resources for this profile. New and imported resources are added to the library and selected here; they take effect when you apply the profile.",
+      "newMcp": "New MCP",
+      "market": "Market",
+      "import": "Import",
+      "newPrompt": "New prompt",
+      "editPromptCopy": "Edit a copy",
+      "promptCopyName": "{{name}} (copy)",
+      "promptCopyHint": "Save a new copy for this profile. The shared original and other profiles stay unchanged.",
+      "promptMarket": "Discover and import prompts",
+      "promptsImported": "Saved {{count}} prompts to the library and selected the first in this profile draft.",
+      "libraryDraftHint": "Resources are saved to the shared library and selected only in this profile draft. They take effect when the profile is applied. Cancelling the profile keeps library resources.",
+      "existingMcp": "An MCP ID already exists. Select it from the profile resource list or use a new ID; this import does not overwrite shared resources.",
+      "mcpMarket": "MCP market",
+      "skillMarket": "Skill market",
+      "importSkills": "Import Skills",
+      "skillImportHint": "Import a Skill ZIP or copy existing local Skills into the library. No Agent is enabled by this import.",
+      "importZip": "Import ZIP",
+      "importLocal": "Import local Skills"
+    }
   },
   "workspace": {
     "title": "Workspace Files",

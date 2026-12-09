@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -47,6 +47,10 @@ interface PromptDiscoverViewProps {
   existingPrompts: Record<string, Prompt>;
   disabled?: boolean;
   onImported: () => Promise<unknown> | void;
+  initialSource?: DiscoverSource;
+  /** A profile owns import IDs and draft selection; shared entries are never overwritten. */
+  onImportCandidates?: (items: PromptImportCandidate[]) => Promise<void>;
+  onBusyChange?: (busy: boolean) => void;
 }
 
 const PROMPT_REPOS_QUERY_KEY = ["prompts", "repos"] as const;
@@ -72,13 +76,14 @@ export function PromptDiscoverView({
   existingPrompts,
   disabled = false,
   onImported,
+  initialSource,
+  onImportCandidates,
+  onBusyChange,
 }: PromptDiscoverViewProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [source, setSource] = useState<DiscoverSource>(() =>
-    queryClient.getQueryData(PROMPT_SCAN_SELECTION_KEY)
-      ? "github"
-      : "templates",
+    initialSource ?? (queryClient.getQueryData(PROMPT_SCAN_SELECTION_KEY) ? "github" : "templates"),
   );
   const [strategy, setStrategy] =
     useState<PromptImportConflictStrategy>("skip");
@@ -118,6 +123,9 @@ export function PromptDiscoverView({
   const [selectedLocalItemIds, setSelectedLocalItemIds] = useState<Set<string>>(
     new Set(),
   );
+
+  const busy = importing || repoBusy || localBusy;
+  useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
 
   const reposQuery = useQuery({
     queryKey: PROMPT_REPOS_QUERY_KEY,
@@ -190,16 +198,20 @@ export function PromptDiscoverView({
         description: item.description,
         tags: item.tags,
       }));
-      const result = await promptsApi.importPromptsBatch(payload, strategy);
+      if (onImportCandidates) {
+        await onImportCandidates(items);
+      } else {
+        const result = await promptsApi.importPromptsBatch(payload, strategy);
+        toast.success(
+          t("prompts.discover.importSummary", {
+            imported: result.imported,
+            overwritten: result.overwritten,
+            skipped: result.skipped,
+          }),
+          { closeButton: true },
+        );
+      }
       await onImported();
-      toast.success(
-        t("prompts.discover.importSummary", {
-          imported: result.imported,
-          overwritten: result.overwritten,
-          skipped: result.skipped,
-        }),
-        { closeButton: true },
-      );
       if (source === "templates") {
         setSelectedTemplateIds(new Set());
       } else if (source === "github" && repoScan) {
@@ -459,7 +471,7 @@ export function PromptDiscoverView({
                 placeholder={t("prompts.discover.searchPlaceholder")}
               />
             </div>
-            <label className="flex items-center gap-1.5 text-caption text-fg-2">
+            {!onImportCandidates && <label className="flex items-center gap-1.5 text-caption text-fg-2">
               <span>{t("prompts.discover.conflictLabel")}</span>
               <select
                 aria-label={t("prompts.discover.conflictLabel")}
@@ -479,7 +491,7 @@ export function PromptDiscoverView({
                   {t("prompts.discover.conflictOverwrite")}
                 </option>
               </select>
-            </label>
+            </label>}
             <Button
               type="button"
               variant="solid"

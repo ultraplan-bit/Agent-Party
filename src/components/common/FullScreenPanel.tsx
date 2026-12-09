@@ -9,6 +9,7 @@ import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { isTextEditableTarget } from "@/utils/domUtils";
 import { useUnsavedChangesTracker } from "@/lib/unsavedChanges";
 import { cn } from "@/lib/utils";
+import { DialogPortalContainerContext } from "@/components/ui/dialog";
 
 interface FullScreenPanelProps {
   isOpen: boolean;
@@ -22,6 +23,8 @@ interface FullScreenPanelProps {
   onClose: () => void;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  /** Defaults to a full content-area page; dialogs keep the parent page visible. */
+  presentation?: "page" | "dialog";
   /** Defaults to no motion to avoid revealing the underlying page during panel transitions. */
   motionPreset?: "none" | "slide-from-right";
   /**
@@ -109,6 +112,7 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
   onClose,
   children,
   footer,
+  presentation = "page",
   contentClassName,
   motionPreset = "none",
   trackUnsavedChanges = false,
@@ -118,6 +122,10 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
     trackUnsavedChanges && isOpen,
   );
   const { t } = useTranslation();
+  const [dialogPortalContainer, setDialogPortalContainer] = React.useState<
+    HTMLDivElement | undefined
+  >();
+  const isDialog = presentation === "dialog";
   const prefersReducedMotion = useReducedMotion();
   const disableMotion = motionPreset === "none" || prefersReducedMotion;
   const shouldSlideFromRight =
@@ -221,7 +229,8 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
       {isOpen && (
         <motion.div
           ref={panelRef}
-          role="region"
+          role={isDialog ? "dialog" : "region"}
+          aria-modal={isDialog || undefined}
           aria-label={title}
           tabIndex={-1}
           initial={
@@ -245,47 +254,68 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
               : { duration: disableMotion ? 0 : 0.2 }
           }
           className={cn(
-            "inset-0 z-[60] flex flex-col bg-app outline-none",
+            isDialog
+              ? "absolute inset-0 z-[60] flex items-center justify-center bg-overlay/50 p-5 outline-none"
+              : "inset-0 z-[60] flex flex-col bg-app outline-none",
             host ? "absolute" : "fixed",
           )}
         >
-          <AppPageHeader
-            variant="app"
-            title={title}
-            // 标题里常带用户起的名字，不限长度；必须能收缩截断，否则会把窗口按钮挤出可视区
-            truncateTitle
-            subtitle={subtitle}
-            actions={actions}
-            leading={
-              <HoverTip content={backLabel ?? t("common.back")}>
-                <Button
-                  type="button"
-                  variant="quiet"
-                  size="icon-compact"
-                  className="h-8 w-8"
-                  onClick={onClose}
-                  aria-label={backLabel ?? t("common.back")}
-                >
-                  <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
-                </Button>
-              </HoverTip>
-            }
-          />
-
-          <div className="flex-1 overflow-y-auto scroll-stable">
+          <DialogPortalContainerContext.Provider value={dialogPortalContainer}>
             <div
-              className={cn("w-full space-y-6 px-6 py-6", contentClassName)}
-              {...unsavedChangesHandlers}
+              className={cn(
+                "flex min-h-0 flex-col",
+                isDialog
+                  ? "max-h-[85vh] w-[90vw] max-w-[860px] overflow-hidden rounded-dialog border border-border bg-surface shadow-v7-lg"
+                  : "h-full w-full",
+              )}
             >
-              {children}
-            </div>
-          </div>
+              <AppPageHeader
+                variant="app"
+                title={title}
+                truncateTitle
+                subtitle={subtitle}
+                actions={actions}
+                leading={
+                  <HoverTip content={backLabel ?? t("common.back")}>
+                    <Button
+                      type="button"
+                      variant="quiet"
+                      size="icon-compact"
+                      className="h-8 w-8"
+                      onClick={onClose}
+                      aria-label={backLabel ?? t("common.back")}
+                    >
+                      <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
+                    </Button>
+                  </HoverTip>
+                }
+                className={isDialog ? "rounded-t-dialog bg-surface" : undefined}
+              />
 
-          {footer && (
-            <div className="flex h-14 shrink-0 items-center justify-end gap-2 border-t border-border px-6">
-              {footer}
+              <div className="min-h-0 flex-1 overflow-y-auto scroll-stable">
+                <div
+                  className={cn("w-full space-y-6 px-6 py-6", contentClassName)}
+                  {...unsavedChangesHandlers}
+                >
+                  {children}
+                </div>
+              </div>
+
+              {footer && (
+                <div className="flex min-h-14 shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border bg-surface px-6 py-2">
+                  {footer}
+                </div>
+              )}
+              {isDialog && (
+                <div
+                  ref={(element) =>
+                    setDialogPortalContainer(element ?? undefined)
+                  }
+                  className="pointer-events-none fixed inset-0 z-[70]"
+                />
+              )}
             </div>
-          )}
+          </DialogPortalContainerContext.Provider>
         </motion.div>
       )}
     </AnimatePresence>,

@@ -7,7 +7,15 @@ const Dialog = DialogPrimitive.Root;
 
 const DialogTrigger = DialogPrimitive.Trigger;
 
-const DialogPortal = DialogPrimitive.Portal;
+/** Nested dialogs share the current contextual editor's layer. */
+export const DialogPortalContainerContext = React.createContext<
+  HTMLElement | undefined
+>(undefined);
+
+function DialogPortal(props: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Portal>) {
+  const container = React.useContext(DialogPortalContainerContext);
+  return <DialogPrimitive.Portal container={container} {...props} />;
+}
 
 const DialogClose = DialogPrimitive.Close;
 
@@ -16,7 +24,8 @@ const DialogOverlay = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay> & {
     zIndex?: "base" | "nested" | "alert" | "top";
   }
->(({ className, zIndex = "base", ...props }, ref) => {
+>(({ className, zIndex = "base", style, ...props }, ref) => {
+  const container = React.useContext(DialogPortalContainerContext);
   const zIndexMap = {
     base: "z-40",
     nested: "z-50",
@@ -32,6 +41,7 @@ const DialogOverlay = React.forwardRef<
         zIndexMap[zIndex],
         className,
       )}
+      style={{ ...style, ...(container ? { zIndex: 60, pointerEvents: "auto" } : {}) }}
       {...props}
     >
       <ModalDragStrip />
@@ -45,7 +55,8 @@ const DialogContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
     zIndex?: "base" | "nested" | "alert" | "top";
   }
->(({ className, children, zIndex = "base", ...props }, ref) => {
+>(({ className, children, zIndex = "base", style, ...props }, ref) => {
+  const container = React.useContext(DialogPortalContainerContext);
   const zIndexMap = {
     base: "z-40",
     nested: "z-50",
@@ -67,6 +78,7 @@ const DialogContent = React.forwardRef<
           zIndexMap[zIndex],
           className,
         )}
+        style={{ ...style, ...(container ? { zIndex: 60, pointerEvents: "auto" } : {}) }}
         onInteractOutside={(e) => {
           // 防止点击遮罩层关闭对话框
           e.preventDefault();

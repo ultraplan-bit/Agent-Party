@@ -42,6 +42,7 @@ interface RepoManagerPanelProps {
   /** 访问令牌区（读私有仓库用）；不传就不显示 */
   tokens?: Omit<RepoTokenSectionProps, "knownHosts">;
   onClose: () => void;
+  presentation?: "page" | "dialog";
 }
 
 export { parseRepoUrl };
@@ -82,6 +83,7 @@ export function RepoManagerPanel({
   onToggle,
   tokens,
   onClose,
+  presentation = "page",
 }: RepoManagerPanelProps) {
   const { t } = useTranslation();
   const knownHosts = [
@@ -134,6 +136,7 @@ export function RepoManagerPanel({
 
   return (
     <FullScreenPanel
+      presentation={presentation}
       isOpen
       title={t("skills.repo.title")}
       onClose={() => {

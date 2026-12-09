@@ -319,7 +319,10 @@
     "connectionConfigInvalid": "Bitte zuerst die Verbindungskonfiguration korrigieren.",
     "saveOnly": "Nur speichern",
     "saveAndEnable": "Speichern & aktivieren",
-    "quickStartTitle": "Oder schnell mit einer beliebten Vorlage starten"
+    "quickStartTitle": "Oder schnell mit einer beliebten Vorlage starten",
+    "connectionProviderSavedNotice": "API und Standardmodelle wurden gespeichert und werden bei normaler Aktivierung angewendet; Profileinstellungen für Modelle können sie überschreiben.",
+    "connectionProviderConfigHint": "Bearbeiten Sie hier API, Endpunkte, Modellvorgaben und Verbindungseinstellungen. Agent-Verhalten und Modellüberschreibungen werden in Profilen verwaltet.",
+    "connectionProviderConfigOnly": "Hier können nur API, Endpunkt, Modellvorgaben und Verbindungsfelder bearbeitet werden; Agent-Verhalten wird in Profilen verwaltet."
   },
   "claudeCode": {
     "needsRouting": "Routing erforderlich"
@@ -3262,13 +3265,15 @@
     "context": {
       "title": "Profile",
       "rowActions": "Weitere Aktionen für {{name}}",
-      "switcherAria": "Globales Profil wechseln",
+      "switcherAria": "Profil zum Bearbeiten auswählen",
       "syncCurrent": "Aktuelle Konfiguration synchronisieren",
       "manage": "Profile verwalten",
       "available": "Kein aktives Profil ({{count}} verfügbar)",
       "customized": "Angepasst · weicht vom Profil ab",
       "projectCount": "Projektprofile ({{count}})",
-      "backToWorkspace": "Zurück zum Arbeitsbereich"
+      "backToWorkspace": "Zurück zum Arbeitsbereich",
+      "active": "Aktiv: {{name}}",
+      "pending": "Erneutes Anwenden erforderlich: {{name}}"
     },
     "inEffect": {
       "global": "Global wirksam",
@@ -3383,7 +3388,15 @@
       "projectSaveHint": "Speichern aktualisiert dieses Projektprofil. Änderungen im gewählten Verzeichnis bereitstellen; andere Verzeichnisse benötigen eine eigene Bereitstellung.",
       "projectModelProvider": "Anbieter der Modelle",
       "projectModelProviderHint": "Dieser Anbieter dient zum Abrufen und Prüfen von Modellen und ändert die Projektverbindung nicht. Modelle müssen über die globale Verbindung oder Aggregation verfügbar sein.",
-      "projectResourcesManagedHint": "Ausgewählte Ressourcen nach den nativen Vererbungsregeln dieses Agents bereitstellen. Nicht verwaltete globale Ressourcen können weiterhin aktiv sein."
+      "projectResourcesManagedHint": "Ausgewählte Ressourcen nach den nativen Vererbungsregeln dieses Agents bereitstellen. Nicht verwaltete globale Ressourcen können weiterhin aktiv sein.",
+      "reviewAndApply": "Prüfen und anwenden",
+      "reviewAndDeploy": "Prüfen und bereitstellen",
+      "saveAndDeploy": "Speichern und bereitstellen",
+      "unsavedDraft": "Nicht gespeicherte Änderungen",
+      "savedDraft": "Änderungen gespeichert",
+      "agentPreferenceError": "Dies sind globale Agent-Einstellungen ({{fields}}). Ändern Sie sie in den Agent-Einstellungen und entfernen Sie sie aus der nativen Profilkonfiguration.",
+      "behaviorScopeHint": "Hier werden Berechtigungen und Verhalten festgelegt, die mit diesem Profil wechseln. Dauerhafte Agent-Einstellungen befinden sich in den Agent-Einstellungen.",
+      "advancedNativeConfig": "Erweiterte native Konfiguration"
     },
     "connection": {
       "section": "API-Verbindung",
@@ -3416,7 +3429,42 @@
     "createProjectDescription": "Speichert Projekteinstellungen dieses Agents für ein oder mehrere Verzeichnisse. Anschließend manuell bereitstellen.",
     "copyToGlobal": "Als globales Profil kopieren",
     "copyToProject": "Als Projektprofil kopieren",
-    "copyTargetHint": "Die Kopie ist unabhängig und enthält nur vom Ziel unterstützte Einstellungen. Kopieren wendet nichts an und stellt nichts bereit."
+    "copyTargetHint": "Die Kopie ist unabhängig und enthält nur vom Ziel unterstützte Einstellungen. Kopieren wendet nichts an und stellt nichts bereit.",
+    "review": {
+      "tab": "Prüfen",
+      "title": "Vor dem Anwenden prüfen",
+      "description": "Bestätigen Sie das Ziel und die Änderungen, die dieses Profil bewirkt.",
+      "destination": "Ziel",
+      "noProject": "Kein Projektordner ausgewählt",
+      "globalComparison": "Vergleich mit den aktuellen globalen Ressourcen:",
+      "projectComparison": "In diesem gespeicherten Profil ausgewählte Ressourcen:",
+      "noneSelected": "Nichts ausgewählt",
+      "added": "Wird hinzugefügt/aktiviert: {{names}}",
+      "removedFromProfile": "Wird aus diesem Profil entfernt: {{names}}",
+      "disabled": "Wird global deaktiviert: {{names}}",
+      "missing": "Nicht verfügbar und wird übersprungen: {{names}}",
+      "applyHint": "Speichern aktualisiert dieses Profil. Agent-Dateien ändern sich erst beim Anwenden."
+    },
+    "resources": {
+      "draftHint": "Wählen Sie Ressourcen für dieses Profil. Neue und importierte Ressourcen werden der Bibliothek hinzugefügt und hier ausgewählt; wirksam werden sie beim Anwenden.",
+      "newMcp": "Neuer MCP",
+      "market": "Markt",
+      "import": "Importieren",
+      "newPrompt": "Neuer Prompt",
+      "editPromptCopy": "Kopie bearbeiten",
+      "promptCopyName": "{{name}} (Kopie)",
+      "promptCopyHint": "Speichern Sie eine neue Kopie für dieses Profil. Das Original und andere Profile bleiben unverändert.",
+      "promptMarket": "Prompts entdecken und importieren",
+      "promptsImported": "{{count}} Prompts wurden zur Bibliothek hinzugefügt und im Profilentwurf ausgewählt.",
+      "libraryDraftHint": "Ressourcen werden in der gemeinsamen Bibliothek gespeichert und nur diesem Profilentwurf hinzugefügt. Sie werden beim Anwenden wirksam. Beim Abbrechen des Profils bleiben Bibliothekseinträge erhalten.",
+      "existingMcp": "Diese MCP-ID existiert bereits. Wählen Sie sie in der Ressourcenliste des Profils aus oder verwenden Sie eine neue ID; dieser Import überschreibt keine gemeinsamen Ressourcen.",
+      "mcpMarket": "MCP-Markt",
+      "skillMarket": "Skill-Markt",
+      "importSkills": "Skills importieren",
+      "skillImportHint": "Importieren Sie ein Skill-ZIP oder kopieren Sie lokale Skills in die Bibliothek. Dabei wird kein Agent aktiviert.",
+      "importZip": "ZIP importieren",
+      "importLocal": "Lokale Skills importieren"
+    }
   },
   "workspace": {
     "title": "Workspace-Dateien",

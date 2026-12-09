@@ -1,4 +1,6 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { Button } from "@/components/ui/button";
+import { ProfileMcpAddDialog, ProfileSkillAddDialog, type ProfileResourceAction } from "./ProfileResourceAddDialog";
 import { useTranslation } from "react-i18next";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -33,6 +35,7 @@ interface ProfileResourcesSectionProps {
   resourceSearch: string;
   setResourceSearch: (value: string) => void;
   resources: ProfileResourceGroup[];
+  onInteractionBlockedChange?: (blocked: boolean) => void;
   toggleResource: (
     key: "mcpIds" | "skillIds",
     resourceId: string,
@@ -45,15 +48,30 @@ export function ProfileResourcesSection({
   hidden,
   profile,
   scope,
-  project,
   config,
   setConfig,
   resourceSearch,
   setResourceSearch,
   resources,
   toggleResource,
+  onInteractionBlockedChange,
 }: ProfileResourcesSectionProps) {
   const { t } = useTranslation();
+  const [action, setAction] = useState<ProfileResourceAction | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const previouslyOpen = useRef(false);
+  const blocked = action !== null;
+  useEffect(() => {
+    onInteractionBlockedChange?.(blocked);
+    if (previouslyOpen.current && !blocked) triggerRef.current?.focus();
+    previouslyOpen.current = blocked;
+    return () => onInteractionBlockedChange?.(false);
+  }, [blocked, onInteractionBlockedChange]);
+  const openAction = (next: ProfileResourceAction, trigger: HTMLButtonElement) => {
+    triggerRef.current = trigger;
+    setAction(next);
+  };
+  const closeAction = () => setAction(null);
   const [selectedTagsByKey, setSelectedTagsByKey] = useState<
     Record<"mcpIds" | "skillIds", string[]>
   >({
@@ -99,11 +117,7 @@ export function ProfileResourcesSection({
   return (
     <div hidden={hidden} className="space-y-5">
       <p className="text-sm text-fg-2">
-        {t(
-          project
-            ? "profiles.editor.projectResourcesManagedHint"
-            : "profiles.editor.resourcesManagedHint",
-        )}
+        {t("profiles.resources.draftHint", { defaultValue: "Select resources for this profile. New and imported resources are added to the library and selected here; apply the profile to enable them." })}
       </p>
       <div data-unsaved-ignore>
         <Input
@@ -169,6 +183,17 @@ export function ProfileResourcesSection({
                   count: selected.length,
                 })}
               </legend>
+              <div className="mb-3 flex flex-wrap gap-2" data-unsaved-ignore>
+                {key === "mcpIds" && <Button variant="neutral" size="compact" onClick={(event) => openAction("mcp-create", event.currentTarget)}>
+                  {t("profiles.resources.newMcp", { defaultValue: "New MCP" })}
+                </Button>}
+                <Button variant="neutral" size="compact" onClick={(event) => openAction(key === "mcpIds" ? "mcp-market" : "skills-market", event.currentTarget)}>
+                  {t("profiles.resources.market", { defaultValue: "Market" })}
+                </Button>
+                <Button variant="quiet" size="compact" onClick={(event) => openAction(key === "mcpIds" ? "mcp-create" : "skills-import", event.currentTarget)}>
+                  {t("profiles.resources.import", { defaultValue: "Import" })}
+                </Button>
+              </div>
               {missingIds.length > 0 && (
                 <p className="mb-3 text-xs text-fg-2">
                   {t("profiles.editor.missingResourcesHint")}
@@ -250,6 +275,16 @@ export function ProfileResourcesSection({
           );
         })}
       </div>
+      {(action === "mcp-create" || action === "mcp-market") && <ProfileMcpAddDialog
+        market={action === "mcp-market"}
+        onSelected={(ids) => batchSetResources("mcpIds", ids, true)}
+        onClose={closeAction}
+      />}
+      {(action === "skills-market" || action === "skills-import") && <ProfileSkillAddDialog
+        market={action === "skills-market"}
+        onSelected={(ids) => batchSetResources("skillIds", ids, true)}
+        onClose={closeAction}
+      />}
     </div>
   );
 }

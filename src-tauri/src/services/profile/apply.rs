@@ -64,6 +64,12 @@ impl ProfileService {
         let payload: ProfilePayload = serde_json::from_str(&profile.payload)
             .map_err(|e| AppError::Config(format!("解析 profile payload 失败: {e}")))?;
         payload.validate_resources(scope)?;
+        payload.validate_global_preferences(scope)?;
+        for app in scope.apps() {
+            if payload.native_config.get(app).is_some_and(Option::is_some) {
+                native_config::validate_global_ownership(app)?;
+            }
+        }
         if scope == ProfileScope::Codex
             && crate::mode::current::mode_state(&AppType::Codex).is_proxy()
             && crate::mode::state::stack(&crate::live::engine::DeviceStore::for_device(), "codex")?

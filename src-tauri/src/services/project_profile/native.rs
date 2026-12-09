@@ -78,6 +78,7 @@ pub(super) fn plan(
         if path.is_empty() || path.iter().any(|key| key.is_empty()) {
             return Err(AppError::Config("原生配置清单路径为空".into()));
         }
+        native_config::validate_preference_paths(app, [path.as_slice()])?;
         if let Some(entry) = current_document.entry(&path)? {
             current.insert(key.clone(), entry);
         }
@@ -286,6 +287,109 @@ mod tests {
         state.db.save_profile(&profile).unwrap();
         test_projects::use_project(root);
         profile
+    }
+
+    #[test]
+    #[serial]
+    fn project_native_import_filters_global_preferences_and_deploy_rejects_manual_payload() {
+        let _home = TempUserHome::new();
+        let state = AppState::new(std::sync::Arc::new(Database::memory().unwrap()));
+        for (scope, file, source) in [
+            (ProfileScope::Claude, CLAUDE_PROJECT_SETTINGS, r#"{"env":{"DISABLE_AUTOUPDATER":"1","CUSTOM":"keep"},"attribution":{"commit":"","pr":"","sessionUrl":false,"other":"keep"},"permissions":{"allow":["Read"]},"sandbox":{"enabled":true},"hooks":{"Stop":[]},"enabledPlugins":{"test":true}}"#),
+            (ProfileScope::Codex, ".codex/config.toml", "sandbox_mode='read-only'\n[features]\nlocal_thread_store_compression=true\nother=true\n"),
+        ] {
+            let project = tempfile::tempdir().unwrap();
+            let path = project.path().join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, source).unwrap();
+            let (imported, _) = super::super::ProjectProfileService::import_from_project(
+                &state, "Imported", scope, project.path().to_str().unwrap(),
+            ).unwrap();
+            let payload: ProfilePayload = serde_json::from_str(&imported.payload).unwrap();
+            let app = &scope.apps()[0];
+            let expected = native_config::normalize(app, source, false).unwrap();
+            let imported_native = payload.native_config.get(app).unwrap().as_deref().unwrap();
+            if scope == ProfileScope::Claude {
+                assert_eq!(
+                    serde_json::from_str::<Value>(imported_native).unwrap(),
+                    serde_json::from_str::<Value>(&expected).unwrap(),
+                );
+            } else {
+                assert_eq!(
+                    imported_native.parse::<toml::Value>().unwrap(),
+                    expected.parse::<toml::Value>().unwrap(),
+                );
+            }
+            payload.validate_global_preferences(scope).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), source);
+
+            let invalid = seed(&state, project.path(), scope, source);
+            let error = test_projects::deploy(&state, &invalid.id, scope, Some(ConflictResolution::Overwrite)).unwrap_err().to_string();
+            assert!(error.contains("PROFILE_AGENT_GLOBAL_PREFERENCE"), "{error}");
+            assert_eq!(fs::read_to_string(&path).unwrap(), source);
+            assert_eq!(state.db.get_profile(&invalid.id).unwrap().unwrap().payload, invalid.payload);
+        }
+    }
+
+    #[test]
+    #[serial]
+    fn project_native_manifest_cannot_remove_global_preferences_even_if_the_field_is_absent() {
+        use super::super::manifest::{load_manifest, manifest_path};
+
+        let _home = TempUserHome::new();
+        let state = AppState::new(std::sync::Arc::new(Database::memory().unwrap()));
+        for (scope, file, source, key) in [
+            (
+                ProfileScope::Claude,
+                CLAUDE_PROJECT_SETTINGS,
+                r#"{"attribution":{"other":"keep"}}"#,
+                vec!["attribution", "commit"],
+            ),
+            (
+                ProfileScope::Codex,
+                ".codex/config.toml",
+                "[features]\nother=true\n",
+                vec!["features", "local_thread_store_compression"],
+            ),
+        ] {
+            let project = tempfile::tempdir().unwrap();
+            let root = project.path().canonicalize().unwrap();
+            let path = root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, source).unwrap();
+            let profile = seed(
+                &state,
+                &root,
+                scope,
+                if scope == ProfileScope::Claude {
+                    "{}"
+                } else {
+                    ""
+                },
+            );
+            let mut manifest = load_manifest(&root, scope.as_str()).unwrap();
+            manifest
+                .native_config_hashes
+                .insert(serde_json::to_string(&key).unwrap(), "saved-hash".into());
+            save_manifest(&root, scope.as_str(), &manifest).unwrap();
+            let manifest_path = manifest_path(&root, scope.as_str()).unwrap();
+            let before = fs::read(&manifest_path).unwrap();
+            let error = test_projects::deploy(
+                &state,
+                &profile.id,
+                scope,
+                Some(ConflictResolution::Overwrite),
+            )
+            .unwrap_err()
+            .to_string();
+            assert!(error.contains("PROFILE_AGENT_GLOBAL_PREFERENCE"), "{error}");
+            assert_eq!(fs::read_to_string(&path).unwrap(), source);
+            assert_eq!(fs::read(&manifest_path).unwrap(), before);
+            assert_eq!(
+                state.db.get_profile(&profile.id).unwrap().unwrap().payload,
+                profile.payload
+            );
+        }
     }
 
     #[test]

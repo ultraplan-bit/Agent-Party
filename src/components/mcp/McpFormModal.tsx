@@ -1,9 +1,11 @@
-import React from "react";
+import React, { useRef, useState } from "react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
   SheetBody,
+  SheetDescription,
   SheetPageContent,
   SheetFooter,
 } from "@/components/ui/sheet";
@@ -29,6 +31,9 @@ const McpFormModal: React.FC<McpFormModalProps> = ({
   visibleAppIds = APP_IDS_WITH.mcp,
   defaultEnabledApps,
   hideDeployment = false,
+  libraryOnly = false,
+  presentation = "page",
+  onSavedIds,
   onSave,
   onClose,
 }) => {
@@ -42,22 +47,37 @@ const McpFormModal: React.FC<McpFormModalProps> = ({
     visibleAppIds,
     defaultEnabledApps,
     hideDeployment,
+    libraryOnly,
+    onSavedIds,
     onSave,
   });
   const { batch, saving, savingRef, handleSubmit, title, submitLabel } = editor;
+  const draft = JSON.stringify([editor.name, editor.conn, editor.meta, editor.apps, editor.jsonText, editor.pasteText, batch]);
+  const initialDraft = useRef(draft);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const handleClose = () => {
+    if (savingRef.current) return;
+    if (presentation === "dialog" && draft !== initialDraft.current) setConfirmDiscard(true);
+    else onClose();
+  };
   return (
     <Sheet
       open
-      modal={false}
+      modal={presentation === "dialog"}
       onOpenChange={(open) => {
-        if (!open && !savingRef.current) onClose();
+        if (!open) handleClose();
       }}
     >
       <SheetPageContent
+        presentation={presentation}
         title={title}
         closeLabel={t("common.back")}
+        onEscapeKeyDown={(event) => { if (savingRef.current) event.preventDefault(); }}
         aria-describedby={undefined}
       >
+        {libraryOnly && <SheetDescription className="px-6 pt-3 text-sm text-fg-2">{t("profiles.resources.libraryDraftHint", {
+          defaultValue: "Resources are saved to the shared library and selected only in this profile draft. They take effect when the profile is applied. Cancelling the profile keeps library resources.",
+        })}</SheetDescription>}
         <SheetBody className="flex flex-col gap-5 px-6 pb-6 pt-5">
           <McpTemplatePicker editor={editor} />
           {batch ? (
@@ -72,7 +92,7 @@ const McpFormModal: React.FC<McpFormModalProps> = ({
             editor={editor}
             agentApp={agentApp}
             visibleAppIds={visibleAppIds}
-            hideDeployment={hideDeployment}
+            hideDeployment={hideDeployment || libraryOnly}
           />
         </SheetBody>
 
@@ -82,7 +102,7 @@ const McpFormModal: React.FC<McpFormModalProps> = ({
             variant="neutral"
             size="regular"
             disabled={saving}
-            onClick={onClose}
+            onClick={handleClose}
           >
             {t("common.cancel")}
           </Button>
@@ -96,6 +116,15 @@ const McpFormModal: React.FC<McpFormModalProps> = ({
             {saving ? t("common.saving") : submitLabel}
           </Button>
         </SheetFooter>
+        <ConfirmDialog
+          isOpen={confirmDiscard}
+          title={t("prompts.library.discardTitle")}
+          message={t("prompts.library.discardHint")}
+          confirmText={t("prompts.library.discard")}
+          cancelText={t("prompts.library.keepEditing")}
+          onConfirm={onClose}
+          onCancel={() => setConfirmDiscard(false)}
+        />
       </SheetPageContent>
     </Sheet>
   );

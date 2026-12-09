@@ -28,6 +28,7 @@ vi.mock("@/hooks/useSkills", () => ({
 }));
 vi.mock("@/lib/query/profiles", () => ({
   useApplyProfileMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useDeployProfileToProjectMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useSaveProfileConfigMutation: () => ({
     mutateAsync: mocks.save,
     isPending: false,
@@ -71,7 +72,10 @@ function profile(
       nativeConfig: { ...empty, [scope]: nativeConfig },
       mcp: { ...empty, [scope]: [] },
       skills: { ...empty, [scope]: [] },
-      prompts: empty,
+      prompts: {
+        ...empty,
+        [scope]: scope === "claude-desktop" ? null : "",
+      },
     },
   };
 }
@@ -224,20 +228,23 @@ describe("Profile owns Agent configuration", () => {
     expect(
       screen.getByRole("textbox", { name: "provider.configJson" }),
     ).toHaveValue(native);
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: "claudeConfig.hideAttribution" }),
-    );
+    expect(
+      screen.queryByRole("checkbox", { name: "claudeConfig.hideAttribution" }),
+    ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
     const saved = mocks.save.mock.calls[0][0].config;
     expect(saved.providerId).toBe("second");
     expect(saved.model).toBe("profile-model");
-    expect(saved.modelSettings).toEqual({});
+    expect(saved.modelSettings).toMatchObject({
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: "provider-model",
+      ANTHROPIC_DEFAULT_SONNET_MODEL: "provider-model",
+      ANTHROPIC_DEFAULT_OPUS_MODEL: "provider-model",
+    });
     expect(JSON.parse(saved.nativeConfig)).toEqual({
       permissions: { allow: ["Read"] },
       hooks: {},
       customFutureOption: true,
-      attribution: { commit: "", pr: "", sessionUrl: false },
     });
     expect(mocks.invoke).not.toHaveBeenCalledWith(
       "apply_profile",

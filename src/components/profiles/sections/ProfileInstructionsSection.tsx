@@ -1,7 +1,15 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import type { ProfileConfig } from "@/lib/api/profiles";
-import type { Prompt } from "@/lib/api/prompts";
+import { Button } from "@/components/ui/button";
+import PromptFormPanel from "@/components/prompts/PromptFormPanel";
+import { PromptDiscoverView } from "@/components/prompts/PromptDiscoverView";
+import type { ProfileConfig, ProfileScope } from "@/lib/api/profiles";
+import { promptsApi, type Prompt, type PromptImportCandidate } from "@/lib/api/prompts";
+import { promptKeys } from "@/lib/query/prompts";
+import { toast } from "@/lib/toast";
+import { extractErrorMessage } from "@/utils/errorUtils";
+import { ProfileResourceDialog } from "./ProfileResourceDialog";
 
 interface ProfileInstructionsSectionProps {
   hidden: boolean;
@@ -12,57 +20,113 @@ interface ProfileInstructionsSectionProps {
   missingPromptId?: string | null;
   missingPromptName?: string;
   selectClass: string;
+  scope?: ProfileScope;
+  profileName?: string;
+  onInteractionBlockedChange?: (blocked: boolean) => void;
 }
 
-/** 「指令」页签：选择提示词并预览其内容。 */
+/** Select shared instructions, or save a new document/copy into the draft. */
 export function ProfileInstructionsSection({
-  hidden,
-  config,
-  setConfig,
-  prompts,
-  selectedPrompt,
-  missingPromptId,
-  missingPromptName,
-  selectClass,
+  hidden, config, setConfig, prompts, selectedPrompt, missingPromptId,
+  missingPromptName, selectClass, profileName, onInteractionBlockedChange,
 }: ProfileInstructionsSectionProps) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [action, setAction] = useState<"new" | "copy" | "market" | "import" | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const previouslyOpen = useRef(false);
+  const [addedPrompts, setAddedPrompts] = useState<Record<string, Prompt>>({});
+  const [busy, setBusy] = useState(false);
+  const blocked = action !== null;
+  useEffect(() => {
+    onInteractionBlockedChange?.(blocked);
+    if (previouslyOpen.current && !blocked) triggerRef.current?.focus();
+    previouslyOpen.current = blocked;
+    return () => onInteractionBlockedChange?.(false);
+  }, [blocked, onInteractionBlockedChange]);
+  const openAction = (next: "new" | "copy" | "market" | "import", trigger: HTMLButtonElement) => {
+    triggerRef.current = trigger;
+    setAction(next);
+  };
+  const closeAction = () => setAction(null);
+  const available = { ...addedPrompts, ...prompts };
+  const currentPrompt = config.promptId ? available[config.promptId] ?? (selectedPrompt?.id === config.promptId ? selectedPrompt : undefined) : undefined;
+  const rememberAndSelect = (items: Prompt[]) => {
+    if (!items.length) return;
+    const entries = Object.fromEntries(items.map((item) => [item.id, item]));
+    setAddedPrompts((previous) => ({ ...previous, ...entries }));
+    queryClient.setQueryData<Record<string, Prompt>>(promptKeys.list(), (previous) => ({ ...previous, ...entries }));
+    setConfig((current) => ({ ...current, promptId: items[0].id }));
+  };
+  const savePrompt = async (id: string, prompt: Prompt) => {
+    try {
+      await promptsApi.upsertPrompt(id, prompt);
+      rememberAndSelect([prompt]);
+      void queryClient.invalidateQueries({ queryKey: promptKeys.list() });
+    } catch (error) {
+      toast.error(extractErrorMessage(error) || t("common.error"));
+      throw error;
+    }
+  };
+  const importCandidates = async (items: PromptImportCandidate[]) => {
+    // Every discovery import gets a fresh ID, preserving every shared original.
+    const imported = items.map((item) => ({
+      id: crypto.randomUUID(), name: item.name, content: item.content,
+      description: item.description, tags: item.tags,
+    }));
+    await promptsApi.importPromptsBatch(imported, "skip");
+    rememberAndSelect(imported);
+    void queryClient.invalidateQueries({ queryKey: promptKeys.list() });
+    toast.success(t("profiles.resources.promptsImported", {
+      defaultValue: "Saved {{count}} prompts to the library and selected the first in this profile draft.",
+      count: imported.length,
+    }));
+  };
+  const draftHint = t("profiles.resources.libraryDraftHint", {
+    defaultValue: "Resources are saved to the shared library and selected only in this profile draft. They take effect when the profile is applied. Cancelling the profile keeps library resources.",
+  });
   return (
     <div hidden={hidden} className="space-y-4">
       <label className="block space-y-2 text-sm">
         <span>{t("profiles.editor.prompt")}</span>
-        <select
-          className={selectClass}
-          value={config.promptId ?? ""}
-          onChange={(event) =>
-            setConfig((current) => ({
-              ...current,
-              promptId: event.target.value || null,
-            }))
-          }
-        >
+        <select className={selectClass} value={config.promptId ?? ""} onChange={(event) => setConfig((current) => ({ ...current, promptId: event.target.value || null }))}>
           <option value="">{t("profiles.editor.noPrompt")}</option>
-          {missingPromptId && (
-            <option value={missingPromptId}>
-              {missingPromptName
-                ? `${missingPromptName} (${missingPromptId}) · ${t("profiles.editor.unavailable")}`
-                : t("profiles.editor.missing", { id: missingPromptId })}
-            </option>
-          )}
-          {Object.values(prompts).map((prompt) => (
-            <option key={prompt.id} value={prompt.id}>
-              {prompt.name}
-            </option>
-          ))}
+          {missingPromptId && !available[missingPromptId] && <option value={missingPromptId}>
+            {missingPromptName ? `${missingPromptName} (${missingPromptId}) · ${t("profiles.editor.unavailable")}` : t("profiles.editor.missing", { id: missingPromptId })}
+          </option>}
+          {Object.values(available).map((prompt) => <option key={prompt.id} value={prompt.id}>{prompt.name}</option>)}
         </select>
       </label>
-      <p className="text-sm text-fg-2">
-        {t("profiles.editor.instructionHint")}
-      </p>
-      {selectedPrompt && (
-        <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-panel border border-border bg-surface p-4 font-mono text-xs leading-relaxed">
-          {selectedPrompt.content}
-        </pre>
-      )}
+      <div className="flex flex-wrap gap-2" data-unsaved-ignore>
+        <Button variant="neutral" size="compact" onClick={(event) => openAction("new", event.currentTarget)}>{t("profiles.resources.newPrompt", { defaultValue: "New prompt" })}</Button>
+        <Button variant="neutral" size="compact" onClick={(event) => openAction("market", event.currentTarget)}>{t("profiles.resources.market", { defaultValue: "Market" })}</Button>
+        <Button variant="quiet" size="compact" onClick={(event) => openAction("import", event.currentTarget)}>{t("profiles.resources.import", { defaultValue: "Import" })}</Button>
+        {currentPrompt && <Button variant="quiet" size="compact" onClick={(event) => openAction("copy", event.currentTarget)}>{t("profiles.resources.editPromptCopy", { defaultValue: "Edit a copy" })}</Button>}
+      </div>
+      <p className="text-sm text-fg-2">{t("profiles.editor.instructionHint")}</p>
+      {currentPrompt && <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-panel border border-border bg-surface p-4 font-mono text-xs leading-relaxed">{currentPrompt.content}</pre>}
+      {(action === "new" || action === "copy") && <PromptFormPanel
+        presentation="dialog"
+        initialData={action === "copy" && currentPrompt ? {
+          ...currentPrompt,
+          name: t("profiles.resources.promptCopyName", { defaultValue: "{{name}} (copy)", name: currentPrompt.name }) + (profileName ? ` · ${profileName}` : ""),
+          createdAt: undefined,
+        } : undefined}
+        contextHint={action === "copy" ? t("profiles.resources.promptCopyHint", { defaultValue: "Save a new copy for this profile draft. The original shared prompt and other profiles stay unchanged." }) : draftHint}
+        suggestedTags={[...new Set(Object.values(available).flatMap((prompt) => prompt.tags ?? []))]}
+        onSave={savePrompt}
+        onClose={closeAction}
+      />}
+      {(action === "market" || action === "import") && <ProfileResourceDialog
+        title={t("profiles.resources.promptMarket", { defaultValue: "Discover and import prompts" })}
+        busy={busy}
+        onClose={closeAction}
+      >
+        <div className="flex min-h-0 flex-1 flex-col overflow-auto px-6 pb-5">
+          <PromptDiscoverView existingPrompts={available} initialSource={action === "import" ? "local" : "templates"}
+            onImportCandidates={importCandidates} onImported={() => {}} onBusyChange={setBusy} />
+        </div>
+      </ProfileResourceDialog>}
     </div>
   );
 }

@@ -24,6 +24,8 @@ interface PromptFormPanelProps {
   /** When opened from an Agent's Prompts tab, enables "Save and apply to Agent". */
   agentAppName?: string;
   suggestedTags?: string[];
+  presentation?: "page" | "dialog";
+  contextHint?: string;
   onSave: (id: string, prompt: Prompt) => Promise<void | boolean>;
   onSaveAndApply?: (id: string, prompt: Prompt) => Promise<void | boolean>;
   onClose: () => void;
@@ -56,6 +58,8 @@ const PromptFormPanel: React.FC<PromptFormPanelProps> = ({
   initialData,
   agentAppName,
   suggestedTags = [],
+  presentation = "page",
+  contextHint,
   onSave,
   onSaveAndApply,
   onClose,
@@ -152,12 +156,13 @@ const PromptFormPanel: React.FC<PromptFormPanelProps> = ({
     <>
       <Sheet
         open
-        modal={false}
+        modal={presentation === "dialog"}
         onOpenChange={(open) => {
           if (!open) handleClose();
         }}
       >
         <SheetPageContent
+          presentation={presentation}
           title={title}
           closeLabel={t("common.back")}
           onEscapeKeyDown={(event) => {
@@ -165,7 +170,7 @@ const PromptFormPanel: React.FC<PromptFormPanelProps> = ({
           }}
         >
           <SheetDescription className="px-6 pt-3 text-sm text-fg-2">
-            {t("prompts.library.saveHint")}
+            {contextHint ?? t("prompts.library.saveHint")}
           </SheetDescription>
 
           <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto scroll-stable overscroll-contain px-6 pb-6 pt-5">
@@ -315,8 +320,6 @@ const PromptFormPanel: React.FC<PromptFormPanelProps> = ({
               </Button>
             )}
           </div>
-        </SheetPageContent>
-      </Sheet>
       <ConfirmDialog
         isOpen={confirmDiscard}
         title={t("prompts.library.discardTitle")}
@@ -340,6 +343,8 @@ const PromptFormPanel: React.FC<PromptFormPanelProps> = ({
           onClose={() => setTagsOpen(false)}
         />
       )}
+        </SheetPageContent>
+      </Sheet>
     </>
   );
 };

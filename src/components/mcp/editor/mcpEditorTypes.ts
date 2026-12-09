@@ -41,6 +41,10 @@ export interface McpFormModalProps {
   defaultEnabledApps?: AppIdWith<"mcp">[];
   /** 纯资源库模式：隐藏「写入到」跨应用复选框 */
   hideDeployment?: boolean;
+  /** Contextual editors only add library entries; existing IDs are never overwritten. */
+  libraryOnly?: boolean;
+  presentation?: "page" | "dialog";
+  onSavedIds?: (ids: string[]) => void | Promise<void>;
   onSave: () => void | Promise<void>;
   onClose: () => void;
 }

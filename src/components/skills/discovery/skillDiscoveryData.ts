@@ -36,6 +36,9 @@ export interface SkillsPageProps {
     failures: Array<{ id: string; app: AppId; error: unknown }>,
   ) => void;
   initialQuery?: string;
+  /** Profile discovery only stores resources in the library. */
+  libraryOnly?: boolean;
+  onBusyChange?: (busy: boolean) => void;
 }
 
 export interface DiscoverRow {
