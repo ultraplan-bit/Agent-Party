@@ -1,8 +1,8 @@
 #[cfg(target_os = "windows")]
 use super::installers::{
-    agy_install_windows_command, grok_install_windows_command, hermes_install_windows_command,
-    hermes_update_windows_command, kimi_install_windows_command, mcode_install_windows_command,
-    omp_install_windows_command,
+    agy_install_windows_command, claude_install_windows_command, grok_install_windows_command,
+    hermes_install_windows_command, hermes_update_windows_command, kimi_install_windows_command,
+    mcode_install_windows_command, omp_install_windows_command,
 };
 use super::installers::{
     AGY_INSTALL_UNIX, CLAUDE_INSTALL_UNIX, GROK_INSTALL_UNIX, HERMES_INSTALL_UNIX,
@@ -71,6 +71,7 @@ pub(super) fn tool_action_shell_command_for_shell(
         && matches!(shell, LifecycleCommandShell::WindowsBatch)
     {
         let installer = match tool {
+            "claude" => Some(claude_install_windows_command()),
             "grok" => Some(grok_install_windows_command()),
             "mcode" => Some(mcode_install_windows_command()),
             _ => None,
@@ -208,9 +209,8 @@ pub(super) fn prefers_official_update(tool: &str, shell: LifecycleCommandShell) 
 /// - 对**有 npm 包**的工具(claude/grok/opencode/mcode),短路链(POSIX `||`)保证官方脚本不可达/
 ///   防火墙拦截时仍能装上,降级到裸 `npm i -g`。官方脚本本身不用 pipe,
 ///   所以这条路径在 WSL 的 `sh -c` 子 shell 中也不依赖外层 `pipefail`。
-/// - Windows 上 Claude/OpenCode 原生不启用（对应 installer 都是 bash 脚本）；Grok
-///   与 MiniMax Code 使用官方 PowerShell installer，并同样保留 npm fallback。WSL 作为 Linux 环境
-///   复用这套 POSIX 安装优先级。
+/// - Windows 上 Claude Code、Grok 与 MiniMax Code 使用官方 PowerShell installer，并保留 npm fallback；
+///   OpenCode 的 installer 是 bash 脚本。WSL 作为 Linux 环境复用这套 POSIX 安装优先级。
 pub(super) fn installer_with_npm_fallback(installer: &str, tool: &str) -> String {
     match tool_spec(tool).npm_install_command() {
         Some(npm) => {

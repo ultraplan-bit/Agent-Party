@@ -158,6 +158,44 @@ fn kimi_windows_install_is_noninteractive_and_has_no_npm_fallback() {
     );
 }
 
+#[cfg(target_os = "windows")]
+#[test]
+fn claude_windows_install_prefers_native_with_npm_fallback() {
+    use base64::Engine as _;
+
+    let command = tool_action_shell_command_for_shell(
+        "claude",
+        ToolLifecycleAction::Install,
+        LifecycleCommandShell::WindowsBatch,
+    )
+    .unwrap();
+    let native = claude_install_windows_command();
+    assert_eq!(
+        command,
+        format!(
+            "{native} || call {}",
+            tool_spec("claude").npm_install_command().unwrap()
+        )
+    );
+
+    let encoded = native.split("-EncodedCommand ").nth(1).unwrap();
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(encoded)
+        .unwrap();
+    let script = String::from_utf16(
+        &bytes
+            .chunks_exact(2)
+            .map(|unit| u16::from_le_bytes([unit[0], unit[1]]))
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
+    assert_eq!(script, CLAUDE_INSTALL_WINDOWS_SCRIPT);
+
+    let wsl = wsl_tool_action_shell_command("claude", ToolLifecycleAction::Install).unwrap();
+    assert!(wsl.starts_with("bash -c "));
+    assert!(!wsl.contains("powershell"));
+}
+
 #[test]
 fn pi_lifecycle_metadata_matches_pinned_distribution() {
     let requested = vec!["unsupported".to_string(), "pi".to_string()];

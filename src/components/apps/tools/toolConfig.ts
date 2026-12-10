@@ -110,6 +110,10 @@ const powershellEncodedCommand = (script: string): string => {
   return btoa(binary);
 };
 
+const CLAUDE_WINDOWS_INSTALL_COMMAND = `powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${powershellEncodedCommand(
+  "irm https://claude.ai/install.ps1 | iex",
+)}`;
+
 const HERMES_WINDOWS_INSTALL_COMMAND = `powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${powershellEncodedCommand(
   HERMES_WINDOWS_INSTALL_SCRIPT,
 )}`;
@@ -176,7 +180,8 @@ bun install -g @oh-my-pi/pi-coding-agent@latest
 npm i -g @github/copilot@latest`;
 
 const WINDOWS_ONE_CLICK_INSTALL_COMMANDS = `# Claude Code
-${CLAUDE_NPM_INSTALL_COMMAND}
+${CLAUDE_WINDOWS_INSTALL_COMMAND}
+if ($LASTEXITCODE -ne 0) { ${CLAUDE_NPM_INSTALL_COMMAND} }
 # Codex
 npm i -g @openai/codex@latest
 # Gemini CLI
