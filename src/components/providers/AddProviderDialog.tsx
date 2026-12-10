@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Loader2 } from "lucide-react";
+import { ChevronLeft, Loader2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { FullScreenPanel } from "@/components/common/FullScreenPanel";
@@ -45,6 +45,7 @@ import type { AuthCenterTarget } from "@/lib/api";
 import type { AppMode } from "@/types/proxy";
 import { useProviderConnectionMode } from "./useProviderConnectionMode";
 import { Notice } from "@/components/ui/notice";
+import { isTextEditableTarget } from "@/utils/domUtils";
 
 interface AddProviderDialogProps {
   open: boolean;
@@ -62,7 +63,8 @@ interface AddProviderDialogProps {
   ) => Promise<void> | void;
   /** 从供应商页哪一格打开的，见 ProviderForm 的同名参数 */
   modeView?: AppMode;
-  presentation?: "page" | "dialog";
+  /** 在供应商工作区内填写，不创建覆盖层。 */
+  inline?: boolean;
   /** Profile editors save provider references without activating them globally. */
   allowImmediateActivate?: boolean;
   /** Profiles only add one connection; universal sync is a global action. */
@@ -77,7 +79,7 @@ export function AddProviderDialog({
   appId,
   onSubmit,
   modeView,
-  presentation = "page",
+  inline = false,
   allowUniversal = true,
   allowImmediateActivate = true,
   initialPresetId,
@@ -249,6 +251,23 @@ export function AddProviderDialog({
     }
     closeDialog();
   }, [authSettingsTarget, closeDialog, step]);
+  useEffect(() => {
+    if (!inline || !open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        isTextEditableTarget(event.target)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      handlePanelClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [inline, open, handlePanelClose]);
+
   const formReadyToken = useMemo(
     () => Symbol("provider-form-ready"),
     [appId, open],
@@ -649,7 +668,7 @@ export function AddProviderDialog({
   return (
     <FullScreenPanel
       isOpen={open}
-      presentation={presentation}
+      inline={inline}
       trackUnsavedChanges={step === "form" && !accountLogin}
       title={t("provider.addNewProvider")}
       subtitle={
@@ -675,6 +694,32 @@ export function AddProviderDialog({
             : "pt-4"
       }
     >
+      {inline && (
+        <div
+          className={`flex items-center gap-3 border-b border-border pb-4 ${step === "pick" ? "px-6 pt-4" : ""}`}
+        >
+          <Button
+            type="button"
+            variant="quiet"
+            size="icon-compact"
+            autoFocus
+            aria-label={
+              step === "form"
+                ? t("providerPreset.backToPick")
+                : t("provider.backToList")
+            }
+            onClick={handlePanelClose}
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold text-fg-1">
+              {t("provider.addNewProvider")}
+            </h2>
+            <p className="text-sm text-fg-2">{APP_DISPLAY_NAME[appId]}</p>
+          </div>
+        </div>
+      )}
       {connectionsOnly && step === "form" && (
         <Notice
           tone="neutral"

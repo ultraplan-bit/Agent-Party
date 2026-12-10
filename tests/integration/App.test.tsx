@@ -610,7 +610,7 @@ describe("App integration with MSW", () => {
   });
 
   it.each(["claude", "codex"] as const)(
-    "keeps the %s connection summary across tabs and places provider actions beside the mode controls",
+    "keeps the %s page header visible and scopes provider actions to its tab",
     async (app) => {
       setSettings({ firstRunNoticeConfirmed: true });
       localStorage.setItem("agent-party-last-app", app);
@@ -627,18 +627,19 @@ describe("App integration with MSW", () => {
       renderApp(App);
       await screen.findByTestId("provider-list");
       const header = document.querySelector("header")!;
-      const summary = await within(header).findByRole("button", {
-        name: /mode.status.directLead/,
-      });
-      expect(summary).not.toHaveTextContent("mode.noProvider");
+      const appName = app === "claude" ? "Claude Code" : "Codex";
+      expect(
+        within(header).getByRole("heading", { name: appName }),
+      ).toBeVisible();
+      expect(
+        within(header).queryByRole("button", {
+          name: /mode.status.directLead/,
+        }),
+      ).toBeNull();
       expect(
         within(header).queryByRole("button", { name: "provider.addProvider" }),
       ).toBeNull();
-      expect(
-        within(header).queryByRole("button", {
-          name: "provider.searchAriaLabel",
-        }),
-      ).toBeNull();
+
       const modeControls = screen.getByRole("group", {
         name: "mode.tabsLabel",
       });
@@ -653,36 +654,36 @@ describe("App integration with MSW", () => {
         toolbar.getByRole("button", { name: "provider.searchAriaLabel" }),
       ).toHaveAttribute("aria-pressed", "true");
 
-      for (const tab of [
+      for (const tabName of [
         "MCP",
         "nav.skills",
         "nav.prompts",
         "nav.plugins",
         "nav.settings",
       ]) {
-        fireEvent.click(screen.getByRole("tab", { name: tab }));
+        const tab = screen.getByRole("tab", {
+          name: new RegExp(`^${tabName}`),
+        });
+        fireEvent.click(tab);
         await waitFor(() =>
-          expect(screen.getByRole("tab", { name: tab })).toHaveAttribute(
-            "aria-selected",
-            "true",
-          ),
+          expect(tab).toHaveAttribute("aria-selected", "true"),
         );
+        expect(header).toBeVisible();
         expect(
-          within(header).getByRole("button", {
-            name: /mode.status.directLead/,
-          }),
-        ).toBe(summary);
+          within(header).getByRole("heading", { name: appName }),
+        ).toBeVisible();
         expect(
           screen.queryByRole("button", { name: "provider.addProvider" }),
         ).toBeNull();
       }
-      await waitFor(() =>
-        expect(screen.getByText("agentWorkspace.globalOnlyHint")).toBeVisible(),
-      );
-      fireEvent.click(summary);
+
+      fireEvent.click(screen.getByRole("tab", { name: /^appPage.providers/ }));
       expect(await screen.findByTestId("provider-list")).toBeVisible();
+      const providerToolbar = within(
+        screen.getByRole("group", { name: "mode.tabsLabel" }).parentElement!,
+      );
       fireEvent.click(
-        screen.getByRole("button", { name: "provider.addProvider" }),
+        providerToolbar.getByRole("button", { name: "provider.addProvider" }),
       );
       expect(await screen.findByTestId("add-provider-dialog")).toBeVisible();
     },
@@ -727,7 +728,7 @@ describe("App integration with MSW", () => {
     fireEvent.click(screen.getByRole("tab", { name: "MCP" }));
     expect(header).toBeVisible();
     expect(
-      within(header).getByRole("button", { name: /mode.status.directLead/ }),
+      within(header).getByRole("heading", { name: "Claude Code" }),
     ).toBeVisible();
     expect(screen.getByText("common.loading")).toBeVisible();
     await act(async () => {

@@ -128,6 +128,14 @@ beforeEach(async () => {
       };
     if (command === "deploy_profile_to_project")
       return { status: "applied", changed: [], warnings: [] };
+    if (command === "update_profile_config") return {};
+    if (command === "get_profile_connection_status")
+      return {
+        status: "missing",
+        source: null,
+        providerName: null,
+        reason: null,
+      };
     if (command === "get_mcp_servers") return {};
     if (command === "get_installed_skills") return [];
     throw new Error(`Unexpected command: ${command}`);
@@ -208,6 +216,12 @@ describe("Agent management project environment", () => {
     ).toBeNull();
     fireEvent.click(
       panel.getByRole("button", { name: "profiles.projectDeploy.button" }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "profiles.review.title" }),
+    ).toBeVisible();
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.editor.saveAndDeploy" }),
     );
     await waitFor(() =>
       expect(mocks.invoke).toHaveBeenCalledWith("deploy_profile_to_project", {
