@@ -8,7 +8,10 @@ import {
 } from "@/components/providers/forms/ConnectionConfigEditor";
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: "zh-CN" },
+  }),
 }));
 
 vi.mock("@/components/JsonEditor", () => ({

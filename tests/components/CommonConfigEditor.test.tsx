@@ -40,37 +40,39 @@ function renderEditor(
   return onChange;
 }
 
-const hideAttributionCheckbox = () =>
-  screen.getByRole("checkbox", { name: "claudeConfig.hideAttribution" });
-
-describe("CommonConfigEditor hide attribution toggle (profile context)", () => {
-  it("requires sessionUrl=false to treat attribution as hidden", () => {
-    renderEditor(
-      JSON.stringify({ attribution: { commit: "", pr: "" } }, null, 2),
-    );
-
-    expect(hideAttributionCheckbox()).not.toBeChecked();
-  });
-
-  it("disables commit, PR, and session URL attribution", () => {
+describe("CommonConfigEditor profile context", () => {
+  it("keeps native behavior editable in JSON without Agent-wide preference toggles", () => {
     const onChange = renderEditor("{}");
-
-    fireEvent.click(hideAttributionCheckbox());
-
-    expect(onChange).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(onChange.mock.calls[0][0])).toEqual({
-      attribution: {
-        commit: "",
-        pr: "",
-        sessionUrl: false,
-      },
+    const editor = screen.getByRole("textbox", {
+      name: "settings-json-editor",
     });
+
+    expect(
+      screen.queryByRole("checkbox", { name: "claudeConfig.hideAttribution" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("checkbox", {
+        name: "claudeConfig.disableAutoUpgrade",
+      }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(editor, {
+      target: { value: JSON.stringify({ permissions: { allow: ["Read"] } }) },
+    });
+    expect(onChange).toHaveBeenCalledWith(
+      JSON.stringify({ permissions: { allow: ["Read"] } }),
+    );
   });
 
-  it("hides quick toggles in provider context (moved to App Settings and Advanced/Compat)", () => {
+  it("keeps Agent-wide preference toggles out of provider configuration too", () => {
     renderEditor("{}", vi.fn(), [], "provider");
     expect(
       screen.queryByRole("checkbox", { name: "claudeConfig.hideAttribution" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("checkbox", {
+        name: "claudeConfig.disableAutoUpgrade",
+      }),
     ).not.toBeInTheDocument();
   });
 });
@@ -144,21 +146,5 @@ describe("Claude compat toggle helpers", () => {
       false,
     );
     expect(JSON.parse(updated!)).toEqual({});
-  });
-});
-
-describe("CommonConfigEditor quick toggle help (profile context)", () => {
-  it("gives global preference toggles a help button that does not toggle them", () => {
-    const onChange = renderEditor("{}");
-
-    for (const key of ["hideAttribution", "disableAutoUpgrade"]) {
-      const help = screen.getByRole("button", { name: `claudeConfig.${key}` });
-      expect(help).toHaveAccessibleDescription(`claudeConfig.${key}Help`);
-      fireEvent.click(help);
-      expect(
-        screen.getByRole("checkbox", { name: `claudeConfig.${key}` }),
-      ).not.toBeChecked();
-    }
-    expect(onChange).not.toHaveBeenCalled();
   });
 });
