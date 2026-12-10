@@ -24,7 +24,6 @@ import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
-import { ProfilesPage } from "@/components/profiles/ProfilesPage";
 import { AgentProfileBar } from "@/components/profiles/AgentProfileBar";
 import {
   ProfileEditPanel,
@@ -35,7 +34,11 @@ import {
   hasScopeSnapshot,
 } from "@/components/profiles/scope";
 import { useProfileLocation } from "@/components/profiles/useProfileLocation";
-import { SCOPE_RESPONSE_KEY, type ProfileTarget } from "@/lib/api/profiles";
+import {
+  SCOPE_RESPONSE_KEY,
+  type Profile,
+  type ProfileTarget,
+} from "@/lib/api/profiles";
 import {
   useAddProfileProjectMutation,
   useProfilesQuery,
@@ -136,13 +139,6 @@ export function AgentPage({
 }: AgentPageProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [profileNav, setProfileNav] = useState<{
-    target: "global" | "project";
-    nonce: number;
-    profileId?: string;
-    tab?: "models" | "review";
-    projectPath?: string;
-  }>({ target: "global", nonce: 0 });
   const profileScope = APP_PROFILE_SCOPE[activeApp];
   const profilesQuery = useProfilesQuery();
   const profileLocation = useProfileLocation(
@@ -155,6 +151,7 @@ export function AgentPage({
   >({});
   const [profileInteractionBlocked, setProfileInteractionBlocked] =
     useState(false);
+  const [profileReviewing, setProfileReviewing] = useState(false);
   const profileContextReady = !profileScope || Boolean(profilesQuery.data);
   const profileTarget: ProfileTarget =
     profileScope === "claude-desktop"
@@ -188,7 +185,7 @@ export function AgentPage({
     profileTarget === "project"
       ? profileLocation.location.project?.path
       : undefined;
-  const hasProfiles = appPageBelongsTo("profiles", activeApp);
+  const hasProfiles = Boolean(profileScope);
   const { openclawHealthWarnings, modeAppId, closeProviderPanels } = workspace;
   const {
     openPage,
@@ -260,6 +257,7 @@ export function AgentPage({
           <DropdownMenuItem
             onSelect={() => {
               const navigate = () => {
+                setProfileReviewing(false);
                 closeProviderPanels();
                 setCurrentView("agentSettings");
               };
@@ -335,8 +333,6 @@ export function AgentPage({
     switch (page) {
       case "providers":
         return t("appPage.providers");
-      case "profiles":
-        return t("profiles.title");
       case "agentMcp":
         return "MCP";
       case "agentSkills":
@@ -357,18 +353,28 @@ export function AgentPage({
   };
 
   const openProfilesTab = hasProfiles
-    ? () =>
-        openProfileManagement(
-          profileTarget,
-          undefined,
-          undefined,
-          selectedProjectPath,
-        )
+    ? () => {
+        const navigate = () => {
+          setProfileReviewing(false);
+          closeProviderPanels();
+          profileLocation.setMode("global");
+          setProfileSelections((previous) => ({
+            ...previous,
+            [`${activeApp}:global`]: profileScope
+              ? (profilesQuery.data?.current[SCOPE_RESPONSE_KEY[profileScope]]
+                  ?.id ?? null)
+              : null,
+          }));
+          setCurrentView("providers");
+        };
+        if (!confirmLeave(navigate)) navigate();
+      }
     : undefined;
 
   const navigateToAgentView = (view: AppPage) => {
     if (view === currentView || profileInteractionBlocked) return;
     const navigate = () => {
+      setProfileReviewing(false);
       closeProviderPanels();
       setCurrentView(view);
     };
@@ -385,35 +391,10 @@ export function AgentPage({
     navigate();
   };
 
-  const openProfileManagement = (
-    target: ProfileTarget,
-    profileId?: string,
-    tab?: "models" | "review",
-    projectPath?: string,
-  ) => {
-    const navigate = () => {
-      closeProviderPanels();
-      if (profileScope && profileScope !== "claude-desktop") {
-        profileLocation.setMode(target);
-        if (target === "project" && projectPath) {
-          profileLocation.selectProject(projectPath);
-        }
-      }
-      setProfileNav((prev) => ({
-        target,
-        nonce: prev.nonce + 1,
-        profileId,
-        tab,
-        projectPath,
-      }));
-      setCurrentView("profiles");
-    };
-    if (!confirmLeave(navigate)) navigate();
-  };
-
   const selectProfileDraft = (profileId: string | null) => {
     if (profileInteractionBlocked) return;
     const select = () => {
+      setProfileReviewing(false);
       closeProviderPanels();
       setProfileSelections((previous) => ({
         ...previous,
@@ -423,9 +404,14 @@ export function AgentPage({
     if (!confirmLeave(select)) select();
   };
 
+  const guardProfileChange = (action: () => void) => {
+    if (!confirmLeave(action)) action();
+  };
+
   const changeProfileTarget = (target: ProfileTarget) => {
     if (profileInteractionBlocked) return;
     const change = () => {
+      setProfileReviewing(false);
       closeProviderPanels();
       profileLocation.setMode(target);
       setProfileSelections((previous) => {
@@ -440,6 +426,7 @@ export function AgentPage({
   const selectProfileProject = (path: string) => {
     if (profileInteractionBlocked) return;
     const select = () => {
+      setProfileReviewing(false);
       closeProviderPanels();
       profileLocation.selectProject(path);
     };
@@ -462,27 +449,46 @@ export function AgentPage({
     }
   };
 
-  const selectCreatedProfile = (
-    profileId: string,
-    target: ProfileTarget,
-    projectPath?: string,
-  ) => {
-    if (target === "project") {
-      profileLocation.setMode("project");
-      if (projectPath) profileLocation.selectProject(projectPath);
-    } else {
-      profileLocation.setMode("global");
-    }
+  const selectCreatedProfile = (profile: Profile, projectPath?: string) => {
+    const target = profile.target;
+    const select = () => {
+      setProfileReviewing(false);
+      profileLocation.setMode(target);
+      if (target === "project" && projectPath) {
+        profileLocation.selectProject(projectPath);
+      }
+      setProfileSelections((previous) => ({
+        ...previous,
+        [`${activeApp}:${target}`]: profile.id,
+      }));
+      closeProviderPanels();
+    };
+    if (!confirmLeave(select)) select();
+  };
+
+  const selectCopiedProfile = (profile: Profile) => {
+    const select = () => {
+      setProfileReviewing(false);
+      profileLocation.setMode(profile.target);
+      setProfileSelections((previous) => ({
+        ...previous,
+        [`${activeApp}:${profile.target}`]: profile.id,
+      }));
+      closeProviderPanels();
+    };
+    if (!confirmLeave(select)) select();
+  };
+
+  const clearDeletedProfile = (profile: Profile) => {
+    setProfileReviewing(false);
     setProfileSelections((previous) => ({
       ...previous,
-      [`${activeApp}:${target}`]: profileId,
+      [`${activeApp}:${profile.target}`]: null,
     }));
-    closeProviderPanels();
-    setCurrentView("providers");
   };
 
   const renderAppSegments = () => {
-    if (agentPages.length <= 1 || currentView === "profiles") return null;
+    if (agentPages.length <= 1) return null;
     const activeTab: AppPage = agentPages.includes(currentView as AppPage)
       ? (currentView as AppPage)
       : "providers";
@@ -563,6 +569,7 @@ export function AgentPage({
           }
           workspaceView={view}
           onInteractionBlockedChange={setProfileInteractionBlocked}
+          onWorkspaceReviewChange={setProfileReviewing}
           onWorkspaceNavigate={navigateToProfileProvider}
           onClose={() => selectProfileDraft(null)}
         />
@@ -571,20 +578,6 @@ export function AgentPage({
           <p className="mx-auto max-w-xl text-sm text-fg-2">
             {t("profiles.context.projectProfileRequired")}
           </p>
-          <Button
-            type="button"
-            className="mt-4"
-            onClick={() =>
-              openProfileManagement(
-                "project",
-                undefined,
-                undefined,
-                selectedProjectPath,
-              )
-            }
-          >
-            {t("profiles.context.manage")}
-          </Button>
         </div>
       )}
     </div>
@@ -624,32 +617,6 @@ export function AgentPage({
     if (profileWorkspaceView)
       return renderProfileWorkspace(profileWorkspaceView);
     switch (currentView) {
-      case "profiles":
-        return (
-          <div
-            id="main-content"
-            role="tabpanel"
-            aria-labelledby="agent-configuration-profiles"
-            className="min-h-0 flex-1 overflow-y-auto scroll-stable"
-          >
-            <ProfilesPage
-              key={`${activeApp}-${profileNav.target}-${profileNav.nonce}`}
-              activeApp={activeApp}
-              initialTarget={profileNav.target}
-              initialProjectPath={profileNav.projectPath}
-              initialProfileId={profileNav.profileId}
-              initialTab={profileNav.tab}
-              onReturnToWorkspace={selectCreatedProfile}
-              onLocationChange={(target, projectPath) => {
-                if (!profileScope || profileScope === "claude-desktop") return;
-                profileLocation.setMode(target);
-                if (target === "project" && projectPath) {
-                  profileLocation.selectProject(projectPath);
-                }
-              }}
-            />
-          </div>
-        );
       case "agentMcp":
         if (!appHas(activeApp, "mcp")) return children;
         return (
@@ -797,27 +764,22 @@ export function AgentPage({
         target={profileTarget}
         selectedProfileId={selectedProfileId}
         selectedProjectPath={selectedProjectPath}
-        managing={currentView === "profiles"}
-        selectionDisabled={
-          profileInteractionBlocked ||
-          !profileContextReady ||
-          currentView === "profiles"
+        selectionDisabled={profileInteractionBlocked || !profileContextReady}
+        deploymentDisabled={
+          profileTarget === "project" &&
+          profileLocation.location.project?.available === false
         }
+        showDeploymentAction={Boolean(profileWorkspaceView && selectedProfile)}
+        workspaceReviewing={profileReviewing}
         onTargetChange={changeProfileTarget}
         onSelectProfile={selectProfileDraft}
         onSelectProject={selectProfileProject}
         onAddProject={addProfileProject}
+        onProfileCreated={selectCreatedProfile}
+        onProfileCopied={selectCopiedProfile}
+        onProfileDeleted={clearDeletedProfile}
+        onBeforeProfileChange={guardProfileChange}
         projectAdding={projectMutation.isPending}
-        onToggleManage={() =>
-          currentView === "profiles"
-            ? navigateToAgentView("providers")
-            : openProfileManagement(
-                profileTarget,
-                undefined,
-                undefined,
-                selectedProjectPath,
-              )
-        }
       />
       {!hasProfiles && (
         <p

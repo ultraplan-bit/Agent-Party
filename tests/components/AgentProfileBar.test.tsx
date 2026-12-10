@@ -1,4 +1,5 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import type { Profile, ProfileScope, ProfileTarget } from "@/lib/api/profiles";
@@ -40,12 +41,14 @@ const baseProps = (
   activeApp,
   target: "global",
   selectedProfileId: null,
-  managing: false,
-  onToggleManage: vi.fn(),
   onTargetChange: vi.fn(),
   onSelectProfile: vi.fn(),
   onSelectProject: vi.fn(),
   onAddProject: vi.fn(),
+  onProfileCreated: vi.fn(),
+  onProfileCopied: vi.fn(),
+  onProfileDeleted: vi.fn(),
+  onBeforeProfileChange: vi.fn((action: () => void) => action()),
   ...overrides,
 });
 
@@ -76,13 +79,12 @@ describe("AgentProfileBar", () => {
       ),
     );
     const selectProfile = vi.fn();
-    const manage = vi.fn();
     renderWithQueryClient(
       <AgentProfileBar
         {...baseProps("claude", {
           selectedProfileId: "g1",
+          showDeploymentAction: true,
           onSelectProfile: selectProfile,
-          onToggleManage: manage,
         })}
       />,
     );
@@ -102,12 +104,55 @@ describe("AgentProfileBar", () => {
     fireEvent.change(choice, { target: { value: "g2" } });
     expect(selectProfile).toHaveBeenCalledWith("g2");
     expect(
-      screen.getByRole("button", { name: "profiles.context.manage" }),
+      screen.getByRole("button", { name: "profiles.createFromCurrent" }),
     ).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: "profiles.context.manage" }),
+    expect(
+      screen.getByRole("button", {
+        name: "profiles.editor.reviewAndApply",
+      }),
+    ).toHaveAttribute("form", "profile-editor-form");
+    expect(
+      screen.queryByRole("button", { name: "profiles.context.manage" }),
+    ).toBeNull();
+  });
+
+  it("deletes the selected profile from the top bar and clears the selection", async () => {
+    const profile = makeProfile("g1", "Work");
+    const onProfileDeleted = vi.fn();
+    server.use(
+      http.post(`${TAURI_ENDPOINT}/list_profiles`, () =>
+        HttpResponse.json({
+          profiles: [profile],
+          current: { claude: { id: "g1", stale: false } },
+        }),
+      ),
+      http.post(`${TAURI_ENDPOINT}/delete_profile`, () =>
+        HttpResponse.json({}),
+      ),
     );
-    expect(manage).toHaveBeenCalledOnce();
+    renderWithQueryClient(
+      <AgentProfileBar
+        {...baseProps("claude", {
+          selectedProfileId: "g1",
+          onProfileDeleted,
+        })}
+      />,
+    );
+
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", {
+        name: "profiles.context.rowActions",
+      }),
+    );
+    await user.click(
+      await screen.findByRole("menuitem", { name: "profiles.delete" }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "common.confirm" }),
+    );
+
+    await waitFor(() => expect(onProfileDeleted).toHaveBeenCalledWith(profile));
   });
 
   it("shows live global configuration when no profile is selected", async () => {

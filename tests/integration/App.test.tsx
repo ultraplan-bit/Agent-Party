@@ -211,35 +211,6 @@ vi.mock("@/components/plugins/PluginsPage", () => ({
   ),
 }));
 
-vi.mock("@/components/profiles/ProfilesPage", async () => {
-  const React = await import("react");
-  return {
-    ProfilesPage: ({
-      initialTarget,
-      onLocationChange,
-    }: {
-      initialTarget?: string;
-      onLocationChange?: (target: "global" | "project") => void;
-    }) => {
-      const [mode, setMode] = React.useState(initialTarget ?? "global");
-      const changeMode = (next: "global" | "project") => {
-        setMode(next);
-        onLocationChange?.(next);
-      };
-      return (
-        <section data-testid="profile-context" data-mode={mode}>
-          Profile context
-          <button type="button" onClick={() => changeMode("global")}>
-            switch-profile-global
-          </button>
-          <button type="button" onClick={() => changeMode("project")}>
-            switch-profile-project
-          </button>
-        </section>
-      );
-    },
-  };
-});
 vi.mock("@/components/apps/AppsPage", () => ({
   AppsPage: () => <div data-testid="agent-management-page" />,
 }));
@@ -766,7 +737,7 @@ describe("App integration with MSW", () => {
     expect(await screen.findByTestId("mcp-editor")).toBeVisible();
   });
 
-  it("opens Agent management directly from the sidebar and keeps Profile visible", async () => {
+  it("keeps profile controls in the Agent header and Agent management separate", async () => {
     setSettings({
       firstRunNoticeConfirmed: true,
     });
@@ -774,36 +745,27 @@ describe("App integration with MSW", () => {
     renderApp(App);
     expect(await screen.findByTestId("provider-list")).toBeInTheDocument();
     expect(screen.queryByTestId("profile-context")).toBeNull();
-    // Profiles has its own management view; the top context remains its single source of target.
-    fireEvent.click(
-      screen.getByRole("button", { name: "profiles.context.manage" }),
-    );
-    expect(await screen.findByTestId("profile-context")).toHaveAttribute(
-      "data-mode",
-      "global",
-    );
-    expect(screen.queryByTestId("provider-list")).toBeNull();
     expect(
-      screen.queryByRole("button", { name: "provider.addProvider" }),
+      screen.getByRole("region", { name: "profiles.context.title" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "profiles.createFromCurrent" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "profiles.context.manage" }),
     ).toBeNull();
+
     fireEvent.click(
-      screen.getByRole("button", { name: "switch-profile-project" }),
+      screen.getByRole("button", { name: "profiles.scope.project" }),
     );
-    expect(screen.getByTestId("profile-context")).toHaveAttribute(
-      "data-mode",
-      "project",
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "profiles.context.backToWorkspace" }),
-    );
-    expect(screen.queryByTestId("provider-list")).toBeNull();
     expect(
-      screen.getByText("profiles.context.projectProfileRequired"),
+      await screen.findByText("profiles.context.projectProfileRequired"),
     ).toBeVisible();
     fireEvent.click(
       screen.getByRole("button", { name: "profiles.scope.global" }),
     );
     expect(await screen.findByTestId("provider-list")).toBeInTheDocument();
+
     // 支持 Profile 的 Claude Code 在插件/设置页签显示「仅全局」标记
     const claudeTabs = screen.getByRole("tablist", { name: "Claude Code" });
     expect(
@@ -828,7 +790,7 @@ describe("App integration with MSW", () => {
     fireEvent.click(sidebarApp("Claude Code"));
     expect(await screen.findByTestId("provider-list")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "profiles.context.manage" }),
+      screen.getByRole("button", { name: "profiles.createFromCurrent" }),
     ).toBeInTheDocument();
     expect(getSettings().visibleApps).toEqual(originalVisibility);
   });

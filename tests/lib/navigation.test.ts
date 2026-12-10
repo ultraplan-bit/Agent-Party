@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   agentPagesFor,
-  appPageBelongsTo,
   parseView,
   readStoredView,
   SETTINGS_SECTIONS,
@@ -14,7 +13,6 @@ describe("current navigation views", () => {
 
   it.each([
     "providers",
-    "profiles",
     "openclawConfig",
     "agentSettings",
     "settings",
@@ -23,8 +21,11 @@ describe("current navigation views", () => {
     expect(readStoredView()).toBe(view);
   });
 
-  it("places agentSettings at the end of agentPagesFor and excludes profiles from flat tabs", () => {
-    expect(appPageBelongsTo("profiles", "claude")).toBe(true);
+  it("keeps Agent settings last and no longer restores the profile manager as a view", () => {
+    expect(parseView("profiles")).toBeNull();
+    localStorage.setItem(VIEW_STORAGE_KEY, "profiles");
+    expect(readStoredView()).toBe("providers");
+    expect(localStorage.getItem(VIEW_STORAGE_KEY)).toBe("profiles");
     expect(agentPagesFor("claude")).not.toContain("profiles");
     expect(agentPagesFor("claude").at(-1)).toBe("agentSettings");
     expect(agentPagesFor("claude-desktop")).toEqual(["providers"]);

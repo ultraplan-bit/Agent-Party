@@ -34,11 +34,17 @@ export function ProfileActionsMenu({
   scope,
   onCopied,
   allowTargetCopy = true,
+  disabled = false,
+  beforeProfileChange,
+  onDeleted,
 }: {
   profile: Profile;
   scope: ProfileScope;
   onCopied: (profile: Profile) => void;
   allowTargetCopy?: boolean;
+  disabled?: boolean;
+  beforeProfileChange?: (action: () => void) => void;
+  onDeleted?: (profile: Profile) => void;
 }) {
   const { t } = useTranslation();
   const [action, setAction] = useState<Action | null>(null);
@@ -47,6 +53,10 @@ export function ProfileActionsMenu({
   const duplicateMutation = useDuplicateProfileMutation();
   const deleteMutation = useDeleteProfileMutation();
   const close = () => setAction(null);
+  const guardProfileChange = (change: () => void) => {
+    if (beforeProfileChange) beforeProfileChange(change);
+    else change();
+  };
   const naming =
     action === "rename" || action === "duplicate" || action === "copyTarget";
   const otherTarget = profile.target === "global" ? "project" : "global";
@@ -91,6 +101,7 @@ export function ProfileActionsMenu({
             variant="quiet"
             size="icon-compact"
             className="h-8 w-8"
+            disabled={disabled}
             aria-label={t("profiles.context.rowActions", {
               name: profile.name,
             })}
@@ -100,10 +111,12 @@ export function ProfileActionsMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem
-            onSelect={() => {
-              setName(profile.name);
-              setAction("rename");
-            }}
+            onSelect={() =>
+              guardProfileChange(() => {
+                setName(profile.name);
+                setAction("rename");
+              })
+            }
           >
             <Pencil className="h-4 w-4" />
             {t("profiles.rename")}
@@ -129,7 +142,9 @@ export function ProfileActionsMenu({
             </DropdownMenuItem>
           )}
           {profile.target === "global" && (
-            <DropdownMenuItem onSelect={() => setAction("capture")}>
+            <DropdownMenuItem
+              onSelect={() => guardProfileChange(() => setAction("capture"))}
+            >
               <RefreshCw className="h-4 w-4" />
               {t("profiles.captureCurrent")}
             </DropdownMenuItem>
@@ -137,7 +152,7 @@ export function ProfileActionsMenu({
           <DropdownMenuSeparator />
           <DropdownMenuItem
             className="text-destructive focus:text-destructive"
-            onSelect={() => setAction("delete")}
+            onSelect={() => guardProfileChange(() => setAction("delete"))}
           >
             <Trash2 className="h-4 w-4" />
             {t("profiles.delete")}
@@ -234,7 +249,10 @@ export function ProfileActionsMenu({
           onConfirm={() =>
             deleteMutation.mutate(
               { id: profile.id, scope },
-              { onSettled: close },
+              {
+                onSuccess: () => onDeleted?.(profile),
+                onSettled: close,
+              },
             )
           }
           onCancel={close}

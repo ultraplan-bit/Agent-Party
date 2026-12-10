@@ -192,6 +192,39 @@ describe("Profile owns Agent configuration", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("reviews and applies a workspace draft from the external top-bar action", async () => {
+    const onWorkspaceReviewChange = vi.fn();
+    renderWithQueryClient(
+      <>
+        <ProfileEditPanel
+          profile={profile("claude", "{}")}
+          scope="claude"
+          workspaceView="providers"
+          onWorkspaceReviewChange={onWorkspaceReviewChange}
+          onClose={vi.fn()}
+        />
+        <button type="submit" form="profile-editor-form">
+          top-apply
+        </button>
+      </>,
+    );
+
+    await screen.findByLabelText("profiles.editor.provider");
+    expect(
+      screen.queryByRole("button", { name: "profiles.editor.reviewAndApply" }),
+    ).toBeNull();
+    expect(screen.queryByText("profiles.editor.scopeSummary")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "top-apply" }));
+    await waitFor(() =>
+      expect(onWorkspaceReviewChange).toHaveBeenLastCalledWith(true),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "top-apply" }));
+    await waitFor(() => expect(mocks.apply).toHaveBeenCalledOnce());
+    expect(mocks.save).toHaveBeenCalledOnce();
+    expect(onWorkspaceReviewChange).toHaveBeenLastCalledWith(false);
+  });
+
   it("inherits the global connection by default and saves only the project connection choice", async () => {
     renderWithQueryClient(
       <ProfileEditPanel

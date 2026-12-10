@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 import { settingsApi, type AppId } from "@/lib/api";
-import { appPageBelongsTo } from "@/lib/navigation";
+import { APP_PROFILE_SCOPE } from "@/components/profiles/scope";
 import { useSettingsQuery } from "@/lib/query";
 import { useSettings, type SettingsFormState } from "@/hooks/useSettings";
 import { toast } from "@/lib/toast";
@@ -112,7 +112,7 @@ export function AgentSettingsPanel({ app }: AgentSettingsPanelProps) {
 
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-col gap-6 px-6 pb-10 pt-5">
-      {appPageBelongsTo("profiles", app) && (
+      {APP_PROFILE_SCOPE[app] && (
         <p className="rounded-control bg-subtle px-3 py-2 text-caption text-fg-2">
           {t("agentWorkspace.globalOnlyHint")}
         </p>
