@@ -1,9 +1,9 @@
 //! 写入项目文件前的 MCP 凭据检查与 Agent 协议适配。
 
 use crate::app_config::AppType;
-use serde_json::{Map, Value};
+use serde_json::Value;
 
-pub(super) fn project_safe_mcp_spec(spec: &Value, app: &AppType) -> Result<Value, String> {
+pub(super) fn project_mcp_spec(spec: &Value, app: &AppType) -> Result<Value, String> {
     let mut spec = spec
         .get("server")
         .filter(|value| value.is_object())
@@ -26,70 +26,52 @@ pub(super) fn project_safe_mcp_spec(spec: &Value, app: &AppType) -> Result<Value
         object.remove(key);
     }
 
-    if app == &AppType::Codex
-        && object
+    if app == &AppType::Codex {
+        if object
             .get("url")
             .and_then(Value::as_str)
             .is_some_and(|url| url.contains("${"))
-    {
-        return Err("Codex 不会在 URL 中展开 ${变量}；请提供固定 URL 并用 bearer_token_env_var 或 env_http_headers 引用凭据".to_string());
+        {
+            return Err("Codex 不会在 URL 中展开 ${变量}；请提供固定 URL 并用 bearer_token_env_var 或 env_http_headers 引用凭据".to_string());
+        }
+        if object
+            .get("bearer_token_env_var")
+            .is_some_and(|value| !value.as_str().is_some_and(is_env_name))
+        {
+            return Err("bearer_token_env_var 必须是环境变量名".to_string());
+        }
+        if object.get("env_http_headers").is_some_and(|value| {
+            !value.as_object().is_some_and(|headers| {
+                headers
+                    .values()
+                    .all(|value| value.as_str().is_some_and(is_env_name))
+            })
+        }) {
+            return Err("env_http_headers 必须将请求头映射到环境变量名".to_string());
+        }
     }
     if let Some(env) = object.get("env") {
         let Some(env) = env.as_object() else {
-            return Err("env 必须是对象；为避免凭据泄露，已跳过".to_string());
+            return Err("env 必须是对象".to_string());
         };
-        let has_private_values = env.iter().any(|(name, value)| match value.as_str() {
-            Some(value) if is_secret_name(name) => {
-                !(value.is_empty() || app == &AppType::Claude && is_env_reference(value))
-            }
-            Some(_) => contains_inline_secret(value),
-            None => true,
-        });
-        if has_private_values {
-            return Err("环境变量含明文凭据或无效值；Claude 请改用 ${变量名}，Codex 请用 env_vars 转发用户环境变量".to_string());
+        if env.values().any(|value| !value.is_string()) {
+            return Err("env 的值必须是字符串".to_string());
         }
     }
 
     for key in ["headers", "http_headers"] {
         if let Some(headers) = object.get(key) {
             let Some(headers) = headers.as_object() else {
-                return Err(format!(
-                    "{key} 必须是对象；为避免把凭据写入项目文件，已跳过"
-                ));
+                return Err(format!("{key} 必须是对象"));
             };
-            if headers.iter().any(|(name, value)| match value.as_str() {
-                Some(value) if is_secret_name(name) => {
-                    !(value.is_empty() || app == &AppType::Claude && is_credential_reference(value))
-                }
-                Some(_) => contains_inline_secret(value),
-                None => true,
-            }) {
-                return Err("HTTP 请求头含明文凭据或无效值；Claude 可用 Bearer ${TOKEN}，Codex 请用 bearer_token_env_var 或 env_http_headers".to_string());
+            if headers.values().any(|value| !value.is_string()) {
+                return Err(format!("{key} 的值必须是字符串"));
             }
         }
     }
 
-    if contains_inline_secret(&spec) {
-        return Err("包含疑似凭据；为避免写入项目文件，已跳过".to_string());
-    }
-    if app == &AppType::Codex {
-        // The shared library uses Claude's header key; Codex's native key is
-        // http_headers. Explicit Codex headers take precedence on duplicate keys.
-        if let Some(Value::Object(headers)) = spec
-            .as_object_mut()
-            .and_then(|object| object.remove("headers"))
-        {
-            let object = spec.as_object_mut().expect("validated MCP object");
-            let native = object
-                .entry("http_headers")
-                .or_insert_with(|| Value::Object(Map::new()));
-            if let Some(native) = native.as_object_mut() {
-                for (key, value) in headers {
-                    native.entry(key).or_insert(value);
-                }
-            }
-        }
-    }
+    // Keep the shared `headers` field here; the Codex TOML writer performs the
+    // native `http_headers` conversion when it serializes the project entry.
     Ok(spec)
 }
 
@@ -185,7 +167,7 @@ fn argument_has_inline_secret(text: &str) -> bool {
     })
 }
 
-fn contains_inline_secret(value: &Value) -> bool {
+pub(super) fn contains_inline_secret(value: &Value) -> bool {
     match value {
         Value::Object(object) => object.iter().any(|(key, value)| {
             let key_lower = key.to_ascii_lowercase().replace('-', "_");

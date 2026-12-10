@@ -226,3 +226,60 @@ fn claude_project_mcp_denials_preserve_user_rules_and_detect_duplicate_edits() {
         .claude_mcp_denials
         .is_empty());
 }
+
+#[test]
+#[serial]
+fn claude_project_deployment_writes_inline_mcp_credentials_and_warns() {
+    let (_home, state) = test_state();
+    state
+        .db
+        .save_mcp_server(&McpServer {
+            id: "private-mcp".into(),
+            name: "Private MCP".into(),
+            server: serde_json::json!({
+                "type": "http",
+                "url": "https://mcp.example.test",
+                "headers": {"Authorization": "Bearer project-secret"},
+                "env": {"API_KEY": "project-secret"}
+            }),
+            apps: McpApps {
+                claude: true,
+                ..McpApps::default()
+            },
+            description: None,
+            homepage: None,
+            docs: None,
+            tags: vec![],
+        })
+        .unwrap();
+    let project = tempfile::tempdir().unwrap();
+    let root = project.path().canonicalize().unwrap();
+    seed_profile(
+        &state,
+        &root,
+        ProfileScope::Claude,
+        Some(vec!["private-mcp".into()]),
+        Some(vec![]),
+    );
+
+    let ProjectDeployResult::Applied { warnings, .. } =
+        test_projects::deploy(&state, "profile", ProfileScope::Claude, None).unwrap()
+    else {
+        panic!("project deployment should apply")
+    };
+    let config: Value = serde_json::from_slice(&fs::read(root.join(".mcp.json")).unwrap()).unwrap();
+    assert_eq!(
+        config["mcpServers"]["private-mcp"]["headers"]["Authorization"],
+        "Bearer project-secret"
+    );
+    assert_eq!(
+        config["mcpServers"]["private-mcp"]["env"]["API_KEY"],
+        "project-secret"
+    );
+    assert!(warnings
+        .iter()
+        .any(|warning| warning.contains("明文凭据") && warning.contains(".mcp.json")));
+    assert!(warnings
+        .iter()
+        .all(|warning| !warning.contains("project-secret")));
+}

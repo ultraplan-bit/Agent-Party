@@ -7,7 +7,7 @@ use super::manifest::{
     load_manifest, manifest_path, profile_scope_hash, restore_manifest, save_manifest,
     ManagedSkill, ProjectManifest,
 };
-use super::mcp_secrets::{is_env_reference, project_safe_mcp_spec};
+use super::mcp_secrets::{is_env_reference, project_mcp_spec};
 use super::model_selection::desired_project_model;
 use super::models::{apply_model_op, plan_model_op};
 use super::skill_files::{copy_tree, path_state};

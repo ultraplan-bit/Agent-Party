@@ -2,7 +2,7 @@
 
 use super::documents::{codex_entry_value, ProjectMcpDocument};
 use super::manifest::{save_manifest, ProjectManifest};
-use super::mcp_secrets::project_safe_mcp_spec;
+use super::mcp_secrets::{contains_inline_secret, project_mcp_spec};
 use super::{ConflictResolution, ProjectDeployConflict};
 use crate::app_config::AppType;
 use crate::database::Database;
@@ -67,7 +67,7 @@ pub(super) fn load_desired_mcp(
             warnings.push(format!("MCP '{label}' {reason}，跳过并保留项目现状"));
             continue;
         };
-        let mut spec = match project_safe_mcp_spec(&server.server, app) {
+        let mut spec = match project_mcp_spec(&server.server, app) {
             Ok(spec) => spec,
             Err(reason) => {
                 desired.blocked_ids.insert(native_id.clone());
@@ -75,6 +75,17 @@ pub(super) fn load_desired_mcp(
                 continue;
             }
         };
+        if contains_inline_secret(&spec) {
+            let path = match app {
+                AppType::Claude => ".mcp.json",
+                AppType::Codex => ".codex/config.toml",
+                _ => unreachable!("project MCP deployment supports only Claude and Codex"),
+            };
+            warnings.push(format!(
+                "项目 MCP「{}」含明文凭据，将写入 {path}；请勿将凭据文件提交到公开仓库。",
+                server.name
+            ));
+        }
         if app == &AppType::Codex {
             // A project selection must override an inherited enabled=false.
             spec["enabled"] = Value::Bool(true);
@@ -119,7 +130,7 @@ pub(super) fn plan_mcp_ops(
                     if desired_value.is_none() {
                         let rows = db.get_mcp_server_rows()?;
                         if let Some(server) = rows.readable.get(&id) {
-                            match project_safe_mcp_spec(&server.server, &AppType::Codex) {
+                            match project_mcp_spec(&server.server, &AppType::Codex) {
                                 Ok(spec) => desired_value = Some(spec),
                                 Err(_) => warnings.push(format!(
                                     "MCP '{id}' 的项目条目已移除，资源配置无法安全恢复禁用项；全局同名配置仍可能继承。"
