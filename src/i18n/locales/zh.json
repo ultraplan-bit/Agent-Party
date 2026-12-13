@@ -1070,6 +1070,7 @@
     "toolConflictHint": "命令行实际使用标「默认」的那处；升级可能写到了别处。",
     "toolConflictDefault": "默认",
     "toolConflictNotRunnable": "无法运行",
+    "toolConflictProbeSkipped": "未探测",
     "toolDiagnoseNoConflict": "未发现安装冲突",
     "toolDiagnoseConflicts": "{{count}} 个工具有多处安装，冲突列表已在对应行展开",
     "toolDiagnoseFailed": "诊断失败",

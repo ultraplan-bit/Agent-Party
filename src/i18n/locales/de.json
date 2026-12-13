@@ -1070,6 +1070,7 @@
     "toolConflictHint": "Die Kommandozeile verwendet die als Standard markierte; ein Upgrade hat möglicherweise in eine andere geschrieben.",
     "toolConflictDefault": "Standard",
     "toolConflictNotRunnable": "nicht ausführbar",
+    "toolConflictProbeSkipped": "nicht geprüft",
     "toolDiagnoseNoConflict": "Keine konkurrierenden Installationen gefunden",
     "toolDiagnoseConflicts": "{{count}} Tool(s) haben mehrere Installationen; die Listen sind in ihren Zeilen aufgeklappt",
     "toolDiagnoseFailed": "Diagnose fehlgeschlagen",

@@ -1,6 +1,41 @@
 use super::*;
 use std::path::PathBuf;
 
+#[cfg(target_os = "windows")]
+#[test]
+fn windows_native_claude_diagnostic_skips_npm_shim_probe() {
+    let npm_shim = PathBuf::from(r"C:\Users\me\AppData\Roaming\npm\claude.cmd");
+    assert!(should_skip_claude_install_probe("claude", true, &npm_shim));
+    assert!(!should_skip_claude_install_probe(
+        "claude", false, &npm_shim
+    ));
+    assert!(!should_skip_claude_install_probe("codex", true, &npm_shim));
+
+    let native = ToolInstallation {
+        path: r"C:\Users\me\.local\bin\claude.exe".to_string(),
+        version: Some("2.1.146".to_string()),
+        runnable: true,
+        error: None,
+        probe_skipped: false,
+        exited_with_error: false,
+        source: "system".to_string(),
+        is_path_default: true,
+        real: PathBuf::from(r"C:\Users\me\.local\bin\claude.exe"),
+    };
+    let skipped_npm = ToolInstallation {
+        path: npm_shim.to_string_lossy().into_owned(),
+        version: None,
+        runnable: false,
+        error: None,
+        probe_skipped: true,
+        exited_with_error: false,
+        source: "npm".to_string(),
+        is_path_default: false,
+        real: npm_shim,
+    };
+    assert!(!is_conflicting(&[native, skipped_npm]));
+}
+
 #[test]
 fn legacy_kimi_native_update_reruns_the_installer() {
     let install = |path: &str, version: &str| ToolInstallation {
@@ -8,6 +43,7 @@ fn legacy_kimi_native_update_reruns_the_installer() {
         version: Some(version.to_string()),
         runnable: true,
         error: None,
+        probe_skipped: false,
         exited_with_error: false,
         source: infer_install_source(Path::new(path)).to_string(),
         is_path_default: true,
@@ -69,6 +105,7 @@ mod unmanaged_native_update {
             version: Some("1.0.0".to_string()),
             runnable: true,
             error: None,
+            probe_skipped: false,
             exited_with_error: false,
             source: infer_install_source(&path).to_string(),
             is_path_default: is_default,
@@ -274,6 +311,7 @@ mod anchored_upgrade {
             version: None,
             runnable: true,
             error: None,
+            probe_skipped: false,
             exited_with_error: false,
             source: infer_install_source(Path::new(path)).to_string(),
             is_path_default: is_default,
@@ -1162,6 +1200,7 @@ mod anchored_upgrade {
             version: None,
             runnable: false,
             error: None,
+            probe_skipped: false,
             exited_with_error: true,
             source: "homebrew".to_string(),
             is_path_default: true,
@@ -1183,6 +1222,7 @@ mod anchored_upgrade {
             version: None,
             runnable: false,
             error: None,
+            probe_skipped: false,
             exited_with_error: true,
             source: "homebrew".to_string(),
             is_path_default: true,
@@ -1271,6 +1311,7 @@ mod anchored_upgrade {
             version: None,
             runnable: false,
             error: None,
+            probe_skipped: false,
             exited_with_error: true,
             source: "system".to_string(),
             is_path_default: true,
@@ -1297,6 +1338,7 @@ mod anchored_upgrade {
                 version: None,
                 runnable: false,
                 error: None,
+                probe_skipped: false,
                 exited_with_error: true,
                 source: infer_install_source(Path::new(bin)).to_string(),
                 is_path_default: true,
@@ -1331,6 +1373,7 @@ mod anchored_upgrade {
             version: version.map(str::to_string),
             runnable,
             error: None,
+            probe_skipped: false,
             exited_with_error: false,
             source: "nvm".to_string(),
             is_path_default: false,

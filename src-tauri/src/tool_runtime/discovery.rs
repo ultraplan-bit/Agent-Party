@@ -3,25 +3,22 @@
 #[cfg(target_os = "windows")]
 use super::environment::effective_path_os;
 use super::output::decode_command_output;
-#[cfg(not(target_os = "windows"))]
-use super::process::isolate_child_process_group;
 use super::process::wait_child_output;
-use super::process::CommandDeadline;
-use super::search_paths::build_tool_search_paths;
 #[cfg(target_os = "windows")]
-use super::search_paths::is_windows_app_execution_alias_dir;
+use super::process::CommandDeadline;
 #[cfg(not(target_os = "windows"))]
-use super::shell::default_flag_for_shell;
-#[cfg(not(target_os = "windows"))]
-use super::shell::is_valid_shell;
+use super::process::{isolate_child_process_group, CommandDeadline};
+use super::search_paths::build_tool_search_paths;
 #[cfg(target_os = "windows")]
 use super::shell::win_quote_path_for_batch;
 #[cfg(target_os = "windows")]
 use super::shell::windows_cmd_double_quote_arg;
 #[cfg(target_os = "windows")]
 use super::shell::windows_shell_compatible_path;
+#[cfg(not(target_os = "windows"))]
+use super::shell::{default_flag_for_shell, is_valid_shell};
 #[cfg(target_os = "windows")]
-use super::shell::CREATE_NO_WINDOW;
+use super::{search_paths::is_windows_app_execution_alias_dir, shell::CREATE_NO_WINDOW};
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 use std::path::Path;
@@ -340,20 +337,103 @@ pub(crate) fn resolve_path_default(
     Ok(std::fs::canonicalize(preferred).ok())
 }
 
+#[cfg(target_os = "windows")]
+fn prefer_native_claude_for_npm_default(
+    tool: &str,
+    path_default: Option<&Path>,
+    candidates: &[(PathBuf, PathBuf)],
+) -> Option<PathBuf> {
+    if tool != "claude" {
+        return None;
+    }
+    if !path_default.is_some_and(is_npm_claude_shim_path) {
+        return None;
+    }
+    candidates
+        .iter()
+        .find(|(candidate, _)| is_native_claude_executable_path(candidate))
+        .map(|(candidate, _)| candidate.clone())
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn is_npm_claude_shim_path(path: &Path) -> bool {
+    let normalized = path
+        .to_string_lossy()
+        .replace('\\', "/")
+        .to_ascii_lowercase();
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("cmd"))
+        || normalized.contains("/node_modules/@anthropic-ai/claude-code/")
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn is_native_claude_executable_path(path: &Path) -> bool {
+    let normalized = path
+        .to_string_lossy()
+        .replace('\\', "/")
+        .to_ascii_lowercase();
+    normalized.ends_with("/.local/bin/claude.exe")
+        || normalized.ends_with("/programs/claude/claude.exe")
+}
+
 pub(super) fn locate_default_tool(
     tool: &str,
     deadline: Option<CommandDeadline>,
 ) -> Result<std::path::PathBuf, String> {
-    let path_default = resolve_path_default(tool, deadline)?;
+    #[cfg(target_os = "windows")]
+    {
+        return locate_default_tool_with_native_preference(tool, deadline).map(|(path, _)| path);
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let path_default = resolve_path_default(tool, deadline)?;
+        let search_paths = build_tool_search_paths(tool);
+        locate_default_tool_in(tool, path_default, &search_paths, deadline)
+    }
+}
 
+#[cfg(target_os = "windows")]
+pub(crate) fn locate_default_tool_with_native_preference(
+    tool: &str,
+    deadline: Option<CommandDeadline>,
+) -> Result<(std::path::PathBuf, bool), String> {
+    let path_default = resolve_path_default(tool, deadline)?;
+    let npm_claude_default =
+        tool == "claude" && path_default.as_deref().is_some_and(is_npm_claude_shim_path);
+    let search_paths = build_tool_search_paths(tool);
+    let selected = locate_default_tool_in(tool, path_default, &search_paths, deadline)?;
+    let native_over_npm = npm_claude_default && is_native_claude_executable_path(&selected);
+    Ok((selected, native_over_npm))
+}
+
+pub(crate) fn locate_default_tool_in(
+    tool: &str,
+    path_default: Option<std::path::PathBuf>,
+    search_paths: &[std::path::PathBuf],
+    _deadline: Option<CommandDeadline>,
+) -> Result<std::path::PathBuf, String> {
     let mut seen = std::collections::HashSet::new();
     let mut candidates = Vec::new();
-    for dir in build_tool_search_paths(tool) {
+    for dir in search_paths {
         for candidate in tool_executable_candidates(tool, &dir) {
             if !candidate.exists() {
                 continue;
             }
             let real = std::fs::canonicalize(&candidate).unwrap_or_else(|_| candidate.clone());
+            #[cfg(target_os = "windows")]
+            if path_default.as_ref() == Some(&real) {
+                if let Some(native) =
+                    prefer_native_claude_for_npm_default(tool, path_default.as_deref(), &candidates)
+                {
+                    return Ok(native);
+                }
+                // Keep scanning when the PATH default is an npm shim. Its native
+                // replacement may appear later in the search path order.
+                if !is_npm_claude_shim_path(&candidate) {
+                    return Ok(candidate);
+                }
+            }
+            #[cfg(not(target_os = "windows"))]
             if path_default.as_ref() == Some(&real) {
                 return Ok(candidate);
             }
@@ -361,6 +441,13 @@ pub(super) fn locate_default_tool(
                 candidates.push((candidate, real));
             }
         }
+    }
+
+    #[cfg(target_os = "windows")]
+    if let Some(native) =
+        prefer_native_claude_for_npm_default(tool, path_default.as_deref(), &candidates)
+    {
+        return Ok(native);
     }
 
     if let Some(path) = path_default {
@@ -371,7 +458,7 @@ pub(super) fn locate_default_tool(
     if candidates.len() > 1 {
         if let Some(target) = candidates
             .iter()
-            .find_map(|(candidate, real)| mise_shim_target(tool, candidate, real, deadline))
+            .find_map(|(candidate, real)| mise_shim_target(tool, candidate, real, _deadline))
         {
             return Ok(target);
         }

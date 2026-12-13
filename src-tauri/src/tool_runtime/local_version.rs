@@ -2,9 +2,9 @@
 
 #[cfg(target_os = "windows")]
 use super::discovery::build_windows_tool_command;
-#[cfg(target_os = "windows")]
-use super::discovery::resolve_path_default;
 use super::discovery::tool_executable_candidates;
+#[cfg(target_os = "windows")]
+use super::discovery::{locate_default_tool_with_native_preference, resolve_path_default};
 #[cfg(not(target_os = "windows"))]
 use super::environment::effective_path_os;
 #[cfg(target_os = "windows")]
@@ -54,25 +54,33 @@ fn run_windows_tool_version_command(
     run_windows_tool_command(tool_path, &["--version"], new_path)
 }
 
-/// Probe the version of the PATH-default entry on Windows. Uses
-/// `resolve_path_default` (which merges the registry PATH and filters out
-/// App Execution Aliases) to get the executable the user actually runs, then
-/// runs `--version` on it. Consumed by `get_single_tool_version_impl` before
-/// the directory scan, so the displayed version matches what `tool` resolves
-/// to in a terminal (#4701).
+/// Probe the version of the Windows default CLI entry. It uses the shared
+/// runtime resolver for Claude so a broken npm shim cannot override a working
+/// native install; other tools keep the PATH-default behavior. Consumed by
+/// `get_single_tool_version_impl` before the directory scan.
 ///
 /// Returns `NotFound` when no entry is resolved on PATH, or the resolved entry
 /// fails to launch (the caller falls back to `scan_cli_version` over the
-/// hardcoded/registry dirs, which still reports it as broken when nothing else
-/// runs); `FoundButFailed` when an entry ran but no version came out of it —
-/// it exited non-zero or printed nothing (installed but not runnable).
+/// hardcoded/registry dirs). When a native Claude CLI was selected over an npm
+/// shim, a spawn failure becomes `FoundButFailed` so the fallback cannot start
+/// that shim. `FoundButFailed` also covers an entry that ran but exited
+/// non-zero or printed no version.
 /// That is reported as-is without falling back, so an old
 /// install elsewhere cannot mask a broken default.
 #[cfg(target_os = "windows")]
 fn probe_path_default_version(tool: &str) -> ShellProbe {
-    let path_default = match resolve_path_default(tool, None) {
-        Ok(Some(p)) => p,
-        _ => return ShellProbe::NotFound(NOT_INSTALLED.to_string()),
+    // Claude's PATH npm shim can exist while its bundled `claude.exe` is broken.
+    // Use the same native-over-npm choice as runtime launches so the Apps-page
+    // refresh after installation does not re-enter that broken shim.
+    let (path_default, native_over_npm_default) = if tool == "claude" {
+        locate_default_tool_with_native_preference(tool, None)
+            .map(|(path, native_over_npm)| (Some(path), native_over_npm))
+            .unwrap_or((None, false))
+    } else {
+        (resolve_path_default(tool, None).ok().flatten(), false)
+    };
+    let Some(path_default) = path_default else {
+        return ShellProbe::NotFound(NOT_INSTALLED.to_string());
     };
     let current_path = effective_path_string();
     match run_windows_tool_version_command(&path_default, &current_path) {
@@ -98,7 +106,18 @@ fn probe_path_default_version(tool: &str) -> ShellProbe {
         // 启动不了不一定是装坏了：`where` 会列出 npm 留下的无扩展名 sh shim，同目录
         // 没有 .cmd 时它可能排在最前，而终端会跳过它、去跑后面那份。交给目录扫描判断：
         // 别处有能跑的就以它为准，都跑不起来扫描也会报「装了但跑不起来」。
-        Err(_) => ShellProbe::NotFound(NOT_INSTALLED.to_string()),
+        Err(error) => {
+            classify_windows_probe_spawn_error(&error.to_string(), native_over_npm_default)
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn classify_windows_probe_spawn_error(error: &str, native_over_npm_default: bool) -> ShellProbe {
+    if native_over_npm_default {
+        ShellProbe::FoundButFailed(last_lines(error, 4))
+    } else {
+        ShellProbe::NotFound(NOT_INSTALLED.to_string())
     }
 }
 

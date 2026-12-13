@@ -20,6 +20,7 @@ fn installation(path: &Path) -> ToolInstallation {
         version: None,
         runnable: false,
         error: None,
+        probe_skipped: false,
         exited_with_error: false,
         source: "system".into(),
         is_path_default: true,

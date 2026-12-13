@@ -20,12 +20,16 @@ export function ToolInstallRow({ inst }: { inst: ToolInstallation }) {
       </span>
       <span
         className={
-          inst.runnable
+          inst.runnable || inst.probe_skipped
             ? "shrink-0 font-mono text-fg-1"
             : "shrink-0 text-warning-text"
         }
       >
-        {inst.runnable ? inst.version : t("settings.toolConflictNotRunnable")}
+        {inst.probe_skipped
+          ? t("settings.toolConflictProbeSkipped")
+          : inst.runnable
+            ? inst.version
+            : t("settings.toolConflictNotRunnable")}
       </span>
       {inst.is_path_default && (
         <span className="shrink-0 rounded-full border border-primary/30 bg-primary/10 px-1 py-0.5 text-badge text-primary">

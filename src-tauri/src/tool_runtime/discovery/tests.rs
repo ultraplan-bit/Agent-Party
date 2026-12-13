@@ -303,6 +303,75 @@ fn vscode_copilot_shim_is_rejected_but_real_copilot_is_kept() {
 
 #[cfg(target_os = "windows")]
 #[test]
+fn windows_native_claude_wins_over_npm_path_default() {
+    let root = tempfile::tempdir().expect("temp dir should be created");
+    let native_dir = root.path().join(".local/bin");
+    let npm_dir = root.path().join("AppData/Roaming/npm");
+    std::fs::create_dir_all(&native_dir).expect("native bin should be created");
+    std::fs::create_dir_all(&npm_dir).expect("npm bin should be created");
+    let native = native_dir.join("claude.exe");
+    let npm_shim = npm_dir.join("claude.cmd");
+    std::fs::write(&native, "native").expect("native executable should be created");
+    std::fs::write(&npm_shim, "npm shim").expect("npm shim should be created");
+
+    let candidates = vec![
+        (native.clone(), native.clone()),
+        (npm_shim.clone(), npm_shim.clone()),
+    ];
+    assert_eq!(
+        prefer_native_claude_for_npm_default("claude", Some(&npm_shim), &candidates),
+        Some(native.clone())
+    );
+    assert_eq!(
+        prefer_native_claude_for_npm_default("claude", Some(&npm_shim), &candidates[1..]),
+        None
+    );
+    assert_eq!(
+        prefer_native_claude_for_npm_default("claude", Some(&native), &candidates),
+        None
+    );
+
+    // This is the same resolver used by runtime launches and the Windows
+    // version probe; an npm PATH default must resolve to the installed native CLI.
+    let path_default = std::fs::canonicalize(&npm_shim).expect("npm shim should canonicalize");
+    assert_eq!(
+        locate_default_tool_in(
+            "claude",
+            Some(path_default.clone()),
+            &[native_dir.clone(), npm_dir.clone()],
+            None,
+        )
+        .expect("native CLI should be selected"),
+        native
+    );
+    assert_eq!(
+        locate_default_tool_in(
+            "claude",
+            Some(path_default),
+            &[npm_dir.clone(), native_dir.clone()],
+            None,
+        )
+        .expect("native CLI should be selected when its directory appears later"),
+        native
+    );
+
+    // The Windows native installer path is also supported when ~/.local/bin is absent.
+    let standalone_dir = root.path().join("AppData/Local/Programs/claude");
+    std::fs::create_dir_all(&standalone_dir).expect("standalone bin should be created");
+    let standalone = standalone_dir.join("claude.exe");
+    std::fs::write(&standalone, "native").expect("standalone executable should be created");
+    assert_eq!(
+        prefer_native_claude_for_npm_default(
+            "claude",
+            Some(&npm_shim),
+            &[(standalone.clone(), standalone.clone())]
+        ),
+        Some(standalone)
+    );
+}
+
+#[cfg(target_os = "windows")]
+#[test]
 fn windows_path_default_skips_pip_pi_and_uses_npm_pi() {
     let root = tempfile::tempdir().expect("temp dir should be created");
     let scripts = root.path().join("Python311").join("Scripts");

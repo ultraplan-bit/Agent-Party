@@ -320,9 +320,11 @@ pub(super) fn plan_command_for(tool: &str, installs: &[ToolInstallation]) -> (Up
     (resolve_update_command(tool, installs), installs.len() >= 2)
 }
 
-/// 多处安装是否构成"真冲突"：≥2 处，且(版本分歧 或 有的能跑有的跑不起来)。
+/// 多处安装是否构成"真冲突"：≥2 处已探测安装，且(版本分歧 或 有的能跑有的跑不起来)。
 /// 同版本装两份且都能跑不算冲突（不打扰用户）。诊断展示据此判定。
 pub(super) fn is_conflicting(installs: &[ToolInstallation]) -> bool {
+    let probed_installs = installs.iter().filter(|install| !install.probe_skipped);
+    let installs: Vec<_> = probed_installs.collect();
     if installs.len() < 2 {
         return false;
     }

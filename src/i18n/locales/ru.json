@@ -1070,6 +1070,7 @@
     "toolConflictHint": "Командная строка использует установку, помеченную как «По умолчанию»; обновление могло быть записано в другую.",
     "toolConflictDefault": "По умолчанию",
     "toolConflictNotRunnable": "не запускается",
+    "toolConflictProbeSkipped": "не проверено",
     "toolDiagnoseNoConflict": "Конфликтующих установок не найдено",
     "toolDiagnoseConflicts": "Инструментов с несколькими установками: {{count}}; списки раскрыты в их строках",
     "toolDiagnoseFailed": "Диагностика не удалась",

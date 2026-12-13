@@ -186,6 +186,19 @@ fn install_probe_finds_interpreter_through_login_path() {
 
 #[cfg(target_os = "windows")]
 #[test]
+fn native_claude_spawn_failure_does_not_fall_back_to_npm_scan() {
+    assert!(matches!(
+        classify_windows_probe_spawn_error("native CLI could not start", true),
+        ShellProbe::FoundButFailed(detail) if detail == "native CLI could not start"
+    ));
+    assert!(matches!(
+        classify_windows_probe_spawn_error("not found", false),
+        ShellProbe::NotFound(detail) if detail == NOT_INSTALLED
+    ));
+}
+
+#[cfg(target_os = "windows")]
+#[test]
 fn run_windows_tool_version_command_accepts_canonicalized_cmd_path() {
     let dir = tempfile::tempdir().expect("temp dir should be created");
     let cmd = dir.path().join("codex.cmd");

@@ -471,6 +471,7 @@ fn mcode_receipt_claims_custom_install_dir() {
         version: Some("0.5.3".to_string()),
         runnable: true,
         error: None,
+        probe_skipped: false,
         exited_with_error: false,
         source: infer_install_source(Path::new(&entry)).to_string(),
         is_path_default: false,

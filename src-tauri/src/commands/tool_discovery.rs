@@ -5,6 +5,10 @@ use crate::tool_runtime::discovery::resolve_path_default;
 #[cfg(target_os = "windows")]
 use crate::tool_runtime::discovery::shadowed_by_pathext_sibling;
 use crate::tool_runtime::discovery::tool_executable_candidates;
+#[cfg(target_os = "windows")]
+use crate::tool_runtime::discovery::{
+    is_native_claude_executable_path, is_npm_claude_shim_path, locate_default_tool_in,
+};
 #[cfg(not(target_os = "windows"))]
 use crate::tool_runtime::environment::cached_login_shell_path;
 #[cfg(not(target_os = "windows"))]
@@ -35,6 +39,8 @@ pub struct ToolInstallation {
     pub(super) runnable: bool,
     /// 跑不起来时的诊断信息末尾若干行。
     pub(super) error: Option<String>,
+    /// 该入口因原生 Claude CLI 被选为默认而跳过探测。
+    pub(super) probe_skipped: bool,
     /// `--version` 真的跑完并以非 0 退出（命令自己报错）。超时被击杀、启动失败都不算：
     /// 那只说明这次没探到，不能证明装坏了。Codex 的卸载重装自愈只认这个信号——误判
     /// 健康的一处为损坏、重装又失败时，旧版已被卸掉，用户看到「未安装」。
@@ -111,6 +117,8 @@ fn infer_install_source_for_install(launcher: &Path, real: &Path) -> &'static st
 /// 枚举工具在系统中的所有安装（不短路）。与 `scan_cli_version` 共用
 /// `build_tool_search_paths`，但不在首个命中处停止——而是对每个去重后的真实
 /// 可执行文件都跑一次 `--version`，从而能发现"升级写入 A 处、PATH 实际用 B 处"。
+/// Windows 上原生 Claude 被选为默认入口时，npm shim 保留在结果中并标记为未探测，
+/// 避免静默诊断再次启动损坏的 npm CLI。
 pub(super) fn enumerate_tool_installations(tool: &str) -> Vec<ToolInstallation> {
     let search_paths = build_tool_search_paths(tool);
     #[cfg(target_os = "windows")]
@@ -129,6 +137,24 @@ pub(super) fn enumerate_tool_installations(tool: &str) -> Vec<ToolInstallation> 
     )
     .ok()
     .flatten();
+    #[cfg(target_os = "windows")]
+    let mut skip_npm_claude_probes = false;
+    #[cfg(target_os = "windows")]
+    if tool == "claude" {
+        let npm_claude_default = path_default.as_deref().is_some_and(is_npm_claude_shim_path);
+        path_default = locate_default_tool_in(
+            tool,
+            path_default,
+            &search_paths,
+            CommandDeadline::from_timeout(Some(INSTALL_PROBE_TIMEOUT)),
+        )
+        .ok()
+        .map(|path| std::fs::canonicalize(&path).unwrap_or(path));
+        skip_npm_claude_probes = npm_claude_default
+            && path_default
+                .as_deref()
+                .is_some_and(is_native_claude_executable_path);
+    }
 
     let mut seen: std::collections::HashSet<std::path::PathBuf> = std::collections::HashSet::new();
     let mut installs: Vec<ToolInstallation> = Vec::new();
@@ -177,16 +203,27 @@ pub(super) fn enumerate_tool_installations(tool: &str) -> Vec<ToolInstallation> 
                 _ => new_path.clone(),
             };
 
-            let output = run_probe_version_command(&tool_path, &new_path);
+            #[cfg(target_os = "windows")]
+            let probe_skipped =
+                should_skip_claude_install_probe(tool, skip_npm_claude_probes, &tool_path);
+            #[cfg(not(target_os = "windows"))]
+            let probe_skipped = false;
+
+            let output = if probe_skipped {
+                None
+            } else {
+                Some(run_probe_version_command(&tool_path, &new_path))
+            };
 
             let (version, runnable, error, exited_with_error) = match output {
-                Ok(out) if out.status.success() => {
+                None => (None, false, None, false),
+                Some(Ok(out)) if out.status.success() => {
                     let stdout = decode_command_output(&out.stdout).trim().to_string();
                     let stderr = decode_command_output(&out.stderr).trim().to_string();
                     let raw = if stdout.is_empty() { stderr } else { stdout };
                     (Some(extract_version(&raw)), true, None, false)
                 }
-                Ok(out) => {
+                Some(Ok(out)) => {
                     let stderr = decode_command_output(&out.stderr).trim().to_string();
                     let stdout = decode_command_output(&out.stdout).trim().to_string();
                     let detail = if stderr.is_empty() { stdout } else { stderr };
@@ -198,7 +235,7 @@ pub(super) fn enumerate_tool_installations(tool: &str) -> Vec<ToolInstallation> 
                     };
                     (None, false, error, true)
                 }
-                Err(e) => (None, false, Some(e), false),
+                Some(Err(e)) => (None, false, Some(e), false),
             };
 
             let path_str = tool_path.display().to_string();
@@ -209,6 +246,7 @@ pub(super) fn enumerate_tool_installations(tool: &str) -> Vec<ToolInstallation> 
                 version,
                 runnable,
                 error,
+                probe_skipped,
                 exited_with_error,
                 source: source.to_string(),
                 // 循环结束后统一标：默认入口可能在后面才被 mise shim 换成真身。
@@ -226,6 +264,15 @@ pub(super) fn enumerate_tool_installations(tool: &str) -> Vec<ToolInstallation> 
     // PATH 默认那处排最前，UI 一眼看到"命令行默认用的是哪处"。
     installs.sort_by_key(|i| std::cmp::Reverse(i.is_path_default));
     installs
+}
+
+#[cfg(target_os = "windows")]
+fn should_skip_claude_install_probe(
+    tool: &str,
+    native_claude_selected: bool,
+    candidate: &Path,
+) -> bool {
+    tool == "claude" && native_claude_selected && is_npm_claude_shim_path(candidate)
 }
 
 /// mise 的 shim 是指向 mise 本体的软链，canonicalize 只能解析到 mise（Homebrew 装的 mise

@@ -1070,6 +1070,7 @@
     "toolConflictHint": "命令列實際使用標示為「預設」的項目；更新可能已寫入其他位置。",
     "toolConflictDefault": "預設",
     "toolConflictNotRunnable": "無法執行",
+    "toolConflictProbeSkipped": "未檢測",
     "toolDiagnoseNoConflict": "未發現安裝衝突",
     "toolDiagnoseConflicts": "{{count}} 個工具有多處安裝，衝突列表已在對應行展開",
     "toolDiagnoseFailed": "診斷失敗",

@@ -1070,6 +1070,7 @@
     "toolConflictHint": "Komut satırı Varsayılan olarak işaretlenmiş olanı kullanır; bir yükseltme diğerine yazılmış olabilir.",
     "toolConflictDefault": "Varsayılan",
     "toolConflictNotRunnable": "çalıştırılamıyor",
+    "toolConflictProbeSkipped": "kontrol edilmedi",
     "toolDiagnoseNoConflict": "Çakışan kurulum bulunamadı",
     "toolDiagnoseConflicts": "{{count}} araçlarının birden fazla kurulumu vardır; listeler satırlarında genişletilir",
     "toolDiagnoseFailed": "Teşhis başarısız oldu",

@@ -39,6 +39,7 @@ pub(super) fn candidates(
             version: None,
             runnable: true,
             error: None,
+            probe_skipped: false,
             exited_with_error: false,
             source: "wsl".into(),
             is_path_default: true,

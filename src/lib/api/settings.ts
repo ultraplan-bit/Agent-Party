@@ -376,6 +376,7 @@ export interface ToolInstallation {
   version: string | null;
   runnable: boolean;
   error: string | null;
+  probe_skipped?: boolean;
   source: string;
   is_path_default: boolean;
 }

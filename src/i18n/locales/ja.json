@@ -1070,6 +1070,7 @@
     "toolConflictHint": "コマンドラインは「既定」のものを使用します。更新が別の場所に適用された可能性があります。",
     "toolConflictDefault": "既定",
     "toolConflictNotRunnable": "実行不可",
+    "toolConflictProbeSkipped": "未確認",
     "toolDiagnoseNoConflict": "競合するインストールは見つかりませんでした",
     "toolDiagnoseConflicts": "{{count}} 個のツールに複数のインストールがあります。該当行に一覧を展開しました",
     "toolDiagnoseFailed": "診断に失敗しました",

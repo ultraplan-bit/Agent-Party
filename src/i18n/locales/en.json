@@ -1070,6 +1070,7 @@
     "toolConflictHint": "The command line uses the one marked Default; an upgrade may have written to another.",
     "toolConflictDefault": "Default",
     "toolConflictNotRunnable": "can't run",
+    "toolConflictProbeSkipped": "not checked",
     "toolDiagnoseNoConflict": "No conflicting installations found",
     "toolDiagnoseConflicts": "{{count}} tool(s) have multiple installations; the lists are expanded on their rows",
     "toolDiagnoseFailed": "Diagnosis failed",
