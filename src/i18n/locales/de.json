@@ -3085,7 +3085,7 @@
     "undoFailed": "Rückgängig nicht möglich: {{reason}}",
     "library": {
       "title": "Gemeinsame Prompt-Bibliothek",
-      "help": "Wiederverwendbares Markdown zentral speichern. Profile und Agents verweisen auf dasselbe Dokument; erst Anwenden schreibt die Anweisungsdatei.",
+      "help": "Speichern Sie hier wiederverwendbare Markdown-Prompts. Wenden Sie einen Prompt im Tab „Prompts“ des jeweiligen Agents an, um ihn in die Anweisungsdatei zu schreiben.",
       "targetAgent": "Verteilungsziel",
       "targetHint": "Beim Zielwechsel bleibt die Bibliothek dieselbe.",
       "targetFile": "Globale Anweisungsdatei:",
@@ -3104,7 +3104,7 @@
       "reapply": "Erneut anwenden",
       "distribute": "Verteilen",
       "distributeTitle": "{{name}} verteilen",
-      "distributeHint": "Globale Agent-Ziele auswählen und die Dateipfade prüfen. Profile können dasselbe Dokument separat in Projekte verteilen.",
+      "distributeHint": "Wählen Sie die Agents aus und prüfen Sie vor dem Anwenden die Pfade zu den globalen Anweisungsdateien.",
       "existingContent": "Vorhandenen Dateiinhalt prüfen",
       "overwriteConsent": "Vorhandene Inhalte der ausgewählten Dateien durch diesen Prompt ersetzen.",
       "applySelected": "Auf ausgewählte Agents anwenden",
@@ -3119,7 +3119,7 @@
       "removeHint": "Den zuvor nach {{path}} verteilten Inhalt nur leeren, wenn er extern unverändert ist. Die Datei und externe Änderungen bleiben erhalten.",
       "removed": "Der verteilte Inhalt wurde geleert.",
       "deleteTitle": "Bibliotheksdokument löschen",
-      "deleteHint": "„{{name}}“ aus der gemeinsamen Bibliothek löschen? Agent- und Projektdateien bleiben erhalten. Verweisende Profile zeigen die Ressource als fehlend.",
+      "deleteHint": "„{{name}}“ aus der gemeinsamen Bibliothek löschen? Bestehende Agent- und Projektdateien bleiben erhalten. Verweise auf diesen Prompt werden ungültig.",
       "deleted": "Aus der Bibliothek gelöscht. Verteilte Dateien bleiben erhalten.",
       "discardTitle": "Ungespeicherte Änderungen verwerfen?",
       "discardHint": "Die Änderungen sind noch nicht in der Bibliothek gespeichert.",
@@ -3222,7 +3222,6 @@
     "defaultModel": "Standardmodell",
     "loadFailed": "Profile konnten nicht geladen werden",
     "searchPlaceholder": "Profile, Modelle oder Anbieter suchen",
-    "empty": "Für dieses Ziel gibt es noch keine Profile. Erstellen Sie ein Profil.",
     "createFromCurrent": "Neues Profil",
     "createAndEdit": "Erstellen und bearbeiten",
     "createSource": {
@@ -3235,8 +3234,6 @@
       "projectHint": "Liest Modell, MCP, Skills und Anweisungen, die bereits im Projektordner vorhanden sind. Die Projektdateien werden nicht geändert."
     },
     "namePlaceholder": "z. B. Entwicklung, Zeichnen",
-    "apply": "Global anwenden",
-    "applyAgain": "Erneut anwenden",
     "applied": "Global in Verwendung",
     "pendingApply": "Erneut anwenden erforderlich",
     "pendingDeploy": "Erneut bereitstellen erforderlich",
@@ -3274,18 +3271,10 @@
       "liveGlobal": "Änderungen wirken direkt auf die globale Konfiguration",
       "liveProject": "Projektprofil auswählen",
       "chooseProjectProfile": "Projektprofil auswählen",
-      "projectProfileRequired": "Wähle oder erstelle ein Projektprofil, bevor du die Projektkonfiguration bearbeitest. Die Projektauswahl ändert die globale Konfiguration nicht.",
-      "syncCurrent": "Aktuelle Konfiguration synchronisieren",
-      "available": "Kein aktives Profil ({{count}} verfügbar)",
-      "customized": "Angepasst · weicht vom Profil ab",
-      "projectCount": "Projektprofile ({{count}})",
-      "active": "Aktiv: {{name}}",
-      "pending": "Erneutes Anwenden erforderlich: {{name}}"
+      "projectProfileRequired": "Wähle oder erstelle ein Projektprofil, bevor du die Projektkonfiguration bearbeitest. Die Projektauswahl ändert die globale Konfiguration nicht."
     },
     "inEffect": {
       "global": "Global wirksam",
-      "project": "Bereitgestelltes Profil",
-      "none": "Keine",
       "noProfile": "Kein Profil",
       "notDeployed": "Noch nichts bereitgestellt",
       "deletedProfile": "Ein gelöschtes Profil"
@@ -3311,8 +3300,6 @@
     },
     "projectDeploy": {
       "current": "In diesem Projekt bereitgestellt",
-      "button": "Im Projekt bereitstellen",
-      "again": "Erneut bereitstellen",
       "pending": "Wird im Projekt bereitgestellt …",
       "success": "Profil im Projekt bereitgestellt.",
       "notes": "Hinweise zur Bereitstellung",
@@ -3329,19 +3316,6 @@
     },
     "import": {
       "completedWithNotes": "Projektkonfiguration importiert; bitte Hinweise prüfen"
-    },
-    "environment": {
-      "title": "Projektumgebung",
-      "configureProject": "Projekt konfigurieren",
-      "busy": "Agent-Aktion wird ausgeführt",
-      "checkFailed": "Agent-Status muss geprüft werden",
-      "ready": "Agent ist ausführbar",
-      "recheck": "Diesen Agent erneut prüfen",
-      "wslHint": "In {{distro}} erkannt. Installationspfade werden auf dem Host ermittelt und beschreiben möglicherweise nicht diese WSL-Installation. Die Bereitstellung verwendet den ausgewählten, für Agent Party zugänglichen Ordner und wählt keine WSL-Distribution aus. Prüfen Sie, ob der Agent dasselbe Projekt öffnet.",
-      "scopeHint": "Die Projekteinrichtung unterstützt derzeit Claude Code und Codex.",
-      "projectConfiguration": "Projektprofile",
-      "projectHint": "Wählen Sie einen Projektordner und stellen Sie ein Profil darin bereit. Installation, Updates und Diagnose erfolgen in der Agent-Verwaltung.",
-      "prepareHint": "Sie können das Profil jetzt vorbereiten. Die Bereitstellung wird verfügbar, sobald der Agent ausführbar ist und die Prüfungen erfolgreich sind."
     },
     "editor": {
       "title": "Profil bearbeiten",
@@ -5055,7 +5029,7 @@
     "noun": "MCP-Server",
     "listSeparator": ", ",
     "helpTitle": "So wird MCP synchronisiert",
-    "help": "Unter „Verwendung“ verwalten Sie die globale Bereitstellung je Agent und sehen Profile-Verweise. Für Sammelaktionen öffnen Sie „Mehrere verwalten“. Globale Einstellungen folgen dieser Bibliothek und werden beim Anbieterwechsel neu geschrieben. Claude Desktop und OpenClaw unterstützen kein MCP; Pi benötigt Version 1.0 oder höher und unterstützt kein SSE.",
+    "help": "Aktivieren oder deaktivieren Sie Server im Tab „MCP“ des jeweiligen Agents. Für Sammelaktionen öffnen Sie „Mehrere verwalten“. Globale Einstellungen folgen dieser Bibliothek und werden beim Anbieterwechsel neu geschrieben. Claude Desktop und OpenClaw unterstützen kein MCP; Pi benötigt Version 1.0 oder höher und unterstützt kein SSE.",
     "importFromApps": "Aus Apps importieren",
     "add": "MCP hinzufügen",
     "moreActions": "Weitere MCP-Aktionen",
@@ -5289,7 +5263,7 @@
   "skillsPage": {
     "noun": "Skills",
     "helpTitle": "So werden Skills synchronisiert",
-    "help": "Die Hauptkopie bleibt im Ordner von Agent Party. Unter „Verwendung“ verwalten Sie die globale Bereitstellung je Agent und sehen Profile-Verweise. Für Sammelaktionen öffnen Sie „Mehrere verwalten“. Claude Desktop und OpenClaw unterstützen keine Skills.",
+    "help": "Die Hauptkopie bleibt im Ordner von Agent Party. Aktivieren oder deaktivieren Sie Skills im Tab „Skills“ des jeweiligen Agents. Für Sammelaktionen öffnen Sie „Mehrere verwalten“. Claude Desktop und OpenClaw unterstützen keine Skills.",
     "add": "Skill hinzufügen",
     "addMenu": {
       "discover": "In „Entdecken“ durchsuchen",
@@ -5835,15 +5809,9 @@
     "noGlobal": "Nicht global aktiviert",
     "filterGlobal": "Global: {{app}}",
     "globalTitle": "Globale Bereitstellung",
-    "globalHint": "Änderungen betreffen nur die globale Konfiguration des jeweiligen Agents. Projektbereitstellungen und Profilauswahl werden separat verwaltet.",
+    "globalHint": "Änderungen betreffen nur die globale Konfiguration des jeweiligen Agents.",
     "noTargets": "Kein installierter und aktivierter Agent unterstützt diese Ressource.",
     "globalToggle": "Globale Bereitstellung für {{app}}",
-    "profileTitle": "Profilreferenzen",
-    "profileHint": "Diese Profile wählen die Ressource aus. Eine Referenz bedeutet keine Bereitstellung. Öffnen Sie ein Profil, um die Auswahl zu bearbeiten.",
-    "noReferences": "Kein Profil verweist auf diese Ressource.",
-    "referencesFailed": "Profilreferenzen konnten nicht geladen werden.",
-    "globalProfile": "Global",
-    "projectProfile": "Projekt",
     "selectAll": "Aktuelle Liste auswählen",
     "selectResource": "{{name}} auswählen",
     "selectedCount": "{{count}} ausgewählt",

@@ -3014,7 +3014,7 @@
     "undoFailed": "Geri alınamadı: {{reason}}",
     "library": {
       "title": "Ortak istem kitaplığı",
-      "help": "Yeniden kullanılabilir Markdown içeriğini tek yerde saklayın. Profile ve Agent aynı belgeyi kullanır; yönerge dosyası yalnızca açıkça uygulandığında yazılır.",
+      "help": "Yeniden kullanabileceğiniz Markdown istemlerini burada saklayın. Bir istemi yönerge dosyasına yazmak için ilgili Agent’ın İstemler sekmesinden uygulayın.",
       "targetAgent": "Dağıtım hedefi",
       "targetHint": "Hedef değişse de ortak kitaplık aynıdır.",
       "targetFile": "Genel yönerge dosyası:",
@@ -3033,7 +3033,7 @@
       "reapply": "Yeniden uygula",
       "distribute": "Dağıt",
       "distributeTitle": "{{name}} dağıt",
-      "distributeHint": "Agent genel hedeflerini seçip dosya yollarını kontrol edin. Profile aynı belgeyi projelere ayrıca dağıtabilir.",
+      "distributeHint": "Hedef Agent’ları seçin ve uygulamadan önce genel yönerge dosyalarının yollarını kontrol edin.",
       "existingContent": "Mevcut dosya içeriğini incele",
       "overwriteConsent": "Seçilen dosyaların mevcut içeriğini bu istemle değiştir.",
       "applySelected": "Seçilen Agent’lara uygula",
@@ -3048,7 +3048,7 @@
       "removeHint": "{{path}} konumuna uygulanmış içerik yalnızca dışarıdan değiştirilmediyse temizlenir. Dosyanın kendisi ve dış değişiklikler korunur.",
       "removed": "Dağıtılmış içerik temizlendi.",
       "deleteTitle": "Kitaplık belgesini sil",
-      "deleteHint": "“{{name}}” ortak kitaplıktan silinsin mi? Agent ve proje dosyaları korunur. Belgeyi kullanan Profile eksik kaynak gösterir.",
+      "deleteHint": "“{{name}}” ortak kitaplıktan silinsin mi? Mevcut Agent ve proje dosyaları korunur. Bu isteme yapılan başvurular geçersiz olur.",
       "deleted": "Kitaplıktan silindi. Dağıtılmış dosyalar korundu.",
       "discardTitle": "Kaydedilmemiş değişiklikler bırakılsın mı?",
       "discardHint": "Değişiklikler henüz kitaplığa kaydedilmedi.",
@@ -3151,7 +3151,6 @@
     "defaultModel": "Varsayılan model",
     "loadFailed": "Profiller yüklenemedi",
     "searchPlaceholder": "Profil, model veya sağlayıcı ara",
-    "empty": "Bu hedef için henüz profil yok. Başlamak için bir profil oluşturun.",
     "createFromCurrent": "Yeni profil",
     "createAndEdit": "Oluştur ve düzenle",
     "createSource": {
@@ -3164,8 +3163,6 @@
       "projectHint": "Proje klasöründe bulunan modeli, MCP, Skills ve talimatları okur. Proje dosyaları değiştirilmez."
     },
     "namePlaceholder": "örneğin Geliştirme, Çizim",
-    "apply": "Genel olarak uygula",
-    "applyAgain": "Yeniden uygula",
     "applied": "Genel olarak kullanımda",
     "pendingApply": "Yeniden uygulanmalı",
     "pendingDeploy": "Yeniden dağıtılmalı",
@@ -3203,18 +3200,10 @@
       "liveGlobal": "Değişiklikler doğrudan genel yapılandırmaya uygulanır",
       "liveProject": "Bir proje profili seçin",
       "chooseProjectProfile": "Proje profili seçin",
-      "projectProfileRequired": "Proje yapılandırmasını düzenlemeden önce bir proje profili seçin veya oluşturun. Proje seçimi genel yapılandırmayı değiştirmez.",
-      "syncCurrent": "Mevcut yapılandırmayı eşitle",
-      "available": "Etkin profil yok ({{count}} kullanılabilir)",
-      "customized": "Özelleştirildi · profilden farklı",
-      "projectCount": "Proje profilleri ({{count}})",
-      "active": "Etkin: {{name}}",
-      "pending": "Yeniden uygulanmalı: {{name}}"
+      "projectProfileRequired": "Proje yapılandırmasını düzenlemeden önce bir proje profili seçin veya oluşturun. Proje seçimi genel yapılandırmayı değiştirmez."
     },
     "inEffect": {
       "global": "Genel olarak geçerli",
-      "project": "Dağıtılan profil",
-      "none": "Yok",
       "noProfile": "Profil kullanılmıyor",
       "notDeployed": "Henüz dağıtılmadı",
       "deletedProfile": "Silinmiş bir profil"
@@ -3240,8 +3229,6 @@
     },
     "projectDeploy": {
       "current": "Bu projeye dağıtıldı",
-      "button": "Projeye dağıt",
-      "again": "Yeniden dağıt",
       "pending": "Projeye dağıtılıyor…",
       "success": "Profil projeye dağıtıldı.",
       "notes": "Dağıtım notları",
@@ -3258,19 +3245,6 @@
     },
     "import": {
       "completedWithNotes": "Proje yapılandırması içe aktarıldı; notları inceleyin"
-    },
-    "environment": {
-      "title": "Proje ortamı",
-      "configureProject": "Projeyi yapılandır",
-      "busy": "Aracı işlemi sürüyor",
-      "checkFailed": "Aracı durumunun doğrulanması gerekiyor",
-      "ready": "Aracı çalıştırılabilir",
-      "recheck": "Bu aracıyı yeniden denetle",
-      "wslHint": "{{distro}} içinde algılandı. Kurulum yolları ana sistemde denetlenir ve bu WSL kurulumunu yansıtmayabilir. Dağıtım, Agent Party'in erişebildiği seçili klasörü kullanır; bir WSL dağıtımı seçmez. Aracının aynı projeyi açtığını doğrulayın.",
-      "scopeHint": "Proje kurulumu şu anda Claude Code ve Codex'i destekler.",
-      "projectConfiguration": "Proje profilleri",
-      "projectHint": "Bir proje klasörü seçin ve ona bir profil dağıtın. Yükleme, güncelleme ve tanılama için Agent yönetimine dönün.",
-      "prepareHint": "Profili şimdi hazırlayabilirsiniz. Aracı çalıştırılabilir duruma geldiğinde ve denetimler başarılı olduğunda dağıtım kullanılabilir."
     },
     "editor": {
       "title": "Profili düzenle",
@@ -4984,7 +4958,7 @@
     "noun": "MCP sunucuları",
     "listSeparator": ", ",
     "helpTitle": "MCP nasıl eşitlenir?",
-    "help": "Her Agent için genel dağıtımı yönetmek ve Profile referanslarını görmek için Kullanım bölümünü açın. Toplu işlemler için Toplu yönetim bölümüne girin. Genel yapılandırma bu kitaplığı temel alır ve sağlayıcı değiştiğinde yeniden yazılır. Claude Desktop ve OpenClaw MCP desteklemez; Pi 1.0 veya üzerini gerektirir ve SSE desteklemez.",
+    "help": "Sunucuları ilgili Agent’ın MCP sekmesinde etkinleştirin veya devre dışı bırakın. Toplu işlemler için Toplu yönetim bölümünü açın. Genel yapılandırma bu kitaplığı temel alır ve sağlayıcı değiştiğinde yeniden yazılır. Claude Desktop ve OpenClaw MCP desteklemez; Pi 1.0 veya üzerini gerektirir ve SSE desteklemez.",
     "importFromApps": "Uygulamalardan içe aktar",
     "add": "MCP'yi ekleyin",
     "moreActions": "Daha fazla MCP eylemi",
@@ -5218,7 +5192,7 @@
   "skillsPage": {
     "noun": "Beceriler",
     "helpTitle": "Beceriler nasıl eşitle edilir?",
-    "help": "Ana kopya Agent Party klasöründe saklanır. Her Agent için genel dağıtımı yönetmek ve Profile referanslarını görmek için Kullanım bölümünü açın. Toplu işlemler için Toplu yönetim bölümüne girin. Claude Desktop ve OpenClaw Skills desteklemez.",
+    "help": "Ana kopya Agent Party klasöründe saklanır. Becerileri ilgili Agent’ın Beceriler sekmesinde etkinleştirin veya devre dışı bırakın. Toplu işlemler için Toplu yönetim bölümünü açın. Claude Desktop ve OpenClaw Skills desteklemez.",
     "add": "Beceri Ekle",
     "addMenu": {
       "discover": "Keşfet'te Göz Atın",
@@ -5835,15 +5809,9 @@
     "noGlobal": "Genel olarak etkin değil",
     "filterGlobal": "Genel: {{app}}",
     "globalTitle": "Genel dağıtım",
-    "globalHint": "Buradaki değişiklikler yalnızca ilgili Agent'ın genel yapılandırmasını etkiler. Proje dağıtımları ve profil seçimleri ayrı yönetilir.",
+    "globalHint": "Buradaki değişiklikler yalnızca ilgili Agent’ın genel yapılandırmasını etkiler.",
     "noTargets": "Bu kaynağı destekleyen kurulu ve etkin bir Agent yok.",
     "globalToggle": "{{app}} genel dağıtımı",
-    "profileTitle": "Profil başvuruları",
-    "profileHint": "Bu profiller kaynağı seçmiştir. Başvuru, dağıtıldığı anlamına gelmez. Seçimi düzenlemek için profili açın.",
-    "noReferences": "Bu kaynağa başvuran profil yok.",
-    "referencesFailed": "Profil başvuruları yüklenemedi.",
-    "globalProfile": "Genel",
-    "projectProfile": "Proje",
     "selectAll": "Geçerli listeyi seç",
     "selectResource": "{{name}} seç",
     "selectedCount": "{{count}} seçildi",

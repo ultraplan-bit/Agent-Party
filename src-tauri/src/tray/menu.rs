@@ -297,22 +297,6 @@ pub(super) fn app_children(
         children.push(TrayEntry::item(format!("nav:app:{app}:quota"), note));
     }
 
-    if let Some(profiles) = &snapshot.profiles {
-        children.push(TrayEntry::Separator);
-        children.push(TrayEntry::label(
-            format!("info:{app}:projects"),
-            texts.projects_label,
-        ));
-        for (id, name) in &profiles.items {
-            children.push(TrayEntry::check(
-                format!("profile_{}_{id}", profiles.scope),
-                truncate_chars(name, MAX_NAME_CHARS),
-                true,
-                profiles.current.as_deref() == Some(id.as_str()),
-            ));
-        }
-    }
-
     children.push(TrayEntry::Separator);
     children.push(TrayEntry::item(
         format!("nav:app:{app}"),
@@ -493,13 +477,12 @@ pub(super) fn collect_snapshots(
         .clone()
         .unwrap_or_default();
     let running = service_running(app_state);
-    let profiles = app_state.db.get_all_profiles()?;
 
     let accounts = TrayAccountLabels::load_from_disk(&crate::config::get_app_config_dir());
     let mut snapshots = Vec::new();
     for app in filter_tray_apps(&installed_apps, |app| visible_apps.is_visible(app)) {
         snapshots.push(collect_app_snapshot(
-            app_state, texts, &app, running, &profiles, &accounts,
+            app_state, texts, &app, running, &accounts,
         )?);
     }
 

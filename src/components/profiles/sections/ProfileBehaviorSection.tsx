@@ -11,7 +11,7 @@ interface ProfileBehaviorSectionProps {
   setConfig: Dispatch<SetStateAction<ProfileConfig>>;
 }
 
-/** 「行为」页签：编辑 Agent 的原生配置（Codex TOML 或通用 JSON）。 */
+/** 编辑当前方案的原生配置（Codex TOML 或通用 JSON）。 */
 export function ProfileBehaviorSection({
   hidden,
   scope,
@@ -24,25 +24,33 @@ export function ProfileBehaviorSection({
   return (
     <div
       hidden={hidden}
-      className="space-y-4 rounded-panel border border-border bg-surface p-4"
+      className="mt-5 space-y-4 rounded-panel border border-border bg-surface p-4"
     >
-      <p className="text-sm leading-relaxed text-fg-2">{t("profiles.editor.behaviorScopeHint")}</p>
-      <details open={Boolean(config.nativeConfig?.trim() && config.nativeConfig.trim() !== "{}") }>
-        <summary className="cursor-pointer py-2 text-sm font-medium">{t("profiles.editor.advancedNativeConfig")}</summary>
+      <p className="text-sm leading-relaxed text-fg-2">
+        {t("profiles.editor.behaviorScopeHint")}
+      </p>
+      <details
+        open={Boolean(
+          config.nativeConfig?.trim() && config.nativeConfig.trim() !== "{}",
+        )}
+      >
+        <summary className="cursor-pointer py-2 text-sm font-medium">
+          {t("profiles.editor.advancedNativeConfig")}
+        </summary>
         <div className="pt-3">
-      {scope === "codex" ? (
-        <CodexConfigSection
-          context="profile"
-          value={config.nativeConfig ?? ""}
-          onChange={update}
-        />
-      ) : (
-        <CommonConfigEditor
-          context="profile"
-          value={config.nativeConfig ?? "{}"}
-          onChange={update}
-        />
-      )}
+          {scope === "codex" ? (
+            <CodexConfigSection
+              context="profile"
+              value={config.nativeConfig ?? ""}
+              onChange={update}
+            />
+          ) : (
+            <CommonConfigEditor
+              context="profile"
+              value={config.nativeConfig ?? "{}"}
+              onChange={update}
+            />
+          )}
         </div>
       </details>
     </div>

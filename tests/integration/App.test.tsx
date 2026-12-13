@@ -689,7 +689,7 @@ describe("App integration with MSW", () => {
     },
   );
 
-  it("refreshes prompt targets when a profile is applied from the tray", async () => {
+  it("refreshes prompt targets when a profile is applied on the Agent page", async () => {
     setSettings({ firstRunNoticeConfirmed: true });
     const { client } = renderApp(App);
     await screen.findByTestId("provider-list");
@@ -794,6 +794,57 @@ describe("App integration with MSW", () => {
       screen.getByRole("button", { name: "profiles.createFromCurrent" }),
     ).toBeInTheDocument();
     expect(getSettings().visibleApps).toEqual(originalVisibility);
+  });
+
+  it("creates profiles in the Agent workspace and returns focus on cancel", async () => {
+    setSettings({ firstRunNoticeConfirmed: true });
+    renderApp(App);
+    await screen.findByTestId("provider-list");
+    const create = () =>
+      screen.getByRole("button", { name: "profiles.createFromCurrent" });
+    await waitFor(() => expect(create()).toBeEnabled());
+    fireEvent.click(create());
+
+    const form = screen.getByRole("form", {
+      name: "profiles.createFromCurrent",
+    });
+    expect(document.getElementById("main-content")).toContainElement(form);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Claude Code" })).toBeVisible();
+    expect(screen.queryByTestId("provider-list")).toBeNull();
+    expect(within(form).getByLabelText("profiles.editor.name")).toHaveFocus();
+    fireEvent.click(
+      within(form).getByRole("button", { name: "common.cancel" }),
+    );
+
+    await waitFor(() => expect(create()).toHaveFocus());
+    expect(screen.getByTestId("provider-list")).toBeVisible();
+  });
+
+  it("guards an inline profile draft and clears it on a confirmed Agent switch", async () => {
+    setSettings({ firstRunNoticeConfirmed: true });
+    renderApp(App);
+    await screen.findByTestId("provider-list");
+    const create = screen.getByRole("button", {
+      name: "profiles.createFromCurrent",
+    });
+    await waitFor(() => expect(create).toBeEnabled());
+    fireEvent.click(create);
+    const name = screen.getByLabelText("profiles.editor.name");
+    fireEvent.change(name, { target: { value: "Claude draft" } });
+    fireEvent.click(sidebarApp("Codex"));
+    fireEvent.click(await screen.findByText("cancel-delete"));
+    expect(name).toHaveValue("Claude draft");
+
+    fireEvent.click(sidebarApp("Codex"));
+    fireEvent.click(await screen.findByText("confirm-delete"));
+    expect(await screen.findByRole("heading", { name: "Codex" })).toBeVisible();
+    expect(
+      screen.queryByRole("form", { name: "profiles.createFromCurrent" }),
+    ).toBeNull();
+    fireEvent.click(sidebarApp("Claude Code"));
+    expect(await screen.findByTestId("provider-list")).toBeVisible();
+    expect(screen.queryByDisplayValue("Claude draft")).toBeNull();
   });
 
   it("confirms unsaved edits before opening Agent management", async () => {

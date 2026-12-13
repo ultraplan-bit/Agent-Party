@@ -8,18 +8,24 @@ import type { SyntheticEvent } from "react";
  * 编辑器把用户动过表单登记在这里，外壳的导航入口离开前先问一句。
  * 保存成功或关闭后编辑器卸载，登记随之撤销。
  */
-const dirtyEditors = new Set<object>();
+const dirtyEditors = new Map<object, (() => void) | undefined>();
 
 export const hasUnsavedChanges = () => dirtyEditors.size > 0;
 
-/** 用户确认放弃后清空登记，随后的导航不再重复询问 */
-export const discardUnsavedChanges = () => dirtyEditors.clear();
+/** 用户确认放弃后，先重置仍挂载的草稿，再清空登记。 */
+export const discardUnsavedChanges = () => {
+  const discard = [...dirtyEditors.values()];
+  dirtyEditors.clear();
+  discard.forEach((reset) => reset?.());
+};
 
 /** Register drafts whose state can change without a DOM input event. */
-export function useUnsavedChanges(dirty: boolean) {
+export function useUnsavedChanges(dirty: boolean, onDiscard?: () => void) {
   const token = useRef({}).current;
+  const onDiscardRef = useRef(onDiscard);
+  onDiscardRef.current = onDiscard;
   useEffect(() => {
-    if (dirty) dirtyEditors.add(token);
+    if (dirty) dirtyEditors.set(token, () => onDiscardRef.current?.());
     else dirtyEditors.delete(token);
     return () => {
       dirtyEditors.delete(token);
@@ -57,7 +63,7 @@ export function useUnsavedChangesTracker(enabled = true) {
   }, [enabled, token]);
 
   const markDirty = useCallback(() => {
-    if (enabled) dirtyEditors.add(token);
+    if (enabled) dirtyEditors.set(token, undefined);
   }, [enabled, token]);
 
   const onInputOrChangeCapture = useCallback(

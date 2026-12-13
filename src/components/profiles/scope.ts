@@ -4,7 +4,7 @@ import type { Profile, ProfileScope } from "@/lib/api/profiles";
 /**
  * 应用页 → 配置方案所属的 Agent（后端 ProfileScope::for_app 的前端镜像，两处同步）
  *
- * 不在映射里的应用不支持配置方案，其标签页不渲染方案页。
+ * 不在映射里的应用不显示方案栏。
  */
 export const APP_PROFILE_SCOPE: Partial<Record<AppId, ProfileScope>> = {
   claude: "claude",
@@ -24,7 +24,7 @@ export function projectName(path: string) {
 
 /**
  * 方案是否包含某个 Agent 的配置（任一槽位非 null 即视为包含）。
- * 方案页只列出包含当前 Agent 配置的方案。与后端 scope_captured 保持一致。
+ * 方案栏只列出包含当前 Agent 配置的方案。与后端 scope_captured 保持一致。
  */
 export function hasScopeSnapshot(profile: Profile, scope: ProfileScope) {
   const {

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/toast";
-import { profilesApi, providersApi } from "@/lib/api";
+import { profilesApi } from "@/lib/api";
 import type {
   ProfileConfig,
   ProfileCreateSource,
@@ -11,23 +11,16 @@ import type {
 } from "@/lib/api/profiles";
 import { extractErrorMessage } from "@/utils/errorUtils";
 
-const updateTrayMenuSafely = async () => {
-  try {
-    await providersApi.updateTrayMenu();
-  } catch (trayError) {
-    console.error("Failed to update tray menu after profile change", trayError);
-  }
-};
-
-export const useProfilesQuery = () => {
+export const useProfilesQuery = (enabled = true) => {
   return useQuery({
+    enabled,
     networkMode: "always",
     queryKey: ["profiles"],
     queryFn: () => profilesApi.list(),
   });
 };
 
-/** Every profile write changes the list and the tray menu; the caller supplies the wording. */
+/** Profile writes refresh the shared list. Applying also refreshes providers in the backend. */
 function useProfileWrite<Input, Output>(
   mutationFn: (input: Input) => Promise<Output>,
   failedKey: string,
@@ -40,7 +33,6 @@ function useProfileWrite<Input, Output>(
     mutationFn,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["profiles"] });
-      await updateTrayMenuSafely();
       if (successKey) toast.success(t(successKey), { closeButton: true });
     },
     onError: (error: Error) => {
@@ -109,7 +101,6 @@ export const useImportProjectProfileMutation = () => {
         queryClient.invalidateQueries({ queryKey: ["skills", "installed"] }),
         queryClient.invalidateQueries({ queryKey: ["prompts"] }),
       ]);
-      await updateTrayMenuSafely();
       if (warnings.length) {
         toast.warning(t("profiles.import.completedWithNotes"), {
           description: warnings.join("\n"),
@@ -238,7 +229,6 @@ export const useApplyProfileMutation = () => {
       await queryClient.invalidateQueries({ queryKey: ["mcp", "all"] });
       await queryClient.invalidateQueries({ queryKey: ["skills"] });
       await queryClient.invalidateQueries({ queryKey: ["prompts"] });
-      await updateTrayMenuSafely();
 
       if (warnings.length > 0) {
         toast.warning(

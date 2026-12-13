@@ -8,9 +8,12 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ProfilesPage } from "@/components/profiles/ProfilesPage";
+import { useState } from "react";
+import { AgentPage } from "@/components/shell/AgentPage";
+import { DEFAULT_VISIBLE_APPS } from "@/config/appConfig";
+import type { View } from "@/lib/navigation";
 import { ProfileEditPanel } from "@/components/profiles/ProfileEditPanel";
-import { hasUnsavedChanges } from "@/lib/unsavedChanges";
+import { discardUnsavedChanges, hasUnsavedChanges } from "@/lib/unsavedChanges";
 import { useProfileLocation } from "@/components/profiles/useProfileLocation";
 import type {
   Profile,
@@ -188,8 +191,9 @@ beforeEach(() => {
   current = { claude: null, claudeDesktop: null, codex: null };
   mocks.updateTrayMenu.mockResolvedValue(true);
   mocks.pickDirectory.mockResolvedValue("/projects/demo");
-  mocks.create.mockImplementation(({ scope, target }) => {
-    const created = profile(scope, target);
+  mocks.create.mockImplementation(({ scope, target, name }) => {
+    const created = { ...profile(scope, target), name };
+    profiles = [...profiles, created];
     if (scope === "claude" && target === "project")
       created.payload.claudeProjectConnection = "direct";
     return Promise.resolve(created);
@@ -375,13 +379,78 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 
-describe("ProfilesPage", () => {
+function Workspace({ activeApp }: { activeApp: ProfileScope }) {
+  const [view, setView] = useState<View>("providers");
+  return (
+    <AgentPage
+      activeApp={activeApp}
+      currentView={view}
+      setCurrentView={setView}
+      visibleApps={DEFAULT_VISIBLE_APPS}
+      openclawConfigTab="env"
+      setOpenclawConfigTab={vi.fn()}
+      openHermesWebUI={vi.fn()}
+      workspace={{
+        openclawHealthWarnings: [],
+        modeAppId: null,
+        providers: availableProviders,
+        closeProviderPanels: vi.fn(),
+      }}
+      navigation={{
+        openPage: vi.fn(),
+        setUsageAppFilter: vi.fn(),
+        confirmLeave: () => false,
+        setMcpManagementBusy: vi.fn(),
+        setSkillsNavigationBusy: vi.fn(),
+        setPromptNavigationBusy: vi.fn(),
+      }}
+    >
+      <div>live configuration</div>
+    </AgentPage>
+  );
+}
+
+const profileSelect = () =>
+  screen.getByRole("combobox", { name: "profiles.context.switcherAria" });
+async function openWorkspace(
+  activeApp: ProfileScope = "claude",
+  target: Profile["target"] = "global",
+) {
+  const view = renderWithQueryClient(<Workspace activeApp={activeApp} />);
+  await waitFor(() => expect(profileSelect()).toBeEnabled());
+  if (
+    target === "project" &&
+    !screen.queryByRole("button", { name: "profiles.projects.add" })
+  ) {
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.scope.project" }),
+    );
+  }
+  return view;
+}
+async function editProfile(id = "demo") {
+  fireEvent.change(profileSelect(), { target: { value: id } });
+  await screen.findByLabelText("profiles.editor.name");
+}
+async function reviewAndDeploy() {
+  await screen.findByLabelText("profiles.editor.name");
+  fireEvent.click(
+    screen.getByRole("button", { name: "profiles.editor.reviewAndDeploy" }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "profiles.editor.saveAndDeploy",
+    }),
+  );
+}
+
+describe("Agent workspace profiles", () => {
   it.each(["claude", "codex"] as const)(
     "keeps a new user's %s profiles empty without creating or migrating on open",
     async (activeApp) => {
-      renderWithQueryClient(<ProfilesPage activeApp={activeApp} />);
-      expect(await screen.findByText("profiles.empty")).toBeVisible();
-      expect(screen.queryByRole("listitem")).toBeNull();
+      await openWorkspace(activeApp);
+      expect(screen.getByText("live configuration")).toBeVisible();
+      expect(within(profileSelect()).getAllByRole("option")).toHaveLength(1);
       expect(profiles).toEqual([]);
       expect(mocks.invoke).toHaveBeenCalledWith("list_profiles");
       expect(
@@ -393,58 +462,6 @@ describe("ProfilesPage", () => {
       expect(mocks.importProject).not.toHaveBeenCalled();
     },
   );
-
-  it("returns a newly created profile to the Agent workspace when requested", async () => {
-    const returnToWorkspace = vi.fn();
-    renderWithQueryClient(
-      <ProfilesPage
-        activeApp="claude"
-        onReturnToWorkspace={returnToWorkspace}
-      />,
-    );
-    await screen.findByText("profiles.empty");
-    fireEvent.click(
-      screen.getByRole("button", { name: "profiles.createFromCurrent" }),
-    );
-    fireEvent.change(screen.getByLabelText("profiles.editor.name"), {
-      target: { value: "Workspace profile" },
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "profiles.createAndEdit" }),
-    );
-
-    await waitFor(() => expect(returnToWorkspace).toHaveBeenCalledOnce());
-    expect(returnToWorkspace).toHaveBeenCalledWith(
-      expect.any(String),
-      "global",
-      undefined,
-    );
-    expect(
-      screen.queryByRole("region", { name: "profiles.editor.title" }),
-    ).toBeNull();
-  });
-
-  it("returns profile-card edits to the Agent workspace when embedded there", async () => {
-    const item = profile();
-    profiles = [item];
-    const onReturnToWorkspace = vi.fn();
-    renderWithQueryClient(
-      <ProfilesPage
-        activeApp="claude"
-        onReturnToWorkspace={onReturnToWorkspace}
-      />,
-    );
-    const card = await screen.findByRole("listitem", { name: item.name });
-    fireEvent.click(within(card).getByRole("button", { name: "common.edit" }));
-    expect(onReturnToWorkspace).toHaveBeenCalledWith(
-      item.id,
-      "global",
-      undefined,
-    );
-    expect(
-      screen.queryByRole("region", { name: "profiles.editor.title" }),
-    ).toBeNull();
-  });
 
   it("separates profiles by Agent and target while reusing project profiles across directories", async () => {
     profiles = [
@@ -466,36 +483,34 @@ describe("ProfilesPage", () => {
       },
       { path: "/second", available: true, deployed: {} },
     ];
-    renderWithQueryClient(<ProfilesPage activeApp="claude" />);
-    const row = await screen.findByRole("listitem", { name: "Demo" });
+    await openWorkspace();
+    expect(profileSelect()).toHaveValue("demo");
     expect(screen.queryByText("Codex only")).toBeNull();
-    expect(screen.queryByRole("listitem", { name: "Project" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Project" })).toBeNull();
     expect(screen.queryByText("Codex project")).toBeNull();
-    expect(within(row).getByText("profiles.pendingApply")).toBeVisible();
-    expect(
-      screen.getByRole("status", { name: "profiles.inEffect.global" }),
-    ).toHaveTextContent("live-model");
-    fireEvent.click(
-      within(row).getByRole("button", { name: "profiles.apply" }),
+    expect(screen.getByText("profiles.pendingApply")).toHaveAttribute(
+      "title",
+      expect.stringContaining("Provider A · live-model"),
     );
-    await screen.findByLabelText("profiles.editor.model", {
-      selector: "input",
-    });
+    await screen.findByLabelText("profiles.editor.name");
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.editor.reviewAndApply" }),
+    );
+    await screen.findByRole("button", { name: "profiles.editor.saveAndApply" });
     fireEvent.click(
       screen.getByRole("button", { name: "profiles.editor.saveAndApply" }),
     );
     await waitFor(() =>
       expect(mocks.apply).toHaveBeenCalledWith({ id: "demo", scope: "claude" }),
     );
+    await waitFor(() => expect(profileSelect()).toBeEnabled());
     fireEvent.click(
       screen.getByRole("button", { name: "profiles.scope.project" }),
     );
-    const projectRow = await screen.findByRole("listitem", { name: "Project" });
-    expect(screen.queryByRole("listitem", { name: "Demo" })).toBeNull();
+    expect(profileSelect()).toHaveValue("project");
+    expect(screen.queryByRole("option", { name: "Demo" })).toBeNull();
     expect(screen.queryByText("Codex project")).toBeNull();
-    expect(
-      within(projectRow).getByText("profiles.projectDeploy.current"),
-    ).toBeVisible();
+    expect(screen.getByText("profiles.projectDeploy.current")).toBeVisible();
     await userEvent.click(
       screen.getByRole("combobox", { name: "profiles.projects.select" }),
     );
@@ -503,15 +518,8 @@ describe("ProfilesPage", () => {
       await screen.findByRole("option", { name: "/second" }),
     );
     expect(mocks.deploy).not.toHaveBeenCalled();
-    fireEvent.click(
-      within(projectRow).getByRole("button", {
-        name: "profiles.projectDeploy.button",
-      }),
-    );
-    await screen.findByRole("region", { name: "profiles.editor.title" });
-    fireEvent.click(
-      screen.getByRole("button", { name: "profiles.editor.saveAndDeploy" }),
-    );
+    await editProfile("project");
+    await reviewAndDeploy();
     await waitFor(() =>
       expect(mocks.deploy).toHaveBeenCalledWith({
         id: "project",
@@ -524,9 +532,40 @@ describe("ProfilesPage", () => {
     expect(mocks.apply).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps advanced settings editable on the provider page and returns there to correct invalid JSON", async () => {
+    profiles = [profile()];
+    await openWorkspace();
+    await editProfile();
+    fireEvent.click(screen.getByText("profiles.editor.advancedNativeConfig"));
+    const field = screen.getByRole("textbox", { name: "provider.configJson" });
+    fireEvent.change(field, { target: { value: "[" } });
+    await screen.findByText("profiles.editor.nativeInvalid");
+    fireEvent.click(screen.getByRole("tab", { name: "MCP" }));
+    expect(screen.getByRole("button", { name: "common.save" })).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.editor.behaviorTab" }),
+    );
+    expect(
+      screen.getByRole("tab", { name: "appPage.providers" }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(field).toBeVisible();
+    fireEvent.change(field, { target: { value: '{"hooks":{}}' } });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "common.save" })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+    await waitFor(() =>
+      expect(mocks.saveConfig).toHaveBeenCalledWith(
+        expect.objectContaining({
+          config: expect.objectContaining({ nativeConfig: '{"hooks":{}}' }),
+        }),
+      ),
+    );
+  });
+
   it("registers and removes a directory independently of the profiles", async () => {
     profiles = [profile("claude", "project")];
-    renderWithQueryClient(<ProfilesPage activeApp="claude" projectOnly />);
+    await openWorkspace("claude", "project");
     expect(await screen.findByText("profiles.projects.empty")).toBeVisible();
     fireEvent.click(
       screen.getByRole("button", { name: "profiles.projects.add" }),
@@ -545,7 +584,8 @@ describe("ProfilesPage", () => {
     expect(mocks.removeProject).toHaveBeenCalledWith({
       path: "/projects/demo",
     });
-    expect(screen.getByRole("listitem", { name: "Demo" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Demo" })).toBeInTheDocument();
+    expect(mocks.updateTrayMenu).not.toHaveBeenCalled();
     expect(mocks.apply).not.toHaveBeenCalled();
     expect(mocks.deploy).not.toHaveBeenCalled();
   });
@@ -553,13 +593,14 @@ describe("ProfilesPage", () => {
   it("duplicates a profile independently of an unavailable deployment location", async () => {
     profiles = [profile("claude", "project")];
     projects = [{ path: "/offline", available: false, deployed: {} }];
-    renderWithQueryClient(<ProfilesPage activeApp="claude" projectOnly />);
-    const row = within(await screen.findByRole("listitem", { name: "Demo" }));
+    await openWorkspace("claude", "project");
+    await editProfile();
+    expect(screen.getByText("profiles.projects.unavailable")).toBeVisible();
     expect(
-      row.getByRole("button", { name: "profiles.projectDeploy.button" }),
+      screen.getByRole("button", { name: "profiles.editor.reviewAndDeploy" }),
     ).toBeDisabled();
     await userEvent.click(
-      row.getByRole("button", { name: "profiles.context.rowActions" }),
+      screen.getByRole("button", { name: "profiles.context.rowActions" }),
     );
     await userEvent.click(
       await screen.findByRole("menuitem", { name: "profiles.duplicate" }),
@@ -610,14 +651,10 @@ describe("ProfilesPage", () => {
         profiles = [...profiles, copied];
         return Promise.resolve(copied);
       });
-      renderWithQueryClient(<ProfilesPage activeApp="claude" />);
-      if (sourceTarget === "project")
-        fireEvent.click(
-          screen.getByRole("button", { name: "profiles.scope.project" }),
-        );
-      const row = within(await screen.findByRole("listitem", { name: "Demo" }));
+      await openWorkspace("claude", sourceTarget);
+      await editProfile();
       await userEvent.click(
-        row.getByRole("button", { name: "profiles.context.rowActions" }),
+        screen.getByRole("button", { name: "profiles.context.rowActions" }),
       );
       await userEvent.click(
         await screen.findByRole("menuitem", {
@@ -632,6 +669,7 @@ describe("ProfilesPage", () => {
         target: { value: "Independent copy" },
       });
       fireEvent.click(dialog.getByRole("button", { name: "common.confirm" }));
+      await waitFor(() => expect(profileSelect()).toHaveValue("copy"));
       const model = await screen.findByLabelText("profiles.editor.model", {
         selector: "input",
       });
@@ -650,13 +688,13 @@ describe("ProfilesPage", () => {
           projectPath: "/demo",
         });
       } else {
-        expect(mocks.connectionStatus).not.toHaveBeenCalled();
+        expect(
+          screen.queryByLabelText("profiles.editor.projectConnection"),
+        ).toBeNull();
       }
       fireEvent.change(model, { target: { value: "copy-model" } });
       fireEvent.click(screen.getByRole("button", { name: "common.save" }));
-      await waitFor(() =>
-        expect(screen.queryByText("profiles.editor.title")).toBeNull(),
-      );
+      await waitFor(() => expect(mocks.saveConfig).toHaveBeenCalledOnce());
       expect(profiles.find((item) => item.id === original.id)).toEqual(
         originalSnapshot,
       );
@@ -665,9 +703,9 @@ describe("ProfilesPage", () => {
         payload: { models: { claude: "copy-model" } },
       });
       expect(
-        screen.getByRole("listitem", { name: "Independent copy" }),
-      ).toBeVisible();
-      expect(screen.queryByRole("listitem", { name: "Demo" })).toBeNull();
+        screen.getByRole("option", { name: "Independent copy" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("option", { name: "Demo" })).toBeNull();
       expect(mocks.apply).not.toHaveBeenCalled();
       expect(mocks.deploy).not.toHaveBeenCalled();
       expect(mocks.update).not.toHaveBeenCalled();
@@ -675,9 +713,10 @@ describe("ProfilesPage", () => {
     },
   );
 
-  it("does not offer a global resnapshot or global copy in the project-only flow", async () => {
+  it("allows copying project profiles to global but not capturing global settings in place", async () => {
     profiles = [profile("claude", "project")];
-    renderWithQueryClient(<ProfilesPage activeApp="claude" projectOnly />);
+    await openWorkspace("claude", "project");
+    await editProfile();
     await userEvent.click(
       await screen.findByRole("button", {
         name: "profiles.context.rowActions",
@@ -687,8 +726,8 @@ describe("ProfilesPage", () => {
       screen.queryByRole("menuitem", { name: "profiles.captureCurrent" }),
     ).toBeNull();
     expect(
-      screen.queryByRole("menuitem", { name: "profiles.copyToGlobal" }),
-    ).toBeNull();
+      screen.getByRole("menuitem", { name: "profiles.copyToGlobal" }),
+    ).toBeVisible();
     expect(
       screen.getByRole("menuitem", { name: "profiles.duplicate" }),
     ).toBeVisible();
@@ -703,7 +742,8 @@ describe("ProfilesPage", () => {
         name: "Unsupported project",
       },
     ];
-    renderWithQueryClient(<ProfilesPage activeApp="claude-desktop" />);
+    await openWorkspace("claude-desktop");
+    await editProfile();
     await userEvent.click(
       await screen.findByRole("button", {
         name: "profiles.context.rowActions",
@@ -726,17 +766,18 @@ describe("ProfilesPage", () => {
       conflicts: [{ path: "CLAUDE.md", reason: "edited" }],
       warnings: ["review this file"],
     });
-    const { rerender } = renderWithQueryClient(
-      <ProfilesPage activeApp="claude" projectOnly />,
+    const editor = (deploymentDisabled: boolean) => (
+      <ProfileEditPanel
+        profile={profiles[0]}
+        scope="claude"
+        projectPath="/demo"
+        deploymentDisabled={deploymentDisabled}
+        initialTab="review"
+        onClose={vi.fn()}
+      />
     );
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "profiles.projectDeploy.button",
-      }),
-    );
-    await screen.findByLabelText("profiles.editor.model", {
-      selector: "input",
-    });
+    const { rerender } = renderWithQueryClient(editor(false));
+    await screen.findByLabelText("profiles.editor.name");
     fireEvent.click(
       screen.getByRole("button", { name: "profiles.editor.saveAndDeploy" }),
     );
@@ -744,12 +785,12 @@ describe("ProfilesPage", () => {
       name: "profiles.projectDeploy.overwrite",
     });
     expect(screen.getByText("review this file")).toBeVisible();
-    rerender(<ProfilesPage activeApp="codex" projectOnly deploymentDisabled />);
+    rerender(editor(true));
     expect(overwrite).toBeDisabled();
     expect(
       screen.getByRole("button", { name: "profiles.projectDeploy.skip" }),
     ).toBeEnabled();
-    rerender(<ProfilesPage activeApp="codex" projectOnly />);
+    rerender(editor(false));
     fireEvent.click(overwrite);
     await waitFor(() =>
       expect(mocks.deploy).toHaveBeenLastCalledWith({
@@ -771,51 +812,55 @@ describe("ProfilesPage", () => {
   ] as const)(
     "creates a %s profile from %s and opens the editor without applying",
     async (target, source) => {
-      mocks.importProject.mockResolvedValue({
-        profile: profile("claude", "project"),
-        warnings: [],
+      mocks.importProject.mockImplementation(({ name, projectPath }) => {
+        const imported = { ...profile("claude", "project"), name };
+        profiles = [imported];
+        projects = [{ path: projectPath, available: true, deployed: {} }];
+        return Promise.resolve({ profile: imported, warnings: [] });
       });
-      renderWithQueryClient(
-        <ProfilesPage activeApp="claude" projectOnly={target === "project"} />,
-      );
+      await openWorkspace("claude", target);
       fireEvent.click(
         await screen.findByRole("button", {
           name: "profiles.createFromCurrent",
         }),
       );
-      const dialog = within(
-        screen.getByRole("dialog", { name: "profiles.createFromCurrent" }),
+      const form = within(
+        screen.getByRole("form", { name: "profiles.createFromCurrent" }),
       );
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "profiles.createFromCurrent" }),
+      ).toBeNull();
       if (target === "global")
         expect(
-          dialog.queryByRole("radio", {
+          form.queryByRole("radio", {
             name: /profiles.createSource.project/,
           }),
         ).toBeNull();
       fireEvent.change(
-        dialog.getByRole("textbox", { name: "profiles.editor.name" }),
+        form.getByRole("textbox", { name: "profiles.editor.name" }),
         { target: { value: " Demo " } },
       );
       fireEvent.click(
-        dialog.getByRole("radio", {
+        form.getByRole("radio", {
           name: new RegExp("profiles.createSource." + source),
         }),
       );
       if (source === "project") {
         expect(
-          dialog.getByRole("button", { name: "profiles.createAndEdit" }),
+          form.getByRole("button", { name: "profiles.createAndEdit" }),
         ).toBeDisabled();
         fireEvent.click(
-          dialog.getByRole("button", { name: "profiles.projectPath.pick" }),
+          form.getByRole("button", { name: "profiles.projectPath.pick" }),
         );
         await waitFor(() =>
           expect(
-            dialog.getByRole("textbox", { name: "profiles.projectPath.label" }),
+            form.getByRole("textbox", { name: "profiles.projectPath.label" }),
           ).toHaveValue("/projects/demo"),
         );
       }
       fireEvent.click(
-        dialog.getByRole("button", { name: "profiles.createAndEdit" }),
+        form.getByRole("button", { name: "profiles.createAndEdit" }),
       );
       await screen.findByLabelText("profiles.editor.model", {
         selector: "input",
@@ -851,18 +896,45 @@ describe("ProfilesPage", () => {
     },
   );
 
-  it("keeps provider creation inside the Models tab after creating a profile instead of the create dialog", async () => {
+  it("keeps the inline draft available for retry after a failed submission", async () => {
+    mocks.create.mockRejectedValueOnce(new Error("Cannot create profile"));
+    await openWorkspace();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "profiles.createFromCurrent" }),
+    );
+    const input = screen.getByLabelText("profiles.editor.name");
+    const submit = screen.getByRole("button", {
+      name: "profiles.createAndEdit",
+    });
+    fireEvent.change(input, { target: { value: "   " } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(input, { target: { value: "Review" } });
+    fireEvent.click(submit);
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledOnce());
+    expect(input).toHaveValue("Review");
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    expect(await screen.findByLabelText("profiles.editor.name")).toHaveValue(
+      "Review",
+    );
+    expect(profileSelect()).toHaveValue("demo");
+    expect(mocks.updateTrayMenu).not.toHaveBeenCalled();
+    expect(mocks.create).toHaveBeenCalledTimes(2);
+    expect(hasUnsavedChanges()).toBe(false);
+  });
+
+  it("keeps provider creation inside the Models tab after creating a profile instead of the create form", async () => {
     const created = { ...profile("claude", "global"), name: "Clean Start" };
     mocks.create.mockImplementation(async () => {
       profiles = [created];
       return created;
     });
-    renderWithQueryClient(<ProfilesPage activeApp="claude" />);
+    await openWorkspace();
     fireEvent.click(
       await screen.findByRole("button", { name: "profiles.createFromCurrent" }),
     );
     const creation = within(
-      screen.getByRole("dialog", { name: "profiles.createFromCurrent" }),
+      screen.getByRole("form", { name: "profiles.createFromCurrent" }),
     );
     expect(
       creation.queryByRole("button", { name: /profiles.editor.newProvider/ }),
@@ -881,9 +953,7 @@ describe("ProfilesPage", () => {
         name: "profiles.editor.newProvider",
       }),
     ).toBeEnabled();
-    const editor = within(
-      screen.getByRole("region", { name: "profiles.editor.title" }),
-    );
+    const editor = within(screen.getByRole("tabpanel"));
     expect(
       editor.queryByRole("option", { name: "+ profiles.editor.newProvider" }),
     ).not.toBeInTheDocument();
@@ -952,7 +1022,7 @@ describe("ProfilesPage", () => {
   });
 
   it("keeps Claude Desktop global and returns from an unfinished create page without saving", async () => {
-    renderWithQueryClient(<ProfilesPage activeApp="claude-desktop" />);
+    await openWorkspace("claude-desktop");
     expect(
       screen.queryByRole("button", { name: "profiles.scope.project" }),
     ).toBeNull();
@@ -966,12 +1036,12 @@ describe("ProfilesPage", () => {
       target: { value: "draft" },
     });
     expect(
-      screen.getByRole("dialog", { name: "profiles.createFromCurrent" }),
+      screen.getByRole("form", { name: "profiles.createFromCurrent" }),
     ).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "common.back" }));
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "profiles.createFromCurrent" }),
+        screen.queryByRole("form", { name: "profiles.createFromCurrent" }),
       ).not.toBeInTheDocument(),
     );
     expect(mocks.create).not.toHaveBeenCalled();
@@ -982,26 +1052,13 @@ describe("ProfilesPage", () => {
       { path: "/projects/original", available: true, deployed: {} },
       { path: "/projects/other", available: true, deployed: {} },
     ];
-    const { rerender } = renderWithQueryClient(
-      <ProfilesPage
-        activeApp="claude"
-        projectOnly
-        initialProjectPath="/projects/original"
-      />,
-    );
+    await openWorkspace("claude", "project");
     fireEvent.click(
       await screen.findByRole("button", { name: "profiles.createFromCurrent" }),
     );
     fireEvent.change(screen.getByLabelText("profiles.editor.name"), {
       target: { value: "Prepared project" },
     });
-    rerender(
-      <ProfilesPage
-        activeApp="codex"
-        projectOnly
-        initialProjectPath="/projects/other"
-      />,
-    );
     fireEvent.click(
       screen.getByRole("button", { name: "profiles.createAndEdit" }),
     );
@@ -1042,8 +1099,10 @@ describe("ProfilesPage", () => {
       id: String(i),
       name: "Profile " + i,
     }));
-    const first = renderWithQueryClient(<ProfilesPage activeApp="claude" />);
-    await screen.findByRole("listitem", { name: "Profile 0" });
+    const first = await openWorkspace();
+    expect(
+      screen.getByRole("option", { name: "Profile 0" }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByPlaceholderText("profiles.searchPlaceholder"),
     ).toBeNull();
@@ -1056,17 +1115,22 @@ describe("ProfilesPage", () => {
       "claude-desktop": null,
     };
     profiles.push(extra);
-    renderWithQueryClient(<ProfilesPage activeApp="claude" />);
+    await openWorkspace();
+    await userEvent.click(profileSelect());
     const search = await screen.findByPlaceholderText(
       "profiles.searchPlaceholder",
     );
     for (const value of ["Provider B", "custom-model"]) {
       fireEvent.change(search, { target: { value } });
       await waitFor(() =>
-        expect(screen.getAllByRole("listitem")).toHaveLength(1),
+        expect(screen.getAllByRole("option")).toHaveLength(1),
       );
-      expect(screen.getByRole("listitem", { name: "Demo" })).toBeVisible();
+      expect(screen.getByText("Demo")).toBeVisible();
     }
+    await userEvent.click(screen.getByText("Demo"));
+    expect(await screen.findByLabelText("profiles.editor.name")).toHaveValue(
+      "Demo",
+    );
   });
 });
 
@@ -1455,8 +1519,8 @@ describe("direct profile configuration editing", () => {
       providerName: null,
       reason: "no_connection",
     });
-    renderWithQueryClient(<ProfilesPage activeApp="claude" projectOnly />);
-    fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
+    await openWorkspace("claude", "project");
+    await editProfile();
     expect(await screen.findByText("尚未配置 API 接入")).toBeVisible();
     expect(mocks.connectionStatus).toHaveBeenCalledWith({
       projectPath: "/projects/empty",
@@ -1477,9 +1541,7 @@ describe("direct profile configuration editing", () => {
       target: { value: "provider-b" },
     });
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
-    await waitFor(() =>
-      expect(screen.queryByText("profiles.editor.title")).toBeNull(),
-    );
+    await waitFor(() => expect(mocks.saveConfig).toHaveBeenCalledOnce());
     expect(profiles[0]).toMatchObject({
       name: "My draft",
       payload: {
@@ -1494,22 +1556,13 @@ describe("direct profile configuration editing", () => {
     mocks.connectionStatus.mockRejectedValue(new Error("unavailable"));
     profiles = [profile("claude", "project")];
     projects = [{ path: "/projects/context", available: true, deployed: {} }];
-    const { rerender } = renderWithQueryClient(
-      <ProfilesPage activeApp="claude" projectOnly />,
-    );
-    fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
+    await openWorkspace("claude", "project");
+    await editProfile();
     expect(await screen.findByText("连接状态待确认")).toBeVisible();
     await waitFor(() =>
       expect(mocks.connectionStatus).toHaveBeenCalledWith({
         projectPath: "/projects/context",
       }),
-    );
-    rerender(
-      <ProfilesPage
-        activeApp="codex"
-        projectOnly
-        initialProjectPath="/different"
-      />,
     );
     expect(
       screen.getByLabelText("profiles.editor.projectConnection"),
@@ -1552,23 +1605,14 @@ describe("direct profile configuration editing", () => {
       warnings: [],
       connection: { ...connection, mode: "inherit" },
     });
-    const { rerender } = renderWithQueryClient(
-      <ProfilesPage activeApp="claude" projectOnly />,
-    );
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "profiles.projectDeploy.button",
-      }),
-    );
-    await screen.findByLabelText("profiles.editor.model", {
-      selector: "input",
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "profiles.editor.saveAndDeploy" }),
-    );
+    await openWorkspace("claude", "project");
+    await editProfile();
+    await reviewAndDeploy();
     const applyOnly = await screen.findByRole("button", { name: "只应用配置" });
     expect(mocks.deploy).toHaveBeenCalledTimes(1);
-    rerender(<ProfilesPage activeApp="codex" projectOnly />);
+    expect(
+      within(screen.getByRole("dialog")).getByText("/projects/pending"),
+    ).toBeVisible();
     fireEvent.click(applyOnly);
     await waitFor(() =>
       expect(mocks.deploy).toHaveBeenLastCalledWith({
@@ -1596,18 +1640,9 @@ describe("direct profile configuration editing", () => {
         reason: null,
       },
     });
-    renderWithQueryClient(<ProfilesPage activeApp="claude" projectOnly />);
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "profiles.projectDeploy.button",
-      }),
-    );
-    await screen.findByLabelText("profiles.editor.model", {
-      selector: "input",
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "profiles.editor.saveAndDeploy" }),
-    );
+    await openWorkspace("claude", "project");
+    await editProfile();
+    await reviewAndDeploy();
     fireEvent.click(
       await screen.findByRole("button", { name: "选择项目供应商" }),
     );
@@ -1649,10 +1684,8 @@ describe("direct profile configuration editing", () => {
       );
       return Promise.resolve({ status: "applied", changed: [], warnings: [] });
     });
-    const { unmount } = renderWithQueryClient(
-      <ProfilesPage activeApp="claude" projectOnly />,
-    );
-    fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
+    const { unmount } = await openWorkspace("claude", "project");
+    await editProfile();
     const connection = await screen.findByLabelText(
       "profiles.editor.projectConnection",
     );
@@ -1666,14 +1699,8 @@ describe("direct profile configuration editing", () => {
     expect(connection).toHaveValue("inherit");
     fireEvent.change(connection, { target: { value: "direct" } });
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
-    await waitFor(() =>
-      expect(screen.queryByText("profiles.editor.title")).toBeNull(),
-    );
-    expect(
-      within(screen.getByRole("listitem", { name: "Demo" })).getByText(
-        "profiles.editor.projectConnectionDirect",
-      ),
-    ).toBeVisible();
+    await waitFor(() => expect(mocks.saveConfig).toHaveBeenCalledOnce());
+    expect(connection).toHaveValue("direct");
     expect(profiles[0].payload).toMatchObject({
       claudeProjectConnection: "direct",
       providers: { claude: "provider-b" },
@@ -1686,8 +1713,8 @@ describe("direct profile configuration editing", () => {
     const readsBeforeReload = mocks.invoke.mock.calls.filter(
       ([command]) => command === "list_profiles",
     ).length;
-    renderWithQueryClient(<ProfilesPage activeApp="claude" projectOnly />);
-    fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
+    await openWorkspace("claude", "project");
+    await editProfile();
     expect(
       await screen.findByLabelText("profiles.editor.projectConnection"),
     ).toHaveValue("direct");
@@ -1698,22 +1725,13 @@ describe("direct profile configuration editing", () => {
       mocks.invoke.mock.calls.filter(([command]) => command === "list_profiles")
         .length,
     ).toBeGreaterThan(readsBeforeReload);
-    fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
     await userEvent.click(
       screen.getByRole("combobox", { name: "profiles.projects.select" }),
     );
     await userEvent.click(
       await screen.findByRole("option", { name: "/projects/independent" }),
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "profiles.projectDeploy.button" }),
-    );
-    await screen.findByLabelText("profiles.editor.model", {
-      selector: "input",
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "profiles.editor.saveAndDeploy" }),
-    );
+    await reviewAndDeploy();
     await waitFor(() =>
       expect(mocks.invoke).toHaveBeenCalledWith("deploy_profile_to_project", {
         id: item.id,
@@ -1904,6 +1922,75 @@ describe("direct profile configuration editing", () => {
     expect(mocks.saveConfig).not.toHaveBeenCalled();
   });
 
+  it("resets and unregisters a discarded profile draft while the editor stays mounted", async () => {
+    renderWithQueryClient(
+      <ProfileEditPanel profile={profile()} scope="claude" onClose={vi.fn()} />,
+    );
+    const model = await screen.findByLabelText("profiles.editor.model", {
+      selector: "input",
+    });
+    fireEvent.change(model, { target: { value: "unsaved-model" } });
+    expect(hasUnsavedChanges()).toBe(true);
+
+    act(() => discardUnsavedChanges());
+
+    await waitFor(() => {
+      expect(model).toHaveValue("");
+      expect(hasUnsavedChanges()).toBe(false);
+    });
+    fireEvent.change(model, { target: { value: "tracked-again" } });
+    await waitFor(() => expect(hasUnsavedChanges()).toBe(true));
+  });
+
+  it("updates the clean draft baseline after an external rename", async () => {
+    const item = profile();
+    const onClose = vi.fn();
+    const { rerender } = renderWithQueryClient(
+      <ProfileEditPanel profile={item} scope="claude" onClose={onClose} />,
+    );
+    await screen.findByLabelText("profiles.editor.model", {
+      selector: "input",
+    });
+
+    rerender(
+      <ProfileEditPanel
+        profile={{ ...item, name: "Renamed" }}
+        scope="claude"
+        onClose={onClose}
+      />,
+    );
+
+    expect(screen.getByLabelText("profiles.editor.name")).toHaveValue(
+      "Renamed",
+    );
+    await waitFor(() => expect(hasUnsavedChanges()).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "common.back" }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(screen.queryByText("common.unsavedLeaveTitle")).toBeNull();
+  });
+
+  it("keeps a local draft across refreshes and discards to the latest saved name", async () => {
+    const item = profile();
+    const onClose = vi.fn();
+    const { rerender } = renderWithQueryClient(
+      <ProfileEditPanel profile={item} scope="claude" onClose={onClose} />,
+    );
+    const name = await screen.findByLabelText("profiles.editor.name");
+    fireEvent.change(name, { target: { value: "Local draft" } });
+    rerender(
+      <ProfileEditPanel
+        profile={{ ...item, name: "Renamed" }}
+        scope="claude"
+        onClose={onClose}
+      />,
+    );
+    expect(name).toHaveValue("Local draft");
+    expect(hasUnsavedChanges()).toBe(true);
+    act(() => discardUnsavedChanges());
+    expect(name).toHaveValue("Renamed");
+    expect(hasUnsavedChanges()).toBe(false);
+  });
+
   it("does not confirm an editor draft restored to its initial values or an explicit cancel", async () => {
     const onClose = vi.fn();
     renderWithQueryClient(
@@ -1968,10 +2055,8 @@ describe("direct profile configuration editing", () => {
         },
       },
     ];
-    renderWithQueryClient(<ProfilesPage activeApp="claude" projectOnly />);
-    fireEvent.click(
-      (await screen.findAllByRole("button", { name: "common.edit" }))[0],
-    );
+    await openWorkspace("claude", "project");
+    await editProfile("a");
     expect(
       await screen.findByLabelText("profiles.editor.model", {
         selector: "input",
@@ -2001,14 +2086,11 @@ describe("direct profile configuration editing", () => {
     fireEvent.change(screen.getByLabelText("profiles.editor.name"), {
       target: { value: " Project A edited " },
     });
-    fireEvent.click(
-      screen.getByRole("tab", { name: /profiles.editor.resourcesTab/ }),
-    );
+    fireEvent.click(screen.getByRole("tab", { name: "MCP" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "MCP A" }));
+    fireEvent.click(screen.getByRole("tab", { name: "nav.skills" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Skill B" }));
-    fireEvent.click(
-      screen.getByRole("tab", { name: "profiles.editor.instructionsTab" }),
-    );
+    fireEvent.click(screen.getByRole("tab", { name: "nav.prompts" }));
     fireEvent.change(screen.getByLabelText("profiles.editor.prompt"), {
       target: { value: "prompt-a" },
     });
@@ -2040,9 +2122,15 @@ describe("direct profile configuration editing", () => {
         },
       }),
     );
-    await waitFor(() =>
-      expect(screen.queryByText("profiles.editor.title")).toBeNull(),
+    await waitFor(() => expect(hasUnsavedChanges()).toBe(false));
+    fireEvent.click(screen.getByRole("tab", { name: "appPage.providers" }));
+    expect(screen.getByLabelText("profiles.editor.name")).toHaveValue(
+      "Project A edited",
     );
+    expect(
+      screen.getByLabelText("profiles.editor.model", { selector: "input" }),
+    ).toHaveValue("private-model");
+    expect(hasUnsavedChanges()).toBe(false);
     expect(
       profiles.find((item) => item.id === "b")?.payload.models?.claude,
     ).toBe("independent-b");
@@ -2056,12 +2144,10 @@ describe("direct profile configuration editing", () => {
     expect(commands).not.toContain("enable_prompt");
   });
 
-  it("keeps the originally edited agent scope when the parent page changes", async () => {
+  it("saves Codex changes only in the selected Agent's scope", async () => {
     profiles = [profile("codex")];
-    const { rerender } = renderWithQueryClient(
-      <ProfilesPage activeApp="codex" />,
-    );
-    fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
+    await openWorkspace("codex");
+    await editProfile();
     await screen.findByLabelText("profiles.editor.model", {
       selector: "input",
     });
@@ -2071,7 +2157,6 @@ describe("direct profile configuration editing", () => {
         target: { value: "codex-independent" },
       },
     );
-    rerender(<ProfilesPage activeApp="claude" />);
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     await waitFor(() =>
       expect(mocks.saveConfig).toHaveBeenCalledWith({
@@ -2109,8 +2194,8 @@ describe("direct profile configuration editing", () => {
     profiles = [profile()];
     let finish!: (value: Profile) => void;
     mocks.saveConfig.mockRejectedValueOnce(new Error("save failed"));
-    renderWithQueryClient(<ProfilesPage activeApp="claude" />);
-    fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
+    await openWorkspace();
+    await editProfile();
     fireEvent.change(
       await screen.findByLabelText("profiles.editor.model", {
         selector: "input",
@@ -2135,18 +2220,14 @@ describe("direct profile configuration editing", () => {
       fireEvent.click(save);
     });
     await waitFor(() => expect(mocks.saveConfig).toHaveBeenCalledTimes(2));
-    expect(
-      screen.getByRole("button", { name: "common.cancel" }),
-    ).toBeDisabled();
+    expect(profileSelect()).toBeDisabled();
     expect(
       screen.getByLabelText("profiles.editor.model", { selector: "input" }),
     ).toBeDisabled();
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.getByText("profiles.editor.title")).toBeInTheDocument();
+    expect(screen.getByLabelText("profiles.editor.name")).toBeVisible();
     await act(async () => finish(profiles[0]));
-    await waitFor(() =>
-      expect(screen.queryByText("profiles.editor.title")).toBeNull(),
-    );
+    await waitFor(() => expect(profileSelect()).toBeEnabled());
   });
 
   it("does not erase missing resource references when editing another field", async () => {
@@ -2327,11 +2408,7 @@ describe("direct profile configuration editing", () => {
       codex: "stored-model",
     };
     profiles = [item];
-    renderWithQueryClient(<ProfilesPage activeApp="codex" />);
-    expect(
-      await screen.findByRole("button", {
-        name: "profiles.apply",
-      }),
-    ).toBeEnabled();
+    await openWorkspace("codex");
+    expect(screen.getByRole("option", { name: "Demo" })).toBeInTheDocument();
   });
 });

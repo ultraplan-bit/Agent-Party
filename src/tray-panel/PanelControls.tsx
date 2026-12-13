@@ -161,7 +161,7 @@ function SubRow({
       )}
     >
       <span className="flex h-6 w-6 shrink-0 items-center justify-center">
-        {row.checked ? (
+        {inUse ? (
           <Check className="h-4 w-4 text-blue-500" strokeWidth={2.5} />
         ) : provider ? (
           <ProviderIcon

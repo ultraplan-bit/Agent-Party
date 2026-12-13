@@ -202,7 +202,10 @@ fn desktop_uses_the_same_mode_rows_as_the_routing_apps() {
     );
     routed.current_id = Some("kimi".to_string());
     let menu = model(&[], &[routed]);
-    assert_eq!(text_of(&menu[2]), "Claude Desktop · 本地代理 · Kimi For Coding");
+    assert_eq!(
+        text_of(&menu[2]),
+        "Claude Desktop · 本地代理 · Kimi For Coding"
+    );
     let children = children_of(&menu, &AppType::ClaudeDesktop);
     assert!(
         matches!(&children[1], TrayEntry::Check { id, checked: true, .. } if id == "prov:claude-desktop:kimi")
@@ -314,43 +317,6 @@ fn app_row_title_writes_every_tier_including_the_roomy_five_hour_one() {
 }
 
 #[test]
-fn projects_live_inside_the_app_submenu() {
-    let mut app = snapshot(
-        AppType::Codex,
-        TrayMode::Direct,
-        vec![entry("deepseek", "DeepSeek")],
-    );
-    app.profiles = Some(ProfileSection {
-        scope: "codex",
-        items: vec![
-            ("p1".to_string(), "个人项目".to_string()),
-            ("p2".to_string(), "公司项目".to_string()),
-        ],
-        current: Some("p2".to_string()),
-    });
-    let children = children_of(&model(&[], &[app]), &AppType::Codex);
-    assert_eq!(
-        texts_of(&children),
-        [
-            "直连",
-            "DeepSeek",
-            "---",
-            "配置方案",
-            "个人项目",
-            "公司项目",
-            "---",
-            "打开 Codex 页面"
-        ]
-    );
-    assert!(
-        matches!(&children[4], TrayEntry::Check { id, checked: false, .. } if id == "profile_codex_p1")
-    );
-    assert!(
-        matches!(&children[5], TrayEntry::Check { id, checked: true, .. } if id == "profile_codex_p2")
-    );
-}
-
-#[test]
 fn long_and_duplicate_names_stay_readable() {
     let long = "An Extremely Long Provider Name That Keeps Going On";
     let mut first = entry("a", "OpenAI Official");
@@ -420,11 +386,7 @@ fn quit_says_the_routing_service_stops_only_while_it_is_in_use() {
         );
         assert!(texts.header_stack_default.contains("{name}"), "{language}");
         assert!(texts.tooltip_problem.contains("{problem}"), "{language}");
-        for template in [
-            texts.feedback_switched,
-            texts.feedback_stack_default,
-            texts.feedback_profile,
-        ] {
+        for template in [texts.feedback_switched, texts.feedback_stack_default] {
             assert!(
                 template.contains("{app}") && template.contains("{name}"),
                 "{language}: {template}"

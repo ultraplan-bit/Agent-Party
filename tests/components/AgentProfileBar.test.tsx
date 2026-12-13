@@ -39,13 +39,14 @@ const baseProps = (
   overrides: Partial<AgentProfileBarProps> = {},
 ): AgentProfileBarProps => ({
   activeApp,
+  providers: {},
   target: "global",
   selectedProfileId: null,
   onTargetChange: vi.fn(),
   onSelectProfile: vi.fn(),
   onSelectProject: vi.fn(),
   onAddProject: vi.fn(),
-  onProfileCreated: vi.fn(),
+  onCreateProfile: vi.fn(),
   onProfileCopied: vi.fn(),
   onProfileDeleted: vi.fn(),
   onBeforeProfileChange: vi.fn((action: () => void) => action()),
@@ -114,6 +115,34 @@ describe("AgentProfileBar", () => {
     expect(
       screen.queryByRole("button", { name: "profiles.context.manage" }),
     ).toBeNull();
+  });
+
+  it("checks for a discarded editor draft before opening profile creation", async () => {
+    server.use(
+      http.post(`${TAURI_ENDPOINT}/list_profiles`, () =>
+        HttpResponse.json({ profiles: [], current: {} }),
+      ),
+    );
+    const onBeforeProfileChange = vi.fn((action: () => void) => action());
+    const onCreateProfile = vi.fn();
+    renderWithQueryClient(
+      <AgentProfileBar
+        {...baseProps("claude", { onBeforeProfileChange, onCreateProfile })}
+      />,
+    );
+
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "profiles.createFromCurrent",
+      }),
+    );
+
+    expect(onBeforeProfileChange).toHaveBeenCalledOnce();
+    expect(onCreateProfile).toHaveBeenCalledWith({
+      scope: "claude",
+      target: "global",
+      projectPath: undefined,
+    });
   });
 
   it("deletes the selected profile from the top bar and clears the selection", async () => {

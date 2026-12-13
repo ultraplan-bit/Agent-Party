@@ -33,7 +33,6 @@ export function ProfileActionsMenu({
   profile,
   scope,
   onCopied,
-  allowTargetCopy = true,
   disabled = false,
   beforeProfileChange,
   onDeleted,
@@ -41,10 +40,9 @@ export function ProfileActionsMenu({
   profile: Profile;
   scope: ProfileScope;
   onCopied: (profile: Profile) => void;
-  allowTargetCopy?: boolean;
   disabled?: boolean;
-  beforeProfileChange?: (action: () => void) => void;
-  onDeleted?: (profile: Profile) => void;
+  beforeProfileChange: (action: () => void) => void;
+  onDeleted: (profile: Profile) => void;
 }) {
   const { t } = useTranslation();
   const [action, setAction] = useState<Action | null>(null);
@@ -53,10 +51,6 @@ export function ProfileActionsMenu({
   const duplicateMutation = useDuplicateProfileMutation();
   const deleteMutation = useDeleteProfileMutation();
   const close = () => setAction(null);
-  const guardProfileChange = (change: () => void) => {
-    if (beforeProfileChange) beforeProfileChange(change);
-    else change();
-  };
   const naming =
     action === "rename" || action === "duplicate" || action === "copyTarget";
   const otherTarget = profile.target === "global" ? "project" : "global";
@@ -112,7 +106,7 @@ export function ProfileActionsMenu({
         <DropdownMenuContent align="end">
           <DropdownMenuItem
             onSelect={() =>
-              guardProfileChange(() => {
+              beforeProfileChange(() => {
                 setName(profile.name);
                 setAction("rename");
               })
@@ -130,7 +124,7 @@ export function ProfileActionsMenu({
             <Copy className="h-4 w-4" />
             {t("profiles.duplicate")}
           </DropdownMenuItem>
-          {allowTargetCopy && scope !== "claude-desktop" && (
+          {scope !== "claude-desktop" && (
             <DropdownMenuItem
               onSelect={() => {
                 setName(t("profiles.duplicateName", { name: profile.name }));
@@ -143,7 +137,7 @@ export function ProfileActionsMenu({
           )}
           {profile.target === "global" && (
             <DropdownMenuItem
-              onSelect={() => guardProfileChange(() => setAction("capture"))}
+              onSelect={() => beforeProfileChange(() => setAction("capture"))}
             >
               <RefreshCw className="h-4 w-4" />
               {t("profiles.captureCurrent")}
@@ -152,7 +146,7 @@ export function ProfileActionsMenu({
           <DropdownMenuSeparator />
           <DropdownMenuItem
             className="text-destructive focus:text-destructive"
-            onSelect={() => guardProfileChange(() => setAction("delete"))}
+            onSelect={() => beforeProfileChange(() => setAction("delete"))}
           >
             <Trash2 className="h-4 w-4" />
             {t("profiles.delete")}
@@ -178,9 +172,13 @@ export function ProfileActionsMenu({
                       : "profiles.duplicateTitle",
                 )}
               </DialogTitle>
-              {action === "copyTarget" && (
+              {action === "copyTarget" ? (
                 <DialogDescription>
                   {t("profiles.copyTargetHint")}
+                </DialogDescription>
+              ) : (
+                <DialogDescription className="sr-only">
+                  {profile.name}
                 </DialogDescription>
               )}
             </DialogHeader>
@@ -250,7 +248,7 @@ export function ProfileActionsMenu({
             deleteMutation.mutate(
               { id: profile.id, scope },
               {
-                onSuccess: () => onDeleted?.(profile),
+                onSuccess: () => onDeleted(profile),
                 onSettled: close,
               },
             )

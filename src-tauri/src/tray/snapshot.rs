@@ -1,4 +1,4 @@
-//! 从供应商、账号和方案读取应用快照，保留路由资格判断。
+//! 从供应商和账号读取应用快照，保留路由资格判断。
 
 use super::quota::QuotaView;
 use super::text::truncate_chars;
@@ -105,14 +105,6 @@ pub(super) struct ProviderEntry {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct ProfileSection {
-    pub(super) scope: &'static str,
-    /// (id, 名字)
-    pub(super) items: Vec<(String, String)>,
-    pub(super) current: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
 pub(super) struct AppSnapshot {
     pub(super) app: AppType,
     pub(super) mode: TrayMode,
@@ -128,7 +120,6 @@ pub(super) struct AppSnapshot {
     /// 路由服务该在跑却没在跑。
     pub(super) service_down: bool,
     pub(super) needs_attention: bool,
-    pub(super) profiles: Option<ProfileSection>,
 }
 
 impl AppSnapshot {
@@ -353,7 +344,6 @@ pub(super) fn collect_app_snapshot(
     texts: &TrayTexts,
     app: &AppType,
     service_running: Option<bool>,
-    profiles: &[crate::database::Profile],
     accounts: &TrayAccountLabels,
 ) -> Result<AppSnapshot, AppError> {
     // 读不出来的行不进托盘（没有能切换的内容），也不拖垮整个菜单。
@@ -406,37 +396,6 @@ pub(super) fn collect_app_snapshot(
         usage_view(&app_state.usage_cache, texts, app, provider, id)
     });
 
-    // 只列出为这个 Agent 配置过的全局方案。
-    let profiles = crate::services::profile::ProfileScope::for_app(app)
-        .map(|scope| -> Result<Option<ProfileSection>, AppError> {
-            let items: Vec<(String, String)> = profiles
-                .iter()
-                .filter(|profile| profile.target == crate::database::ProfileTarget::Global)
-                .filter(|profile| {
-                    serde_json::from_str::<crate::services::profile::ProfilePayload>(
-                        &profile.payload,
-                    )
-                    .is_ok_and(|payload| payload.scope_captured(scope))
-                })
-                .map(|profile| (profile.id.clone(), profile.name.clone()))
-                .collect();
-            if items.is_empty() {
-                return Ok(None);
-            }
-            // 修改后待重新应用的方案仍然是当前方案，照常勾选。
-            let current = app_state
-                .db
-                .get_current_profile_id(scope.as_str())?
-                .filter(|id| items.iter().any(|(item, _)| item == id));
-            Ok(Some(ProfileSection {
-                scope: scope.as_str(),
-                items,
-                current,
-            }))
-        })
-        .transpose()?
-        .flatten();
-
     let mut snapshot = AppSnapshot {
         app: app.clone(),
         mode,
@@ -447,7 +406,6 @@ pub(super) fn collect_app_snapshot(
         quota,
         service_down: false,
         needs_attention: false,
-        profiles,
     };
     snapshot.service_down = service_running == Some(false) && snapshot.uses_service();
     Ok(snapshot)

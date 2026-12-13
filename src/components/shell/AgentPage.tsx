@@ -1,6 +1,7 @@
 import {
   lazy,
   Suspense,
+  useEffect,
   useState,
   type Dispatch,
   type SetStateAction,
@@ -25,6 +26,11 @@ import { extractErrorMessage } from "@/utils/errorUtils";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
 import { AgentProfileBar } from "@/components/profiles/AgentProfileBar";
+import {
+  ProfileCreateForm,
+  type ProfileCreateContext,
+  useProfileCreation,
+} from "@/components/profiles/ProfileCreateForm";
 import {
   ProfileEditPanel,
   type ProfileWorkspaceView,
@@ -140,7 +146,7 @@ export function AgentPage({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const profileScope = APP_PROFILE_SCOPE[activeApp];
-  const profilesQuery = useProfilesQuery();
+  const profilesQuery = useProfilesQuery(Boolean(profileScope));
   const profileLocation = useProfileLocation(
     profileScope ?? "claude",
     profilesQuery.data?.projects,
@@ -152,6 +158,11 @@ export function AgentPage({
   const [profileInteractionBlocked, setProfileInteractionBlocked] =
     useState(false);
   const [profileReviewing, setProfileReviewing] = useState(false);
+  const { creating, setCreating, createButtonRef, cancelCreation } =
+    useProfileCreation();
+  useEffect(() => {
+    setCreating(null);
+  }, [activeApp, currentView, setCreating]);
   const profileContextReady = !profileScope || Boolean(profilesQuery.data);
   const profileTarget: ProfileTarget =
     profileScope === "claude-desktop"
@@ -258,6 +269,7 @@ export function AgentPage({
             onSelect={() => {
               const navigate = () => {
                 setProfileReviewing(false);
+                setCreating(null);
                 closeProviderPanels();
                 setCurrentView("agentSettings");
               };
@@ -451,20 +463,44 @@ export function AgentPage({
 
   const selectCreatedProfile = (profile: Profile, projectPath?: string) => {
     const target = profile.target;
-    const select = () => {
-      setProfileReviewing(false);
+    setCreating(null);
+    setProfileReviewing(false);
+    if (target === "project" && projectPath) {
+      profileLocation.selectProject(projectPath);
+    } else {
       profileLocation.setMode(target);
-      if (target === "project" && projectPath) {
-        profileLocation.selectProject(projectPath);
-      }
-      setProfileSelections((previous) => ({
-        ...previous,
-        [`${activeApp}:${target}`]: profile.id,
-      }));
-      closeProviderPanels();
-    };
-    if (!confirmLeave(select)) select();
+    }
+    setProfileSelections((previous) => ({
+      ...previous,
+      [`${activeApp}:${target}`]: profile.id,
+    }));
+    closeProviderPanels();
+    if (!isProfileWorkspaceView(currentView)) setCurrentView("providers");
   };
+
+  const startProfileCreation = (context: ProfileCreateContext) => {
+    setProfileReviewing(false);
+    closeProviderPanels();
+    setCreating(context);
+  };
+
+  if (creating && creating.scope === profileScope) {
+    return (
+      <>
+        {renderAppPageHeader()}
+        <div
+          id="main-content"
+          className="min-h-0 flex-1 overflow-y-auto scroll-stable px-6 py-5"
+        >
+          <ProfileCreateForm
+            {...creating}
+            onClose={cancelCreation}
+            onCreated={selectCreatedProfile}
+          />
+        </div>
+      </>
+    );
+  }
 
   const selectCopiedProfile = (profile: Profile) => {
     const select = () => {
@@ -761,6 +797,7 @@ export function AgentPage({
       {renderAppPageHeader()}
       <AgentProfileBar
         activeApp={activeApp}
+        providers={workspace.providers}
         target={profileTarget}
         selectedProfileId={selectedProfileId}
         selectedProjectPath={selectedProjectPath}
@@ -775,7 +812,8 @@ export function AgentPage({
         onSelectProfile={selectProfileDraft}
         onSelectProject={selectProfileProject}
         onAddProject={addProfileProject}
-        onProfileCreated={selectCreatedProfile}
+        onCreateProfile={startProfileCreation}
+        createButtonRef={createButtonRef}
         onProfileCopied={selectCopiedProfile}
         onProfileDeleted={clearDeletedProfile}
         onBeforeProfileChange={guardProfileChange}

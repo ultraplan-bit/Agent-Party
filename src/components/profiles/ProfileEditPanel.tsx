@@ -245,7 +245,6 @@ function ProfileEditForm({
     return () => onInteractionBlockedChange?.(false);
   }, [busy, childOpen, onInteractionBlockedChange, workspaceView]);
   const [name, setName] = useState(profile.name);
-  useEffect(() => setName(profile.name), [profile.name]);
   const [tab, setTab] = useState<
     "models" | "behavior" | "resources" | "instructions" | "review"
   >(initialTab);
@@ -265,11 +264,12 @@ function ProfileEditForm({
     setWorkspaceReview(null);
   }, [workspaceView]);
   const [resourceSearch, setResourceSearch] = useState("");
-  const [config, setConfig] = useState<ProfileConfig>(() => {
-    const providerId = profile.payload.providers[scope] ?? null;
-    const defaults = providerModelDefaults(providers[providerId ?? ""], scope);
+  const savedProviderId = profile.payload.providers[scope] ?? null;
+  const savedProvider = effectiveProviders[savedProviderId ?? ""];
+  const buildProfileConfig = (): ProfileConfig => {
+    const defaults = providerModelDefaults(savedProvider, scope);
     return {
-      providerId,
+      providerId: savedProviderId,
       ...(project && scope === "claude"
         ? {
             claudeProjectConnection:
@@ -286,22 +286,37 @@ function ProfileEditForm({
       skillIds: [...(profile.payload.skills[scope] ?? [])],
       promptId: profile.payload.prompts[scope] || null,
     };
-  });
+  };
+  const [config, setConfig] = useState<ProfileConfig>(buildProfileConfig);
   const [error, setError] = useState("");
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const draft = JSON.stringify({
-    name,
-    ...config,
-    mcpIds: [...config.mcpIds].sort(),
-    skillIds: [...config.skillIds].sort(),
-    modelSettings: Object.fromEntries(
-      Object.entries(config.modelSettings)
-        .filter(([, value]) => value !== "")
-        .sort(([a], [b]) => a.localeCompare(b)),
-    ),
-  });
+  const serializeDraft = (draftName: string, draftConfig: ProfileConfig) =>
+    JSON.stringify({
+      name: draftName,
+      ...draftConfig,
+      mcpIds: [...draftConfig.mcpIds].sort(),
+      skillIds: [...draftConfig.skillIds].sort(),
+      modelSettings: Object.fromEntries(
+        Object.entries(draftConfig.modelSettings)
+          .filter(([, value]) => value !== "")
+          .sort(([a], [b]) => a.localeCompare(b)),
+      ),
+    });
+  const draft = serializeDraft(name, config);
   const initialDraft = useRef(draft);
-  useUnsavedChanges(draft !== initialDraft.current);
+  const syncDraft = (savedName: string, savedConfig: ProfileConfig) => {
+    initialDraft.current = serializeDraft(savedName, savedConfig);
+    setName(savedName);
+    setConfig(savedConfig);
+  };
+  useUnsavedChanges(draft !== initialDraft.current, () => {
+    syncDraft(profile.name, buildProfileConfig());
+    setWorkspaceReview(null);
+  });
+  useEffect(() => {
+    if (draft !== initialDraft.current) return;
+    syncDraft(profile.name, buildProfileConfig());
+  }, [profile.name, profile.payload, savedProvider, scope, project]);
   const requestClose = () => {
     if (saving.current || busy || confirmDiscard || childOpen) return;
     if (draft !== initialDraft.current) setConfirmDiscard(true);
@@ -388,22 +403,24 @@ function ProfileEditForm({
     saving.current = true;
     setError("");
     try {
+      const savedName = name.trim();
+      const savedConfig = {
+        ...config,
+        model: config.model.trim(),
+        modelSettings: Object.fromEntries(
+          Object.entries(config.modelSettings).map(([key, value]) => [
+            key,
+            value.trim(),
+          ]),
+        ),
+      };
       await mutation.mutateAsync({
         id: profile.id,
         scope,
-        name: name.trim(),
-        config: {
-          ...config,
-          model: config.model.trim(),
-          modelSettings: Object.fromEntries(
-            Object.entries(config.modelSettings).map(([key, value]) => [
-              key,
-              value.trim(),
-            ]),
-          ),
-        },
+        name: savedName,
+        config: savedConfig,
       });
-      initialDraft.current = draft;
+      syncDraft(savedName, savedConfig);
       if (apply && project && projectPath) {
         await deployment.deployToProject(profile.id, projectPath);
         return;
@@ -777,12 +794,18 @@ function ProfileEditForm({
                         detail: nativeError,
                       })}
                     </span>
-                    {!workspaceView && tab !== "behavior" && (
+                    {(workspaceView
+                      ? activeTab !== "models"
+                      : tab !== "behavior") && (
                       <Button
                         type="button"
                         variant="link"
                         size="sm"
-                        onClick={() => setTab("behavior")}
+                        onClick={
+                          workspaceView
+                            ? navigateToModels
+                            : () => setTab("behavior")
+                        }
                       >
                         {t("profiles.editor.behaviorTab")}
                       </Button>
@@ -819,7 +842,11 @@ function ProfileEditForm({
                       onAddProvider={() => setAddingProvider(true)}
                     />
                     <ProfileBehaviorSection
-                      hidden={activeTab !== "behavior"}
+                      hidden={
+                        workspaceView
+                          ? activeTab !== "models"
+                          : activeTab !== "behavior"
+                      }
                       scope={scope}
                       config={config}
                       setConfig={setConfig}

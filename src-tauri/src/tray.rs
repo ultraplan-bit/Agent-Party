@@ -141,7 +141,7 @@ pub struct PanelQuotaLine {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PanelRow {
-    /// `provider` / `check` / `item` / `label` / `separator`
+    /// `provider` / `item` / `label` / `separator`
     pub kind: &'static str,
     pub id: String,
     pub text: String,

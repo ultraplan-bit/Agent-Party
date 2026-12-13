@@ -4,73 +4,55 @@ use super::*;
 
 #[test]
 #[serial_test::serial]
-fn the_tray_lists_profiles_configured_for_that_agent_and_keeps_a_pending_one_checked() {
+fn saved_profiles_stay_out_of_the_native_menu_and_panel() {
+    use super::super::menu::INSTALLED_TRAY_APPS;
+    use crate::database::ProfileTarget;
+    use crate::services::profile::{ProfileScope, ProfileService, ProfileSource};
+
     let _home = crate::test_support::TestHome::new();
     let state = AppState::new(std::sync::Arc::new(
         crate::database::Database::memory().unwrap(),
     ));
-    for scope in crate::services::profile::ProfileScope::ALL {
-        let app = &scope.apps()[0];
-        let mut payload = crate::services::profile::ProfilePayload::default();
-        *payload.native_config.get_mut(app).unwrap() = Some("{}".into());
-        let own = crate::database::Profile {
-            id: "own".to_string(),
-            target: crate::database::ProfileTarget::Global,
-            name: "Own".to_string(),
-            payload: serde_json::to_string(&payload).unwrap(),
-            sort_order: None,
-            created_at: None,
-            updated_at: None,
-        };
-        // Configured only for other Agents, or not at all.
-        let foreign = crate::database::Profile {
-            id: "foreign".to_string(),
-            target: crate::database::ProfileTarget::Global,
-            name: "Foreign".to_string(),
-            payload: "{}".to_string(),
-            ..own.clone()
-        };
-        let project = crate::database::Profile {
-            id: "project-only".into(),
-            target: crate::database::ProfileTarget::Project,
-            ..own.clone()
-        };
-        let snapshot = |profiles: &[crate::database::Profile]| {
-            collect_app_snapshot(
-                &state,
-                &en(),
-                app,
-                None,
-                profiles,
-                &TrayAccountLabels::default(),
-            )
-            .unwrap()
-        };
-        state
-            .db
-            .set_current_profile_id(scope.as_str(), Some(&foreign.id))
-            .unwrap();
-        let section = snapshot(&[own.clone(), foreign.clone(), project.clone()])
-            .profiles
-            .unwrap();
-        assert_eq!(section.items, [(own.id.clone(), own.name.clone())]);
-        assert_eq!(section.current, None);
-        assert!(snapshot(std::slice::from_ref(&foreign)).profiles.is_none());
-        assert!(snapshot(std::slice::from_ref(&project)).profiles.is_none());
+    let provider = Provider::with_id("test".into(), "Test".into(), serde_json::json!({}), None);
+    state.db.save_provider(&AppType::Codex, &provider).unwrap();
+    let profile = ProfileService::create_from(
+        &state,
+        "Work",
+        ProfileScope::Codex,
+        ProfileSource::Blank,
+        ProfileTarget::Global,
+    )
+    .unwrap();
+    state
+        .db
+        .set_current_profile_id("codex", Some(&profile.id))
+        .unwrap();
 
-        state
-            .db
-            .set_current_profile(scope.as_str(), Some(&own.id), true)
-            .unwrap();
-        assert_eq!(
-            snapshot(&[own.clone(), foreign.clone()])
-                .profiles
-                .unwrap()
-                .current,
-            Some(own.id.clone())
-        );
-        assert!(snapshot(&[]).profiles.is_none());
-    }
+    let previous = INSTALLED_TRAY_APPS
+        .lock_recover()
+        .replace([AppType::Codex].into_iter().collect());
+    let status = collect_status(&state, &zh());
+    let panel = super::super::collect_panel_model(&state);
+    *INSTALLED_TRAY_APPS.lock_recover() = previous;
+
+    let (snapshots, _) = status.unwrap();
+    let children = children_of(&model(&[], &snapshots), &AppType::Codex);
+    assert_eq!(
+        texts_of(&children),
+        ["直连", "Test", "---", "打开 Codex 页面"]
+    );
+    let panel = panel.unwrap();
+    let rows = &panel.apps[0].rows;
+    assert_eq!(
+        rows.iter()
+            .map(|row| (row.kind, row.id.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("provider", "prov:codex:test"),
+            ("separator", ""),
+            ("item", "nav:app:codex")
+        ]
+    );
 }
 
 #[test]
@@ -102,7 +84,6 @@ fn an_unreadable_provider_is_left_out_of_the_tray_instead_of_breaking_it() {
         &en(),
         &AppType::Codex,
         None,
-        &[],
         &TrayAccountLabels::default(),
     )
     .expect("the tray still builds");
@@ -145,7 +126,6 @@ fn the_tray_still_builds_when_the_provider_in_use_is_unreadable() {
             &en(),
             &AppType::Codex,
             None,
-            &[],
             &TrayAccountLabels::default(),
         )
         .expect("the tray still builds")

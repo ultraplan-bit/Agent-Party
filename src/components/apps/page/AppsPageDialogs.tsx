@@ -1,4 +1,3 @@
-import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,16 +17,9 @@ import {
   useToolManagement,
   type ToolName,
 } from "../useToolManagement";
-import type { ProjectEnvironmentTarget } from "../ProjectEnvironmentPanel";
-const ProjectEnvironmentPanel = lazy(() =>
-  import("../ProjectEnvironmentPanel").then((module) => ({
-    default: module.ProjectEnvironmentPanel,
-  })),
-);
+
 export function AppsPageDialogs({
   tools,
-  projectEnvironment,
-  setProjectEnvironment,
   showCommands,
   setShowCommands,
   showUninstallCommands,
@@ -36,8 +28,6 @@ export function AppsPageDialogs({
   setPendingUninstall,
 }: {
   tools: ReturnType<typeof useToolManagement>;
-  projectEnvironment: ProjectEnvironmentTarget | null;
-  setProjectEnvironment: (target: ProjectEnvironmentTarget | null) => void;
   showCommands: boolean;
   setShowCommands: (open: boolean) => void;
   showUninstallCommands: boolean;
@@ -48,17 +38,6 @@ export function AppsPageDialogs({
   const { t } = useTranslation();
   return (
     <>
-      {projectEnvironment && (
-        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
-          <ProjectEnvironmentPanel
-            key={projectEnvironment.tool}
-            target={projectEnvironment}
-            tools={tools}
-            onClose={() => setProjectEnvironment(null)}
-          />
-        </Suspense>
-      )}
-
       <Dialog open={showCommands} onOpenChange={setShowCommands}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>

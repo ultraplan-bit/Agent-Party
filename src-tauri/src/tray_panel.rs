@@ -581,15 +581,14 @@ pub fn tray_panel_hide(app: AppHandle) {
     hide_panel(&app);
 }
 
-/// 面板里点了一行：按原生菜单的事件 id 处理。切换供应商、项目、轻量模式之后面板留着
+/// 面板里点了一行：按原生菜单的事件 id 处理。切换供应商或轻量模式之后面板留着
 /// （看得到勾移到哪家），其余（打开页面、退出）先收起面板。
 ///
 /// 必须是 async 命令：轻量模式下打开主窗口要新建窗口，Windows 上在同步命令里
 /// `WebviewWindowBuilder::build()` 会死锁（WebView2 限制）。原生菜单的事件回调没有这个问题。
 #[tauri::command]
 pub async fn tray_panel_action(app: AppHandle, id: String) {
-    let stays_open =
-        id.starts_with("prov:") || id.starts_with("profile_") || id == "lightweight_mode";
+    let stays_open = id.starts_with("prov:") || id == "lightweight_mode";
     if !stays_open {
         hide_panel(&app);
     }

@@ -5,7 +5,6 @@ import {
   ArrowUpCircle,
   ChevronDown,
   Download,
-  FolderCog,
   Loader2,
   MoreHorizontal,
   Trash2,
@@ -49,7 +48,6 @@ export function ToolRow({
   expanded,
   onToggleExpanded,
   visibility,
-  onConfigureProject,
 }: {
   tool: ToolName;
   tools: ReturnType<typeof useToolManagement>;
@@ -57,7 +55,6 @@ export function ToolRow({
   expanded: boolean;
   onToggleExpanded: () => void;
   visibility: React.ReactNode;
-  onConfigureProject?: () => void;
 }) {
   const { t } = useTranslation();
   const info = tools.toolVersionByName.get(tool);
@@ -295,21 +292,7 @@ export function ToolRow({
       }
       meta={meta}
       version={version}
-      action={
-        <>
-          {actionButton}
-          {onConfigureProject && (
-            <Button
-              variant="neutral"
-              size="compact"
-              onClick={onConfigureProject}
-            >
-              <FolderCog className="h-3.5 w-3.5" aria-hidden />
-              {t("profiles.environment.configureProject")}
-            </Button>
-          )}
-        </>
-      }
+      action={actionButton}
       visibility={visibility}
       menu={
         onUninstall &&

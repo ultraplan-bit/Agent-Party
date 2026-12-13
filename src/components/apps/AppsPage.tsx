@@ -34,7 +34,6 @@ import {
   useToolManagement,
   type ToolName,
 } from "./useToolManagement";
-import type { ProjectEnvironmentTarget } from "./ProjectEnvironmentPanel";
 import {
   Row,
   ROW_BY_APP,
@@ -55,8 +54,6 @@ import { AppsPageDialogs } from "./page/AppsPageDialogs";
 export function AppsPage() {
   const { t, i18n } = useTranslation();
   const tools = useToolManagement();
-  const [projectEnvironment, setProjectEnvironment] =
-    useState<ProjectEnvironmentTarget | null>(null);
   const { settings, updateSettings, autoSaveSettings } = useSettings();
   const tableRef = useRef<HTMLDivElement>(null);
   const { data: desktopStatus, refetch: refetchDesktopStatus } = useQuery({
@@ -305,12 +302,6 @@ export function AppsPage() {
           }))
         }
         visibility={visibilitySwitch(TOOL_APP_IDS[row.tool])}
-        onConfigureProject={
-          row.tool === "claude" || row.tool === "codex"
-            ? () =>
-                setProjectEnvironment({ tool: row.tool as "claude" | "codex" })
-            : undefined
-        }
       />
     );
 
@@ -404,8 +395,6 @@ export function AppsPage() {
 
       <AppsPageDialogs
         tools={tools}
-        projectEnvironment={projectEnvironment}
-        setProjectEnvironment={setProjectEnvironment}
         showCommands={showCommands}
         setShowCommands={setShowCommands}
         showUninstallCommands={showUninstallCommands}

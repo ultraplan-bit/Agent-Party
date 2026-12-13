@@ -87,12 +87,8 @@ pub struct ProfilesResponse {
     pub projects: Vec<ProjectStatus>,
 }
 
-/// Profile 应用完成后的统一收尾：发事件 + 重建托盘菜单
-///
-/// 只对项目所属分组内的应用发 provider-switched。UI 与托盘两个入口必须
-/// 共用此函数，保证事件 payload 形状一致（前端 App.tsx 的
-/// provider-switched 监听依赖该形状）。
-pub fn emit_profile_apply_events(
+/// 应用全局方案后，通知主界面更新当前方案和对应应用的供应商，并刷新托盘。
+fn emit_profile_apply_events(
     app: &tauri::AppHandle,
     state: &AppState,
     profile_id: &str,
@@ -343,10 +339,8 @@ pub async fn delete_profile(
     .await
 }
 
-/// 应用项目快照（只作用于发起页所属分组内的应用）。
-///
-/// `ProviderService::switch` 用 block_on 拿切换锁，整段只能在阻塞线程池里跑
-/// （同托盘的「应用项目」入口）。
+/// 将全局方案应用到当前 Agent。
+/// `ProviderService::switch` 用 block_on 拿切换锁，整段只能在阻塞线程池里跑。
 #[tauri::command]
 pub async fn apply_profile(
     app: tauri::AppHandle,

@@ -12,7 +12,7 @@ use super::quota::{
 };
 use super::snapshot::{
     codex_wire_api, collect_app_snapshot, provider_hint, AppSnapshot, ManagedAccountLabels,
-    ProfileSection, ProviderEntry, TrayAccountLabels, TrayMode,
+    ProviderEntry, TrayAccountLabels, TrayMode,
 };
 use super::status::{
     clear_app_problems, collect_problems, current_feedback, feedback_text, mark_attention,
@@ -243,7 +243,6 @@ fn snapshot(app: AppType, mode: TrayMode, providers: Vec<ProviderEntry>) -> AppS
         quota: None,
         service_down: false,
         needs_attention: false,
-        profiles: None,
     }
 }
 

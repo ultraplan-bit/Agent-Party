@@ -99,11 +99,7 @@ export function McpPanelDialogs({
     <>
       {usageId && usageTarget && (
         <ResourceUsageSheet
-          resource={{
-            kind: "mcp",
-            id: usageId,
-            name: usageTarget.name?.trim() || usageId,
-          }}
+          resourceName={usageTarget.name?.trim() || usageId}
           apps={appIds}
           open
           onOpenChange={(open) => {

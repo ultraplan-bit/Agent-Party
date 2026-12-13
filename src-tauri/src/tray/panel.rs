@@ -141,8 +141,6 @@ fn panel_rows(
             });
             let kind = if provider.is_some() {
                 "provider"
-            } else if id.starts_with("profile_") {
-                "check"
             } else if enabled {
                 "item"
             } else {

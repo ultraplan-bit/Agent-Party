@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { useToolManagement } from "../useToolManagement";
+
 export function AppsPageHeader({
   tools,
   lastChecked,
@@ -43,7 +44,6 @@ export function AppsPageHeader({
       titleExtra={
         <HelpTip title={t("appsPage.helpTitle")}>
           {t("appsPage.helpBody")}
-          <p className="mt-2">{t("profiles.environment.scopeHint")}</p>
         </HelpTip>
       }
       actions={

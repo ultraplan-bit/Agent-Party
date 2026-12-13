@@ -1,7 +1,8 @@
-import { useState } from "react";
+import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Layers, Plus, Upload } from "lucide-react";
 import type { AppId } from "@/lib/api/types";
+import type { Provider } from "@/types";
 import {
   SCOPE_RESPONSE_KEY,
   type Profile,
@@ -12,11 +13,13 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { APP_PROFILE_SCOPE, hasScopeSnapshot } from "./scope";
 import { ProjectPicker } from "./ProjectPicker";
+import { ProfilePicker } from "./ProfilePicker";
 import { ProfileActionsMenu } from "./ProfileActionsMenu";
-import { ProfileCreateDialog } from "./ProfileCreateDialog";
+import type { ProfileCreateContext } from "./ProfileCreateForm";
 
 export interface AgentProfileBarProps {
   activeApp: AppId;
+  providers: Record<string, Provider>;
   target: ProfileTarget;
   selectedProfileId: string | null;
   selectedProjectPath?: string;
@@ -28,7 +31,8 @@ export interface AgentProfileBarProps {
   onSelectProfile: (id: string | null) => void;
   onSelectProject: (path: string) => void;
   onAddProject: () => void;
-  onProfileCreated: (profile: Profile, projectPath?: string) => void;
+  onCreateProfile: (context: ProfileCreateContext) => void;
+  createButtonRef?: Ref<HTMLButtonElement>;
   onProfileCopied: (profile: Profile) => void;
   onProfileDeleted: (profile: Profile) => void;
   onBeforeProfileChange: (action: () => void) => void;
@@ -38,6 +42,7 @@ export interface AgentProfileBarProps {
 /** Selects the draft context and owns profile lifecycle/apply actions. */
 export function AgentProfileBar({
   activeApp,
+  providers,
   target,
   selectedProfileId,
   selectedProjectPath,
@@ -49,16 +54,16 @@ export function AgentProfileBar({
   onSelectProfile,
   onSelectProject,
   onAddProject,
-  onProfileCreated,
+  onCreateProfile,
+  createButtonRef,
   onProfileCopied,
   onProfileDeleted,
   onBeforeProfileChange,
   projectAdding = false,
 }: AgentProfileBarProps) {
   const { t } = useTranslation();
-  const [creating, setCreating] = useState(false);
   const scope = APP_PROFILE_SCOPE[activeApp];
-  const { data } = useProfilesQuery();
+  const { data } = useProfilesQuery(Boolean(scope));
   if (!scope) return null;
 
   const profiles = (data?.profiles ?? []).filter(
@@ -84,6 +89,32 @@ export function AgentProfileBar({
     target === "global"
       ? data?.current[SCOPE_RESPONSE_KEY[scope]]?.stale
       : projectUse?.stale;
+  const appliedName = profiles.find(
+    (item) => item.id === appliedProfileId,
+  )?.name;
+  const globalState = data?.globalState?.[SCOPE_RESPONSE_KEY[scope]];
+  const liveProvider = globalState?.providerId;
+  const statusDetail =
+    target === "global"
+      ? [
+          t("profiles.inEffect.global"),
+          appliedName ?? t("profiles.inEffect.noProfile"),
+          liveProvider && (providers[liveProvider]?.name ?? liveProvider),
+          globalState?.model,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : [
+          projectPath,
+          appliedName ??
+            t(
+              projectUse
+                ? "profiles.inEffect.deletedProfile"
+                : "profiles.inEffect.notDeployed",
+            ),
+        ]
+          .filter(Boolean)
+          .join(" · ");
   const status = selectedProfileId
     ? selectedProfileId === appliedProfileId
       ? appliedStale
@@ -153,34 +184,28 @@ export function AgentProfileBar({
             selected={selectedProject}
             onSelect={onSelectProject}
             onAdd={onAddProject}
+            beforeProjectChange={onBeforeProfileChange}
             adding={projectAdding}
             disabled={selectionDisabled}
           />
         )}
-        <label className="flex min-w-0 items-center gap-2 text-caption text-fg-2">
+        <div className="flex min-w-0 items-center gap-2 text-caption text-fg-2">
           <span className="shrink-0">{t("profiles.context.editingLabel")}</span>
-          <select
-            aria-label={t("profiles.context.switcherAria")}
-            value={selectedProfileId ?? ""}
+          <ProfilePicker
+            profiles={profiles}
+            providers={providers}
+            selected={selectedProfile}
+            scope={scope}
+            target={target}
             disabled={selectionDisabled}
-            onChange={(event) => onSelectProfile(event.target.value || null)}
-            className="h-8 min-w-[150px] max-w-[260px] rounded-control border border-border bg-surface px-2 text-sm font-medium text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-          >
-            <option value="">
-              {t(
-                target === "project"
-                  ? "profiles.context.chooseProjectProfile"
-                  : "profiles.context.liveConfiguration",
-              )}
-            </option>
-            {profiles.map((profile) => (
-              <option key={profile.id} value={profile.id}>
-                {profile.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <span role="status" className="text-caption text-fg-2">
+            onSelect={onSelectProfile}
+          />
+        </div>
+        <span
+          role="status"
+          title={statusDetail}
+          className="text-caption text-fg-2"
+        >
           {status}
         </span>
         <div className="ms-auto flex flex-wrap items-center gap-1">
@@ -195,11 +220,16 @@ export function AgentProfileBar({
             />
           )}
           <Button
+            ref={createButtonRef}
             type="button"
             variant="outline"
             size="compact"
             disabled={selectionDisabled}
-            onClick={() => setCreating(true)}
+            onClick={() =>
+              onBeforeProfileChange(() =>
+                onCreateProfile({ scope, target, projectPath }),
+              )
+            }
           >
             <Plus className="h-3.5 w-3.5" />
             {t("profiles.createFromCurrent")}
@@ -225,19 +255,12 @@ export function AgentProfileBar({
             {t("profiles.projects.empty")}
           </span>
         )}
+        {target === "project" && selectedProject?.available === false && (
+          <span className="w-full text-xs text-warning-text" role="status">
+            {t("profiles.projects.unavailable")}
+          </span>
+        )}
       </div>
-      {creating && (
-        <ProfileCreateDialog
-          scope={scope}
-          target={target}
-          projectPath={projectPath}
-          onClose={() => setCreating(false)}
-          onCreated={(profile, createdProjectPath) => {
-            setCreating(false);
-            onProfileCreated(profile, createdProjectPath);
-          }}
-        />
-      )}
     </>
   );
 }

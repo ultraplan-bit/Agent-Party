@@ -265,7 +265,7 @@ export function SkillsPanelDialogs({
 
       {usageSkill && (
         <ResourceUsageSheet
-          resource={{ kind: "skill", id: usageSkill.id, name: usageSkill.name }}
+          resourceName={usageSkill.name}
           apps={appIds}
           open
           busy={writePending || mutationPending}

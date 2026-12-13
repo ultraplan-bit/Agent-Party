@@ -32,20 +32,20 @@ vi.mock("@/lib/toast", () => ({
 vi.mock("@/hooks/useTauriEvent", () => ({ useTauriEvent: vi.fn() }));
 vi.mock("@/components/resources/ResourceUsageSheet", () => ({
   ResourceUsageSheet: ({
-    resource,
+    resourceName,
     open,
     suspended,
     onOpenChange,
     children,
   }: {
-    resource: { name: string };
+    resourceName: string;
     open: boolean;
     suspended?: boolean;
     onOpenChange: (open: boolean) => void;
     children: React.ReactNode;
   }) =>
     open && !suspended ? (
-      <div role="dialog" aria-label={`usage:${resource.name}`}>
+      <div role="dialog" aria-label={`usage:${resourceName}`}>
         <button onClick={() => onOpenChange(false)}>close-usage</button>
         {children}
       </div>

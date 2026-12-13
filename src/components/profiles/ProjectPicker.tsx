@@ -1,6 +1,15 @@
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, ChevronsUpDown, FolderOpen, FolderPlus } from "lucide-react";
+import {
+  Check,
+  ChevronsUpDown,
+  FolderOpen,
+  FolderPlus,
+  Unlink,
+} from "lucide-react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { HoverTip } from "@/components/ui/hover-tip";
+import { useRemoveProfileProjectMutation } from "@/lib/query/profiles";
 import {
   Popover,
   PopoverContent,
@@ -24,6 +33,7 @@ interface ProjectPickerProps {
   selected: ProfileProject | undefined;
   onSelect: (path: string) => void;
   onAdd: () => void;
+  beforeProjectChange: (action: () => void) => void;
   adding: boolean;
   disabled?: boolean;
 }
@@ -34,12 +44,15 @@ export function ProjectPicker({
   selected,
   onSelect,
   onAdd,
+  beforeProjectChange,
   adding,
   disabled = false,
 }: ProjectPickerProps) {
   const { t } = useTranslation();
   const labelId = useId();
   const [open, setOpen] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const removeProject = useRemoveProfileProjectMutation();
 
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -55,7 +68,7 @@ export function ProjectPicker({
               role="combobox"
               aria-expanded={open}
               aria-labelledby={labelId}
-              disabled={disabled}
+              disabled={disabled || removeProject.isPending}
               title={selected?.path}
               data-project-path={selected?.path ?? ""}
               className="h-9 w-72 min-w-0 max-w-full justify-between gap-2 px-3"
@@ -122,12 +135,39 @@ export function ProjectPicker({
         type="button"
         variant="outline"
         className="h-9"
-        disabled={adding || disabled}
+        disabled={adding || disabled || removeProject.isPending}
         onClick={onAdd}
       >
         <FolderPlus className="h-4 w-4" />
         {t("profiles.projects.add")}
       </Button>
+      {selected && (
+        <HoverTip content={t("profiles.projects.remove")}>
+          <Button
+            type="button"
+            variant="quiet"
+            size="icon-compact"
+            disabled={disabled || adding || removeProject.isPending}
+            aria-label={t("profiles.projects.remove")}
+            onClick={() => setRemoving(selected.path)}
+          >
+            <Unlink className="h-4 w-4" />
+          </Button>
+        </HoverTip>
+      )}
+      {removing && (
+        <ConfirmDialog
+          isOpen
+          title={t("profiles.projects.remove")}
+          message={t("profiles.projects.removeConfirm", { path: removing })}
+          variant="info"
+          onConfirm={() => {
+            setRemoving(null);
+            beforeProjectChange(() => removeProject.mutate(removing));
+          }}
+          onCancel={() => setRemoving(null)}
+        />
+      )}
     </div>
   );
 }

@@ -137,7 +137,7 @@ pub(super) fn mark_attention(snapshots: &mut [AppSnapshot], problems: &[TrayProb
 /// 反馈行显示多久（Linux 没有点击事件，只按时间）。
 pub(super) const FEEDBACK_TTL: std::time::Duration = std::time::Duration::from_secs(2 * 60);
 
-/// 托盘里做完一个要重启才生效（或应用了项目）的操作后，下次打开菜单时最上面那行灰字。
+/// 在托盘切换供应商后，如果需要重启，下次打开菜单时在顶部提示。
 /// 存结构不存文字：语言改了照样按新语言写。
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum TrayFeedback {
@@ -145,8 +145,6 @@ pub(super) enum TrayFeedback {
     Switched { app: AppType, name: String },
     /// 聚合换默认：发布给客户端的模型列表跟着变。
     StackDefault { app: AppType, name: String },
-    /// 应用项目：同时改了供应商、MCP、Skills、提示词。
-    ProfileApplied { app: AppType, name: String },
 }
 
 pub(super) struct FeedbackRecord {
@@ -229,7 +227,6 @@ pub(super) fn feedback_text(texts: &TrayTexts, feedback: &TrayFeedback) -> Strin
     let (template, app, name) = match feedback {
         TrayFeedback::Switched { app, name } => (texts.feedback_switched, app, name),
         TrayFeedback::StackDefault { app, name } => (texts.feedback_stack_default, app, name),
-        TrayFeedback::ProfileApplied { app, name } => (texts.feedback_profile, app, name),
     };
     fill(
         template,

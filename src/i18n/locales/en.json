@@ -3085,7 +3085,7 @@
     "undoFailed": "Couldn't undo: {{reason}}",
     "library": {
       "title": "Shared prompt library",
-      "help": "Store reusable Markdown once. Profiles and Agents reference the same document; apply explicitly to write an Agent instruction file.",
+      "help": "Save reusable Markdown prompts here. To write a prompt to an Agent’s instruction file, apply it from that Agent’s Prompts tab.",
       "targetAgent": "Distribution target",
       "targetHint": "Changing the target does not change the shared library.",
       "targetFile": "Global instruction file:",
@@ -3104,7 +3104,7 @@
       "reapply": "Reapply",
       "distribute": "Distribute",
       "distributeTitle": "Distribute {{name}}",
-      "distributeHint": "Select global Agent targets. Review the file paths before applying. Profiles can deploy the same document to projects separately.",
+      "distributeHint": "Choose the Agents and review the paths to their global instruction files before applying.",
       "existingContent": "Review existing file content",
       "overwriteConsent": "Replace the existing content in the selected files with this prompt.",
       "applySelected": "Apply to selected Agents",
@@ -3119,7 +3119,7 @@
       "removeHint": "Clear the unchanged content previously applied to {{path}}. The file remains in place. External edits will be preserved.",
       "removed": "The applied content was cleared.",
       "deleteTitle": "Delete library document",
-      "deleteHint": "Delete “{{name}}” from the shared library? Existing Agent and project files remain unchanged. Profiles referencing it will show it as missing.",
+      "deleteHint": "Delete “{{name}}” from the shared library? Existing Agent and project files will stay in place. References to this prompt will stop working.",
       "deleted": "Deleted from the library. Deployed files were preserved.",
       "discardTitle": "Discard unsaved changes?",
       "discardHint": "Your edits have not been saved to the prompt library.",
@@ -3222,7 +3222,6 @@
     "defaultModel": "Default model",
     "loadFailed": "Could not load profiles",
     "searchPlaceholder": "Search profiles, models or providers",
-    "empty": "No profiles for this target yet. Create one to get started.",
     "createFromCurrent": "New profile",
     "createAndEdit": "Create and edit",
     "createSource": {
@@ -3235,8 +3234,6 @@
       "projectHint": "Reads the model, MCP, Skills and instructions already in a project folder. The project files are not changed."
     },
     "namePlaceholder": "e.g. Development, Drawing",
-    "apply": "Apply globally",
-    "applyAgain": "Apply again",
     "applied": "In use globally",
     "pendingApply": "Needs reapplying",
     "pendingDeploy": "Needs redeploying",
@@ -3274,18 +3271,10 @@
       "liveGlobal": "Changes apply directly to global configuration",
       "liveProject": "Choose a project profile",
       "chooseProjectProfile": "Choose a project profile",
-      "projectProfileRequired": "Choose or create a project profile before editing this project's configuration. Selecting a project does not change global configuration.",
-      "syncCurrent": "Sync current config",
-      "available": "No active profile ({{count}} available)",
-      "customized": "Customized · differs from profile",
-      "projectCount": "Project profiles ({{count}})",
-      "active": "Active: {{name}}",
-      "pending": "Needs reapplying: {{name}}"
+      "projectProfileRequired": "Choose or create a project profile before editing this project's configuration. Selecting a project does not change global configuration."
     },
     "inEffect": {
       "global": "In effect globally",
-      "project": "Deployed profile",
-      "none": "None",
       "noProfile": "No profile",
       "notDeployed": "Nothing deployed yet",
       "deletedProfile": "A profile that was deleted"
@@ -3311,8 +3300,6 @@
     },
     "projectDeploy": {
       "current": "Deployed to this project",
-      "button": "Deploy to project",
-      "again": "Deploy again",
       "pending": "Deploying to project…",
       "success": "Profile deployed to project.",
       "notes": "Deployment notes",
@@ -3329,19 +3316,6 @@
     },
     "import": {
       "completedWithNotes": "Project configuration imported; review the notes"
-    },
-    "environment": {
-      "title": "Project environment",
-      "configureProject": "Configure project",
-      "busy": "Agent operation in progress",
-      "checkFailed": "Agent status needs verification",
-      "ready": "Agent is runnable",
-      "recheck": "Recheck this agent",
-      "wslHint": "Detected in {{distro}}. Installation paths are probed on the host and may not describe this WSL installation. Deployment uses the selected folder accessible to Agent Party; it does not select a WSL distribution. Verify that the agent opens the same project.",
-      "scopeHint": "Project setup currently supports Claude Code and Codex.",
-      "projectConfiguration": "Project profiles",
-      "projectHint": "Choose a project folder and deploy a profile to it. Return to Agent management for installation, updates and diagnostics.",
-      "prepareHint": "You can prepare profiles now. Deployment becomes available after the agent is runnable and checks succeed."
     },
     "editor": {
       "title": "Edit profile",
@@ -5055,7 +5029,7 @@
     "noun": "MCP servers",
     "listSeparator": ", ",
     "helpTitle": "How MCP syncs",
-    "help": "Open Usage to manage global deployment for each Agent and see Profile references. Enter Batch manage for batch actions. Global configuration follows this library and is rewritten when switching providers. Claude Desktop and OpenClaw do not support MCP; Pi requires 1.0 or later and does not support SSE.",
+    "help": "Enable or disable servers on each Agent’s MCP tab. Use Batch manage to work with multiple servers. Global configuration follows this library and is rewritten when switching providers. Claude Desktop and OpenClaw do not support MCP; Pi requires 1.0 or later and does not support SSE.",
     "importFromApps": "Import from apps",
     "add": "Add MCP",
     "moreActions": "More MCP actions",
@@ -5289,7 +5263,7 @@
   "skillsPage": {
     "noun": "Skills",
     "helpTitle": "How Skills sync",
-    "help": "The main copy stays in Agent Party's folder. Open Usage to manage global deployment for each Agent and see Profile references. Enter Batch manage for batch actions. Claude Desktop and OpenClaw do not support Skills.",
+    "help": "The main copy stays in Agent Party's folder. Enable or disable skills on each Agent’s Skills tab. Use Batch manage to work with multiple skills. Claude Desktop and OpenClaw do not support Skills.",
     "add": "Add Skill",
     "addMenu": {
       "discover": "Browse in Discover",
@@ -5835,15 +5809,9 @@
     "noGlobal": "Not deployed globally",
     "filterGlobal": "Global: {{app}}",
     "globalTitle": "Global deployment",
-    "globalHint": "Changes here apply only to the selected Agent's global configuration. Project deployments and Profile selections are managed separately.",
+    "globalHint": "Changes here apply only to the selected Agent’s global configuration.",
     "noTargets": "No enabled, installed Agents support this resource.",
     "globalToggle": "{{app}} global deployment",
-    "profileTitle": "Profile references",
-    "profileHint": "These Profiles select this resource. A reference does not mean it has been deployed. Open a Profile to edit its selection.",
-    "noReferences": "No Profiles reference this resource.",
-    "referencesFailed": "Profile references could not be loaded.",
-    "globalProfile": "Global",
-    "projectProfile": "Project",
     "selectAll": "Select current list",
     "selectResource": "Select {{name}}",
     "selectedCount": "{{count}} selected",

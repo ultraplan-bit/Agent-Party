@@ -36,7 +36,7 @@ pub use payload::{
     ProfileScope, ProfileSource, NO_ACTIVE_PROMPT,
 };
 
-/// Serializes Profile mutations and connection changes across commands, tray and services.
+/// Serializes profile commands and connection edits.
 /// Callers acquire this before Agent switch locks; `apply` uses the connection-only
 /// switch path under the same guard so it never recursively acquires this mutex.
 pub(crate) static PROFILE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

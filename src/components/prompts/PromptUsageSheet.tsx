@@ -88,7 +88,7 @@ export function PromptUsageSheet({ prompt, apps, initialApp, onClose }: Props) {
   return (
     <>
       <ResourceUsageSheet
-        resource={{ kind: "prompt", id: prompt.id, name: prompt.name }}
+        resourceName={prompt.name}
         apps={apps}
         open
         suspended={Boolean(distributing || removing)}

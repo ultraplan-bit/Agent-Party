@@ -183,6 +183,18 @@ describe("AppsPage layout, grouping and diagnostics", () => {
     expect(updateButton("Codex")).toBeEnabled();
   });
 
+  it("keeps profile controls out of Agent management for installed and missing tools", async () => {
+    missing.add("codex");
+    await renderApps();
+    expect(card("Claude Code").getByRole("switch")).toBeInTheDocument();
+    expect(
+      card("Codex").getByRole("button", { name: "settings.toolInstall" }),
+    ).toBeEnabled();
+    expect(
+      screen.queryAllByRole("button", { name: /^profiles\./ }),
+    ).toHaveLength(0);
+  });
+
   it("offers uninstall for installed tools and keeps missing tools installable", async () => {
     missing.add("codex");
     await renderApps();
@@ -535,11 +547,6 @@ describe("AppsPage visibility column", () => {
     await renderApps();
     await screen.findByRole("region", { name: "appsPage.sectionNotInstalled" });
     expect(card("Codex").queryByRole("switch")).toBeNull();
-    expect(
-      card("Codex").getByRole("button", {
-        name: "profiles.environment.configureProject",
-      }),
-    ).toBeEnabled();
 
     fireEvent.click(
       card("Codex").getByRole("button", { name: "settings.toolInstall" }),

@@ -130,16 +130,6 @@ fn feedback_row_is_a_grey_line_after_the_problems() {
     );
     assert_eq!(
         feedback_text(
-            &zh(),
-            &TrayFeedback::ProfileApplied {
-                app: AppType::Claude,
-                name: "公司项目".to_string()
-            }
-        ),
-        "已把配置方案「公司项目」用到 Claude Code"
-    );
-    assert_eq!(
-        feedback_text(
             &en(),
             &TrayFeedback::Switched {
                 app: AppType::ClaudeDesktop,

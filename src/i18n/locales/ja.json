@@ -3085,7 +3085,7 @@
     "undoFailed": "元に戻せませんでした: {{reason}}",
     "library": {
       "title": "共有プロンプトライブラリ",
-      "help": "再利用できる Markdown を一元管理します。Profile と Agent は同じ文書を参照し、明示的に適用したときだけ指示ファイルを書き込みます。",
+      "help": "再利用できる Markdown プロンプトをここに保存します。各 Agent の「プロンプト」タブで適用すると、指示ファイルに書き込まれます。",
       "targetAgent": "配布先",
       "targetHint": "配布先を切り替えてもライブラリは共通です。",
       "targetFile": "グローバル指示ファイル：",
@@ -3104,7 +3104,7 @@
       "reapply": "再適用",
       "distribute": "配布",
       "distributeTitle": "{{name}} を配布",
-      "distributeHint": "Agent のグローバル配布先を選び、適用前にファイルパスを確認してください。プロジェクトには Profile から別途配置できます。",
+      "distributeHint": "対象の Agent を選び、適用前にグローバル指示ファイルのパスを確認してください。",
       "existingContent": "既存の内容を確認",
       "overwriteConsent": "選択したファイルの既存の内容をこのプロンプトで置き換えます。",
       "applySelected": "選択した Agent に適用",
@@ -3119,7 +3119,7 @@
       "removeHint": "{{path}} に適用した内容が外部で変更されていない場合のみ空にします。ファイル自体と外部の編集は保護されます。",
       "removed": "配布済み内容を空にしました。",
       "deleteTitle": "ライブラリの文書を削除",
-      "deleteHint": "共有ライブラリから「{{name}}」を削除しますか？Agent とプロジェクトの既存ファイルは残ります。参照する Profile には不足として表示されます。",
+      "deleteHint": "共有ライブラリから「{{name}}」を削除しますか？Agent とプロジェクトの既存ファイルは残ります。このプロンプトへの参照は無効になります。",
       "deleted": "ライブラリから削除しました。配布済みファイルは残っています。",
       "discardTitle": "未保存の変更を破棄しますか？",
       "discardHint": "変更はまだライブラリに保存されていません。",
@@ -3222,7 +3222,6 @@
     "defaultModel": "既定のモデル",
     "loadFailed": "プロファイルを読み込めませんでした",
     "searchPlaceholder": "プロファイル・モデル・プロバイダーを検索",
-    "empty": "この用途のプロファイルはまだありません。新規作成してください。",
     "createFromCurrent": "プロファイルを作成",
     "createAndEdit": "作成して編集",
     "createSource": {
@@ -3235,8 +3234,6 @@
       "projectHint": "プロジェクトディレクトリにあるモデル、MCP、Skills、指示を読み込みます。プロジェクトのファイルは変更しません。"
     },
     "namePlaceholder": "例：開発、イラスト",
-    "apply": "グローバルに適用",
-    "applyAgain": "再適用",
     "applied": "グローバルで使用中",
     "pendingApply": "再適用が必要",
     "pendingDeploy": "再デプロイが必要",
@@ -3274,18 +3271,10 @@
       "liveGlobal": "変更はグローバル設定に直接反映されます",
       "liveProject": "プロジェクトプロファイルを選択",
       "chooseProjectProfile": "プロジェクトプロファイルを選択",
-      "projectProfileRequired": "プロジェクト設定を編集するには、プロジェクトプロファイルを選択または作成してください。プロジェクトの選択でグローバル設定は変わりません。",
-      "syncCurrent": "現在の設定を同期",
-      "available": "使用中のプロファイルなし（{{count}} 件から選択可能）",
-      "customized": "カスタマイズ済み · プロファイルと差異あり",
-      "projectCount": "プロジェクトプロファイル（{{count}}）",
-      "active": "適用中：{{name}}",
-      "pending": "再適用が必要：{{name}}"
+      "projectProfileRequired": "プロジェクト設定を編集するには、プロジェクトプロファイルを選択または作成してください。プロジェクトの選択でグローバル設定は変わりません。"
     },
     "inEffect": {
       "global": "グローバルで有効",
-      "project": "デプロイ済みのプロファイル",
-      "none": "なし",
       "noProfile": "プロファイル未使用",
       "notDeployed": "未デプロイ",
       "deletedProfile": "削除されたプロファイル"
@@ -3311,8 +3300,6 @@
     },
     "projectDeploy": {
       "current": "このプロジェクトにデプロイ済み",
-      "button": "プロジェクトにデプロイ",
-      "again": "再デプロイ",
       "pending": "プロジェクトにデプロイ中…",
       "success": "プロファイルをプロジェクトにデプロイしました。",
       "notes": "デプロイに関する注意事項",
@@ -3329,19 +3316,6 @@
     },
     "import": {
       "completedWithNotes": "プロジェクト設定をインポートしました。注意事項を確認してください"
-    },
-    "environment": {
-      "title": "プロジェクト環境",
-      "configureProject": "プロジェクトを設定",
-      "busy": "エージェントの操作を実行中",
-      "checkFailed": "エージェントの状態を確認する必要があります",
-      "ready": "エージェントは実行可能です",
-      "recheck": "このエージェントを再確認",
-      "wslHint": "{{distro}} で検出されました。インストール先はホスト側で検出するため、この WSL 内のインストールとは異なる場合があります。デプロイには Agent Party がアクセスできる選択済みフォルダーを使用し、WSL ディストリビューションは選択しません。エージェントが同じプロジェクトを開くことを確認してください。",
-      "scopeHint": "プロジェクトのセットアップは現在 Claude Code と Codex に対応しています。",
-      "projectConfiguration": "プロジェクトのプロファイル",
-      "projectHint": "プロジェクトディレクトリを選び、プロファイルをデプロイします。インストール、更新、診断は Agent 管理に戻って行います。",
-      "prepareHint": "プロファイルは今すぐ準備できます。Agent が実行可能になり、確認に成功するとデプロイできます。"
     },
     "editor": {
       "title": "プロファイルを編集",
@@ -5055,7 +5029,7 @@
     "noun": "MCP",
     "listSeparator": "、",
     "helpTitle": "MCP の同期のしくみ",
-    "help": "「使用状況」で各 Agent のグローバル配置と Profile からの参照を確認・管理できます。一括操作は「一括管理」から行います。グローバル設定はこのライブラリを基準とし、プロバイダー切り替え時に書き直します。Claude Desktop と OpenClaw は MCP 非対応です。Pi は 1.0 以降が必要で、SSE には対応していません。",
+    "help": "各 Agent の「MCP」タブでサーバーを有効または無効にできます。複数のサーバーを操作するには「一括管理」を使います。グローバル設定はこのライブラリを基準とし、プロバイダー切り替え時に書き直します。Claude Desktop と OpenClaw は MCP 非対応です。Pi は 1.0 以降が必要で、SSE には対応していません。",
     "importFromApps": "アプリから取り込む",
     "add": "MCP を追加",
     "moreActions": "MCP のその他の操作",
@@ -5289,7 +5263,7 @@
   "skillsPage": {
     "noun": "Skill",
     "helpTitle": "Skills の同期のしくみ",
-    "help": "本体は Agent Party のフォルダーに保存されます。「使用状況」で各 Agent のグローバル配置と Profile からの参照を確認・管理できます。一括操作は「一括管理」から行います。Claude Desktop と OpenClaw は Skills 非対応です。",
+    "help": "本体は Agent Party のフォルダーに保存されます。各 Agent の「Skills」タブでスキルを有効または無効にできます。複数のスキルを操作するには「一括管理」を使います。Claude Desktop と OpenClaw は Skills 非対応です。",
     "add": "Skill を追加",
     "addMenu": {
       "discover": "「見つける」で探す",
@@ -5835,15 +5809,9 @@
     "noGlobal": "グローバル未適用",
     "filterGlobal": "グローバル：{{app}}",
     "globalTitle": "グローバル配置",
-    "globalHint": "ここでの操作は対象 Agent のグローバル設定にのみ反映されます。プロジェクトへの配置とプロファイルの選択は個別に管理します。",
+    "globalHint": "ここでの操作は対象 Agent のグローバル設定にのみ反映されます。",
     "noTargets": "このリソースに対応する、インストール済みで有効な Agent がありません。",
     "globalToggle": "{{app}} のグローバル配置",
-    "profileTitle": "参照するプロファイル",
-    "profileHint": "このリソースを選択したプロファイルです。参照は配置済みであることを意味しません。プロファイルを開いて選択を編集できます。",
-    "noReferences": "参照するプロファイルはありません。",
-    "referencesFailed": "プロファイルの参照を読み込めませんでした。",
-    "globalProfile": "グローバル",
-    "projectProfile": "プロジェクト",
     "selectAll": "現在の一覧を選択",
     "selectResource": "{{name}} を選択",
     "selectedCount": "{{count}} 件を選択",

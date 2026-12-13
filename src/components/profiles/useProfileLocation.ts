@@ -1,10 +1,6 @@
 import { useState } from "react";
 import { isWindows } from "@/lib/platform";
-import type {
-  ProfileProject,
-  ProfileScope,
-  ProjectScope,
-} from "@/lib/api/profiles";
+import type { ProfileProject, ProfileScope } from "@/lib/api/profiles";
 
 const STORAGE_KEY = "agent-party:profiles:location:v2";
 
@@ -54,30 +50,10 @@ export type ProfileLocation =
 export function useProfileLocation(
   scope: ProfileScope,
   projects: ProfileProject[] | undefined,
-  options: {
-    projectOnly?: boolean;
-    initialProjectPath?: string;
-    initialTarget?: "global" | "project";
-  } = {},
 ) {
-  const [stored, setStored] = useState<Stored>(() => {
-    const saved = read();
-    return options.initialProjectPath === undefined
-      ? options.initialTarget
-        ? {
-            ...saved,
-            [scope]: { ...saved[scope], mode: options.initialTarget },
-          }
-        : saved
-      : {
-          ...saved,
-          [scope]: { mode: "project", path: options.initialProjectPath },
-        };
-  });
+  const [stored, setStored] = useState<Stored>(read);
   const own = stored[scope];
-  const projectMode =
-    scope !== "claude-desktop" &&
-    (options.projectOnly === true || own?.mode === "project");
+  const projectMode = scope !== "claude-desktop" && own?.mode === "project";
 
   const update = (next: StoredLocation) => {
     const merged = { ...stored, [scope]: next };
@@ -109,8 +85,4 @@ export function useProfileLocation(
     setMode: (mode: "global" | "project") => update({ ...own, mode }),
     selectProject: (path: string) => update({ mode: "project", path }),
   };
-}
-
-export function isProjectScope(scope: ProfileScope): scope is ProjectScope {
-  return scope !== "claude-desktop";
 }

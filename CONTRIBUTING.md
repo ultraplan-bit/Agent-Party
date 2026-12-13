@@ -136,7 +136,7 @@ Backend (Tauri 2 + Rust)
 - **McpService**: MCP server management, importing from each tool, and syncing to live files
 - **SkillService / PromptService**: installing and syncing Skills, and each tool's prompt files
 - **ProfileService**: saving and switching project snapshots
-- **Profile operations**: `services/profile/` separates payloads, model configuration, snapshots, editing, and application. Its shared mutation lock coordinates command, tray, and connection-edit entry points.
+- **Profile operations** in `services/profile/` cover payloads, model configuration, snapshots, editing, and application. Each supported Agent page hosts its own profile controls. A shared lock serializes profile changes and connection edits.
 - **Project profile deployment**: `services/project_profile/` groups model selection, instructions, MCP, Skills, file safety, and deployment planning; `deploy.rs` keeps the apply order and rollback orchestration together. Tests live under the corresponding feature's `tests/` directory.
 - **Tool runtime**: `tool_runtime/` owns CLI discovery, local version probes, process execution, shell/environment handling, and output decoding. Commands retain application-facing tool management and installation policy.
 - **ProxyService**: starting and stopping the local routing service, and toggling local routing per tool
@@ -430,7 +430,7 @@ Backend (Tauri 2 + Rust)
 - **McpService**：MCP 服务器管理、从各工具导入、同步到 live 文件
 - **SkillService / PromptService**：Skills 的安装与同步、各工具的提示词文件
 - **ProfileService**：项目快照的保存与切换
-- **方案操作**：`services/profile/` 分别管理载荷、模型配置、快照、编辑与应用；共享变更锁统一协调命令、托盘和连接编辑入口。
+- **方案操作**由 `services/profile/` 分别管理载荷、模型配置、快照、编辑与应用。用户在各自的 Agent 应用页操作方案。共享变更锁协调方案变更与连接编辑。
 - **项目方案部署**：`services/project_profile/` 按模型选择、指令、MCP、Skills、文件安全和部署计划组织；`deploy.rs` 集中维护应用顺序与回滚流程。测试放在对应功能的 `tests/` 目录中。
 - **工具运行时**：`tool_runtime/` 负责 CLI 发现、本地版本探测、进程执行、Shell 与环境处理、输出解码；命令层保留面向应用的工具管理和安装策略。
 - **ProxyService**：本地路由服务的启停，以及各工具本地路由的开关

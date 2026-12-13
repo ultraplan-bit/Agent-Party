@@ -2,9 +2,7 @@
 
 use super::menu::INSTALL_UPDATE_ID;
 use super::snapshot::{tray_mode, TrayMode};
-use super::status::{
-    clear_app_problems, record_feedback, record_switch_failure, switch_feedback, TrayFeedback,
-};
+use super::status::{clear_app_problems, record_feedback, record_switch_failure, switch_feedback};
 use super::text::app_display_name;
 use super::{provider_needs_routing, refresh_tray_menu};
 use crate::app_config::AppType;
@@ -143,76 +141,6 @@ pub fn show_main_window(app: &tauri::AppHandle) {
             log::error!("退出轻量模式重建窗口失败: {e}");
         }
     }
-}
-
-/// 处理项目 Profile 托盘事件，返回是否已处理
-///
-/// 事件 id 为 profile_<scope>_<id>，只应用所选 Agent 的配置方案。
-pub fn handle_profile_tray_event(app: &tauri::AppHandle, event_id: &str) -> bool {
-    let Some(suffix) = event_id.strip_prefix("profile_") else {
-        return false;
-    };
-
-    // scope 是固定枚举字符串（不含下划线），uuid 只含连字符，首个下划线即分界
-    let Some((scope_str, profile_id)) = suffix.split_once('_') else {
-        log::error!("无法解析项目托盘事件: {event_id}");
-        return true;
-    };
-    let Ok(scope) = crate::services::profile::ProfileScope::parse(scope_str) else {
-        log::error!("未知的项目分组托盘事件: {event_id}");
-        return true;
-    };
-
-    log::info!("应用项目: {profile_id}（{scope_str} 组）");
-    let app_handle = app.clone();
-    let profile_id = profile_id.to_string();
-    tauri::async_runtime::spawn_blocking(move || {
-        let _serial = crate::services::profile::PROFILE_LOCK.blocking_lock();
-        let Some(app_state) = app_handle.try_state::<AppState>() else {
-            return;
-        };
-        match crate::services::profile::ProfileService::apply(app_state.inner(), &profile_id, scope)
-        {
-            Ok(warnings) => {
-                for warning in &warnings {
-                    log::warn!("[Profile] 应用项目 {profile_id} 警告: {warning}");
-                }
-                for app_type in scope.apps() {
-                    clear_app_problems(app_type);
-                }
-                // 应用项目会同时改供应商、MCP、Skills、提示词，值得说一声。
-                let profile_name = app_state
-                    .db
-                    .get_profile(&profile_id)
-                    .ok()
-                    .flatten()
-                    .map(|profile| profile.name);
-                if let (Some(name), Some(app_type)) = (profile_name, scope.apps().first()) {
-                    record_feedback(
-                        &app_handle,
-                        TrayFeedback::ProfileApplied {
-                            app: app_type.clone(),
-                            name,
-                        },
-                    );
-                }
-                crate::commands::emit_profile_apply_events(
-                    &app_handle,
-                    app_state.inner(),
-                    &profile_id,
-                    scope,
-                );
-            }
-            Err(e) => {
-                log::error!("应用项目 {profile_id} 失败: {e}");
-                if let Some(app_type) = scope.apps().first() {
-                    record_switch_failure(app_type, e.to_string());
-                }
-                refresh_tray_menu(&app_handle);
-            }
-        }
-    });
-    true
 }
 
 /// 处理供应商托盘事件（`prov:<应用>:<供应商 id>`）
@@ -403,9 +331,6 @@ pub fn handle_tray_menu_event(app: &tauri::AppHandle, event_id: &str) {
         _ => {
             if let Some(navigation) = parse_nav_id(event_id) {
                 navigate(app, navigation);
-                return;
-            }
-            if handle_profile_tray_event(app, event_id) {
                 return;
             }
             if handle_provider_tray_event(app, event_id) {

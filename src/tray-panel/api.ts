@@ -58,7 +58,7 @@ export interface PanelProvider {
 }
 
 export interface PanelRow {
-  kind: "provider" | "check" | "item" | "label" | "separator";
+  kind: "provider" | "item" | "label" | "separator";
   id: string;
   text: string;
   enabled: boolean;

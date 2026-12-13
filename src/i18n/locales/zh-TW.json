@@ -3085,7 +3085,7 @@
     "undoFailed": "無法復原：{{reason}}",
     "library": {
       "title": "共用提示詞庫",
-      "help": "統一儲存可重用的 Markdown。Profile 和 Agent 引用同一份文件，明確套用後才寫入 Agent 指令檔案。",
+      "help": "在這裡儲存可重複使用的 Markdown 提示詞。到對應 Agent 的「提示詞」頁籤套用後，才會寫入指令檔案。",
       "targetAgent": "分發目標",
       "targetHint": "切換目標不會切換提示詞庫。",
       "targetFile": "全域指令檔案：",
@@ -3104,7 +3104,7 @@
       "reapply": "重新套用",
       "distribute": "分發",
       "distributeTitle": "分發 {{name}}",
-      "distributeHint": "選擇 Agent 全域目標，套用前確認實際檔案路徑。專案可透過 Profile 單獨部署同一份文件。",
+      "distributeHint": "選擇要套用提示詞的 Agent，並在套用前確認全域指令檔案的路徑。",
       "existingContent": "查看檔案現有內容",
       "overwriteConsent": "將所選檔案的現有內容取代為此提示詞。",
       "applySelected": "套用至所選 Agent",
@@ -3119,7 +3119,7 @@
       "removeHint": "清空先前分發至 {{path}} 且未被外部修改的內容，保留檔案本身。外部修改會受到保護。",
       "removed": "已清空先前分發的內容。",
       "deleteTitle": "刪除庫中文件",
-      "deleteHint": "從共用庫刪除「{{name}}」？Agent 和專案內已分發的檔案保持不變，引用該文件的 Profile 將顯示資源遺失。",
+      "deleteHint": "確定從共用庫刪除「{{name}}」嗎？已寫入 Agent 和專案的檔案會保留。現有參照將失效。",
       "deleted": "已從資源庫刪除，已分發檔案保持不變。",
       "discardTitle": "放棄未儲存的修改？",
       "discardHint": "這些修改尚未儲存至提示詞庫。",
@@ -3222,7 +3222,6 @@
     "defaultModel": "預設模型",
     "loadFailed": "無法讀取設定方案",
     "searchPlaceholder": "搜尋方案、模型或供應商",
-    "empty": "此用途下還沒有設定方案，建立一份開始使用。",
     "createFromCurrent": "新增方案",
     "createAndEdit": "建立並編輯",
     "createSource": {
@@ -3235,8 +3234,6 @@
       "projectHint": "讀取專案目錄中已有的模型、MCP、Skills 和指令，不修改專案檔案。"
     },
     "namePlaceholder": "例如：開發、繪圖",
-    "apply": "套用至全域",
-    "applyAgain": "重新套用",
     "applied": "全域生效中",
     "pendingApply": "需要重新套用",
     "pendingDeploy": "需要重新部署",
@@ -3274,18 +3271,10 @@
       "liveGlobal": "變更會立即套用至全域設定",
       "liveProject": "請選擇專案方案",
       "chooseProjectProfile": "選擇專案方案",
-      "projectProfileRequired": "請先選擇或建立專案方案，再編輯此專案設定。選擇專案不會變更全域設定。",
-      "syncCurrent": "同步目前設定",
-      "available": "未使用方案（共 {{count}} 個可選）",
-      "customized": "已自訂 · 偏離方案",
-      "projectCount": "專案方案（{{count}}）",
-      "active": "目前生效：{{name}}",
-      "pending": "需要重新套用：{{name}}"
+      "projectProfileRequired": "請先選擇或建立專案方案，再編輯此專案設定。選擇專案不會變更全域設定。"
     },
     "inEffect": {
       "global": "全域生效中",
-      "project": "已部署方案",
-      "none": "無",
       "noProfile": "未使用方案",
       "notDeployed": "尚未部署",
       "deletedProfile": "已刪除的方案"
@@ -3311,8 +3300,6 @@
     },
     "projectDeploy": {
       "current": "已部署到此專案",
-      "button": "部署到專案",
-      "again": "重新部署",
       "pending": "正在部署到專案…",
       "success": "已將方案部署到專案。",
       "notes": "部署提示",
@@ -3329,19 +3316,6 @@
     },
     "import": {
       "completedWithNotes": "專案設定已匯入，請查看提示"
-    },
-    "environment": {
-      "title": "專案環境",
-      "configureProject": "設定專案",
-      "busy": "正在處理 Agent 操作",
-      "checkFailed": "Agent 狀態待驗證",
-      "ready": "Agent 可執行",
-      "recheck": "重新檢查此 Agent",
-      "wslHint": "在 {{distro}} 中偵測到此 Agent。安裝路徑在宿主系統中探測，可能不對應這份 WSL 安裝。部署使用 Agent Party 可存取的所選目錄，不會選擇 WSL 發行版。請確認 Agent 開啟的是同一專案。",
-      "scopeHint": "專案接入目前支援 Claude Code 和 Codex。",
-      "projectConfiguration": "專案設定方案",
-      "projectHint": "選擇專案目錄，將設定方案部署到其中。安裝、升級與診斷請返回 Agent 管理。",
-      "prepareHint": "現在可以先準備設定方案。Agent 可執行且檢查通過後，即可部署。"
     },
     "editor": {
       "title": "編輯設定方案",
@@ -5055,7 +5029,7 @@
     "noun": "MCP",
     "listSeparator": "、",
     "helpTitle": "MCP 怎麼同步",
-    "help": "在「使用情況」中管理各 Agent 的全域部署並查看 Profile 引用；批次操作請先進入「批次管理」。全域設定以資源庫為準，切換供應商時依此重寫。Claude Desktop、OpenClaw 不支援 MCP；Pi 需要 1.0 以上，且不支援 SSE。",
+    "help": "在各 Agent 的 MCP 頁籤中啟用或停用服務。使用「批次管理」可同時處理多個項目。全域設定以資源庫為準，切換供應商時依此重寫。Claude Desktop、OpenClaw 不支援 MCP；Pi 需要 1.0 以上，且不支援 SSE。",
     "importFromApps": "從應用匯入",
     "add": "新增 MCP",
     "moreActions": "MCP 的更多操作",
@@ -5289,7 +5263,7 @@
   "skillsPage": {
     "noun": "Skill",
     "helpTitle": "Skills 怎麼同步",
-    "help": "主副本儲存在 Agent Party 的目錄中。在「使用情況」中管理各 Agent 的全域部署並查看 Profile 引用；批次操作請先進入「批次管理」。Claude Desktop、OpenClaw 不支援 Skills。",
+    "help": "主副本儲存在 Agent Party 的目錄中。在各 Agent 的 Skills 頁籤中啟用或停用技能。使用「批次管理」可同時處理多個項目。Claude Desktop、OpenClaw 不支援 Skills。",
     "add": "新增 Skill",
     "addMenu": {
       "discover": "在探索裡瀏覽",
@@ -5835,15 +5809,9 @@
     "noGlobal": "未全域啟用",
     "filterGlobal": "全域：{{app}}",
     "globalTitle": "全域部署",
-    "globalHint": "這裡的操作只修改對應 Agent 的全域設定。專案部署和方案選擇分別管理。",
+    "globalHint": "這裡的操作只修改對應 Agent 的全域設定。",
     "noTargets": "暫無已安裝且已啟用的 Agent 支援此資源。",
     "globalToggle": "{{app}} 全域部署",
-    "profileTitle": "方案引用",
-    "profileHint": "以下方案選擇了此資源，引用不代表已經部署。點擊方案可編輯其資源選擇。",
-    "noReferences": "暫無方案引用此資源。",
-    "referencesFailed": "無法讀取方案引用。",
-    "globalProfile": "全域",
-    "projectProfile": "區域",
     "selectAll": "選取目前清單",
     "selectResource": "選取 {{name}}",
     "selectedCount": "已選取 {{count}} 項",

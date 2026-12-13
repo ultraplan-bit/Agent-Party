@@ -6,173 +6,84 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Profile, ProfileScope } from "@/lib/api/profiles";
+import { describe, expect, it, vi } from "vitest";
 import {
   ResourceGlobalToggle,
   ResourceUsageSheet,
 } from "@/components/resources/ResourceUsageSheet";
 
-const mocks = vi.hoisted(() => ({
-  profiles: [] as Profile[],
-  pending: false,
-  error: false,
-  query: vi.fn(),
-  retry: vi.fn(),
-}));
-
-vi.mock("@/lib/query/profiles", () => ({
-  useProfilesQuery: () => {
-    mocks.query();
-    return {
-      data: { profiles: mocks.profiles },
-      isPending: mocks.pending,
-      isError: mocks.error,
-      refetch: mocks.retry,
-    };
-  },
-}));
-vi.mock("@/components/profiles/ProfileEditPanel", () => ({
-  ProfileEditPanel: ({
-    profile,
-    scope,
-    initialTab,
-    onClose,
-  }: {
-    profile: Profile;
-    scope: ProfileScope;
-    initialTab: string;
-    onClose: () => void;
-  }) => (
-    <div data-testid="profile-editor">
-      {profile.id} {scope} {profile.target} {initialTab}
-      <button onClick={onClose}>Return to usage</button>
-    </div>
-  ),
-}));
-
-function profile(
-  id: string,
-  scope: ProfileScope,
-  target: Profile["target"],
-): Profile {
-  const empty = { claude: null, codex: null, "claude-desktop": null };
-  return {
-    id,
-    name: id,
-    target,
-    payload: {
-      providers: empty,
-      skills: { ...empty, [scope]: ["resource"] },
-      mcp: { ...empty, [scope]: ["resource"] },
-      prompts: { ...empty, [scope]: "resource" },
-    },
-  };
-}
-
-beforeEach(() => {
-  mocks.profiles = [
-    profile("Claude global", "claude", "global"),
-    profile("Claude project", "claude", "project"),
-    profile("Codex project", "codex", "project"),
-    profile("Hidden Agent", "claude-desktop", "global"),
-  ];
-  mocks.pending = false;
-  mocks.error = false;
-});
+const useProfilesQuery = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/query/profiles", () => ({ useProfilesQuery }));
 
 describe("resource usage", () => {
-  it.each(["skill", "mcp", "prompt"] as const)(
-    "shows %s references independently of global deployment",
-    (kind) => {
-      const toggle = vi.fn();
-      render(
-        <ResourceUsageSheet
-          resource={{ kind, id: "resource", name: "Guizang" }}
-          apps={["claude", "codex"]}
-          open
-          onOpenChange={vi.fn()}
-        >
-          <ResourceGlobalToggle app="claude" enabled onToggle={toggle} />
-          <ResourceGlobalToggle
-            app="codex"
-            enabled={false}
-            onToggle={vi.fn()}
-          />
-        </ResourceUsageSheet>,
-      );
-      const references = screen.getByRole("region", {
-        name: "resourceUsage.profileTitle",
-      });
-      expect(within(references).getByText("Claude global")).toBeVisible();
-      expect(within(references).getByText("Claude project")).toBeVisible();
-      expect(within(references).getByText("Codex project")).toBeVisible();
-      expect(screen.queryByText("Hidden Agent")).not.toBeInTheDocument();
-      expect(screen.getByText("resourceUsage.profileHint")).toBeVisible();
-      const switches = screen.getAllByRole("switch");
-      expect(switches[0]).toBeChecked();
-      expect(switches[1]).not.toBeChecked();
-      fireEvent.click(switches[0]);
-      expect(toggle).toHaveBeenCalledWith(false);
-      expect(within(references).getAllByRole("button")).toHaveLength(3);
-    },
-  );
-
-  it("opens the correct Agent and resource tab, then returns to usage", async () => {
+  it("shows only global deployment controls without loading profiles", () => {
+    const toggle = vi.fn();
     render(
       <ResourceUsageSheet
-        resource={{ kind: "prompt", id: "resource", name: "Guizang" }}
+        resourceName="Guizang"
         apps={["claude", "codex"]}
         open
         onOpenChange={vi.fn()}
       >
-        <span>Global controls</span>
+        <ResourceGlobalToggle app="claude" enabled onToggle={toggle} />
+        <ResourceGlobalToggle app="codex" enabled={false} onToggle={vi.fn()} />
       </ResourceUsageSheet>,
     );
-    fireEvent.click(screen.getByRole("button", { name: /Codex project/ }));
-    expect(await screen.findByTestId("profile-editor")).toHaveTextContent(
-      "Codex project codex project instructions",
-    );
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Return to usage" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Guizang" }));
+    const deployment = dialog.getByRole("region", {
+      name: "resourceUsage.globalTitle",
+    });
+    expect(dialog.getAllByRole("region")).toHaveLength(1);
     expect(
-      await screen.findByRole("dialog", { name: "Guizang" }),
+      within(deployment).getByText("resourceUsage.globalHint"),
     ).toBeVisible();
-    expect(screen.queryByTestId("profile-editor")).not.toBeInTheDocument();
+    const switches = within(deployment).getAllByRole("switch");
+    expect(switches[0]).toBeChecked();
+    expect(switches[1]).not.toBeChecked();
+    fireEvent.click(switches[0]);
+    expect(toggle).toHaveBeenCalledWith(false);
+    expect(useProfilesQuery).not.toHaveBeenCalled();
   });
 
-  it("does not report no references when loading fails and offers retry", () => {
-    mocks.error = true;
+  it("shows an empty state when there are no available Agents", () => {
     render(
       <ResourceUsageSheet
-        resource={{ kind: "skill", id: "resource", name: "Guizang" }}
-        apps={["claude"]}
+        resourceName="Guizang"
+        apps={[]}
         open
         onOpenChange={vi.fn()}
       >
-        <span>Global controls</span>
+        <ResourceGlobalToggle app="claude" enabled onToggle={vi.fn()} />
       </ResourceUsageSheet>,
     );
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "resourceUsage.referencesFailed",
-    );
-    expect(
-      screen.queryByText("resourceUsage.noReferences"),
-    ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "common.retry" }));
-    expect(mocks.retry).toHaveBeenCalledOnce();
+    expect(screen.getByText("resourceUsage.noTargets")).toBeVisible();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
   });
 
-  it("loads references only when opened and restores keyboard focus on close", async () => {
+  it("offers a retry when a global write fails", () => {
+    const retry = vi.fn();
+    render(
+      <ResourceGlobalToggle
+        app="claude"
+        enabled={false}
+        onToggle={vi.fn()}
+        error="Write failed"
+        onRetry={retry}
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Write failed");
+    fireEvent.click(screen.getByRole("button", { name: "common.retry" }));
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it("restores keyboard focus on close", async () => {
     function Example() {
       const [open, setOpen] = useState(false);
       return (
         <>
           <button onClick={() => setOpen(true)}>Usage</button>
           <ResourceUsageSheet
-            resource={{ kind: "skill", id: "resource", name: "Guizang" }}
+            resourceName="Guizang"
             apps={["claude"]}
             open={open}
             onOpenChange={setOpen}
@@ -187,20 +98,18 @@ describe("resource usage", () => {
       );
     }
     render(<Example />);
-    expect(mocks.query).not.toHaveBeenCalled();
     const button = screen.getByRole("button", { name: "Usage" });
     button.focus();
     fireEvent.click(button);
-    expect(mocks.query).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "common.close" }));
     await waitFor(() => expect(button).toHaveFocus());
   });
 
-  it("blocks close and Profile edits while a global write is pending", () => {
+  it("blocks close and disables the switch while a global write is pending", () => {
     const close = vi.fn();
     render(
       <ResourceUsageSheet
-        resource={{ kind: "skill", id: "resource", name: "Guizang" }}
+        resourceName="Guizang"
         apps={["claude"]}
         open
         onOpenChange={close}
@@ -215,9 +124,6 @@ describe("resource usage", () => {
       </ResourceUsageSheet>,
     );
     expect(screen.getByRole("switch")).toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: /Claude project/ }),
-    ).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "common.close" }));
     expect(close).not.toHaveBeenCalled();
   });
@@ -230,7 +136,7 @@ describe("resource usage", () => {
         <>
           <button onClick={() => setOpen(true)}>Usage</button>
           <ResourceUsageSheet
-            resource={{ kind: "prompt", id: "resource", name: "Guizang" }}
+            resourceName="Guizang"
             apps={["claude"]}
             open={open}
             suspended={suspended}
