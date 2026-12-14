@@ -143,9 +143,11 @@ export function useClaudeModelFetch({
     isFetchedModel,
   );
   const [isFetchingModels, setIsFetchingModels] = useState(false);
+  const [fetchUnavailable, setFetchUnavailable] = useState(false);
   const modelsRequestRef = useRef(0);
   useEffect(() => {
     modelsRequestRef.current += 1;
+    setFetchUnavailable(false);
     setIsFetchingModels(false);
     return () => {
       modelsRequestRef.current += 1;
@@ -164,6 +166,7 @@ export function useClaudeModelFetch({
   const showModelFetchResult = useCallback(
     (count: number) => {
       if (count === 0) {
+        setFetchUnavailable(true);
         toast.info(t("providerForm.fetchModelsEmpty"));
       } else if (!opensModelPicker) {
         toast.success(t("providerForm.fetchModelsSuccess", { count }));
@@ -181,6 +184,7 @@ export function useClaudeModelFetch({
       return;
     }
     const request = ++modelsRequestRef.current;
+    setFetchUnavailable(false);
     setIsFetchingModels(true);
     fetchModelsForConfig(
       baseUrl,
@@ -201,6 +205,7 @@ export function useClaudeModelFetch({
       .catch((err) => {
         if (request !== modelsRequestRef.current) return;
         console.warn("[ModelFetch] Failed:", err);
+        setFetchUnavailable(true);
         showFetchModelsError(err, t);
       })
       .finally(() => {
@@ -231,6 +236,7 @@ export function useClaudeModelFetch({
 
     const requestId = copilotModelsRequestRef.current + 1;
     copilotModelsRequestRef.current = requestId;
+    setFetchUnavailable(false);
     setModelsLoading(true);
     const fetchModels = selectedGitHubAccountId
       ? copilotGetModelsForAccount(selectedGitHubAccountId)
@@ -243,6 +249,7 @@ export function useClaudeModelFetch({
         if (models.length === 0) {
           // Copilot Free 账号的模型都不允许在模型选择器中使用，会被后端过滤成空
           toast.info(t("copilot.noPickerModelsClaude"));
+          setFetchUnavailable(true);
         } else {
           showModelFetchResult(models.length);
         }
@@ -250,6 +257,7 @@ export function useClaudeModelFetch({
       .catch((err) => {
         if (copilotModelsRequestRef.current !== requestId) return;
         console.warn("[Copilot] Failed to fetch models:", err);
+        setFetchUnavailable(true);
         toast.error(
           t("copilot.loadModelsFailed", {
             defaultValue: "加载 Copilot 模型列表失败",
@@ -281,6 +289,7 @@ export function useClaudeModelFetch({
 
     const requestId = codexOauthModelsRequestRef.current + 1;
     codexOauthModelsRequestRef.current = requestId;
+    setFetchUnavailable(false);
     setCodexOauthModelsLoading(true);
     fetchCodexOauthModels(selectedCodexAccountId)
       .then((models) => {
@@ -291,6 +300,7 @@ export function useClaudeModelFetch({
       .catch((err) => {
         if (codexOauthModelsRequestRef.current !== requestId) return;
         console.warn("[CodexOAuth] Failed to fetch models:", err);
+        setFetchUnavailable(true);
         showFetchModelsError(err, t);
       })
       .finally(() => {
@@ -318,6 +328,7 @@ export function useClaudeModelFetch({
 
     const requestId = xaiOauthModelsRequestRef.current + 1;
     xaiOauthModelsRequestRef.current = requestId;
+    setFetchUnavailable(false);
     setXaiOauthModelsLoading(true);
     fetchXaiOauthModels(selectedXaiAccountId)
       .then((models) => {
@@ -328,6 +339,7 @@ export function useClaudeModelFetch({
       .catch((err) => {
         if (xaiOauthModelsRequestRef.current !== requestId) return;
         console.warn("[XaiOAuth] Failed to fetch models:", err);
+        setFetchUnavailable(true);
         showFetchModelsError(err, t);
       })
       .finally(() => {
@@ -346,6 +358,7 @@ export function useClaudeModelFetch({
   // Without an explicit authenticated account, keep results session-only.
   useEffect(() => {
     copilotModelsRequestRef.current += 1;
+    setFetchUnavailable(false);
     if (!copilotCacheIdentity) setCopilotModels([]);
     setModelsLoading(false);
     return () => {
@@ -362,6 +375,7 @@ export function useClaudeModelFetch({
 
   useEffect(() => {
     codexOauthModelsRequestRef.current += 1;
+    setFetchUnavailable(false);
     if (!codexCacheIdentity) setCodexOauthModels([]);
     setCodexOauthModelsLoading(false);
     return () => {
@@ -378,6 +392,7 @@ export function useClaudeModelFetch({
 
   useEffect(() => {
     xaiOauthModelsRequestRef.current += 1;
+    setFetchUnavailable(false);
     if (!xaiCacheIdentity) setXaiOauthModels([]);
     setXaiOauthModelsLoading(false);
     return () => {
@@ -418,6 +433,7 @@ export function useClaudeModelFetch({
     isFetchingModels,
     withSuggestions,
     modelFetchLoading,
+    fetchUnavailable,
     handleModelFetchClick,
   };
 }

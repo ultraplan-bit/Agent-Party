@@ -34,6 +34,7 @@ interface FetchedModelPickerProps {
   onApply: (selection: FetchedModelSelection) => void;
   onFetch: () => void;
   isFetching: boolean;
+  retry?: boolean;
   /**
    * 按这个地址和预设查每个模型的窗口、推理、图片输入，显示在行里（只读）。
    * 和加入后补参数用的是同一套查法，看到的就是会补进去的值。
@@ -64,6 +65,7 @@ export function FetchedModelPicker({
   onApply,
   onFetch,
   isFetching,
+  retry,
   metadataSource,
 }: FetchedModelPickerProps) {
   const { t } = useTranslation();
@@ -98,12 +100,16 @@ export function FetchedModelPicker({
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
         ) : hasModels ? (
           <ListChecks className="h-3.5 w-3.5" />
+        ) : retry ? (
+          <RefreshCw className="h-3.5 w-3.5" />
         ) : (
           <Download className="h-3.5 w-3.5" />
         )}
         {hasModels
           ? t("providerForm.modelPicker.title")
-          : t("providerForm.fetchModels")}
+          : retry
+            ? t("common.retry")
+            : t("providerForm.fetchModels")}
       </Button>
 
       {/* 选择页只在打开时挂载：每次打开按当时的列表重新起草勾选 */}

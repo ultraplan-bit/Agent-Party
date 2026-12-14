@@ -304,7 +304,9 @@ function ProfileEditForm({
     });
   const draft = serializeDraft(name, config);
   const initialDraft = useRef(draft);
+  const savedDraft = useRef(config);
   const syncDraft = (savedName: string, savedConfig: ProfileConfig) => {
+    savedDraft.current = savedConfig;
     initialDraft.current = serializeDraft(savedName, savedConfig);
     setName(savedName);
     setConfig(savedConfig);
@@ -886,6 +888,8 @@ function ProfileEditForm({
                       projectPath={projectPath}
                       config={config}
                       provider={provider}
+                      saved={savedDraft.current}
+                      connection={connectionStatus.data}
                       prompt={selectedPrompt}
                       resources={resources}
                       currentMcpIds={Object.values(mcp)

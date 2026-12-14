@@ -9,11 +9,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Download, Loader2 } from "lucide-react";
+import { Download, Loader2, RefreshCw } from "lucide-react";
+import { ModelFetchHint } from "../ModelFetchHint";
 import { ModelDropdown } from "../shared";
 import type { CodexFieldValues } from "./codexFieldValues";
 import { AUTO_REVIEW_DEFAULT, type CodexCatalog } from "./useCodexCatalog";
 import { CODEX_REASONING_LEVELS } from "./catalogRows";
+import { NumberShortcuts } from "../shared/NumberShortcuts";
+import { PositiveIntegerInput } from "../shared/PositiveIntegerInput";
 import type { CodexModelFetch } from "./useCodexModelFetch";
 import { labelWithHelp } from "./CodexFieldLabel";
 const EFFORT_INHERIT = "__inherit__";
@@ -28,6 +31,7 @@ interface DefaultModelProps
   defaultModelSuggestions: CodexCatalog["defaultModelSuggestions"];
   handleFetchModels: CodexModelFetch["handleFetchModels"];
   isFetchingModels: boolean;
+  fetchUnavailable: boolean;
 }
 export function CodexDefaultModelField({
   appId,
@@ -41,8 +45,12 @@ export function CodexDefaultModelField({
   defaultModelSuggestions,
   handleFetchModels,
   isFetchingModels,
+  fetchUnavailable,
 }: DefaultModelProps) {
   const { t } = useTranslation();
+  const fetchLabel = fetchUnavailable
+    ? t("common.retry")
+    : t("providerForm.fetchModels");
   const isGrokBuild = appId === "grokbuild";
   return (
     (category !== "official" || variant === "models") &&
@@ -81,9 +89,9 @@ export function CodexDefaultModelField({
           />
           {/* 有模型列表时用列表上的「获取模型列表」，这里不再放一个。 */}
           {!canEditCatalog && (
-            <HoverTip content={t("providerForm.fetchModels")}>
+            <HoverTip content={fetchLabel}>
               <Button
-                aria-label={t("providerForm.fetchModels")}
+                aria-label={fetchLabel}
                 type="button"
                 variant="outline"
                 size="icon"
@@ -93,6 +101,8 @@ export function CodexDefaultModelField({
               >
                 {isFetchingModels ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
+                ) : fetchUnavailable ? (
+                  <RefreshCw className="h-4 w-4" />
                 ) : (
                   <Download className="h-4 w-4" />
                 )}
@@ -106,6 +116,7 @@ export function CodexDefaultModelField({
             />
           )}
         </div>
+        {!canEditCatalog && fetchUnavailable && <ModelFetchHint />}
       </div>
     )
   );
@@ -284,15 +295,29 @@ export function CodexSecondaryModelFields({
             }),
             "codexAgentMaxThreads",
           )}
-          <Input
-            id="codexAgentMaxThreads"
-            value={agentMaxThreads}
-            inputMode="numeric"
-            onChange={(event) => onAgentMaxThreadsChange(event.target.value)}
-            placeholder={t("codexConfig.agentMaxThreadsPlaceholder", {
-              defaultValue: "留空则用 Codex 默认值",
-            })}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <NumberShortcuts
+              label={t("codexConfig.agentMaxThreadsLabel")}
+              value={agentMaxThreads ?? ""}
+              options={[1, 3, 6].map((value) => ({
+                value,
+                label: String(value),
+              }))}
+              onChange={onAgentMaxThreadsChange}
+            />
+            <PositiveIntegerInput
+              className="min-w-36 flex-1"
+              id="codexAgentMaxThreads"
+              keepDraft={variant === "models"}
+              value={agentMaxThreads}
+              inputMode="numeric"
+              onChange={(event) => onAgentMaxThreadsChange(event.target.value)}
+              placeholder={t("codexConfig.agentMaxThreadsPlaceholder", {
+                defaultValue: "留空则用 Codex 默认值",
+              })}
+            />
+          </div>
+          <p className="text-xs text-fg-2">{t("guidedModels.parallelHint")}</p>
           {multiAgentV2Total !== undefined && (
             <p className="text-xs leading-relaxed text-fg-2">
               {t("codexConfig.agentMaxThreadsV2Override", {

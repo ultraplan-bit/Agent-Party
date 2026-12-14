@@ -14,6 +14,7 @@ import {
   type FetchedModelSelection,
 } from "./FetchedModelPicker";
 import { ModelDropdown } from "./shared";
+import { ModelFetchHint } from "./ModelFetchHint";
 import {
   hasClaudeOneMMarker,
   stripClaudeOneMMarker,
@@ -97,6 +98,7 @@ interface ClaudeStackModelsFieldProps {
   /** 从上游取到的模型：批量勾选和每行的下拉都用它。 */
   fetchedModels: FetchedModel[];
   onFetchModels: () => void;
+  fetchUnavailable?: boolean;
   isFetchingModels: boolean;
   /** 供应商地址：选择弹窗按它查各模型的窗口等参数。 */
   baseUrl?: string;
@@ -111,6 +113,7 @@ export function ClaudeStackModelsField({
   onRowsChange,
   fetchedModels,
   onFetchModels,
+  fetchUnavailable,
   isFetchingModels,
   baseUrl = "",
 }: ClaudeStackModelsFieldProps) {
@@ -163,6 +166,7 @@ export function ClaudeStackModelsField({
               onApply={applyFetchedModels}
               onFetch={onFetchModels}
               isFetching={isFetchingModels}
+              retry={fetchUnavailable}
               metadataSource={{ baseUrl }}
             />
             <Button
@@ -181,6 +185,7 @@ export function ClaudeStackModelsField({
         </div>
       </div>
 
+      {fetchUnavailable && <ModelFetchHint />}
       {rows.length === 0 ? (
         <p className="text-xs leading-relaxed text-fg-2">
           {t("providerForm.stackModelsEmpty", {

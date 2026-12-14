@@ -137,6 +137,38 @@ describe("Codex model list drag handles", () => {
     expect(screen.getByRole("button", { name: DRAG_HANDLE })).toBeDisabled();
   });
 
+  it.each(["model-1", "outside"])(
+    "explicitly replaces %s and preserves catalog row metadata",
+    async (codexModel) => {
+      const props = makeProps({
+        codexModel,
+        catalogModels: [
+          { model: "model-1" },
+          { model: "model-2", contextWindow: "128000" },
+        ],
+      });
+      render(<Harness {...props} />);
+      expect(
+        screen.queryByText(/^(codexConfig\.catalogDefault|默认)$/) !== null,
+      ).toBe(codexModel === "model-1");
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: /^(codexConfig\.setDefaultModel|设为默认) model-2$/,
+        }),
+      );
+      expect(props.onModelChange).toHaveBeenCalledWith("model-2");
+      await waitFor(() =>
+        expect(props.onCatalogModelsChange).toHaveBeenLastCalledWith([
+          expect.objectContaining({
+            model: "model-2",
+            contextWindow: "128000",
+          }),
+          expect.objectContaining({ model: "model-1" }),
+        ]),
+      );
+    },
+  );
+
   it("moves a row to the top with the keyboard and makes it the default", async () => {
     const props = makeProps({
       catalogModels: [{ model: "model-1" }, { model: "model-2" }],

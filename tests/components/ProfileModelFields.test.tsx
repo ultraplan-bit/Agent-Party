@@ -73,6 +73,87 @@ beforeEach(() => {
 });
 
 describe("Profile models reuse provider editing", () => {
+  it("changes only the targeted Codex settings and keeps exact custom inputs", () => {
+    renderWithQueryClient(
+      <Harness
+        scope="codex"
+        provider={{ id: "local", name: "Local", settingsConfig: {} }}
+        initial={{
+          model: "demo",
+          modelCatalog: { models: [{ model: "demo", contextWindow: 200000 }] },
+          modelSettings: { "agents.max_threads": "11" },
+        }}
+      />,
+    );
+    expect(screen.queryByText("256K")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("guidedModels.balanced"));
+    expect(draft().modelSettings).toEqual({
+      model_reasoning_effort: "medium",
+      plan_mode_reasoning_effort: "high",
+      "agents.max_threads": "11",
+    });
+    fireEvent.click(screen.getByText("200K"));
+    fireEvent.click(screen.getByText("90%"));
+    fireEvent.click(screen.getByRole("button", { name: "3" }));
+    expect(draft().modelSettings).toMatchObject({
+      model_context_window: "200000",
+      model_auto_compact_token_limit: "180000",
+      "agents.max_threads": "3",
+    });
+    fireEvent.change(
+      screen.getByRole("spinbutton", { name: "codexConfig.autoCompactLimit" }),
+      { target: { value: "159001" } },
+    );
+    expect(draft().modelSettings.model_auto_compact_token_limit).toBe("159001");
+    const threshold = screen.getByRole("spinbutton", {
+      name: "codexConfig.autoCompactLimit",
+    });
+    for (const value of ["-5", "0", "1.5"]) {
+      fireEvent.change(threshold, { target: { value } });
+      expect(draft().modelSettings.model_auto_compact_token_limit).toBe(value);
+      expect(threshold).toHaveAttribute("aria-invalid", "true");
+      expect(screen.getByText("guidedModels.positiveInteger")).toBeVisible();
+    }
+    fireEvent.change(threshold, { target: { value: "" } });
+    expect(draft().modelSettings.model_auto_compact_token_limit).toBe("");
+    expect(screen.queryByText("guidedModels.positiveInteger")).toBeNull();
+    expect(draft().model).toBe("demo");
+  });
+
+  it("keeps distinct role models until confirmed and preserves custom labels", () => {
+    renderWithQueryClient(
+      <Harness
+        scope="claude"
+        provider={{ id: "local", name: "Local", settingsConfig: {} }}
+        initial={{
+          model: "main",
+          modelSettings: {
+            ANTHROPIC_DEFAULT_HAIKU_MODEL: "other",
+            ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME: "My custom label",
+          },
+        }}
+      />,
+    );
+    const unify = screen.getByRole("button", { name: "guidedModels.unified" });
+    fireEvent.click(unify);
+    fireEvent.click(screen.getByText("common.cancel"));
+    expect(draft().modelSettings.ANTHROPIC_DEFAULT_HAIKU_MODEL).toBe("other");
+    fireEvent.click(unify);
+    fireEvent.click(screen.getByText("guidedModels.confirm"));
+    expect(draft().modelSettings).toMatchObject({
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: "main",
+      ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME: "My custom label",
+      CLAUDE_CODE_SUBAGENT_MODEL: "main",
+    });
+    fireEvent.change(
+      screen.getByLabelText("profiles.editor.model", { selector: "input" }),
+      { target: { value: "next" } },
+    );
+    expect(draft().modelSettings.CLAUDE_CODE_SUBAGENT_MODEL).toBe("next");
+    fireEvent.click(screen.getByText("guidedModels.separate"));
+    expect(screen.getByDisplayValue("My custom label")).toBeVisible();
+  });
+
   it("keeps an initially empty model input focused while typing and restoring its value", () => {
     const provider: Provider = {
       id: "empty",

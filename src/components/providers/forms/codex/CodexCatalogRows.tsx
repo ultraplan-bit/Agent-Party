@@ -10,7 +10,8 @@ import { CSS } from "@dnd-kit/utilities";
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { Input } from "@/components/ui/input";
-import { GripVertical, Trash2 } from "lucide-react";
+import { PositiveIntegerInput } from "../shared/PositiveIntegerInput";
+import { Check, GripVertical, Trash2 } from "lucide-react";
 import { GptContextWindowHint, ModelDropdown } from "../shared";
 import { type FetchedModel } from "@/lib/api/model-fetch";
 import { cn } from "@/lib/utils";
@@ -73,6 +74,8 @@ export function CodexCatalogRows({
   catalogRows,
   catalogDragSensors,
   handleCatalogDragEnd,
+  handleSetDefaultModel,
+  defaultRowId,
   handleUpdateCatalogRow,
   handleSelectFetchedCatalogModel,
   handleRemoveCatalogRow,
@@ -81,6 +84,8 @@ export function CodexCatalogRows({
   catalogRows: CodexCatalog["catalogRows"];
   catalogDragSensors: CodexCatalog["catalogDragSensors"];
   handleCatalogDragEnd: CodexCatalog["handleCatalogDragEnd"];
+  handleSetDefaultModel: CodexCatalog["handleSetDefaultModel"];
+  defaultRowId: CodexCatalog["defaultRowId"];
   handleUpdateCatalogRow: CodexCatalog["handleUpdateCatalogRow"];
   handleSelectFetchedCatalogModel: CodexCatalog["handleSelectFetchedCatalogModel"];
   handleRemoveCatalogRow: CodexCatalog["handleRemoveCatalogRow"];
@@ -90,7 +95,7 @@ export function CodexCatalogRows({
   return (
     <div className="space-y-2">
       {/* 列头：md+ 显示 */}
-      <div className="hidden grid-cols-[minmax(0,1fr)_minmax(0,1fr)_140px_minmax(0,1fr)_36px] gap-2 pe-1 ps-6 text-xs font-medium text-fg-2 md:grid">
+      <div className="hidden grid-cols-[minmax(0,1fr)_minmax(0,1fr)_112px_minmax(0,1fr)_116px] gap-2 pe-1 ps-6 text-xs font-medium text-fg-2 md:grid">
         <span>
           {t("codexConfig.catalogColumnDisplay", {
             defaultValue: "菜单显示名",
@@ -131,7 +136,7 @@ export function CodexCatalogRows({
                 id={row.rowId}
                 canDrag={catalogRows.length > 1}
               >
-                <div className="grid grid-cols-1 gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_140px_minmax(0,1fr)_36px]">
+                <div className="grid grid-cols-1 gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_112px_minmax(0,1fr)_116px]">
                   <Input
                     value={row.displayName ?? ""}
                     onChange={(event) =>
@@ -163,7 +168,7 @@ export function CodexCatalogRows({
                       aria-label={t("codexConfig.catalogColumnModel", {
                         defaultValue: "实际请求模型",
                       })}
-                      className="flex-1"
+                      className="min-w-0 flex-1"
                     />
                     {fetchedModels.length > 0 && (
                       <ModelDropdown
@@ -174,14 +179,14 @@ export function CodexCatalogRows({
                       />
                     )}
                   </div>
-                  <Input
+                  <PositiveIntegerInput
                     type="number"
                     min={1}
                     inputMode="numeric"
                     value={row.contextWindow ?? ""}
                     onChange={(event) =>
                       handleUpdateCatalogRow(index, {
-                        contextWindow: event.target.value.replace(/[^\d]/g, ""),
+                        contextWindow: event.target.value,
                       })
                     }
                     placeholder={t("codexConfig.contextWindowPlaceholder", {
@@ -205,20 +210,44 @@ export function CodexCatalogRows({
                       })
                     }
                   />
-                  <HoverTip
-                    content={t("common.delete", { defaultValue: "删除" })}
-                  >
-                    <Button
-                      aria-label={t("common.delete", { defaultValue: "删除" })}
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="text-fg-2 hover:text-destructive"
-                      onClick={() => handleRemoveCatalogRow(index)}
+                  <div className="flex items-center justify-between gap-1">
+                    {defaultRowId === row.rowId ? (
+                      <span className="inline-flex min-h-control min-w-0 flex-1 items-center justify-center gap-1 text-center text-xs font-medium text-success-text [overflow-wrap:anywhere]">
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        {t("codexConfig.catalogDefault")}
+                      </span>
+                    ) : handleSetDefaultModel ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="neutral"
+                        className="h-auto min-h-control-sm min-w-0 flex-1 whitespace-normal px-1 text-xs [overflow-wrap:anywhere]"
+                        aria-label={
+                          t("codexConfig.setDefaultModel") + " " + row.model
+                        }
+                        disabled={!row.model.trim()}
+                        onClick={() => handleSetDefaultModel(row.model)}
+                      >
+                        {t("codexConfig.setDefaultModel")}
+                      </Button>
+                    ) : null}
+                    <HoverTip
+                      content={t("common.delete", { defaultValue: "删除" })}
                     >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </HoverTip>
+                      <Button
+                        aria-label={t("common.delete", {
+                          defaultValue: "删除",
+                        })}
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="text-fg-2 hover:text-destructive"
+                        onClick={() => handleRemoveCatalogRow(index)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </HoverTip>
+                  </div>
                   <GptContextWindowHint
                     modelId={row.model}
                     contextWindow={row.contextWindow}

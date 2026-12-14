@@ -6,7 +6,7 @@ import {
   within,
 } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestQueryClient } from "../utils/testQueryClient";
 import { ProfileEditPanel } from "@/components/profiles/ProfileEditPanel";
 import type { Profile, ProfileScope, ProfileTarget } from "@/lib/api/profiles";
@@ -101,6 +101,11 @@ function renderInContentArea(ui: React.ReactElement) {
 
 describe("ProfileAddProvider real AddProviderDialog integration", () => {
   let providersByApp: Record<string, Record<string, Provider>>;
+
+  // Load the real lazy dialog outside the interaction timeout on cold runs.
+  beforeAll(async () => {
+    await import("@/components/profiles/ProfileAddProvider");
+  }, 30_000);
 
   beforeEach(() => {
     document.getElementById("content-area")?.remove();

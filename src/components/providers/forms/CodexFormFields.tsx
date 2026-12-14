@@ -166,6 +166,7 @@ export function CodexFormFields(props: CodexFormFieldsProps) {
       defaultModelSuggestions={defaultModelSuggestions}
       handleFetchModels={handleFetchModels}
       isFetchingModels={isFetchingModels}
+      fetchUnavailable={modelFetch.fetchUnavailable}
     />
   );
   // 完整 URL 跟着地址框（托管 OAuth 端点由 adapter 硬定向，没有这个开关）。

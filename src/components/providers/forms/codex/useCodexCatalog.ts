@@ -281,6 +281,24 @@ export function useCodexCatalog(
     ],
   );
 
+  // 显式选择时，即使原默认模型不在列表中也要一起更新 model。
+  const handleSetDefaultModel = useCallback(
+    (modelId: string) => {
+      if (!firstRowIsDefault) return;
+      const model = modelId.trim();
+      if (!model || model === trimmedDefaultModel) return;
+      onModelChange?.(model);
+      commitCatalogRows(withDefaultModelFirst(catalogRowsRef.current, model));
+    },
+    [
+      catalogRowsRef,
+      commitCatalogRows,
+      firstRowIsDefault,
+      onModelChange,
+      trimmedDefaultModel,
+    ],
+  );
+
   // 按弹窗里的勾选增删列表行：留下的行原样不动，新勾的追加到末尾并补参数。
   const handleApplyFetchedCatalogRows = useCallback(
     ({ add, remove }: FetchedModelSelection) => {
@@ -443,6 +461,9 @@ export function useCodexCatalog(
     catalogRows,
     catalogDragSensors,
     handleCatalogDragEnd,
+    handleSetDefaultModel:
+      firstRowIsDefault && onModelChange ? handleSetDefaultModel : undefined,
+    defaultRowId: catalogRows[linkedDefaultIndex]?.rowId,
     handleAddCatalogRow,
     handleUpdateCatalogRow,
     handleSelectFetchedCatalogModel,

@@ -274,6 +274,44 @@ describe("ClaudeFormFields", () => {
     });
   });
 
+  it("模型列表为空时可重试，保留手动填写的角色模型", async () => {
+    const onModelChange = vi.fn();
+    modelFetchApiMock.fetchModelsForConfig
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: "server-model", ownedBy: null }]);
+    renderCopilotForm({
+      isCopilotPreset: false,
+      usesOAuth: false,
+      category: "third_party",
+      variant: "connections",
+      apiKey: "test-key",
+      baseUrl: "https://example.com/v1",
+      onModelChange,
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "providerForm.fetchModels" }),
+    );
+    expect(
+      await screen.findByText("providerForm.fetchModelsManualHint"),
+    ).toBeVisible();
+    expect(screen.getByDisplayValue("claude-sonnet")).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "common.retry" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "providerForm.fetchModels" }),
+      ).toBeEnabled(),
+    );
+    expect(screen.queryByText("providerForm.fetchModelsManualHint")).toBeNull();
+    const model = screen.getByDisplayValue("claude-sonnet");
+    expect(model).toBeEnabled();
+    expect(onModelChange).not.toHaveBeenCalled();
+    fireEvent.change(model, { target: { value: "typed-model" } });
+    expect(onModelChange).toHaveBeenCalledWith(
+      "ANTHROPIC_DEFAULT_SONNET_MODEL",
+      "typed-model",
+    );
+  });
+
   it("Genesis 使用当前 Key 拉取可用对话模型", async () => {
     Element.prototype.scrollIntoView ??= vi.fn();
     const onModelChange = vi.fn();
@@ -354,7 +392,7 @@ describe("ClaudeFormFields", () => {
     });
   });
 
-  it("一键设置会同时写入 Subagent 模型", () => {
+  it("统一模型会同时写入 Subagent 模型", () => {
     const onModelChange = vi.fn();
     renderCopilotForm({
       claudeModel: "shared-model[1M]",
@@ -370,7 +408,7 @@ describe("ClaudeFormFields", () => {
     );
     fireEvent.click(
       screen.getByRole("button", {
-        name: "一键设置",
+        name: "所有角色使用同一个模型",
       }),
     );
 

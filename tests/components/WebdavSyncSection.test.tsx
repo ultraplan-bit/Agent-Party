@@ -30,12 +30,6 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
-vi.mock("@/components/ui/button", () => ({
-  Button: ({ children, ...props }: any) => (
-    <button {...props}>{children}</button>
-  ),
-}));
-
 vi.mock("@/components/ui/input", () => ({
   Input: (props: any) => <input {...props} />,
 }));
@@ -816,6 +810,47 @@ describe("WebdavSyncSection", () => {
     // Sync-type selector comes first, S3 preset selector second.
     const s3PresetSelect = () =>
       screen.getAllByTestId("webdav-preset-select")[1] as HTMLSelectElement;
+
+    it("searches region suggestions, requires explicit endpoint changes and keeps custom input", async () => {
+      Element.prototype.scrollIntoView = vi.fn();
+      const endpoint = "https://storage.example.com";
+      renderSection(undefined, { ...baseS3Config, endpoint, preset: "s3-oss" });
+      const region = screen.getByLabelText("settings.s3Sync.region");
+      const address = screen.getByPlaceholderText(
+        "settings.s3Sync.endpointPlaceholder",
+      );
+      fireEvent.click(screen.getByText("settings.s3Sync.regionOptions"));
+      const search = await screen.findByPlaceholderText(
+        "settings.s3Sync.regionSearch",
+      );
+      fireEvent.change(search, { target: { value: "hangzhou" } });
+      fireEvent.click(screen.getByText("cn-hangzhou"));
+      expect(region).toHaveValue("cn-hangzhou");
+      expect(address).toHaveValue(endpoint);
+      fireEvent.click(screen.getByText("settings.s3Sync.useEndpoint"));
+      expect(address).toHaveValue("https://oss-cn-hangzhou.aliyuncs.com");
+      fireEvent.change(region, { target: { value: "custom-region" } });
+      expect(
+        screen.queryByText("settings.s3Sync.useEndpoint"),
+      ).not.toBeInTheDocument();
+      fireEvent.change(s3PresetSelect(), { target: { value: "s3-custom" } });
+      expect(
+        screen.queryByText("settings.s3Sync.regionOptions"),
+      ).not.toBeInTheDocument();
+      expect(region).toHaveValue("custom-region");
+      fireEvent.click(
+        screen.getByRole("button", { name: "settings.s3Sync.save" }),
+      );
+      await waitFor(() =>
+        expect(settingsApiMock.s3SyncSaveSettings).toHaveBeenCalledWith(
+          expect.objectContaining({
+            region: "custom-region",
+            preset: "s3-custom",
+          }),
+          false,
+        ),
+      );
+    });
 
     it("shows the saved R2 preset instead of falling back to AWS S3", () => {
       renderSection(undefined, {

@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { Input } from "@/components/ui/input";
+import { PositiveIntegerInput } from "../shared/PositiveIntegerInput";
+import { NumberShortcuts } from "../shared/NumberShortcuts";
 import { Switch } from "@/components/ui/switch";
 import {
   Select,
@@ -210,15 +211,22 @@ export function CodexOutputTokensField({
             }),
         "codex-anthropic-max-output-tokens",
       )}
-      <Input
+      <NumberShortcuts
+        label={t("codexConfig.maxOutputTokensLabel")}
+        value={maxOutputTokens}
+        options={[4, 8, 16, 32].map((k) => ({
+          label: k + "K",
+          value: k * 1000,
+        }))}
+        onChange={onMaxOutputTokensChange}
+      />
+      <PositiveIntegerInput
         id="codex-anthropic-max-output-tokens"
         type="number"
         min={1}
         inputMode="numeric"
         value={maxOutputTokens}
-        onChange={(event) =>
-          onMaxOutputTokensChange(event.target.value.replace(/[^\d]/g, ""))
-        }
+        onChange={(event) => onMaxOutputTokensChange(event.target.value)}
         placeholder={t("codexConfig.maxOutputTokensPlaceholder", {
           defaultValue: "留空则使用默认 32000",
         })}

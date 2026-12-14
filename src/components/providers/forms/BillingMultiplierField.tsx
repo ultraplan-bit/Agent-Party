@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { FormLabel } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { HelpTip } from "@/components/ui/help-tip";
+import { NumberShortcuts } from "./shared/NumberShortcuts";
 
 export function isValidBillingMultiplier(raw: string): boolean {
   const value = raw.trim();
@@ -48,16 +49,25 @@ export function BillingMultiplierField({
           })}
         </HelpTip>
       </div>
-      <Input
-        id={id}
-        type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="1"
-        inputMode="decimal"
-        autoComplete="off"
-        aria-invalid={invalid}
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        <NumberShortcuts
+          label={label}
+          value={value}
+          options={[0.5, 1, 2].map((value) => ({ value, label: value + "×" }))}
+          onChange={onChange}
+        />
+        <Input
+          className="min-w-28 flex-1"
+          id={id}
+          type="text"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="1"
+          inputMode="decimal"
+          autoComplete="off"
+          aria-invalid={invalid}
+        />
+      </div>
       {invalid && (
         <p role="alert" className="text-xs text-destructive">
           {t("providerForm.billingMultiplierInvalid", {

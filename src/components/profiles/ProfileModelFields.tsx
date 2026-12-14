@@ -8,7 +8,7 @@ import { CodexFormFields } from "@/components/providers/forms/CodexFormFields";
 import { mapCodexCatalogModelForForm } from "@/components/providers/forms/hooks/useCodexConfigState";
 import { parseModelsFromConfig } from "@/components/providers/forms/hooks/useModelState";
 import { CLAUDE_MODEL_ROLE_FIELDS } from "@/components/providers/forms/modelSettings";
-import { Input } from "@/components/ui/input";
+import { CodexRuntimeSettings } from "./CodexRuntimeSettings";
 import { Button } from "@/components/ui/button";
 import { authGetStatus, type ManagedAuthProvider } from "@/lib/api/auth";
 import { resolveManagedAccountId } from "@/lib/authBinding";
@@ -345,18 +345,9 @@ function ProfileModelEditor({
       provider?.settingsConfig.config ?? "",
     ) ||
     "";
-  const reasoningLevels = rows.find(
-    (row) => row.model.trim() === config.model.trim(),
-  )?.reasoningLevels ?? [
-    "none",
-    "minimal",
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-    "max",
-    "ultra",
-  ];
+  const activeModel = config.model.trim()
+    ? rows.find((row) => row.model.trim() === config.model.trim())
+    : rows[0];
   return (
     <div className="space-y-6">
       <div className="flex justify-end">
@@ -432,86 +423,16 @@ function ProfileModelEditor({
           updateCatalog({ officialSpeedTiers })
         }
       />
-      <details className="rounded-panel border border-border p-4" open>
-        <summary className="cursor-pointer text-sm font-medium">
-          {t("profiles.editor.runtimeSettings")}
-        </summary>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          {(
-            [
-              ["model_reasoning_effort", "profiles.editor.mainReasoningEffort"],
-              [
-                "plan_mode_reasoning_effort",
-                "profiles.editor.planReasoningEffort",
-              ],
-            ] as const
-          ).map(([key, label]) => (
-            <label key={key} className="space-y-2 text-sm">
-              <span>{t(label)}</span>
-              <select
-                className="h-10 w-full rounded-control border border-border bg-surface px-3"
-                value={settings[key] ?? ""}
-                onChange={(event) => updateSetting(key, event.target.value)}
-              >
-                <option value="">
-                  {t("codexConfig.subagentReasoningEffortDefault")}
-                </option>
-                {[
-                  ...new Set([
-                    ...(settings[key] ? [settings[key]] : []),
-                    ...reasoningLevels,
-                  ]),
-                ].map((level) => (
-                  <option key={level} value={level}>
-                    {level}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-          {(
-            [
-              ["model_context_window", "codexConfig.catalogColumnContext"],
-              [
-                "model_auto_compact_token_limit",
-                "codexConfig.autoCompactLimit",
-              ],
-            ] as const
-          ).map(([key, label]) => (
-            <label key={key} className="space-y-2 text-sm">
-              <span>{t(label)}</span>
-              <Input
-                type="number"
-                min={1}
-                inputMode="numeric"
-                value={settings[key] ?? ""}
-                onChange={(event) => updateSetting(key, event.target.value)}
-              />
-            </label>
-          ))}
-          <label className="flex items-center gap-2 text-sm sm:col-span-2">
-            <input
-              className="ui-checkbox"
-              type="checkbox"
-              checked={settings.model_context_window === "1000000"}
-              onChange={(event) =>
-                setConfig((current) => ({
-                  ...current,
-                  modelSettings: {
-                    ...current.modelSettings,
-                    model_context_window: event.target.checked ? "1000000" : "",
-                    model_auto_compact_token_limit: event.target.checked
-                      ? current.modelSettings.model_auto_compact_token_limit ||
-                        "900000"
-                      : "",
-                  },
-                }))
-              }
-            />
-            {t("codexConfig.contextWindow1M")}
-          </label>
-        </div>
-      </details>
+      <CodexRuntimeSettings
+        model={activeModel}
+        settings={settings}
+        onChange={(patch) =>
+          setConfig((current) => ({
+            ...current,
+            modelSettings: { ...current.modelSettings, ...patch },
+          }))
+        }
+      />
     </div>
   );
 }

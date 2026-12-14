@@ -1,11 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { HelpTip } from "@/components/ui/help-tip";
-import { toast } from "@/lib/toast";
+import { useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FormLabel } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { Download, Loader2, Wand2 } from "lucide-react";
+import { Download, Loader2, RefreshCw } from "lucide-react";
+import { ModelFetchHint } from "../ModelFetchHint";
 import { ModelDropdown, ModelInputWithFetch } from "../shared";
 import { type FetchedModel } from "@/lib/api/model-fetch";
 import {
@@ -58,6 +59,7 @@ export function ClaudeRoleModels({
     | "isFetchingModels"
     | "withSuggestions"
     | "modelFetchLoading"
+    | "fetchUnavailable"
     | "handleModelFetchClick"
   >;
 }) {
@@ -93,6 +95,7 @@ export function ClaudeRoleModels({
     isFetchingModels,
     withSuggestions,
     modelFetchLoading,
+    fetchUnavailable,
     handleModelFetchClick,
   } = modelFetch;
   const fallbackUsesOneM = hasClaudeOneMMarker(claudeModel);
@@ -294,64 +297,46 @@ export function ClaudeRoleModels({
   const fallbackModelMissing =
     usesThirdPartyEndpoint &&
     !(directModeFormatNotice ? defaultHaikuModel : claudeModel).trim();
+  const [preferUnified, setPreferUnified] = useState(() =>
+    modelRoleRows.every((row) => row.model === claudeModel),
+  );
+  const [confirming, setConfirming] = useState(false);
+  const unified =
+    preferUnified && modelRoleRows.every((row) => row.model === claudeModel);
+  const chosen =
+    claudeModel || modelRoleRows.find((row) => row.model.trim())?.model || "";
+  const affected = modelRoleRows.filter(
+    (row) => row.model && row.model !== chosen,
+  );
+  const updateAll = (value: string) => {
+    onModelChange("ANTHROPIC_MODEL", value);
+    modelRoleRows.forEach((row) => handleRoleModelChange(row, value));
+  };
+  const updatePrimary = (value: string) =>
+    unified ? updateAll(value) : onModelChange("ANTHROPIC_MODEL", value);
+  const makeUnified = () => {
+    if (chosen) updateAll(chosen);
+    setConfirming(false);
+    setPreferUnified(true);
+  };
   return (
     <>
       {/* 模型映射 */}
       <div className="space-y-1 border-t border-border pt-2">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-0.5">
-            <FormLabel>{t("providerForm.modelMappingLabel")}</FormLabel>
+            <FormLabel>
+              {t(
+                variant === "models"
+                  ? "providerForm.modelRoleLabel"
+                  : "providerForm.modelMappingLabel",
+              )}
+            </FormLabel>
             <HelpTip title={t("providerForm.modelMappingLabel")}>
               {t("providerForm.modelMappingHint")}
             </HelpTip>
           </div>
           <div className="flex gap-2">
-            {/* 一键设置按钮 */}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                // 按面板从上到下取值，默认兜底模型最后使用。
-                const value =
-                  defaultSonnetModel ||
-                  defaultOpusModel ||
-                  defaultFableModel ||
-                  defaultHaikuModel ||
-                  subagentModel ||
-                  claudeModel;
-                if (value) {
-                  for (const row of modelRoleRows) {
-                    onModelChange(row.modelField, value);
-                    if (row.displayNameField) {
-                      onModelChange(
-                        row.displayNameField,
-                        stripClaudeOneMMarker(value),
-                      );
-                    }
-                  }
-                  toast.success(
-                    t("providerForm.quickSetSuccess", {
-                      defaultValue: "已将模型名称应用到所有角色",
-                    }),
-                  );
-                }
-              }}
-              disabled={
-                !claudeModel &&
-                !defaultHaikuModel &&
-                !defaultSonnetModel &&
-                !defaultOpusModel &&
-                !defaultFableModel &&
-                !subagentModel
-              }
-              className="h-7 gap-1"
-            >
-              <Wand2 className="h-3.5 w-3.5" />
-              {t("providerForm.quickSetModels", {
-                defaultValue: "一键设置",
-              })}
-            </Button>
             <Button
               type="button"
               variant="outline"
@@ -362,117 +347,185 @@ export function ClaudeRoleModels({
             >
               {modelFetchLoading ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : fetchUnavailable ? (
+                <RefreshCw className="h-3.5 w-3.5" />
               ) : (
                 <Download className="h-3.5 w-3.5" />
               )}
-              {t("providerForm.fetchModels")}
+              {fetchUnavailable
+                ? t("common.retry")
+                : t("providerForm.fetchModels")}
             </Button>
           </div>
         </div>
+        {fetchUnavailable && <ModelFetchHint />}
       </div>
 
-      <div className="space-y-3">
-        <div className="hidden grid-cols-[120px_1fr_minmax(0,1fr)_104px] gap-2 px-1 text-xs font-medium text-fg-2 md:grid">
-          <span>
-            {t("providerForm.modelRoleLabel", {
-              defaultValue: "模型角色",
+      <div className="space-y-2">
+        <div className="inline-flex flex-wrap gap-1 rounded-control bg-subtle p-1">
+          <Button
+            type="button"
+            size="sm"
+            variant={unified ? "outline" : "ghost"}
+            aria-pressed={unified}
+            onClick={() => {
+              if (!unified)
+                affected.length ? setConfirming(true) : makeUnified();
+            }}
+          >
+            {t("guidedModels.unified", {
+              defaultValue: "所有角色使用同一个模型",
             })}
-          </span>
-          <span>
-            {t("providerForm.modelDisplayNameLabel", {
-              defaultValue: "显示名称",
-            })}
-          </span>
-          <span>
-            {t("providerForm.requestModelLabel", {
-              defaultValue: "实际请求模型",
-            })}
-          </span>
-          <span>
-            {t("providerForm.modelOneMHeader", {
-              defaultValue: "声明支持 1M",
-            })}
-          </span>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={!unified ? "outline" : "ghost"}
+            aria-pressed={!unified}
+            onClick={() => {
+              setConfirming(false);
+              setPreferUnified(false);
+            }}
+          >
+            {t("guidedModels.separate")}
+          </Button>
         </div>
-
-        {modelRoleRows.map((row) => {
-          const modelBase = stripClaudeOneMMarker(row.model);
-          const usesOneM = hasClaudeOneMMarker(row.model);
-          const oneMBlocked = !usesOneM && copilotLacksOneM(row.model);
-
-          return (
-            <div
-              key={row.role}
-              className="grid grid-cols-1 gap-2 md:grid-cols-[120px_1fr_minmax(0,1fr)_104px]"
-            >
-              <label
-                htmlFor={row.inputId}
-                className="flex h-9 items-center rounded-md border border-input bg-subtle px-3 text-sm font-medium text-fg-2"
+        {unified && (
+          <p className="text-xs text-fg-2">{t("guidedModels.sharedHint")}</p>
+        )}
+        {confirming && !unified && (
+          <div
+            className="space-y-2 rounded-control border border-border bg-subtle p-3 text-sm"
+            role="alert"
+          >
+            <p className="break-words">
+              {t("guidedModels.replace", {
+                model: chosen,
+                roles: affected.map((row) => row.label).join(", "),
+              })}
+            </p>
+            <div className="flex gap-2">
+              <Button type="button" size="sm" onClick={makeUnified}>
+                {t("guidedModels.confirm")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setConfirming(false)}
               >
-                {row.label}
-              </label>
-              {row.displayNameField ? (
-                <Input
-                  aria-label={`${row.label} ${t("providerForm.modelDisplayNameLabel")}`}
-                  value={row.displayName ?? ""}
-                  onChange={(event) =>
-                    onModelChange(row.displayNameField!, event.target.value)
-                  }
-                  placeholder={
-                    modelBase ||
-                    t("providerForm.modelDisplayNamePlaceholder", {
-                      defaultValue: "例如 DeepSeek V4 Pro",
-                    })
-                  }
-                  autoComplete="off"
-                />
-              ) : (
-                <div className="flex h-9 items-center rounded-md border border-input bg-subtle px-3 text-sm text-fg-2">
-                  {t("providerForm.modelNoDisplayName", {
-                    defaultValue: "不显示在 /model 菜单",
-                  })}
-                </div>
-              )}
-              {renderModelInput(
-                row.inputId,
-                modelBase,
-                row.modelField,
-                t("providerForm.modelPlaceholder", { defaultValue: "" }),
-                (value) =>
-                  handleRoleModelChange(
-                    row,
-                    setClaudeOneMMarker(value, usesOneM),
-                  ),
-              )}
-              <label
-                className={`flex h-9 items-center gap-2 text-sm text-fg-2${oneMBlocked ? " opacity-50" : ""}`}
-                title={oneMBlocked ? copilotOneMUnavailableTip : undefined}
-              >
-                <Checkbox
-                  aria-label={`${row.label} ${t("providerForm.modelOneMLabel")}`}
-                  checked={usesOneM}
-                  disabled={oneMBlocked}
-                  onCheckedChange={(checked) =>
-                    handleRoleOneMChange(row, checked === true)
-                  }
-                />
-                {t("providerForm.modelOneMLabel", {
-                  defaultValue: "1M",
-                })}
-              </label>
+                {t("common.cancel")}
+              </Button>
             </div>
-          );
-        })}
-        {copilotOneMMismatches.length > 0 && (
-          <p className="text-xs leading-relaxed text-warning-text">
-            {t("providerForm.copilotOneMMismatch", {
-              models: copilotOneMMismatches.join(", "),
-              defaultValue:
-                "Copilot 没有 {{models}} 的 1M 版本：请求会退回普通版本，但 Claude Code 仍按 1M 规划上下文，长会话可能超出上限。建议取消勾选 1M。",
-            })}
-          </p>
+          </div>
         )}
       </div>
+      {!unified && (
+        <>
+          <div className="space-y-3">
+            <div className="hidden grid-cols-[120px_1fr_minmax(0,1fr)_104px] gap-2 px-1 text-xs font-medium text-fg-2 md:grid">
+              <span>
+                {t("providerForm.modelRoleLabel", {
+                  defaultValue: "模型角色",
+                })}
+              </span>
+              <span>
+                {t("providerForm.modelDisplayNameLabel", {
+                  defaultValue: "显示名称",
+                })}
+              </span>
+              <span>
+                {t("providerForm.requestModelLabel", {
+                  defaultValue: "实际请求模型",
+                })}
+              </span>
+              <span>
+                {t("providerForm.modelOneMHeader", {
+                  defaultValue: "声明支持 1M",
+                })}
+              </span>
+            </div>
+
+            {modelRoleRows.map((row) => {
+              const modelBase = stripClaudeOneMMarker(row.model);
+              const usesOneM = hasClaudeOneMMarker(row.model);
+              const oneMBlocked = !usesOneM && copilotLacksOneM(row.model);
+
+              return (
+                <div
+                  key={row.role}
+                  className="grid grid-cols-1 gap-2 md:grid-cols-[120px_1fr_minmax(0,1fr)_104px]"
+                >
+                  <label
+                    htmlFor={row.inputId}
+                    className="flex h-9 items-center rounded-md border border-input bg-subtle px-3 text-sm font-medium text-fg-2"
+                  >
+                    {row.label}
+                  </label>
+                  {row.displayNameField ? (
+                    <Input
+                      aria-label={`${row.label} ${t("providerForm.modelDisplayNameLabel")}`}
+                      value={row.displayName ?? ""}
+                      onChange={(event) =>
+                        onModelChange(row.displayNameField!, event.target.value)
+                      }
+                      placeholder={
+                        modelBase ||
+                        t("providerForm.modelDisplayNamePlaceholder", {
+                          defaultValue: "例如 DeepSeek V4 Pro",
+                        })
+                      }
+                      autoComplete="off"
+                    />
+                  ) : (
+                    <div className="flex h-9 items-center rounded-md border border-input bg-subtle px-3 text-sm text-fg-2">
+                      {t("providerForm.modelNoDisplayName", {
+                        defaultValue: "不显示在 /model 菜单",
+                      })}
+                    </div>
+                  )}
+                  {renderModelInput(
+                    row.inputId,
+                    modelBase,
+                    row.modelField,
+                    t("providerForm.modelPlaceholder", { defaultValue: "" }),
+                    (value) =>
+                      handleRoleModelChange(
+                        row,
+                        setClaudeOneMMarker(value, usesOneM),
+                      ),
+                  )}
+                  <label
+                    className={`flex h-9 items-center gap-2 text-sm text-fg-2${oneMBlocked ? " opacity-50" : ""}`}
+                    title={oneMBlocked ? copilotOneMUnavailableTip : undefined}
+                  >
+                    <Checkbox
+                      aria-label={`${row.label} ${t("providerForm.modelOneMLabel")}`}
+                      checked={usesOneM}
+                      disabled={oneMBlocked}
+                      onCheckedChange={(checked) =>
+                        handleRoleOneMChange(row, checked === true)
+                      }
+                    />
+                    {t("providerForm.modelOneMLabel", {
+                      defaultValue: "1M",
+                    })}
+                  </label>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {copilotOneMMismatches.length > 0 && (
+        <p className="text-xs leading-relaxed text-warning-text">
+          {t("providerForm.copilotOneMMismatch", {
+            models: copilotOneMMismatches.join(", "),
+            defaultValue:
+              "Copilot 没有 {{models}} 的 1M 版本：请求会退回普通版本，但 Claude Code 仍按 1M 规划上下文，长会话可能超出上限。建议取消勾选 1M。",
+          })}
+        </p>
+      )}
 
       <div className="space-y-2 border-t border-border pt-4">
         <div className="flex items-center gap-0.5">
@@ -497,10 +550,7 @@ export function ClaudeRoleModels({
             "ANTHROPIC_MODEL",
             t("providerForm.modelPlaceholder", { defaultValue: "" }),
             (value) =>
-              onModelChange(
-                "ANTHROPIC_MODEL",
-                setClaudeOneMMarker(value, fallbackUsesOneM),
-              ),
+              updatePrimary(setClaudeOneMMarker(value, fallbackUsesOneM)),
           )}
           <label
             className={`flex h-9 items-center gap-2 text-sm text-fg-2${fallbackOneMBlocked ? " opacity-50" : ""}`}
@@ -512,10 +562,7 @@ export function ClaudeRoleModels({
               onCheckedChange={(checked) => {
                 const base = stripClaudeOneMMarker(claudeModel).trim();
                 if (!base) return;
-                onModelChange(
-                  "ANTHROPIC_MODEL",
-                  setClaudeOneMMarker(base, checked === true),
-                );
+                updatePrimary(setClaudeOneMMarker(base, checked === true));
               }}
             />
             {t("providerForm.modelOneMLabel", {

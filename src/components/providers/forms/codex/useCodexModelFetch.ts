@@ -93,6 +93,7 @@ export function useCodexModelFetch({
   const canEditCatalog = Boolean(onCatalogModelsChange);
   const [fetchedModels, setFetchedModels] = useState<FetchedModel[]>([]);
   const [isFetchingModels, setIsFetchingModels] = useState(false);
+  const [fetchUnavailable, setFetchUnavailable] = useState(false);
   // 拉取请求序号：请求身份（Base URL / 完整地址开关 / API Key / 自定义 UA /
   // Header 覆盖）一变即自增，清空旧列表并作废在途响应——/models 结果可能按
   // Key 的模型授权或请求头身份返回，换号/换 Header 后残留旧列表会误导选择
@@ -105,6 +106,7 @@ export function useCodexModelFetch({
     fetchModelsSeqRef.current += 1;
     setFetchedModels((prev) => (prev.length === 0 ? prev : []));
     setIsFetchingModels(false);
+    setFetchUnavailable(false);
     fetchedCatalogMetadataRef.current.clear();
   }, [
     providerId,
@@ -137,11 +139,13 @@ export function useCodexModelFetch({
     ) => {
       const seq = ++fetchModelsSeqRef.current;
       setIsFetchingModels(true);
+      setFetchUnavailable(false);
       fetchModels()
         .then((models) => {
           if (seq !== fetchModelsSeqRef.current) return;
           const count = receiveModels(models);
           if (count === 0) {
+            setFetchUnavailable(true);
             toast.info(
               getEmptyMessage?.(models) ?? t("providerForm.fetchModelsEmpty"),
             );
@@ -153,6 +157,7 @@ export function useCodexModelFetch({
         .catch((err) => {
           if (seq !== fetchModelsSeqRef.current) return;
           console.warn(errorLogMessage, err);
+          setFetchUnavailable(true);
           showFetchModelsError(err, t);
         })
         .finally(() => {
@@ -226,7 +231,8 @@ export function useCodexModelFetch({
               fetchedCatalogMetadataRef.current = new Map(
                 catalog.map((row) => [row.model, row]),
               );
-            } else {
+            } else if (catalog.length > 0) {
+              // 空结果只表示本次没取到可选模型，保留用户手填的列表。
               onCatalogModelsChange(catalog);
             }
           }
@@ -323,6 +329,7 @@ export function useCodexModelFetch({
 
   return {
     fetchedModels,
+    fetchUnavailable: fetchUnavailable && fetchedModels.length === 0,
     isFetchingModels,
     fetchedCatalogMetadataRef,
     handleFetchModels,

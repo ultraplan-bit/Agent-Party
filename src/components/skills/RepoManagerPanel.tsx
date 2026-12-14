@@ -96,6 +96,10 @@ export function RepoManagerPanel({
   const [branch, setBranch] = useState("");
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
+  const [confirmedAmbiguousTree, setConfirmedAmbiguousTree] = useState(false);
+  const parsed = parseRepoUrl(repoUrl);
+  const tree = parsed?.tree;
+  const needsConfirmation = !!tree?.tail && !confirmedAmbiguousTree;
 
   const handleAdd = async () => {
     setError("");
@@ -103,11 +107,11 @@ export function RepoManagerPanel({
       setError(t("skills.repo.httpsOnly"));
       return;
     }
-    const parsed = parseRepoUrl(repoUrl);
-    if (!parsed) {
+    if (!parsed || (tree && !branch.trim())) {
       setError(t("skills.repo.invalidUrl"));
       return;
     }
+    if (needsConfirmation || adding) return;
     setAdding(true);
     try {
       await onAdd({
@@ -119,6 +123,7 @@ export function RepoManagerPanel({
       });
       setRepoUrl("");
       setBranch("");
+      setConfirmedAmbiguousTree(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("skills.repo.addFailed"));
     } finally {
@@ -169,7 +174,18 @@ export function RepoManagerPanel({
             spellCheck={false}
             autoCorrect="off"
             autoCapitalize="off"
-            onChange={(event) => setRepoUrl(event.target.value)}
+            disabled={adding}
+            onChange={(event) => {
+              const next = event.target.value;
+              const preview = parseRepoUrl(next)?.tree;
+              if (preview && preview.branch !== tree?.branch)
+                setBranch(preview.branch);
+              else if (!preview && tree && branch === tree.branch)
+                setBranch("");
+              setRepoUrl(next);
+              setConfirmedAmbiguousTree(false);
+              setError("");
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter") void handleAdd();
             }}
@@ -188,16 +204,43 @@ export function RepoManagerPanel({
             spellCheck={false}
             autoCorrect="off"
             autoCapitalize="off"
-            onChange={(event) => setBranch(event.target.value)}
+            disabled={adding}
+            onChange={(event) => {
+              setBranch(event.target.value);
+              setConfirmedAmbiguousTree(false);
+              setError("");
+            }}
           />
         </div>
+        {parsed && tree && (
+          <div className="space-y-2 rounded-panel border border-border bg-subtle p-3 text-xs leading-relaxed text-fg-2">
+            <p className="break-all font-mono font-medium text-fg-1">
+              {parsed.owner}/{parsed.name} · {branch.trim()}
+            </p>
+            <p>{t("skills.repo.scopeDetail")}</p>
+            {tree.tail && (
+              <label className="flex items-start gap-2 text-fg-1">
+                <input
+                  type="checkbox"
+                  className={CHECKBOX_CLASS}
+                  checked={confirmedAmbiguousTree}
+                  disabled={adding || !branch.trim()}
+                  onChange={(event) =>
+                    setConfirmedAmbiguousTree(event.target.checked)
+                  }
+                />
+                {t("skills.repo.confirmBranch")}
+              </label>
+            )}
+          </div>
+        )}
         {error && <FieldError id="sk-repo-error">{error}</FieldError>}
         <Button
           type="button"
           variant="neutral"
           size="regular"
           className="self-start"
-          disabled={adding}
+          disabled={adding || needsConfirmation || (!!tree && !branch.trim())}
           onClick={() => void handleAdd()}
         >
           <Plus className="h-4 w-4" strokeWidth={2} />

@@ -20,6 +20,7 @@ import {
 import { S3_PRESETS } from "./syncSettings";
 import type { S3Sync } from "./useS3Sync";
 import { ActionButton } from "./SyncActionButton";
+import { S3RegionPicker, suggestedEndpoint } from "./S3RegionPicker";
 export function S3SyncFields({
   s3,
 }: {
@@ -102,6 +103,11 @@ export function S3SyncFields({
     s3LastError,
     s3ShowAutoSyncError,
   } = s3;
+  const endpoint = suggestedEndpoint(s3Preset, s3Region.trim());
+  const chooseRegion = (region: string) => {
+    setS3Region(region);
+    markS3Dirty();
+  };
   return (
     <div className="space-y-4 rounded-lg border border-border bg-subtle p-6">
       <div className="space-y-3">
@@ -138,19 +144,28 @@ export function S3SyncFields({
 
         {/* Region */}
         <div className="flex items-center gap-4">
-          <label className="w-40 text-xs font-medium text-fg-1 shrink-0">
+          <label
+            htmlFor="s3-region"
+            className="w-40 text-xs font-medium text-fg-1 shrink-0"
+          >
             {t("settings.s3Sync.region")}
           </label>
-          <Input
-            value={s3Region}
-            onChange={(e) => {
-              setS3Region(e.target.value);
-              markS3Dirty();
-            }}
-            placeholder={activeS3Preset?.regionPlaceholder ?? "us-east-1"}
-            className="text-xs flex-1"
-            disabled={isS3Loading}
-          />
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <Input
+              id="s3-region"
+              value={s3Region}
+              onChange={(e) => chooseRegion(e.target.value)}
+              placeholder={activeS3Preset?.regionPlaceholder ?? "us-east-1"}
+              className="text-xs flex-1 min-w-28"
+              disabled={isS3Loading}
+            />
+            <S3RegionPicker
+              preset={s3Preset}
+              region={s3Region}
+              disabled={isS3Loading}
+              onSelect={chooseRegion}
+            />
+          </div>
         </div>
 
         {/* Bucket */}
@@ -209,13 +224,17 @@ export function S3SyncFields({
 
         {/* Endpoint (optional) */}
         <div className="flex items-center gap-4">
-          <label className="w-40 text-xs font-medium text-fg-1 shrink-0">
+          <label
+            htmlFor="s3-endpoint"
+            className="w-40 text-xs font-medium text-fg-1 shrink-0"
+          >
             {t("settings.s3Sync.endpoint")}
             <span className="block text-badge font-normal text-fg-2">
               {t("settings.s3Sync.endpointHint")}
             </span>
           </label>
           <Input
+            id="s3-endpoint"
             value={s3Endpoint}
             onChange={(e) => {
               setS3Endpoint(e.target.value);
@@ -226,6 +245,22 @@ export function S3SyncFields({
             disabled={isS3Loading}
           />
         </div>
+        {endpoint && s3Endpoint.trim() !== endpoint && (
+          <div className="flex flex-wrap items-center gap-2 ps-44 text-xs text-fg-2">
+            <span className="break-all font-mono">{endpoint}</span>
+            <button
+              type="button"
+              className="font-medium text-fg-1 underline underline-offset-4"
+              disabled={isS3Loading}
+              onClick={() => {
+                setS3Endpoint(endpoint);
+                markS3Dirty();
+              }}
+            >
+              {t("settings.s3Sync.useEndpoint")}
+            </button>
+          </div>
+        )}
 
         {/* Remote Root */}
         <div className="flex items-center gap-4">

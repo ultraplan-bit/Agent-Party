@@ -288,19 +288,30 @@ describe("Codex model-fetch lifecycle", () => {
           "providerForm.fetchModelsEmpty",
         ),
       );
-      expect(fetchButton()).toBeEnabled();
+      expect(
+        screen.getByRole("button", { name: "common.retry" }),
+      ).toBeEnabled();
+      expect(
+        screen.getByText("providerForm.fetchModelsManualHint"),
+      ).toBeVisible();
       expect(toast.success).not.toHaveBeenCalled();
     },
   );
 
   it("explains an account without picker-enabled Copilot models", async () => {
     vi.mocked(copilotGetModelsForAccount).mockResolvedValue([]);
-    render(<Harness {...makeProps("copilot")} />);
+    const props = {
+      ...makeProps("copilot"),
+      catalogModels: [{ model: "manual-model" }],
+    };
+    render(<Harness {...props} />);
     fireEvent.click(fetchButton());
 
     await waitFor(() =>
       expect(toast.info).toHaveBeenCalledWith("copilot.noPickerModels"),
     );
+    expect(props.onCatalogModelsChange).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue("manual-model")).toBeVisible();
     expect(toast.success).not.toHaveBeenCalled();
   });
 
@@ -336,7 +347,12 @@ describe("Codex model-fetch lifecycle", () => {
           expect.any(Function),
         ),
       );
-      expect(fetchButton()).toBeEnabled();
+      expect(
+        screen.getByRole("button", { name: "common.retry" }),
+      ).toBeEnabled();
+      expect(
+        screen.getByText("providerForm.fetchModelsManualHint"),
+      ).toBeVisible();
       expect(toast.success).not.toHaveBeenCalled();
       expect(console.warn).toHaveBeenCalledWith(
         kind === "copilot"
@@ -348,6 +364,42 @@ describe("Codex model-fetch lifecycle", () => {
       );
     },
   );
+
+  it("keeps the typed model on failure and opens the picker on retry", async () => {
+    const props = { ...makeProps("config"), codexModel: "typed-model" };
+    vi.mocked(fetchModelsForConfig)
+      .mockRejectedValueOnce(new Error("HTTP 404"))
+      .mockResolvedValueOnce([advertisedModel()]);
+    render(<Harness {...props} />);
+    fireEvent.click(fetchButton());
+    const retry = await screen.findByRole("button", { name: "common.retry" });
+    expect(screen.getByDisplayValue("typed-model")).toBeVisible();
+    expect(screen.getByRole("button", { name: "手动添加" })).toBeEnabled();
+    fireEvent.click(retry);
+    expect(
+      await screen.findByRole("region", {
+        name: "providerForm.modelPicker.title",
+      }),
+    ).toBeVisible();
+    expect(fetchModelsForConfig).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("providerForm.fetchModelsManualHint")).toBeNull();
+    expect(props.onModelChange).not.toHaveBeenCalled();
+    expect(props.onCatalogModelsChange).not.toHaveBeenCalled();
+  });
+
+  it("clears the hint when the connection changes without a second request", async () => {
+    const props = makeProps("config");
+    vi.mocked(fetchModelsForConfig).mockResolvedValueOnce([]);
+    const view = render(<Harness {...props} />);
+    fireEvent.click(fetchButton());
+    await screen.findByText("providerForm.fetchModelsManualHint");
+    view.rerender(
+      <Harness {...props} codexBaseUrl="https://other.example/v1" />,
+    );
+    expect(screen.queryByText("providerForm.fetchModelsManualHint")).toBeNull();
+    expect(fetchButton()).toBeEnabled();
+    expect(fetchModelsForConfig).toHaveBeenCalledTimes(1);
+  });
 
   it.each(providerKinds)(
     "ignores stale %s results after the request identity changes",

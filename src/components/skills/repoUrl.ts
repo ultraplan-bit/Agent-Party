@@ -6,6 +6,8 @@ export interface ParsedRepoUrl {
   host?: string;
   owner: string;
   name: string;
+  /** GitHub branch URLs are ambiguous when a ref itself contains slashes. */
+  tree?: { branch: string; tail: string };
 }
 
 /** 仓库首页：GitHub、GitLab、Gitea 都是 `https://<主机>/<owner>/<name>` */
@@ -37,6 +39,15 @@ function fromHostAndPath(
     .filter(Boolean);
 
   if (normalizedHost === GITHUB_HOST) {
+    if (isWebUrl && parts[2] === "tree") {
+      const tree = path.match(/^\/([^/]+)\/([^/]+)\/tree\/([^/]+)(?:\/(.*))?$/);
+      if (!tree) return null;
+      // Decoding can throw on malformed links. parseRepoUrl handles that with URL errors.
+      const branch = decodeURIComponent(tree[3]);
+      const tail = decodeURIComponent(tree[4] ?? "").replace(/\/+$/, "");
+      if (!branch.trim() || /[\s\x00-\x1f\x7f]/.test(branch)) return null;
+      return { owner: tree[1], name: tree[2], tree: { branch, tail } };
+    }
     return parts.length === 2 ? { owner: parts[0], name: parts[1] } : null;
   }
   // Gitea / Forgejo 的页面地址是 `owner/repo/src/branch/main/…`（还有 tag、commit），
@@ -64,6 +75,7 @@ function fromHostAndPath(
 
 /**
  * 支持的写法：
+ * - GitHub 分支或目录页链接，分支与路径有歧义时由表单确认
  * - `owner/name`（GitHub）
  * - `https://github.com/owner/name[.git]`
  * - `https://<GitLab 主机>[:端口]/group[/subgroup…]/project[.git]`

@@ -233,6 +233,9 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
             fetchedModels={stackFetchedModels}
             onFetchModels={handleModelFetchClick}
             isFetchingModels={modelFetchLoading}
+            fetchUnavailable={
+              modelFetch.fetchUnavailable && stackFetchedModels.length === 0
+            }
             baseUrl={baseUrl}
           />
         )}

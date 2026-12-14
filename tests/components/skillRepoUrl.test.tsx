@@ -31,12 +31,39 @@ describe("parseRepoUrl", () => {
       "owner",
       "owner/name/extra",
       "https://github.com/owner",
-      "https://github.com/owner/name/tree/main",
+      "https://github.com/owner/name/tree",
+      "https://github.com/owner/name/tree//skills",
+      "https://github.com/owner/name/tree/%zz/skills",
+      "https://github.com/owner/name/blob/main/README.md",
       "gitlab.com/group/project",
     ]) {
       expect(parseRepoUrl(input), input).toBeNull();
     }
   });
+
+  it.each([
+    [
+      "https://github.com/owner/name/tree/main/skills/demo",
+      {
+        owner: "owner",
+        name: "name",
+        tree: { branch: "main", tail: "skills/demo" },
+      },
+    ],
+    [
+      "https://github.com/owner/name/tree/feature%2Fmodels/skills/demo",
+      {
+        owner: "owner",
+        name: "name",
+        tree: { branch: "feature/models", tail: "skills/demo" },
+      },
+    ],
+  ])(
+    "recognizes a GitHub tree link while preserving the selected path %s",
+    (url, parsed) => {
+      expect(parseRepoUrl(url)).toEqual(parsed);
+    },
+  );
 
   it("reads nested GitLab groups", () => {
     expect(parseRepoUrl("https://gitlab.com/group/project")).toEqual({
@@ -193,6 +220,46 @@ describe("RepoManagerPanel add form", () => {
         owner: "owner",
         name: "name",
         branch: "main",
+        enabled: true,
+      }),
+    );
+  });
+
+  it("offers a complete branch preview for GitHub tree URLs", async () => {
+    const onAdd = renderPanel();
+    submit("https://github.com/owner/name/tree/release");
+    await waitFor(() =>
+      expect(onAdd).toHaveBeenCalledWith({
+        owner: "owner",
+        name: "name",
+        branch: "release",
+        enabled: true,
+      }),
+    );
+  });
+
+  it("requires confirmation of a branch with ambiguous path segments", async () => {
+    const onAdd = renderPanel();
+    submit("https://github.com/owner/name/tree/feature/skills/demo");
+    const field = screen.getByLabelText("skills.repo.branch");
+    expect(field).toHaveValue("feature");
+    expect(screen.getByText("skills.repo.scopeDetail")).toBeInTheDocument();
+    fireEvent.keyDown(
+      screen.getByPlaceholderText("skills.repo.urlPlaceholder"),
+      { key: "Enter" },
+    );
+    expect(onAdd).not.toHaveBeenCalled();
+    const checkbox = screen.getByLabelText("skills.repo.confirmBranch");
+    fireEvent.click(checkbox);
+    fireEvent.change(field, { target: { value: "feature/skills" } });
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByRole("button", { name: "skills.repo.add" }));
+    await waitFor(() =>
+      expect(onAdd).toHaveBeenCalledWith({
+        owner: "owner",
+        name: "name",
+        branch: "feature/skills",
         enabled: true,
       }),
     );

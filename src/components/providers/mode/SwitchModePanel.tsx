@@ -714,6 +714,7 @@ export function SwitchModePanel({
       <ModeTabs
         active={connectionMode}
         supportsStack={supportsStack}
+        supportsFailover={hasFailover}
         pending={modeActions.pending}
         onSelect={(next) =>
           setDialog(next === "proxy" ? { kind: "enter" } : { kind: "exit" })

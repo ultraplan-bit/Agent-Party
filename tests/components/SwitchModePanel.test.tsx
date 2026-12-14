@@ -151,6 +151,35 @@ describe("SwitchModePanel — two-state mode toggle & Local Proxy capabilities",
     return calls;
   }
 
+  it("offers relevant connection choices and waits for confirmation", async () => {
+    const user = userEvent.setup();
+    mockMode("direct", null, "a");
+    const calls = captureTakeover();
+    renderPanel("codex", { a: provider("a") });
+    await user.click(
+      await screen.findByRole("button", { name: "mode.help.choose" }),
+    );
+    expect(screen.getByText("mode.help.backup")).toBeVisible();
+    expect(screen.getByText("mode.help.combine")).toBeVisible();
+    await user.click(screen.getByText("mode.help.switching"));
+    expect(await screen.findByText("mode.dialog.proxyTitle")).toBeVisible();
+    expect(calls).toEqual([]);
+  });
+
+  it("omits failover help for Claude Desktop", async () => {
+    const user = userEvent.setup();
+    mockMode("direct", null, "a");
+    renderPanel("claude-desktop", { a: provider("a") });
+    await user.click(
+      await screen.findByRole("button", { name: "mode.help.choose" }),
+    );
+    expect(screen.getByText("mode.help.combine")).toBeVisible();
+    expect(screen.queryByText("mode.help.backup")).toBeNull();
+    expect(
+      screen.queryByText("mode.localProxy.stackPausesFailover"),
+    ).toBeNull();
+  });
+
   it("exposes only two top-level connection modes (Direct and Local Proxy) and opens confirmation directly", async () => {
     const user = userEvent.setup();
     mockMode("direct", null, "b");

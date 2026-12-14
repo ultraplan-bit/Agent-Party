@@ -4,6 +4,7 @@ import { HelpTip } from "@/components/ui/help-tip";
 import { FormLabel } from "@/components/ui/form";
 import { Plus } from "lucide-react";
 import { FetchedModelPicker } from "../FetchedModelPicker";
+import { ModelFetchHint } from "../ModelFetchHint";
 import { codexPresetModelSources } from "@/config/presetModelMetadata";
 import type { CodexFieldValues } from "./codexFieldValues";
 import type { CodexCatalog } from "./useCodexCatalog";
@@ -20,7 +21,10 @@ export function CodexCatalogSection({
   catalog: CodexCatalog;
   modelFetch: Pick<
     CodexModelFetch,
-    "fetchedModels" | "isFetchingModels" | "handleFetchModels"
+    | "fetchedModels"
+    | "isFetchingModels"
+    | "handleFetchModels"
+    | "fetchUnavailable"
   >;
 }) {
   const { t } = useTranslation();
@@ -41,6 +45,7 @@ export function CodexCatalogSection({
         onApply={handleApplyFetchedCatalogRows}
         onFetch={handleFetchModels}
         isFetching={isFetchingModels}
+        retry={modelFetch.fetchUnavailable}
         metadataSource={{
           baseUrl: codexBaseUrl,
           presets: codexPresetModelSources,
@@ -117,6 +122,7 @@ export function CodexCatalogSection({
             })}
           </p>
         </div>
+        {modelFetch.fetchUnavailable && <ModelFetchHint />}
         {defaultModelNotInListNotice}
         {catalogRows.length > 0 ? (
           renderCatalogRows()
@@ -164,6 +170,7 @@ export function CodexCatalogSection({
         </p>
       </div>
 
+      {modelFetch.fetchUnavailable && <ModelFetchHint />}
       {defaultModelNotInListNotice}
       {catalogRows.length > 0 && renderCatalogRows()}
     </div>

@@ -1,8 +1,12 @@
 import { useTranslation } from "react-i18next";
-import type { ReactNode } from "react";
-import { Plug, Route } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ChevronRight, CircleHelp, Plug, Route } from "lucide-react";
 import type { AppMode } from "@/types/proxy";
-import { HelpTip } from "@/components/ui/help-tip";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   SegmentThumb,
   useSlidingIndicator,
@@ -47,6 +51,7 @@ const CONNECTION_TONE: Record<ConnectionMode, { text: string; dot: string }> = {
 interface ModeTabsProps {
   active: ConnectionMode;
   supportsStack?: boolean;
+  supportsFailover?: boolean;
   pending?: boolean;
   onSelect: (mode: ConnectionMode) => void;
   /** 供应商搜索框挂在状态行右侧（由列表通过 portal 渲染进来） */
@@ -61,12 +66,14 @@ interface ModeTabsProps {
 export function ModeTabs({
   active,
   supportsStack = false,
+  supportsFailover = false,
   pending = false,
   onSelect,
   searchSlotRef,
   actions,
 }: ModeTabsProps) {
   const { t } = useTranslation();
+  const [choosing, setChoosing] = useState(false);
   const indicator = useSlidingIndicator<HTMLDivElement>(
     '[aria-pressed="true"]',
     active,
@@ -124,12 +131,85 @@ export function ModeTabs({
           );
         })}
       </div>
-      <HelpTip title={t("mode.help.title")} className="-ms-2">
-        <span className="block">{t("mode.help.direct")}</span>
-        <span className="block">
-          {t(supportsStack ? "mode.help.proxyWithStack" : "mode.help.proxy")}
-        </span>
-      </HelpTip>
+      <Popover open={choosing} onOpenChange={setChoosing}>
+        <PopoverTrigger className="-ms-1 inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-control px-1 text-caption text-fg-2 hover:bg-subtle hover:text-fg-1">
+          <CircleHelp className="size-3.5" aria-hidden />
+          {t("mode.help.choose")}
+        </PopoverTrigger>
+        <PopoverContent
+          align="center"
+          sideOffset={8}
+          aria-label={t("mode.help.title")}
+          className="w-[min(380px,calc(100vw-24px))] space-y-1 rounded-panel p-2"
+        >
+          <h3 className="px-3 py-2 text-sm font-semibold">
+            {t("mode.help.title")}
+          </h3>
+          {CONNECTION_MODES.map((mode) => {
+            const Icon = CONNECTION_ICON[mode];
+            const current = active === mode;
+            return (
+              <button
+                type="button"
+                key={mode}
+                disabled={pending || current}
+                onClick={() => {
+                  setChoosing(false);
+                  onSelect(mode);
+                }}
+                className="flex w-full items-start gap-3 rounded-control p-3 text-start enabled:hover:bg-subtle disabled:bg-subtle"
+              >
+                <Icon
+                  className={cn(
+                    "mt-0.5 size-4 shrink-0",
+                    CONNECTION_TONE[mode].text,
+                  )}
+                  aria-hidden
+                />
+                <span className="min-w-0 flex-1 space-y-1.5">
+                  <span className="flex items-center justify-between gap-2 text-sm font-semibold">
+                    {t("mode.names." + mode)}
+                    {current ? (
+                      <span
+                        className={cn(
+                          "text-xs font-medium",
+                          CONNECTION_TONE[mode].text,
+                        )}
+                      >
+                        {t("mode.active")}
+                      </span>
+                    ) : (
+                      <ChevronRight className="size-4 text-fg-2" aria-hidden />
+                    )}
+                  </span>
+                  <span className="block text-xs leading-relaxed text-fg-2">
+                    {t(
+                      mode === "direct"
+                        ? "mode.help.single"
+                        : "mode.help.switching",
+                    )}
+                  </span>
+                  {mode === "proxy" && supportsFailover && (
+                    <span className="block text-xs leading-relaxed text-fg-2">
+                      {t("mode.help.backup")}
+                    </span>
+                  )}
+                  {mode === "proxy" && supportsStack && (
+                    <span className="block text-xs leading-relaxed text-fg-2">
+                      {t("mode.help.combine")}
+                    </span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+          {supportsFailover && supportsStack && (
+            <p className="border-t border-border px-3 py-2 text-xs leading-relaxed text-fg-2">
+              {t("mode.localProxy.stackPausesFailover")}
+            </p>
+          )}
+        </PopoverContent>
+      </Popover>
 
       <div className="flex-1" />
       {searchSlotRef && (

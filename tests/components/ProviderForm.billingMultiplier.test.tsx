@@ -52,6 +52,9 @@ describe("provider billing multiplier", () => {
         }),
       );
       const input = await screen.findByDisplayValue("0.5");
+      fireEvent.click(screen.getByRole("button", { name: "2×" }));
+      expect(input).toHaveValue("2");
+      expect(submit).not.toHaveBeenCalled();
       fireEvent.change(input, { target: { value } });
       fireEvent.click(screen.getByRole("button", { name: "save-provider" }));
       await waitFor(() => expect(submit).toHaveBeenCalledOnce());
