@@ -20,6 +20,52 @@ fn windows_powershell_program_prefers_pwsh_on_path() {
 
 #[cfg(target_os = "windows")]
 #[test]
+fn claude_terminal_path_adds_native_local_bin_only_when_installed() {
+    let root = tempfile::tempdir().unwrap();
+    let local_bin = root.path().join(".local\\bin");
+    std::fs::create_dir_all(&local_bin).unwrap();
+    let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+    let inherited = system.to_str().unwrap();
+
+    let without_binary = claude_terminal_path(inherited, root.path());
+    assert_eq!(without_binary, None);
+
+    // Exercise cmd's command lookup with a harmless executable in place of Claude.
+    std::fs::copy(system.join("where.exe"), local_bin.join("claude.exe")).unwrap();
+    let restored = claude_terminal_path(inherited, root.path()).unwrap();
+    let expected = local_bin.to_string_lossy().into_owned();
+    assert_eq!(restored, format!("{inherited};{expected}"));
+
+    let duplicate = claude_terminal_path(&format!("{inherited};{expected}"), root.path());
+    assert_eq!(duplicate.as_ref(), Some(&restored));
+
+    let output = windows_start_command(
+        &[
+            "/B",
+            "/WAIT",
+            "cmd",
+            "/D",
+            "/C",
+            "claude",
+            "$PATH:where.exe",
+        ],
+        &[("PATH", &restored)],
+        inherited,
+    )
+    .current_dir(root.path())
+    .output()
+    .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(
+        decode_command_output(&output.stdout)
+            .to_ascii_lowercase()
+            .contains("where.exe"),
+        "{output:?}"
+    );
+}
+
+#[cfg(target_os = "windows")]
+#[test]
 fn windows_start_command_passes_restored_path_to_the_terminal() {
     let root = tempfile::tempdir().unwrap();
     let tool_dir = root.path().join("claude 用户 & bin");

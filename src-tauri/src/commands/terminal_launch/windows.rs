@@ -2,7 +2,7 @@
 use super::unique_temp_path;
 use super::ProviderLaunch;
 #[cfg(target_os = "windows")]
-use crate::tool_runtime::environment::effective_path_string;
+use crate::tool_runtime::environment::{effective_path_string, merge_path_segments_win};
 #[cfg(target_os = "windows")]
 use crate::tool_runtime::shell::CREATE_NO_WINDOW;
 #[cfg(target_os = "windows")]
@@ -27,6 +27,13 @@ pub(super) fn launch_windows_terminal(
         .collect();
     let (set_lines, extra_env) = build_windows_launch_env(launch);
     launch_env.extend(extra_env);
+    if launch.program == "claude" {
+        if let Some(path) =
+            claude_terminal_path(&effective_path_string(), &crate::config::get_home_dir())
+        {
+            launch_env.push(("PATH".to_string(), path));
+        }
+    }
     let launch_env: Vec<(&str, &str)> = launch_env
         .iter()
         .map(|(key, value)| (key.as_str(), value.as_str()))
@@ -234,6 +241,19 @@ pub(super) fn run_windows_start_command_with_env(
     }
 
     Ok(())
+}
+
+/// The native Windows installer keeps Claude Code in `~/.local/bin`, which may be
+/// absent from a GUI process's PATH. Add it only to Claude's child terminal and
+/// only when the executable is present, keeping existing PATH entries first.
+#[cfg(target_os = "windows")]
+pub(super) fn claude_terminal_path(effective_path: &str, home: &Path) -> Option<String> {
+    let local_bin = home.join(".local").join("bin");
+    let dir = local_bin.to_str()?;
+    if !home.is_absolute() || dir.contains(';') || !local_bin.join("claude.exe").is_file() {
+        return None;
+    }
+    Some(merge_path_segments_win(&[effective_path, dir]))
 }
 
 /// 首选终端为 PowerShell 时启动哪个程序。`powershell` 永远是系统自带的 Windows

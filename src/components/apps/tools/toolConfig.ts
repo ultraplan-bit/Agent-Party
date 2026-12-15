@@ -5,6 +5,7 @@ import type {
 } from "@/lib/api/settings";
 import type { AppId } from "@/lib/api/types";
 import { isWindows } from "@/lib/platform";
+import claudeWindowsInstallScript from "./installClaudeWindows.ps1?raw";
 export interface ToolVersion {
   name: string;
   version: string | null;
@@ -111,7 +112,7 @@ const powershellEncodedCommand = (script: string): string => {
 };
 
 const CLAUDE_WINDOWS_INSTALL_COMMAND = `powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${powershellEncodedCommand(
-  "irm https://claude.ai/install.ps1 | iex",
+  claudeWindowsInstallScript,
 )}`;
 
 const HERMES_WINDOWS_INSTALL_COMMAND = `powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${powershellEncodedCommand(

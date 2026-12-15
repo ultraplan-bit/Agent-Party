@@ -57,7 +57,8 @@ pub(super) const AGY_INSTALL_UNIX: &str =
     "bash -c 'tmp=$(mktemp) && curl -fsSL https://antigravity.google/cli/install.sh -o $tmp && bash $tmp; status=$?; rm -f $tmp; exit $status'";
 
 #[cfg(target_os = "windows")]
-pub(super) const CLAUDE_INSTALL_WINDOWS_SCRIPT: &str = "irm https://claude.ai/install.ps1 | iex";
+pub(super) const CLAUDE_INSTALL_WINDOWS_SCRIPT: &str =
+    include_str!("../../../../src/components/apps/tools/installClaudeWindows.ps1");
 #[cfg(target_os = "windows")]
 pub(super) const HERMES_INSTALL_WINDOWS_SCRIPT: &str =
     "irm https://raw.githubusercontent.com/NousResearch/hermes-agent/main/scripts/install.ps1 | iex";

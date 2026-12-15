@@ -1942,6 +1942,27 @@ describe("direct profile configuration editing", () => {
     await waitFor(() => expect(hasUnsavedChanges()).toBe(true));
   });
 
+  it("blocks the top-bar apply action when review hides an invalid profile name", async () => {
+    const onBlocked = vi.fn();
+    renderWithQueryClient(
+      <ProfileEditPanel
+        profile={profile()}
+        scope="claude"
+        workspaceView="providers"
+        onInteractionBlockedChange={onBlocked}
+        onClose={vi.fn()}
+      />,
+    );
+    const name = await screen.findByLabelText("profiles.editor.name");
+    fireEvent.change(name, { target: { value: "   " } });
+    const form = document.getElementById("profile-editor-form")!;
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(onBlocked).toHaveBeenLastCalledWith(true));
+    fireEvent.click(screen.getByRole("button", { name: "common.back" }));
+    await waitFor(() => expect(onBlocked).toHaveBeenLastCalledWith(false));
+  });
+
   it("updates the clean draft baseline after an external rename", async () => {
     const item = profile();
     const onClose = vi.fn();

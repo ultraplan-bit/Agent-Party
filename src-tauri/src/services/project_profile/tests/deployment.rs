@@ -37,16 +37,20 @@ fn blank_profiles_clear_managed_resources_globally_and_in_projects() {
         .unwrap();
         let warnings = ProfileService::apply(&state, &global.id, scope).unwrap();
         assert!(warnings.is_empty(), "{warnings:?}");
-        assert!(!state.db.get_all_mcp_servers().unwrap()["filesystem"]
-            .apps
-            .is_enabled_for(&app));
-        assert!(!state
-            .db
-            .get_installed_skill("skill-id")
-            .unwrap()
-            .unwrap()
-            .apps
-            .is_enabled_for(&app));
+        assert!(
+            !state.db.get_all_mcp_servers().unwrap()["filesystem"]
+                .apps
+                .is_enabled_for(&app)
+        );
+        assert!(
+            !state
+                .db
+                .get_installed_skill("skill-id")
+                .unwrap()
+                .unwrap()
+                .apps
+                .is_enabled_for(&app)
+        );
         assert!(state.db.get_prompt_application(&app).unwrap().is_none());
         assert!(!state.db.is_current_profile_stale(scope.as_str()).unwrap());
         // A manual Skill change keeps the Profile selected and records the deviation.
@@ -76,7 +80,7 @@ fn blank_profiles_clear_managed_resources_globally_and_in_projects() {
         selected.payload = serde_json::to_string(&payload).unwrap();
         state.db.save_profile(&selected).unwrap();
         test_projects::deploy(&state, &selected.id, scope, None).unwrap();
-        let blank = ProfileService::create_from(
+        let mut blank = ProfileService::create_from(
             &state,
             "Empty project",
             scope,
@@ -84,16 +88,27 @@ fn blank_profiles_clear_managed_resources_globally_and_in_projects() {
             crate::database::ProfileTarget::Project,
         )
         .unwrap();
+        if scope == ProfileScope::Claude {
+            let mut payload: ProfilePayload = serde_json::from_str(&blank.payload).unwrap();
+            payload.claude_project_connection =
+                crate::services::profile::ClaudeProjectConnection::Inherit;
+            blank.payload = serde_json::to_string(&payload).unwrap();
+            state.db.save_profile(&blank).unwrap();
+        }
         let result = test_projects::deploy(&state, &blank.id, scope, None).unwrap();
         assert!(matches!(result, ProjectDeployResult::Applied { .. }));
-        assert!(!project
-            .path()
-            .join(instruction_relative_path(&app).unwrap())
-            .exists());
-        assert!(!project
-            .path()
-            .join(skill_relative_path(&app, "project-skill").unwrap())
-            .exists());
+        assert!(
+            !project
+                .path()
+                .join(instruction_relative_path(&app).unwrap())
+                .exists()
+        );
+        assert!(
+            !project
+                .path()
+                .join(skill_relative_path(&app, "project-skill").unwrap())
+                .exists()
+        );
         let document =
             ProjectMcpDocument::open(&project.path().canonicalize().unwrap(), &app).unwrap();
         if scope == ProfileScope::Claude {
@@ -227,10 +242,12 @@ fn deploys_codex_mcp_and_skills_without_replacing_user_toml() {
         document["mcp_servers"]["filesystem"]["command"].as_str(),
         Some("echo")
     );
-    assert!(project
-        .path()
-        .join(".agents/skills/project-skill/SKILL.md")
-        .is_file());
+    assert!(
+        project
+            .path()
+            .join(".agents/skills/project-skill/SKILL.md")
+            .is_file()
+    );
     let repeated = test_projects::deploy(&state, "profile", ProfileScope::Codex, None).unwrap();
     assert!(matches!(
         repeated,

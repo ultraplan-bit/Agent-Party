@@ -205,7 +205,6 @@ function ProfileEditForm({
     useState<ProfileWorkspaceView | null>(null);
   const setWorkspaceReview = (view: ProfileWorkspaceView | null) => {
     setWorkspaceReviewView(view);
-    onWorkspaceReviewChange?.(Boolean(view));
   };
   const [addedProviders, setAddedProviders] = useState<
     Record<string, Provider>
@@ -240,10 +239,6 @@ function ProfileEditForm({
     deployment.isPending ||
     Boolean(deployment.pendingDeploy || deployment.pendingConnection);
   const busy = mutation.isPending || applyMutation.isPending || deploying;
-  useEffect(() => {
-    onInteractionBlockedChange?.(Boolean(workspaceView && (busy || childOpen)));
-    return () => onInteractionBlockedChange?.(false);
-  }, [busy, childOpen, onInteractionBlockedChange, workspaceView]);
   const [name, setName] = useState(profile.name);
   const [tab, setTab] = useState<
     "models" | "behavior" | "resources" | "instructions" | "review"
@@ -497,6 +492,25 @@ function ProfileEditForm({
     invalidModel ||
     missingProjectProvider ||
     Boolean(nativeError);
+  useEffect(() => {
+    onInteractionBlockedChange?.(
+      Boolean(
+        workspaceView && (busy || childOpen || (workspaceReview && invalid)),
+      ),
+    );
+    return () => onInteractionBlockedChange?.(false);
+  }, [
+    busy,
+    childOpen,
+    invalid,
+    onInteractionBlockedChange,
+    workspaceReview,
+    workspaceView,
+  ]);
+  useEffect(() => {
+    onWorkspaceReviewChange?.(workspaceReview);
+    return () => onWorkspaceReviewChange?.(false);
+  }, [onWorkspaceReviewChange, workspaceReview]);
   const canWriteTarget = !project || Boolean(projectPath);
   return (
     <>

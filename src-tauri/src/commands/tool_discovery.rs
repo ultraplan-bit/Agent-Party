@@ -140,8 +140,9 @@ pub(super) fn enumerate_tool_installations(tool: &str) -> Vec<ToolInstallation> 
     #[cfg(target_os = "windows")]
     let mut skip_npm_claude_probes = false;
     #[cfg(target_os = "windows")]
-    if tool == "claude" {
-        let npm_claude_default = path_default.as_deref().is_some_and(is_npm_claude_shim_path);
+    // Only replace an actual npm PATH hit. With no hit the runtime resolver
+    // falls back to scanned directories, which a shell may never search.
+    if tool == "claude" && path_default.as_deref().is_some_and(is_npm_claude_shim_path) {
         path_default = locate_default_tool_in(
             tool,
             path_default,
@@ -150,10 +151,9 @@ pub(super) fn enumerate_tool_installations(tool: &str) -> Vec<ToolInstallation> 
         )
         .ok()
         .map(|path| std::fs::canonicalize(&path).unwrap_or(path));
-        skip_npm_claude_probes = npm_claude_default
-            && path_default
-                .as_deref()
-                .is_some_and(is_native_claude_executable_path);
+        skip_npm_claude_probes = path_default
+            .as_deref()
+            .is_some_and(is_native_claude_executable_path);
     }
 
     let mut seen: std::collections::HashSet<std::path::PathBuf> = std::collections::HashSet::new();
