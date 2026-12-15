@@ -1,13 +1,6 @@
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Notice } from "@/components/ui/notice";
 import { Button } from "@/components/ui/button";
 import { useDeployProfileToProjectMutation } from "@/lib/query/profiles";
 import type {
@@ -36,6 +29,7 @@ export function useProjectProfileDeployment(
 ) {
   const { t } = useTranslation();
   const mutation = useDeployProfileToProjectMutation();
+  const submitting = useRef(false);
   const [pendingDeploy, setPendingDeploy] = useState<{
     id: string;
     scope: ProfileScope;
@@ -59,7 +53,8 @@ export function useProjectProfileDeployment(
     targetScope: ProfileScope = scope,
     allowMissingConnection = false,
   ) => {
-    if (!canDeploy && resolution !== "skip") return;
+    if (submitting.current || (!canDeploy && resolution !== "skip")) return;
+    submitting.current = true;
     try {
       const result = await mutation.mutateAsync({
         id,
@@ -150,6 +145,8 @@ export function useProjectProfileDeployment(
           detail: extractErrorMessage(error) || t("common.unknown"),
         }),
       );
+    } finally {
+      submitting.current = false;
     }
   };
 
@@ -163,7 +160,7 @@ export function useProjectProfileDeployment(
   };
 }
 
-export function ProjectProfileConflictDialog({
+export function ProjectProfileDeploymentNotice({
   deployment,
   deploymentDisabled = false,
   onChooseProvider,
@@ -185,40 +182,111 @@ export function ProjectProfileConflictDialog({
     isPending,
     deployToProject,
   } = deployment;
-  if (pendingConnection) {
-    return (
-      <Dialog
-        open
-        onOpenChange={(open) => {
-          if (!open && !isPending) setPendingConnection(null);
-        }}
+  const titleId = useId();
+  const panel = useRef<HTMLElement>(null);
+  const pending = pendingConnection ?? pendingDeploy;
+  useEffect(() => {
+    if (!pending) return;
+    panel.current?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView?.({ block: "nearest" });
+  }, [pending]);
+  if (!pending) return null;
+
+  const cancel = () => {
+    if (isPending) return;
+    setPendingConnection(null);
+    setPendingDeploy(null);
+  };
+  return (
+    <section
+      ref={panel}
+      tabIndex={-1}
+      aria-labelledby={titleId}
+      aria-busy={isPending}
+      className="scroll-my-4 space-y-3 rounded-panel border border-border bg-surface p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          cancel();
+        }
+      }}
+    >
+      <Notice
+        tone="warning"
+        title={
+          <h2 id={titleId} className="font-medium">
+            {pendingConnection
+              ? t("profiles.connection.guardTitle", {
+                  defaultValue: "项目尚未配置 API 接入",
+                })
+              : t("profiles.projectDeploy.conflictTitle")}
+          </h2>
+        }
       >
-        <DialogContent className="max-w-lg" zIndex="alert">
-          <DialogHeader>
-            <DialogTitle>
-              {t("profiles.connection.guardTitle", {
-                defaultValue: "项目尚未配置 API 接入",
-              })}
-            </DialogTitle>
-            <DialogDescription>
-              {t("profiles.connection.guardDescription", {
+        <p>
+          {pendingDeploy
+            ? t("profiles.projectDeploy.conflictMessage", {
+                files: pendingDeploy.conflicts.length,
+              })
+            : t("profiles.connection.guardDescription", {
                 defaultValue:
-                  "可以先选择项目供应商，也可以只应用模型和其他配置；补齐 API 接入后才能使用模型。",
+                  "可以先选择项目供应商，也可以只应用模型和其他配置。补齐 API 接入后才能使用模型。",
               })}
-            </DialogDescription>
-            <code className="block break-all text-xs text-fg-2">
-              {pendingConnection.projectPath}
-            </code>
-          </DialogHeader>
-          <DialogFooter className="flex-wrap gap-2">
+        </p>
+        <code className="mt-1 block break-all text-xs">
+          {pending.projectPath}
+        </code>
+      </Notice>
+      {pendingDeploy && (
+        <div className="max-h-[35vh] space-y-2 overflow-y-auto">
+          {pendingDeploy.warnings.length > 0 && (
+            <div
+              role="status"
+              className="rounded-control border border-border p-3 text-sm"
+            >
+              <p className="font-medium">{t("profiles.projectDeploy.notes")}</p>
+              <ul className="mt-1 list-disc space-y-1 ps-4 text-fg-2">
+                {displayWarnings(
+                  pendingDeploy.warnings,
+                  t("profiles.projectDeploy.sensitiveMcpSkipped"),
+                ).map((warning) => (
+                  <li key={warning} className="break-words">
+                    {warning}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {pendingDeploy.conflicts.map((conflict) => (
+            <div key={conflict.path} className="rounded-control bg-subtle p-2">
+              <code className="block break-all text-xs">{conflict.path}</code>
+              <p className="mt-1 break-words text-xs text-fg-2">
+                {conflict.reason}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {isPending && (
+          <span className="text-xs text-fg-2" role="status">
+            {t("profiles.projectDeploy.pending")}
+          </span>
+        )}
+        {pendingConnection && (
+          <>
             <Button
+              type="button"
               variant="outline"
               disabled={isPending}
-              onClick={() => setPendingConnection(null)}
+              onClick={cancel}
             >
               {t("common.cancel")}
             </Button>
+
             <Button
+              type="button"
               variant="outline"
               disabled={isPending || deploymentDisabled}
               onClick={() =>
@@ -237,6 +305,7 @@ export function ProjectProfileConflictDialog({
             </Button>
             {onChooseProvider && (
               <Button
+                type="button"
                 disabled={isPending}
                 onClick={() => {
                   onChooseProvider(pendingConnection);
@@ -248,72 +317,16 @@ export function ProjectProfileConflictDialog({
                 })}
               </Button>
             )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    );
-  }
-  if (!pendingDeploy) return null;
-
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !isPending) setPendingDeploy(null);
-      }}
-    >
-      <DialogContent className="max-w-lg" zIndex="alert">
-        <DialogHeader>
-          <DialogTitle>{t("profiles.projectDeploy.conflictTitle")}</DialogTitle>
-          <DialogDescription>
-            {t("profiles.projectDeploy.conflictMessage", {
-              files: pendingDeploy.conflicts.length,
-            })}
-          </DialogDescription>
-          <code className="block break-all text-xs text-fg-2">
-            {pendingDeploy.projectPath}
-          </code>
-        </DialogHeader>
-        <div className="max-h-[35vh] space-y-2 overflow-y-auto px-6 pb-2">
-          {pendingDeploy.warnings.length > 0 && (
-            <div
-              role="status"
-              className="rounded-md border border-border p-3 text-sm"
-            >
-              <p className="font-medium">{t("profiles.projectDeploy.notes")}</p>
-              <ul className="mt-1 list-disc space-y-1 pl-4 text-fg-2">
-                {displayWarnings(
-                  pendingDeploy.warnings,
-                  t("profiles.projectDeploy.sensitiveMcpSkipped"),
-                ).map((warning) => (
-                  <li key={warning} className="break-words">
-                    {warning}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {pendingDeploy.conflicts.map((conflict) => (
-            <div key={conflict.path} className="rounded-md bg-subtle p-2">
-              <code className="block break-all text-xs">{conflict.path}</code>
-              <p className="mt-1 text-xs text-fg-2">{conflict.reason}</p>
-            </div>
-          ))}
-        </div>
-        <DialogFooter className="flex-wrap gap-2">
-          {(
-            [
-              ["skip", "skip", "outline"],
-              ["keepCurrent", "keepCurrent", "outline"],
-              ["overwrite", "overwrite", "destructive"],
-            ] as const
-          ).map(([resolution, label, variant]) => (
+          </>
+        )}
+        {pendingDeploy &&
+          (["skip", "keepCurrent", "overwrite"] as const).map((resolution) => (
             <Button
               key={resolution}
               type="button"
-              variant={variant}
+              variant={resolution === "overwrite" ? "destructive" : "outline"}
               onClick={() =>
-                deployToProject(
+                void deployToProject(
                   pendingDeploy.id,
                   pendingDeploy.projectPath,
                   resolution,
@@ -325,13 +338,10 @@ export function ProjectProfileConflictDialog({
                 isPending || (deploymentDisabled && resolution !== "skip")
               }
             >
-              {isPending && resolution === "overwrite"
-                ? t("profiles.projectDeploy.pending")
-                : t(`profiles.projectDeploy.${label}`)}
+              {t(`profiles.projectDeploy.${resolution}`)}
             </Button>
           ))}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </section>
   );
 }

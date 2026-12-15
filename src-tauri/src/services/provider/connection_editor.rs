@@ -5,7 +5,7 @@ use toml_edit::{DocumentMut, Item, TableLike};
 use super::ProviderService;
 use crate::app_config::AppType;
 use crate::error::AppError;
-use crate::provider::Provider;
+use crate::provider::{EndpointChanges, Provider};
 use crate::services::profile::native_config::{
     claude_connection_env, claude_connection_top, codex_connection_top,
 };
@@ -152,12 +152,15 @@ pub(super) fn save(
     app: AppType,
     mut provider: Provider,
     adding: bool,
+    endpoint_changes: Option<EndpointChanges>,
 ) -> Result<bool, AppError> {
     if !matches!(app, AppType::Claude | AppType::Codex) {
         return Err(AppError::InvalidInput(
             "此 Agent 尚未支持独立供应商连接".into(),
         ));
     }
+    let mut changes = endpoint_changes.unwrap_or_default();
+    changes.normalize()?;
     let _profile_guard = futures::executor::block_on(crate::services::profile::PROFILE_LOCK.lock());
     let _guard = crate::mode::controller::lock_settled_blocking(state, &app)?;
     let stored = state.db.get_provider_by_id(&provider.id, &app)?;
@@ -167,48 +170,53 @@ pub(super) fn save(
         }
         // Keep preset defaults available when the user configures a Profile later.
         ProviderService::prepare_new_provider(&app, &mut provider)?;
-    } else {
-        let stored = stored.ok_or_else(|| AppError::InvalidInput("供应商不存在".into()))?;
-        provider.settings_config =
-            merge_settings(&app, &stored.settings_config, &provider.settings_config)?;
-        if let Some(meta) = provider.meta.as_mut() {
-            meta.stack_models = stored
-                .meta
-                .as_ref()
-                .and_then(|meta| meta.stack_models.clone());
-        }
-        ProviderService::validate_provider_settings(&app, &provider)?;
-        ProviderService::normalize_usage_script_credential_overrides(&app, &mut provider);
+        state.db.save_provider(&app, &provider)?;
+        return Ok(true);
     }
-    if !adding {
-        if let Some(current) = state.db.get_current_profile_id(app.as_str())? {
-            if let Some(profile) = state.db.get_profile(&current)? {
-                let payload: crate::services::profile::ProfilePayload =
-                    serde_json::from_str(&profile.payload)
-                        .map_err(|error| AppError::Config(error.to_string()))?;
-                let used = match payload.providers.get(&app).and_then(Option::as_ref) {
-                    Some(id) => id == &provider.id,
-                    None => {
-                        crate::mode::current::provider_for(
-                            &state.db,
-                            &app,
-                            crate::mode::current::Purpose::InUse,
-                        )?
-                        .as_deref()
-                            == Some(&provider.id)
-                    }
-                };
-                if used {
-                    // The connection it was applied with changed; it stays current
-                    // but has to be applied again to take effect.
-                    state
-                        .db
-                        .mark_current_profile_stale(app.as_str(), &current)?;
+    let stored = stored.ok_or_else(|| AppError::InvalidInput("供应商不存在".into()))?;
+    provider.settings_config =
+        merge_settings(&app, &stored.settings_config, &provider.settings_config)?;
+    if let Some(meta) = provider.meta.as_mut() {
+        if !meta.custom_endpoints.is_empty() {
+            return Err(AppError::InvalidInput(
+                "请使用端点增量更新供应商连接".into(),
+            ));
+        }
+        meta.stack_models = stored
+            .meta
+            .as_ref()
+            .and_then(|meta| meta.stack_models.clone());
+    }
+    ProviderService::validate_provider_settings(&app, &provider)?;
+    ProviderService::normalize_usage_script_credential_overrides(&app, &mut provider);
+    let mut stale_profile = None;
+    if let Some(current) = state.db.get_current_profile_id(app.as_str())? {
+        if let Some(profile) = state.db.get_profile(&current)? {
+            let payload: crate::services::profile::ProfilePayload =
+                serde_json::from_str(&profile.payload)
+                    .map_err(|error| AppError::Config(error.to_string()))?;
+            let used = match payload.providers.get(&app).and_then(Option::as_ref) {
+                Some(id) => id == &provider.id,
+                None => {
+                    crate::mode::current::provider_for(
+                        &state.db,
+                        &app,
+                        crate::mode::current::Purpose::InUse,
+                    )?
+                    .as_deref()
+                        == Some(&provider.id)
                 }
+            };
+            if used {
+                // The connection it was applied with changed; it stays current
+                // but has to be applied again to take effect.
+                stale_profile = Some(current);
             }
         }
     }
-    state.db.save_provider(&app, &provider)?;
+    state
+        .db
+        .update_provider_connection(&app, &provider, &changes, stale_profile.as_deref())?;
     Ok(true)
 }
 
@@ -217,6 +225,193 @@ mod tests {
     use super::*;
     use serde_json::json;
     use serial_test::serial;
+
+    #[test]
+    #[serial]
+    fn endpoint_changes_are_scoped_incremental_and_only_allowed_on_connections() {
+        let _home = crate::test_support::TestHome::new();
+        let state = AppState::new(std::sync::Arc::new(
+            crate::database::Database::memory().unwrap(),
+        ));
+        let connection =
+            || serde_json::from_value(json!({"base": {}, "connectionOnly": true})).unwrap();
+        let changes = || EndpointChanges {
+            add: vec![
+                " https://new.example/ ".into(),
+                "https://new.example".into(),
+            ],
+            remove: vec!["https://original.example/".into()],
+        };
+        for app in [AppType::Claude, AppType::Codex] {
+            let settings = if app == AppType::Claude {
+                json!({"env": {"ANTHROPIC_BASE_URL":"https://original.example", "ANTHROPIC_AUTH_TOKEN":"fixture-key"}})
+            } else {
+                json!({"auth":{"OPENAI_API_KEY":"fixture-key"},"config":"model_provider = \"custom\"\n[model_providers.custom]\nname = \"Custom\"\nbase_url = \"https://original.example\"\nwire_api = \"responses\"\n"})
+            };
+            let mut original = Provider::with_id("shared".into(), "Shared".into(), settings, None);
+            original.meta = Some(
+                serde_json::from_value(json!({"custom_endpoints": {
+                    "https://original.example": {"url":"https://original.example", "addedAt": 11}
+                }}))
+                .unwrap(),
+            );
+            for id in ["shared", "project-copy"] {
+                let mut copy = original.clone();
+                copy.id = id.into();
+                ProviderService::add_from_editor(
+                    &state,
+                    app.clone(),
+                    copy,
+                    false,
+                    Some(connection()),
+                )
+                .unwrap();
+            }
+            let mut edited = original;
+            edited.id = "project-copy".into();
+            edited.name = "Updated".into();
+            let update = |provider: &Provider, editor, delta| {
+                ProviderService::update_from_editor_with_endpoints(
+                    &state,
+                    app.clone(),
+                    Some("project-copy"),
+                    provider.clone(),
+                    editor,
+                    Some(delta),
+                )
+            };
+            assert!(update(&edited, Some(connection()), changes()).is_err());
+            edited.meta.as_mut().unwrap().custom_endpoints.clear();
+            assert!(update(&edited, None, changes()).is_err());
+            for invalid in ["  /", "https://original.example"] {
+                assert!(update(
+                    &edited,
+                    Some(connection()),
+                    EndpointChanges {
+                        add: vec![invalid.into()],
+                        ..changes()
+                    }
+                )
+                .is_err());
+            }
+            assert_eq!(
+                state
+                    .db
+                    .get_provider_by_id("project-copy", &app)
+                    .unwrap()
+                    .unwrap()
+                    .name,
+                "Shared"
+            );
+            state
+                .db
+                .add_custom_endpoint(&app, "project-copy", "https://concurrent.example")
+                .unwrap();
+            update(&edited, Some(connection()), changes()).unwrap();
+            update(&edited, Some(connection()), changes()).unwrap();
+            let saved = state.db.get_all_providers(&app).unwrap();
+            assert_eq!(saved["project-copy"].name, "Updated");
+            let urls = &saved["project-copy"]
+                .meta
+                .as_ref()
+                .unwrap()
+                .custom_endpoints;
+            assert_eq!(urls.len(), 2);
+            assert!(urls.contains_key("https://new.example"));
+            assert!(urls.contains_key("https://concurrent.example"));
+            let shared = &saved["shared"].meta.as_ref().unwrap().custom_endpoints;
+            assert_eq!(shared.len(), 1);
+            assert_eq!(shared["https://original.example"].added_at, 11);
+            let count: i64 = state.db.conn.lock().unwrap().query_row(
+                "SELECT count(*) FROM provider_endpoints WHERE app_type = ?1 AND provider_id = 'project-copy'", [&app], |row| row.get(0),
+            ).unwrap();
+            assert_eq!(count, 2);
+        }
+    }
+
+    #[test]
+    #[serial]
+    fn endpoint_failure_rolls_back_connection_and_profile_status() {
+        let _home = crate::test_support::TestHome::new();
+        let state = AppState::new(std::sync::Arc::new(
+            crate::database::Database::memory().unwrap(),
+        ));
+        let app = AppType::Claude;
+        let mut provider = Provider::with_id(
+            "relay".into(),
+            "Initial".into(),
+            json!({"env":{"ANTHROPIC_BASE_URL":"https://old.example", "ANTHROPIC_AUTH_TOKEN":"fixture-key"}}),
+            None,
+        );
+        state.db.save_provider(&app, &provider).unwrap();
+        state
+            .db
+            .add_custom_endpoint(&app, "relay", "https://old.example")
+            .unwrap();
+        state
+            .db
+            .save_profile(&crate::database::Profile {
+                id: "active".into(),
+                name: "Active".into(),
+                target: crate::database::ProfileTarget::Global,
+                payload: json!({"providers":{"claude":"relay","codex":null,"claude-desktop":null}})
+                    .to_string(),
+                sort_order: None,
+                created_at: None,
+                updated_at: None,
+            })
+            .unwrap();
+        state
+            .db
+            .set_current_profile_id("claude", Some("active"))
+            .unwrap();
+        provider.name = "Changed".into();
+        let save = || {
+            ProviderService::update_from_editor_with_endpoints(
+                &state,
+                app.clone(),
+                Some("relay"),
+                provider.clone(),
+                Some(serde_json::from_value(json!({"base":{},"connectionOnly":true})).unwrap()),
+                Some(EndpointChanges {
+                    add: vec!["https://new.example".into()],
+                    remove: vec!["https://old.example".into()],
+                }),
+            )
+        };
+        state
+            .db
+            .conn
+            .lock()
+            .unwrap()
+            .execute_batch(
+                "CREATE TEMP TRIGGER reject_endpoint BEFORE INSERT ON provider_endpoints
+             BEGIN SELECT RAISE(ABORT, 'test endpoint failure'); END;",
+            )
+            .unwrap();
+        assert!(save()
+            .unwrap_err()
+            .to_string()
+            .contains("test endpoint failure"));
+        let rows = state.db.get_all_providers(&app).unwrap();
+        assert_eq!(rows["relay"].name, "Initial");
+        assert!(rows["relay"]
+            .meta
+            .as_ref()
+            .unwrap()
+            .custom_endpoints
+            .contains_key("https://old.example"));
+        assert!(!state.db.is_current_profile_stale("claude").unwrap());
+        state
+            .db
+            .conn
+            .lock()
+            .unwrap()
+            .execute_batch("DROP TRIGGER reject_endpoint")
+            .unwrap();
+        save().unwrap();
+        assert!(state.db.is_current_profile_stale("claude").unwrap());
+    }
 
     #[test]
     #[serial]

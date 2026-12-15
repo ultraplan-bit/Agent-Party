@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Loader2 } from "lucide-react";
+import { ChevronDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
@@ -21,22 +21,26 @@ import {
 } from "@/lib/api";
 import type {
   EditorConflictPolicy,
+  EndpointChanges,
   ProviderEditorSave,
   ProviderEditorView,
 } from "@/lib/api/providers";
 import { useLiveEditConflict } from "@/components/providers/LiveEditConflictDialog";
 import { toastEditorViewFailed } from "@/components/providers/forms/hooks/useDraftEditorProjection";
 import { appHas } from "@/config/appSpecs";
+import { extractErrorMessage } from "@/utils/errorUtils";
 import { useProviderConnectionMode } from "./useProviderConnectionMode";
 
 interface EditProviderDialogProps {
   open: boolean;
+  inline?: boolean;
   provider: Provider | null;
   onOpenChange: (open: boolean) => void;
   onSubmit: (payload: {
     provider: Provider;
     originalId?: string;
     editorSave?: ProviderEditorSave;
+    endpointChanges?: EndpointChanges;
   }) => Promise<void> | void;
   appId: AppId;
   isProxyTakeover?: boolean; // 代理接管模式下不读取 live（避免显示被接管后的代理配置）
@@ -67,6 +71,7 @@ const asRecord = (value: unknown): Record<string, unknown> | null =>
 
 export function EditProviderDialog({
   open,
+  inline = false,
   provider,
   onOpenChange,
   onSubmit,
@@ -79,6 +84,13 @@ export function EditProviderDialog({
   const { connectionsOnly, pending: resolvingConnectionMode } =
     useProviderConnectionMode(appId, open, modeView, provider?.id);
   // 表单用了聚合的简化布局：页头应用名后标「聚合模式」
+  const [detailsOpen, setDetailsOpen] = useState(
+    () =>
+      inline &&
+      (provider?.category === "official" ||
+        provider?.category === "cloud_provider"),
+  );
+  const [inlineError, setInlineError] = useState<string | null>(null);
   const [stackLayout, setStackLayout] = useState(false);
   const [authSettingsTarget, setAuthSettingsTarget] =
     useState<AuthCenterTarget | null>(null);
@@ -367,6 +379,9 @@ export function EditProviderDialog({
       const submit = async (onConflict: EditorConflictPolicy) => {
         await onSubmit({
           provider: updatedProvider,
+          ...(inline && connectionsOnly && values.endpointChanges
+            ? { endpointChanges: values.endpointChanges }
+            : {}),
           originalId: provider.id,
           ...(connectionsOnly
             ? {
@@ -381,11 +396,22 @@ export function EditProviderDialog({
         });
         if (currentFormSessionToken.current === formSessionToken) closeDialog();
       };
+      if (inline) {
+        setInlineError(null);
+        try {
+          await submit("refuse");
+        } catch (error) {
+          setInlineError(extractErrorMessage(error) || t("common.unknown"));
+        }
+        return;
+      }
       await submitWithConflictRetry(submit);
     },
     [
       appId,
       onSubmit,
+      inline,
+      t,
       closeDialog,
       provider,
       editorView,
@@ -402,6 +428,105 @@ export function EditProviderDialog({
   const waitingForEditorView =
     resolvingConnectionMode ||
     (!connectionsOnly && appHas(appId, "editorView") && !hasLoadedLive);
+
+  if (inline && (!hasLoadedLive || waitingForEditorView)) {
+    return <p role="status">{t("common.loading")}</p>;
+  }
+
+  const buttons = (
+    <>
+      <Button
+        type="button"
+        variant="neutral"
+        size="regular"
+        disabled={inline && isFormSubmitting}
+        onClick={closeDialog}
+      >
+        {t("common.cancel")}
+      </Button>
+      <Button
+        type="submit"
+        form="provider-form"
+        variant="solid"
+        size="regular"
+        disabled={isFormSubmitting || !isFormReady}
+      >
+        {isFormSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+        {t(inline ? "profiles.editor.saveProvider" : "common.save")}
+      </Button>
+    </>
+  );
+  const providerForm = waitingForEditorView ? (
+    <div className="py-12 text-center text-body text-fg-2">
+      {t("common.loading")}
+    </div>
+  ) : (
+    <ProviderForm
+      key={formSessionToken}
+      appId={appId}
+      providerId={provider.id}
+      submitLabel={t("common.save")}
+      onSubmit={handleSubmit}
+      onCancel={closeDialog}
+      onManageAuthAccounts={inline ? undefined : setAuthSettingsTarget}
+      onSubmittingChange={handleSubmittingChange}
+      onSubmitReadyChange={handleSubmitReadyChange}
+      initialData={initialData}
+      showButtons={false}
+      inlineValidation={inline}
+      inlineEdit={
+        inline
+          ? { detailsOpen, showDetails: () => setDetailsOpen(true) }
+          : undefined
+      }
+      isProxyTakeover={isProxyTakeover}
+      connectionsOnly={connectionsOnly}
+      inactiveFields={editorView?.inactive}
+      modeView={modeView}
+      onStackLayoutChange={setStackLayout}
+    />
+  );
+
+  if (inline) {
+    return (
+      <section
+        data-unsaved-ignore
+        aria-label={t("provider.editProviderNamed", { name: provider.name })}
+        className="space-y-3 rounded-control border border-border bg-subtle p-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="min-w-0 text-sm font-semibold text-fg-1 [overflow-wrap:anywhere]">
+            {t("provider.editProviderNamed", { name: provider.name })}
+          </h2>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-expanded={detailsOpen}
+            onClick={() => setDetailsOpen((expanded) => !expanded)}
+          >
+            {t("profiles.editor.providerDetails")}
+            <ChevronDown
+              aria-hidden="true"
+              className={detailsOpen ? "h-4 w-4 rotate-180" : "h-4 w-4"}
+            />
+          </Button>
+        </div>
+        {providerForm}
+        {inlineError && (
+          <p role="alert" className="text-sm text-danger-text">
+            {t("notifications.updateFailed", { error: inlineError })}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <p className="me-auto min-w-0 flex-1 basis-72 text-xs leading-relaxed text-fg-2">
+            {t("profiles.editor.providerLibraryHint")}
+          </p>
+          {buttons}
+        </div>
+      </section>
+    );
+  }
 
   const liveFile = !isProxyTakeover ? LIVE_FILE[appId] : undefined;
   const currentNotice = connectionsOnly ? (
@@ -448,54 +573,10 @@ export function EditProviderDialog({
       backLabel={t("provider.backToList")}
       onClose={handlePanelClose}
       contentClassName={appId === "pi" ? "pb-0 pt-4" : "pt-4"}
-      footer={
-        <>
-          <Button
-            type="button"
-            variant="neutral"
-            size="regular"
-            onClick={closeDialog}
-          >
-            {t("common.cancel")}
-          </Button>
-          <Button
-            type="submit"
-            form="provider-form"
-            variant="solid"
-            size="regular"
-            disabled={isFormSubmitting || !isFormReady}
-          >
-            {isFormSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-            {t("common.save")}
-          </Button>
-        </>
-      }
+      footer={buttons}
     >
       {currentNotice}
-      {waitingForEditorView ? (
-        <div className="py-12 text-center text-body text-fg-2">
-          {t("common.loading")}
-        </div>
-      ) : (
-        <ProviderForm
-          key={formSessionToken}
-          appId={appId}
-          providerId={provider.id}
-          submitLabel={t("common.save")}
-          onSubmit={handleSubmit}
-          onCancel={closeDialog}
-          onManageAuthAccounts={setAuthSettingsTarget}
-          onSubmittingChange={handleSubmittingChange}
-          onSubmitReadyChange={handleSubmitReadyChange}
-          initialData={initialData}
-          showButtons={false}
-          isProxyTakeover={isProxyTakeover}
-          connectionsOnly={connectionsOnly}
-          inactiveFields={editorView?.inactive}
-          modeView={modeView}
-          onStackLayoutChange={setStackLayout}
-        />
-      )}
+      {providerForm}
       {conflictDialog}
       <AuthSettingsPanel
         target={authSettingsTarget}

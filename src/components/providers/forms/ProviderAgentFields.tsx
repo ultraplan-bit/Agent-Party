@@ -63,6 +63,7 @@ interface Props
   supportsBillingMultiplier: boolean;
   useStackLayout: boolean;
   connectionsOnly: boolean;
+  inlineDetailsOpen?: boolean;
   directModeFormatNotice: DirectModeFormatNotice | undefined;
   presetProviderType: ReturnType<typeof getPresetProviderType>;
   isCodexOfficialProvider: boolean;
@@ -211,6 +212,7 @@ export function ProviderAgentFields({
   supportsBillingMultiplier,
   useStackLayout,
   connectionsOnly,
+  inlineDetailsOpen,
   directModeFormatNotice,
   presetProviderType,
   initialData,
@@ -451,6 +453,7 @@ export function ProviderAgentFields({
       {" "}
       {appId === "claude" && (
         <ClaudeFormFields
+          inlineDetailsOpen={inlineDetailsOpen}
           providerId={providerId}
           shouldShowApiKey={
             (category !== "cloud_provider" ||
@@ -558,6 +561,7 @@ export function ProviderAgentFields({
       )}
       {appId === "codex" && (
         <CodexFormFields
+          inlineDetailsOpen={inlineDetailsOpen}
           providerId={providerId}
           isCopilotPreset={isCopilotProvider}
           isCopilotAuthenticated={isCopilotAuthenticated}

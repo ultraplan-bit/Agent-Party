@@ -233,11 +233,23 @@ describe("Profile owns Agent configuration", () => {
         onClose={vi.fn()}
       />,
     );
-    const connection = await screen.findByLabelText(
-      "profiles.editor.projectConnection",
-    );
-    expect(connection).toHaveValue("inherit");
-    fireEvent.change(connection, { target: { value: "direct" } });
+    expect(
+      await screen.findByText("profiles.editor.projectConnectionInherit"),
+    ).toBeVisible();
+    expect(
+      screen.queryByLabelText("profiles.editor.projectConnection"),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "provider.editProvider" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "profiles.editor.manageProviders" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "选择项目供应商" }));
+    expect(
+      screen.getByText("profiles.editor.projectConnectionDirect"),
+    ).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(
       screen.getByText("profiles.editor.projectConnectionCredentialsHint"),
     ).toBeVisible();
@@ -266,10 +278,9 @@ describe("Profile owns Agent configuration", () => {
     renderWithQueryClient(
       <ProfileEditPanel profile={snapshot} scope="claude" onClose={vi.fn()} />,
     );
-    const connection = await screen.findByLabelText(
-      "profiles.editor.projectConnection",
-    );
-    expect(connection).toHaveValue("direct");
+    expect(
+      await screen.findByText("profiles.editor.projectConnectionDirect"),
+    ).toBeVisible();
     expect(screen.getByRole("button", { name: "common.save" })).toBeDisabled();
     expect(screen.getByRole("alert")).toHaveTextContent(
       "profiles.editor.projectConnectionProviderRequired",
@@ -287,7 +298,15 @@ describe("Profile owns Agent configuration", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "profiles.editor.modelsTab" }),
     );
-    fireEvent.change(connection, { target: { value: "inherit" } });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "profiles.editor.restoreGlobalConnection",
+      }),
+    );
+    expect(
+      screen.getByText("profiles.editor.projectConnectionInherit"),
+    ).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());

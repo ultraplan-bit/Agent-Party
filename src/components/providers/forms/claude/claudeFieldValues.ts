@@ -20,6 +20,7 @@ interface EndpointCandidate {
 
 export interface ClaudeFormFieldsProps {
   providerId?: string;
+  inlineDetailsOpen?: boolean;
   // API Key
   shouldShowApiKey: boolean;
   apiKey: string;

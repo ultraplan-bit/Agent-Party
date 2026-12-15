@@ -155,6 +155,7 @@ export function CodexEndpointField({
   isXaiOauthPreset,
   shouldShowSpeedTest,
   codexBaseUrl,
+  inlineDetailsOpen,
   onBaseUrlChange,
   onEndpointModalToggle,
 }: Pick<
@@ -163,6 +164,7 @@ export function CodexEndpointField({
   | "isXaiOauthPreset"
   | "shouldShowSpeedTest"
   | "codexBaseUrl"
+  | "inlineDetailsOpen"
   | "onBaseUrlChange"
   | "onEndpointModalToggle"
 >) {
@@ -178,6 +180,7 @@ export function CodexEndpointField({
           onChange={onBaseUrlChange}
           placeholder={t("providerForm.codexApiEndpointPlaceholder")}
           help={t("providerForm.codexApiHint")}
+          showManageButton={inlineDetailsOpen === undefined}
           onManageClick={() => onEndpointModalToggle(true)}
         />
       )}

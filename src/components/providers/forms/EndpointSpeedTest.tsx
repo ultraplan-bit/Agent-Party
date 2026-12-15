@@ -9,7 +9,7 @@ import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import type { CustomEndpoint, EndpointCandidate } from "@/types";
 
 // 端点测速超时配置（秒）
-const ENDPOINT_TIMEOUT_SECS: Record<AppId, number> = {
+export const ENDPOINT_TIMEOUT_SECS: Record<AppId, number> = {
   codex: 12,
   claude: 8,
   "claude-desktop": 8,
@@ -61,6 +61,19 @@ const randomId = () => `ep_${Math.random().toString(36).slice(2, 9)}`;
 
 const normalizeEndpointUrl = (url: string): string =>
   url.trim().replace(/\/+$/, "");
+
+export function parseEndpointUrl(value: string) {
+  const candidate = value.trim();
+  if (!candidate) return { url: "", error: "endpointTest.enterValidUrl" };
+  try {
+    const endpoint = new URL(candidate);
+    if (!["http:", "https:"].includes(endpoint.protocol))
+      return { url: "", error: "endpointTest.onlyHttps" };
+    return { url: normalizeEndpointUrl(endpoint.toString()), error: null };
+  } catch {
+    return { url: "", error: "endpointTest.invalidUrlFormat" };
+  }
+}
 
 const buildInitialEntries = (
   candidates: EndpointCandidate[],
@@ -235,40 +248,9 @@ const EndpointSpeedTest: React.FC<EndpointSpeedTestProps> = ({
   }, [entries]);
 
   const handleAddEndpoint = useCallback(async () => {
-    const candidate = customUrl.trim();
-    let errorMsg: string | null = null;
-
-    if (!candidate) {
-      errorMsg = t("endpointTest.enterValidUrl");
-    }
-
-    let parsed: URL | null = null;
-    if (!errorMsg) {
-      try {
-        parsed = new URL(candidate);
-      } catch {
-        errorMsg = t("endpointTest.invalidUrlFormat");
-      }
-    }
-
-    // 明确只允许 http: 和 https:
-    const allowedProtocols = ["http:", "https:"];
-    if (!errorMsg && parsed && !allowedProtocols.includes(parsed.protocol)) {
-      errorMsg = t("endpointTest.onlyHttps");
-    }
-
-    let sanitized = "";
-    if (!errorMsg && parsed) {
-      sanitized = normalizeEndpointUrl(parsed.toString());
-      // 使用当前 entries 做去重校验
-      const isDuplicate = entries.some((entry) => entry.url === sanitized);
-      if (isDuplicate) {
-        errorMsg = t("endpointTest.urlExists");
-      }
-    }
-
-    if (errorMsg) {
-      setAddError(errorMsg);
+    const { url: sanitized, error } = parseEndpointUrl(customUrl);
+    if (error || entries.some((entry) => entry.url === sanitized)) {
+      setAddError(t(error || "endpointTest.urlExists"));
       return;
     }
 

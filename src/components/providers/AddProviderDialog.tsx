@@ -644,6 +644,7 @@ export function AddProviderDialog({
       onSubmitReadyChange={handleSubmitReadyChange}
       onAccountLoginChange={setAccountLogin}
       showButtons={false}
+      inlineValidation={inline}
       connectionsOnly={connectionsOnly}
       claudeLiveBase={
         !connectionsOnly && appId === "claude"

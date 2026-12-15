@@ -45,6 +45,7 @@ export interface ClaudeDesktopProviderFormProps {
     iconColor?: string;
   };
   showButtons?: boolean;
+  inlineEdit?: { detailsOpen: boolean; showDetails: () => void };
   onManageAuthAccounts?: (target: ManagedAuthProvider) => void;
 }
 

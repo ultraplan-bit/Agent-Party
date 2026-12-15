@@ -7,8 +7,7 @@ use super::{
 };
 use crate::app_config::AppType;
 use crate::error::AppError;
-use crate::provider::Provider;
-use crate::provider::ProviderMeta;
+use crate::provider::{EndpointChanges, Provider, ProviderMeta};
 use crate::store::AppState;
 use serde_json::Value;
 
@@ -103,7 +102,7 @@ impl ProviderService {
         editor: Option<EditorSave>,
     ) -> Result<bool, AppError> {
         if editor.as_ref().is_some_and(|editor| editor.connection_only) {
-            return connection_editor::save(state, app_type, provider, true);
+            return connection_editor::save(state, app_type, provider, true, None);
         }
         match (app_type, editor) {
             (AppType::Claude, Some(editor)) => {
@@ -134,11 +133,34 @@ impl ProviderService {
         provider: Provider,
         editor: Option<EditorSave>,
     ) -> Result<bool, AppError> {
+        Self::update_from_editor_with_endpoints(
+            state,
+            app_type,
+            original_id,
+            provider,
+            editor,
+            None,
+        )
+    }
+
+    pub(crate) fn update_from_editor_with_endpoints(
+        state: &AppState,
+        app_type: AppType,
+        original_id: Option<&str>,
+        provider: Provider,
+        editor: Option<EditorSave>,
+        endpoint_changes: Option<EndpointChanges>,
+    ) -> Result<bool, AppError> {
         if editor.as_ref().is_some_and(|editor| editor.connection_only) {
             if original_id.is_some_and(|original| original != provider.id) {
                 return Err(AppError::InvalidInput("供应商连接标识不可变更".into()));
             }
-            return connection_editor::save(state, app_type, provider, false);
+            return connection_editor::save(state, app_type, provider, false, endpoint_changes);
+        }
+        if endpoint_changes.is_some() {
+            return Err(AppError::InvalidInput(
+                "仅供应商连接编辑支持端点变更".into(),
+            ));
         }
         match (app_type, editor) {
             (AppType::Claude, Some(editor))

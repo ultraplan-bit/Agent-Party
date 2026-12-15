@@ -188,6 +188,7 @@ beforeEach(() => {
   profiles = [];
   projects = [];
   availableProviders = { ...providerLibrary };
+  const projectProviders = new Map<string, Provider>();
   current = { claude: null, claudeDesktop: null, codex: null };
   mocks.updateTrayMenu.mockResolvedValue(true);
   mocks.pickDirectory.mockResolvedValue("/projects/demo");
@@ -195,7 +196,7 @@ beforeEach(() => {
     const created = { ...profile(scope, target), name };
     profiles = [...profiles, created];
     if (scope === "claude" && target === "project")
-      created.payload.claudeProjectConnection = "direct";
+      created.payload.claudeProjectConnection = "inherit";
     return Promise.resolve(created);
   });
   mocks.apply.mockResolvedValue([]);
@@ -221,6 +222,21 @@ beforeEach(() => {
       config: ProfileConfig;
       name?: string;
     }) => {
+      let savedProviderId = config.providerId;
+      if (
+        scope === "claude" &&
+        config.claudeProjectConnection === "direct" &&
+        config.providerId
+      ) {
+        const source =
+          availableProviders[config.providerId] ?? projectProviders.get(id);
+        if (!source) throw new Error("Missing project connection");
+        savedProviderId = "private-" + id;
+        projectProviders.set(id, {
+          ...structuredClone(source),
+          id: savedProviderId,
+        });
+      } else if (scope === "claude") projectProviders.delete(id);
       profiles = profiles.map((item) =>
         item.id !== id
           ? item
@@ -234,7 +250,7 @@ beforeEach(() => {
                   : {}),
                 providers: {
                   ...item.payload.providers,
-                  [scope]: config.providerId,
+                  [scope]: savedProviderId,
                 },
                 models: {
                   ...(item.payload.models ?? {
@@ -294,6 +310,12 @@ beforeEach(() => {
     switch (command) {
       case "get_profile_connection_status":
         return mocks.connectionStatus(args);
+      case "get_project_provider":
+        return Promise.resolve(
+          structuredClone(
+            projectProviders.get((args as { id: string }).id) ?? null,
+          ),
+        );
       case "list_profiles":
         return Promise.resolve({
           profiles,
@@ -647,7 +669,7 @@ describe("Agent workspace profiles", () => {
           target,
         };
         if (target === "project")
-          copied.payload.claudeProjectConnection = "direct";
+          copied.payload.claudeProjectConnection = "inherit";
         profiles = [...profiles, copied];
         return Promise.resolve(copied);
       });
@@ -682,8 +704,8 @@ describe("Agent workspace profiles", () => {
       expect(model).toHaveValue("original-model");
       if (destination === "project") {
         expect(
-          screen.getByLabelText("profiles.editor.projectConnection"),
-        ).toHaveValue("direct");
+          screen.getByText("profiles.editor.projectConnectionInherit"),
+        ).toBeVisible();
         expect(mocks.connectionStatus).toHaveBeenCalledWith({
           projectPath: "/demo",
         });
@@ -785,6 +807,12 @@ describe("Agent workspace profiles", () => {
       name: "profiles.projectDeploy.overwrite",
     });
     expect(screen.getByText("review this file")).toBeVisible();
+    expect(
+      screen.getByRole("region", {
+        name: "profiles.projectDeploy.conflictTitle",
+      }),
+    ).toContainElement(overwrite);
+    expect(screen.queryByRole("dialog")).toBeNull();
     rerender(editor(true));
     expect(overwrite).toBeDisabled();
     expect(
@@ -867,8 +895,8 @@ describe("Agent workspace profiles", () => {
       });
       if (target === "project") {
         expect(
-          screen.getByLabelText("profiles.editor.projectConnection"),
-        ).toHaveValue(source === "project" ? "inherit" : "direct");
+          screen.getByText("profiles.editor.projectConnectionInherit"),
+        ).toBeVisible();
         expect(mocks.connectionStatus).toHaveBeenCalledWith({
           projectPath: source === "project" ? "/projects/demo" : null,
         });
@@ -1062,7 +1090,7 @@ describe("Agent workspace profiles", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "profiles.createAndEdit" }),
     );
-    await screen.findByLabelText("profiles.editor.projectConnection");
+    await screen.findByText("profiles.editor.projectConnectionInherit");
     expect(mocks.create).toHaveBeenCalledWith({
       name: "Prepared project",
       scope: "claude",
@@ -1077,9 +1105,10 @@ describe("Agent workspace profiles", () => {
         ([args]) => args.projectPath === "/projects/original",
       ),
     ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "选择项目供应商" }));
     expect(
-      screen.getByLabelText("profiles.editor.projectConnection"),
-    ).toHaveValue("direct");
+      screen.getByText("profiles.editor.projectConnectionDirect"),
+    ).toBeVisible();
     fireEvent.change(screen.getByLabelText("profiles.editor.provider"), {
       target: { value: "provider-a" },
     });
@@ -1379,10 +1408,6 @@ describe("direct profile configuration editing", () => {
     ["codex", "global", true],
     ["claude-desktop", "global", false],
     ["claude-desktop", "global", true],
-    ["claude", "project", false],
-    ["claude", "project", true],
-    ["codex", "project", false],
-    ["codex", "project", true],
   ] as const)(
     "adds a %s %s provider with existing providers=%s and preserves the full draft",
     async (scope, target, existing) => {
@@ -1510,6 +1535,90 @@ describe("direct profile configuration editing", () => {
     },
   );
 
+  it.each([
+    ["claude", false],
+    ["claude", true],
+    ["codex", false],
+    ["codex", true],
+  ] as const)(
+    "keeps %s project inheritance read-only with existing providers=%s",
+    async (scope, existing) => {
+      const item = profile(scope, "project");
+      availableProviders = existing ? { ...providerLibrary } : {};
+      renderWithQueryClient(
+        <ProfileEditPanel profile={item} scope={scope} onClose={vi.fn()} />,
+      );
+      expect(
+        await screen.findByText("profiles.editor.projectConnectionInherit"),
+      ).toBeVisible();
+      const source = screen.getByLabelText(
+        "profiles.editor.projectModelProvider",
+      );
+      if (existing)
+        fireEvent.change(source, { target: { value: "provider-a" } });
+      expect(
+        screen.queryByRole("button", { name: "provider.editProvider" }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole("button", {
+          name: "profiles.editor.manageProviders",
+        }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "profiles.editor.newProvider" }),
+      ).toBeNull();
+      expect(
+        screen.queryByLabelText("profiles.editor.projectConnection"),
+      ).toBeNull();
+      if (scope === "codex") {
+        expect(
+          screen.queryByRole("button", {
+            name: "profiles.editor.newProjectProvider",
+          }),
+        ).toBeNull();
+        expect(
+          screen.queryByRole("button", { name: "选择项目供应商" }),
+        ).toBeNull();
+        return;
+      }
+      expect(
+        screen.getByRole("button", {
+          name: "profiles.editor.newProjectProvider",
+        }),
+      ).toBeEnabled();
+      const model = screen.getByLabelText("profiles.editor.model", {
+        selector: "input",
+      });
+      fireEvent.change(model, { target: { value: "draft-model" } });
+      fireEvent.click(screen.getByRole("button", { name: "选择项目供应商" }));
+      expect(screen.getByLabelText("profiles.editor.provider")).toHaveValue(
+        existing ? "provider-a" : "",
+      );
+      expect(
+        screen.queryByRole("button", {
+          name: "profiles.editor.manageProviders",
+        }),
+      ).toBeNull();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "profiles.editor.restoreGlobalConnection",
+        }),
+      );
+      expect(
+        screen.getByLabelText("profiles.editor.projectModelProvider"),
+      ).toHaveValue("");
+      expect(
+        screen.getByLabelText("profiles.editor.model", { selector: "input" }),
+      ).toHaveValue("draft-model");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(mocks.saveConfig).not.toHaveBeenCalled();
+      expect(mocks.deploy).not.toHaveBeenCalled();
+      expect(mocks.invoke.mock.calls.map(([cmd]) => cmd)).not.toContain(
+        "add_provider",
+      );
+    },
+  );
+
   it("shows missing inherited access without changing the draft, then guides an explicit project provider choice", async () => {
     profiles = [profile("claude", "project")];
     projects = [{ path: "/projects/empty", available: true, deployed: {} }];
@@ -1525,16 +1634,17 @@ describe("direct profile configuration editing", () => {
     expect(mocks.connectionStatus).toHaveBeenCalledWith({
       projectPath: "/projects/empty",
     });
-    const connection = screen.getByLabelText(
-      "profiles.editor.projectConnection",
-    );
-    expect(connection).toHaveValue("inherit");
+    expect(
+      screen.getByText("profiles.editor.projectConnectionInherit"),
+    ).toBeVisible();
     expect(screen.getByRole("button", { name: "common.save" })).toBeEnabled();
     fireEvent.change(screen.getByLabelText("profiles.editor.name"), {
       target: { value: "My draft" },
     });
     fireEvent.click(screen.getByRole("button", { name: "选择项目供应商" }));
-    expect(connection).toHaveValue("direct");
+    expect(
+      screen.getByText("profiles.editor.projectConnectionDirect"),
+    ).toBeVisible();
     expect(screen.getByLabelText("profiles.editor.provider")).toHaveFocus();
     expect(screen.getByRole("button", { name: "common.save" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("profiles.editor.provider"), {
@@ -1546,7 +1656,7 @@ describe("direct profile configuration editing", () => {
       name: "My draft",
       payload: {
         claudeProjectConnection: "direct",
-        providers: { claude: "provider-b" },
+        providers: { claude: "private-demo" },
       },
     });
     expect(mocks.deploy).not.toHaveBeenCalled();
@@ -1565,8 +1675,8 @@ describe("direct profile configuration editing", () => {
       }),
     );
     expect(
-      screen.getByLabelText("profiles.editor.projectConnection"),
-    ).toHaveValue("inherit");
+      screen.getByText("profiles.editor.projectConnectionInherit"),
+    ).toBeVisible();
     expect(screen.getByRole("button", { name: "common.save" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     await waitFor(() =>
@@ -1611,8 +1721,11 @@ describe("direct profile configuration editing", () => {
     const applyOnly = await screen.findByRole("button", { name: "只应用配置" });
     expect(mocks.deploy).toHaveBeenCalledTimes(1);
     expect(
-      within(screen.getByRole("dialog")).getByText("/projects/pending"),
+      within(
+        screen.getByRole("region", { name: "项目尚未配置 API 接入" }),
+      ).getByText("/projects/pending"),
     ).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(applyOnly);
     await waitFor(() =>
       expect(mocks.deploy).toHaveBeenLastCalledWith({
@@ -1648,8 +1761,8 @@ describe("direct profile configuration editing", () => {
     );
     await waitFor(() =>
       expect(
-        screen.getByLabelText("profiles.editor.projectConnection"),
-      ).toHaveValue("direct"),
+        screen.getByText("profiles.editor.projectConnectionDirect"),
+      ).toBeVisible(),
     );
     expect(screen.getByLabelText("profiles.editor.provider")).toHaveFocus();
     expect(mocks.connectionStatus).toHaveBeenCalledWith({
@@ -1660,13 +1773,14 @@ describe("direct profile configuration editing", () => {
       claudeProjectConnection: "inherit",
     });
     expect(mocks.deploy).toHaveBeenCalledTimes(1);
-    fireEvent.change(
-      screen.getByLabelText("profiles.editor.projectConnection"),
-      { target: { value: "inherit" } },
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "profiles.editor.restoreGlobalConnection",
+      }),
     );
     expect(
-      screen.getByLabelText("profiles.editor.projectConnection"),
-    ).toHaveValue("inherit");
+      screen.getByText("profiles.editor.projectConnectionInherit"),
+    ).toBeVisible();
   });
 
   it("retains a saved direct connection through list refresh, reopening, and project deployment", async () => {
@@ -1686,24 +1800,27 @@ describe("direct profile configuration editing", () => {
     });
     const { unmount } = await openWorkspace("claude", "project");
     await editProfile();
-    const connection = await screen.findByLabelText(
-      "profiles.editor.projectConnection",
-    );
-    expect(connection).toHaveValue("inherit");
+    expect(
+      await screen.findByText("profiles.editor.projectConnectionInherit"),
+    ).toBeVisible();
     fireEvent.change(
       screen.getByLabelText("profiles.editor.projectModelProvider"),
       {
         target: { value: "provider-b" },
       },
     );
-    expect(connection).toHaveValue("inherit");
-    fireEvent.change(connection, { target: { value: "direct" } });
+    expect(
+      screen.getByText("profiles.editor.projectConnectionInherit"),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "选择项目供应商" }));
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     await waitFor(() => expect(mocks.saveConfig).toHaveBeenCalledOnce());
-    expect(connection).toHaveValue("direct");
+    expect(
+      screen.getByText("profiles.editor.projectConnectionDirect"),
+    ).toBeVisible();
     expect(profiles[0].payload).toMatchObject({
       claudeProjectConnection: "direct",
-      providers: { claude: "provider-b" },
+      providers: { claude: "private-demo" },
     });
     expect(profiles[0].target).toBe("project");
     expect(mocks.deploy).not.toHaveBeenCalled();
@@ -1716,10 +1833,15 @@ describe("direct profile configuration editing", () => {
     await openWorkspace("claude", "project");
     await editProfile();
     expect(
-      await screen.findByLabelText("profiles.editor.projectConnection"),
-    ).toHaveValue("direct");
+      await screen.findByText("profiles.editor.projectConnectionDirect"),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("profiles.editor.provider"),
+      ).toHaveDisplayValue("Provider B"),
+    );
     expect(screen.getByLabelText("profiles.editor.provider")).toHaveValue(
-      "provider-b",
+      "private-demo",
     );
     expect(
       mocks.invoke.mock.calls.filter(([command]) => command === "list_profiles")
@@ -1905,16 +2027,18 @@ describe("direct profile configuration editing", () => {
     fireEvent.click(screen.getByRole("button", { name: "common.back" }));
     expect(onClose).not.toHaveBeenCalled();
     expect(
-      await screen.findByText("common.unsavedLeaveTitle"),
+      await screen.findByText("common.unsavedLeaveMessage"),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(
       screen.getByRole("button", { name: "common.unsavedLeaveCancel" }),
     );
     expect(model).toHaveValue("unsaved-model");
     fireEvent.keyDown(window, { key: "Escape" });
     expect(
-      await screen.findByText("common.unsavedLeaveTitle"),
+      await screen.findByText("common.unsavedLeaveMessage"),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(
       screen.getByRole("button", { name: "common.unsavedLeaveConfirm" }),
     );
@@ -1966,7 +2090,7 @@ describe("direct profile configuration editing", () => {
     await waitFor(() => expect(hasUnsavedChanges()).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "common.back" }));
     expect(onClose).toHaveBeenCalledOnce();
-    expect(screen.queryByText("common.unsavedLeaveTitle")).toBeNull();
+    expect(screen.queryByText("common.unsavedLeaveMessage")).toBeNull();
   });
 
   it("keeps a local draft across refreshes and discards to the latest saved name", async () => {
@@ -2009,11 +2133,11 @@ describe("direct profile configuration editing", () => {
     fireEvent.click(mcp);
     fireEvent.click(screen.getByRole("button", { name: "common.back" }));
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("common.unsavedLeaveTitle")).toBeNull();
+    expect(screen.queryByText("common.unsavedLeaveMessage")).toBeNull();
     fireEvent.change(model, { target: { value: "cancelled" } });
     fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
     expect(onClose).toHaveBeenCalledTimes(2);
-    expect(screen.queryByText("common.unsavedLeaveTitle")).toBeNull();
+    expect(screen.queryByText("common.unsavedLeaveMessage")).toBeNull();
   });
 
   it("edits a project's independent model and resource references without preparing or changing global configuration", async () => {

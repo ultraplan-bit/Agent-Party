@@ -1,10 +1,10 @@
 export const CLAUDE_MODEL_ROLE_FIELDS = [
   {
-    role: "sonnet",
-    labelKey: "providerForm.modelRoleSonnet",
-    modelField: "ANTHROPIC_DEFAULT_SONNET_MODEL",
-    displayNameField: "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME",
-    inputId: "claudeDefaultSonnetModel",
+    role: "fable",
+    labelKey: "providerForm.modelRoleFable",
+    modelField: "ANTHROPIC_DEFAULT_FABLE_MODEL",
+    displayNameField: "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME",
+    inputId: "claudeDefaultFableModel",
   },
   {
     role: "opus",
@@ -14,11 +14,11 @@ export const CLAUDE_MODEL_ROLE_FIELDS = [
     inputId: "claudeDefaultOpusModel",
   },
   {
-    role: "fable",
-    labelKey: "providerForm.modelRoleFable",
-    modelField: "ANTHROPIC_DEFAULT_FABLE_MODEL",
-    displayNameField: "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME",
-    inputId: "claudeDefaultFableModel",
+    role: "sonnet",
+    labelKey: "providerForm.modelRoleSonnet",
+    modelField: "ANTHROPIC_DEFAULT_SONNET_MODEL",
+    displayNameField: "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME",
+    inputId: "claudeDefaultSonnetModel",
   },
   {
     role: "haiku",

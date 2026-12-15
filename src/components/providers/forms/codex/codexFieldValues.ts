@@ -16,6 +16,7 @@ interface EndpointCandidate {
 export interface CodexFormFieldsProps {
   appId?: AppId;
   providerId?: string;
+  inlineDetailsOpen?: boolean;
   isCopilotPreset?: boolean;
   isCopilotAuthenticated?: boolean;
   selectedGitHubAccountId?: string | null;

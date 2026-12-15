@@ -29,14 +29,8 @@ pub fn get_custom_endpoints(
     Ok(result)
 }
 
-/// Add a custom endpoint to a provider
-pub fn add_custom_endpoint(
-    state: &AppState,
-    app_type: AppType,
-    provider_id: &str,
-    url: String,
-) -> Result<(), AppError> {
-    let normalized = url.trim().trim_end_matches('/').to_string();
+fn normalized_url(url: &str) -> Result<String, AppError> {
+    let normalized = url.trim().trim_end_matches('/');
     if normalized.is_empty() {
         return Err(AppError::localized(
             "provider.endpoint.url_required",
@@ -44,6 +38,29 @@ pub fn add_custom_endpoint(
             "URL cannot be empty",
         ));
     }
+    Ok(normalized.to_owned())
+}
+
+impl crate::provider::EndpointChanges {
+    pub(super) fn normalize(&mut self) -> Result<(), AppError> {
+        for url in self.add.iter_mut().chain(&mut self.remove) {
+            *url = normalized_url(url)?;
+        }
+        if self.add.iter().any(|url| self.remove.contains(url)) {
+            return Err(AppError::InvalidInput("同一端点不能同时添加和移除".into()));
+        }
+        Ok(())
+    }
+}
+
+/// Add a custom endpoint to a provider
+pub fn add_custom_endpoint(
+    state: &AppState,
+    app_type: AppType,
+    provider_id: &str,
+    url: String,
+) -> Result<(), AppError> {
+    let normalized = normalized_url(&url)?;
 
     state
         .db

@@ -303,8 +303,17 @@ export function ClaudeRoleModels({
   const [confirming, setConfirming] = useState(false);
   const unified =
     preferUnified && modelRoleRows.every((row) => row.model === claudeModel);
+  // 主模型留空时，统一模型仍按原优先级选取，不随角色显示顺序变化。
   const chosen =
-    claudeModel || modelRoleRows.find((row) => row.model.trim())?.model || "";
+    claudeModel ||
+    [
+      defaultSonnetModel,
+      defaultOpusModel,
+      defaultFableModel,
+      defaultHaikuModel,
+      subagentModel,
+    ].find((model) => model.trim()) ||
+    "";
   const affected = modelRoleRows.filter(
     (row) => row.model && row.model !== chosen,
   );

@@ -3,7 +3,11 @@ import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/toast";
 import { providersApi, sessionsApi, settingsApi, type AppId } from "@/lib/api";
 import type { DeleteSessionOptions } from "@/lib/api/sessions";
-import type { ProviderEditorSave, SwitchResult } from "@/lib/api/providers";
+import type {
+  EndpointChanges,
+  ProviderEditorSave,
+  SwitchResult,
+} from "@/lib/api/providers";
 import { parseLiveEditConflict } from "@/lib/errors/liveEditConflict";
 import type { Provider, SessionMeta, Settings } from "@/types";
 import {
@@ -171,7 +175,10 @@ export const useAddProviderMutation = (appId: AppId) => {
   });
 };
 
-export const useUpdateProviderMutation = (appId: AppId) => {
+export const useUpdateProviderMutation = (
+  appId: AppId,
+  { notify = true } = {},
+) => {
   const queryClient = useQueryClient();
   const { t } = useTranslation();
 
@@ -180,12 +187,20 @@ export const useUpdateProviderMutation = (appId: AppId) => {
       provider,
       originalId,
       editorSave,
+      endpointChanges,
     }: {
       provider: Provider;
       originalId?: string;
       editorSave?: ProviderEditorSave;
+      endpointChanges?: EndpointChanges;
     }) => {
-      await providersApi.update(provider, appId, originalId, editorSave);
+      await providersApi.update(
+        provider,
+        appId,
+        originalId,
+        editorSave,
+        endpointChanges,
+      );
       return provider;
     },
     onSuccess: async (provider, variables) => {
@@ -209,6 +224,7 @@ export const useUpdateProviderMutation = (appId: AppId) => {
       if (appId === "hermes") {
         await invalidateHermesProviderCaches(queryClient);
       }
+      if (!notify) return;
       toast.success(
         t("notifications.updateSuccess", {
           defaultValue: "供应商更新成功",
@@ -219,7 +235,7 @@ export const useUpdateProviderMutation = (appId: AppId) => {
       );
     },
     onError: (error: Error) => {
-      if (parseLiveEditConflict(error)) return;
+      if (!notify || parseLiveEditConflict(error)) return;
       const rawDetail = extractErrorMessage(error);
       const detail =
         (appHas(appId, "piFamily")

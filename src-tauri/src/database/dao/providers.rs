@@ -2,7 +2,7 @@ use super::{Rows, UnreadableEntry};
 use crate::app_config::AppType;
 use crate::database::{lock_conn, Database};
 use crate::error::AppError;
-use crate::provider::{Provider, ProviderMeta};
+use crate::provider::{EndpointChanges, Provider, ProviderMeta};
 use indexmap::IndexMap;
 use rusqlite::{params, OptionalExtension};
 use std::collections::HashSet;
@@ -339,6 +339,26 @@ impl Database {
     }
 
     pub fn save_provider(&self, app_type: &AppType, provider: &Provider) -> Result<(), AppError> {
+        self.save_provider_row(app_type, provider, None, None)
+    }
+
+    pub(crate) fn update_provider_connection(
+        &self,
+        app_type: &AppType,
+        provider: &Provider,
+        changes: &EndpointChanges,
+        stale_profile: Option<&str>,
+    ) -> Result<(), AppError> {
+        self.save_provider_row(app_type, provider, Some(changes), stale_profile)
+    }
+
+    fn save_provider_row(
+        &self,
+        app_type: &AppType,
+        provider: &Provider,
+        changes: Option<&EndpointChanges>,
+        stale_profile: Option<&str>,
+    ) -> Result<(), AppError> {
         let mut conn = lock_conn!(self.conn);
         let tx = conn
             .transaction()
@@ -355,9 +375,13 @@ impl Database {
                 params![provider.id, app_type],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
-            .ok();
+            .optional()
+            .map_err(|e| AppError::Database(e.to_string()))?;
 
         let is_update = existing.is_some();
+        if changes.is_some() && !is_update {
+            return Err(AppError::InvalidInput("供应商不存在".into()));
+        }
         let (is_current, in_failover_queue) = match existing {
             Some((current, queued, stored_meta)) => {
                 // Metadata contains HashMaps (headers/model routes), whose key
@@ -460,6 +484,29 @@ impl Database {
             }
         }
 
+        // Another editor may have added endpoints since the form was opened.
+        // Only the URLs explicitly changed in this save belong to this transaction.
+        if let Some(changes) = changes {
+            for url in &changes.remove {
+                tx.execute(
+                    "DELETE FROM provider_endpoints WHERE provider_id = ?1 AND app_type = ?2 AND url = ?3",
+                    params![provider.id, app_type, url],
+                ).map_err(|e| AppError::Database(e.to_string()))?;
+            }
+            let added_at = chrono::Utc::now().timestamp_millis();
+            for url in &changes.add {
+                tx.execute(
+                    "INSERT INTO provider_endpoints (provider_id, app_type, url, added_at)
+                     SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (
+                         SELECT 1 FROM provider_endpoints WHERE provider_id = ?1 AND app_type = ?2 AND url = ?3
+                     )",
+                    params![provider.id, app_type, url, added_at],
+                ).map_err(|e| AppError::Database(e.to_string()))?;
+            }
+        }
+        if let Some(profile) = stale_profile {
+            Self::mark_current_profile_stale_on_conn(&tx, app_type.as_str(), profile)?;
+        }
         tx.commit().map_err(|e| AppError::Database(e.to_string()))?;
         Ok(())
     }

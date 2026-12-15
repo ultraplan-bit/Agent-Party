@@ -97,7 +97,11 @@ export function ProfilePicker({
             {profiles.map((profile) => {
               const providerId = profile.payload.providers[scope];
               const provider =
-                providerId && (providers[providerId]?.name ?? providerId);
+                scope === "claude" &&
+                profile.target === "project" &&
+                profile.payload.claudeProjectConnection === "direct"
+                  ? t("profiles.editor.projectConnectionDirect")
+                  : providerId && (providers[providerId]?.name ?? providerId);
               const model = profile.payload.models?.[scope];
               const detail = [provider, model].filter(Boolean).join(" · ");
               return (

@@ -26,9 +26,10 @@ mod snapshot;
 
 pub use crud::normalize_project_path;
 pub(crate) use model_config::{
-    is_codex_integer_model_setting, normalize_profile_model_catalog, profile_model_keys,
-    provider_model_catalog, provider_model_settings, set_codex_model_setting,
-    CLAUDE_PROFILE_MODEL_KEYS, CODEX_PROFILE_MODEL_KEYS,
+    claude_provider_model_settings, is_codex_integer_model_setting,
+    normalize_profile_model_catalog, profile_model_keys, provider_model_catalog,
+    provider_model_settings, set_codex_model_setting, CLAUDE_PROFILE_MODEL_KEYS,
+    CODEX_PROFILE_MODEL_KEYS,
 };
 pub(crate) use payload::resource_label;
 pub use payload::{

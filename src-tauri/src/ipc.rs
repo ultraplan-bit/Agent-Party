@@ -137,6 +137,7 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::duplicate_profile,
         commands::update_profile,
         commands::update_profile_config,
+        commands::get_project_provider,
         commands::add_profile_project,
         commands::remove_profile_project,
         commands::delete_profile,

@@ -172,6 +172,33 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
   const apiFormatField = <ClaudeApiFormatField {...fields} />;
   const authFieldSelect = <ClaudeAuthField {...fields} />;
   const userAgentAndOverrides = <ClaudeRequestOverrides {...fields} />;
+  if (fields.inlineDetailsOpen !== undefined) {
+    return (
+      <>
+        {oauthSections}
+        {copilotRoutingNotice}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <ClaudeEndpointField {...fields} showEndpointTools={false} />
+          {apiKeySection}
+        </div>
+        {fields.inlineDetailsOpen && (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {apiFormatField}
+              {shouldShowApiKey &&
+                !usesOAuth &&
+                apiFormat === "anthropic" &&
+                authFieldSelect}
+            </div>
+            {templateSection}
+            {fullUrlToggle}
+            {category !== "official" && userAgentAndOverrides}
+            {compatTogglesBlock}
+          </>
+        )}
+      </>
+    );
+  }
   if (variant === "connections") {
     return (
       <>

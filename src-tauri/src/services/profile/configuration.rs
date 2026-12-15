@@ -19,6 +19,18 @@ impl ProfileService {
         config: ProfileConfig,
         name: Option<String>,
     ) -> Result<Profile, AppError> {
+        Self::update_config_with_provider(state, id, scope, config, name, None)
+    }
+
+    pub fn update_config_with_provider(
+        state: &AppState,
+        id: &str,
+        scope: ProfileScope,
+        mut config: ProfileConfig,
+        name: Option<String>,
+        project_provider: Option<crate::provider::Provider>,
+    ) -> Result<Profile, AppError> {
+        use crate::services::project_profile::connection;
         let mut profile = state
             .db
             .get_profile(id)?
@@ -28,7 +40,9 @@ impl ProfileService {
         payload.validate_resources(scope)?;
         Self::validate_target_scope(profile.target, scope)?;
         let app = &scope.apps()[0];
-        if config.claude_project_connection == ClaudeProjectConnection::Direct {
+        let private_provider = if config.claude_project_connection
+            == ClaudeProjectConnection::Direct
+        {
             if profile.target != ProfileTarget::Project {
                 return Err(AppError::InvalidInput(
                     "全局方案不能设置项目独立连接".into(),
@@ -43,23 +57,56 @@ impl ProfileService {
                 .provider_id
                 .as_deref()
                 .ok_or_else(|| AppError::InvalidInput("项目独立连接必须选择供应商".into()))?;
-            let provider = match state.db.read_provider(app, provider_id)? {
-                Some(Ok(provider)) => provider,
-                Some(Err(_)) => {
-                    return Err(AppError::InvalidInput(format!(
-                        "供应商配置不可读，无法用于项目独立连接: {provider_id}"
-                    )))
+            let current = (payload.claude_project_connection == ClaudeProjectConnection::Direct
+                && payload.providers.claude.as_deref() == Some(provider_id))
+            .then(|| connection::provider(state, id, &payload))
+            .transpose()?;
+            let mut provider = if let Some(draft) = project_provider {
+                if draft.id != provider_id {
+                    return Err(AppError::InvalidInput("项目连接与所选供应商不一致".into()));
                 }
-                None => {
-                    return Err(AppError::InvalidInput(format!(
-                        "供应商已不存在: {provider_id}"
-                    )))
-                }
+                connection::private_copy(&draft)?
+            } else if let Some(existing) = current.as_ref() {
+                existing.clone()
+            } else {
+                let rows = state.db.get_provider_rows(app)?;
+                let template = rows
+                    .get(provider_id)?
+                    .ok_or_else(|| AppError::InvalidInput("项目供应商模板不存在".into()))?;
+                connection::private_copy(template)?
             };
-            crate::services::project_profile::connection::validate_provider(&provider)?;
-        }
+            // The provider identity stays stable on edit. Only changes to deployment inputs
+            // require a new revision, not display names or spare endpoint metadata.
+            if current
+                .as_ref()
+                .is_none_or(|row| row.settings_config != provider.settings_config)
+            {
+                payload.claude_project_connection_revision = Some(uuid::Uuid::new_v4().to_string());
+            }
+            if let Some(existing) = current {
+                provider.id = existing.id;
+            }
+            config.provider_id = Some(provider.id.clone());
+            Some(provider)
+        } else {
+            if project_provider.is_some() {
+                return Err(AppError::InvalidInput(
+                    "只有项目独立直连可保存项目供应商".into(),
+                ));
+            }
+            if scope == ProfileScope::Claude
+                && payload.claude_project_connection == ClaudeProjectConnection::Direct
+                && config.provider_id == payload.providers.claude
+            {
+                config.provider_id = None;
+            }
+            None
+        };
         if scope == ProfileScope::Claude {
             payload.claude_project_connection = config.claude_project_connection;
+            if private_provider.is_none() {
+                payload.claude_project_connection_revision = None;
+            }
         }
         if let Some(native) = config.native_config.as_deref() {
             *payload.native_config.get_mut(app).expect("validated app") =
@@ -130,7 +177,8 @@ impl ProfileService {
             ));
         }
         if let Some(provider_id) = &config.provider_id {
-            if !state.db.provider_exists(provider_id, app)?
+            if private_provider.is_none()
+                && !state.db.provider_exists(provider_id, app)?
                 && payload.providers.get(app).and_then(Option::as_ref) != Some(provider_id)
             {
                 return Err(AppError::InvalidInput(format!(
@@ -255,9 +303,11 @@ impl ProfileService {
         profile.payload = serde_json::to_string(&payload)
             .map_err(|error| AppError::Config(format!("序列化 Profile payload 失败: {error}")))?;
         profile.updated_at = Some(chrono::Utc::now().timestamp());
-        state
-            .db
-            .update_profile_config_record(&profile, scope.as_str())?;
+        state.db.update_profile_config_record(
+            &profile,
+            scope.as_str(),
+            private_provider.as_ref(),
+        )?;
         Ok(profile)
     }
 }
