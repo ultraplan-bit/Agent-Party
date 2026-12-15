@@ -1,6 +1,9 @@
 import { type ProviderFormData } from "@/lib/schemas/provider";
 import { type AppId, type AuthCenterTarget } from "@/lib/api";
-import type { ProviderEditorInactiveField } from "@/lib/api/providers";
+import type {
+  EndpointChanges,
+  ProviderEditorInactiveField,
+} from "@/lib/api/providers";
 import type { ProviderCategory, ProviderMeta } from "@/types";
 import { type ProviderPreset } from "@/config/claudeProviderPresets";
 import { type CodexProviderPreset } from "@/config/codexProviderPresets";
@@ -50,6 +53,8 @@ export interface ProviderFormProps {
     iconColor?: string;
   };
   showButtons?: boolean;
+  inlineEdit?: { detailsOpen: boolean; showDetails: () => void };
+  inlineValidation?: boolean;
   isProxyTakeover?: boolean;
   /** Profile owns Agent models and behavior; this form edits the reusable connection. */
   connectionsOnly?: boolean;
@@ -75,6 +80,7 @@ export interface ProviderFormProps {
 }
 
 export type ProviderFormValues = ProviderFormData & {
+  endpointChanges?: EndpointChanges;
   presetId?: string;
   presetCategory?: ProviderCategory;
   isPartner?: boolean;

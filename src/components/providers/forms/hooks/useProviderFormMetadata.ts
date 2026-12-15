@@ -28,10 +28,7 @@ export function useProviderFormMetadata({
     useState(false);
 
   const [draftCustomEndpoints, setDraftCustomEndpoints] = useState<string[]>(
-    () => {
-      if (initialData) return [];
-      return [];
-    },
+    () => Object.keys(initialData?.meta?.custom_endpoints ?? {}),
   );
   const [endpointAutoSelect, setEndpointAutoSelect] = useState<boolean>(
     () => initialData?.meta?.endpointAutoSelect ?? true,
@@ -58,9 +55,9 @@ export function useProviderFormMetadata({
     setSelectedPresetId(initialData ? null : "custom");
     setActivePreset(null);
 
-    if (!initialData) {
-      setDraftCustomEndpoints([]);
-    }
+    setDraftCustomEndpoints(
+      Object.keys(initialData?.meta?.custom_endpoints ?? {}),
+    );
     setEndpointAutoSelect(initialData?.meta?.endpointAutoSelect ?? true);
     setLocalIsFullUrl(
       supportsFullUrl ? (initialData?.meta?.isFullUrl ?? false) : false,

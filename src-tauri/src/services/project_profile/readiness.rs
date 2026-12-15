@@ -203,7 +203,7 @@ fn without_managed_connection(root: &Path, local: &mut Value) -> Result<(), ()> 
     Ok(())
 }
 
-fn endpoint(raw: &str) -> Result<url::Url, ()> {
+pub(super) fn endpoint(raw: &str) -> Result<url::Url, ()> {
     let parsed = url::Url::parse(if raw.is_empty() {
         "https://api.anthropic.com"
     } else {

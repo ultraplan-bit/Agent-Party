@@ -120,6 +120,36 @@ describe("Profile models reuse provider editing", () => {
     expect(draft().model).toBe("demo");
   });
 
+  it("orders Claude roles by tier without changing the unified model preference", () => {
+    renderWithQueryClient(
+      <Harness
+        scope="claude"
+        provider={{ id: "local", name: "Local", settingsConfig: {} }}
+        initial={{
+          model: "",
+          modelSettings: {
+            ANTHROPIC_DEFAULT_SONNET_MODEL: "sonnet-model",
+            ANTHROPIC_DEFAULT_OPUS_MODEL: "opus-model",
+            ANTHROPIC_DEFAULT_FABLE_MODEL: "fable-model",
+          },
+        }}
+      />,
+    );
+    const roles = screen.getAllByText(
+      /^providerForm\.modelRole(Fable|Opus|Sonnet|Haiku|Subagent)$/,
+    );
+    expect(roles.map((label) => label.textContent)).toEqual([
+      "providerForm.modelRoleFable",
+      "providerForm.modelRoleOpus",
+      "providerForm.modelRoleSonnet",
+      "providerForm.modelRoleHaiku",
+      "providerForm.modelRoleSubagent",
+    ]);
+    fireEvent.click(screen.getByText("guidedModels.unified"));
+    fireEvent.click(screen.getByText("guidedModels.confirm"));
+    expect(draft().model).toBe("sonnet-model");
+  });
+
   it("keeps distinct role models until confirmed and preserves custom labels", () => {
     renderWithQueryClient(
       <Harness
@@ -255,10 +285,13 @@ describe("Profile models reuse provider editing", () => {
     editor.unmount();
     mocks.fetch.mockClear();
     renderWithQueryClient(<Harness scope="claude" provider={provider} />);
+    const sonnetRow = screen.getByText(
+      "providerForm.modelRoleSonnet",
+    ).parentElement!;
     fireEvent.click(
-      screen.getAllByRole("button", {
+      within(sonnetRow).getByRole("button", {
         name: "providerForm.searchModelAriaLabel",
-      })[0],
+      }),
     );
     fireEvent.click(await screen.findByText("persisted-candidate"));
     expect(mocks.fetch).not.toHaveBeenCalled();

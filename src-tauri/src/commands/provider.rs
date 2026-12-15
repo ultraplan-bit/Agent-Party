@@ -6,7 +6,7 @@ use crate::app_config::AppType;
 use crate::commands::copilot::CopilotAuthState;
 use crate::commands::xai_oauth::XaiOAuthState;
 use crate::error::AppError;
-use crate::provider::{Provider, ProviderMeta};
+use crate::provider::{EndpointChanges, Provider, ProviderMeta};
 use crate::services::provider::{EditorSave, EditorView};
 use crate::services::{
     EndpointLatency, ProviderService, ProviderSortUpdate, SpeedtestService, SwitchResult,
@@ -86,18 +86,20 @@ pub async fn update_provider(
     provider: Provider,
     #[allow(non_snake_case)] originalId: Option<String>,
     #[allow(non_snake_case)] editorSave: Option<EditorSave>,
+    #[allow(non_snake_case)] endpointChanges: Option<EndpointChanges>,
 ) -> Result<bool, String> {
     let app_type = AppType::from_str(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let state = app_handle
             .try_state::<AppState>()
             .ok_or_else(|| "应用状态不可用".to_string())?;
-        ProviderService::update_from_editor(
+        ProviderService::update_from_editor_with_endpoints(
             state.inner(),
             app_type,
             originalId.as_deref(),
             provider,
             editorSave,
+            endpointChanges,
         )
         .map_err(|e| e.to_string())
     })

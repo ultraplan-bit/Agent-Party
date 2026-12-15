@@ -22,6 +22,7 @@ export function ClaudeDesktopProviderForm({
   onSubmittingChange,
   initialData,
   showButtons = true,
+  inlineEdit,
   onManageAuthAccounts,
 }: ClaudeDesktopProviderFormProps) {
   const { t } = useTranslation();
@@ -37,12 +38,18 @@ export function ClaudeDesktopProviderForm({
     handlePresetChange,
   } = draft;
   const { handleSubmit } = actions;
+  const connectionFields = (
+    <DesktopConnectionFields
+      draft={draft}
+      onManageAuthAccounts={onManageAuthAccounts}
+    />
+  );
   return (
     <Form {...form}>
       <form
         id="provider-form"
-        onSubmit={form.handleSubmit(handleSubmit)}
-        className="space-y-6"
+        onSubmit={form.handleSubmit(handleSubmit, inlineEdit?.showDetails)}
+        className={inlineEdit ? "space-y-3" : "space-y-6"}
       >
         {!initialData && (
           <ProviderPresetSelector
@@ -54,7 +61,9 @@ export function ClaudeDesktopProviderForm({
           />
         )}
 
-        <BasicFormFields form={form} />
+        {(!inlineEdit || inlineEdit.detailsOpen) && (
+          <BasicFormFields form={form} inline={Boolean(inlineEdit)} />
+        )}
 
         {isOfficial && (
           <div className="rounded-lg border border-border bg-subtle p-3 text-sm text-fg-2">
@@ -67,11 +76,16 @@ export function ClaudeDesktopProviderForm({
 
         {!isOfficial && (
           <>
-            <DesktopConnectionFields
-              draft={draft}
-              onManageAuthAccounts={onManageAuthAccounts}
-            />
-            <DesktopModelRoutes draft={draft} actions={actions} />
+            {inlineEdit ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {connectionFields}
+              </div>
+            ) : (
+              connectionFields
+            )}
+            {(!inlineEdit || inlineEdit.detailsOpen) && (
+              <DesktopModelRoutes draft={draft} actions={actions} />
+            )}
 
             <FormField
               control={form.control}

@@ -182,6 +182,34 @@ export function CodexFormFields(props: CodexFormFieldsProps) {
   if (variant === "connections") {
     const showFormatFields =
       (shouldShowSpeedTest || isCopilotPreset) && !isXaiOauthPreset;
+    if (fields.inlineDetailsOpen !== undefined) {
+      return (
+        <>
+          {oauthSections}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {endpointSection}
+            {apiKeySection}
+          </div>
+          {fields.inlineDetailsOpen && (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {showFormatFields && upstreamFormatSelect}
+                {showFormatFields &&
+                  isAnthropicFormat &&
+                  anthropicAuthFieldSelect}
+              </div>
+              {showFullUrlToggle && fullUrlToggle}
+              {showFormatFields &&
+                isAnthropicFormat &&
+                impersonateClaudeCodeToggle}
+              {showFormatFields && isAnthropicFormat && maxOutputTokensField}
+              {isChatFormat && canEditReasoning && reasoningFields}
+              {userAgentAndOverrides}
+            </>
+          )}
+        </>
+      );
+    }
     return (
       <>
         {oauthSections}

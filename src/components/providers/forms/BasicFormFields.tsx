@@ -27,11 +27,13 @@ interface BasicFormFieldsProps {
   form: UseFormReturn<ProviderFormData>;
   /** Slot to render content between icon and name fields */
   beforeNameSlot?: ReactNode;
+  inline?: boolean;
 }
 
 export function BasicFormFields({
   form,
   beforeNameSlot,
+  inline = false,
 }: BasicFormFieldsProps) {
   const { t } = useTranslation();
   const [iconDialogOpen, setIconDialogOpen] = useState(false);
@@ -114,7 +116,7 @@ export function BasicFormFields({
                 {t("provider.name")}
               </FormLabel>
               <div className="flex items-center gap-2">
-                {iconButton}
+                {!inline && iconButton}
                 <FormControl>
                   <ImeSafeInput
                     ref={field.ref}

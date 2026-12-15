@@ -83,13 +83,10 @@ impl ProfileService {
         if name.is_empty() {
             return Err(AppError::InvalidInput("Profile name is empty".to_string()));
         }
-        let mut payload = match source {
+        let payload = match source {
             ProfileSource::Current => Self::snapshot_current(state, scope)?,
             ProfileSource::Blank => Self::blank_payload(scope)?,
         };
-        if target == ProfileTarget::Project && scope == ProfileScope::Claude {
-            payload.claude_project_connection = ClaudeProjectConnection::Direct;
-        }
         let now = chrono::Utc::now().timestamp();
         let profile = Profile {
             id: uuid::Uuid::new_v4().to_string(),
@@ -105,7 +102,7 @@ impl ProfileService {
         Ok(profile)
     }
 
-    /// Empty model, behavior, and resource selections; creation sets the target's connection policy.
+    /// New project profiles inherit their connection until explicitly overridden.
     fn blank_payload(scope: ProfileScope) -> Result<ProfilePayload, AppError> {
         let mut payload = ProfilePayload::default();
         for app in scope.apps() {
@@ -162,14 +159,25 @@ impl ProfileService {
         let mut payload = ProfilePayload::default();
         payload.merge_scope_from(&source_payload, scope);
         if target == ProfileTarget::Global || source.target != target {
-            payload.claude_project_connection =
-                if target == ProfileTarget::Project && scope == ProfileScope::Claude {
-                    ClaudeProjectConnection::Direct
-                } else {
-                    ClaudeProjectConnection::Inherit
-                };
+            if payload.claude_project_connection == ClaudeProjectConnection::Direct {
+                payload.providers.claude = None;
+            }
+            payload.claude_project_connection = ClaudeProjectConnection::Inherit;
+            payload.claude_project_connection_revision = None;
             payload.project_aliases = PerApp::default();
         }
+        let project_provider = if payload.claude_project_connection
+            == ClaudeProjectConnection::Direct
+        {
+            let mut provider =
+                crate::services::project_profile::connection::provider(state, source_id, &payload)?;
+            provider.id = uuid::Uuid::new_v4().to_string();
+            payload.providers.claude = Some(provider.id.clone());
+            payload.claude_project_connection_revision = Some(uuid::Uuid::new_v4().to_string());
+            Some(provider)
+        } else {
+            None
+        };
         let now = chrono::Utc::now().timestamp();
         let duplicate = Profile {
             id: uuid::Uuid::new_v4().to_string(),
@@ -181,7 +189,9 @@ impl ProfileService {
             created_at: Some(now),
             updated_at: Some(now),
         };
-        state.db.save_profile(&duplicate)?;
+        state
+            .db
+            .save_profile_with_provider(&duplicate, project_provider.as_ref())?;
         Ok(duplicate)
     }
 
@@ -274,7 +284,13 @@ impl ProfileService {
                         AppError::Config(format!("序列化 profile payload 失败: {e}"))
                     })?;
                     profile.updated_at = Some(chrono::Utc::now().timestamp());
-                    state.db.save_profile(&profile)?;
+                    if profile.target == ProfileTarget::Project && scope == ProfileScope::Claude {
+                        state
+                            .db
+                            .update_profile_config_record(&profile, scope.as_str(), None)?;
+                    } else {
+                        state.db.save_profile(&profile)?;
+                    }
                 }
                 None => {
                     state.db.delete_profile(id)?;

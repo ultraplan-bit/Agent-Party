@@ -214,7 +214,52 @@ pub(super) fn native_behavior(
     Ok(config.to_string())
 }
 
-pub(super) fn provider(state: &AppState, payload: &ProfilePayload) -> Result<Provider, AppError> {
+/// Keep only fields used by Claude direct deployment and the project's address picker.
+pub(crate) fn private_copy(source: &Provider) -> Result<Provider, AppError> {
+    validate_provider(source)?;
+    if source.name.trim().is_empty() {
+        return Err(invalid("请填写供应商名称"));
+    }
+    let mut env = provider_env(source)?.clone();
+    env.retain(|key, _| {
+        API_ENV.contains(&key.as_str())
+            || floor::claude_exclusive_env(key)
+            || key == "ANTHROPIC_MODEL"
+            || crate::services::profile::CLAUDE_PROFILE_MODEL_KEYS.contains(&key.as_str())
+    });
+    let mut config = serde_json::json!({"env": env});
+    if let Some(model) = source.settings_config.get("model").and_then(Value::as_str) {
+        config["model"] = Value::String(model.to_owned());
+    }
+    let mut copy = Provider::with_id(
+        uuid::Uuid::new_v4().to_string(),
+        source.name.trim().to_string(),
+        config,
+        None,
+    );
+    if let Some(meta) = &source.meta {
+        for (url, endpoint) in &meta.custom_endpoints {
+            if url != &endpoint.url
+                || super::readiness::endpoint(url).is_err()
+                || url.trim().is_empty()
+            {
+                return Err(invalid("备用地址必须是有效的 API 基础地址"));
+            }
+        }
+        copy.meta = Some(crate::provider::ProviderMeta {
+            custom_endpoints: meta.custom_endpoints.clone(),
+            endpoint_auto_select: meta.endpoint_auto_select,
+            ..Default::default()
+        });
+    }
+    Ok(copy)
+}
+
+pub(crate) fn provider(
+    state: &AppState,
+    profile_id: &str,
+    payload: &ProfilePayload,
+) -> Result<Provider, AppError> {
     let id = payload
         .providers
         .claude
@@ -222,8 +267,8 @@ pub(super) fn provider(state: &AppState, payload: &ProfilePayload) -> Result<Pro
         .ok_or_else(|| invalid("请选择供应商"))?;
     let provider = state
         .db
-        .read_provider(&AppType::Claude, id)?
-        .and_then(Result::ok)
+        .project_provider(profile_id)?
+        .filter(|provider| provider.id == id)
         .ok_or_else(|| invalid("所选供应商已删除或不可读，请重新选择"))?;
     validate_provider(&provider)?;
     Ok(provider)

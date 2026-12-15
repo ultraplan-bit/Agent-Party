@@ -14,10 +14,6 @@ pub(crate) fn desired_project_model(
     app: &AppType,
     warnings: &mut Vec<String>,
 ) -> Result<Option<Option<String>>, AppError> {
-    if connection::is_direct(payload, app) {
-        return connection::model(payload, &connection::provider(state, payload)?)
-            .map(|model| Some(Some(model)));
-    }
     let selected = payload.models.get(app).and_then(Option::as_deref);
     if let Some(model) = selected {
         if model.is_empty() {
@@ -184,13 +180,11 @@ pub(super) fn desired_project_model_settings(
     payload: &ProfilePayload,
     app: &AppType,
     warnings: &mut Vec<String>,
+    direct_provider: Option<&crate::provider::Provider>,
 ) -> Result<Option<BTreeMap<String, String>>, AppError> {
-    if connection::is_direct(payload, app) {
-        let provider = connection::provider(state, payload)?;
-        let model = connection::model(payload, &provider)?;
-        let mut settings =
-            crate::services::profile::provider_model_settings(state, app, &provider.id)?
-                .ok_or_else(|| AppError::InvalidInput("供应商的项目模型设置不可读".into()))?;
+    if let Some(provider) = direct_provider {
+        let model = connection::model(payload, provider)?;
+        let mut settings = crate::services::profile::claude_provider_model_settings(provider);
         settings.extend(payload.model_settings.claude.clone().unwrap_or_default());
         for key in crate::services::profile::CLAUDE_PROFILE_MODEL_KEYS {
             let value = settings.entry((*key).to_string()).or_default();

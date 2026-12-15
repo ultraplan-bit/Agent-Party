@@ -38,6 +38,14 @@ pub(crate) fn billing_multiplier(provider: &Provider) -> rust_decimal::Decimal {
 
 // SSOT 模式：不再写供应商副本文件
 
+/// Explicit changes from a single connection edit. Never replace an endpoint snapshot.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EndpointChanges {
+    pub add: Vec<String>,
+    pub remove: Vec<String>,
+}
+
 /// 供应商结构体
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Provider {

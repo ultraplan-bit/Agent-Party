@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/toast";
+import type { Provider } from "@/types";
 import { profilesApi } from "@/lib/api";
 import type {
   ProfileConfig,
@@ -146,12 +147,14 @@ export const useSaveProfileConfigMutation = () =>
       scope,
       config,
       name,
+      projectProvider,
     }: {
       id: string;
       scope: ProfileScope;
       config: ProfileConfig;
       name?: string;
-    }) => profilesApi.saveConfig(id, scope, config, name),
+      projectProvider?: Provider;
+    }) => profilesApi.saveConfig(id, scope, config, name, projectProvider),
     "profiles.updateFailed",
     "profiles.updateSuccess",
   );

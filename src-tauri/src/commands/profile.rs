@@ -311,17 +311,48 @@ pub async fn remove_profile_project(
 }
 
 #[tauri::command]
+pub async fn get_project_provider(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<crate::provider::Provider, String> {
+    profile_mutation(&state, move |state| {
+        let profile = state
+            .db
+            .get_profile(&id)?
+            .ok_or_else(|| AppError::InvalidInput("项目方案不存在".into()))?;
+        ProfileService::require_target(&profile, ProfileTarget::Project)?;
+        let payload: ProfilePayload = serde_json::from_str(&profile.payload)
+            .map_err(|_| AppError::Config("项目方案不可读".into()))?;
+        if payload.claude_project_connection
+            != crate::services::profile::ClaudeProjectConnection::Direct
+        {
+            return Err(AppError::InvalidInput("当前方案没有独立连接".into()));
+        }
+        crate::services::project_profile::connection::provider(state, &id, &payload)
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn update_profile_config(
     state: State<'_, AppState>,
     id: String,
     scope: String,
     config: ProfileConfig,
     name: Option<String>,
+    project_provider: Option<crate::provider::Provider>,
 ) -> Result<ProfileDto, String> {
     let scope = ProfileScope::parse(&scope)?;
     profile_mutation(&state, move |state| {
-        ProfileService::update_config(state, &id, scope, config, name)
-            .and_then(ProfileDto::try_from)
+        ProfileService::update_config_with_provider(
+            state,
+            &id,
+            scope,
+            config,
+            name,
+            project_provider,
+        )
+        .and_then(ProfileDto::try_from)
     })
     .await
 }

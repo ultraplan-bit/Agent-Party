@@ -221,6 +221,24 @@ pub(super) fn capture_current_model_settings(
     Ok(settings)
 }
 
+pub(crate) fn claude_provider_model_settings(
+    provider: &crate::provider::Provider,
+) -> BTreeMap<String, String> {
+    let mut settings = BTreeMap::new();
+    if let Some(env) = provider
+        .settings_config
+        .get("env")
+        .and_then(serde_json::Value::as_object)
+    {
+        for key in CLAUDE_PROFILE_MODEL_KEYS {
+            if let Some(value) = env.get(*key).and_then(serde_json::Value::as_str) {
+                settings.insert((*key).to_string(), value.to_string());
+            }
+        }
+    }
+    settings
+}
+
 pub(crate) fn provider_model_settings(
     state: &AppState,
     app: &AppType,
@@ -231,19 +249,7 @@ pub(crate) fn provider_model_settings(
     };
     let mut settings = BTreeMap::new();
     match app {
-        AppType::Claude => {
-            if let Some(env) = provider
-                .settings_config
-                .get("env")
-                .and_then(serde_json::Value::as_object)
-            {
-                for key in CLAUDE_PROFILE_MODEL_KEYS {
-                    if let Some(value) = env.get(*key).and_then(serde_json::Value::as_str) {
-                        settings.insert((*key).to_string(), value.to_string());
-                    }
-                }
-            }
-        }
+        AppType::Claude => settings = claude_provider_model_settings(&provider),
         AppType::Codex => {
             if let Some(config) = provider
                 .settings_config

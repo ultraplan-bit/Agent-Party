@@ -149,6 +149,7 @@ fn profile_target_copies_are_independent_and_remove_fields_of_the_other_target()
     let mut payload: ProfilePayload = serde_json::from_str(&project.payload).unwrap();
     payload.claude_project_connection = ClaudeProjectConnection::Direct;
     payload.providers.claude = Some("connection".into());
+    payload.claude_project_connection_revision = Some("original".into());
     payload.models.claude = Some("example-model".into());
     payload
         .project_aliases
@@ -156,7 +157,16 @@ fn profile_target_copies_are_independent_and_remove_fields_of_the_other_target()
         .mcp
         .insert("library-id".into(), "native-id".into());
     project.payload = serde_json::to_string(&payload).unwrap();
-    state.db.save_profile(&project).unwrap();
+    let provider = crate::provider::Provider::with_id(
+        "connection".into(),
+        "Private".into(),
+        serde_json::json!({"env":{"ANTHROPIC_BASE_URL":"https://project.example", "ANTHROPIC_API_KEY":"private-example"}}),
+        None,
+    );
+    state
+        .db
+        .save_profile_with_provider(&project, Some(&provider))
+        .unwrap();
 
     let same_target = ProfileService::duplicate(
         &state,
@@ -172,6 +182,11 @@ fn profile_target_copies_are_independent_and_remove_fields_of_the_other_target()
         ClaudeProjectConnection::Direct
     );
     assert_eq!(copied.project_aliases, payload.project_aliases);
+    assert!(copied.claude_project_connection_revision.is_some());
+    assert_ne!(
+        copied.claude_project_connection_revision,
+        payload.claude_project_connection_revision
+    );
 
     let global = ProfileService::duplicate(
         &state,
@@ -189,7 +204,9 @@ fn profile_target_copies_are_independent_and_remove_fields_of_the_other_target()
         ClaudeProjectConnection::Inherit
     );
     assert_eq!(copied.project_aliases, PerApp::default());
-    assert_eq!(copied.providers.claude, payload.providers.claude);
+    assert!(copied.providers.claude.is_none());
+    assert!(copied.claude_project_connection_revision.is_none());
+    assert!(state.db.project_provider(&global.id).unwrap().is_none());
     assert_eq!(copied.models.claude, payload.models.claude);
 
     let independent = ProfileService::duplicate(
@@ -204,7 +221,7 @@ fn profile_target_copies_are_independent_and_remove_fields_of_the_other_target()
     assert_eq!(independent.target, ProfileTarget::Project);
     assert_eq!(
         copied.claude_project_connection,
-        ClaudeProjectConnection::Direct
+        ClaudeProjectConnection::Inherit
     );
     ProfileService::update_config(
         &state,
@@ -252,4 +269,232 @@ fn project_profile_cannot_supply_the_effective_global_configuration() {
         state.db.get_profile(&project.id).unwrap().unwrap().payload,
         project.payload
     );
+}
+
+#[test]
+#[serial_test::serial]
+fn private_connection_changes_require_redeployment_only_for_claude() {
+    use crate::services::project_profile::{test_projects, ProjectDeployResult};
+    use serde_json::json;
+
+    let _home = crate::test_support::TempUserHome::new();
+    let state = state();
+    let project = blank(&state, ProfileTarget::Project);
+    let directory = tempfile::tempdir().unwrap();
+    test_projects::bind(&project.id, directory.path());
+    let deploy = |scope| {
+        let result = test_projects::deploy(&state, &project.id, scope, None).unwrap();
+        assert!(
+            matches!(result, ProjectDeployResult::Applied { .. }),
+            "{result:?}"
+        );
+    };
+    let assert_status = |claude_stale| {
+        let status =
+            ProjectProfileService::project_status(&state, &directory.path().to_string_lossy());
+        assert_eq!(status.deployed["claude"].stale, claude_stale);
+        assert!(!status.deployed["codex"].stale);
+    };
+    let save = |provider: &crate::provider::Provider, include_draft: bool| {
+        let saved = ProfileService::update_config_with_provider(
+            &state,
+            &project.id,
+            ProfileScope::Claude,
+            ProfileConfig {
+                provider_id: Some(provider.id.clone()),
+                claude_project_connection: ClaudeProjectConnection::Direct,
+                ..config()
+            },
+            None,
+            include_draft.then(|| provider.clone()),
+        )
+        .unwrap();
+        assert!(!saved.payload.contains("project-key-"));
+        assert!(!saved.payload.contains(".example"));
+    };
+    let draft = crate::provider::Provider::with_id(
+        "draft".into(),
+        "Project".into(),
+        json!({"env":{"ANTHROPIC_BASE_URL":"https://first.example", "ANTHROPIC_API_KEY":"project-key-first"}}),
+        None,
+    );
+    save(&draft, true);
+    deploy(ProfileScope::Claude);
+    let mut current = state.db.project_provider(&project.id).unwrap().unwrap();
+    ProfileService::update_config(&state, &project.id, ProfileScope::Codex, config(), None)
+        .unwrap();
+    deploy(ProfileScope::Codex);
+    assert_status(false);
+    save(&current, false);
+    current.name = "Renamed".into();
+    save(&current, true);
+    assert_status(false);
+    for (key, value) in [
+        ("ANTHROPIC_BASE_URL", "https://second.example"),
+        ("ANTHROPIC_API_KEY", "project-key-second"),
+    ] {
+        current.settings_config["env"][key] = json!(value);
+        save(&current, true);
+        assert_eq!(
+            state.db.project_provider(&project.id).unwrap().unwrap().id,
+            current.id
+        );
+        assert_status(true);
+        deploy(ProfileScope::Claude);
+        assert_status(false);
+        let local: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(directory.path().join(".claude/settings.local.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(local["env"][key], value);
+        save(&current, true);
+        assert_status(false);
+    }
+    let restored =
+        ProfileService::update_config(&state, &project.id, ProfileScope::Claude, config(), None)
+            .unwrap();
+    assert!(!restored.payload.contains("claudeProjectConnectionRevision"));
+    assert_status(true);
+    deploy(ProfileScope::Claude);
+    assert_status(false);
+}
+
+#[test]
+#[serial_test::serial]
+fn private_connection_follows_project_save_restore_duplicate_and_delete() {
+    let _home = crate::test_support::TempUserHome::new();
+    let state = state();
+    let project = blank(&state, ProfileTarget::Project);
+    let other = blank(&state, ProfileTarget::Project);
+    let global = blank(&state, ProfileTarget::Global);
+    let provider = crate::provider::Provider::with_id(
+        "draft".into(),
+        "Example".into(),
+        serde_json::json!({"env":{"ANTHROPIC_BASE_URL":"https://project.example", "ANTHROPIC_API_KEY":"project-only"}}),
+        None,
+    );
+    let direct = ProfileConfig {
+        provider_id: Some(provider.id.clone()),
+        claude_project_connection: ClaudeProjectConnection::Direct,
+        ..config()
+    };
+    let update = |id: &str, input: ProfileConfig, draft| {
+        ProfileService::update_config_with_provider(
+            &state,
+            id,
+            ProfileScope::Claude,
+            input,
+            None,
+            draft,
+        )
+    };
+    assert!(update(&global.id, direct.clone(), Some(provider.clone())).is_err());
+    assert!(update(&project.id, config(), Some(provider.clone())).is_err());
+    let saved = update(&project.id, direct.clone(), Some(provider.clone())).unwrap();
+    let stored = state.db.project_provider(&project.id).unwrap().unwrap();
+    assert_eq!(stored.settings_config, provider.settings_config);
+    assert!(!saved.payload.contains("project-only"));
+    assert!(!saved.payload.contains("project.example"));
+    assert!(state
+        .db
+        .get_all_providers(&AppType::Claude)
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        state.db.project_provider(&project.id).unwrap().unwrap().id,
+        stored.id
+    );
+    let existing = ProfileConfig {
+        provider_id: Some(stored.id.clone()),
+        ..direct.clone()
+    };
+    assert!(update(&other.id, existing.clone(), None).is_err());
+    assert_eq!(
+        update(&project.id, existing, None).unwrap().payload,
+        saved.payload
+    );
+    let mut invalid = provider.clone();
+    invalid.settings_config["env"]["ANTHROPIC_AUTH_TOKEN"] = serde_json::json!("duplicate");
+    assert!(update(&project.id, direct.clone(), Some(invalid)).is_err());
+    assert_eq!(
+        state.db.project_provider(&project.id).unwrap().unwrap().id,
+        stored.id
+    );
+    let duplicate = ProfileService::duplicate(
+        &state,
+        &project.id,
+        "Second",
+        ProfileScope::Claude,
+        ProfileTarget::Project,
+    )
+    .unwrap();
+    let mut changed = stored.clone();
+    changed.settings_config["env"]["ANTHROPIC_API_KEY"] = serde_json::json!("new-key");
+    let edit_config = ProfileConfig {
+        provider_id: Some(stored.id.clone()),
+        ..direct.clone()
+    };
+    let updated = update(&project.id, edit_config, Some(changed)).unwrap();
+    assert!(!updated.payload.contains("new-key"));
+    assert!(!updated.payload.contains("project.example"));
+    let before: ProfilePayload = serde_json::from_str(&saved.payload).unwrap();
+    let mut after: ProfilePayload = serde_json::from_str(&updated.payload).unwrap();
+    assert_ne!(
+        before.claude_project_connection_revision,
+        after.claude_project_connection_revision
+    );
+    after
+        .claude_project_connection_revision
+        .clone_from(&before.claude_project_connection_revision);
+    assert_eq!(after, before);
+    assert_eq!(
+        state
+            .db
+            .project_provider(&project.id)
+            .unwrap()
+            .unwrap()
+            .settings_config["env"]["ANTHROPIC_API_KEY"],
+        "new-key"
+    );
+    assert_eq!(
+        state.db.project_provider(&project.id).unwrap().unwrap().id,
+        stored.id
+    );
+    assert_eq!(
+        state
+            .db
+            .project_provider(&duplicate.id)
+            .unwrap()
+            .unwrap()
+            .settings_config,
+        provider.settings_config
+    );
+    let template = crate::provider::Provider::with_id(
+        "template".into(),
+        "Template".into(),
+        serde_json::json!({"env":{"ANTHROPIC_BASE_URL":"https://template.example", "ANTHROPIC_AUTH_TOKEN":"global-template"}}),
+        None,
+    );
+    state.db.save_provider(&AppType::Claude, &template).unwrap();
+    let template_config = ProfileConfig {
+        provider_id: Some(template.id.clone()),
+        ..direct.clone()
+    };
+    let copied_template = update(&other.id, template_config, None).unwrap();
+    let copied_connection = state.db.project_provider(&other.id).unwrap().unwrap();
+    assert_eq!(copied_connection.settings_config, template.settings_config);
+    assert_ne!(copied_connection.id, template.id);
+    assert!(state
+        .db
+        .provider_exists(&template.id, &AppType::Claude)
+        .unwrap());
+    assert_eq!(copied_template.payload.contains("global-template"), false);
+    let restored = update(&project.id, config(), None).unwrap();
+    let payload: ProfilePayload = serde_json::from_str(&restored.payload).unwrap();
+    assert!(payload.providers.claude.is_none());
+    assert_eq!(payload.models.claude.as_deref(), Some("example-model"));
+    assert!(state.db.project_provider(&project.id).unwrap().is_none());
+    assert!(state.db.project_provider(&duplicate.id).unwrap().is_some());
+    ProfileService::delete(&state, &duplicate.id, ProfileScope::Claude).unwrap();
+    assert!(state.db.project_provider(&duplicate.id).unwrap().is_none());
 }

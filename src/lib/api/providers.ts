@@ -68,6 +68,12 @@ export interface ClaudeDesktopStatus {
 /** 编辑器保存时，live 里的键在编辑期间被别的程序改过怎么办。 */
 export type EditorConflictPolicy = "refuse" | "keepMine" | "keepTheirs";
 
+/** Only changes made during this connection edit, never a full endpoint snapshot. */
+export interface EndpointChanges {
+  add: string[];
+  remove: string[];
+}
+
 /** 编辑器保存随供应商一起提交：打开时显示的完整配置，用来三方比较。 */
 export interface ProviderEditorSave {
   base: Record<string, unknown>;
@@ -130,12 +136,14 @@ export const providersApi = {
     appId: AppId,
     originalId?: string,
     editorSave?: ProviderEditorSave,
+    endpointChanges?: EndpointChanges,
   ): Promise<boolean> {
     return await invoke("update_provider", {
       provider,
       app: appId,
       originalId,
       ...(editorSave ? { editorSave } : {}),
+      ...(endpointChanges ? { endpointChanges } : {}),
     });
   },
 

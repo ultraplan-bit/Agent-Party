@@ -186,7 +186,7 @@ fn claude_project_connection_saves_and_copies_without_credentials_or_cross_agent
     let initial: ProfilePayload = serde_json::from_str(&profile.payload).unwrap();
     assert_eq!(
         initial.claude_project_connection,
-        ClaudeProjectConnection::Direct
+        ClaudeProjectConnection::Inherit
     );
     let config = ProfileConfig {
         claude_project_connection: ClaudeProjectConnection::Direct,
@@ -212,7 +212,14 @@ fn claude_project_connection_saves_and_copies_without_credentials_or_cross_agent
         payload.claude_project_connection,
         ClaudeProjectConnection::Direct
     );
-    assert_eq!(payload.providers.claude.as_deref(), Some("project-api"));
+    let private = state.db.project_provider(&profile.id).unwrap().unwrap();
+    assert_eq!(payload.providers.claude.as_ref(), Some(&private.id));
+    assert_ne!(private.id, provider.id);
+    assert_eq!(private.settings_config, provider.settings_config);
+    assert!(!state
+        .db
+        .provider_exists(&private.id, &AppType::Claude)
+        .unwrap());
     assert!(!saved.payload.contains("project-test-token"));
     assert!(!saved.payload.contains("https://project.example"));
     assert!(!crate::config::get_claude_settings_path().exists());
@@ -225,12 +232,15 @@ fn claude_project_connection_saves_and_copies_without_credentials_or_cross_agent
         crate::database::ProfileTarget::Project,
     )
     .unwrap();
+    let duplicate = state.db.project_provider(&copied.id).unwrap().unwrap();
+    assert_eq!(duplicate.settings_config, private.settings_config);
+    assert_ne!(duplicate.id, private.id);
     let copied: ProfilePayload = serde_json::from_str(&copied.payload).unwrap();
     assert_eq!(
         copied.claude_project_connection,
         payload.claude_project_connection
     );
-    assert_eq!(copied.providers.claude, payload.providers.claude);
+    assert_eq!(copied.providers.claude, Some(duplicate.id));
 
     let saved = ProfileService::update_config(
         &state,
@@ -261,6 +271,10 @@ fn claude_project_connection_saves_and_copies_without_credentials_or_cross_agent
     assert_eq!(
         codex_copy.claude_project_connection,
         ClaudeProjectConnection::Inherit
+    );
+    assert_eq!(
+        state.db.project_provider(&profile.id).unwrap().unwrap().id,
+        private.id
     );
     payload.clear_scope(ProfileScope::Codex);
     assert_eq!(

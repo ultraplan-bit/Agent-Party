@@ -156,6 +156,9 @@ pub enum ClaudeProjectConnection {
 pub struct ProfilePayload {
     /// Only affects Claude Code project deployment, never global application.
     pub claude_project_connection: ClaudeProjectConnection,
+    /// Opaque version for the private connection. Neither credentials nor their hashes travel here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub claude_project_connection_revision: Option<String>,
     /// Agent-native behavior excluding connection, typed model and library resource fields.
     pub native_config: PerApp<Option<String>>,
     /// 每 app 的当前供应商 id
@@ -259,6 +262,8 @@ impl ProfilePayload {
     pub fn merge_scope_from(&mut self, other: &ProfilePayload, scope: ProfileScope) {
         if scope == ProfileScope::Claude {
             self.claude_project_connection = other.claude_project_connection;
+            self.claude_project_connection_revision
+                .clone_from(&other.claude_project_connection_revision);
         }
         for app in scope.apps() {
             if let (Some(dst), Some(src)) = (

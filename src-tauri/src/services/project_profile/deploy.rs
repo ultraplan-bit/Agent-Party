@@ -147,7 +147,7 @@ impl ProjectProfileService {
             .expect("validated profile app");
         let direct_provider = if connection::is_direct(&payload, &app) {
             connection::ensure_untracked(&project_root)?;
-            Some(connection::provider(state, &payload)?)
+            Some(connection::provider(state, profile_id, &payload)?)
         } else {
             None
         };
@@ -158,9 +158,18 @@ impl ProjectProfileService {
         let native_config = direct_native
             .as_deref()
             .or_else(|| payload.native_config.get(&app).and_then(Option::as_deref));
-        let mut desired_model = desired_project_model(state, &payload, &app, &mut warnings)?;
-        let mut desired_model_settings =
-            desired_project_model_settings(state, &payload, &app, &mut warnings)?;
+        let mut desired_model = if let Some(provider) = &direct_provider {
+            Some(Some(connection::model(&payload, provider)?))
+        } else {
+            desired_project_model(state, &payload, &app, &mut warnings)?
+        };
+        let mut desired_model_settings = desired_project_model_settings(
+            state,
+            &payload,
+            &app,
+            &mut warnings,
+            direct_provider.as_ref(),
+        )?;
         if app == AppType::Claude
             && direct_provider.is_none()
             && !manifest.claude_connection_hashes.is_empty()

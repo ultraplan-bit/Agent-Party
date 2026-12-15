@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { Provider } from "@/types";
 
 /**
  * 支持配置方案的 Agent（与后端 services/profile.rs 的 ProfileScope 严格对应）
@@ -25,8 +26,10 @@ export interface PerApp<T> {
  * 必须包含资源列表（可为空）和指令选择（空字符串表示不启用指令）。
  */
 export interface ProfilePayload {
-  /** Claude Code project deployment only; credentials remain in the provider library. */
+  /** Claude project connections are stored separately from the profile payload. */
   claudeProjectConnection?: "inherit" | "direct";
+  /** Opaque deployment revision. The connection itself is loaded for its project only. */
+  claudeProjectConnectionRevision?: string | null;
   providers: PerApp<string | null>;
   models?: PerApp<string | null>;
   /** Agent-native model settings independent of the selected provider. */
@@ -229,13 +232,24 @@ export const profilesApi = {
     await invoke("remove_profile_project", { path });
   },
 
+  async getProjectProvider(id: string): Promise<Provider> {
+    return invoke("get_project_provider", { id });
+  },
+
   async saveConfig(
     id: string,
     scope: ProfileScope,
     config: ProfileConfig,
     name?: string,
+    projectProvider?: Provider,
   ): Promise<Profile> {
-    return await invoke("update_profile_config", { id, scope, config, name });
+    return await invoke("update_profile_config", {
+      id,
+      scope,
+      config,
+      name,
+      ...(projectProvider && { projectProvider }),
+    });
   },
 
   async deployToProject(

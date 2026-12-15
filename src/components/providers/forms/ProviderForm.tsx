@@ -1,4 +1,5 @@
 import { ProviderAgentFields } from "./ProviderAgentFields";
+import { InlineEndpoints } from "./InlineEndpoints";
 import { useClaudeProviderEditor } from "./hooks/useClaudeProviderEditor";
 import {
   useProviderPresetEntries,
@@ -89,6 +90,8 @@ function ProviderFormFull({
   onSubmittingChange,
   initialData,
   showButtons = true,
+  inlineValidation = false,
+  inlineEdit,
   isProxyTakeover = false,
   connectionsOnly = false,
   inactiveFields,
@@ -340,7 +343,7 @@ function ProviderFormFull({
   const shouldApplyLocalProxyRequestOverrides =
     (appId === "claude" || appId === "codex") && category !== "official";
 
-  const handleSubmit = async (values: ProviderFormData) => {
+  const handleSubmit = async (values: ProviderFormData, confirmed = false) => {
     const result = validateProviderForm(values, {
       ...metadata,
       ...codexEditor,
@@ -380,6 +383,18 @@ function ProviderFormFull({
     });
     if (!result) return;
     const { issues, overridesResult } = result;
+    if (inlineValidation) {
+      if (
+        issues.length &&
+        (!confirmed || JSON.stringify(issues) !== JSON.stringify(softIssues))
+      ) {
+        setSoftIssues(issues);
+        return;
+      }
+      setSoftIssues(null);
+      await performSubmit(values, overridesResult);
+      return;
+    }
     if (issues.length > 0) {
       setSoftIssues(issues);
       setPendingFormValues(values);
@@ -388,6 +403,19 @@ function ProviderFormFull({
     }
     await performSubmit(values, overridesResult);
   };
+
+  const shouldShowSpeedTest =
+    category !== "official" && category !== "cloud_provider";
+  const showInlineEndpoints =
+    inlineEdit &&
+    connectionsOnly &&
+    isEditMode &&
+    shouldShowSpeedTest &&
+    (appId === "claude" || appId === "codex") &&
+    !isClaudeCodexOauthProvider &&
+    !isXaiOauthProvider &&
+    !isCodexOfficialProvider &&
+    !isCopilotProvider;
 
   const performSubmit = async (
     values: ProviderFormData,
@@ -418,11 +446,19 @@ function ProviderFormFull({
       isCodexOfficialManagedOauthBound,
       wasCodexOfficialManagedOauthBound,
     });
-    if (payload) await onSubmit(payload);
+    if (!payload) return;
+    if (showInlineEndpoints) {
+      const original = new Set(
+        Object.keys(initialData?.meta?.custom_endpoints ?? {}),
+      );
+      const current = new Set(metadata.draftCustomEndpoints);
+      const add = [...current].filter((url) => !original.has(url));
+      const remove = [...original].filter((url) => !current.has(url));
+      if (add.length || remove.length)
+        payload.endpointChanges = { add, remove };
+    }
+    await onSubmit(payload);
   };
-
-  const shouldShowSpeedTest =
-    category !== "official" && category !== "cloud_provider";
 
   // 使用端点测速候选 hook
   const speedTestEndpoints = useSpeedTestEndpoints({
@@ -505,8 +541,11 @@ function ProviderFormFull({
       <Form {...form}>
         <form
           id="provider-form"
-          onSubmit={form.handleSubmit(handleSubmit)}
-          className="space-y-6"
+          onSubmit={form.handleSubmit(
+            (values) => handleSubmit(values),
+            inlineEdit?.showDetails,
+          )}
+          className={inlineEdit ? "space-y-3" : "space-y-6"}
         >
           {!initialData && (
             <ProviderPresetSelector
@@ -521,26 +560,30 @@ function ProviderFormFull({
             />
           )}
 
-          <BasicFormFields
-            form={form}
-            beforeNameSlot={
-              <ProviderKeyField
-                appId={appId}
-                control={form.control}
-                isEditMode={isEditMode}
-                isAnyOmoCategory={isAnyOmoCategory}
-                opencodeForm={opencodeForm}
-                openclawForm={openclawForm}
-                hermesForm={hermesForm}
-                isProviderKeyLocked={isProviderKeyLocked}
-                isProviderKeyLockStateLoading={isProviderKeyLockStateLoading}
-                additiveExistingProviderKeys={additiveExistingProviderKeys}
-                isOpencodeProviderKeyInvalid={isOpencodeProviderKeyInvalid}
-              />
-            }
-          />
+          {(!inlineEdit || inlineEdit.detailsOpen) && (
+            <BasicFormFields
+              inline={Boolean(inlineEdit)}
+              form={form}
+              beforeNameSlot={
+                <ProviderKeyField
+                  appId={appId}
+                  control={form.control}
+                  isEditMode={isEditMode}
+                  isAnyOmoCategory={isAnyOmoCategory}
+                  opencodeForm={opencodeForm}
+                  openclawForm={openclawForm}
+                  hermesForm={hermesForm}
+                  isProviderKeyLocked={isProviderKeyLocked}
+                  isProviderKeyLockStateLoading={isProviderKeyLockStateLoading}
+                  additiveExistingProviderKeys={additiveExistingProviderKeys}
+                  isOpencodeProviderKeyInvalid={isOpencodeProviderKeyInvalid}
+                />
+              }
+            />
+          )}
 
           <ProviderAgentFields
+            inlineDetailsOpen={inlineEdit?.detailsOpen}
             form={form}
             appId={appId}
             providerId={providerId}
@@ -578,23 +621,78 @@ function ProviderFormFull({
             additive={additive}
             handleSettingsConfigChange={handleSettingsConfigChange}
           />
-          <ProviderConfigEditors
-            form={form}
-            appId={appId}
-            category={category}
-            connectionsOnly={connectionsOnly}
-            useStackLayout={useStackLayout}
-            codexEditor={codexEditor}
-            geminiEditor={geminiEditor}
-            isDarkMode={isDarkMode}
-            isProxyTakeover={isProxyTakeover}
-            inactiveFields={inactiveFields}
-            setConnectionConfigValid={setConnectionConfigValid}
-            handleSettingsConfigChange={handleSettingsConfigChange}
-            isNativeOpencode={isNativeOpencode}
-            omoDraft={omoDraft}
-            openclawForm={openclawForm}
-          />
+          {showInlineEndpoints && (
+            <InlineEndpoints
+              appId={appId}
+              project={false}
+              url={appId === "claude" ? baseUrl : codexBaseUrl}
+              onUrlChange={
+                appId === "claude"
+                  ? claudeEditor.handleClaudeBaseUrlChange
+                  : codexEditor.handleCodexBaseUrlChange
+              }
+              urls={metadata.draftCustomEndpoints}
+              onUrlsChange={metadata.setDraftCustomEndpoints}
+              autoSelect={metadata.endpointAutoSelect}
+              onAutoSelectChange={metadata.setEndpointAutoSelect}
+            />
+          )}
+          {(!inlineEdit || inlineEdit.detailsOpen) && (
+            <ProviderConfigEditors
+              form={form}
+              appId={appId}
+              category={category}
+              connectionsOnly={connectionsOnly}
+              useStackLayout={useStackLayout}
+              codexEditor={codexEditor}
+              geminiEditor={geminiEditor}
+              isDarkMode={isDarkMode}
+              isProxyTakeover={isProxyTakeover}
+              inactiveFields={inactiveFields}
+              setConnectionConfigValid={setConnectionConfigValid}
+              handleSettingsConfigChange={handleSettingsConfigChange}
+              isNativeOpencode={isNativeOpencode}
+              omoDraft={omoDraft}
+              openclawForm={openclawForm}
+            />
+          )}
+          {inlineValidation && softIssues?.length ? (
+            <div
+              role="alert"
+              className="space-y-2 rounded-control bg-warning-soft p-3 text-sm text-warning-text"
+            >
+              <p className="font-medium">
+                {t("providerForm.softValidation.title")}
+              </p>
+              <ul className="list-disc ps-5">
+                {softIssues.map((issue) => (
+                  <li key={issue}>{issue}</li>
+                ))}
+              </ul>
+              <p>{t("providerForm.softValidation.hint")}</p>
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  autoFocus
+                  disabled={isSubmitting}
+                  onClick={() => setSoftIssues(null)}
+                >
+                  {t("common.cancel")}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={form.handleSubmit(
+                    (values) => handleSubmit(values, true),
+                    inlineEdit?.showDetails,
+                  )}
+                >
+                  {t("providerForm.softValidation.saveAnyway")}
+                </Button>
+              </div>
+            </div>
+          ) : null}
           {showButtons && (
             <div className="flex justify-end gap-2">
               <Button variant="outline" type="button" onClick={onCancel}>
@@ -612,7 +710,9 @@ function ProviderFormFull({
       </Form>
 
       <ConfirmDialog
-        isOpen={softIssues !== null && softIssues.length > 0}
+        isOpen={
+          !inlineValidation && softIssues !== null && softIssues.length > 0
+        }
         variant="info"
         title={t("providerForm.softValidation.title", {
           defaultValue: "配置存在以下问题",
