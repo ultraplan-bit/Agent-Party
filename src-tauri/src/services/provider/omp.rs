@@ -193,7 +193,10 @@ mod tests {
         let state = AppState::new(Arc::new(Database::memory().unwrap()));
         let baseline = provider();
         add(&state, baseline.clone(), true).unwrap();
+        let mut other_pi = baseline.clone();
+        other_pi.id = "other-pi-provider".into();
         state.db.save_provider(&AppType::Pi, &baseline).unwrap();
+        state.db.save_provider(&AppType::Pi, &other_pi).unwrap();
 
         let mut external = baseline.settings_config.clone();
         external["apiKey"] = json!("rotated-outside");
@@ -236,7 +239,12 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(pi.settings_config, baseline.settings_config);
-        assert!(pi.meta.and_then(|meta| meta.usage_script).is_none());
+        let unrelated_pi = state
+            .db
+            .get_provider_by_id(&other_pi.id, &AppType::Pi)
+            .unwrap()
+            .unwrap();
+        assert!(unrelated_pi.meta.and_then(|meta| meta.usage_script).is_none());
     }
 
     #[test]

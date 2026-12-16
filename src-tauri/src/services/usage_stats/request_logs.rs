@@ -221,7 +221,7 @@ impl Database {
         // 获取总数
         let count_sql = format!(
             "SELECT COUNT(*) FROM proxy_request_logs l
-             LEFT JOIN providers p ON l.provider_id = p.id AND l.app_type = p.app_type
+             LEFT JOIN providers p ON l.provider_id = p.id
              {where_clause}"
         );
         let mut count_cache = lock_conn!(self.log_count_cache);
@@ -261,7 +261,7 @@ impl Database {
                     l.status_code, l.error_message, l.created_at, l.data_source, l.pricing_model,
                     l.input_token_semantics, {logs_fresh_input} AS fresh_input_tokens
              FROM proxy_request_logs l
-             LEFT JOIN providers p ON l.provider_id = p.id AND l.app_type = p.app_type
+             LEFT JOIN providers p ON l.provider_id = p.id
              {where_clause}
              ORDER BY l.created_at DESC
              LIMIT ? OFFSET ?"
@@ -306,7 +306,7 @@ impl Database {
                     l.status_code, l.error_message, l.created_at, l.data_source, l.pricing_model,
                     l.input_token_semantics, {detail_fresh_input} AS fresh_input_tokens
              FROM proxy_request_logs l
-             LEFT JOIN providers p ON l.provider_id = p.id AND l.app_type = p.app_type
+             LEFT JOIN providers p ON l.provider_id = p.id
              WHERE l.request_id = ?"
         );
         let result = conn.query_row(&detail_sql, [request_id], row_to_request_log_detail);

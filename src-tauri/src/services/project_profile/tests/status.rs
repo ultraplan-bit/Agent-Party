@@ -60,6 +60,7 @@ fn resource_names_survive_missing_references_and_do_not_change_deployment_identi
     state.db.save_profile(&profile).unwrap();
     let config = ProfileConfig {
         claude_project_connection: Default::default(),
+        claude_project_proxy_members: None,
         native_config: None,
         provider_id: None,
         model: String::new(),
@@ -234,6 +235,7 @@ fn editing_an_applied_profile_marks_only_that_agent_as_pending() {
         ProfileScope::Claude,
         crate::services::profile::ProfileConfig {
             claude_project_connection: Default::default(),
+            claude_project_proxy_members: None,
             native_config: None,
             provider_id: None,
             model: "claude-sonnet-4-6".into(),

@@ -63,18 +63,7 @@ fn profile(
         created_at: None,
         updated_at: None,
     };
-    let connection = provider_id
-        .filter(|_| connection == ClaudeProjectConnection::Direct)
-        .and_then(|provider_id| {
-            state
-                .db
-                .get_provider_by_id(provider_id, &AppType::Claude)
-                .unwrap()
-        });
-    state
-        .db
-        .save_profile_with_provider(&profile, connection.as_ref())
-        .unwrap();
+    state.db.save_profile(&profile).unwrap();
     test_projects::bind(id, root);
     profile
 }
@@ -216,17 +205,7 @@ fn switching_and_rotating_project_connection_then_inheriting_preserves_unmanaged
         assert_eq!(local["env"]["ANTHROPIC_AUTH_TOKEN"], token);
         assert_eq!(local["model"], format!("{id}-model"));
     }
-    let rotated = provider(&state, "second", "rotated-secret");
-    applied(&state, "changing");
-    assert_eq!(
-        read_local(project.path())["env"]["ANTHROPIC_AUTH_TOKEN"],
-        "second-secret"
-    );
-    let saved = state.db.get_profile("changing").unwrap().unwrap();
-    state
-        .db
-        .save_profile_with_provider(&saved, Some(&rotated))
-        .unwrap();
+    let _rotated = provider(&state, "second", "rotated-secret");
     applied(&state, "changing");
     assert_eq!(
         read_local(project.path())["env"]["ANTHROPIC_AUTH_TOKEN"],
@@ -244,7 +223,7 @@ fn switching_and_rotating_project_connection_then_inheriting_preserves_unmanaged
     key_provider.settings_config["env"]["ANTHROPIC_API_KEY"] = json!("rotated-api-key");
     state
         .db
-        .save_profile_with_provider(&saved, Some(&key_provider))
+        .save_provider(&AppType::Claude, &key_provider)
         .unwrap();
     applied(&state, "changing");
     let switched_auth = read_local(project.path());
@@ -624,15 +603,7 @@ fn later_deployment_failure_rolls_back_connection_ignore_file_and_manifest() {
         payload.providers.claude = Some("api".into());
         payload.models.claude = Some("new-model".into());
         initial.payload = serde_json::to_string(&payload).unwrap();
-        let api = state
-            .db
-            .get_provider_by_id("api", &AppType::Claude)
-            .unwrap()
-            .unwrap();
-        state
-            .db
-            .save_profile_with_provider(&initial, Some(&api))
-            .unwrap();
+        state.db.save_profile(&initial).unwrap();
         instructions.content = "updated instructions".into();
         state.db.save_prompt(&instructions).unwrap();
 
@@ -806,7 +777,7 @@ fn compatibility_defaults_follow_native_ownership_and_profile_overrides_preserve
         .remove(flag);
     state
         .db
-        .save_profile_with_provider(&candidate, Some(&selected))
+        .save_provider(&AppType::Claude, &selected)
         .unwrap();
     payload.native_config.claude = Some("{}".into());
     candidate.payload = serde_json::to_string(&payload).unwrap();
@@ -819,7 +790,7 @@ fn compatibility_defaults_follow_native_ownership_and_profile_overrides_preserve
     selected.settings_config["env"][flag] = json!("1");
     state
         .db
-        .save_profile_with_provider(&candidate, Some(&selected))
+        .save_provider(&AppType::Claude, &selected)
         .unwrap();
     applied(&state, &candidate.id);
     let mut edited = read_local(project.path());

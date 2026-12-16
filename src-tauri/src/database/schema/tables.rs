@@ -4,42 +4,75 @@ use super::{AppError, Connection, Database};
 
 impl Database {
     pub(super) fn create_tables_on_conn_unbatched(conn: &Connection) -> Result<(), AppError> {
-        // 1. Providers 表
+        // 1. Unified Providers 表（全局唯一供应商库，无 app_type 隔离）
         conn.execute(
             "CREATE TABLE IF NOT EXISTS providers (
-                id TEXT NOT NULL,
-                app_type TEXT NOT NULL,
+                id TEXT PRIMARY KEY NOT NULL,
                 name TEXT NOT NULL,
-                settings_config TEXT NOT NULL,
-                website_url TEXT,
+                protocol TEXT NOT NULL DEFAULT 'anthropic',
                 category TEXT,
+                connection_config TEXT NOT NULL DEFAULT '{}',
+                website_url TEXT,
                 created_at INTEGER,
                 sort_index INTEGER,
                 notes TEXT,
                 icon TEXT,
                 icon_color TEXT,
-                meta TEXT NOT NULL DEFAULT '{}',
-                is_current BOOLEAN NOT NULL DEFAULT 0,
-                in_failover_queue BOOLEAN NOT NULL DEFAULT 0,
-                cost_multiplier TEXT NOT NULL DEFAULT '1.0',
+                billing_multiplier TEXT NOT NULL DEFAULT '1.0',
                 limit_daily_usd TEXT,
                 limit_monthly_usd TEXT,
-                provider_type TEXT,
-                PRIMARY KEY (id, app_type)
+                usage_script TEXT,
+                meta TEXT NOT NULL DEFAULT '{}',
+                updated_at INTEGER
             )",
             [],
         )
         .map_err(|e| AppError::Database(e.to_string()))?;
 
-        // 2. Provider Endpoints 表
+        // 2. Provider Endpoints 表（统一备用端点，按 provider_id 级联删除）
         conn.execute(
             "CREATE TABLE IF NOT EXISTS provider_endpoints (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 provider_id TEXT NOT NULL,
-                app_type TEXT NOT NULL,
                 url TEXT NOT NULL,
                 added_at INTEGER,
-                FOREIGN KEY (provider_id, app_type) REFERENCES providers(id, app_type) ON DELETE CASCADE
+                FOREIGN KEY (provider_id) REFERENCES providers(id) ON DELETE CASCADE
+            )",
+            [],
+        )
+        .map_err(|e| AppError::Database(e.to_string()))?;
+
+        // 2b. Provider App Bindings 表（某统一供应商在某 Agent 上的运行态绑定与专属适配覆盖）
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS provider_app_bindings (
+                provider_id TEXT NOT NULL,
+                app_type TEXT NOT NULL,
+                is_current BOOLEAN NOT NULL DEFAULT 0,
+                in_failover_queue BOOLEAN NOT NULL DEFAULT 0,
+                sort_index INTEGER,
+                enabled_in_live BOOLEAN NOT NULL DEFAULT 0,
+                provider_key TEXT,
+                app_config TEXT NOT NULL DEFAULT '{}',
+                app_meta TEXT NOT NULL DEFAULT '{}',
+                PRIMARY KEY (provider_id, app_type),
+                FOREIGN KEY (provider_id) REFERENCES providers(id) ON DELETE CASCADE
+            )",
+            [],
+        )
+        .map_err(|e| AppError::Database(e.to_string()))?;
+
+        // 2c. OpenCode OMO / OMO-Slim 编排预设表（从统一供应商库剥离）
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS omo_presets (
+                id TEXT PRIMARY KEY NOT NULL,
+                category TEXT NOT NULL CHECK (category IN ('omo', 'omo-slim')),
+                name TEXT NOT NULL,
+                settings_config TEXT NOT NULL DEFAULT '{}',
+                notes TEXT,
+                created_at INTEGER,
+                sort_index INTEGER,
+                meta TEXT NOT NULL DEFAULT '{}',
+                is_current BOOLEAN NOT NULL DEFAULT 0
             )",
             [],
         )
@@ -201,7 +234,7 @@ impl Database {
             consecutive_failures INTEGER NOT NULL DEFAULT 0, last_success_at TEXT, last_failure_at TEXT,
             last_error TEXT, updated_at TEXT NOT NULL,
             PRIMARY KEY (provider_id, app_type),
-            FOREIGN KEY (provider_id, app_type) REFERENCES providers(id, app_type) ON DELETE CASCADE
+            FOREIGN KEY (provider_id) REFERENCES providers(id) ON DELETE CASCADE
         )", []).map_err(|e| AppError::Database(e.to_string()))?;
 
         // 10. Proxy Request Logs 表
@@ -364,10 +397,10 @@ impl Database {
         )
         .map_err(|e| AppError::Database(e.to_string()))?;
 
-        // 为故障转移队列创建索引（基于 providers 表）
+        // 为故障转移队列创建索引（基于 provider_app_bindings 表）
         let _ = conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_providers_failover
-             ON providers(app_type, in_failover_queue, sort_index)",
+            "CREATE INDEX IF NOT EXISTS idx_provider_app_bindings_failover
+             ON provider_app_bindings(app_type, in_failover_queue, sort_index)",
             [],
         );
 

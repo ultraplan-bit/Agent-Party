@@ -98,7 +98,7 @@ impl Database {
     pub fn has_non_official_seed_provider(&self, app_type: &AppType) -> Result<bool, AppError> {
         let conn = lock_conn!(self.conn);
         let mut stmt = conn
-            .prepare("SELECT id FROM providers WHERE app_type = ?1")
+            .prepare("SELECT provider_id FROM provider_app_bindings WHERE app_type = ?1")
             .map_err(|e| AppError::Database(e.to_string()))?;
         let mut rows = stmt
             .query(params![app_type])
@@ -172,13 +172,42 @@ fn insert_official_seed(
 ) -> Result<usize, AppError> {
     let settings: serde_json::Value = serde_json::from_str(seed.settings_config_json)
         .map_err(|e| AppError::Database(format!("Seed JSON parse failed for {}: {e}", seed.id)))?;
-    Ok(conn.execute(
-        "INSERT INTO providers (id, app_type, name, settings_config, website_url, category, created_at, sort_index, icon, icon_color)
-         VALUES (?1, ?2, ?3, ?4, ?5, 'official', ?6,
-                 (SELECT COALESCE(MAX(sort_index) + 1, 0) FROM providers WHERE app_type = ?2), ?7, ?8)
-         ON CONFLICT (id, app_type) DO NOTHING",
-        params![seed.id, seed.app_type, seed.name, settings.to_string(), seed.website_url, now_ms, seed.icon, seed.icon_color],
-    )?)
+    let connection = crate::provider::UnifiedConnection {
+        auth: crate::provider::ProviderAuth::NativeLogin,
+        official_app: Some(seed.app_type.as_str().to_string()),
+        ..Default::default()
+    };
+    let conn_json = serde_json::to_string(&connection)
+        .map_err(|e| AppError::Database(format!("Seed connection JSON failed: {e}")))?;
+    let inserted = conn.execute(
+        "INSERT INTO providers (
+            id, name, protocol, category, connection_config, website_url,
+            created_at, sort_index, icon, icon_color, updated_at
+         )
+         VALUES (?1, ?2, 'official', 'official', ?3, ?4, ?5,
+                 (SELECT COALESCE(MAX(sort_index) + 1, 0) FROM providers), ?6, ?7, ?5)
+         ON CONFLICT (id) DO NOTHING",
+        params![
+            seed.id,
+            seed.name,
+            conn_json,
+            seed.website_url,
+            now_ms,
+            seed.icon,
+            seed.icon_color
+        ],
+    )?;
+    conn.execute(
+        "INSERT INTO provider_app_bindings (
+            provider_id, app_type, sort_index, app_config, app_meta
+         )
+         VALUES (?1, ?2,
+                 (SELECT COALESCE(MAX(sort_index) + 1, 0) FROM provider_app_bindings WHERE app_type = ?2),
+                 ?3, '{}')
+         ON CONFLICT (provider_id, app_type) DO NOTHING",
+        params![seed.id, seed.app_type, settings.to_string()],
+    )?;
+    Ok(inserted)
 }
 
 #[cfg(test)]

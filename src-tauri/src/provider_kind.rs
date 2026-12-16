@@ -30,7 +30,7 @@ impl ProviderKind {
         Self::from_name(binding.auth_provider.as_deref()?)
     }
 
-    fn from_name(name: &str) -> Option<Self> {
+    pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "github_copilot" => Some(Self::GitHubCopilot),
             "codex_oauth" => Some(Self::CodexOAuth),

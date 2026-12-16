@@ -133,8 +133,8 @@ fn test_get_request_detail_reads_proxy_and_session_rows() -> Result<(), AppError
         // providers 也有 created_at / cost_multiplier 列：详情查询的列必须带表别名，
         // 否则 SQLite 报 ambiguous column name，整个命令失败。
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, created_at) VALUES
-                 ('prov-a', 'claude', 'Packy', '{}', 1)",
+            "INSERT INTO providers (id, name, connection_config, created_at) VALUES
+                 ('prov-a', 'Packy', '{}', 1)",
             [],
         )?;
         insert_usage_log(

@@ -7,7 +7,7 @@ use tauri::Manager;
 
 use crate::app_config::AppType;
 use crate::database::Database;
-use crate::provider::{Provider, UniversalProvider};
+use crate::provider::Provider;
 use crate::services::model_pricing::ModelPricingInfo;
 use crate::store::AppState;
 use crate::test_support::{self, EnvVars};
@@ -223,7 +223,7 @@ fn remaining_database_commands_yield_during_session_sync_contention() {
 
     assert!(query!(get_custom_icons).is_empty());
     assert_eq!(query!(get_global_proxy_url), None);
-    assert!(query!(get_universal_providers).is_empty());
+    assert_eq!(query!(get_unified_providers).len(), 1);
     assert!(query!(get_custom_endpoints, "claude".into(), provider.id.clone()).is_empty());
     assert!(query!(ensure_claude_desktop_official_provider));
     let batch = query!(
@@ -443,26 +443,4 @@ fn profile_and_universal_mutations_wait_for_their_serial_locks() {
     )
     .unwrap();
 
-    let universal: UniversalProvider = serde_json::from_value(serde_json::json!({
-        "id": "universal-test",
-        "name": "Universal",
-        "providerType": "custom",
-        "apps": {},
-        "baseUrl": "https://example.invalid/v1",
-        "apiKey": "test",
-    }))
-    .unwrap();
-    let state = app.state::<AppState>();
-    assert!(while_serialized(
-        &super::provider::UNIVERSAL_LOCK,
-        "upsert_universal_provider",
-        super::provider::universal_mutation(&state, move |state| {
-            crate::services::ProviderService::upsert_universal(state, universal)
-        }),
-    )
-    .unwrap());
-    assert!(db
-        .get_universal_provider("universal-test")
-        .unwrap()
-        .is_some());
 }

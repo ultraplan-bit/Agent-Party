@@ -4,13 +4,8 @@ import type { TFunction } from "i18next";
 import { ClipboardPaste, CopyPlus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ProviderIconBox } from "@/components/ProviderIconBox";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
 import type { AppId } from "@/lib/api";
-import {
-  universalProviderPresets,
-  type UniversalProviderPreset,
-} from "@/config/universalProviderPresets";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type {
@@ -88,7 +83,7 @@ export function getVisiblePresetRows(
   return sortPresetRowsByName(found, t);
 }
 
-type PickerCategory = "all" | PresetGroup | "universal" | "reuse";
+type PickerCategory = "all" | PresetGroup | "reuse";
 
 // ─── 第 1 步：选预设 ────────────────────────────────────────────────────────
 
@@ -97,8 +92,6 @@ interface PresetPickerProps {
   entries: PresetEntry[];
   selectedPresetId?: string | null;
   onPick: (id: string) => void;
-  onUniversalPresetSelect?: (preset: UniversalProviderPreset) => void;
-  onManageUniversalProviders?: () => void;
   reusableProviders?: ReusableProviderItem[];
   onSmartFill?: (payload: SmartFillPayload) => void;
 }
@@ -108,8 +101,6 @@ export function PresetPicker({
   entries,
   selectedPresetId,
   onPick,
-  onUniversalPresetSelect,
-  onManageUniversalProviders,
   reusableProviders = [],
   onSmartFill,
 }: PresetPickerProps) {
@@ -151,15 +142,6 @@ export function PresetPicker({
   const matching = useMemo(
     () => getVisiblePresetRows(entries, { query, t }),
     [entries, query, t],
-  );
-  const matchingUniversal = useMemo(
-    () =>
-      onUniversalPresetSelect
-        ? universalProviderPresets.filter((preset) =>
-            preset.name.toLowerCase().includes(query.trim().toLowerCase()),
-          )
-        : [],
-    [onUniversalPresetSelect, query],
   );
 
   const matchingReusable = useMemo(() => {
@@ -211,7 +193,6 @@ export function PresetPicker({
   };
 
   const countFor = (key: PickerCategory) => {
-    if (key === "universal") return matchingUniversal.length;
     if (key === "reuse") return matchingReusable.length;
     // 「自定义配置」固定在第一行，不计入数量
     if (key === "all") return matching.length;
@@ -221,7 +202,7 @@ export function PresetPicker({
   const shown =
     category === "all"
       ? matching
-      : category === "universal" || category === "reuse"
+      : category === "reuse"
         ? []
         : matching.filter((item) => presetRowGroup(item.row) === category);
 
@@ -260,7 +241,6 @@ export function PresetPicker({
   const nothing =
     searching &&
     matching.length === 0 &&
-    (category !== "universal" || matchingUniversal.length === 0) &&
     (category !== "reuse" || matchingReusable.length === 0);
 
   return (
@@ -362,31 +342,19 @@ export function PresetPicker({
               onClick={() => setCategory(key)}
             />
           ))}
-          {(onUniversalPresetSelect ||
-            (onSmartFill && reusableProviders.length > 0)) && (
+          {onSmartFill && reusableProviders.length > 0 && (
             <>
               <div className="my-2 border-t border-border" />
               <div className="px-2 pb-1 text-badge text-fg-3">
                 {t("providerPreset.crossApp")}
               </div>
-              {onSmartFill && reusableProviders.length > 0 && (
-                <CategoryButton
-                  label={t("providerPreset.group.reuse")}
-                  count={countFor("reuse")}
-                  active={category === "reuse"}
-                  dim={searching && countFor("reuse") === 0}
-                  onClick={() => setCategory("reuse")}
-                />
-              )}
-              {onUniversalPresetSelect && (
-                <CategoryButton
-                  label={t("providerPreset.group.universal")}
-                  count={countFor("universal")}
-                  active={category === "universal"}
-                  dim={searching && countFor("universal") === 0}
-                  onClick={() => setCategory("universal")}
-                />
-              )}
+              <CategoryButton
+                label={t("providerPreset.group.reuse")}
+                count={countFor("reuse")}
+                active={category === "reuse"}
+                dim={searching && countFor("reuse") === 0}
+                onClick={() => setCategory("reuse")}
+              />
             </>
           )}
         </div>
@@ -431,34 +399,6 @@ export function PresetPicker({
                   onClick={() => handleReusePick(item)}
                 />
               ))}
-            </div>
-          ) : category === "universal" ? (
-            <div className="grid grid-cols-2 gap-2">
-              {matchingUniversal.map((preset) => (
-                <PresetRow
-                  key={`universal-${preset.providerType}`}
-                  icon={
-                    <ProviderIconBox
-                      icon={preset.icon}
-                      name={preset.name}
-                      className="bg-surface"
-                      iconClassName="shrink-0 text-fg-1"
-                    />
-                  }
-                  name={preset.name}
-                  detail={t("providerPreset.universalDetail")}
-                  onClick={() => onUniversalPresetSelect?.(preset)}
-                />
-              ))}
-              {onManageUniversalProviders && (
-                <button
-                  type="button"
-                  onClick={onManageUniversalProviders}
-                  className="col-span-2 justify-self-start text-caption text-fg-1 underline underline-offset-2 hover:text-fg-2"
-                >
-                  {t("providerPreset.manageUniversal")}
-                </button>
-              )}
             </div>
           ) : category === "all" ? (
             // 「全部」按左侧分类分段，段内按名称；自定义配置与跨 Agent 复用快捷入口置顶

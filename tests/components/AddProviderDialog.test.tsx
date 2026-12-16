@@ -44,11 +44,6 @@ let mockProjectedBase: Record<string, unknown> | null = null;
 // 投影成那份底的草稿（预设或模板）。
 let mockProjectedDraft: Record<string, unknown> | undefined;
 let submitReadyCallbacks: Array<(isReady: boolean) => void> = [];
-// 对话框是否把「统一供应商」入口交给表单：只有 `showUniversalTab` 为真时才传。
-let universalProps: {
-  onUniversalPresetSelect?: unknown;
-  onManageUniversalProviders?: unknown;
-} = {};
 
 vi.mock("@/components/providers/forms/ProviderForm", () => ({
   ProviderForm: ({
@@ -56,8 +51,6 @@ vi.mock("@/components/providers/forms/ProviderForm", () => ({
     onSubmitReadyChange,
     onManageAuthAccounts,
     onEditorBaseChange,
-    onUniversalPresetSelect,
-    onManageUniversalProviders,
   }: {
     onSubmit: (values: ProviderFormValues) => void;
     onSubmitReadyChange?: (isReady: boolean) => void;
@@ -66,12 +59,9 @@ vi.mock("@/components/providers/forms/ProviderForm", () => ({
       base: Record<string, unknown> | null,
       draft?: Record<string, unknown>,
     ) => void;
-    onUniversalPresetSelect?: unknown;
-    onManageUniversalProviders?: unknown;
   }) => {
     const presetStep = usePresetStep();
     const registerSelector = presetStep?.registerSelector;
-    universalProps = { onUniversalPresetSelect, onManageUniversalProviders };
     useEffect(() => {
       if (mockHasPresetSelector) return registerSelector?.();
     }, [registerSelector]);
@@ -613,51 +603,6 @@ context_window = 500000
     await waitFor(() => expect(addButton).toBeEnabled());
   });
 
-  // 统一供应商只能投影到 Claude Code / Codex / Gemini（后端 `UniversalProviderApps`），
-  // 所以对话框对 omp 不能把入口交给表单；Claude Code 作为对照必须照旧传。
-  it("只有能接收统一供应商的应用才拿到统一预设入口", async () => {
-    const { rerender } = render(
-      <AddProviderDialog
-        open
-        onOpenChange={vi.fn()}
-        appId="omp"
-        onSubmit={vi.fn()}
-      />,
-    );
-    await screen.findByRole("button", { name: "provider.saveAndEnable" });
-    expect(universalProps.onUniversalPresetSelect).toBeUndefined();
-    expect(universalProps.onManageUniversalProviders).toBeUndefined();
-
-    rerender(
-      <AddProviderDialog
-        open
-        onOpenChange={vi.fn()}
-        appId="claude"
-        onSubmit={vi.fn()}
-      />,
-    );
-    await waitFor(() =>
-      expect(universalProps.onUniversalPresetSelect).toBeTypeOf("function"),
-    );
-    expect(universalProps.onManageUniversalProviders).toBeTypeOf("function");
-  });
-
-  it("项目供应商入口可以关闭统一供应商预设和管理", async () => {
-    connectionMode.connectionsOnly = true;
-    render(
-      <AddProviderDialog
-        open
-        onOpenChange={vi.fn()}
-        appId="claude"
-        modeView="direct"
-        allowUniversal={false}
-        onSubmit={vi.fn()}
-      />,
-    );
-    await screen.findByRole("button", { name: "common.add" });
-    expect(universalProps.onUniversalPresetSelect).toBeUndefined();
-    expect(universalProps.onManageUniversalProviders).toBeUndefined();
-  });
   it("hides immediate activation when creating a Desktop provider for a profile", async () => {
     connectionMode.connectionsOnly = false;
     render(

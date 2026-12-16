@@ -52,13 +52,17 @@ export function ProfileReviewSection({
     project &&
     scope === "claude" &&
     config.claudeProjectConnection === "direct";
-  const inherited = project && !direct;
+  const proxy =
+    project &&
+    scope === "claude" &&
+    config.claudeProjectConnection === "proxy";
+  const inherited = project && !direct && !proxy;
   const providerName =
     provider?.name ||
     (config.providerId
       ? t("profiles.editor.missing", { id: config.providerId })
       : t(
-          direct
+          direct || proxy
             ? "profiles.editor.projectConnectionProviderPlaceholder"
             : "profiles.editor.inheritProvider",
         ));

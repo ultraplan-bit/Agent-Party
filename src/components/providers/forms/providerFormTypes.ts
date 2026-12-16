@@ -14,7 +14,6 @@ import {
   type OpenClawSuggestedDefaults,
 } from "@/config/openclawProviderPresets";
 import { type HermesProviderPreset } from "@/config/hermesProviderPresets";
-import type { UniversalProviderPreset } from "@/config/universalProviderPresets";
 import type { AppMode } from "@/types/proxy";
 import { type EditorBaseChange } from "./hooks";
 
@@ -35,8 +34,6 @@ export interface ProviderFormProps {
   submitLabel: string;
   onSubmit: (values: ProviderFormValues) => Promise<void> | void;
   onCancel: () => void;
-  onUniversalPresetSelect?: (preset: UniversalProviderPreset) => void;
-  onManageUniversalProviders?: () => void;
   onManageAuthAccounts?: (target: AuthCenterTarget) => void;
   onSubmittingChange?: (isSubmitting: boolean) => void;
   onSubmitReadyChange?: (isReady: boolean) => void;

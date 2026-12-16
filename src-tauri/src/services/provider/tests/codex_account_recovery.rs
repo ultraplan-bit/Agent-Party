@@ -31,7 +31,12 @@ fn codex_account_removal_and_logout_unbind_current_and_inactive_cards() {
             for provider in [&current, &legacy, &other, &foreign, &unrelated] {
                 state.db.save_provider(&AppType::Codex, provider).unwrap();
             }
-            state.db.save_provider(&AppType::Claude, &current).unwrap();
+            let mut claude_current = current.clone();
+            claude_current.id = "claude-current".into();
+            state
+                .db
+                .save_provider(&AppType::Claude, &claude_current)
+                .unwrap();
             state
                 .db
                 .conn
@@ -109,7 +114,7 @@ fn codex_account_removal_and_logout_unbind_current_and_inactive_cards() {
                 .is_some());
             assert!(state
                 .db
-                .get_provider_by_id("current", &AppType::Claude)
+                .get_provider_by_id("claude-current", &AppType::Claude)
                 .unwrap()
                 .unwrap()
                 .meta

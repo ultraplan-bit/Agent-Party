@@ -107,7 +107,6 @@ function renderInContentArea(ui: React.ReactElement) {
 describe("Profile provider management integration", () => {
   let providersByApp: Record<string, Record<string, Provider>>;
   let profiles: Profile[];
-  let privateProvider: Provider | undefined;
 
   // Load the real lazy dialog outside the interaction timeout on cold runs.
   beforeAll(async () => {
@@ -119,7 +118,6 @@ describe("Profile provider management integration", () => {
     document.getElementById("content-area")?.remove();
     mocks.invoke.mockReset();
     profiles = [];
-    privateProvider = undefined;
     providersByApp = {
       claude: {},
       codex: {},
@@ -136,30 +134,17 @@ describe("Profile provider management integration", () => {
             return "";
           case "list_profiles":
             return { profiles, current: {}, globalState: {}, projects: [] };
-          case "get_project_provider":
-            if (!privateProvider || args?.id !== profiles[0].id)
-              throw new Error("Missing project connection");
-            return structuredClone(privateProvider);
           case "update_profile_config": {
             const config = args?.config as ProfileConfig;
             const profile = structuredClone(
               profiles.find((item) => item.id === args?.id)!,
             );
-            const provider = args?.projectProvider as Provider | undefined;
-            if (config.claudeProjectConnection === "direct") {
-              const source =
-                provider ??
-                privateProvider ??
-                providersByApp.claude[config.providerId!];
-              privateProvider = {
-                ...structuredClone(source),
-                id: "private-connection",
-              };
-            } else privateProvider = undefined;
-            profile.payload.providers.claude =
-              privateProvider?.id ?? config.providerId;
+            profile.payload.providers.claude = config.providerId;
             profile.payload.claudeProjectConnection =
               config.claudeProjectConnection;
+            profile.payload.claudeProjectProxyMembers = [
+              ...(config.claudeProjectProxyMembers ?? []),
+            ];
             profile.payload.models!.claude = config.model;
             profile.payload.modelSettings!.claude = config.modelSettings;
             profiles = [profile];
@@ -199,8 +184,6 @@ describe("Profile provider management integration", () => {
           case "get_installed_skills":
             return [];
           case "get_prompts":
-            return {};
-          case "get_universal_providers":
             return {};
           case "get_provider_editor_view":
             return { settings: {}, inactive: [] };
@@ -498,7 +481,7 @@ describe("Profile provider management integration", () => {
     );
   }, 15_000);
 
-  it("creates, reopens and edits a private project connection inline, then restores inheritance without changing models", async () => {
+  it("manages unified providers inline for a project profile across direct, CPA proxy aggregation, and inherit modes without changing models", async () => {
     const profile = blankProfile("claude", "project");
     profile.payload.claudeProjectConnection = "inherit";
     profile.payload.models!.claude = "project-model";
@@ -506,9 +489,14 @@ describe("Profile provider management integration", () => {
     providersByApp.claude.global = {
       id: "global",
       name: "Global relay",
-      settingsConfig: { env: { ANTHROPIC_BASE_URL: "https://global.example" } },
+      category: "custom",
+      settingsConfig: {
+        env: {
+          ANTHROPIC_BASE_URL: "https://global.example",
+          ANTHROPIC_AUTH_TOKEN: "global-token",
+        },
+      },
     };
-    const original = structuredClone(providersByApp.claude);
     const open = () =>
       renderInContentArea(
         <ProfileEditPanel
@@ -528,111 +516,125 @@ describe("Profile provider management integration", () => {
       fireEvent.click(button("common.save"));
       await waitFor(() => expect(updates()).toHaveLength(count));
       expect(screen.queryByRole("dialog")).toBeNull();
-      expect(providersByApp.claude).toEqual(original);
     };
+
     const first = open();
+    fireEvent.click(await screen.findByRole("button", { name: "项目独立直连" }));
+    fireEvent.click(button("profiles.editor.newProvider"));
+    const addTitle = await screen.findByRole(
+      "heading",
+      { name: "provider.addNewProvider" },
+      { timeout: 10_000 },
+    );
+    const addSection = addTitle.closest<HTMLElement>("[data-unsaved-ignore]")!;
     fireEvent.click(
-      await screen.findByRole("button", {
-        name: "profiles.editor.newProjectProvider",
-      }),
+      await within(addSection).findByText("providerPreset.custom"),
     );
-    const editor = within(
-      await screen.findByRole("form", {
-        name: "profiles.editor.newProjectProvider",
-      }),
+    fireEvent.change(
+      await within(addSection).findByPlaceholderText(
+        /provider\.namePlaceholder/,
+      ),
+      { target: { value: "Project Relay" } },
     );
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.querySelector("form form")).toBeNull();
-    expect(button("common.save")).toBeDisabled();
-    fireEvent.click(button("profiles.editor.useProjectProvider"));
-    expect(editor.getByRole("alert")).toHaveTextContent(
-      "profiles.editor.projectProviderInvalid",
-    );
-    fireEvent.change(editor.getByLabelText("providerForm.supplierName"), {
-      target: { value: "Private relay" },
-    });
-    fireEvent.change(editor.getByLabelText("providerForm.apiEndpoint"), {
-      target: { value: "https://private.example" },
-    });
-    const key = editor.getByLabelText("API Key");
-    expect(key).toHaveAttribute("type", "password");
-    fireEvent.change(key, { target: { value: "test-only" } });
-    fireEvent.click(button("profiles.editor.useProjectProvider"));
-    expect(
-      screen.getByLabelText("profiles.editor.provider"),
-    ).toHaveDisplayValue("Private relay");
-    expect(updates()).toHaveLength(0);
-    await save(1);
-    const create = updates()[0][1];
-    expect(create).toMatchObject({
-      id: profile.id,
-      scope: "claude",
-      config: { claudeProjectConnection: "direct", model: "project-model" },
-      projectProvider: {
-        id: expect.any(String),
-        name: "Private relay",
-        settingsConfig: {
-          env: {
-            ANTHROPIC_BASE_URL: "https://private.example",
-            ANTHROPIC_API_KEY: "test-only",
-          },
-        },
-      },
-    });
-    expect(JSON.stringify(profiles[0])).not.toContain("test-only");
-    first.unmount();
-    open();
     fireEvent.click(
-      await screen.findByRole("button", { name: "provider.editProvider" }),
+      within(addSection).getByRole("button", { name: "common.add" }),
     );
-    expect(mocks.invoke).toHaveBeenCalledWith("get_project_provider", {
-      id: profile.id,
-    });
-    const edit = within(
-      await screen.findByRole("form", { name: "provider.editProvider" }),
+    fireEvent.click(
+      await screen.findByRole("button", { name: /saveAnyway|仍要保存/ }),
     );
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(edit.getByDisplayValue("test-only")).toHaveAttribute(
-      "type",
-      "password",
+    await waitFor(() =>
+      expect(
+        Object.values(providersByApp.claude).some(
+          (item) => item.name === "Project Relay",
+        ),
+      ).toBe(true),
     );
-    fireEvent.change(edit.getByDisplayValue("https://private.example"), {
-      target: { value: "https://updated.example" },
-    });
-    fireEvent.click(button("profiles.editor.useProjectProvider"));
-    expect(updates()).toHaveLength(1);
-    expect(screen.getByText(/profiles.editor.unsavedDraft/)).toBeVisible();
-    await save(2);
-    expect(updates()[1][1]).toMatchObject({
-      config: { providerId: "private-connection" },
-      projectProvider: {
-        id: "private-connection",
-        settingsConfig: {
-          env: { ANTHROPIC_BASE_URL: "https://updated.example" },
-        },
-      },
-    });
-    fireEvent.click(button("profiles.editor.restoreGlobalConnection"));
+    const created = Object.values(providersByApp.claude).find(
+      (item) => item.name === "Project Relay",
+    )!;
+    await waitFor(() =>
+      expect(screen.getByLabelText("profiles.editor.provider")).toHaveValue(
+        created.id,
+      ),
+    );
     expect(
       screen.getByLabelText("profiles.editor.model", { selector: "input" }),
     ).toHaveValue("project-model");
+
+    await save(1);
+    expect(updates()[0][1]).toMatchObject({
+      id: profile.id,
+      scope: "claude",
+      config: {
+        claudeProjectConnection: "direct",
+        providerId: created.id,
+        model: "project-model",
+      },
+    });
+    expect(updates()[0][1]).not.toHaveProperty("projectProvider");
+    first.unmount();
+
+    open();
+    await waitFor(() =>
+      expect(screen.getByLabelText("profiles.editor.provider")).toHaveValue(
+        created.id,
+      ),
+    );
+    fireEvent.click(button("provider.editProvider"));
+    const editRegion = await screen.findByRole("region", {
+      name: "provider.editProviderNamed",
+    });
+    fireEvent.click(
+      within(editRegion).getByRole("button", {
+        name: "profiles.editor.providerDetails",
+      }),
+    );
+    fireEvent.change(screen.getByPlaceholderText("provider.namePlaceholder"), {
+      target: { value: "Project Relay v2" },
+    });
+    fireEvent.click(
+      within(editRegion).getByRole("button", {
+        name: "profiles.editor.saveProvider",
+      }),
+    );
+    fireEvent.click(
+      await within(editRegion).findByRole("button", {
+        name: /saveAnyway|仍要保存/,
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("profiles.editor.provider"),
+      ).toHaveDisplayValue("Project Relay v2"),
+    );
+
+    fireEvent.click(button("项目本地路由 / 聚合"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Global relay" }));
+    await save(2);
+    expect(updates()[1][1]).toMatchObject({
+      config: {
+        claudeProjectConnection: "proxy",
+        providerId: created.id,
+        claudeProjectProxyMembers: [created.id, "global"],
+        model: "project-model",
+      },
+    });
+
+    fireEvent.click(button("继承全局连接"));
     expect(
-      screen.queryByRole("button", { name: "provider.editProvider" }),
-    ).toBeNull();
+      screen.getByLabelText("profiles.editor.model", { selector: "input" }),
+    ).toHaveValue("project-model");
     await save(3);
     expect(updates()[2][1]).toMatchObject({
       config: {
         claudeProjectConnection: "inherit",
-        providerId: null,
+        claudeProjectProxyMembers: [],
         model: "project-model",
       },
     });
-    expect(updates()[2][1]).not.toHaveProperty("projectProvider");
-    expect(privateProvider).toBeUndefined();
     const commands = mocks.invoke.mock.calls.map(([cmd]) => cmd);
     for (const command of [
-      "add_provider",
-      "update_provider",
+      "get_project_provider",
       "delete_provider",
       "apply_profile",
       "deploy_profile_to_project",

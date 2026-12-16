@@ -3418,7 +3418,7 @@
       "projectProviderCopy": "Project copy",
       "projectProviderTemplate": "Copy from a global provider",
       "projectConnectionInheritHint": "Manage the connection in global settings. Models, permissions, and behavior keep their project settings.",
-      "projectConnectionDirectHint": "Selecting a provider copies it into this profile. Direct connections bypass local routing and require an API key or token for the Anthropic protocol.",
+      "projectConnectionDirectHint": "References the shared provider library directly. Project direct mode supports static Anthropic API keys or tokens without local routing; switch to Project Local Routing / Aggregation for other protocols, managed accounts, or multi-provider stacks.",
       "projectConnectionCredentialsHint": "The address and key go into .claude/settings.local.json, which is added to Git’s ignore list. Deployment is blocked if Git already tracks the file. After switching back to global, reapply to remove only the managed connection fields. Restart your Claude session.",
       "projectConnectionProviderRequired": "Select or create a project provider.",
       "projectConnectionProviderPlaceholder": "Select a project provider",
@@ -3475,7 +3475,12 @@
       "savedDraft": "All changes saved",
       "agentPreferenceError": "These are Agent-wide preferences ({{fields}}). Change them in Agent settings and remove them from this profile’s native configuration.",
       "behaviorScopeHint": "Use this section for permissions and behavior that should change with this profile. Stable Agent preferences live in Agent settings.",
-      "advancedNativeConfig": "Advanced native configuration"
+      "advancedNativeConfig": "Advanced native configuration",
+      "projectConnectionProxy": "Project Local Routing / Stack",
+      "projectConnectionProxyHint": "Routes requests through the local CPA gateway with protocol translation, managed OAuth accounts, and project-scoped multi-provider aggregation. Only the local gateway URL and placeholder token are written to .claude/settings.local.json.",
+      "projectProxyPrimaryProvider": "Primary Route Provider",
+      "projectProxyMembers": "Project Aggregated Providers (select multiple for CPA stack)",
+      "projectProxyMembersCount": "{{count}} selected"
     },
     "connection": {
       "section": "API connection",
@@ -3498,7 +3503,8 @@
         "environment": "Environment variables",
         "login": "Claude sign-in",
         "routing": "Local routing"
-      }
+      },
+      "appliedProxy": "Project local routing / aggregation written"
     },
     "target": {
       "global": "Global profile",
@@ -4717,7 +4723,8 @@
     },
     "needsAttention": "Needs attention",
     "back": "Back",
-    "plugins": "Plugins"
+    "plugins": "Plugins",
+    "providerLibrary": "Providers"
   },
   "appsPage": {
     "showInSidebar": "Show {{name}} in the sidebar",
@@ -6020,5 +6027,25 @@
     "batchSaved": "Updated tags for {{count}} items",
     "batchNoChange": "Selected items already match the tag changes",
     "batchPartialFailed": "Updated {{updated}} items; {{failed}} failed"
+  },
+  "providerLibrary": {
+    "add": "New Provider",
+    "createTitle": "New Unified Provider",
+    "editTitle": "Edit Unified Provider",
+    "subtitle": "Manage all API connections and managed/official accounts in one library. Global profiles, project direct connections, and project CPA routing/aggregation adapt automatically.",
+    "protocol": "Upstream Protocol",
+    "authType": "Authentication",
+    "authStaticKey": "Static API Key / Token",
+    "authManagedAccount": "Managed OAuth Account",
+    "authNativeLogin": "Official Native Login",
+    "managedAuthProvider": "Managed Account Source",
+    "managedAccountId": "Account ID (leave empty for default)",
+    "defaultModel": "Default Model (optional)",
+    "notesPlaceholder": "e.g. Team relay / Project A only",
+    "isFullUrl": "Full request URL (no path append, requires local routing)",
+    "validationError": "Enter a valid provider name, HTTP/HTTPS endpoint, and secret.",
+    "spareEndpoints": "+{{count}} spare",
+    "inUseCannotDelete": "This provider is referenced by the following items. Remove references first:",
+    "official": "Official"
   }
 }

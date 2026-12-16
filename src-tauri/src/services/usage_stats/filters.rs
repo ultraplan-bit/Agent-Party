@@ -51,15 +51,12 @@ pub(super) fn folded_app_type_sql(column: &str) -> String {
     format!("CASE WHEN {column} = 'claude-desktop' THEN 'claude' ELSE {column} END")
 }
 
-/// SQL 片段：把日志/汇总行 LEFT JOIN 到 providers 表以取得供应商名称。
-/// `proxy_request_logs` 与 `usage_daily_rollups` 的 (provider_id, app_type)
-/// 形状相同，两者皆可作为 `log_alias`。providers 主键即 (id, app_type)，
-/// 连接至多 1:1，不会放大行数。
+/// SQL 片段：把日志/汇总行 LEFT JOIN 到统一 providers 表以取得供应商名称。
+/// `providers` 主键即 `id`，连接至多 1:1，不会放大行数。
 fn providers_join(log_alias: &str, provider_alias: &str) -> String {
     format!(
         "LEFT JOIN providers {provider_alias} \
-         ON {log_alias}.provider_id = {provider_alias}.id \
-         AND {log_alias}.app_type = {provider_alias}.app_type"
+         ON {log_alias}.provider_id = {provider_alias}.id"
     )
 }
 

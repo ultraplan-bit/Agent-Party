@@ -1,10 +1,12 @@
+pub mod adapter;
+pub mod library;
 mod opencode;
-mod universal;
 
+pub use library::{
+    ProviderAppBinding, ProviderAuth, ProviderProtocol, ProviderReference, TargetMode,
+    UnifiedConnection, UnifiedProvider,
+};
 pub use opencode::{OpenCodeConfigFormat, OpenCodeProviderConfig};
-pub use universal::UniversalProvider;
-#[cfg(test)]
-pub use universal::{ClaudeModelConfig, CodexModelConfig, GeminiModelConfig};
 
 use http::header::{HeaderValue, InvalidHeaderValue};
 use indexmap::IndexMap;
@@ -520,7 +522,7 @@ pub struct CodexChatReasoningConfig {
 }
 
 /// Local proxy request overrides applied after route/protocol transforms.
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct LocalProxyRequestOverrides {
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub headers: HashMap<String, String>,

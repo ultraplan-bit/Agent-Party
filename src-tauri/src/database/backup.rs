@@ -145,6 +145,8 @@ impl Database {
         const REQUIRED_TABLES: &[&str] = &[
             "providers",
             "provider_endpoints",
+            "provider_app_bindings",
+            "omo_presets",
             "mcp_servers",
             "prompts",
             "prompt_applications",

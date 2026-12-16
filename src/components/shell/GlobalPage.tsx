@@ -29,6 +29,9 @@ const SessionManagerPage = lazy(() =>
   })),
 );
 const UnifiedMcpPanel = lazy(() => import("@/components/mcp/UnifiedMcpPanel"));
+const UnifiedProviderLibraryPage = lazy(
+  () => import("@/components/providers/library/UnifiedProviderLibraryPage"),
+);
 const PromptPanel = lazy(() => import("@/components/prompts/PromptPanel"));
 const UnifiedSkillsPanel = lazy(
   () => import("@/components/skills/UnifiedSkillsPanel"),
@@ -66,6 +69,8 @@ export function GlobalPage({
     setPromptNavigationBusy,
   } = navigation;
   switch (currentView) {
+    case "providerLibrary":
+      return <UnifiedProviderLibraryPage />;
     case "usage":
       return (
         <UsagePage

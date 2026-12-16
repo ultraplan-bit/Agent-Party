@@ -30,7 +30,7 @@ fn an_unreadable_provider_is_listed_apart_left_untouched_and_can_only_be_deleted
             ("broken", "broken name")
         );
         assert!(
-            unreadable[0].error.contains("settings_config"),
+            unreadable[0].error.contains("app_config"),
             "{}",
             unreadable[0].error
         );

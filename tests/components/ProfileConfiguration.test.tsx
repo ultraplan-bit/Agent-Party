@@ -225,7 +225,7 @@ describe("Profile owns Agent configuration", () => {
     expect(onWorkspaceReviewChange).toHaveBeenLastCalledWith(false);
   });
 
-  it("inherits the global connection by default and saves only the project connection choice", async () => {
+  it("inherits the global connection by default, exposes unified provider controls, and saves project connection choice", async () => {
     renderWithQueryClient(
       <ProfileEditPanel
         profile={profile("claude", "{}", "project")}
@@ -240,12 +240,15 @@ describe("Profile owns Agent configuration", () => {
       screen.queryByLabelText("profiles.editor.projectConnection"),
     ).toBeNull();
     expect(
-      screen.queryByRole("button", { name: "provider.editProvider" }),
-    ).toBeNull();
+      screen.getByRole("button", { name: "provider.editProvider" }),
+    ).toBeEnabled();
     expect(
-      screen.queryByRole("button", { name: "profiles.editor.manageProviders" }),
-    ).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "选择项目供应商" }));
+      screen.getByRole("button", { name: "profiles.editor.newProvider" }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "profiles.editor.manageProviders" }),
+    ).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "项目独立直连" }));
     expect(
       screen.getByText("profiles.editor.projectConnectionDirect"),
     ).toBeVisible();
@@ -269,6 +272,33 @@ describe("Profile owns Agent configuration", () => {
         ([command]) => command === "get_profile_connection_status",
       ),
     ).toBe(true);
+  });
+
+  it("supports project local CPA proxy routing and multi-provider aggregation", async () => {
+    renderWithQueryClient(
+      <ProfileEditPanel
+        profile={profile("claude", "{}", "project")}
+        scope="claude"
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "项目本地路由 / 聚合" }),
+    );
+    expect(
+      screen.getByText("项目本地路由 / 聚合 (CPA)"),
+    ).toBeVisible();
+    expect(screen.getByRole("checkbox", { name: "First" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Second" })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Second" }));
+    expect(screen.getByRole("checkbox", { name: "Second" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
+    expect(mocks.save.mock.calls[0][0].config).toMatchObject({
+      claudeProjectConnection: "proxy",
+      providerId: "first",
+      claudeProjectProxyMembers: ["first", "second"],
+    });
   });
 
   it("requires an existing provider for direct access and permits returning to inheritance", async () => {
@@ -298,11 +328,7 @@ describe("Profile owns Agent configuration", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "profiles.editor.modelsTab" }),
     );
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "profiles.editor.restoreGlobalConnection",
-      }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "继承全局连接" }));
     expect(
       screen.getByText("profiles.editor.projectConnectionInherit"),
     ).toBeVisible();

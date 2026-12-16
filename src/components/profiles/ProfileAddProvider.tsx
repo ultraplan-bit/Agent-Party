@@ -18,7 +18,6 @@ export default function ProfileAddProvider({
       open
       appId={scope}
       modeView="direct"
-      allowUniversal={false}
       allowImmediateActivate={false}
       inline
       onOpenChange={(open) => {

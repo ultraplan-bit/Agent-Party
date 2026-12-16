@@ -16,21 +16,19 @@ fn provider_list_batches_endpoints_without_crossing_apps_or_changing_order() {
     second.sort_index = Some(1);
     db.save_provider(&AppType::Claude, &second).unwrap();
     db.save_provider(&AppType::Claude, &first).unwrap();
-    db.save_provider(&AppType::Codex, &first).unwrap();
     {
         let conn = db.conn.lock().unwrap();
         // Old metadata is not authoritative, even for a provider with no endpoints.
         conn.execute(
-            "UPDATE providers SET meta = ?1 WHERE app_type = 'claude' AND id = 'a'",
+            "UPDATE providers SET meta = ?1 WHERE id = 'a'",
             [json!({"custom_endpoints": {"stale": {"url": "stale", "addedAt": 1}}}).to_string()],
         )
         .unwrap();
         conn.execute_batch(
-            "INSERT INTO provider_endpoints (provider_id, app_type, url, added_at) VALUES
-             ('z', 'claude', 'https://shared', 20),
-             ('z', 'claude', 'https://shared', 10),
-             ('z', 'claude', 'https://null', NULL),
-             ('z', 'codex', 'https://other-app', 30);",
+            "INSERT INTO provider_endpoints (provider_id, url, added_at) VALUES
+             ('z', 'https://shared', 20),
+             ('z', 'https://shared', 10),
+             ('z', 'https://null', NULL);",
         )
         .unwrap();
     }
@@ -52,6 +50,7 @@ fn provider_list_batches_endpoints_without_crossing_apps_or_changing_order() {
         .custom_endpoints
         .is_empty());
     assert!(db.get_all_providers(&AppType::Gemini).unwrap().is_empty());
+    // 统一供应商库：同一个供应商 z 在 Codex 视角同样共享这些端点。
     assert_eq!(
         db.get_all_providers(&AppType::Codex).unwrap()["z"]
             .meta
@@ -59,7 +58,7 @@ fn provider_list_batches_endpoints_without_crossing_apps_or_changing_order() {
             .unwrap()
             .custom_endpoints
             .len(),
-        1
+        2
     );
 }
 
@@ -73,7 +72,7 @@ fn unchanged_provider_save_does_not_emit_a_database_change() {
     {
         let conn = db.conn.lock().unwrap();
         conn.execute(
-            "UPDATE providers SET is_current = 1, in_failover_queue = 1",
+            "UPDATE provider_app_bindings SET is_current = 1, in_failover_queue = 1",
             [],
         )
         .unwrap();
@@ -125,7 +124,7 @@ fn unchanged_provider_save_does_not_emit_a_database_change() {
         .lock()
         .unwrap()
         .query_row(
-            "SELECT is_current FROM providers WHERE id = 'same' AND app_type = 'claude'",
+            "SELECT is_current FROM provider_app_bindings WHERE provider_id = 'same' AND app_type = 'claude'",
             [],
             |row| row.get(0),
         )
@@ -242,7 +241,7 @@ fn unreadable_stored_json_is_reported_and_left_untouched() {
             .lock()
             .unwrap()
             .query_row(
-                "SELECT settings_config, meta FROM providers WHERE app_type = 'claude' AND id = ?1",
+                "SELECT app_config, app_meta FROM provider_app_bindings WHERE app_type = 'claude' AND provider_id = ?1",
                 [id],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
@@ -251,12 +250,12 @@ fn unreadable_stored_json_is_reported_and_left_untouched() {
     {
         let conn = db.conn.lock().unwrap();
         conn.execute(
-            "UPDATE providers SET meta = ?1 WHERE app_type = 'claude' AND id = 'newer'",
+            "UPDATE provider_app_bindings SET app_meta = ?1 WHERE app_type = 'claude' AND provider_id = 'newer'",
             [&newer_meta],
         )
         .unwrap();
         conn.execute(
-            "UPDATE providers SET settings_config = '{\"env\":' WHERE app_type = 'claude' AND id = 'broken'",
+            "UPDATE provider_app_bindings SET app_config = '{\"env\":' WHERE app_type = 'claude' AND provider_id = 'broken'",
             [],
         )
         .unwrap();
@@ -269,20 +268,20 @@ fn unreadable_stored_json_is_reported_and_left_untouched() {
         .to_string();
     // 列表停在第一条读不出的行（按排序是 broken），并点名它。
     assert!(
-        error.contains("broken") && error.contains("settings_config"),
+        error.contains("broken") && error.contains("app_config"),
         "{error}"
     );
     let error = db
         .get_provider_by_id("newer", &AppType::Claude)
         .unwrap_err()
         .to_string();
-    assert!(error.contains("newer") && error.contains("meta"), "{error}");
+    assert!(error.contains("newer") && error.contains("app_meta"), "{error}");
     let error = db
         .get_provider_by_id("broken", &AppType::Claude)
         .unwrap_err()
         .to_string();
     assert!(
-        error.contains("broken") && error.contains("settings_config"),
+        error.contains("broken") && error.contains("app_config"),
         "{error}"
     );
 

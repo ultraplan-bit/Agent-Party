@@ -329,7 +329,7 @@ mod tests {
     fn s3_key_uses_v3_and_correct_format() {
         let settings = test_settings();
         let key = s3_key(&settings, "manifest.json");
-        assert_eq!(key, "agent-party-sync/v3/db-v7/default/manifest.json");
+        assert_eq!(key, "agent-party-sync/v3/db-v8/default/manifest.json");
     }
 
     #[test]
@@ -339,7 +339,7 @@ mod tests {
             profile: "work".to_string(),
             ..S3SyncSettings::default()
         };
-        assert_eq!(s3_key(&settings, "db.sql"), "my-root/v3/db-v7/work/db.sql");
+        assert_eq!(s3_key(&settings, "db.sql"), "my-root/v3/db-v8/work/db.sql");
     }
 
     #[test]
@@ -351,7 +351,7 @@ mod tests {
         assert_eq!(parts.len(), 5);
         assert_eq!(parts[0], "agent-party-sync");
         assert_eq!(parts[1], "v3");
-        assert_eq!(parts[2], "db-v7");
+        assert_eq!(parts[2], "db-v8");
         assert_eq!(parts[3], "default");
         assert_eq!(parts[4], "skills.zip");
     }
@@ -409,9 +409,9 @@ mod tests {
         }
 
         let state = MockS3::default();
-        let old_manifest_path = "/my-bucket/agent-party-sync/v3/db-v7/default/manifest.json";
-        let old_db_path = "/my-bucket/agent-party-sync/v3/db-v7/default/old-snap/db.sql";
-        let old_skills_path = "/my-bucket/agent-party-sync/v3/db-v7/default/old-snap/skills.zip";
+        let old_manifest_path = "/my-bucket/agent-party-sync/v3/db-v8/default/manifest.json";
+        let old_db_path = "/my-bucket/agent-party-sync/v3/db-v8/default/old-snap/db.sql";
+        let old_skills_path = "/my-bucket/agent-party-sync/v3/db-v8/default/old-snap/skills.zip";
         {
             let mut objects = state.objects.lock().unwrap();
             objects.insert(

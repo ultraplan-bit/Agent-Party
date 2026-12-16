@@ -23,6 +23,7 @@ export type AppPage =
   | "agentSettings";
 
 export type GlobalPage =
+  | "providerLibrary"
   | "usage"
   | "auth"
   | "mcp"
@@ -62,6 +63,7 @@ const APP_PAGES: AppPage[] = [
 ];
 
 const GLOBAL_PAGES: GlobalPage[] = [
+  "providerLibrary",
   "usage",
   "auth",
   "mcp",

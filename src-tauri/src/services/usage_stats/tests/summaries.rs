@@ -98,9 +98,9 @@ fn test_provider_and_model_filters_cover_detail_and_rollup() -> Result<(), AppEr
     {
         let conn = lock_conn!(db.conn);
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config) VALUES
-                 ('prov-a', 'claude', 'Packy', '{}'),
-                 ('prov-b', 'claude', 'DeepSeek', '{}')",
+            "INSERT INTO providers (id, name, connection_config) VALUES
+                 ('prov-a', 'Packy', '{}'),
+                 ('prov-b', 'DeepSeek', '{}')",
             [],
         )?;
 
@@ -335,12 +335,8 @@ fn test_get_provider_stats_preserves_app_type_identity_across_apps() -> Result<(
     {
         let conn = lock_conn!(db.conn);
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config) VALUES (?, ?, ?, '{}')",
-            params!["shared-p1", "claude", "Shared Provider"],
-        )?;
-        conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config) VALUES (?, ?, ?, '{}')",
-            params!["shared-p1", "claude-desktop", "Shared Provider"],
+            "INSERT INTO providers (id, name, connection_config) VALUES (?, ?, '{}')",
+            params!["shared-p1", "Shared Provider"],
         )?;
 
         // Detail log under claude

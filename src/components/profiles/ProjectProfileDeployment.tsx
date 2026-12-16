@@ -109,10 +109,15 @@ export function useProjectProfileDeployment(
                 defaultValue: "项目配置已应用，API 接入仍待配置",
               })
             : connection?.status === "configured" &&
-                connection.mode === "direct"
-              ? t("profiles.connection.appliedDirect", {
-                  defaultValue: "项目独立 API 接入已写入",
+                connection.mode === "proxy"
+              ? t("profiles.connection.appliedProxy", {
+                  defaultValue: "项目本地路由 / 聚合配置已写入",
                 })
+              : connection?.status === "configured" &&
+                  connection.mode === "direct"
+                ? t("profiles.connection.appliedDirect", {
+                    defaultValue: "项目独立 API 接入已写入",
+                  })
               : connection?.status === "configured" && connection.source
                 ? t("profiles.connection.appliedInherited", {
                     defaultValue: "项目配置已应用，连接继承自 {{source}}",

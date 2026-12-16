@@ -3418,7 +3418,7 @@
       "projectProviderCopy": "프로젝트 사본",
       "projectProviderTemplate": "전역 공급자에서 복사",
       "projectConnectionInheritHint": "연결은 전역 설정에서 관리합니다. 모델, 권한, 동작은 프로젝트 설정을 유지합니다.",
-      "projectConnectionDirectHint": "선택한 공급자를 이 프로필에 복사합니다. 직접 연결은 로컬 라우팅을 거치지 않으며 Anthropic 프로토콜의 API 키 또는 토큰만 지원합니다.",
+      "projectConnectionDirectHint": "References the shared provider library directly. Project direct mode supports static Anthropic API keys or tokens without local routing; switch to Project Local Routing / Aggregation for other protocols, managed accounts, or multi-provider stacks.",
       "projectConnectionCredentialsHint": "주소와 키는 .claude/settings.local.json에 저장되며 이 파일은 Git 무시 목록에 자동으로 추가됩니다. Git이 이미 추적하는 파일에는 직접 연결을 배포할 수 없습니다. 전역 연결로 돌아가 다시 적용하면 관리 대상 연결 필드만 제거됩니다. Claude 세션을 다시 시작하세요.",
       "projectConnectionProviderRequired": "프로젝트 공급자를 선택하거나 새로 만드세요.",
       "projectConnectionProviderPlaceholder": "프로젝트 공급자 선택",
@@ -3475,7 +3475,12 @@
       "savedDraft": "변경 사항 저장됨",
       "agentPreferenceError": "다음은 Agent 전역 설정입니다({{fields}}). Agent 설정에서 변경하고 이 프로필의 네이티브 설정에서 제거하세요.",
       "behaviorScopeHint": "프로필에 따라 바뀌어야 하는 권한과 동작을 설정합니다. 안정적인 Agent 설정은 Agent 설정에서 관리합니다.",
-      "advancedNativeConfig": "고급 네이티브 설정"
+      "advancedNativeConfig": "고급 네이티브 설정",
+      "projectConnectionProxy": "Project Local Routing / Stack",
+      "projectConnectionProxyHint": "Routes requests through the local CPA gateway with protocol translation, managed OAuth accounts, and project-scoped multi-provider aggregation. Only the local gateway URL and placeholder token are written to .claude/settings.local.json.",
+      "projectProxyPrimaryProvider": "Primary Route Provider",
+      "projectProxyMembers": "Project Aggregated Providers (select multiple for CPA stack)",
+      "projectProxyMembersCount": "{{count}} selected"
     },
     "connection": {
       "section": "API 연결",
@@ -3498,7 +3503,8 @@
         "environment": "환경 변수",
         "login": "Claude 로그인",
         "routing": "로컬 라우팅"
-      }
+      },
+      "appliedProxy": "Project local routing / aggregation written"
     },
     "target": {
       "global": "전역 프로필",
@@ -4717,7 +4723,8 @@
     },
     "needsAttention": "주의가 필요함",
     "back": "뒤로",
-    "plugins": "플러그인"
+    "plugins": "플러그인",
+    "providerLibrary": "Providers"
   },
   "appsPage": {
     "showInSidebar": "사이드바에 {{name}} 표시",
@@ -6020,5 +6027,25 @@
     "batchSaved": "Updated tags for {{count}} items",
     "batchNoChange": "Selected items already match the tag changes",
     "batchPartialFailed": "Updated {{updated}} items; {{failed}} failed"
+  },
+  "providerLibrary": {
+    "add": "New Provider",
+    "createTitle": "New Unified Provider",
+    "editTitle": "Edit Unified Provider",
+    "subtitle": "Manage all API connections and managed/official accounts in one library. Global profiles, project direct connections, and project CPA routing/aggregation adapt automatically.",
+    "protocol": "Upstream Protocol",
+    "authType": "Authentication",
+    "authStaticKey": "Static API Key / Token",
+    "authManagedAccount": "Managed OAuth Account",
+    "authNativeLogin": "Official Native Login",
+    "managedAuthProvider": "Managed Account Source",
+    "managedAccountId": "Account ID (leave empty for default)",
+    "defaultModel": "Default Model (optional)",
+    "notesPlaceholder": "e.g. Team relay / Project A only",
+    "isFullUrl": "Full request URL (no path append, requires local routing)",
+    "validationError": "Enter a valid provider name, HTTP/HTTPS endpoint, and secret.",
+    "spareEndpoints": "+{{count}} spare",
+    "inUseCannotDelete": "This provider is referenced by the following items. Remove references first:",
+    "official": "Official"
   }
 }

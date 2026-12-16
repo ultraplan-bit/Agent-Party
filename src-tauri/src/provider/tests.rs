@@ -1,6 +1,7 @@
 use super::{
-    ClaudeModelConfig, CodexModelConfig, GeminiModelConfig, LocalProxyRequestOverrides,
-    OpenCodeProviderConfig, Provider, ProviderManager, ProviderMeta, UniversalProvider,
+    adapter::{check_compatibility, compile_for_app, decompose_for_app},
+    LocalProxyRequestOverrides, OpenCodeProviderConfig, Provider, ProviderAuth, ProviderManager,
+    ProviderMeta, ProviderProtocol, TargetMode, UnifiedConnection, UnifiedProvider,
 };
 use serde_json::json;
 use std::collections::HashMap;
@@ -168,181 +169,68 @@ fn provider_manager_get_all_providers_returns_map() {
 }
 
 #[test]
-fn universal_provider_to_claude_provider_uses_models() {
-    let mut universal = UniversalProvider::new(
-        "u1".to_string(),
-        "Universal".to_string(),
-        "newapi".to_string(),
-        "https://api.example.com".to_string(),
-        "api-key".to_string(),
-    );
-    universal.apps.claude = true;
-    universal.models.claude = Some(ClaudeModelConfig {
-        model: Some("claude-main".to_string()),
-        haiku_model: Some("claude-haiku".to_string()),
-        sonnet_model: Some("claude-sonnet".to_string()),
-        opus_model: Some("claude-opus".to_string()),
-    });
+fn unified_provider_compiles_for_claude_codex_and_gemini() {
+    let unified = UnifiedProvider {
+        id: "u1".to_string(),
+        name: "Shared Relay".to_string(),
+        protocol: ProviderProtocol::Anthropic,
+        category: Some("third_party".to_string()),
+        connection: UnifiedConnection {
+            base_url: "https://relay.example.com".to_string(),
+            is_full_url: false,
+            endpoint_auto_select: Some(true),
+            auth: ProviderAuth::StaticKey {
+                secret: "sk-shared-key".to_string(),
+                auth_scheme: Some("api_key".to_string()),
+                secret_env_var: None,
+            },
+            headers: HashMap::new(),
+            proxy_url: None,
+            custom_user_agent: None,
+            local_proxy_request_overrides: None,
+            official_app: None,
+            default_model: Some("claude-sonnet-4-6".to_string()),
+        },
+        endpoints: HashMap::new(),
+        website_url: None,
+        notes: None,
+        icon: None,
+        icon_color: None,
+        sort_index: None,
+        created_at: None,
+        updated_at: None,
+        billing_multiplier: None,
+        limit_daily_usd: None,
+        limit_monthly_usd: None,
+        usage_script: None,
+        meta: None,
+    };
 
-    let provider = universal.to_claude_provider().expect("claude provider");
-
-    assert_eq!(provider.id, "universal-claude-u1");
-    assert_eq!(provider.name, "Universal");
-    assert_eq!(provider.category.as_deref(), Some("aggregator"));
+    let claude = compile_for_app(&unified, &AppType::Claude, None);
     assert_eq!(
-        provider
-            .settings_config
-            .pointer("/env/ANTHROPIC_MODEL")
-            .and_then(|item| item.as_str()),
-        Some("claude-main")
+        claude.settings_config.pointer("/env/ANTHROPIC_BASE_URL").and_then(|v| v.as_str()),
+        Some("https://relay.example.com")
     );
     assert_eq!(
-        provider
-            .settings_config
-            .pointer("/env/ANTHROPIC_DEFAULT_HAIKU_MODEL")
-            .and_then(|item| item.as_str()),
-        Some("claude-haiku")
+        claude.settings_config.pointer("/env/ANTHROPIC_API_KEY").and_then(|v| v.as_str()),
+        Some("sk-shared-key")
     );
+    assert!(check_compatibility(&unified, &AppType::Claude, TargetMode::ProjectDirect).compatible);
+    assert!(check_compatibility(&unified, &AppType::Claude, TargetMode::ProjectProxy).compatible);
+    assert!(check_compatibility(&unified, &AppType::Codex, TargetMode::GlobalProxy).compatible);
+    assert!(!check_compatibility(&unified, &AppType::Gemini, TargetMode::GlobalDirect).compatible);
+
+    let codex = compile_for_app(&unified, &AppType::Codex, None);
+    let toml = codex.settings_config.get("config").and_then(|v| v.as_str()).unwrap();
+    assert!(toml.contains("base_url = \"https://relay.example.com/v1\""));
     assert_eq!(
-        provider
-            .settings_config
-            .pointer("/env/ANTHROPIC_DEFAULT_SONNET_MODEL")
-            .and_then(|item| item.as_str()),
-        Some("claude-sonnet")
-    );
-    assert_eq!(
-        provider
-            .settings_config
-            .pointer("/env/ANTHROPIC_DEFAULT_OPUS_MODEL")
-            .and_then(|item| item.as_str()),
-        Some("claude-opus")
-    );
-}
-
-#[test]
-fn universal_provider_to_claude_provider_disabled_returns_none() {
-    let universal = UniversalProvider::new(
-        "u1".to_string(),
-        "Universal".to_string(),
-        "newapi".to_string(),
-        "https://api.example.com".to_string(),
-        "api-key".to_string(),
+        codex.settings_config.pointer("/auth/OPENAI_API_KEY").and_then(|v| v.as_str()),
+        Some("sk-shared-key")
     );
 
-    assert!(universal.to_claude_provider().is_none());
-}
-
-#[test]
-fn universal_provider_to_codex_provider_appends_v1() {
-    let mut universal = UniversalProvider::new(
-        "u1".to_string(),
-        "Universal".to_string(),
-        "newapi".to_string(),
-        "https://api.example.com".to_string(),
-        "api-key".to_string(),
-    );
-    universal.apps.codex = true;
-    universal.models.codex = Some(CodexModelConfig {
-        model: Some("gpt-4o-mini".to_string()),
-        reasoning_effort: Some("low".to_string()),
-    });
-
-    let provider = universal.to_codex_provider().expect("codex provider");
-    let config = provider
-        .settings_config
-        .get("config")
-        .and_then(|item| item.as_str())
-        .expect("config toml");
-
-    assert!(config.contains("base_url = \"https://api.example.com/v1\""));
-    assert_eq!(
-        provider
-            .settings_config
-            .pointer("/auth/OPENAI_API_KEY")
-            .and_then(|item| item.as_str()),
-        Some("api-key")
-    );
-}
-
-#[test]
-fn universal_provider_to_codex_provider_keeps_v1_suffix() {
-    let mut universal = UniversalProvider::new(
-        "u1".to_string(),
-        "Universal".to_string(),
-        "newapi".to_string(),
-        "https://api.example.com/v1".to_string(),
-        "api-key".to_string(),
-    );
-    universal.apps.codex = true;
-
-    let provider = universal.to_codex_provider().expect("codex provider");
-    let config = provider
-        .settings_config
-        .get("config")
-        .and_then(|item| item.as_str())
-        .expect("config toml");
-
-    assert!(config.contains("base_url = \"https://api.example.com/v1\""));
-}
-
-#[test]
-fn universal_provider_to_codex_provider_disabled_returns_none() {
-    let universal = UniversalProvider::new(
-        "u1".to_string(),
-        "Universal".to_string(),
-        "newapi".to_string(),
-        "https://api.example.com".to_string(),
-        "api-key".to_string(),
-    );
-
-    assert!(universal.to_codex_provider().is_none());
-}
-
-#[test]
-fn universal_provider_to_gemini_provider_defaults_model() {
-    let mut universal = UniversalProvider::new(
-        "u1".to_string(),
-        "Universal".to_string(),
-        "newapi".to_string(),
-        "https://api.example.com".to_string(),
-        "api-key".to_string(),
-    );
-    universal.apps.gemini = true;
-
-    let provider = universal.to_gemini_provider().expect("gemini provider");
-
-    assert_eq!(
-        provider
-            .settings_config
-            .pointer("/env/GEMINI_MODEL")
-            .and_then(|item| item.as_str()),
-        Some("gemini-2.5-pro")
-    );
-}
-
-#[test]
-fn universal_provider_to_gemini_provider_uses_model() {
-    let mut universal = UniversalProvider::new(
-        "u1".to_string(),
-        "Universal".to_string(),
-        "newapi".to_string(),
-        "https://api.example.com".to_string(),
-        "api-key".to_string(),
-    );
-    universal.apps.gemini = true;
-    universal.models.gemini = Some(GeminiModelConfig {
-        model: Some("gemini-custom".to_string()),
-    });
-
-    let provider = universal.to_gemini_provider().expect("gemini provider");
-
-    assert_eq!(
-        provider
-            .settings_config
-            .pointer("/env/GEMINI_MODEL")
-            .and_then(|item| item.as_str()),
-        Some("gemini-custom")
-    );
+    let (decomposed, _binding) = decompose_for_app(&AppType::Claude, &claude);
+    assert_eq!(decomposed.protocol, ProviderProtocol::Anthropic);
+    assert_eq!(decomposed.connection.base_url, "https://relay.example.com");
 }
 
 #[test]
@@ -355,49 +243,6 @@ fn opencode_provider_config_defaults() {
     assert!(config.options.api_key.is_none());
     assert!(config.options.headers.is_none());
     assert!(config.options.extra.is_empty());
-}
-
-#[test]
-fn universal_codex_provider_origin_base_url_adds_v1() {
-    let mut p = UniversalProvider::new(
-        "id".to_string(),
-        "Test".to_string(),
-        "custom".to_string(),
-        "https://api.openai.com".to_string(),
-        "sk-test".to_string(),
-    );
-    p.apps.codex = true;
-
-    let provider = p.to_codex_provider().expect("should build codex provider");
-    let toml = provider
-        .settings_config
-        .get("config")
-        .and_then(|v| v.as_str())
-        .expect("config should be a toml string");
-
-    assert!(toml.contains("base_url = \"https://api.openai.com/v1\""));
-}
-
-#[test]
-fn universal_codex_provider_custom_prefix_does_not_force_v1() {
-    let mut p = UniversalProvider::new(
-        "id".to_string(),
-        "Test".to_string(),
-        "custom".to_string(),
-        "https://example.com/openai".to_string(),
-        "sk-test".to_string(),
-    );
-    p.apps.codex = true;
-
-    let provider = p.to_codex_provider().expect("should build codex provider");
-    let toml = provider
-        .settings_config
-        .get("config")
-        .and_then(|v| v.as_str())
-        .expect("config should be a toml string");
-
-    assert!(toml.contains("base_url = \"https://example.com/openai\""));
-    assert!(!toml.contains("https://example.com/openai/v1"));
 }
 
 // ── resolve_usage_credentials (per-app credential extraction) ──

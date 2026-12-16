@@ -15,6 +15,7 @@ import {
   KeyRound,
   Layers,
   LayoutGrid,
+  Plug,
   Route,
   Server,
   Settings,
@@ -272,6 +273,11 @@ function MainDirectory({
     trailingLabel?: string;
     alert?: string;
   }[] = [
+    {
+      page: "providerLibrary",
+      label: t("nav.providerLibrary", { defaultValue: "供应商库" }),
+      icon: Plug,
+    },
     { page: "mcp", label: t("nav.mcpLibrary"), icon: Server },
     { page: "skills", label: t("nav.skillsLibrary"), icon: SkillsIcon },
     { page: "prompts", label: t("nav.promptsLibrary"), icon: BookOpen },

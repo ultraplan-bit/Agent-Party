@@ -3347,7 +3347,7 @@
       "projectProviderCopy": "Proje kopyası",
       "projectProviderTemplate": "Genel sağlayıcıdan kopyala",
       "projectConnectionInheritHint": "Bağlantı genel ayarlardan yönetilir. Modeller, izinler ve davranış için proje ayarları korunur.",
-      "projectConnectionDirectHint": "Seçilen sağlayıcı bu profile kopyalanır. Doğrudan bağlantı yerel yönlendirmeyi atlar ve yalnızca Anthropic protokolü için API anahtarlarını veya belirteçleri destekler.",
+      "projectConnectionDirectHint": "References the shared provider library directly. Project direct mode supports static Anthropic API keys or tokens without local routing; switch to Project Local Routing / Aggregation for other protocols, managed accounts, or multi-provider stacks.",
       "projectConnectionCredentialsHint": "Adres ve anahtar .claude/settings.local.json dosyasına yazılır. Dosya otomatik olarak Git yok sayma listesine eklenir. Git dosyayı zaten izliyorsa doğrudan bağlantı uygulanamaz. Genel bağlantıya dönüp profili yeniden uyguladığınızda yalnızca yönetilen bağlantı alanları kaldırılır. Claude oturumunu yeniden başlatın.",
       "projectConnectionProviderRequired": "Bir proje sağlayıcısı seçin veya oluşturun.",
       "projectConnectionProviderPlaceholder": "Proje sağlayıcısını seçin",
@@ -3404,7 +3404,12 @@
       "savedDraft": "Değişiklikler kaydedildi",
       "agentPreferenceError": "Bunlar Agent genel ayarlarıdır ({{fields}}). Agent ayarlarından değiştirin ve bu profilin yerel yapılandırmasından kaldırın.",
       "behaviorScopeHint": "Bu bölümde profille birlikte değişmesi gereken izin ve davranışlar bulunur. Kalıcı Agent tercihleri Agent ayarlarında yer alır.",
-      "advancedNativeConfig": "Gelişmiş yerel yapılandırma"
+      "advancedNativeConfig": "Gelişmiş yerel yapılandırma",
+      "projectConnectionProxy": "Project Local Routing / Stack",
+      "projectConnectionProxyHint": "Routes requests through the local CPA gateway with protocol translation, managed OAuth accounts, and project-scoped multi-provider aggregation. Only the local gateway URL and placeholder token are written to .claude/settings.local.json.",
+      "projectProxyPrimaryProvider": "Primary Route Provider",
+      "projectProxyMembers": "Project Aggregated Providers (select multiple for CPA stack)",
+      "projectProxyMembersCount": "{{count}} selected"
     },
     "connection": {
       "section": "API bağlantısı",
@@ -3427,7 +3432,8 @@
         "environment": "Ortam değişkenleri",
         "login": "Claude oturumu",
         "routing": "Yerel yönlendirme"
-      }
+      },
+      "appliedProxy": "Project local routing / aggregation written"
     },
     "target": {
       "global": "Genel profil",
@@ -4646,7 +4652,8 @@
     },
     "needsAttention": "Dikkat edilmesi gerekiyor",
     "back": "Geri",
-    "plugins": "Eklentiler"
+    "plugins": "Eklentiler",
+    "providerLibrary": "Providers"
   },
   "appsPage": {
     "showInSidebar": "Kenar çubuğunda {{name}}'yi göster",
@@ -6020,5 +6027,25 @@
     "batchSaved": "Updated tags for {{count}} items",
     "batchNoChange": "Selected items already match the tag changes",
     "batchPartialFailed": "Updated {{updated}} items; {{failed}} failed"
+  },
+  "providerLibrary": {
+    "add": "New Provider",
+    "createTitle": "New Unified Provider",
+    "editTitle": "Edit Unified Provider",
+    "subtitle": "Manage all API connections and managed/official accounts in one library. Global profiles, project direct connections, and project CPA routing/aggregation adapt automatically.",
+    "protocol": "Upstream Protocol",
+    "authType": "Authentication",
+    "authStaticKey": "Static API Key / Token",
+    "authManagedAccount": "Managed OAuth Account",
+    "authNativeLogin": "Official Native Login",
+    "managedAuthProvider": "Managed Account Source",
+    "managedAccountId": "Account ID (leave empty for default)",
+    "defaultModel": "Default Model (optional)",
+    "notesPlaceholder": "e.g. Team relay / Project A only",
+    "isFullUrl": "Full request URL (no path append, requires local routing)",
+    "validationError": "Enter a valid provider name, HTTP/HTTPS endpoint, and secret.",
+    "spareEndpoints": "+{{count}} spare",
+    "inUseCannotDelete": "This provider is referenced by the following items. Remove references first:",
+    "official": "Official"
   }
 }
