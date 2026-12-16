@@ -134,7 +134,7 @@ export function McpDeploymentFields({
                             {profile.name}
                           </span>
                           {isActive && (
-                            <span className="shrink-0 rounded-full bg-route-soft px-1.5 py-0.5 text-badge text-route-text">
+                            <span className="shrink-0 rounded-full bg-action-soft px-1.5 py-0.5 text-badge text-action-text">
                               {t("profiles.applied")}
                             </span>
                           )}

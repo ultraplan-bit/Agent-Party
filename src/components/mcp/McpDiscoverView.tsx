@@ -272,7 +272,7 @@ export function McpDiscoverView({
               className={cn(
                 "inline-flex h-7 items-center rounded-full border px-3 text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 active
-                  ? "border-route-border bg-route-soft font-medium text-route-text"
+                  ? "border-action-border bg-action-soft font-medium text-action-text"
                   : "border-border bg-surface text-fg-2 hover:bg-subtle hover:text-fg-1",
               )}
             >
@@ -337,7 +337,7 @@ export function McpDiscoverView({
                             {entry.verified && (
                               <ShieldCheck
                                 aria-label={t("mcpPage.discover.verified")}
-                                className="h-3.5 w-3.5 shrink-0 text-route-text"
+                                className="h-3.5 w-3.5 shrink-0 text-action-text"
                               />
                             )}
                             {entry.custom && (

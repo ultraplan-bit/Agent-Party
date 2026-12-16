@@ -83,6 +83,7 @@
     --action-hover: #ea620a;
     --action-text: #c2410c;
     --action-soft: #fff1e6;
+    --action-border: color-mix(in srgb, var(--action-bg) 45%, transparent);
     --inverse-bg: #18181b;
     --inverse-fg: #ffffff;
     --inverse-hover: #2e2e33;
@@ -170,6 +171,7 @@
     --action-text: #fb923c;
     /* 深色下浅橙底用半透明叠在卡片 / 侧栏底色上：不透明的深橙会发闷、像一块棕色 */
     --action-soft: rgba(249, 115, 21, 0.12);
+    --action-border: color-mix(in srgb, var(--action-bg) 55%, transparent);
     --inverse-bg: #f4f4f5;
     --inverse-fg: #18181b;
     --inverse-hover: #e4e4e7;

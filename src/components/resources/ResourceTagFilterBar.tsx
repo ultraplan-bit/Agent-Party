@@ -124,7 +124,7 @@ export function ResourceTagFilterBar({
         className={cn(
           "inline-flex h-6 shrink-0 items-center rounded-full border px-2 text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           !hasSelection
-            ? "border-route-border bg-route-soft font-medium text-route-text"
+            ? "border-action-border bg-action-soft font-medium text-action-text"
             : "border-border bg-surface text-fg-2 hover:bg-subtle hover:text-fg-1",
         )}
       >
@@ -142,7 +142,7 @@ export function ResourceTagFilterBar({
             className={cn(
               "inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               active
-                ? "border-route-border bg-route-soft font-medium text-route-text"
+                ? "border-action-border bg-action-soft font-medium text-action-text"
                 : "border-border bg-surface text-fg-2 hover:bg-subtle hover:text-fg-1",
             )}
           >
@@ -253,7 +253,7 @@ export function ResourceTagEditor({
           event.stopPropagation();
           onEditTags();
         }}
-        className="inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full border border-dashed border-border px-1.5 text-badge text-fg-3 transition-colors hover:border-route-border hover:bg-route-soft hover:text-route-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+        className="inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full border border-dashed border-border px-1.5 text-badge text-fg-3 transition-colors hover:border-action-border hover:bg-action-soft hover:text-action-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
       >
         {normalized.length > 0 ? (
           <Pencil className="h-2.5 w-2.5" aria-hidden="true" />
@@ -290,7 +290,7 @@ export function ResourceTagBadges({
         const pillClass = cn(
           "inline-flex max-w-[120px] items-center truncate rounded-full border px-1.5 py-0.5 text-badge leading-none",
           active
-            ? "border-route-border bg-route-soft font-medium text-route-text"
+            ? "border-action-border bg-action-soft font-medium text-action-text"
             : "border-border bg-subtle/80 text-fg-2",
         );
         if (onToggleTag) {
@@ -304,7 +304,7 @@ export function ResourceTagBadges({
               }}
               className={cn(
                 pillClass,
-                "transition-colors hover:border-route-border hover:text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "transition-colors hover:border-action-border hover:text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               )}
               title={tag}
             >

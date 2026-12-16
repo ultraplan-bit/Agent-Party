@@ -32,6 +32,32 @@ describe("UnifiedProviderLibraryPage", () => {
     mocks.success.mockReset();
     mocks.error.mockReset();
     providers = {
+      "claude-official": {
+        id: "claude-official",
+        name: "Claude Official",
+        protocol: "official",
+        category: "official",
+        connection: {
+          baseUrl: "",
+          isFullUrl: false,
+          auth: { type: "native_login" },
+          officialApp: "claude",
+        },
+        endpoints: {},
+      },
+      "codex-official": {
+        id: "codex-official",
+        name: "OpenAI Official",
+        protocol: "official",
+        category: "official",
+        connection: {
+          baseUrl: "",
+          isFullUrl: false,
+          auth: { type: "native_login" },
+          officialApp: "codex",
+        },
+        endpoints: {},
+      },
       "anthropic-1": {
         id: "anthropic-1",
         name: "Anthropic Relay",
@@ -105,41 +131,64 @@ describe("UnifiedProviderLibraryPage", () => {
     );
   });
 
-  it("lists unified providers, filters by protocol and search, and protects referenced items from deletion", async () => {
+  it("hides built-in native official seeds, supports master-detail filtering, and protects referenced items inline without dialogs", async () => {
     renderWithQueryClient(<UnifiedProviderLibraryPage />);
 
-    expect(await screen.findByText("Anthropic Relay")).toBeVisible();
-    expect(screen.getByText("OpenAI Responses Hub")).toBeVisible();
-    expect(screen.getByText("Claude 直连 / 项目直连")).toBeVisible();
+    const listPane = await screen.findByLabelText("供应商列表");
+    expect(within(listPane).getByText("Anthropic Relay")).toBeVisible();
+    expect(within(listPane).getByText("OpenAI Responses Hub")).toBeVisible();
 
-    fireEvent.click(screen.getByRole("button", { name: "OpenAI Responses" }));
-    expect(screen.queryByText("Anthropic Relay")).toBeNull();
-    expect(screen.getByText("OpenAI Responses Hub")).toBeVisible();
+    // Built-in native_login official seeds are excluded from the library view
+    expect(screen.queryByText("Claude Official")).toBeNull();
+    expect(screen.queryByText("OpenAI Official")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "全部" }));
+    // Master-detail right pane shows selected provider details & live references with zero modal dialogs
+    const detailPane = screen.getByLabelText("供应商详情与编辑");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      within(detailPane).getAllByText("Claude 直连 / 项目直连").length,
+    ).toBeGreaterThan(0);
+    await waitFor(() =>
+      expect(detailPane).toHaveTextContent("Demo Project (claude:project)"),
+    );
+
+    // Referenced provider cannot be deleted (inline confirmation)
+    fireEvent.click(
+      within(detailPane).getByRole("button", { name: "common.delete" }),
+    );
+    const alert = await within(detailPane).findByRole("alert");
+    expect(alert).toHaveTextContent("Demo Project (claude:project)");
+    expect(
+      within(alert).getByRole("button", { name: "common.delete" }),
+    ).toBeDisabled();
+    fireEvent.click(
+      within(alert).getByRole("button", { name: "common.cancel" }),
+    );
+
+    // Filter by protocol & search
+    fireEvent.click(
+      within(listPane).getByRole("button", { name: "OpenAI Responses" }),
+    );
+    expect(within(listPane).queryByText("Anthropic Relay")).toBeNull();
+    expect(within(listPane).getByText("OpenAI Responses Hub")).toBeVisible();
+
+    fireEvent.click(within(listPane).getByRole("button", { name: "全部" }));
     fireEvent.change(screen.getByLabelText("provider.searchAriaLabel"), {
       target: { value: "team relay" },
     });
-    expect(screen.getByText("Anthropic Relay")).toBeVisible();
-    expect(screen.queryByText("OpenAI Responses Hub")).toBeNull();
+    expect(within(listPane).getByText("Anthropic Relay")).toBeVisible();
+    expect(within(listPane).queryByText("OpenAI Responses Hub")).toBeNull();
 
-    // Referenced provider cannot be deleted
-    fireEvent.click(screen.getByRole("button", { name: "common.delete" }));
-    await waitFor(() =>
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        "Demo Project (claude:project)",
-      ),
-    );
-    expect(screen.getByRole("button", { name: "common.delete" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
-
-    // Unreferenced provider can be deleted after confirmation
+    // Select unreferenced provider and delete inline
     fireEvent.change(screen.getByLabelText("provider.searchAriaLabel"), {
       target: { value: "OpenAI" },
     });
-    const row = screen.getByText("OpenAI Responses Hub").closest("li")!;
-    fireEvent.click(within(row).getByRole("button", { name: "common.delete" }));
-    const confirmDelete = await within(row).findByRole("button", {
+    fireEvent.click(within(listPane).getByText("OpenAI Responses Hub"));
+    fireEvent.click(
+      within(detailPane).getByRole("button", { name: "common.delete" }),
+    );
+    const deleteAlert = await within(detailPane).findByRole("alert");
+    const confirmDelete = within(deleteAlert).getByRole("button", {
       name: "common.delete",
     });
     await waitFor(() => expect(confirmDelete).toBeEnabled());
@@ -151,11 +200,14 @@ describe("UnifiedProviderLibraryPage", () => {
     );
   });
 
-  it("creates a new unified provider through the inline form", async () => {
+  it("creates a custom unified provider in-page via preset catalog without popups", async () => {
     renderWithQueryClient(<UnifiedProviderLibraryPage />);
-    await screen.findByText("Anthropic Relay");
+    await screen.findByLabelText("供应商列表");
 
     fireEvent.click(screen.getByRole("button", { name: "新建供应商" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(screen.getByText("自定义连接"));
     fireEvent.change(screen.getByLabelText("providerForm.supplierName"), {
       target: { value: "Gemini Gateway" },
     });
@@ -188,6 +240,73 @@ describe("UnifiedProviderLibraryPage", () => {
         }),
       ),
     );
-    expect(await screen.findByText("Gemini Gateway")).toBeVisible();
+    const listPane = await screen.findByLabelText("供应商列表");
+    expect(within(listPane).getByText("Gemini Gateway")).toBeVisible();
+  });
+
+  it("creates a provider from a vendor preset with multi-protocol switching and smart paste", async () => {
+    renderWithQueryClient(<UnifiedProviderLibraryPage />);
+    await screen.findByLabelText("供应商列表");
+
+    // Open catalog and use Smart Paste
+    fireEvent.click(screen.getByRole("button", { name: "新建供应商" }));
+    fireEvent.click(screen.getByRole("button", { name: "智能粘贴" }));
+    const pasteBox = screen.getByLabelText("粘贴配置片段");
+    fireEvent.change(pasteBox, {
+      target: {
+        value: `curl https://api.deepseek.com/anthropic/v1/messages -H "x-api-key: sk-deepseek-test-99999999" -d '{"model":"deepseek-flash[1m]"}'`,
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "解析并填充" }));
+
+    // Auto-matched DeepSeek preset with prefilled URL, key, protocol, and protocol switcher
+    expect(screen.getByDisplayValue("DeepSeek")).toBeVisible();
+    expect(
+      screen.getByDisplayValue("https://api.deepseek.com/anthropic"),
+    ).toBeVisible();
+    expect(screen.getByText(/已智能识别：.*DeepSeek/)).toBeVisible();
+
+    // Multi-protocol switching works inline on the matched preset
+    fireEvent.click(screen.getByRole("button", { name: "OpenAI Responses" }));
+    expect(screen.getByDisplayValue("https://api.deepseek.com")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Anthropic" }));
+    expect(
+      screen.getByDisplayValue("https://api.deepseek.com/anthropic"),
+    ).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+    await waitFor(() =>
+      expect(mocks.invoke).toHaveBeenCalledWith(
+        "save_unified_provider",
+        expect.objectContaining({
+          provider: expect.objectContaining({
+            name: "DeepSeek",
+            protocol: "anthropic",
+            icon: "deepseek",
+            connection: expect.objectContaining({
+              baseUrl: "https://api.deepseek.com/anthropic",
+              defaultModel: "deepseek-flash[1m]",
+              auth: expect.objectContaining({
+                type: "static_key",
+                secret: "sk-deepseek-test-99999999",
+              }),
+            }),
+          }),
+        }),
+      ),
+    );
+  });
+
+  it("shows quick-start empty state when only built-in official seeds exist", async () => {
+    providers = {
+      "claude-official": providers["claude-official"],
+      "codex-official": providers["codex-official"],
+    };
+
+    renderWithQueryClient(<UnifiedProviderLibraryPage />);
+    expect(await screen.findByText("还没有添加 API 供应商")).toBeVisible();
+    expect(screen.queryByText("Claude Official")).toBeNull();
+    expect(screen.getByRole("button", { name: /DeepSeek/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Ollama/ })).toBeVisible();
   });
 });

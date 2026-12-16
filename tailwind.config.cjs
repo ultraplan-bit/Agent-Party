@@ -58,6 +58,7 @@ module.exports = {
           hover: "var(--action-hover)",
           text: "var(--action-text)",
           soft: "var(--action-soft)",
+          border: "var(--action-border)",
         },
         inverse: {
           DEFAULT: "var(--inverse-bg)",
