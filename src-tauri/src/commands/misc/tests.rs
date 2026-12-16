@@ -528,6 +528,79 @@ fn mcode_receipt_rejects_foreign_or_mismatched_receipts() {
     assert_eq!(mcode_receipt_install_root(&entry, layout), None);
 }
 
+#[test]
+fn apply_lifecycle_proxy_env_sets_proxy_vars_only_when_configured() {
+    let mut direct = std::process::Command::new("dummy");
+    apply_lifecycle_proxy_env(&mut direct, None);
+    apply_lifecycle_proxy_env(&mut direct, Some("   "));
+    assert_eq!(direct.get_envs().count(), 0);
+
+    let mut proxied = std::process::Command::new("dummy");
+    apply_lifecycle_proxy_env(&mut proxied, Some("http://127.0.0.1:7890"));
+    let envs: HashMap<String, Option<String>> = proxied
+        .get_envs()
+        .map(|(k, v)| {
+            (
+                k.to_string_lossy().into_owned(),
+                v.map(|val| val.to_string_lossy().into_owned()),
+            )
+        })
+        .collect();
+    #[cfg(target_os = "windows")]
+    let expected_keys: &[&str] = &["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"];
+    #[cfg(not(target_os = "windows"))]
+    let expected_keys: &[&str] = &[
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+    ];
+    for key in expected_keys {
+        assert_eq!(
+            envs.get(*key).and_then(|v| v.as_deref()),
+            Some("http://127.0.0.1:7890"),
+            "missing proxy env var {key}"
+        );
+    }
+}
+
+#[test]
+fn verify_windows_claude_install_entry_rejects_placeholder_and_includes_output() {
+    let root = tempfile::tempdir().unwrap();
+    let npm_dir = root.path().join("npm");
+    let pkg_bin = npm_dir
+        .join("node_modules")
+        .join("@anthropic-ai")
+        .join("claude-code")
+        .join("bin");
+    std::fs::create_dir_all(&pkg_bin).unwrap();
+    let shim = npm_dir.join("claude.cmd");
+    let bin = pkg_bin.join("claude.exe");
+    std::fs::write(&shim, "@echo off\r\n").unwrap();
+    std::fs::write(
+        &bin,
+        "echo \"Error: claude native binary not installed.\" >&2\n",
+    )
+    .unwrap();
+
+    let output = std::process::Output {
+        status: std::process::ExitStatus::default(),
+        stdout: b"added 1 package\n".to_vec(),
+        stderr: b"Claude Code installer returned HTML (region/network unavailable).\n".to_vec(),
+    };
+    let err = verify_windows_claude_install_entry(Some(&shim), &output)
+        .expect_err("placeholder stub should fail verification");
+    assert!(err.contains("Claude Code native binary was not installed"));
+    assert!(err.contains("region/network unavailable"));
+
+    // Replacing the stub with a PE header passes verification.
+    std::fs::write(&bin, b"MZ\x90\x00").unwrap();
+    verify_windows_claude_install_entry(Some(&shim), &output)
+        .expect("real PE binary should pass verification");
+}
+
 #[cfg(target_os = "windows")]
 mod wsl_helpers {
     use super::super::*;

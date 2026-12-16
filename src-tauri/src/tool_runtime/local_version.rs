@@ -4,7 +4,10 @@
 use super::discovery::build_windows_tool_command;
 use super::discovery::tool_executable_candidates;
 #[cfg(target_os = "windows")]
-use super::discovery::{locate_default_tool_with_native_preference, resolve_path_default};
+use super::discovery::{
+    claude_npm_placeholder_binary, claude_npm_placeholder_diagnostic,
+    locate_default_tool_with_native_preference, resolve_path_default,
+};
 #[cfg(not(target_os = "windows"))]
 use super::environment::effective_path_os;
 #[cfg(target_os = "windows")]
@@ -95,6 +98,13 @@ fn probe_path_default_version(tool: &str) -> ShellProbe {
                     ShellProbe::Found(extract_version(raw))
                 }
             } else {
+                if tool == "claude" {
+                    if let Some(stub) = claude_npm_placeholder_binary(&path_default) {
+                        return ShellProbe::FoundButFailed(claude_npm_placeholder_diagnostic(
+                            &stub,
+                        ));
+                    }
+                }
                 let err = if stderr.is_empty() { stdout } else { stderr };
                 if err.is_empty() {
                     ShellProbe::FoundButFailed(silent_version_probe_detail(out.status))
@@ -183,6 +193,13 @@ pub(super) fn scan_cli_version_in(tool: &str, search_paths: &[std::path::PathBuf
                 }
                 silent_diagnostic.get_or_insert_with(|| silent_version_probe_detail(out.status));
             } else {
+                #[cfg(target_os = "windows")]
+                if tool == "claude" && exec_diagnostic.is_none() {
+                    if let Some(stub) = claude_npm_placeholder_binary(&tool_path) {
+                        exec_diagnostic = Some(claude_npm_placeholder_diagnostic(&stub));
+                        continue;
+                    }
+                }
                 let detail = if stderr.is_empty() { stdout } else { stderr };
                 let detail = detail.trim();
                 if detail.is_empty() {

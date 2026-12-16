@@ -222,3 +222,42 @@ fn run_windows_tool_version_command_accepts_canonicalized_cmd_path() {
         "codex-cli 0.144.3"
     );
 }
+
+#[cfg(target_os = "windows")]
+#[test]
+fn scan_cli_version_reports_clear_diagnostic_for_claude_npm_placeholder_stub() {
+    let root = tempfile::tempdir().expect("temp dir should be created");
+    let npm_dir = root.path().join("npm");
+    let pkg_bin = npm_dir
+        .join("node_modules")
+        .join("@anthropic-ai")
+        .join("claude-code")
+        .join("bin");
+    std::fs::create_dir_all(&pkg_bin).expect("package bin dir should be created");
+    let stub = pkg_bin.join("claude.exe");
+    std::fs::write(
+        &stub,
+        "echo \"Error: claude native binary not installed.\" >&2\n",
+    )
+    .expect("placeholder stub should be created");
+    std::fs::write(
+        npm_dir.join("claude.cmd"),
+        format!("@echo off\r\n\"{}\" %*\r\n", stub.display()),
+    )
+    .expect("claude.cmd shim should be created");
+
+    match scan_cli_version_in("claude", std::slice::from_ref(&npm_dir)) {
+        ShellProbe::FoundButFailed(detail) => {
+            assert!(
+                detail.contains("Claude Code native binary was not installed"),
+                "unexpected diagnostic: {detail}"
+            );
+            assert!(
+                detail.contains("@anthropic-ai/claude-code-win32-*"),
+                "should explain missing platform package: {detail}"
+            );
+        }
+        ShellProbe::Found(v) => panic!("expected broken placeholder, got version {v}"),
+        ShellProbe::NotFound(e) => panic!("expected broken placeholder, got not found: {e}"),
+    }
+}

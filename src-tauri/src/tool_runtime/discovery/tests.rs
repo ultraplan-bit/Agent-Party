@@ -443,6 +443,45 @@ fn windows_runnable_sibling_prefers_cmd_over_extensionless_tool() {
     assert_eq!(preferred.as_deref(), Some(cmd.as_path()));
 }
 
+#[test]
+fn claude_npm_placeholder_binary_detects_text_stub_and_ignores_pe_binary() {
+    let root = tempfile::tempdir().expect("temp dir should be created");
+    let npm_dir = root.path().join("npm");
+    let pkg_bin = npm_dir
+        .join("node_modules")
+        .join("@anthropic-ai")
+        .join("claude-code")
+        .join("bin");
+    std::fs::create_dir_all(&pkg_bin).expect("package bin dir should be created");
+    let shim = npm_dir.join("claude.cmd");
+    let bin = pkg_bin.join("claude.exe");
+    std::fs::write(&shim, "@echo off\r\n").expect("shim should be created");
+    std::fs::write(
+        &bin,
+        "echo \"Error: claude native binary not installed.\" >&2\n",
+    )
+    .expect("placeholder stub should be created");
+
+    assert_eq!(claude_npm_placeholder_binary(&shim), Some(bin.clone()));
+    assert_eq!(claude_npm_placeholder_binary(&bin), Some(bin.clone()));
+
+    // A real PE executable starts with "MZ" and must not be flagged as a stub.
+    std::fs::write(&bin, b"MZ\x90\x00claude native binary not installed")
+        .expect("PE header should be written");
+    assert_eq!(claude_npm_placeholder_binary(&shim), None);
+    assert_eq!(claude_npm_placeholder_binary(&bin), None);
+
+    // Native standalone binaries outside node_modules are ignored.
+    let native = root.path().join(".local").join("bin").join("claude.exe");
+    std::fs::create_dir_all(native.parent().unwrap()).expect("native dir should be created");
+    std::fs::write(
+        &native,
+        "echo \"Error: claude native binary not installed.\" >&2\n",
+    )
+    .expect("native file should be written");
+    assert_eq!(claude_npm_placeholder_binary(&native), None);
+}
+
 #[cfg(not(target_os = "windows"))]
 #[test]
 fn first_abs_path_line_skips_shell_noise() {

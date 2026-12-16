@@ -376,6 +376,56 @@ pub(crate) fn is_native_claude_executable_path(path: &Path) -> bool {
         || normalized.ends_with("/programs/claude/claude.exe")
 }
 
+/// For a Windows npm `claude.cmd` shim (or its bundled `bin/claude.exe`), detect
+/// when `node_modules/@anthropic-ai/claude-code/bin/claude.exe` is still the
+/// plain-text placeholder script instead of a real Windows PE (`MZ`) binary.
+///
+/// npm treats `@anthropic-ai/claude-code-win32-*` optional dependency failures as
+/// non-fatal and `@anthropic-ai/claude-code`'s `install.cjs` exits 0 when the
+/// platform package is missing, leaving the text stub in place. Executing that
+/// stub via `claude.cmd` makes Windows report a misleading OS incompatibility
+/// error instead of the missing native binary.
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn claude_npm_placeholder_binary(entry_path: &Path) -> Option<std::path::PathBuf> {
+    use std::io::Read;
+
+    let normalized = entry_path
+        .to_string_lossy()
+        .replace('\\', "/")
+        .to_ascii_lowercase();
+    let candidate = if normalized.ends_with("/claude.cmd") || normalized == "claude.cmd" {
+        entry_path
+            .parent()?
+            .join("node_modules")
+            .join("@anthropic-ai")
+            .join("claude-code")
+            .join("bin")
+            .join("claude.exe")
+    } else if normalized.ends_with("/node_modules/@anthropic-ai/claude-code/bin/claude.exe") {
+        entry_path.to_path_buf()
+    } else {
+        return None;
+    };
+
+    let mut file = std::fs::File::open(&candidate).ok()?;
+    let mut header = [0u8; 512];
+    let read = file.read(&mut header).ok()?;
+    if read == 0 || header[..read].starts_with(b"MZ") {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&header[..read]);
+    text.contains("claude native binary not installed")
+        .then_some(candidate)
+}
+
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn claude_npm_placeholder_diagnostic(stub_path: &Path) -> String {
+    format!(
+        "Claude Code native binary was not installed ({} is still the npm text placeholder; the optional platform package @anthropic-ai/claude-code-win32-* failed to download or postinstall did not run). Uninstall and reinstall Claude Code.",
+        stub_path.display()
+    )
+}
+
 pub(super) fn locate_default_tool(
     tool: &str,
     deadline: Option<CommandDeadline>,

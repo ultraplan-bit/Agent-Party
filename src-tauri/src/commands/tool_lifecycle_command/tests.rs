@@ -191,7 +191,13 @@ fn claude_windows_install_prefers_native_with_npm_fallback() {
     .unwrap();
     assert_eq!(script, CLAUDE_INSTALL_WINDOWS_SCRIPT);
     assert!(script.contains("https://claude.ai/install.ps1"));
-    assert!(command.len() < 8191, "cmd.exe command line limit");
+    assert!(script.contains("DefaultWebProxy"));
+    assert!(script.contains("SecurityProtocol"));
+    assert!(
+        format!("call {command}").len() < 8191,
+        "cmd.exe command line limit (got {})",
+        format!("call {command}").len()
+    );
 
     let wsl = wsl_tool_action_shell_command("claude", ToolLifecycleAction::Install).unwrap();
     assert!(wsl.starts_with("bash -c "));

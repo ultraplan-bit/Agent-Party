@@ -1,5 +1,27 @@
 # The official installer may exit its host. Run it separately so PATH setup still runs.
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -Command 'irm https://claude.ai/install.ps1 | iex'
+$cmd = @'
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
+$p = @($env:HTTPS_PROXY, $env:https_proxy, $env:HTTP_PROXY, $env:http_proxy) | Where-Object { $_ } | Select-Object -First 1
+if ($p) { try {
+  $u = [Uri]$p
+  if ($u.Scheme -in 'http', 'https') {
+    $w = New-Object Net.WebProxy("$($u.Scheme)://$($u.Authority)")
+    if ($u.UserInfo) {
+      $a = $u.UserInfo -split ':', 2
+      $pw = if ($a.Length -gt 1) { [Uri]::UnescapeDataString($a[1]) } else { '' }
+      $w.Credentials = New-Object Net.NetworkCredential([Uri]::UnescapeDataString($a[0]), $pw)
+    }
+    [Net.WebRequest]::DefaultWebProxy = $w
+  }
+} catch {} }
+$s = irm https://claude.ai/install.ps1 -ErrorAction Stop
+if ($s -isnot [string] -or $s.TrimStart() -match '^<(!DOCTYPE|html)\b') {
+  Write-Error 'Claude Code installer returned HTML (region/network unavailable).'
+  exit 1
+}
+iex $s
+'@
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd)))
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $bin = Join-Path $HOME '.local\bin'

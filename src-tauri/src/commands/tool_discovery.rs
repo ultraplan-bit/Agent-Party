@@ -7,6 +7,7 @@ use crate::tool_runtime::discovery::shadowed_by_pathext_sibling;
 use crate::tool_runtime::discovery::tool_executable_candidates;
 #[cfg(target_os = "windows")]
 use crate::tool_runtime::discovery::{
+    claude_npm_placeholder_binary, claude_npm_placeholder_diagnostic,
     is_native_claude_executable_path, is_npm_claude_shim_path, locate_default_tool_in,
 };
 #[cfg(not(target_os = "windows"))]
@@ -224,14 +225,26 @@ pub(super) fn enumerate_tool_installations(tool: &str) -> Vec<ToolInstallation> 
                     (Some(extract_version(&raw)), true, None, false)
                 }
                 Some(Ok(out)) => {
-                    let stderr = decode_command_output(&out.stderr).trim().to_string();
-                    let stdout = decode_command_output(&out.stdout).trim().to_string();
-                    let detail = if stderr.is_empty() { stdout } else { stderr };
-                    let detail = detail.trim();
-                    let error = if detail.is_empty() {
-                        None
+                    #[cfg(target_os = "windows")]
+                    let placeholder_error = (tool == "claude")
+                        .then(|| claude_npm_placeholder_binary(&tool_path))
+                        .flatten()
+                        .map(|stub| claude_npm_placeholder_diagnostic(&stub));
+                    #[cfg(not(target_os = "windows"))]
+                    let placeholder_error: Option<String> = None;
+
+                    let error = if let Some(message) = placeholder_error {
+                        Some(message)
                     } else {
-                        Some(last_lines(detail, 4))
+                        let stderr = decode_command_output(&out.stderr).trim().to_string();
+                        let stdout = decode_command_output(&out.stdout).trim().to_string();
+                        let detail = if stderr.is_empty() { stdout } else { stderr };
+                        let detail = detail.trim();
+                        if detail.is_empty() {
+                            None
+                        } else {
+                            Some(last_lines(detail, 4))
+                        }
                     };
                     (None, false, error, true)
                 }

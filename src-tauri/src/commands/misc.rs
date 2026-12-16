@@ -1,14 +1,24 @@
 use crate::init_status::InitErrorPayload;
 #[cfg(target_os = "windows")]
-use crate::tool_runtime::environment::effective_path_string;
+use crate::tool_runtime::discovery::locate_default_tool_with_native_preference;
+#[cfg(any(target_os = "windows", test))]
+use crate::tool_runtime::discovery::{
+    claude_npm_placeholder_binary, claude_npm_placeholder_diagnostic,
+};
 #[cfg(not(target_os = "windows"))]
 use crate::tool_runtime::environment::login_shell_path;
 #[cfg(not(target_os = "windows"))]
 use crate::tool_runtime::environment::merge_path_segments;
 #[cfg(all(test, target_os = "windows"))]
 use crate::tool_runtime::environment::merge_path_segments_win;
+#[cfg(target_os = "windows")]
+use crate::tool_runtime::environment::{effective_path_string, tool_runs_in_wsl};
+#[cfg(target_os = "windows")]
+use crate::tool_runtime::local_version::INSTALL_PROBE_TIMEOUT;
 use crate::tool_runtime::output::decode_command_output;
 use crate::tool_runtime::output::last_lines;
+#[cfg(target_os = "windows")]
+use crate::tool_runtime::process::CommandDeadline;
 use crate::tool_runtime::registry::known_tool;
 use crate::tool_runtime::registry::TOOLS;
 #[cfg(all(test, target_os = "windows"))]
@@ -393,7 +403,7 @@ pub async fn run_tool_lifecycle_action(
                 progress.running();
                 let command_line =
                     build_tool_lifecycle_command(tools, action, wsl_shell_by_tool.as_ref())?;
-                run_tool_lifecycle_silently(&command_line, label, &progress)
+                run_tool_lifecycle_for_tools(tools, &command_line, label, &progress)
             },
         )
         .await;
@@ -403,17 +413,97 @@ pub async fn run_tool_lifecycle_action(
     result
 }
 
+/// Propagate the app's configured global outbound proxy to tool lifecycle
+/// subprocesses (PowerShell installers, curl, npm, etc.) when set.
+/// Preserves inherited proxy variables when no app-level proxy is active.
+fn apply_lifecycle_proxy_env(command: &mut std::process::Command, proxy_url: Option<&str>) {
+    let Some(proxy) = proxy_url.map(str::trim).filter(|url| !url.is_empty()) else {
+        return;
+    };
+    for key in [
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+    ] {
+        command.env(key, proxy);
+    }
+}
+
+fn run_tool_lifecycle_for_tools(
+    tools: &[&str],
+    command_line: &str,
+    label: &str,
+    progress: &ToolLifecycleProgress,
+) -> Result<(), String> {
+    let output = execute_tool_lifecycle_silently(command_line, label, progress)?;
+    finish_lifecycle_output(&output)?;
+    #[cfg(target_os = "windows")]
+    if tools.contains(&"claude") && !tool_runs_in_wsl("claude") {
+        let entry = locate_default_tool_with_native_preference(
+            "claude",
+            CommandDeadline::from_timeout(Some(INSTALL_PROBE_TIMEOUT)),
+        )
+        .ok()
+        .map(|(path, _)| path);
+        verify_windows_claude_install_entry(entry.as_deref(), &output)?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = tools;
+    Ok(())
+}
+
+/// On Windows, `@anthropic-ai/claude-code`'s `install.cjs` exits 0 even when
+/// its ~300 MB optional platform package (`@anthropic-ai/claude-code-win32-*`)
+/// failed to download or `postinstall` was skipped, leaving a plain-text
+/// placeholder at `bin\claude.exe`. Fail loudly with the captured installer
+/// output instead of treating exit code 0 as a successful install.
+#[cfg(any(target_os = "windows", test))]
+fn verify_windows_claude_install_entry(
+    entry_path: Option<&Path>,
+    output: &std::process::Output,
+) -> Result<(), String> {
+    let Some(stub) = entry_path.and_then(claude_npm_placeholder_binary) else {
+        return Ok(());
+    };
+    let diagnostic = claude_npm_placeholder_diagnostic(&stub);
+    let stderr = decode_command_output(&output.stderr);
+    let stdout = decode_command_output(&output.stdout);
+    let raw = if stderr.trim().is_empty() {
+        stdout.trim()
+    } else {
+        stderr.trim()
+    };
+    let tail = last_lines(raw, 6);
+    if tail.is_empty() {
+        Err(diagnostic)
+    } else {
+        Err(format!("{diagnostic}\n\nInstaller output:\n{tail}"))
+    }
+}
+
 /// 静默执行工具安装/更新脚本：直接捕获子进程输出并阻塞到命令真正结束，
 /// 不再弹出可见终端窗口（与 `launch_terminal_running` 的"开窗即返回"形成对比，
 /// 后者仍保留给 provider 切换等需要交互式终端的场景）。
 /// 失败时回传 stderr/stdout 末尾若干行，供前端 toast 提示。
 /// 不开终端窗口，但每行输出会经 `progress` 推给界面显示。
-#[cfg(not(target_os = "windows"))]
 fn run_tool_lifecycle_silently(
+    command_line: &str,
+    label: &str,
+    progress: &ToolLifecycleProgress,
+) -> Result<(), String> {
+    let output = execute_tool_lifecycle_silently(command_line, label, progress)?;
+    finish_lifecycle_output(&output)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn execute_tool_lifecycle_silently(
     command_line: &str,
     _label: &str,
     progress: &ToolLifecycleProgress,
-) -> Result<(), String> {
+) -> Result<std::process::Output, String> {
     use std::process::Command;
     // command_line 是 bash 风格脚本（含 `set -e` 与多行命令）；强制用 bash 执行，
     // 避免用户默认 shell 为 fish/zsh 时 `set -e` 等语义不一致。
@@ -426,19 +516,22 @@ fn run_tool_lifecycle_silently(
         let inherited = std::env::var("PATH").unwrap_or_default();
         cmd.env("PATH", merge_path_segments(&login_path, &inherited));
     }
-    let output = tool_lifecycle_progress::run_with_progress(cmd, progress)
-        .map_err(|e| format!("启动安装进程失败: {e}"))?;
-    finish_lifecycle_output(&output)
+    apply_lifecycle_proxy_env(
+        &mut cmd,
+        crate::proxy::http_client::get_current_proxy_url().as_deref(),
+    );
+    tool_lifecycle_progress::run_with_progress(cmd, progress)
+        .map_err(|e| format!("启动安装进程失败: {e}"))
 }
 
 /// Windows 静默执行：command_line 是 .bat 内容（chcp 65001 + @echo off + call/wsl 行，CRLF 分隔），
 /// 写临时 .bat 后用 `cmd /C` 执行，`CREATE_NO_WINDOW` 抑制 console 窗口。
 #[cfg(target_os = "windows")]
-fn run_tool_lifecycle_silently(
+fn execute_tool_lifecycle_silently(
     command_line: &str,
     label: &str,
     progress: &ToolLifecycleProgress,
-) -> Result<(), String> {
+) -> Result<std::process::Output, String> {
     // 每次调用使用独立目录，避免同进程并发升级时覆盖或删除另一工具的脚本。
     let script_dir = tempfile::Builder::new()
         .prefix("agent_party_lifecycle_")
@@ -447,12 +540,11 @@ fn run_tool_lifecycle_silently(
     let bat_file = script_dir.path().join(format!("{label}.bat"));
     std::fs::write(&bat_file, command_line).map_err(|e| format!("写入批处理文件失败: {e}"))?;
 
-    let output = tool_lifecycle_progress::run_with_progress(
+    tool_lifecycle_progress::run_with_progress(
         windows_lifecycle_command(&bat_file, &effective_path_string()),
         progress,
-    );
-
-    finish_lifecycle_output(&output.map_err(|e| format!("启动安装进程失败: {e}"))?)
+    )
+    .map_err(|e| format!("启动安装进程失败: {e}"))
 }
 
 #[cfg(target_os = "windows")]
@@ -465,6 +557,10 @@ fn windows_lifecycle_command(bat_file: &Path, effective_path: &str) -> std::proc
         // 让裸 npm 兜底及工具内部启动的 node/npm 都能找到；仅设置子进程环境。
         .env("PATH", effective_path)
         .creation_flags(CREATE_NO_WINDOW);
+    apply_lifecycle_proxy_env(
+        &mut command,
+        crate::proxy::http_client::get_current_proxy_url().as_deref(),
+    );
     command
 }
 
