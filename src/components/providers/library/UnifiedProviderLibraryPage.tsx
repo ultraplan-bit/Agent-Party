@@ -1,221 +1,324 @@
-import { useMemo, useState } from "react";
-import { Pencil, Plug, Plus, Search, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ChevronLeft,
+  ClipboardPaste,
+  Link2,
+  Plug,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { ProviderIcon } from "@/components/ProviderIcon";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PageTabs } from "@/components/ui/page-tabs";
 import {
   useDeleteUnifiedProviderMutation,
   useProviderReferencesQuery,
   useSaveUnifiedProviderMutation,
   useUnifiedProvidersQuery,
 } from "@/lib/query/providerLibrary";
-import type { ProviderProtocol, UnifiedProvider } from "@/types";
+import { cn } from "@/lib/utils";
+import type { UnifiedProvider } from "@/types";
+import { UnifiedPresetCatalog } from "./UnifiedPresetCatalog";
 import { UnifiedProviderForm } from "./UnifiedProviderForm";
+import {
+  PROTOCOL_LABELS,
+  formatAuthBadge,
+  providerCompatibilityBadges,
+} from "./providerCompatibility";
+import {
+  QUICK_START_PRESET_IDS,
+  UNIFIED_PROVIDER_PRESETS,
+  isBuiltInNativeOfficialProvider,
+  unifiedPresetDisplayName,
+  type UnifiedProviderPreset,
+} from "./unifiedProviderPresets";
+import type { ParsedUnifiedPaste } from "./unifiedSmartPaste";
 
-const PROTOCOL_LABELS: Record<ProviderProtocol, string> = {
-  anthropic: "Anthropic",
-  openai_responses: "OpenAI Responses",
-  openai_chat: "OpenAI Chat",
-  gemini: "Gemini",
-  bedrock: "Bedrock",
-  vertex: "Vertex",
-  azure: "Azure",
-  mistral: "Mistral",
-  official: "Official",
-};
+type LibraryTab = "library" | "catalog";
+type LibraryFilter =
+  | "all"
+  | "anthropic"
+  | "openai_responses"
+  | "openai_chat"
+  | "gemini"
+  | "cloud"
+  | "managed";
 
-function compatibilityBadges(provider: UnifiedProvider): string[] {
-  const badges: string[] = [];
-  const { protocol, connection } = provider;
-  if (
-    protocol === "anthropic" &&
-    connection.auth.type === "static_key" &&
-    !connection.isFullUrl &&
-    !connection.officialApp
-  ) {
-    badges.push("Claude 直连 / 项目直连");
-  }
-  if (
-    ["anthropic", "openai_chat", "openai_responses", "gemini"].includes(
-      protocol,
-    ) ||
-    (connection.auth.type === "managed_account" &&
-      ["codex_oauth", "github_copilot", "xai_oauth"].includes(
-        connection.auth.authProvider,
-      ))
-  ) {
-    badges.push("CPA 路由 / 项目聚合");
-  }
-  if (
-    protocol === "openai_responses" &&
-    connection.auth.type === "static_key" &&
-    !connection.officialApp
-  ) {
-    badges.push("Codex 直连");
-  }
-  if (protocol === "gemini" && !connection.officialApp) {
-    badges.push("Gemini");
-  }
-  if (connection.officialApp) {
-    badges.push(`${connection.officialApp} 官方`);
-  }
-  return badges;
+interface CreateDraft {
+  preset: UnifiedProviderPreset | null;
+  paste: ParsedUnifiedPaste | null;
 }
 
-function ProviderRow({
+function compactHost(url?: string): string {
+  if (!url) return "";
+  try {
+    const parsed = new URL(url);
+    return parsed.port ? `${parsed.hostname}:${parsed.port}` : parsed.hostname;
+  } catch {
+    return url;
+  }
+}
+
+function MasterProviderItem({
   provider,
-  confirming,
-  deleting,
-  onEdit,
-  onRequestDelete,
-  onCancelDelete,
-  onConfirmDelete,
+  selected,
+  onSelect,
 }: {
   provider: UnifiedProvider;
-  confirming: boolean;
-  deleting: boolean;
-  onEdit: () => void;
-  onRequestDelete: () => void;
-  onCancelDelete: () => void;
-  onConfirmDelete: () => void;
+  selected: boolean;
+  onSelect: () => void;
 }) {
   const { t } = useTranslation();
-  const refsQuery = useProviderReferencesQuery(provider.id, confirming);
-  const refs = refsQuery.data ?? [];
-  const blocked = refs.length > 0;
+  const authLabel = formatAuthBadge(provider.connection.auth, t);
   const endpointCount = Object.keys(provider.endpoints ?? {}).length;
-  const caps = compatibilityBadges(provider);
-
-  const authLabel =
-    provider.connection.auth.type === "static_key"
-      ? provider.connection.auth.authScheme === "api_key"
-        ? "API Key"
-        : "Auth Token"
-      : provider.connection.auth.type === "managed_account"
-        ? `OAuth · ${provider.connection.auth.authProvider}`
-        : t("providerLibrary.authNativeLogin", { defaultValue: "原生登录" });
 
   return (
-    <li className="flex flex-col gap-2.5 rounded-panel border border-border bg-surface p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <li>
+      <button
+        type="button"
+        aria-current={selected ? "true" : undefined}
+        onClick={onSelect}
+        className={cn(
+          "flex w-full items-start gap-3 rounded-panel border px-3 py-2.5 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          selected
+            ? "border-action-border bg-action-soft/45"
+            : "border-border bg-surface hover:border-border-strong hover:bg-subtle/40",
+        )}
+      >
+        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-border bg-surface">
+          <ProviderIcon icon={provider.icon} name={provider.name} size={20} />
+        </div>
         <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-fg-1">{provider.name}</span>
-            <Badge variant="outline" className="text-badge">
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate text-body font-medium text-fg-1">
+              {provider.name}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="rounded-full border border-border bg-surface px-1.5 py-0.5 text-[10px] leading-none text-fg-2">
               {PROTOCOL_LABELS[provider.protocol] ?? provider.protocol}
-            </Badge>
-            <Badge variant="secondary" className="text-badge">
+            </span>
+            <span className="rounded-full bg-subtle px-1.5 py-0.5 text-[10px] leading-none text-fg-2">
               {authLabel}
-            </Badge>
+            </span>
             {endpointCount > 0 && (
-              <Badge variant="outline" className="text-badge text-fg-2">
-                {t("providerLibrary.spareEndpoints", {
-                  count: endpointCount,
-                  defaultValue: "+{{count}} 备用地址",
-                })}
-              </Badge>
+              <span className="rounded-full border border-border px-1.5 py-0.5 text-[10px] leading-none text-fg-3">
+                +{endpointCount}
+              </span>
             )}
           </div>
-          {provider.connection.baseUrl && (
-            <p className="truncate font-mono text-xs text-fg-2">
-              {provider.connection.baseUrl}
+          {(provider.connection.baseUrl || provider.notes) && (
+            <p className="truncate font-mono text-[11px] text-fg-3">
+              {provider.connection.baseUrl
+                ? compactHost(provider.connection.baseUrl)
+                : provider.notes}
             </p>
           )}
-          {provider.notes && (
-            <p className="text-xs text-fg-2">{provider.notes}</p>
-          )}
+        </div>
+      </button>
+    </li>
+  );
+}
+
+function ProviderDetailWorkspace({
+  provider,
+  isSaving,
+  isDeleting,
+  onSave,
+  onDelete,
+  onBackMobile,
+}: {
+  provider: UnifiedProvider;
+  isSaving: boolean;
+  isDeleting: boolean;
+  onSave: (
+    next: UnifiedProvider,
+    endpointChanges?: { add: string[]; remove: string[] },
+  ) => Promise<void>;
+  onDelete: (id: string) => void;
+  onBackMobile: () => void;
+}) {
+  const { t } = useTranslation();
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  // Reset inline delete confirmation when switching selected provider
+  useEffect(() => {
+    setConfirmingDelete(false);
+  }, [provider.id]);
+
+  const refsQuery = useProviderReferencesQuery(provider.id, true);
+  const refs = refsQuery.data ?? [];
+  const blocked = refs.length > 0;
+  const caps = providerCompatibilityBadges(provider);
+  const authLabel = formatAuthBadge(provider.connection.auth, t);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scroll-stable px-5 pb-8 pt-4 lg:px-6">
+      <div className="mx-auto w-full max-w-3xl space-y-5">
+        {/* Narrow viewport back bar */}
+        <div className="lg:hidden">
+          <Button
+            type="button"
+            size="compact"
+            variant="quiet"
+            onClick={onBackMobile}
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            {t("providerLibrary.backToList", { defaultValue: "返回列表" })}
+          </Button>
+        </div>
+
+        {/* Summary header */}
+        <div className="space-y-3 rounded-panel border border-border bg-surface p-4">
+          <div className="flex flex-wrap items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-border bg-subtle">
+              <ProviderIcon
+                icon={provider.icon}
+                name={provider.name}
+                size={24}
+              />
+            </div>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="truncate text-base font-semibold text-fg-1">
+                  {provider.name}
+                </h2>
+                <Badge variant="outline" className="text-badge">
+                  {PROTOCOL_LABELS[provider.protocol] ?? provider.protocol}
+                </Badge>
+                <Badge variant="secondary" className="text-badge">
+                  {authLabel}
+                </Badge>
+              </div>
+              {provider.connection.baseUrl && (
+                <p className="truncate font-mono text-xs text-fg-2">
+                  {provider.connection.baseUrl}
+                </p>
+              )}
+            </div>
+          </div>
+
           {caps.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-1">
+            <div className="flex flex-wrap gap-1.5">
               {caps.map((cap) => (
                 <span
                   key={cap}
-                  className="rounded-control bg-subtle px-2 py-0.5 text-[11px] text-fg-2"
+                  className="rounded-full border border-border bg-subtle/70 px-2 py-0.5 text-[11px] text-fg-2"
                 >
                   {cap}
                 </span>
               ))}
             </div>
           )}
+
+          {/* Live reference indicator */}
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2.5 text-caption text-fg-2">
+            <Link2
+              className="h-3.5 w-3.5 shrink-0 text-fg-3"
+              aria-hidden="true"
+            />
+            {refsQuery.isPending ? (
+              <span>{t("common.loading")}</span>
+            ) : refs.length > 0 ? (
+              <span>
+                {t("providerLibrary.referencedBy", {
+                  count: refs.length,
+                  defaultValue: `正在被 ${refs.length} 处使用：`,
+                })}{" "}
+                <span className="font-medium text-fg-1">
+                  {refs.map((ref) => `${ref.label} (${ref.scope})`).join(" · ")}
+                </span>
+              </span>
+            ) : (
+              <span className="text-fg-3">
+                {t("providerLibrary.noReferences", {
+                  defaultValue: "暂未被任何全局方案或项目引用",
+                })}
+              </span>
+            )}
+          </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          {!confirming ? (
-            <>
+        {/* Inline delete confirmation strip (zero modal dialog) */}
+        {confirmingDelete && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-border bg-subtle px-4 py-3 text-xs"
+          >
+            {refsQuery.isPending ? (
+              <span className="text-fg-2">{t("common.loading")}</span>
+            ) : blocked ? (
+              <div className="min-w-0 flex-1 space-y-1 text-warning-text">
+                <p className="font-medium">
+                  {t("providerLibrary.inUseCannotDelete", {
+                    defaultValue:
+                      "该供应商正在被以下位置使用，请先解除引用后再删除：",
+                  })}
+                </p>
+                <p>
+                  {refs.map((ref) => `${ref.label} (${ref.scope})`).join(" · ")}
+                </p>
+              </div>
+            ) : (
+              <p className="min-w-0 flex-1 text-danger-text">
+                {t("confirm.deleteProviderMessage", { name: provider.name })}
+              </p>
+            )}
+            <div className="flex shrink-0 items-center gap-1.5">
               <Button
                 type="button"
-                size="sm"
+                size="compact"
                 variant="outline"
-                disabled={deleting}
-                onClick={onEdit}
-              >
-                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("common.edit")}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={deleting}
-                onClick={onRequestDelete}
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("common.delete")}
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={deleting}
-                onClick={onCancelDelete}
+                disabled={isDeleting}
+                onClick={() => setConfirmingDelete(false)}
               >
                 {t("common.cancel")}
               </Button>
               <Button
                 type="button"
-                size="sm"
+                size="compact"
                 variant="destructive"
-                disabled={deleting || refsQuery.isPending || blocked}
-                onClick={onConfirmDelete}
+                disabled={isDeleting || refsQuery.isPending || blocked}
+                onClick={() => onDelete(provider.id)}
               >
                 {t("common.delete")}
               </Button>
-            </>
-          )}
+            </div>
+          </div>
+        )}
+
+        {/* Inline edit form */}
+        <div className="rounded-panel border border-border bg-surface p-5">
+          <UnifiedProviderForm
+            key={provider.id}
+            provider={provider}
+            isSaving={isSaving}
+            onSave={onSave}
+            footerExtra={
+              !confirmingDelete ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="text-danger-text hover:bg-danger-soft hover:text-danger-text"
+                  disabled={isDeleting || isSaving}
+                  onClick={() => setConfirmingDelete(true)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t("common.delete")}
+                </Button>
+              ) : null
+            }
+          />
         </div>
       </div>
-
-      {confirming && (
-        <div
-          role="alert"
-          className="rounded-control border border-border bg-subtle px-3 py-2 text-xs"
-        >
-          {refsQuery.isPending ? (
-            <span className="text-fg-2">{t("common.loading")}</span>
-          ) : blocked ? (
-            <div className="space-y-1 text-warning-text">
-              <p className="font-medium">
-                {t("providerLibrary.inUseCannotDelete", {
-                  defaultValue:
-                    "该供应商正在被以下位置使用，请先解除引用后再删除：",
-                })}
-              </p>
-              <p>
-                {refs.map((ref) => `${ref.label} (${ref.scope})`).join(" · ")}
-              </p>
-            </div>
-          ) : (
-            <p className="text-danger-text">
-              {t("confirm.deleteProviderMessage", { name: provider.name })}
-            </p>
-          )}
-        </div>
-      )}
-    </li>
+    </div>
   );
 }
 
@@ -225,20 +328,47 @@ export function UnifiedProviderLibraryPage() {
   const saveMutation = useSaveUnifiedProviderMutation();
   const deleteMutation = useDeleteUnifiedProviderMutation();
 
+  const [tab, setTab] = useState<LibraryTab>("library");
   const [search, setSearch] = useState("");
-  const [protocolFilter, setProtocolFilter] = useState<string>("all");
-  const [editing, setEditing] = useState<UnifiedProvider | "new" | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<LibraryFilter>("all");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
 
+  // Create flow state inside the "catalog" tab
+  const [createDraft, setCreateDraft] = useState<CreateDraft | null>(null);
+  const [catalogPasteOpen, setCatalogPasteOpen] = useState(false);
+
+  // Exclude built-in native-login official seeds from the Provider Library view.
   const providers = useMemo(
-    () => Object.values(query.data ?? {}),
+    () =>
+      Object.values(query.data ?? {}).filter(
+        (item) => !isBuiltInNativeOfficialProvider(item),
+      ),
     [query.data],
+  );
+
+  const hasCloudProviders = useMemo(
+    () =>
+      providers.some((p) =>
+        ["bedrock", "vertex", "azure"].includes(p.protocol),
+      ),
+    [providers],
+  );
+  const hasManagedProviders = useMemo(
+    () => providers.some((p) => p.connection.auth.type === "managed_account"),
+    [providers],
   );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return providers.filter((item) => {
-      if (protocolFilter !== "all" && item.protocol !== protocolFilter) {
+      if (filter === "cloud") {
+        if (!["bedrock", "vertex", "azure"].includes(item.protocol)) {
+          return false;
+        }
+      } else if (filter === "managed") {
+        if (item.connection.auth.type !== "managed_account") return false;
+      } else if (filter !== "all" && item.protocol !== filter) {
         return false;
       }
       if (!q) return true;
@@ -248,9 +378,67 @@ export function UnifiedProviderLibraryPage() {
         item.notes,
         item.websiteUrl,
         item.protocol,
+        item.connection.defaultModel,
       ].some((field) => field?.toLowerCase().includes(q));
     });
-  }, [providers, protocolFilter, search]);
+  }, [providers, filter, search]);
+
+  // Keep selectedId valid and automatically focus the first visible provider on wide screens
+  const effectiveSelected = useMemo(() => {
+    if (selectedId) {
+      const exact = filtered.find((p) => p.id === selectedId);
+      if (exact) return exact;
+    }
+    return filtered[0] ?? null;
+  }, [filtered, selectedId]);
+
+  const quickStartPresets = useMemo(
+    () =>
+      QUICK_START_PRESET_IDS.map((id) =>
+        UNIFIED_PROVIDER_PRESETS.find((preset) => preset.id === id),
+      ).filter((preset): preset is UnifiedProviderPreset => Boolean(preset)),
+    [],
+  );
+
+  const openCatalog = (opts?: { pasteOpen?: boolean }) => {
+    setCreateDraft(null);
+    setCatalogPasteOpen(Boolean(opts?.pasteOpen));
+    setTab("catalog");
+  };
+
+  const openCreateFromPreset = (preset: UnifiedProviderPreset | null) => {
+    setCreateDraft({ preset, paste: null });
+    setTab("catalog");
+  };
+
+  const openCreateFromPaste = (parsed: ParsedUnifiedPaste) => {
+    setCreateDraft({ preset: parsed.matchedPreset ?? null, paste: parsed });
+    setTab("catalog");
+  };
+
+  const filterChips: Array<[LibraryFilter, string]> = [
+    ["all", t("common.all", { defaultValue: "全部" })],
+    ["anthropic", "Anthropic"],
+    ["openai_responses", "OpenAI Responses"],
+    ["openai_chat", "OpenAI Chat"],
+    ["gemini", "Gemini"],
+    ...(hasCloudProviders
+      ? ([
+          [
+            "cloud",
+            t("providerPreset.group.cloud", { defaultValue: "云服务商" }),
+          ],
+        ] as Array<[LibraryFilter, string]>)
+      : []),
+    ...(hasManagedProviders
+      ? ([
+          [
+            "managed",
+            t("providerLibrary.groupManaged", { defaultValue: "托管账号" }),
+          ],
+        ] as Array<[LibraryFilter, string]>)
+      : []),
+  ];
 
   return (
     <>
@@ -258,122 +446,309 @@ export function UnifiedProviderLibraryPage() {
         icon={<Plug className="h-5 w-5" strokeWidth={1.5} />}
         title={t("nav.providerLibrary", { defaultValue: "供应商库" })}
         actions={
-          <Button
-            type="button"
-            size="sm"
-            disabled={editing !== null}
-            onClick={() => {
-              setConfirmDeleteId(null);
-              setEditing("new");
-            }}
-          >
+          <Button type="button" size="sm" onClick={() => openCatalog()}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             {t("providerLibrary.add", { defaultValue: "新建供应商" })}
           </Button>
         }
       />
-      <div
-        id="main-content"
-        className="min-h-0 flex-1 overflow-y-auto scroll-stable px-6 pb-10 pt-4"
-      >
-        <div className="mx-auto max-w-4xl space-y-4">
-          <p className="text-xs leading-relaxed text-fg-2">
-            {t("providerLibrary.subtitle", {
-              defaultValue:
-                "统一管理所有 API 连接与官方/托管账号。全局配置、项目独立直连与项目级 CPA 本地路由/聚合均按目标自动转译适配，编辑密钥不静默修改已部署的项目文件。",
+
+      <div id="main-content" className="flex min-h-0 flex-1 flex-col">
+        {/* Top PageTabs consistent with MCP / Skills / Prompts libraries */}
+        <div className="shrink-0 px-6 pt-1">
+          <PageTabs<LibraryTab>
+            aria-label={t("providerLibrary.viewAria", {
+              defaultValue: "供应商库视图切换",
             })}
-          </p>
+            idPrefix="provider-library-view"
+            className="h-11"
+            value={tab}
+            onValueChange={(next) => {
+              setTab(next);
+              if (next === "catalog") {
+                setCatalogPasteOpen(false);
+              }
+            }}
+            items={[
+              {
+                value: "library",
+                label: query.isPending
+                  ? t("providerLibrary.tabMine", { defaultValue: "我的供应商" })
+                  : t("providerLibrary.tabMineCount", {
+                      count: providers.length,
+                      defaultValue: `我的供应商 (${providers.length})`,
+                    }),
+              },
+              {
+                value: "catalog",
+                label: t("providerLibrary.tabCatalog", {
+                  defaultValue: "预设目录",
+                }),
+              },
+            ]}
+          />
+        </div>
 
-          {editing !== null && (
-            <UnifiedProviderForm
-              provider={editing === "new" ? null : editing}
-              isSaving={saveMutation.isPending}
-              onCancel={() => setEditing(null)}
-              onSave={async (next, endpointChanges) => {
-                await saveMutation.mutateAsync({
-                  provider: next,
-                  endpointChanges,
-                });
-                setEditing(null);
-              }}
-            />
-          )}
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-52 flex-1">
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3"
-              />
-              <Input
-                type="search"
-                className="ps-9"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t("provider.searchPlaceholder")}
-                aria-label={t("provider.searchAriaLabel")}
-              />
-            </div>
-            <div className="flex flex-wrap gap-1">
-              {(
-                [
-                  ["all", t("common.all", { defaultValue: "全部" })],
-                  ["anthropic", "Anthropic"],
-                  ["openai_responses", "OpenAI Responses"],
-                  ["openai_chat", "OpenAI Chat"],
-                  ["gemini", "Gemini"],
-                  ["official", t("providerLibrary.official", { defaultValue: "官方" })],
-                ] as const
-              ).map(([key, label]) => (
-                <Button
-                  key={key}
-                  type="button"
-                  size="sm"
-                  variant={protocolFilter === key ? "default" : "outline"}
-                  onClick={() => setProtocolFilter(key)}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-          </div>
-
-          {query.isPending ? (
-            <p role="status" className="py-8 text-center text-sm text-fg-2">
-              {t("common.loading")}
-            </p>
-          ) : filtered.length === 0 ? (
-            <div className="rounded-panel border border-dashed border-border bg-subtle p-8 text-center text-sm text-fg-2">
-              {t(
-                search.trim() || protocolFilter !== "all"
-                  ? "provider.noSearchResults"
-                  : "provider.noProviders",
-              )}
+        {tab === "catalog" ? (
+          createDraft ? (
+            <div className="min-h-0 flex-1 overflow-y-auto scroll-stable px-6 pb-10 pt-4">
+              <div className="mx-auto max-w-3xl">
+                <UnifiedProviderForm
+                  key={
+                    createDraft.preset?.id ??
+                    (createDraft.paste ? "paste" : "custom")
+                  }
+                  provider={null}
+                  initialPreset={createDraft.preset}
+                  initialPaste={createDraft.paste}
+                  isSaving={saveMutation.isPending}
+                  onBackToCatalog={() => setCreateDraft(null)}
+                  onCancel={() => {
+                    setCreateDraft(null);
+                    setTab("library");
+                  }}
+                  onSave={async (next, endpointChanges) => {
+                    await saveMutation.mutateAsync({
+                      provider: next,
+                      endpointChanges,
+                    });
+                    setCreateDraft(null);
+                    setSelectedId(next.id);
+                    setMobileDetailOpen(true);
+                    setTab("library");
+                  }}
+                />
+              </div>
             </div>
           ) : (
-            <ul className="space-y-2.5">
-              {filtered.map((item) => (
-                <ProviderRow
-                  key={item.id}
-                  provider={item}
-                  confirming={confirmDeleteId === item.id}
-                  deleting={deleteMutation.isPending}
-                  onEdit={() => {
-                    setConfirmDeleteId(null);
-                    setEditing(item);
+            <UnifiedPresetCatalog
+              key={catalogPasteOpen ? "paste-open" : "paste-closed"}
+              initialPasteOpen={catalogPasteOpen}
+              onPickPreset={(preset) => openCreateFromPreset(preset)}
+              onPickCustom={() => openCreateFromPreset(null)}
+              onSmartPaste={openCreateFromPaste}
+            />
+          )
+        ) : query.isPending ? (
+          <div className="flex flex-1 items-center justify-center p-8">
+            <p role="status" className="text-sm text-fg-2">
+              {t("common.loading")}
+            </p>
+          </div>
+        ) : providers.length === 0 ? (
+          /* Clean empty state with quick-start vendor cards & smart paste */
+          <div className="min-h-0 flex-1 overflow-y-auto scroll-stable px-6 pb-10 pt-5">
+            <div className="mx-auto max-w-3xl space-y-5">
+              <div className="rounded-panel border border-border bg-surface p-6 text-center">
+                <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full border border-action-border bg-action-soft text-action-text">
+                  <Plug className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <h2 className="text-base font-semibold text-fg-1">
+                  {t("providerLibrary.emptyTitle", {
+                    defaultValue: "还没有添加 API 供应商",
+                  })}
+                </h2>
+                <p className="mx-auto mt-1.5 max-w-xl text-caption leading-relaxed text-fg-2">
+                  {t("providerLibrary.emptyDescription", {
+                    defaultValue:
+                      "在这里统一维护模型厂商、云服务、本地模型或自建网关。各 Agent 全局配置、项目直连与 CPA 本地路由均会自动转译适配。",
+                  })}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => openCatalog({ pasteOpen: true })}
+                  >
+                    <ClipboardPaste className="h-4 w-4" aria-hidden="true" />
+                    {t("providerLibrary.emptySmartPaste", {
+                      defaultValue: "智能粘贴配置",
+                    })}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openCatalog()}
+                  >
+                    <Sparkles className="h-4 w-4" aria-hidden="true" />
+                    {t("providerLibrary.browseCatalog", {
+                      defaultValue: "浏览全部厂商预设",
+                    })}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="quiet"
+                    onClick={() => openCreateFromPreset(null)}
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    {t("providerLibrary.customConnection", {
+                      defaultValue: "自定义连接",
+                    })}
+                  </Button>
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                <h3 className="text-caption font-medium text-fg-2">
+                  {t("providerLibrary.quickStartTitle", {
+                    defaultValue: "常用厂商与本地服务快捷添加",
+                  })}
+                </h3>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {quickStartPresets.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => openCreateFromPreset(preset)}
+                      className="flex items-center gap-3 rounded-panel border border-border bg-surface px-3.5 py-2.5 text-start transition-colors hover:border-action-border hover:bg-action-soft/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-border bg-subtle">
+                        <ProviderIcon
+                          icon={preset.icon}
+                          name={unifiedPresetDisplayName(preset, t)}
+                          size={20}
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-body font-medium text-fg-1">
+                          {unifiedPresetDisplayName(preset, t)}
+                        </div>
+                        <div className="truncate text-caption text-fg-2">
+                          {PROTOCOL_LABELS[preset.protocol]}
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* Master-Detail Split Workspace (wide screen) / List <-> Detail (narrow screen) */
+          <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[340px_minmax(0,1fr)]">
+            {/* Left Master Pane */}
+            <aside
+              aria-label={t("providerLibrary.listAria", {
+                defaultValue: "供应商列表",
+              })}
+              className={cn(
+                "flex min-h-0 flex-col border-border lg:border-e",
+                mobileDetailOpen
+                  ? "hidden lg:flex"
+                  : "flex flex-1 lg:flex-none",
+              )}
+            >
+              <div className="shrink-0 space-y-2.5 border-b border-border px-4 py-3">
+                <div className="relative">
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3"
+                  />
+                  <Input
+                    type="search"
+                    className="ps-9"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder={t("provider.searchPlaceholder")}
+                    aria-label={t("provider.searchAriaLabel")}
+                  />
+                </div>
+                <div
+                  role="group"
+                  aria-label={t("providerLibrary.filterAria", {
+                    defaultValue: "按协议筛选",
+                  })}
+                  className="flex flex-wrap gap-1.5"
+                >
+                  {filterChips.map(([key, label]) => {
+                    const active = filter === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setFilter(key)}
+                        className={cn(
+                          "inline-flex h-6 items-center rounded-full border px-2.5 text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          active
+                            ? "border-action-border bg-action-soft font-medium text-action-text"
+                            : "border-border bg-surface text-fg-2 hover:bg-subtle hover:text-fg-1",
+                        )}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="min-h-0 flex-1 overflow-y-auto scroll-stable p-3">
+                {filtered.length === 0 ? (
+                  <div className="rounded-panel border border-dashed border-border bg-subtle/40 px-4 py-8 text-center text-caption text-fg-2">
+                    {t("provider.noSearchResults")}
+                  </div>
+                ) : (
+                  <ul className="space-y-2">
+                    {filtered.map((item) => (
+                      <MasterProviderItem
+                        key={item.id}
+                        provider={item}
+                        selected={effectiveSelected?.id === item.id}
+                        onSelect={() => {
+                          setSelectedId(item.id);
+                          setMobileDetailOpen(true);
+                        }}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </aside>
+
+            {/* Right Detail & Editor Pane */}
+            <section
+              aria-label={t("providerLibrary.detailAria", {
+                defaultValue: "供应商详情与编辑",
+              })}
+              className={cn(
+                "min-h-0 flex-1 flex-col bg-app",
+                mobileDetailOpen ? "flex" : "hidden lg:flex",
+              )}
+            >
+              {effectiveSelected ? (
+                <ProviderDetailWorkspace
+                  provider={effectiveSelected}
+                  isSaving={saveMutation.isPending}
+                  isDeleting={deleteMutation.isPending}
+                  onBackMobile={() => setMobileDetailOpen(false)}
+                  onSave={async (next, endpointChanges) => {
+                    await saveMutation.mutateAsync({
+                      provider: next,
+                      endpointChanges,
+                    });
+                    setSelectedId(next.id);
                   }}
-                  onRequestDelete={() => setConfirmDeleteId(item.id)}
-                  onCancelDelete={() => setConfirmDeleteId(null)}
-                  onConfirmDelete={() => {
-                    deleteMutation.mutate(item.id, {
-                      onSuccess: () => setConfirmDeleteId(null),
+                  onDelete={(id) => {
+                    deleteMutation.mutate(id, {
+                      onSuccess: () => {
+                        setSelectedId(null);
+                        setMobileDetailOpen(false);
+                      },
                     });
                   }}
                 />
-              ))}
-            </ul>
-          )}
-        </div>
+              ) : (
+                <div className="flex flex-1 items-center justify-center p-8 text-caption text-fg-3">
+                  {t("providerLibrary.selectPrompt", {
+                    defaultValue: "在左侧选择一个供应商查看或编辑配置",
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
       </div>
     </>
   );

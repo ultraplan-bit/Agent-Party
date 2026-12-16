@@ -171,7 +171,7 @@ export function BatchResourceTagsDialog({
                       {tagsToAdd.map((tag) => (
                         <span
                           key={tag}
-                          className="inline-flex items-center gap-1 rounded-full border border-route-border bg-route-soft px-2.5 py-0.5 text-caption font-medium text-route-text"
+                          className="inline-flex items-center gap-1 rounded-full border border-action-border bg-action-soft px-2.5 py-0.5 text-caption font-medium text-action-text"
                         >
                           <span>{tag}</span>
                           <button
@@ -247,7 +247,7 @@ export function BatchResourceTagsDialog({
                             className={cn(
                               "inline-flex h-6 items-center rounded-full border px-2 text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                               active
-                                ? "border-route-border bg-route-soft font-medium text-route-text"
+                                ? "border-action-border bg-action-soft font-medium text-action-text"
                                 : "border-border bg-surface text-fg-2 hover:bg-subtle hover:text-fg-1",
                             )}
                           >
