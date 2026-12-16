@@ -93,8 +93,8 @@ fn restore_with_retain_one_keeps_source_and_exact_safety_snapshot() -> Result<()
         let conn = crate::database::lock_conn!(db.conn);
         conn.execute("DELETE FROM providers", [])?;
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('restore-source', 'claude', 'Restore Source', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('restore-source', 'Restore Source', '{}', '{}')",
             [],
         )?;
     }
@@ -114,8 +114,8 @@ fn restore_with_retain_one_keeps_source_and_exact_safety_snapshot() -> Result<()
         let conn = crate::database::lock_conn!(db.conn);
         conn.execute("DELETE FROM providers", [])?;
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('live-before-restore', 'claude', 'Live Before Restore', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('live-before-restore', 'Live Before Restore', '{}', '{}')",
             [],
         )?;
     }
@@ -202,8 +202,8 @@ fn restore_blocks_backup_deletion_until_live_replacement_finishes() -> Result<()
         let conn = crate::database::lock_conn!(db.conn);
         conn.execute("DELETE FROM providers", [])?;
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('restore-source', 'claude', 'Restore Source', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('restore-source', 'Restore Source', '{}', '{}')",
             [],
         )?;
     }
@@ -219,8 +219,8 @@ fn restore_blocks_backup_deletion_until_live_replacement_finishes() -> Result<()
         let conn = crate::database::lock_conn!(db.conn);
         conn.execute("DELETE FROM providers", [])?;
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('live-before-restore', 'claude', 'Live Before Restore', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('live-before-restore', 'Live Before Restore', '{}', '{}')",
             [],
         )?;
     }
@@ -289,8 +289,8 @@ fn restore_rejects_corrupt_db_before_touching_live_database() -> Result<(), AppE
         let conn = crate::database::lock_conn!(db.conn);
         conn.execute("DELETE FROM providers", [])?;
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('live-provider', 'claude', 'Live Provider', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('live-provider', 'Live Provider', '{}', '{}')",
             [],
         )?;
     }
@@ -336,8 +336,8 @@ fn restore_rejects_future_schema_before_touching_live_database() -> Result<(), A
         let conn = crate::database::lock_conn!(db.conn);
         conn.execute("DELETE FROM providers", [])?;
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('future-source', 'claude', 'Future Source', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('future-source', 'Future Source', '{}', '{}')",
             [],
         )?;
     }
@@ -361,8 +361,8 @@ fn restore_rejects_future_schema_before_touching_live_database() -> Result<(), A
         let conn = crate::database::lock_conn!(db.conn);
         conn.execute("DELETE FROM providers", [])?;
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('live-provider', 'claude', 'Live Provider', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('live-provider', 'Live Provider', '{}', '{}')",
             [],
         )?;
     }

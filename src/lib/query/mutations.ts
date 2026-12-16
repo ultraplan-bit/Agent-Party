@@ -104,7 +104,10 @@ export const useAddProviderMutation = (appId: AppId) => {
       return newProvider;
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["providers", appId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["providers"] }),
+        queryClient.invalidateQueries({ queryKey: ["unified-providers"] }),
+      ]);
 
       if (appId === "opencode") {
         await queryClient.invalidateQueries({
@@ -204,7 +207,10 @@ export const useUpdateProviderMutation = (
       return provider;
     },
     onSuccess: async (provider, variables) => {
-      await queryClient.invalidateQueries({ queryKey: ["providers", appId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["providers"] }),
+        queryClient.invalidateQueries({ queryKey: ["unified-providers"] }),
+      ]);
       if (variables.editorSave?.connectionOnly) {
         await queryClient.invalidateQueries({ queryKey: ["profiles"] });
       }
@@ -274,7 +280,10 @@ export const useDeleteProviderMutation = (appId: AppId) => {
       await providersApi.delete(providerId, appId);
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["providers", appId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["providers"] }),
+        queryClient.invalidateQueries({ queryKey: ["unified-providers"] }),
+      ]);
 
       if (appId === "opencode") {
         await queryClient.invalidateQueries({
@@ -357,7 +366,10 @@ export const useSwitchProviderMutation = (appId: AppId) => {
       return await providersApi.switch(providerId, appId);
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["providers", appId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["providers"] }),
+        queryClient.invalidateQueries({ queryKey: ["unified-providers"] }),
+      ]);
       await queryClient.invalidateQueries({ queryKey: ["profiles"] });
       if (appId === "claude") {
         // 切到绑了账号的官方卡时，后端可能把原来的默认登录收成了新账号：授权中心要重读

@@ -10,8 +10,8 @@ fn import_still_accepts_a_genuine_export() -> Result<(), AppError> {
     {
         let conn = crate::database::lock_conn!(source.conn);
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('p1', 'claude', 'Provider One', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('p1', 'Provider One', '{}', '{}')",
             [],
         )?;
     }
@@ -22,7 +22,7 @@ fn import_still_accepts_a_genuine_export() -> Result<(), AppError> {
 
     let conn = crate::database::lock_conn!(target.conn);
     let name: String = conn.query_row(
-        "SELECT name FROM providers WHERE id = 'p1' AND app_type = 'claude'",
+        "SELECT name FROM providers WHERE id = 'p1'",
         [],
         |row| row.get(0),
     )?;
@@ -149,25 +149,10 @@ fn import_clears_custom_icons_that_fail_validation() -> Result<(), AppError> {
     {
         let conn = crate::database::lock_conn!(source.conn);
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta, icon)
-                 VALUES ('p1', 'claude', 'Provider One', '{}', '{}', ?1),
-                        ('p2', 'claude', 'Provider Two', '{}', '{}', 'claude')",
+            "INSERT INTO providers (id, name, connection_config, meta, icon)
+                 VALUES ('p1', 'Provider One', '{}', '{}', ?1),
+                        ('p2', 'Provider Two', '{}', '{}', 'claude')",
             [&too_long],
-        )?;
-        let universal = serde_json::json!({
-            "u1": {
-                "id": "u1",
-                "name": "Universal",
-                "providerType": "custom",
-                "apps": {},
-                "baseUrl": "https://api.example.com",
-                "apiKey": "sk-test",
-                "icon": too_long,
-            },
-        });
-        conn.execute(
-            "INSERT OR REPLACE INTO settings (key, value) VALUES ('universal_providers', ?1)",
-            [universal.to_string()],
         )?;
     }
     let exported = source.export_sql_string()?;
@@ -178,19 +163,13 @@ fn import_clears_custom_icons_that_fail_validation() -> Result<(), AppError> {
     let conn = crate::database::lock_conn!(target.conn);
     let icon_of = |id: &str| -> Result<Option<String>, AppError> {
         Ok(conn.query_row(
-            "SELECT icon FROM providers WHERE id = ?1 AND app_type = 'claude'",
+            "SELECT icon FROM providers WHERE id = ?1",
             [id],
             |row| row.get(0),
         )?)
     };
     assert_eq!(icon_of("p1")?, None);
     assert_eq!(icon_of("p2")?, Some("claude".to_string()));
-    drop(conn);
-    let universal = target
-        .get_universal_provider("u1")?
-        .expect("universal provider survives the import");
-    assert_eq!(universal.name, "Universal");
-    assert_eq!(universal.icon, None);
     Ok(())
 }
 
@@ -220,8 +199,8 @@ fn import_accepts_genuine_export_without_provider_or_mcp_rows() -> Result<(), Ap
     {
         let conn = crate::database::lock_conn!(target.conn);
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('target-sentinel', 'claude', 'Must Be Cleared', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('target-sentinel', 'Must Be Cleared', '{}', '{}')",
             [],
         )?;
     }
@@ -253,8 +232,8 @@ fn sql_import_preserves_incremental_auto_vacuum() -> Result<(), AppError> {
     {
         let conn = crate::database::lock_conn!(source.conn);
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('vacuum-provider', 'claude', 'Vacuum Provider', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('vacuum-provider', 'Vacuum Provider', '{}', '{}')",
             [],
         )?;
     }
@@ -285,8 +264,8 @@ fn sql_file_api_round_trips_existing_export_behavior() -> Result<(), AppError> {
     {
         let conn = crate::database::lock_conn!(source.conn);
         conn.execute_batch(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('file-provider', 'claude', 'File Provider', '{}', '{}');
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('file-provider', 'File Provider', '{}', '{}');
                  INSERT INTO proxy_request_logs (
                      request_id, provider_id, app_type, model,
                      input_tokens, output_tokens, total_cost_usd,
@@ -302,8 +281,8 @@ fn sql_file_api_round_trips_existing_export_behavior() -> Result<(), AppError> {
     {
         let conn = crate::database::lock_conn!(target.conn);
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('target-sentinel', 'claude', 'Must Be Replaced', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('target-sentinel', 'Must Be Replaced', '{}', '{}')",
             [],
         )?;
     }
@@ -332,8 +311,8 @@ fn failed_sql_import_keeps_the_existing_database_unchanged() -> Result<(), AppEr
     {
         let conn = crate::database::lock_conn!(target.conn);
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('sentinel', 'claude', 'Existing Provider', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('sentinel', 'Existing Provider', '{}', '{}')",
             [],
         )?;
     }
@@ -368,8 +347,8 @@ fn full_sql_backup_still_round_trips_session_cursors() -> Result<(), AppError> {
     {
         let conn = crate::database::lock_conn!(source.conn);
         conn.execute_batch(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('cursor-provider', 'claude', 'Cursor Provider', '{}', '{}');
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('cursor-provider', 'Cursor Provider', '{}', '{}');
                  INSERT INTO session_log_sync (
                      file_path, last_modified, last_line_offset, last_synced_at
                  ) VALUES ('/local/sessions/manual-backup.jsonl', 11, 22, 33);",

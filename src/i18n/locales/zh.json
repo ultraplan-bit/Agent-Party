@@ -3418,7 +3418,7 @@
       "projectProviderCopy": "项目副本",
       "projectProviderTemplate": "从全局供应商复制",
       "projectConnectionInheritHint": "连接由全局管理。模型、权限和行为沿用项目设置。",
-      "projectConnectionDirectHint": "选择已有供应商会将其复制到本方案。项目直连仅支持 Anthropic 协议的 API Key 或 Token，不经过本地路由。",
+      "projectConnectionDirectHint": "直接引用统一供应商库。项目直连仅支持 Anthropic 协议的静态 API Key 或 Token，不经过本地路由；如需其他协议、托管账号或项目级聚合，请切换到「项目本地路由 / 聚合」。",
       "projectConnectionCredentialsHint": "地址和密钥会写入 .claude/settings.local.json，并自动加入 Git 忽略列表。若 Git 已跟踪该文件，则无法部署直连。恢复全局后重新应用，只会移除托管的连接字段。请重启 Claude 会话。",
       "projectConnectionProviderRequired": "请选择或新建项目供应商。",
       "projectConnectionProviderPlaceholder": "请选择项目供应商",
@@ -3475,7 +3475,12 @@
       "savedDraft": "更改已保存",
       "agentPreferenceError": "以下是 Agent 全局偏好（{{fields}}）。请在 Agent 设置中调整，并从此方案的原生设置中移除。",
       "behaviorScopeHint": "此处设置会随方案切换的权限与行为。稳定的 Agent 偏好请到 Agent 设置中管理。",
-      "advancedNativeConfig": "高级原生设置"
+      "advancedNativeConfig": "高级原生设置",
+      "projectConnectionProxy": "项目本地路由 / 聚合",
+      "projectConnectionProxyHint": "通过本机 CPA 网关路由请求，支持全部协议转换、托管 OAuth 账号以及项目级多供应商聚合；仅向 .claude/settings.local.json 写入本地网关地址与占位令牌，真实上游密钥不落盘项目目录。",
+      "projectProxyPrimaryProvider": "主路由供应商",
+      "projectProxyMembers": "项目级聚合供应商（多选启用 CPA 聚合）",
+      "projectProxyMembersCount": "已选 {{count}} 个"
     },
     "connection": {
       "section": "API 接入",
@@ -3498,7 +3503,8 @@
         "environment": "环境变量",
         "login": "Claude 登录",
         "routing": "本地路由"
-      }
+      },
+      "appliedProxy": "项目本地路由 / 聚合配置已写入"
     },
     "target": {
       "global": "全局方案",
@@ -4717,7 +4723,8 @@
     },
     "needsAttention": "需要处理",
     "back": "返回",
-    "plugins": "插件"
+    "plugins": "插件",
+    "providerLibrary": "供应商库"
   },
   "appsPage": {
     "showInSidebar": "在侧栏显示 {{name}}",
@@ -6020,5 +6027,25 @@
     "batchSaved": "已更新 {{count}} 项标签",
     "batchNoChange": "所选条目的标签无需变更",
     "batchPartialFailed": "已更新 {{updated}} 项，{{failed}} 项失败"
+  },
+  "providerLibrary": {
+    "add": "新建供应商",
+    "createTitle": "新建统一供应商",
+    "editTitle": "编辑统一供应商",
+    "subtitle": "统一管理所有 API 连接与官方/托管账号。全局配置、项目独立直连与项目级 CPA 本地路由/聚合均按目标自动转译适配，编辑密钥不静默修改已部署的项目文件。",
+    "protocol": "上游协议",
+    "authType": "认证方式",
+    "authStaticKey": "静态 API Key / Token",
+    "authManagedAccount": "托管 OAuth 账号",
+    "authNativeLogin": "官方客户端原生登录",
+    "managedAuthProvider": "托管账号来源",
+    "managedAccountId": "指定账号 ID（留空跟随默认账号）",
+    "defaultModel": "推荐默认模型（可选）",
+    "notesPlaceholder": "例如：团队中转 / 仅用于项目 A",
+    "isFullUrl": "完整请求 URL（不做路径拼接，需经本地路由转发）",
+    "validationError": "请填写有效的供应商名称、HTTP/HTTPS 地址与密钥。",
+    "spareEndpoints": "+{{count}} 备用地址",
+    "inUseCannotDelete": "该供应商正在被以下位置使用，请先解除引用后再删除：",
+    "official": "官方"
   }
 }

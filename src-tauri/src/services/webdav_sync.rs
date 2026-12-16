@@ -402,7 +402,7 @@ mod tests {
         assert!(result.unwrap().unwrap().is_none());
         assert_eq!(
             *requests.lock().unwrap(),
-            ["/dav/agent-party-sync/v3/db-v7/default/manifest.json"]
+            ["/dav/agent-party-sync/v3/db-v8/default/manifest.json"]
         );
     }
 
@@ -414,7 +414,7 @@ mod tests {
             ..WebDavSyncSettings::default()
         };
         let segs = remote_dir_segments(&settings);
-        assert_eq!(segs, vec!["agent-party-sync", "v3", "db-v7", "default"]);
+        assert_eq!(segs, vec!["agent-party-sync", "v3", "db-v8", "default"]);
     }
 
     #[test]
@@ -427,7 +427,7 @@ mod tests {
         };
         assert_eq!(
             remote_file_url(&settings, REMOTE_MANIFEST).unwrap(),
-            "https://dav.example.com/dav/agent-party-sync/v3/db-v7/default/manifest.json"
+            "https://dav.example.com/dav/agent-party-sync/v3/db-v8/default/manifest.json"
         );
     }
 
@@ -457,10 +457,10 @@ mod tests {
         }
 
         let state = MockDav::default();
-        let old_manifest_path = "/dav/agent-party-sync/v3/db-v7/default/manifest.json";
-        let old_dir_path = "/dav/agent-party-sync/v3/db-v7/default/old-snap/";
-        let old_db_path = "/dav/agent-party-sync/v3/db-v7/default/old-snap/db.sql";
-        let old_skills_path = "/dav/agent-party-sync/v3/db-v7/default/old-snap/skills.zip";
+        let old_manifest_path = "/dav/agent-party-sync/v3/db-v8/default/manifest.json";
+        let old_dir_path = "/dav/agent-party-sync/v3/db-v8/default/old-snap/";
+        let old_db_path = "/dav/agent-party-sync/v3/db-v8/default/old-snap/db.sql";
+        let old_skills_path = "/dav/agent-party-sync/v3/db-v8/default/old-snap/skills.zip";
         {
             let mut files = state.files.lock().unwrap();
             files.insert(

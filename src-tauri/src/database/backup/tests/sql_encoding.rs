@@ -12,8 +12,8 @@ fn dump_sql_batches_rows_into_multi_row_inserts() -> Result<(), AppError> {
         let conn = crate::database::lock_conn!(db.conn);
         for i in 0..450 {
             conn.execute(
-                "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                     VALUES (?1, 'claude', 'p', '{}', '{}')",
+                "INSERT INTO providers (id, name, connection_config, meta)
+                     VALUES (?1, 'p', '{}', '{}')",
                 [format!("p{i}")],
             )?;
         }
@@ -319,18 +319,18 @@ fn multi_row_dump_round_trips_special_values() -> Result<(), AppError> {
     {
         let conn = crate::database::lock_conn!(source.conn);
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('special', 'claude', ?1, ?2, '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('special', ?1, ?2, '{}')",
             rusqlite::params!["O'Brien,\n第二行 \"quoted\" 😀", "{\"key\": \"it's, ok\"}"],
         )?;
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('with-blob', 'claude', 'blob', X'00FF10', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('with-blob', 'blob', X'00FF10', '{}')",
             [],
         )?;
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta, category)
-                 VALUES ('with-null', 'claude', 'nullcat', '{}', '{}', NULL)",
+            "INSERT INTO providers (id, name, connection_config, meta, category)
+                 VALUES ('with-null', 'nullcat', '{}', '{}', NULL)",
             [],
         )?;
     }
@@ -347,20 +347,20 @@ fn multi_row_dump_round_trips_special_values() -> Result<(), AppError> {
     )?;
     assert_eq!(name, "O'Brien,\n第二行 \"quoted\" 😀");
     let cfg: String = conn.query_row(
-        "SELECT settings_config FROM providers WHERE id = 'special'",
+        "SELECT connection_config FROM providers WHERE id = 'special'",
         [],
         |row| row.get(0),
     )?;
     assert_eq!(cfg, "{\"key\": \"it's, ok\"}");
 
     let blob_type: String = conn.query_row(
-        "SELECT typeof(settings_config) FROM providers WHERE id = 'with-blob'",
+        "SELECT typeof(connection_config) FROM providers WHERE id = 'with-blob'",
         [],
         |row| row.get(0),
     )?;
     assert_eq!(blob_type, "blob", "BLOB 存储类型必须在往返后保留");
     let blob: Vec<u8> = conn.query_row(
-        "SELECT settings_config FROM providers WHERE id = 'with-blob'",
+        "SELECT connection_config FROM providers WHERE id = 'with-blob'",
         [],
         |row| row.get(0),
     )?;

@@ -13,7 +13,6 @@ pub mod proxy;
 pub mod settings;
 pub mod skills;
 pub mod stream_check;
-pub mod universal_providers;
 pub mod usage_rollup;
 
 // 所有 DAO 方法都通过 Database impl 提供，无需单独导出

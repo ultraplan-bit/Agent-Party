@@ -3,9 +3,7 @@ use super::*;
 use crate::claude_desktop_config::PROFILE_ID;
 use crate::config::{get_claude_settings_path, read_json_file, write_json_file};
 use crate::database::Database;
-use crate::provider::{
-    AuthBinding, AuthBindingSource, ClaudeModelConfig, ProviderMeta, UniversalProvider, UsageScript,
-};
+use crate::provider::{AuthBinding, AuthBindingSource, ProviderMeta, UsageScript};
 #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 use crate::provider::{ClaudeDesktopMode, ClaudeDesktopModelRoute};
 use crate::store::AppState;
@@ -118,12 +116,12 @@ fn codex_settings(base_url: &str, api_key: &str) -> Value {
 fn break_stored_settings(state: &AppState, app: &str, id: &str) -> String {
     let conn = state.db.conn.lock().unwrap();
     conn.execute(
-        "UPDATE providers SET settings_config = '{\"env\":' WHERE app_type = ?1 AND id = ?2",
+        "UPDATE provider_app_bindings SET app_config = '{\"env\":' WHERE app_type = ?1 AND provider_id = ?2",
         [app, id],
     )
     .unwrap();
     conn.query_row(
-        "SELECT settings_config || '|' || meta || '|' || is_current FROM providers WHERE app_type = ?1 AND id = ?2",
+        "SELECT app_config || '|' || app_meta || '|' || is_current FROM provider_app_bindings WHERE app_type = ?1 AND provider_id = ?2",
         [app, id],
         |row| row.get(0),
     )
@@ -138,7 +136,7 @@ fn stored_row(state: &AppState, app: &str, id: &str) -> Option<String> {
         .lock()
         .unwrap()
         .query_row(
-            "SELECT settings_config || '|' || meta || '|' || is_current FROM providers WHERE app_type = ?1 AND id = ?2",
+            "SELECT app_config || '|' || app_meta || '|' || is_current FROM provider_app_bindings WHERE app_type = ?1 AND provider_id = ?2",
             [app, id],
             |row| row.get(0),
         )
@@ -393,6 +391,5 @@ mod common_config;
 mod editor_validation;
 mod native_import;
 mod omo;
-mod universal;
 mod unreadable;
 mod usage_credentials;

@@ -195,8 +195,8 @@ fn sync_import_preserves_local_only_tables() -> Result<(), AppError> {
     {
         let conn = crate::database::lock_conn!(remote_db.conn);
         conn.execute_batch(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('remote-provider', 'claude', 'Remote Provider', '{}', '{}');
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('remote-provider', 'Remote Provider', '{}', '{}');
                  INSERT INTO proxy_request_logs (
                      request_id, provider_id, app_type, model,
                      input_tokens, output_tokens, total_cost_usd,
@@ -250,8 +250,8 @@ fn sync_import_preserves_local_only_tables() -> Result<(), AppError> {
     {
         let conn = crate::database::lock_conn!(local_db.conn);
         conn.execute_batch(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('local-provider', 'claude', 'Local Provider', '{}', '{}');
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('local-provider', 'Local Provider', '{}', '{}');
                  INSERT INTO proxy_request_logs (
                      request_id, provider_id, app_type, model,
                      input_tokens, output_tokens, total_cost_usd,
@@ -381,8 +381,8 @@ fn sync_import_keeps_local_writes_that_arrive_after_staging() -> Result<(), AppE
     {
         let conn = crate::database::lock_conn!(remote_db.conn);
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('remote-provider', 'claude', 'Remote Provider', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('remote-provider', 'Remote Provider', '{}', '{}')",
             [],
         )?;
     }
@@ -392,8 +392,8 @@ fn sync_import_keeps_local_writes_that_arrive_after_staging() -> Result<(), AppE
     {
         let conn = crate::database::lock_conn!(local_db.conn);
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('local-provider', 'claude', 'Local Provider', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('local-provider', 'Local Provider', '{}', '{}')",
             [],
         )?;
     }
@@ -466,8 +466,8 @@ fn sync_import_safety_backup_captures_late_local_writes() -> Result<(), AppError
     {
         let conn = crate::database::lock_conn!(remote_db.conn);
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('remote-provider', 'claude', 'Remote Provider', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('remote-provider', 'Remote Provider', '{}', '{}')",
             [],
         )?;
     }
@@ -478,8 +478,8 @@ fn sync_import_safety_backup_captures_late_local_writes() -> Result<(), AppError
         let conn = crate::database::lock_conn!(local_db.conn);
         conn.execute("DELETE FROM providers", [])?;
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('local-provider', 'claude', 'Local Provider', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('local-provider', 'Local Provider', '{}', '{}')",
             [],
         )?;
     }

@@ -182,6 +182,7 @@ fn native_save_rejects_global_preferences_and_requires_explicit_removal_from_sav
         .unwrap();
         let config = |native_config| ProfileConfig {
             claude_project_connection: ClaudeProjectConnection::Inherit,
+            claude_project_proxy_members: None,
             native_config,
             provider_id: None,
             model: String::new(),

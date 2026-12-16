@@ -327,6 +327,100 @@ impl Gateway {
         Ok(self.publish(prepared).await)
     }
 
+    /// 为指定项目方案构建并发布独立命名空间 `project:<profile_id>` 的 CPA 运行时：
+    /// 支持单供应商协议转换/托管 OAuth 路由，以及多供应商项目级聚合（Stack）。
+    async fn current_project(
+        &self,
+        profile_id: &str,
+        requested_model: Option<&str>,
+    ) -> Result<Arc<Kernel>, String> {
+        let namespace = format!("project:{profile_id}");
+        let _guard = self.locks.lock_for_app(&namespace).await;
+        let profile = self
+            .db
+            .get_profile(profile_id)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| format!("CPA project profile not found: {profile_id}"))?;
+        if profile.target != crate::database::ProfileTarget::Project {
+            return Err("CPA project endpoint only serves project profiles".into());
+        }
+        let payload: crate::services::profile::ProfilePayload =
+            serde_json::from_str(&profile.payload).map_err(|e| e.to_string())?;
+        if payload.claude_project_connection
+            != crate::services::profile::ClaudeProjectConnection::Proxy
+        {
+            return Err("This project profile is not configured for CPA local routing".into());
+        }
+        let providers =
+            crate::services::project_profile::connection::proxy_members(&self.db, &payload)
+                .map_err(|e| e.to_string())?;
+        let routing_policy = policy::load_routing_policy(&self.db, &AppType::Claude)?;
+        let config = self
+            .db
+            .get_proxy_config_for_app(&AppType::Claude)
+            .await
+            .map_err(|e| e.to_string())?;
+
+        let mut plan = if providers.len() > 1 {
+            let mut stack_state = StackState::default();
+            let mut members = Vec::with_capacity(providers.len());
+            for (idx, provider) in providers.into_iter().enumerate() {
+                let key = mode::stack::allocate_key(&mut stack_state, &provider);
+                let model_ids = mode::stack::claude_models(&key, &provider)
+                    .into_iter()
+                    .map(|m| m.id)
+                    .collect();
+                members.push(mode::stack::Member {
+                    key,
+                    provider,
+                    route: idx == 0,
+                    model_ids,
+                });
+            }
+            let primary_id = members[0].provider.id.clone();
+            CpaPlan::stack_with_oauth(
+                &AppType::Claude,
+                &primary_id,
+                &members,
+                self.codex_oauth.as_ref(),
+            )
+            .await?
+        } else {
+            CpaPlan::route_with_policy_and_oauth(
+                &AppType::Claude,
+                &providers[0],
+                &[],
+                config.max_retries,
+                routing_policy,
+                self.codex_oauth.as_ref(),
+            )
+            .await?
+        };
+        plan.namespace = namespace;
+        let mut prepared = self.prepare_plan(plan).await?;
+        if let Some(model) = requested_model {
+            let mut extended = (*prepared.kernel.plan).clone();
+            if extended.include_requested_model(model)? {
+                let logging = self
+                    .db
+                    .get_global_proxy_config()
+                    .await
+                    .map_err(|e| e.to_string())?
+                    .enable_logging;
+                prepared.kernel = Kernel::start(
+                    self.db.clone(),
+                    extended,
+                    &core_binary()?,
+                    logging,
+                    self.codex_oauth.clone(),
+                )
+                .await?;
+                self.track(&prepared.kernel).await?;
+            }
+        }
+        Ok(self.publish(prepared).await)
+    }
+
     pub async fn invalidate(&self, app: &AppType) {
         self.invalidate_namespace(app.as_str()).await;
     }
@@ -719,6 +813,117 @@ pub(crate) async fn forward_gateway(
         timeouts.non_streaming_timeout,
         move |cpa, requested_model| async move {
             cpa.current_universal(&config, requested_model.as_deref())
+                .await
+        },
+    )
+    .await
+}
+
+/// `GET /project/:profile_id/v1/models` — 项目级 CPA 聚合模型目录。
+pub(crate) async fn handle_project_models(
+    State(state): State<ProxyState>,
+    axum::extract::Path(profile_id): axum::extract::Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, ProxyError> {
+    let profile = state
+        .db
+        .get_profile(&profile_id)
+        .map_err(|e| ProxyError::DatabaseError(e.to_string()))?
+        .ok_or_else(|| ProxyError::InvalidRequest("Project profile not found".into()))?;
+    let payload: crate::services::profile::ProfilePayload =
+        serde_json::from_str(&profile.payload).map_err(|e| ProxyError::ConfigError(e.to_string()))?;
+    let providers = crate::services::project_profile::connection::proxy_members(&state.db, &payload)
+        .map_err(|e| ProxyError::ConfigError(e.to_string()))?;
+
+    let mut seen = HashSet::new();
+    let mut items: Vec<(String, String)> = Vec::new();
+    let mut stack_state = StackState::default();
+    let multi = providers.len() > 1;
+    for (idx, provider) in providers.iter().enumerate() {
+        if idx == 0 || !multi {
+            if let Ok(declared) = CpaPlan::declared_model_aliases(&AppType::Claude, provider) {
+                for alias in declared {
+                    if seen.insert(alias.clone()) {
+                        items.push((alias, provider.name.clone()));
+                    }
+                }
+            }
+        }
+        if multi {
+            let key = mode::stack::allocate_key(&mut stack_state, provider);
+            for model in mode::stack::claude_models(&key, provider) {
+                if seen.insert(model.id.clone()) {
+                    items.push((model.id, provider.name.clone()));
+                }
+            }
+        }
+    }
+    items.sort_by(|a, b| a.0.cmp(&b.0));
+
+    if headers.contains_key("anthropic-version") {
+        let data: Vec<Value> = items
+            .into_iter()
+            .map(|(id, owner)| {
+                json!({
+                    "type": "model",
+                    "id": id,
+                    "display_name": id,
+                    "owned_by": owner,
+                })
+            })
+            .collect();
+        Ok(Json(json!({ "data": data, "has_more": false })).into_response())
+    } else {
+        let data: Vec<Value> = items
+            .into_iter()
+            .map(|(id, owner)| {
+                json!({
+                    "id": id,
+                    "object": "model",
+                    "owned_by": owner,
+                })
+            })
+            .collect();
+        Ok(Json(json!({ "object": "list", "data": data })).into_response())
+    }
+}
+
+/// Forward requests arriving at `/project/:profile_id/v1/...` through the project-scoped CPA kernel.
+pub(crate) async fn forward_project(
+    State(state): State<ProxyState>,
+    axum::extract::Path((profile_id, rest)): axum::extract::Path<(String, String)>,
+    request: Request,
+) -> Result<Response, ProxyError> {
+    let (parts, body) = request.into_parts();
+    let raw_path = if rest.starts_with('/') {
+        rest
+    } else {
+        format!("/{rest}")
+    };
+    let (_, path) = checked_endpoint(AppType::Claude, &raw_path)?;
+    if parts.headers.contains_key(header::UPGRADE) {
+        return Ok((
+            StatusCode::UPGRADE_REQUIRED,
+            "Project CPA gateway currently accepts HTTP/SSE requests",
+        )
+            .into_response());
+    }
+    let config = state
+        .db
+        .get_proxy_config_for_app(&AppType::Claude)
+        .await
+        .map_err(|e| ProxyError::DatabaseError(e.to_string()))?;
+
+    forward_with_kernel(
+        state,
+        parts,
+        body,
+        path,
+        config.streaming_first_byte_timeout,
+        config.streaming_idle_timeout,
+        config.non_streaming_timeout,
+        move |cpa, requested_model| async move {
+            cpa.current_project(&profile_id, requested_model.as_deref())
                 .await
         },
     )

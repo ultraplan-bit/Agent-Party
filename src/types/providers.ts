@@ -298,59 +298,106 @@ export interface CodexCatalogModel {
 export type ClaudeApiKeyField = "ANTHROPIC_AUTH_TOKEN" | "ANTHROPIC_API_KEY";
 
 // ============================================================================
-// 统一供应商（Universal Provider）- 跨应用共享配置
+// 统一供应商库（Unified Provider Library）- 跨 Agent 与项目共享的一等连接资源
 // ============================================================================
 
-// 统一供应商的应用启用状态
-export interface UniversalProviderApps {
-  claude: boolean;
-  codex: boolean;
-  gemini: boolean;
+export type ProviderProtocol =
+  | "anthropic"
+  | "openai_responses"
+  | "openai_chat"
+  | "gemini"
+  | "bedrock"
+  | "vertex"
+  | "azure"
+  | "mistral"
+  | "official";
+
+export type ProviderAuth =
+  | {
+      type: "static_key";
+      secret: string;
+      authScheme?: string;
+      secretEnvVar?: string;
+    }
+  | {
+      type: "managed_account";
+      authProvider: string;
+      accountId?: string;
+    }
+  | {
+      type: "native_login";
+    };
+
+export interface UnifiedConnection {
+  baseUrl: string;
+  isFullUrl: boolean;
+  endpointAutoSelect?: boolean;
+  auth: ProviderAuth;
+  headers?: Record<string, string>;
+  proxyUrl?: string;
+  customUserAgent?: string;
+  localProxyRequestOverrides?: LocalProxyRequestOverrides;
+  officialApp?: string;
+  defaultModel?: string;
 }
 
-// Claude 模型配置
-export interface ClaudeModelConfig {
-  model?: string;
-  haikuModel?: string;
-  sonnetModel?: string;
-  opusModel?: string;
-}
-
-// Codex 模型配置
-export interface CodexModelConfig {
-  model?: string;
-  reasoningEffort?: string;
-}
-
-// Gemini 模型配置
-export interface GeminiModelConfig {
-  model?: string;
-}
-
-// 各应用的模型配置
-export interface UniversalProviderModels {
-  claude?: ClaudeModelConfig;
-  codex?: CodexModelConfig;
-  gemini?: GeminiModelConfig;
-}
-
-// 统一供应商（跨应用共享配置）
-export interface UniversalProvider {
+export interface UnifiedProvider {
   id: string;
   name: string;
-  providerType: string; // "newapi" | "custom" 等
-  apps: UniversalProviderApps;
-  baseUrl: string;
-  apiKey: string;
-  models: UniversalProviderModels;
+  protocol: ProviderProtocol;
+  category?: string;
+  connection: UnifiedConnection;
+  endpoints?: Record<string, CustomEndpoint>;
   websiteUrl?: string;
   notes?: string;
   icon?: string;
   iconColor?: string;
-  meta?: ProviderMeta;
-  createdAt?: number;
   sortIndex?: number;
+  createdAt?: number;
+  updatedAt?: number;
+  billingMultiplier?: string;
+  limitDailyUsd?: string;
+  limitMonthlyUsd?: string;
+  usageScript?: UsageScript;
+  meta?: ProviderMeta;
 }
 
-// 统一供应商映射（id -> UniversalProvider）
-export type UniversalProvidersMap = Record<string, UniversalProvider>;
+export interface ProviderAppBinding {
+  providerId: string;
+  appType: string;
+  isCurrent: boolean;
+  inFailoverQueue: boolean;
+  sortIndex?: number;
+  enabledInLive: boolean;
+  providerKey?: string;
+  appConfig: Record<string, unknown>;
+  appMeta: ProviderMeta;
+}
+
+export type TargetMode =
+  | "global_direct"
+  | "global_proxy"
+  | "project_direct"
+  | "project_proxy"
+  | "additive_live";
+
+export interface TargetCompatibility {
+  compatible: boolean;
+  requiresProxy: boolean;
+  reason?: string;
+}
+
+export interface ProviderReference {
+  kind:
+    | "current_direct"
+    | "proxy_route"
+    | "stack_member"
+    | "failover_queue"
+    | "additive_live"
+    | "global_profile"
+    | "project_profile"
+    | "project_proxy_member"
+    | string;
+  scope: string;
+  label: string;
+}

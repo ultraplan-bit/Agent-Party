@@ -74,7 +74,7 @@ fn an_unreadable_provider_is_left_out_of_the_tray_instead_of_breaking_it() {
         .lock()
         .unwrap()
         .execute(
-            "UPDATE providers SET meta = '{' WHERE app_type = 'codex' AND id = 'broken'",
+            "UPDATE provider_app_bindings SET app_meta = '{' WHERE app_type = 'codex' AND provider_id = 'broken'",
             [],
         )
         .unwrap();
@@ -116,7 +116,7 @@ fn the_tray_still_builds_when_the_provider_in_use_is_unreadable() {
         .lock()
         .unwrap()
         .execute(
-            "UPDATE providers SET meta = '{' WHERE app_type = 'codex' AND id = 'broken'",
+            "UPDATE provider_app_bindings SET app_meta = '{' WHERE app_type = 'codex' AND provider_id = 'broken'",
             [],
         )
         .unwrap();

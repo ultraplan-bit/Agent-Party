@@ -243,21 +243,24 @@ mod tests {
             remove: vec!["https://original.example/".into()],
         };
         for app in [AppType::Claude, AppType::Codex] {
+            let shared_id = format!("{}-shared", app.as_str());
+            let copy_id = format!("{}-project-copy", app.as_str());
             let settings = if app == AppType::Claude {
                 json!({"env": {"ANTHROPIC_BASE_URL":"https://original.example", "ANTHROPIC_AUTH_TOKEN":"fixture-key"}})
             } else {
                 json!({"auth":{"OPENAI_API_KEY":"fixture-key"},"config":"model_provider = \"custom\"\n[model_providers.custom]\nname = \"Custom\"\nbase_url = \"https://original.example\"\nwire_api = \"responses\"\n"})
             };
-            let mut original = Provider::with_id("shared".into(), "Shared".into(), settings, None);
+            let mut original =
+                Provider::with_id(shared_id.clone(), "Shared".into(), settings, None);
             original.meta = Some(
                 serde_json::from_value(json!({"custom_endpoints": {
                     "https://original.example": {"url":"https://original.example", "addedAt": 11}
                 }}))
                 .unwrap(),
             );
-            for id in ["shared", "project-copy"] {
+            for id in [&shared_id, &copy_id] {
                 let mut copy = original.clone();
-                copy.id = id.into();
+                copy.id = id.clone();
                 ProviderService::add_from_editor(
                     &state,
                     app.clone(),
@@ -268,13 +271,13 @@ mod tests {
                 .unwrap();
             }
             let mut edited = original;
-            edited.id = "project-copy".into();
+            edited.id = copy_id.clone();
             edited.name = "Updated".into();
             let update = |provider: &Provider, editor, delta| {
                 ProviderService::update_from_editor_with_endpoints(
                     &state,
                     app.clone(),
-                    Some("project-copy"),
+                    Some(copy_id.as_str()),
                     provider.clone(),
                     editor,
                     Some(delta),
@@ -297,7 +300,7 @@ mod tests {
             assert_eq!(
                 state
                     .db
-                    .get_provider_by_id("project-copy", &app)
+                    .get_provider_by_id(&copy_id, &app)
                     .unwrap()
                     .unwrap()
                     .name,
@@ -305,13 +308,13 @@ mod tests {
             );
             state
                 .db
-                .add_custom_endpoint(&app, "project-copy", "https://concurrent.example")
+                .add_custom_endpoint(&app, &copy_id, "https://concurrent.example")
                 .unwrap();
             update(&edited, Some(connection()), changes()).unwrap();
             update(&edited, Some(connection()), changes()).unwrap();
             let saved = state.db.get_all_providers(&app).unwrap();
-            assert_eq!(saved["project-copy"].name, "Updated");
-            let urls = &saved["project-copy"]
+            assert_eq!(saved[&copy_id].name, "Updated");
+            let urls = &saved[&copy_id]
                 .meta
                 .as_ref()
                 .unwrap()
@@ -319,12 +322,20 @@ mod tests {
             assert_eq!(urls.len(), 2);
             assert!(urls.contains_key("https://new.example"));
             assert!(urls.contains_key("https://concurrent.example"));
-            let shared = &saved["shared"].meta.as_ref().unwrap().custom_endpoints;
+            let shared = &saved[&shared_id].meta.as_ref().unwrap().custom_endpoints;
             assert_eq!(shared.len(), 1);
             assert_eq!(shared["https://original.example"].added_at, 11);
-            let count: i64 = state.db.conn.lock().unwrap().query_row(
-                "SELECT count(*) FROM provider_endpoints WHERE app_type = ?1 AND provider_id = 'project-copy'", [&app], |row| row.get(0),
-            ).unwrap();
+            let count: i64 = state
+                .db
+                .conn
+                .lock()
+                .unwrap()
+                .query_row(
+                    "SELECT count(*) FROM provider_endpoints WHERE provider_id = ?1",
+                    [&copy_id],
+                    |row| row.get(0),
+                )
+                .unwrap();
             assert_eq!(count, 2);
         }
     }

@@ -1,0 +1,252 @@
+//! 统一供应商库核心数据模型：连接本体、Agent 绑定、兼容性校验与引用追踪。
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashMap;
+
+use super::{LocalProxyRequestOverrides, ProviderMeta, UsageScript};
+use crate::settings::CustomEndpoint;
+
+/// 统一供应商的上游协议类型。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderProtocol {
+    #[default]
+    Anthropic,
+    OpenAiResponses,
+    OpenAiChat,
+    Gemini,
+    Bedrock,
+    Vertex,
+    Azure,
+    Mistral,
+    /// Agent 原生官方登录或托管账号入口（无自定义 API 协议端点）。
+    Official,
+}
+
+impl ProviderProtocol {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Anthropic => "anthropic",
+            Self::OpenAiResponses => "openai_responses",
+            Self::OpenAiChat => "openai_chat",
+            Self::Gemini => "gemini",
+            Self::Bedrock => "bedrock",
+            Self::Vertex => "vertex",
+            Self::Azure => "azure",
+            Self::Mistral => "mistral",
+            Self::Official => "official",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "anthropic" | "anthropic_messages" | "anthropic-messages" | "claude" => {
+                Some(Self::Anthropic)
+            }
+            "openai_responses" | "openai-responses" | "responses" | "codex_responses" => {
+                Some(Self::OpenAiResponses)
+            }
+            "openai_chat"
+            | "openai-chat"
+            | "openai_completions"
+            | "openai-completions"
+            | "chat_completions"
+            | "chat"
+            | "openai" => Some(Self::OpenAiChat),
+            "gemini" | "gemini_native" | "google-generative-ai" | "google-genai" => {
+                Some(Self::Gemini)
+            }
+            "bedrock" | "bedrock_converse" | "bedrock-converse-stream" => Some(Self::Bedrock),
+            "vertex" | "vertexai" => Some(Self::Vertex),
+            "azure" | "azure-completions" | "azure-responses" => Some(Self::Azure),
+            "mistral" | "mistral-conversations" => Some(Self::Mistral),
+            "official" => Some(Self::Official),
+            _ => None,
+        }
+    }
+}
+
+/// 统一供应商的认证方式。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ProviderAuth {
+    /// 静态 API Key / Auth Token（或环境变量引用）。
+    #[serde(rename_all = "camelCase")]
+    StaticKey {
+        #[serde(default)]
+        secret: String,
+        /// `"bearer"` (默认) | `"api_key"` (`x-api-key` / `ANTHROPIC_API_KEY`) | `"google_api_key"`
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        auth_scheme: Option<String>,
+        /// 可选的环境变量引用（例如 DSH/Pi 使用的 `${VAR}` 或 env 名称）。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        secret_env_var: Option<String>,
+    },
+    /// 绑定到「账号中心（Auth Center）」托管账号。
+    #[serde(rename_all = "camelCase")]
+    ManagedAccount {
+        auth_provider: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account_id: Option<String>,
+    },
+    /// 走 Agent 客户端原生登录（无静态密钥）。
+    NativeLogin,
+}
+
+impl Default for ProviderAuth {
+    fn default() -> Self {
+        Self::StaticKey {
+            secret: String::new(),
+            auth_scheme: None,
+            secret_env_var: None,
+        }
+    }
+}
+
+/// 统一供应商库保存的规范化连接体（与具体 Agent 配置文件格式解耦）。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UnifiedConnection {
+    pub base_url: String,
+    pub is_full_url: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub endpoint_auto_select: Option<bool>,
+    pub auth: ProviderAuth,
+    #[serde(skip_serializing_if = "HashMap::is_empty")]
+    pub headers: HashMap<String, String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proxy_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub custom_user_agent: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub local_proxy_request_overrides: Option<LocalProxyRequestOverrides>,
+    /// 仅针对特定 Agent 的原生官方入口（如 `"claude"`, `"codex"`, `"gemini"`, `"workbuddy"`）。
+    /// 非官方通用供应商为 `None`，可跨所有兼容 Agent 复用。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub official_app: Option<String>,
+    /// 可选推荐默认模型。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_model: Option<String>,
+}
+
+/// 统一供应商库一等实体（单一事实源，无 `app_type` 分裂）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnifiedProvider {
+    pub id: String,
+    pub name: String,
+    pub protocol: ProviderProtocol,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    pub connection: UnifiedConnection,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub endpoints: HashMap<String, CustomEndpoint>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub website_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort_index: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub billing_multiplier: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit_daily_usd: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit_monthly_usd: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage_script: Option<UsageScript>,
+    /// 通用非 Agent 专属扩展元信息。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<ProviderMeta>,
+}
+
+/// 供应商在某个具体 Agent 上的使用绑定（启用/故障转移/原生覆盖）。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderAppBinding {
+    pub provider_id: String,
+    pub app_type: String,
+    #[serde(default)]
+    pub is_current: bool,
+    #[serde(default)]
+    pub in_failover_queue: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort_index: Option<usize>,
+    #[serde(default)]
+    pub enabled_in_live: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provider_key: Option<String>,
+    /// 该 Agent 专属的原生配置片段与透传字段（非连接本体）。
+    #[serde(default)]
+    pub app_config: Value,
+    /// 该 Agent 专属的元数据覆盖（如 Claude Desktop modelRoutes、stackModels、OMO 等）。
+    #[serde(default)]
+    pub app_meta: ProviderMeta,
+}
+
+/// 目标部署/适配模式，用于能力矩阵校验。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TargetMode {
+    GlobalDirect,
+    GlobalProxy,
+    ProjectDirect,
+    ProjectProxy,
+    AdditiveLive,
+}
+
+/// 单个供应商对指定目标的转译兼容性结论。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TargetCompatibility {
+    pub compatible: bool,
+    pub requires_proxy: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+impl TargetCompatibility {
+    pub fn ok() -> Self {
+        Self {
+            compatible: true,
+            requires_proxy: false,
+            reason: None,
+        }
+    }
+
+    pub fn via_proxy(reason: impl Into<String>) -> Self {
+        Self {
+            compatible: true,
+            requires_proxy: true,
+            reason: Some(reason.into()),
+        }
+    }
+
+    pub fn unsupported(reason: impl Into<String>) -> Self {
+        Self {
+            compatible: false,
+            requires_proxy: false,
+            reason: Some(reason.into()),
+        }
+    }
+}
+
+/// 全域删除保护的引用定位项。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderReference {
+    /// `"current_direct"` | `"proxy_route"` | `"stack_member"` | `"failover_queue"`
+    /// | `"additive_live"` | `"global_profile"` | `"project_profile"` | `"project_proxy_member"`
+    pub kind: String,
+    pub scope: String,
+    pub label: String,
+}

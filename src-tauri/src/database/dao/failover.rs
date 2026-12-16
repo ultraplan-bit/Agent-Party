@@ -29,10 +29,11 @@ impl Database {
 
         let mut stmt = conn
             .prepare(
-                "SELECT id, name, sort_index, notes
-                 FROM providers
-                 WHERE app_type = ?1 AND in_failover_queue = 1
-                 ORDER BY COALESCE(sort_index, 999999), id ASC",
+                "SELECT p.id, p.name, COALESCE(b.sort_index, p.sort_index) AS eff_sort, p.notes
+                 FROM provider_app_bindings b
+                 INNER JOIN providers p ON p.id = b.provider_id
+                 WHERE b.app_type = ?1 AND b.in_failover_queue = 1
+                 ORDER BY COALESCE(eff_sort, 999999), p.id ASC",
             )
             .map_err(|e| AppError::Database(e.to_string()))?;
 
@@ -71,7 +72,9 @@ impl Database {
         let conn = lock_conn!(self.conn);
 
         conn.execute(
-            "UPDATE providers SET in_failover_queue = 1 WHERE id = ?1 AND app_type = ?2",
+            "INSERT INTO provider_app_bindings (provider_id, app_type, in_failover_queue)
+             VALUES (?1, ?2, 1)
+             ON CONFLICT(provider_id, app_type) DO UPDATE SET in_failover_queue = 1",
             rusqlite::params![provider_id, app_type],
         )
         .map_err(|e| AppError::Database(e.to_string()))?;
@@ -89,7 +92,8 @@ impl Database {
 
         // 1. 从队列中移除
         conn.execute(
-            "UPDATE providers SET in_failover_queue = 0 WHERE id = ?1 AND app_type = ?2",
+            "UPDATE provider_app_bindings SET in_failover_queue = 0
+             WHERE provider_id = ?1 AND app_type = ?2",
             rusqlite::params![provider_id, app_type],
         )
         .map_err(|e| AppError::Database(e.to_string()))?;
@@ -125,16 +129,18 @@ mod tests {
             db.add_custom_endpoint(&AppType::Claude, id, &format!("https://{id}.example.com"))
                 .unwrap();
         }
-        let other_app = Provider::with_id("a".into(), "other app".into(), json!({}), None);
+        let other_app = Provider::with_id("codex-only".into(), "other app".into(), json!({}), None);
         db.save_provider(&AppType::Codex, &other_app).unwrap();
-        db.add_custom_endpoint(&AppType::Codex, "a", "https://codex.example.com")
+        db.add_custom_endpoint(&AppType::Codex, "codex-only", "https://codex.example.com")
             .unwrap();
 
         let all = db.get_all_providers(&AppType::Claude).unwrap();
-        assert_eq!(
-            all.keys().map(String::as_str).collect::<Vec<_>>(),
-            ["outside", "b", "a"]
-        );
+        let claude_ids: Vec<&str> = all
+            .keys()
+            .map(String::as_str)
+            .filter(|id| *id != "codex-only")
+            .collect();
+        assert_eq!(claude_ids, ["outside", "b", "a"]);
         let queued = db.get_failover_providers(&AppType::Claude).unwrap();
         let queue = db.get_failover_queue(&AppType::Claude).unwrap();
         assert_eq!(

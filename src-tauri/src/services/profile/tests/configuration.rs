@@ -44,6 +44,7 @@ fn manual_profile_edits_are_scoped_and_not_overwritten_by_global_autosave() {
         .unwrap();
     let config = ProfileConfig {
         claude_project_connection: ClaudeProjectConnection::Inherit,
+        claude_project_proxy_members: None,
         native_config: None,
         provider_id: None,
         model: "project-independent-model".to_string(),
@@ -190,6 +191,7 @@ fn claude_project_connection_saves_and_copies_without_credentials_or_cross_agent
     );
     let config = ProfileConfig {
         claude_project_connection: ClaudeProjectConnection::Direct,
+        claude_project_proxy_members: None,
         native_config: None,
         provider_id: Some(provider.id.clone()),
         model: "project-model".into(),
@@ -212,13 +214,10 @@ fn claude_project_connection_saves_and_copies_without_credentials_or_cross_agent
         payload.claude_project_connection,
         ClaudeProjectConnection::Direct
     );
-    let private = state.db.project_provider(&profile.id).unwrap().unwrap();
-    assert_eq!(payload.providers.claude.as_ref(), Some(&private.id));
-    assert_ne!(private.id, provider.id);
-    assert_eq!(private.settings_config, provider.settings_config);
-    assert!(!state
+    assert_eq!(payload.providers.claude.as_ref(), Some(&provider.id));
+    assert!(state
         .db
-        .provider_exists(&private.id, &AppType::Claude)
+        .provider_exists(&provider.id, &AppType::Claude)
         .unwrap());
     assert!(!saved.payload.contains("project-test-token"));
     assert!(!saved.payload.contains("https://project.example"));
@@ -232,15 +231,12 @@ fn claude_project_connection_saves_and_copies_without_credentials_or_cross_agent
         crate::database::ProfileTarget::Project,
     )
     .unwrap();
-    let duplicate = state.db.project_provider(&copied.id).unwrap().unwrap();
-    assert_eq!(duplicate.settings_config, private.settings_config);
-    assert_ne!(duplicate.id, private.id);
     let copied: ProfilePayload = serde_json::from_str(&copied.payload).unwrap();
     assert_eq!(
         copied.claude_project_connection,
         payload.claude_project_connection
     );
-    assert_eq!(copied.providers.claude, Some(duplicate.id));
+    assert_eq!(copied.providers.claude, Some(provider.id.clone()));
 
     let saved = ProfileService::update_config(
         &state,
@@ -248,6 +244,7 @@ fn claude_project_connection_saves_and_copies_without_credentials_or_cross_agent
         ProfileScope::Codex,
         ProfileConfig {
             claude_project_connection: ClaudeProjectConnection::Inherit,
+            claude_project_proxy_members: None,
             provider_id: None,
             ..config
         },
@@ -272,10 +269,7 @@ fn claude_project_connection_saves_and_copies_without_credentials_or_cross_agent
         codex_copy.claude_project_connection,
         ClaudeProjectConnection::Inherit
     );
-    assert_eq!(
-        state.db.project_provider(&profile.id).unwrap().unwrap().id,
-        private.id
-    );
+    assert_eq!(payload.providers.claude.as_deref(), Some(provider.id.as_str()));
     payload.clear_scope(ProfileScope::Codex);
     assert_eq!(
         payload.claude_project_connection,
@@ -321,7 +315,7 @@ fn claude_project_connection_rejects_invalid_inputs_without_saving() {
         .lock()
         .unwrap()
         .execute(
-            "UPDATE providers SET settings_config = ?1 WHERE id = 'unreadable' AND app_type = 'claude'",
+            "UPDATE providers SET connection_config = ?1 WHERE id = 'unreadable'",
             ["{invalid"],
         )
         .unwrap();
@@ -340,6 +334,7 @@ fn claude_project_connection_rejects_invalid_inputs_without_saving() {
             scope,
             ProfileConfig {
                 claude_project_connection: ClaudeProjectConnection::Direct,
+                claude_project_proxy_members: None,
                 native_config: None,
                 provider_id: provider_id.map(str::to_string),
                 model: String::new(),

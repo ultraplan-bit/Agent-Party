@@ -42,7 +42,7 @@ fn normalized_url(url: &str) -> Result<String, AppError> {
 }
 
 impl crate::provider::EndpointChanges {
-    pub(super) fn normalize(&mut self) -> Result<(), AppError> {
+    pub(crate) fn normalize(&mut self) -> Result<(), AppError> {
         for url in self.add.iter_mut().chain(&mut self.remove) {
             *url = normalized_url(url)?;
         }

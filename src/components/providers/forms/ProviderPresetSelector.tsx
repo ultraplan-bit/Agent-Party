@@ -17,7 +17,6 @@ import type { PiProviderPreset } from "@/config/piProviderPresets";
 import type { OmpProviderPreset } from "@/config/ompProviderPresets";
 import type { ProviderCategory } from "@/types";
 import type { AppId } from "@/lib/api";
-import type { UniversalProviderPreset } from "@/config/universalProviderPresets";
 import { usePresetStep, type SmartFillPayload } from "./presetStep";
 import {
   familyDisplayName,
@@ -71,8 +70,6 @@ interface ProviderPresetSelectorProps {
   /** 旧的分类名表，保留给调用方；v7 的分类由预设字段推算 */
   presetCategoryLabels?: Record<string, string>;
   onPresetChange: (value: string) => void;
-  onUniversalPresetSelect?: (preset: UniversalProviderPreset) => void;
-  onManageUniversalProviders?: () => void;
   category?: ProviderCategory;
   barAction?: React.ReactNode;
   onSmartFill?: (payload: SmartFillPayload) => void;
@@ -86,8 +83,6 @@ export function ProviderPresetSelector({
   selectedPresetId,
   presetEntries,
   onPresetChange,
-  onUniversalPresetSelect,
-  onManageUniversalProviders,
   barAction,
   onSmartFill,
 }: Readonly<ProviderPresetSelectorProps>) {
@@ -135,8 +130,6 @@ export function ProviderPresetSelector({
         appId={step.appId}
         entries={availablePresets}
         onPick={pick}
-        onUniversalPresetSelect={onUniversalPresetSelect}
-        onManageUniversalProviders={onManageUniversalProviders}
         reusableProviders={step.reusableProviders}
         onSmartFill={handleSmartFill}
       />,
@@ -159,8 +152,6 @@ export function ProviderPresetSelector({
             entries={availablePresets}
             onPick={onPresetChange}
             selectedPresetId={selectedPresetId}
-            onUniversalPresetSelect={onUniversalPresetSelect}
-            onManageUniversalProviders={onManageUniversalProviders}
           />
         </div>
         {entry && versions.length > 1 && (

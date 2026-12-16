@@ -390,7 +390,7 @@ fn break_row(db: &Database, app: &str, id: &str) {
         .lock()
         .unwrap()
         .execute(
-            "UPDATE providers SET meta = '{' WHERE app_type = ?1 AND id = ?2",
+            "UPDATE provider_app_bindings SET app_meta = '{' WHERE app_type = ?1 AND provider_id = ?2",
             [app, id],
         )
         .unwrap();

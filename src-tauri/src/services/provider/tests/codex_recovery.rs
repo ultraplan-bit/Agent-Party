@@ -130,9 +130,9 @@ fn add_first_managed_codex_current_failure_rolls_forward_on_recovery() {
             let conn = state.db.conn.lock().expect("lock database");
             conn.execute_batch(
                 "CREATE TRIGGER reject_first_managed_current_update
-                 BEFORE UPDATE OF is_current ON providers
+                 BEFORE UPDATE OF is_current ON provider_app_bindings
                  WHEN NEW.app_type = 'codex'
-                   AND NEW.id = 'managed-first'
+                   AND NEW.provider_id = 'managed-first'
                    AND NEW.is_current = 1
                  BEGIN
                    SELECT RAISE(ABORT, 'forced first managed Codex current failure');
@@ -357,9 +357,9 @@ fn managed_codex_switch_db_current_failure_rolls_forward_on_recovery() {
             let conn = state.db.conn.lock().expect("lock database");
             conn.execute_batch(
                 "CREATE TRIGGER reject_managed_b_current_update
-                 BEFORE UPDATE OF is_current ON providers
+                 BEFORE UPDATE OF is_current ON provider_app_bindings
                  WHEN NEW.app_type = 'codex'
-                   AND NEW.id = 'managed-b'
+                   AND NEW.provider_id = 'managed-b'
                    AND NEW.is_current = 1
                  BEGIN
                    SELECT RAISE(ABORT, 'forced managed Codex current failure');

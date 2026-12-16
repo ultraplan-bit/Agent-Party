@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useId, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { useUnsavedChanges } from "@/lib/unsavedChanges";
 import { parse as parseToml } from "smol-toml";
@@ -42,7 +43,6 @@ const EditProviderDialog = lazy(() =>
     default: m.EditProviderDialog,
   })),
 );
-const ProjectProviderEditor = lazy(() => import("./ProjectProviderEditor"));
 const ProfileAddProvider = lazy(() => import("./ProfileAddProvider"));
 
 export type ProfileWorkspaceView =
@@ -202,7 +202,6 @@ function ProfileEditForm({
   prompts: Record<string, Prompt>;
 }) {
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
   const id = useId();
   const project = profile.target === "project";
   const saving = useRef(false);
@@ -211,10 +210,6 @@ function ProfileEditForm({
   const [editingProvider, setEditingProvider] = useState<Provider | null>(null);
   const [providerSearch, setProviderSearch] = useState<string | null>(null);
   const [addingProvider, setAddingProvider] = useState(false);
-  const [creatingProjectProvider, setCreatingProjectProvider] = useState(false);
-  const [projectDraft, setProjectDraft] = useState<Provider>();
-  const projectEditing =
-    project && (creatingProjectProvider || Boolean(editingProvider));
   const [focusProjectProvider, setFocusProjectProvider] = useState(false);
   const [workspaceReviewView, setWorkspaceReviewView] =
     useState<ProfileWorkspaceView | null>(null);
@@ -247,7 +242,6 @@ function ProfileEditForm({
   const [promptDialogOpen, setPromptDialogOpen] = useState(false);
   const childOpen =
     Boolean(editingProvider) ||
-    creatingProjectProvider ||
     addingProvider ||
     resourceDialogOpen ||
     promptDialogOpen;
@@ -276,23 +270,7 @@ function ProfileEditForm({
   }, [workspaceView]);
   const [resourceSearch, setResourceSearch] = useState("");
   const savedProviderId = profile.payload.providers[scope] ?? null;
-  const savedDirect =
-    project &&
-    scope === "claude" &&
-    profile.payload.claudeProjectConnection === "direct";
-  const privateConnection = useQuery({
-    queryKey: ["project-provider", profile.id, savedProviderId],
-    queryFn: () => profilesApi.getProjectProvider(profile.id),
-    enabled: savedDirect && Boolean(savedProviderId),
-    networkMode: "always",
-    retry: false,
-    gcTime: 0,
-  });
-  const savedProvider = savedDirect
-    ? privateConnection.data?.id === savedProviderId
-      ? privateConnection.data
-      : undefined
-    : providers[savedProviderId ?? ""];
+  const savedProvider = providers[savedProviderId ?? ""];
   const buildProfileConfig = (): ProfileConfig => {
     const defaults = providerModelDefaults(savedProvider, scope);
     return {
@@ -301,6 +279,9 @@ function ProfileEditForm({
         ? {
             claudeProjectConnection:
               profile.payload.claudeProjectConnection ?? "inherit",
+            claudeProjectProxyMembers: [
+              ...(profile.payload.claudeProjectProxyMembers ?? []),
+            ],
           }
         : {}),
       model: profile.payload.models?.[scope] ?? defaults.model,
@@ -321,6 +302,9 @@ function ProfileEditForm({
     JSON.stringify({
       name: draftName,
       ...draftConfig,
+      claudeProjectProxyMembers: [
+        ...(draftConfig.claudeProjectProxyMembers ?? []),
+      ].sort(),
       mcpIds: [...draftConfig.mcpIds].sort(),
       skillIds: [...draftConfig.skillIds].sort(),
       modelSettings: Object.fromEntries(
@@ -329,15 +313,9 @@ function ProfileEditForm({
           .sort(([a], [b]) => a.localeCompare(b)),
       ),
     });
-  const selectedProjectDraft =
-    config.claudeProjectConnection === "direct" &&
-    projectDraft?.id === config.providerId
-      ? projectDraft
-      : undefined;
   const draft = serializeDraft(name, config);
   const initialDraft = useRef(draft);
-  // A private address/key edit keeps the same provider ID. Credentials stay out of the serialized profile.
-  const dirty = draft !== initialDraft.current || Boolean(selectedProjectDraft);
+  const dirty = draft !== initialDraft.current;
   const savedDraft = useRef(config);
   const syncDraft = (savedName: string, savedConfig: ProfileConfig) => {
     savedDraft.current = savedConfig;
@@ -347,7 +325,6 @@ function ProfileEditForm({
   };
   useUnsavedChanges(dirty, () => {
     syncDraft(profile.name, buildProfileConfig());
-    setProjectDraft(undefined);
     setWorkspaceReview(null);
   });
   useEffect(() => {
@@ -359,29 +336,19 @@ function ProfileEditForm({
     if (dirty) setConfirmDiscard(true);
     else onClose();
   };
-  const projectDirect =
-    project &&
-    scope === "claude" &&
-    config.claudeProjectConnection === "direct";
-  const privateProvider =
-    projectDraft ?? (savedDirect ? savedProvider : undefined);
-  const provider =
-    projectDirect && privateProvider?.id === config.providerId
-      ? privateProvider
-      : savedDirect && savedProviderId === config.providerId
-        ? undefined
-        : providers[config.providerId ?? ""];
-  const loadingProvider =
-    projectDirect &&
-    config.providerId === savedProviderId &&
-    savedDirect &&
-    Boolean(savedProviderId) &&
-    privateConnection.isPending;
-  const missingProjectProvider = projectDirect && !provider;
-  const closeProjectEditor = () => {
-    setCreatingProjectProvider(false);
-    setEditingProvider(null);
-  };
+  const projectConnection =
+    project && scope === "claude"
+      ? (config.claudeProjectConnection ?? "inherit")
+      : "inherit";
+  const projectDirect = projectConnection === "direct";
+  const projectProxy = projectConnection === "proxy";
+  const provider = providers[config.providerId ?? ""];
+  const hasProxyMembers = (config.claudeProjectProxyMembers ?? []).some(
+    (memberId) => Boolean(providers[memberId]),
+  );
+  const missingProjectProvider =
+    (projectDirect && !provider) ||
+    (projectProxy && !provider && !hasProxyMembers);
   const checkingConnection =
     connectionStatus.isPending && !connectionStatus.data;
   useEffect(() => {
@@ -473,22 +440,19 @@ function ProfileEditForm({
         scope,
         name: savedName,
         config: savedConfig,
-        ...(selectedProjectDraft
-          ? { projectProvider: selectedProjectDraft }
-          : {}),
       });
       const storedId = saved?.payload?.providers[scope];
       syncDraft(savedName, {
         ...savedConfig,
         providerId: storedId === undefined ? savedConfig.providerId : storedId,
+        ...(project && scope === "claude"
+          ? {
+              claudeProjectProxyMembers: [
+                ...(saved?.payload?.claudeProjectProxyMembers ?? []),
+              ],
+            }
+          : {}),
       });
-      setProjectDraft(undefined);
-      if (projectDirect && selectedProjectDraft && storedId) {
-        queryClient.setQueryData(["project-provider", profile.id, storedId], {
-          ...selectedProjectDraft,
-          id: storedId,
-        });
-      }
       if (apply && project && projectPath) {
         await deployment.deployToProject(profile.id, projectPath);
         return;
@@ -715,13 +679,24 @@ function ProfileEditForm({
                 scope={scope}
                 onClose={() => setAddingProvider(false)}
                 onAdded={(added) => {
-                  setConfig((current) =>
-                    applyProviderModelDefaults(
+                  setConfig((current) => {
+                    const next = applyProviderModelDefaults(
                       { ...current, providerId: added.id },
                       added,
                       scope,
-                    ),
-                  );
+                    );
+                    if (
+                      project &&
+                      scope === "claude" &&
+                      current.claudeProjectConnection === "proxy"
+                    ) {
+                      const existing = current.claudeProjectProxyMembers ?? [];
+                      next.claudeProjectProxyMembers = existing.includes(added.id)
+                        ? existing
+                        : [added.id, ...existing];
+                    }
+                    return next;
+                  });
                   setAddingProvider(false);
                 }}
               />
@@ -768,7 +743,7 @@ function ProfileEditForm({
             >
               {!workspaceView && (
                 <fieldset
-                  disabled={Boolean(editingProvider) || creatingProjectProvider}
+                  disabled={Boolean(editingProvider)}
                   data-unsaved-ignore
                   className="min-w-0 md:sticky md:top-0 md:self-start"
                 >
@@ -914,43 +889,14 @@ function ProfileEditForm({
                       workspaceView ? undefined : `${id}-tab-${tab}`
                     }
                   >
-                    {activeTab === "models" && loadingProvider && (
-                      <p role="status">{t("common.loading")}</p>
-                    )}
-                    {activeTab === "models" &&
-                      projectDirect &&
-                      savedDirect &&
-                      savedProviderId === config.providerId &&
-                      privateConnection.isError && (
-                        <div
-                          role="alert"
-                          className="flex items-center gap-2 text-sm text-danger-text"
-                        >
-                          {t("profiles.editor.loadFailed", {
-                            detail: extractErrorMessage(
-                              privateConnection.error,
-                            ),
-                          })}
-                          <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => void privateConnection.refetch()}
-                          >
-                            {t("common.retry")}
-                          </Button>
-                        </div>
-                      )}
                     <ProfileModelsSection
                       hidden={activeTab !== "models"}
                       autoFocusName={!workspaceView}
                       id={id}
                       scope={scope}
                       project={project}
-                      projectDirect={projectDirect}
-                      missingProjectProvider={
-                        missingProjectProvider && !loadingProvider
-                      }
-                      projectProvider={privateProvider}
+                      projectConnection={projectConnection}
+                      missingProjectProvider={missingProjectProvider}
                       checkingConnection={checkingConnection}
                       name={name}
                       setName={setName}
@@ -961,22 +907,31 @@ function ProfileEditForm({
                       providerSelect={providerSelect}
                       connectionStatus={connectionStatus}
                       selectClass={selectClass}
-                      onChooseProjectProvider={chooseProjectProvider}
-                      onRestoreGlobal={() => {
+                      onProjectConnectionChange={(mode) => {
                         setError("");
-                        setProjectDraft(undefined);
-                        setConfig((current) => ({
-                          ...current,
-                          providerId: null,
-                          claudeProjectConnection: "inherit",
-                        }));
-                        void connectionStatus.refetch();
+                        setConfig((current) => {
+                          const next: ProfileConfig = {
+                            ...current,
+                            claudeProjectConnection: mode,
+                          };
+                          if (mode === "inherit") {
+                            next.claudeProjectProxyMembers = [];
+                          } else if (mode === "proxy" && current.providerId) {
+                            const existing =
+                              current.claudeProjectProxyMembers ?? [];
+                            next.claudeProjectProxyMembers = existing.includes(
+                              current.providerId,
+                            )
+                              ? existing
+                              : [current.providerId, ...existing];
+                          }
+                          return next;
+                        });
+                        if (mode === "inherit") {
+                          void connectionStatus.refetch();
+                        }
                       }}
-                      onAddProvider={() =>
-                        project
-                          ? setCreatingProjectProvider(true)
-                          : setAddingProvider(true)
-                      }
+                      onAddProvider={() => setAddingProvider(true)}
                       onEditProvider={(item) => {
                         updateProvider.reset();
                         setEditingProvider(item);
@@ -986,50 +941,26 @@ function ProfileEditForm({
                         updateProvider.data?.id === provider?.id
                       }
                       providerEditor={
-                        projectEditing ? (
+                        editingProvider && (
                           <Suspense
                             fallback={
                               <p role="status">{t("common.loading")}</p>
                             }
                           >
-                            <ProjectProviderEditor
+                            <EditProviderDialog
+                              open
+                              inline
+                              appId={scope}
                               provider={editingProvider}
-                              onCancel={closeProjectEditor}
-                              onUse={(next) => {
-                                setProjectDraft(next);
-                                setConfig((prev) => ({
-                                  ...prev,
-                                  claudeProjectConnection: "direct",
-                                  providerId: next.id,
-                                }));
-                                setError("");
-                                closeProjectEditor();
+                              modeView="direct"
+                              onOpenChange={(open) => {
+                                if (!open) setEditingProvider(null);
+                              }}
+                              onSubmit={async (input) => {
+                                await updateProvider.mutateAsync(input);
                               }}
                             />
                           </Suspense>
-                        ) : (
-                          !project &&
-                          editingProvider && (
-                            <Suspense
-                              fallback={
-                                <p role="status">{t("common.loading")}</p>
-                              }
-                            >
-                              <EditProviderDialog
-                                open
-                                inline
-                                appId={scope}
-                                provider={editingProvider}
-                                modeView="direct"
-                                onOpenChange={(open) => {
-                                  if (!open) setEditingProvider(null);
-                                }}
-                                onSubmit={async (input) => {
-                                  await updateProvider.mutateAsync(input);
-                                }}
-                              />
-                            </Suspense>
-                          )
                         )
                       }
                       providerSearch={providerSearch}

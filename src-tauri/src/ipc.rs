@@ -137,7 +137,6 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::duplicate_profile,
         commands::update_profile,
         commands::update_profile_config,
-        commands::get_project_provider,
         commands::add_profile_project,
         commands::remove_profile_project,
         commands::delete_profile,
@@ -314,11 +313,14 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::list_tool_installations,
         // Provider terminal
         commands::open_provider_terminal,
-        // Universal Provider management
-        commands::get_universal_providers,
-        commands::upsert_universal_provider,
-        commands::delete_universal_provider,
-        commands::sync_universal_provider,
+        // Unified Provider Library (统一供应商库)
+        commands::get_unified_providers,
+        commands::save_unified_provider,
+        commands::delete_unified_provider,
+        commands::get_provider_references,
+        commands::get_provider_app_bindings,
+        commands::set_provider_app_binding,
+        commands::delete_provider_app_binding,
         // Custom icon library
         commands::get_custom_icons,
         commands::add_custom_icon,

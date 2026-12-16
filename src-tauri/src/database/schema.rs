@@ -136,6 +136,16 @@ impl Database {
                 )));
             }
         }
+        if Self::has_column(conn, "providers", "app_type")?
+            || !Self::has_column(conn, "providers", "connection_config")?
+            || !Self::table_exists(conn, "provider_app_bindings")?
+            || !Self::table_exists(conn, "omo_presets")?
+        {
+            return Err(AppError::Database(
+                "不支持旧版按应用拆分供应商的表结构；当前仅支持统一供应商库格式，不会转换或修改此数据库。"
+                    .into(),
+            ));
+        }
         Ok(())
     }
 

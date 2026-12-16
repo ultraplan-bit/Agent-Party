@@ -159,25 +159,10 @@ impl ProfileService {
         let mut payload = ProfilePayload::default();
         payload.merge_scope_from(&source_payload, scope);
         if target == ProfileTarget::Global || source.target != target {
-            if payload.claude_project_connection == ClaudeProjectConnection::Direct {
-                payload.providers.claude = None;
-            }
             payload.claude_project_connection = ClaudeProjectConnection::Inherit;
-            payload.claude_project_connection_revision = None;
+            payload.claude_project_proxy_members = None;
             payload.project_aliases = PerApp::default();
         }
-        let project_provider = if payload.claude_project_connection
-            == ClaudeProjectConnection::Direct
-        {
-            let mut provider =
-                crate::services::project_profile::connection::provider(state, source_id, &payload)?;
-            provider.id = uuid::Uuid::new_v4().to_string();
-            payload.providers.claude = Some(provider.id.clone());
-            payload.claude_project_connection_revision = Some(uuid::Uuid::new_v4().to_string());
-            Some(provider)
-        } else {
-            None
-        };
         let now = chrono::Utc::now().timestamp();
         let duplicate = Profile {
             id: uuid::Uuid::new_v4().to_string(),
@@ -189,9 +174,7 @@ impl ProfileService {
             created_at: Some(now),
             updated_at: Some(now),
         };
-        state
-            .db
-            .save_profile_with_provider(&duplicate, project_provider.as_ref())?;
+        state.db.save_profile(&duplicate)?;
         Ok(duplicate)
     }
 
@@ -287,7 +270,7 @@ impl ProfileService {
                     if profile.target == ProfileTarget::Project && scope == ProfileScope::Claude {
                         state
                             .db
-                            .update_profile_config_record(&profile, scope.as_str(), None)?;
+                            .update_profile_config_record(&profile, scope.as_str())?;
                     } else {
                         state.db.save_profile(&profile)?;
                     }

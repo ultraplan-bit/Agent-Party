@@ -939,7 +939,7 @@ fn profile_initialization_defers_while_a_dsh_row_is_unreadable() {
         .lock()
         .unwrap()
         .execute(
-            "UPDATE providers SET settings_config = '{\"providers\":' WHERE app_type = ?1 AND id = 'gateway'",
+            "UPDATE provider_app_bindings SET app_config = '{\"providers\":' WHERE app_type = ?1 AND provider_id = 'gateway'",
             [AppType::Dsh.as_str()],
         )
         .unwrap();

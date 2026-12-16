@@ -391,6 +391,19 @@ impl ProxyServer {
                 get(crate::cpa::gateway::handle_gateway_models),
             )
             .route("/gateway/*path", any(crate::cpa::gateway::forward_gateway))
+            // Project-scoped CPA routing & multi-provider aggregation (`/project/:profile_id/...`)
+            .route(
+                "/project/:profile_id/v1/models",
+                get(crate::cpa::gateway::handle_project_models),
+            )
+            .route(
+                "/project/:profile_id/models",
+                get(crate::cpa::gateway::handle_project_models),
+            )
+            .route(
+                "/project/:profile_id/*path",
+                any(crate::cpa::gateway::forward_project),
+            )
             // 提高默认请求体大小限制（避免 413 Payload Too Large）
             .layer(DefaultBodyLimit::max(handlers::MAX_REQUEST_BODY_BYTES))
             // 拒绝网页发来的请求（最外层，读请求体之前）：见 browser_guard

@@ -28,7 +28,7 @@ pub(crate) use super::webdav_sync::archive::{
 /// Shared wire-format name for both WebDAV and S3 transports.
 pub(crate) const PROTOCOL_FORMAT: &str = "agent-party-webdav-sync";
 pub(crate) const PROTOCOL_VERSION: u32 = 3;
-pub(crate) const DB_COMPAT_VERSION: u32 = 7;
+pub(crate) const DB_COMPAT_VERSION: u32 = 8;
 pub(crate) const REMOTE_DB_SQL: &str = "db.sql";
 pub(crate) const REMOTE_SKILLS_ZIP: &str = "skills.zip";
 pub(crate) const REMOTE_MANIFEST: &str = "manifest.json";
@@ -110,6 +110,8 @@ pub(crate) fn should_trigger_auto_sync_for_table(table: &str) -> bool {
         normalized.as_str(),
         "providers"
             | "provider_endpoints"
+            | "provider_app_bindings"
+            | "omo_presets"
             | "mcp_servers"
             | "prompts"
             | "skills"

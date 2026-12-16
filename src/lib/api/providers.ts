@@ -2,9 +2,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   Provider,
+  ProviderAppBinding,
   ProviderMeta,
-  UniversalProvider,
-  UniversalProvidersMap,
+  ProviderReference,
+  UnifiedProvider,
   UnreadableEntry,
 } from "@/types";
 import type { AppId } from "./types";
@@ -326,35 +327,47 @@ export const providersApi = {
 };
 
 // ============================================================================
-// 统一供应商（Universal Provider）API
+// 统一供应商库（Unified Provider Library）API
 // ============================================================================
 
-export const universalProvidersApi = {
-  /**
-   * 获取所有统一供应商
-   */
-  async getAll(): Promise<UniversalProvidersMap> {
-    return await invoke("get_universal_providers");
+export const providerLibraryApi = {
+  async getAll(): Promise<Record<string, UnifiedProvider>> {
+    return await invoke("get_unified_providers");
   },
 
-  /**
-   * 添加或更新统一供应商
-   */
-  async upsert(provider: UniversalProvider): Promise<boolean> {
-    return await invoke("upsert_universal_provider", { provider });
+  async save(
+    provider: UnifiedProvider,
+    endpointChanges?: EndpointChanges,
+  ): Promise<UnifiedProvider> {
+    return await invoke("save_unified_provider", {
+      provider,
+      ...(endpointChanges ? { endpointChanges } : {}),
+    });
   },
 
-  /**
-   * 删除统一供应商
-   */
   async delete(id: string): Promise<boolean> {
-    return await invoke("delete_universal_provider", { id });
+    return await invoke("delete_unified_provider", { id });
   },
 
-  /**
-   * 手动同步统一供应商到各应用
-   */
-  async sync(id: string): Promise<boolean> {
-    return await invoke("sync_universal_provider", { id });
+  async getReferences(id: string): Promise<ProviderReference[]> {
+    return await invoke("get_provider_references", { id });
+  },
+
+  async getBindings(providerId: string): Promise<ProviderAppBinding[]> {
+    return await invoke("get_provider_app_bindings", { providerId });
+  },
+
+  async setBinding(binding: ProviderAppBinding): Promise<void> {
+    await invoke("set_provider_app_binding", { binding });
+  },
+
+  async deleteBinding(providerId: string, appType: AppId): Promise<void> {
+    await invoke("delete_provider_app_binding", { providerId, appType });
+  },
+
+  async onChanged(handler: (providerId: string) => void): Promise<UnlistenFn> {
+    return await listen<string>("unified-providers-changed", (event) => {
+      handler(event.payload);
+    });
   },
 };

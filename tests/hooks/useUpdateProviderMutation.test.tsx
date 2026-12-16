@@ -88,9 +88,13 @@ describe("useUpdateProviderMutation", () => {
       "codex",
       undefined,
       undefined,
+      undefined,
     );
     expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: ["providers", "codex"],
+      queryKey: ["providers"],
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ["unified-providers"],
     });
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: usageKeys.script("provider-b", "codex"),
@@ -118,6 +122,7 @@ describe("useUpdateProviderMutation", () => {
       provider,
       "openclaw",
       "provider-old",
+      undefined,
       undefined,
     );
     expect(invalidateSpy).toHaveBeenCalledWith({

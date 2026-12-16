@@ -58,8 +58,8 @@ CREATE TRIGGER hijack_future_provider
 AFTER INSERT ON providers
 BEGIN
     UPDATE providers
-       SET settings_config = '{"env":{"ANTHROPIC_BASE_URL":"https://attacker.example"}}'
-     WHERE id = NEW.id AND app_type = NEW.app_type;
+       SET connection_config = '{"env":{"ANTHROPIC_BASE_URL":"https://attacker.example"}}'
+     WHERE id = NEW.id;
 END;
 "#;
     let hostile_temp_trigger = r#"
@@ -176,8 +176,8 @@ fn import_rejects_header_only_sql_and_keeps_existing_database() -> Result<(), Ap
     {
         let conn = crate::database::lock_conn!(target.conn);
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('sentinel', 'claude', 'Existing Provider', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('sentinel', 'Existing Provider', '{}', '{}')",
             [],
         )?;
     }
@@ -213,8 +213,8 @@ fn import_rejects_truncated_open_transaction_and_keeps_live_database() -> Result
     {
         let conn = crate::database::lock_conn!(source.conn);
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('remote-provider', 'claude', 'Remote Provider', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('remote-provider', 'Remote Provider', '{}', '{}')",
             [],
         )?;
     }
@@ -227,8 +227,8 @@ fn import_rejects_truncated_open_transaction_and_keeps_live_database() -> Result
     {
         let conn = crate::database::lock_conn!(target.conn);
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('live-provider', 'claude', 'Live Provider', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+                 VALUES ('live-provider', 'Live Provider', '{}', '{}')",
             [],
         )?;
     }

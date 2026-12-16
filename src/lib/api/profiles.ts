@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Provider } from "@/types";
+
+export type ClaudeProjectConnection = "inherit" | "direct" | "proxy";
 
 /**
  * 支持配置方案的 Agent（与后端 services/profile.rs 的 ProfileScope 严格对应）
@@ -26,10 +27,10 @@ export interface PerApp<T> {
  * 必须包含资源列表（可为空）和指令选择（空字符串表示不启用指令）。
  */
 export interface ProfilePayload {
-  /** Claude project connections are stored separately from the profile payload. */
-  claudeProjectConnection?: "inherit" | "direct";
-  /** Opaque deployment revision. The connection itself is loaded for its project only. */
-  claudeProjectConnectionRevision?: string | null;
+  /** Claude project connection mode: inherit global, direct static key, or project-scoped CPA proxy/aggregation. */
+  claudeProjectConnection?: ClaudeProjectConnection;
+  /** Unified provider IDs aggregated under CPA when claudeProjectConnection === "proxy". */
+  claudeProjectProxyMembers?: string[] | null;
   providers: PerApp<string | null>;
   models?: PerApp<string | null>;
   /** Agent-native model settings independent of the selected provider. */
@@ -58,7 +59,8 @@ export interface ProfileResourceNames {
 
 export interface ProfileConfig {
   /** Only Claude Code can override its connection when deployed to a project. */
-  claudeProjectConnection?: "inherit" | "direct";
+  claudeProjectConnection?: ClaudeProjectConnection;
+  claudeProjectProxyMembers?: string[] | null;
   providerId: string | null;
   model: string;
   modelSettings: Record<string, string>;
@@ -124,7 +126,9 @@ export type ProjectDeployResult =
       status: "applied";
       changed: string[];
       warnings: string[];
-      connection?: InheritedConnection & { mode: "inherit" | "direct" };
+      connection?: InheritedConnection & {
+        mode: "inherit" | "direct" | "proxy";
+      };
     }
   | { status: "skipped" };
 
@@ -232,23 +236,17 @@ export const profilesApi = {
     await invoke("remove_profile_project", { path });
   },
 
-  async getProjectProvider(id: string): Promise<Provider> {
-    return invoke("get_project_provider", { id });
-  },
-
   async saveConfig(
     id: string,
     scope: ProfileScope,
     config: ProfileConfig,
     name?: string,
-    projectProvider?: Provider,
   ): Promise<Profile> {
     return await invoke("update_profile_config", {
       id,
       scope,
       config,
       name,
-      ...(projectProvider && { projectProvider }),
     });
   },
 

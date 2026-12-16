@@ -35,6 +35,7 @@ fn profile_context_settings_roundtrip_import_edit_deploy_and_clear() {
     test_projects::bind(&copied.id, target.path());
     let mut config = ProfileConfig {
         claude_project_connection: Default::default(),
+        claude_project_proxy_members: None,
         native_config: None,
         provider_id: None,
         model: "custom-model".into(),

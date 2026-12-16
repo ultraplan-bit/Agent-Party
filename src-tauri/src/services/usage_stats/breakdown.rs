@@ -138,7 +138,7 @@ impl Database {
                     COALESCE(SUM(l.cache_read_tokens), 0) as cache_read,
                     COALESCE(SUM(({fresh_input_detail}) + l.cache_creation_tokens + l.cache_read_tokens), 0) as cacheable
                 FROM proxy_request_logs l
-                LEFT JOIN providers p ON l.provider_id = p.id AND l.app_type = p.app_type
+                LEFT JOIN providers p ON l.provider_id = p.id
                 {detail_where}
                 GROUP BY l.provider_id, l.app_type
                 UNION ALL
@@ -156,7 +156,7 @@ impl Database {
                     COALESCE(SUM(r.cache_read_tokens), 0),
                     COALESCE(SUM(({fresh_input_rollup}) + r.cache_creation_tokens + r.cache_read_tokens), 0)
                 FROM usage_daily_rollups r
-                LEFT JOIN providers p2 ON r.provider_id = p2.id AND r.app_type = p2.app_type
+                LEFT JOIN providers p2 ON r.provider_id = p2.id
                 {rollup_where}
                 GROUP BY r.provider_id, r.app_type
             )
@@ -172,7 +172,7 @@ impl Database {
                 &conn,
                 "l.provider_id || char(31) || l.app_type",
                 "FROM proxy_request_logs l
-                 LEFT JOIN providers p ON l.provider_id = p.id AND l.app_type = p.app_type",
+                 LEFT JOIN providers p ON l.provider_id = p.id",
                 &detail_where,
                 &detail_refs,
             )?

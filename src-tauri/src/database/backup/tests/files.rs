@@ -90,8 +90,8 @@ fn unix_colon_named_backup_supports_list_restore_rename_and_delete() -> Result<(
     {
         let conn = crate::database::lock_conn!(source.conn);
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-             VALUES ('colon-sentinel', 'claude', 'Colon Backup Provider', '{}', '{}')",
+            "INSERT INTO providers (id, name, connection_config, meta)
+             VALUES ('colon-sentinel', 'Colon Backup Provider', '{}', '{}')",
             [],
         )?;
     }
@@ -122,7 +122,7 @@ fn unix_colon_named_backup_supports_list_restore_rename_and_delete() -> Result<(
     {
         let conn = crate::database::lock_conn!(target.conn);
         let name: String = conn.query_row(
-            "SELECT name FROM providers WHERE id = 'colon-sentinel' AND app_type = 'claude'",
+            "SELECT name FROM providers WHERE id = 'colon-sentinel'",
             [],
             |row| row.get(0),
         )?;
@@ -271,8 +271,8 @@ fn concurrent_backup_renames_never_overwrite_the_shared_target() -> Result<(), A
             let conn = crate::database::lock_conn!(db.conn);
             conn.execute("DELETE FROM providers", [])?;
             conn.execute(
-                "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                     VALUES (?1, 'claude', ?1, '{}', '{}')",
+                "INSERT INTO providers (id, name, connection_config, meta)
+                     VALUES (?1, ?1, '{}', '{}')",
                 [provider_id],
             )?;
         }

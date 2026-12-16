@@ -35,6 +35,7 @@ fn profiles_always_apply_their_resource_selection_including_an_empty_selection(
 
     let config = |mcp_ids: Vec<String>| ProfileConfig {
         claude_project_connection: ClaudeProjectConnection::Inherit,
+        claude_project_proxy_members: None,
         native_config: None,
         provider_id: None,
         model: String::new(),

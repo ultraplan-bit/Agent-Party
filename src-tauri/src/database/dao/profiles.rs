@@ -6,31 +6,7 @@
 
 use crate::database::{lock_conn, Database};
 use crate::error::AppError;
-use crate::provider::Provider;
-use rusqlite::{params, Connection};
-
-// Credentials are kept outside the profile payload and shared provider library.
-fn project_provider_key(profile_id: &str) -> String {
-    format!("claude_project_provider_{profile_id}")
-}
-
-fn write_project_provider(
-    conn: &Connection,
-    id: &str,
-    provider: Option<&Provider>,
-) -> Result<(), AppError> {
-    let key = project_provider_key(id);
-    if let Some(provider) = provider {
-        let json = serde_json::to_string(provider).map_err(|e| AppError::Config(e.to_string()))?;
-        conn.execute(
-            "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
-            params![key, json],
-        )?;
-    } else {
-        conn.execute("DELETE FROM settings WHERE key = ?1", [key])?;
-    }
-    Ok(())
-}
+use rusqlite::params;
 
 /// A Profile's immutable purpose; copying can create a new record for another target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -186,25 +162,8 @@ impl Database {
         }
     }
 
-    pub(crate) fn project_provider(&self, profile_id: &str) -> Result<Option<Provider>, AppError> {
-        self.get_setting(&project_provider_key(profile_id))?
-            .map(|json| {
-                serde_json::from_str(&json)
-                    .map_err(|_| AppError::Config("项目供应商配置不可读，原配置保持不变".into()))
-            })
-            .transpose()
-    }
-
     /// 保存配置方案（插入或更新全部受管字段）。
     pub fn save_profile(&self, profile: &Profile) -> Result<(), AppError> {
-        self.save_profile_with_provider(profile, None)
-    }
-
-    pub(crate) fn save_profile_with_provider(
-        &self,
-        profile: &Profile,
-        provider: Option<&Provider>,
-    ) -> Result<(), AppError> {
         let conn = lock_conn!(self.conn);
         let tx = conn.unchecked_transaction()?;
         let changed = tx
@@ -235,12 +194,6 @@ impl Database {
                 "不能更改已有方案的用途；请复制为另一用途的方案".into(),
             ));
         }
-        if let Some(provider) = provider {
-            if profile.target != ProfileTarget::Project {
-                return Err(AppError::InvalidInput("全局方案不能保存项目供应商".into()));
-            }
-            write_project_provider(&tx, &profile.id, Some(provider))?;
-        }
         tx.commit()?;
         Ok(())
     }
@@ -250,7 +203,6 @@ impl Database {
         &self,
         profile: &Profile,
         scope: &str,
-        project_provider: Option<&Provider>,
     ) -> Result<(), AppError> {
         let conn = lock_conn!(self.conn);
         let transaction = conn
@@ -269,9 +221,6 @@ impl Database {
             .map_err(|error| AppError::Database(error.to_string()))?;
         if changed != 1 {
             return Err(AppError::InvalidInput("方案不存在".into()));
-        }
-        if profile.target == ProfileTarget::Project && scope == "claude" {
-            write_project_provider(&transaction, &profile.id, project_provider)?;
         }
         transaction
             .execute(
@@ -346,12 +295,9 @@ impl Database {
     /// 删除项目，返回是否实际删除了记录
     pub fn delete_profile(&self, id: &str) -> Result<bool, AppError> {
         let conn = lock_conn!(self.conn);
-        let tx = conn.unchecked_transaction()?;
-        let affected = tx
+        let affected = conn
             .execute("DELETE FROM profiles WHERE id = ?1", params![id])
             .map_err(|e| AppError::Database(e.to_string()))?;
-        write_project_provider(&tx, id, None)?;
-        tx.commit()?;
         Ok(affected > 0)
     }
 
@@ -558,9 +504,9 @@ mod tests {
         // Saving an edit marks only the scope whose current Profile it is.
         db.save_profile(&sample("a", "A", None))?;
         db.set_current_profile_id("claude", Some("a"))?;
-        db.update_profile_config_record(&sample("a", "A edited", None), "codex", None)?;
+        db.update_profile_config_record(&sample("a", "A edited", None), "codex")?;
         assert!(!db.is_current_profile_stale("claude")?);
-        db.update_profile_config_record(&sample("a", "A edited", None), "claude", None)?;
+        db.update_profile_config_record(&sample("a", "A edited", None), "claude")?;
         assert!(db.is_current_profile_stale("claude")?);
         assert_eq!(db.get_current_profile_id("claude")?, Some("a".to_string()));
         Ok(())

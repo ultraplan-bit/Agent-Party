@@ -100,7 +100,7 @@ impl ProjectProfileService {
                 profile.name
             )));
         }
-        let inherited = (app == AppType::Claude && !connection::is_direct(&payload, &app))
+        let inherited = (app == AppType::Claude && !connection::is_managed(&payload, &app))
             .then(|| readiness::inspect(state, Some(&project_root)));
         if let Some(inherited) = inherited.as_ref() {
             if inherited.status == readiness::ConnectionStatus::Missing
@@ -145,20 +145,33 @@ impl ProjectProfileService {
             .resource_names
             .get(&app)
             .expect("validated profile app");
-        let direct_provider = if connection::is_direct(&payload, &app) {
+        let is_proxy_connection = connection::is_proxy(&payload, &app);
+        let (managed_connection_provider, proxy_members) = if connection::is_direct(&payload, &app)
+        {
             connection::ensure_untracked(&project_root)?;
-            Some(connection::provider(state, profile_id, &payload)?)
+            (Some(connection::provider(state, profile_id, &payload)?), Vec::new())
+        } else if is_proxy_connection {
+            connection::ensure_untracked(&project_root)?;
+            let (synthetic, members) =
+                connection::proxy_connection_provider(state, profile_id, &payload)?;
+            (Some(synthetic), members)
+        } else {
+            (None, Vec::new())
+        };
+        let direct_native = if connection::is_direct(&payload, &app) {
+            managed_connection_provider
+                .as_ref()
+                .map(|provider| connection::native_behavior(&project_root, &payload, provider))
+                .transpose()?
         } else {
             None
         };
-        let direct_native = direct_provider
-            .as_ref()
-            .map(|provider| connection::native_behavior(&project_root, &payload, provider))
-            .transpose()?;
         let native_config = direct_native
             .as_deref()
             .or_else(|| payload.native_config.get(&app).and_then(Option::as_deref));
-        let mut desired_model = if let Some(provider) = &direct_provider {
+        let mut desired_model = if is_proxy_connection {
+            Some(connection::model_for_proxy(&payload, &proxy_members)?)
+        } else if let Some(provider) = &managed_connection_provider {
             Some(Some(connection::model(&payload, provider)?))
         } else {
             desired_project_model(state, &payload, &app, &mut warnings)?
@@ -168,10 +181,14 @@ impl ProjectProfileService {
             &payload,
             &app,
             &mut warnings,
-            direct_provider.as_ref(),
+            if is_proxy_connection {
+                proxy_members.first()
+            } else {
+                managed_connection_provider.as_ref()
+            },
         )?;
         if app == AppType::Claude
-            && direct_provider.is_none()
+            && managed_connection_provider.is_none()
             && !manifest.claude_connection_hashes.is_empty()
             && desired_model.is_none()
         {
@@ -202,7 +219,7 @@ impl ProjectProfileService {
         };
 
         let connection_ops = if let Some(settings) = settings_doc.as_ref() {
-            connection::plan(direct_provider.as_ref(), settings, &manifest)?
+            connection::plan(managed_connection_provider.as_ref(), settings, &manifest)?
         } else {
             Vec::new()
         };
@@ -396,7 +413,7 @@ impl ProjectProfileService {
         }
         let deployment = (|| {
             if !keep_connection && !connection_ops.is_empty() {
-                if direct_provider.is_some() {
+                if managed_connection_provider.is_some() {
                     connection::ensure_ignored(&project_root, &mut file_undo, &mut changed)?;
                 }
                 connection::stage(
@@ -553,9 +570,13 @@ impl ProjectProfileService {
         cleanup_skill_backups(&skill_undo);
         let connection = if app != AppType::Claude || keep_connection {
             None
-        } else if let Some(provider) = direct_provider {
+        } else if let Some(provider) = managed_connection_provider {
             Some(AppliedConnection {
-                mode: "direct",
+                mode: if is_proxy_connection {
+                    "proxy"
+                } else {
+                    "direct"
+                },
                 connection: readiness::InheritedConnection {
                     status: readiness::ConnectionStatus::Configured,
                     source: Some(readiness::ConnectionSource::Project),

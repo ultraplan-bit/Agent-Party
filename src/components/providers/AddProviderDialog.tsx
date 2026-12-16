@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, Loader2 } from "lucide-react";
-import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
@@ -16,9 +15,9 @@ import {
 } from "@/components/providers/forms/helpers/providerReuse";
 import { providersQueryOptions } from "@/lib/query";
 import { APP_IDS, appHas } from "@/config/appSpecs";
-import type { Provider, CustomEndpoint, UniversalProvider } from "@/types";
+import type { Provider, CustomEndpoint } from "@/types";
 import type { AppId } from "@/lib/api";
-import { providersApi, universalProvidersApi } from "@/lib/api";
+import { providersApi } from "@/lib/api";
 import type {
   EditorConflictPolicy,
   ProviderEditorSave,
@@ -30,8 +29,6 @@ import {
   type ProviderFormValues,
 } from "@/components/providers/forms/ProviderForm";
 import { AuthSettingsPanel } from "@/components/providers/AuthSettingsPanel";
-import { UniversalProviderFormModal } from "@/components/universal/UniversalProviderFormModal";
-import { UniversalProviderPanel } from "@/components/universal";
 import { providerPresets } from "@/config/claudeProviderPresets";
 import { codexProviderPresets } from "@/config/codexProviderPresets";
 import { geminiProviderPresets } from "@/config/geminiProviderPresets";
@@ -40,7 +37,6 @@ import { extractCodexBaseUrl } from "@/utils/codexConfigUtils";
 import { extractGrokBuildBaseUrl } from "@/utils/grokBuildConfig";
 import { GROKBUILD_OFFICIAL_PROVIDER_ID } from "@/utils/providerCapabilities";
 import type { OpenClawSuggestedDefaults } from "@/config/openclawProviderPresets";
-import type { UniversalProviderPreset } from "@/config/universalProviderPresets";
 import type { AuthCenterTarget } from "@/lib/api";
 import type { AppMode } from "@/types/proxy";
 import { useProviderConnectionMode } from "./useProviderConnectionMode";
@@ -67,8 +63,6 @@ interface AddProviderDialogProps {
   inline?: boolean;
   /** Profile editors save provider references without activating them globally. */
   allowImmediateActivate?: boolean;
-  /** Profiles only add one connection; universal sync is a global action. */
-  allowUniversal?: boolean;
   /** 从空状态卡片直达某个预设时预选 */
   initialPresetId?: string | null;
 }
@@ -80,32 +74,15 @@ export function AddProviderDialog({
   onSubmit,
   modeView,
   inline = false,
-  allowUniversal = true,
   allowImmediateActivate = true,
   initialPresetId,
 }: AddProviderDialogProps) {
   const { t, i18n } = useTranslation();
   const { connectionsOnly, pending: resolvingConnectionMode } =
     useProviderConnectionMode(appId, open, modeView);
-  // OpenCode and OpenClaw don't support universal providers
-  const showUniversalTab =
-    allowUniversal &&
-    appId !== "opencode" &&
-    appId !== "openclaw" &&
-    appId !== "hermes" &&
-    appId !== "pi" &&
-    appId !== "omp" &&
-    appId !== "mcode" &&
-    appId !== "dsh" &&
-    appId !== "kimi" &&
-    appId !== "copilot" &&
-    appId !== "workbuddy" &&
-    appId !== "grokbuild" &&
-    appId !== "claude-desktop";
   // 两步：先选预设，再填写（每次打开都从第 1 步开始）
   const [step, setStep] = useState<"pick" | "form">("pick");
   const [pickerHost, setPickerHost] = useState<HTMLDivElement | null>(null);
-  const [manageUniversalOpen, setManageUniversalOpen] = useState(false);
   useEffect(() => {
     if (open) setStep("pick");
   }, [open, appId]);
@@ -165,9 +142,6 @@ export function AddProviderDialog({
       initialPresetId,
     ],
   );
-  const [universalFormOpen, setUniversalFormOpen] = useState(false);
-  const [selectedUniversalPreset, setSelectedUniversalPreset] =
-    useState<UniversalProviderPreset | null>(null);
   const [isFormSubmitting, setIsFormSubmitting] = useState(false);
   // 表单用了聚合的简化布局：页头应用名后标「聚合模式」
   const [stackLayout, setStackLayout] = useState(false);
@@ -290,54 +264,6 @@ export function AddProviderDialog({
     },
     [formReadyToken],
   );
-
-  const handleUniversalProviderSave = useCallback(
-    async (provider: UniversalProvider) => {
-      try {
-        await universalProvidersApi.upsert(provider);
-      } catch (error) {
-        console.error(
-          "[AddProviderDialog] Failed to save universal provider",
-          error,
-        );
-        toast.error(
-          t("universalProvider.addFailed", {
-            defaultValue: "统一供应商添加失败",
-          }),
-        );
-        return;
-      }
-
-      try {
-        await universalProvidersApi.sync(provider.id);
-        toast.success(
-          t("universalProvider.addedAndSynced", {
-            defaultValue: "统一供应商已添加并同步",
-          }),
-        );
-      } catch (error) {
-        console.error(
-          "[AddProviderDialog] Provider saved but sync failed",
-          error,
-        );
-        toast.warning(
-          t("universalProvider.addedButSyncFailed", {
-            defaultValue: "统一供应商已添加，但同步失败",
-          }),
-        );
-      }
-
-      setUniversalFormOpen(false);
-      setSelectedUniversalPreset(null);
-      onOpenChange(false);
-    },
-    [t, onOpenChange],
-  );
-
-  const handleUniversalFormClose = useCallback(() => {
-    setUniversalFormOpen(false);
-    setSelectedUniversalPreset(null);
-  }, []);
 
   const handleSubmit = useCallback(
     async (values: ProviderFormValues) => {
@@ -652,17 +578,6 @@ export function AddProviderDialog({
           : undefined
       }
       onEditorBaseChange={projectsDraft ? handleDraftEditorBase : undefined}
-      onUniversalPresetSelect={
-        showUniversalTab
-          ? (preset) => {
-              setSelectedUniversalPreset(preset);
-              setUniversalFormOpen(true);
-            }
-          : undefined
-      }
-      onManageUniversalProviders={
-        showUniversalTab ? () => setManageUniversalOpen(true) : undefined
-      }
     />
   );
 
@@ -745,25 +660,6 @@ export function AddProviderDialog({
           )}
         </div>
       </PresetStepContext.Provider>
-
-      {showUniversalTab && (
-        <UniversalProviderFormModal
-          isOpen={universalFormOpen}
-          onClose={handleUniversalFormClose}
-          onSave={handleUniversalProviderSave}
-          initialPreset={selectedUniversalPreset}
-        />
-      )}
-
-      {showUniversalTab && (
-        <FullScreenPanel
-          isOpen={manageUniversalOpen}
-          title={t("universalProvider.manage")}
-          onClose={() => setManageUniversalOpen(false)}
-        >
-          <UniversalProviderPanel />
-        </FullScreenPanel>
-      )}
 
       <AuthSettingsPanel
         target={authSettingsTarget}

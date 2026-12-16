@@ -35,7 +35,6 @@ mod opencode_tests;
 mod pi;
 mod service_api;
 mod switch;
-mod universal;
 mod update;
 mod usage;
 pub(crate) mod usage_query;
