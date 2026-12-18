@@ -3,21 +3,11 @@ import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { Provider, UsageData } from "@/types";
 import { usageApi, type AppId } from "@/lib/api";
-import {
-  copilotCliSignedInAccount,
-  copilotGetUsage,
-  copilotGetUsageForAccount,
-} from "@/lib/api/copilot";
-import { resolveManagedAccountId } from "@/lib/authBinding";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import * as prettier from "prettier/standalone";
 import * as parserBabel from "prettier/parser-babel";
 import * as pluginEstree from "prettier/plugins/estree";
-import {
-  TEMPLATE_TYPES,
-  PROVIDER_TYPES,
-  type TemplateType,
-} from "@/config/constants";
+import { TEMPLATE_TYPES, type TemplateType } from "@/config/constants";
 import { formatUsageDataSummary } from "@/utils/usageDisplay";
 import type { UsageScriptDraft } from "./useUsageScriptDraft";
 export function useUsageScriptActions(
@@ -26,10 +16,6 @@ export function useUsageScriptActions(
   draft: Pick<
     UsageScriptDraft,
     | "providerCredentials"
-    | "isBoundCodexOfficial"
-    | "isCopilotCliOfficial"
-    | "copilotBoundAccountId"
-    | "claudeBoundAccountId"
     | "script"
     | "setScript"
     | "setTesting"
@@ -40,10 +26,6 @@ export function useUsageScriptActions(
   const queryClient = useQueryClient();
   const {
     providerCredentials,
-    isBoundCodexOfficial,
-    isCopilotCliOfficial,
-    copilotBoundAccountId,
-    claudeBoundAccountId,
     script,
     setScript,
     setTesting,
@@ -52,20 +34,10 @@ export function useUsageScriptActions(
   const handleTest = async () => {
     setTesting(true);
     try {
-      // 官方订阅额度模板使用 CLI/OAuth 凭据和官方 API
+      // 官方订阅额度模板使用本机 CLI 凭据和官方 API
       if (selectedTemplate === TEMPLATE_TYPES.OFFICIAL_SUBSCRIPTION) {
         const { subscriptionApi } = await import("@/lib/api/subscription");
-        const accountId = isBoundCodexOfficial
-          ? (resolveManagedAccountId(
-              provider.meta,
-              PROVIDER_TYPES.CODEX_OAUTH,
-            ) ?? null)
-          : null;
-        const quota = isBoundCodexOfficial
-          ? await subscriptionApi.getCodexOauthQuota(accountId)
-          : claudeBoundAccountId
-            ? await subscriptionApi.getClaudeAccountQuota(claudeBoundAccountId)
-            : await subscriptionApi.getQuota(appId);
+        const quota = await subscriptionApi.getQuota(appId);
         if (quota.success && quota.tiers.length > 0) {
           const summary = quota.tiers
             .map((tier) => `${tier.name}: ${Math.round(tier.utilization)}%`)
@@ -74,14 +46,7 @@ export function useUsageScriptActions(
             duration: 3000,
             closeButton: true,
           });
-          queryClient.setQueryData(
-            isBoundCodexOfficial
-              ? ["codex_oauth", "quota", accountId ?? "default"]
-              : claudeBoundAccountId
-                ? ["claude_official", "quota", claudeBoundAccountId]
-                : ["subscription", "quota", appId],
-            quota,
-          );
+          queryClient.setQueryData(["subscription", "quota", appId], quota);
         } else {
           toast.error(
             `${t("usageScript.testFailed")}: ${quota.error || t("endpointTest.noResult")}`,
@@ -170,51 +135,6 @@ export function useUsageScriptActions(
             { duration: 5000 },
           );
         }
-        return;
-      }
-
-      // Copilot 模板使用专用 API
-      if (selectedTemplate === TEMPLATE_TYPES.GITHUB_COPILOT) {
-        let accountId = copilotBoundAccountId;
-        if (isCopilotCliOfficial && !accountId) {
-          // 没绑账号的 Copilot CLI 官方卡跟着 CLI 当前登录的账号查，和卡片一致。
-          const signedIn = await copilotCliSignedInAccount();
-          if (!signedIn?.accountId) {
-            toast.error(
-              signedIn
-                ? t("copilot.quota.accountNotInAuthCenter", {
-                    login: signedIn.login,
-                  })
-                : t("copilot.quota.notSignedIn"),
-              { duration: 5000 },
-            );
-            return;
-          }
-          accountId = signedIn.accountId;
-        }
-        const usage = accountId
-          ? await copilotGetUsageForAccount(accountId)
-          : await copilotGetUsage();
-        const premium = usage.quota_snapshots.premium_interactions;
-        const used = premium.entitlement - premium.remaining;
-        const summary = `[${usage.copilot_plan}] ${t("usage.remaining")} ${premium.remaining}/${premium.entitlement} (${t("usageScript.resetDate")}: ${usage.quota_reset_date})`;
-        toast.success(`${t("usageScript.testSuccess")}${summary}`, {
-          duration: 3000,
-          closeButton: true,
-        });
-        // 更新缓存
-        queryClient.setQueryData(["usage", provider.id, appId], {
-          success: true,
-          data: [
-            {
-              planName: usage.copilot_plan,
-              remaining: premium.remaining,
-              total: premium.entitlement,
-              used: used,
-              unit: t("usageScript.premiumRequests"),
-            },
-          ],
-        });
         return;
       }
 

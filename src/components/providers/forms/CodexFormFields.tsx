@@ -38,10 +38,6 @@ import {
   CodexSecondaryModelFields,
 } from "./codex/CodexModelFields";
 
-export {
-  isCopilotModelSupportedByCodex,
-  resolveCopilotReportedPromptLimit,
-} from "./codex/useCodexModelFetch";
 export { reorderCatalogRows } from "./codex/catalogRows";
 export { formatReasoningLevelsLabel } from "./codex/ReasoningLevelsEditor";
 

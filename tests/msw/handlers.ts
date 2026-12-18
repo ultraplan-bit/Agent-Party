@@ -531,25 +531,6 @@ export const handlers = [
       cacheHitRate: 0,
     }),
   ),
-  http.post(`${TAURI_ENDPOINT}/auth_get_status`, async ({ request }) => {
-    const { authProvider } = await withJson<{ authProvider: string }>(request);
-    return success({
-      provider: authProvider,
-      authenticated: false,
-      default_account_id: null,
-      accounts: [],
-    });
-  }),
-  http.post(`${TAURI_ENDPOINT}/claude_account_submit_paste`, () =>
-    success(null),
-  ),
-  http.post(`${TAURI_ENDPOINT}/get_claude_login_switch`, () =>
-    success({
-      active: true,
-      blocked: null,
-      live: null,
-    }),
-  ),
   // Shared prompt definitions and an independent Agent target snapshot.
   http.post(`${TAURI_ENDPOINT}/get_prompts`, () => success({})),
   http.post(`${TAURI_ENDPOINT}/get_prompt_target`, async ({ request }) => {
@@ -797,35 +778,5 @@ export const handlers = [
   http.post(`${TAURI_ENDPOINT}/get_current_omo_provider_id`, () => success("")),
   http.post(`${TAURI_ENDPOINT}/get_current_omo_slim_provider_id`, () =>
     success(""),
-  ),
-  http.post(`${TAURI_ENDPOINT}/get_claude_default_plan`, () => success(null)),
-  http.post(`${TAURI_ENDPOINT}/dsh_account_status`, () =>
-    success({
-      signedIn: false,
-      expired: false,
-      issuer: null,
-      profile: null,
-      wallets: [],
-      bonusWallets: [],
-      usageUrl: null,
-      topUpUrl: null,
-      error: null,
-    }),
-  ),
-  http.post(`${TAURI_ENDPOINT}/workbuddy_account_live_state`, () =>
-    success({
-      running: false,
-      signedIn: false,
-      recognized: false,
-      imported: false,
-    }),
-  ),
-  http.post(`${TAURI_ENDPOINT}/workbuddy_account_quota`, () =>
-    success({
-      snapshot: null,
-      current: false,
-      unavailable: "not_running",
-      error: null,
-    }),
   ),
 ];

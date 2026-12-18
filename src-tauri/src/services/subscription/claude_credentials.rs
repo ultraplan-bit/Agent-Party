@@ -89,35 +89,6 @@ pub(super) fn claude_keychain_json_with(
     None
 }
 
-/// 默认登录的套餐：和默认登录的额度读同一份凭据（钥匙串优先，再是 Claude 配置目录里的文件）。
-pub fn read_claude_default_plan() -> Option<crate::services::claude_account::AccountPlan> {
-    #[cfg(target_os = "macos")]
-    {
-        let account = std::env::var("USER").ok().filter(|user| !user.is_empty());
-        if let Some(json) =
-            claude_keychain_json_with(account.as_deref(), |command| command.output())
-        {
-            return plan_from_credentials_json(&json);
-        }
-    }
-    let json =
-        std::fs::read_to_string(config::get_claude_config_dir().join(".credentials.json")).ok()?;
-    plan_from_credentials_json(&json)
-}
-
-/// 凭据 JSON 里 Claude Code 记的套餐；没写套餐时为 `None`。
-pub(super) fn plan_from_credentials_json(
-    json: &str,
-) -> Option<crate::services::claude_account::AccountPlan> {
-    use crate::services::claude_account::snapshot;
-
-    let serde_json::Value::Object(map) = serde_json::from_str(json).ok()? else {
-        return None;
-    };
-    Some(snapshot::credential_plan(&snapshot::store::Secret(map)))
-        .filter(|plan| plan.subscription_type.is_some())
-}
-
 /// 从文件读取 Claude 凭据
 fn read_claude_credentials_from_file() -> (Option<String>, CredentialStatus, Option<String>) {
     let cred_path = config::get_claude_config_dir().join(".credentials.json");

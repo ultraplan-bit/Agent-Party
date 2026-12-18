@@ -1,3 +1,4 @@
+#![cfg_attr(not(test), allow(dead_code))]
 //! Codex 官方做路由、又发布了 Stack 模型时，目录里的官方模型行。
 //!
 //! 写了 `model_catalog_json` 之后 Codex 只认文件里的模型，也不再刷新自己的模型列表

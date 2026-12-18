@@ -1,3 +1,4 @@
+#![cfg_attr(not(test), allow(dead_code))]
 //! Codex 客户端是否还在用旧模型目录或缓存切换前的文件登录，以及按用户确认重启守护进程。
 //!
 //! Codex 的 app-server 只在启动时读一次模型目录（codex-rs `app-server/src/model_catalog.rs`：

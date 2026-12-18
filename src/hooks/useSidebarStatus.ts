@@ -1,8 +1,6 @@
 import { useMemo } from "react";
 import { useQueries } from "@tanstack/react-query";
 import type { AppId } from "@/lib/api";
-import * as authApi from "@/lib/api/auth";
-import type { ManagedAuthProvider } from "@/lib/api/auth";
 import { useProxyStatusQuery } from "@/lib/query/proxy";
 import { proxyApi } from "@/lib/api/proxy";
 import { useUsageSummary } from "@/lib/query/usage";
@@ -14,23 +12,17 @@ import { ROUTE_MODE_APP_IDS, appHas } from "@/config/appSpecs";
 
 export interface AppNavStatus {
   mode: AppMode;
-  /** 需要处理：在路由 / 聚合，但路由服务没在运行 */
+  /** 需要处理：在路由模式，但路由服务没在运行 */
   alert: boolean;
 }
 
 const TODAY: UsageRangeSelection = { preset: "today" };
-const MANAGED_AUTH_PROVIDERS: ManagedAuthProvider[] = [
-  "github_copilot",
-  "codex_oauth",
-  "xai_oauth",
-];
 
 /**
- * 侧栏需要的状态：每个应用的模式标签和提醒、今日花费与 Token、授权中心是否有账号要重新登录。
+ * 侧栏需要的状态：每个应用的模式标签和提醒、今日花费与 Token、CPA 凭据中心是否有账号要重新登录。
  */
 export function useSidebarStatus() {
   const { data: proxyStatus } = useProxyStatusQuery();
-  // 和应用页的模式行同一份数据（["providers", app, "mode"]），进出模式时一起刷新
   const modeQueries = useQueries({
     queries: ROUTE_MODE_APP_IDS.map((app) => ({
       queryKey: ["providers", app, "mode"],
@@ -39,14 +31,6 @@ export function useSidebarStatus() {
   });
   const { data: todaySummary } = useUsageSummary(TODAY, undefined, {
     refetchInterval: 60_000,
-  });
-
-  const authStatuses = useQueries({
-    queries: MANAGED_AUTH_PROVIDERS.map((provider) => ({
-      queryKey: ["managed-auth-status", provider],
-      queryFn: () => authApi.authGetStatus(provider),
-      staleTime: 60_000,
-    })),
   });
 
   const serviceRunning = proxyStatus?.running ?? false;
@@ -68,29 +52,20 @@ export function useSidebarStatus() {
           mode !== "direct" && proxyStatus !== undefined && !serviceRunning,
       };
     };
-    // modes 是每次渲染新建的数组，用 modeKey 判断变化
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [proxyStatus, serviceRunning, modeKey]);
 
   const todayCost = parseFiniteNumber(todaySummary?.totalCost) ?? 0;
-  // 和用量页「真实消耗 Tokens」同口径
   const todayTokens = todaySummary?.realTotalTokens ?? 0;
   const todayRequests = todaySummary?.totalRequests ?? 0;
   const todayHitRate = todaySummary?.cacheHitRate ?? 0;
 
-  const authNeedsAttention =
-    cpaCredentials.some(
-      (cred) =>
-        !cred.disabled &&
-        (cred.requires_sign_in === true ||
-          cred.recovery_stage === "sign_in_required"),
-    ) ||
-    authStatuses.some((query) =>
-      query.data?.accounts.some(
-        (account) =>
-          account.requires_reauth || account.reauth_required === true,
-      ),
-    );
+  const authNeedsAttention = cpaCredentials.some(
+    (cred) =>
+      !cred.disabled &&
+      (cred.requires_sign_in === true ||
+        cred.recovery_stage === "sign_in_required"),
+  );
 
   return {
     appStatus,

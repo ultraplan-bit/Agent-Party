@@ -3,62 +3,10 @@
 use super::extract_codex_auth_api_key;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
-use serde_json::{json, Value};
+use serde_json::Value;
+#[cfg(test)]
+use serde_json::json;
 use toml_edit::DocumentMut;
-
-/// 从 live/备份的 Codex `auth` 中提取上游 ChatGPT workspace ID。
-///
-/// 仅接受 ChatGPT 登录形状（`auth_mode == "chatgpt"`、`OPENAI_API_KEY` 可清空）。
-/// 托管账号写入的完整 bundle 会额外带 `tokens.refresh_token` 与顶层 `last_refresh`，
-/// 这里一并容忍。Codex CLI 自刷新会轮换 access_token，因此短期 token 指纹不能
-/// 作为稳定的所有权谓词；agent-party 的本地账号 ID 单独记录在 marker 中。
-pub(super) fn extract_codex_managed_oauth_account_id(auth: &Value) -> Option<String> {
-    let auth_obj = auth.as_object()?;
-
-    if auth_obj.keys().any(|key| {
-        !matches!(
-            key.as_str(),
-            "auth_mode" | "OPENAI_API_KEY" | "tokens" | "last_refresh"
-        )
-    }) {
-        return None;
-    }
-
-    if auth.get("auth_mode").and_then(|value| value.as_str()) != Some("chatgpt") {
-        return None;
-    }
-
-    let api_key_is_clearable = auth
-        .get("OPENAI_API_KEY")
-        .is_none_or(|value| value.is_null() || value.as_str() == Some("PROXY_MANAGED"));
-    if !api_key_is_clearable {
-        return None;
-    }
-
-    let tokens = auth.get("tokens").and_then(|value| value.as_object())?;
-
-    if tokens.keys().any(|key| {
-        !matches!(
-            key.as_str(),
-            "access_token" | "account_id" | "id_token" | "refresh_token"
-        )
-    }) {
-        return None;
-    }
-
-    let account_id = tokens
-        .get("account_id")
-        .and_then(|value| value.as_str())
-        .map(str::trim)
-        .filter(|id| !id.is_empty())?;
-    tokens
-        .get("access_token")
-        .and_then(|value| value.as_str())
-        .map(str::trim)
-        .filter(|token| !token.is_empty())?;
-
-    Some(account_id.to_string())
-}
 
 /// 从原生 auth.json 的 id_token 提取跨刷新稳定的用户身份。
 pub(crate) fn extract_codex_auth_user_identity(auth: &Value) -> Option<String> {
@@ -106,38 +54,6 @@ pub(crate) fn test_codex_id_token(subject: &str) -> String {
     let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"none"}"#);
     let payload = URL_SAFE_NO_PAD.encode(json!({ "sub": subject }).to_string());
     format!("{header}.{payload}.")
-}
-
-/// Build the native-shaped ChatGPT auth bundle shared by agent-party and Codex CLI.
-pub fn codex_managed_oauth_auth_value(
-    account_id: &str,
-    access_token: &str,
-    id_token: Option<&str>,
-    refresh_token: &str,
-    last_refresh: &str,
-) -> Value {
-    let mut tokens = serde_json::Map::new();
-    if let Some(id_token) = id_token {
-        tokens.insert("id_token".to_string(), Value::String(id_token.to_string()));
-    }
-    tokens.insert(
-        "access_token".to_string(),
-        Value::String(access_token.to_string()),
-    );
-    tokens.insert(
-        "refresh_token".to_string(),
-        Value::String(refresh_token.to_string()),
-    );
-    tokens.insert(
-        "account_id".to_string(),
-        Value::String(account_id.to_string()),
-    );
-    json!({
-        "auth_mode": "chatgpt",
-        "OPENAI_API_KEY": null,
-        "tokens": Value::Object(tokens),
-        "last_refresh": last_refresh,
-    })
 }
 
 pub fn codex_auth_has_login_material(auth: &Value) -> bool {

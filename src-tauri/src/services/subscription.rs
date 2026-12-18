@@ -152,21 +152,48 @@ pub const TIER_GEMINI_PRO: &str = "gemini_pro";
 pub const TIER_GEMINI_FLASH: &str = "gemini_flash";
 pub const TIER_GEMINI_FLASH_LITE: &str = "gemini_flash_lite";
 
-mod claude_account;
 mod claude_credentials;
 mod claude_quota;
 mod codex_credentials;
 mod codex_quota;
 mod gemini_credentials;
 mod gemini_quota;
-use claude_account::get_local_claude_quota;
-pub use claude_account::{get_claude_account_quota, ClaudeAccountQuota};
-pub use claude_credentials::read_claude_default_plan;
+use claude_credentials::read_claude_credentials;
+use claude_quota::query_claude_quota;
 use codex_credentials::read_codex_credentials;
 pub(crate) use codex_credentials::{parse_codex_credentials_json, CodexKeychainLogin};
-pub(crate) use codex_quota::{query_codex_quota, title_case_words};
+pub(crate) use codex_quota::query_codex_quota;
 use gemini_credentials::{read_gemini_credentials, refresh_gemini_token};
 use gemini_quota::query_gemini_quota;
+
+async fn get_local_claude_quota() -> Result<SubscriptionQuota, String> {
+    let (token, status, message) = read_claude_credentials();
+    match status {
+        CredentialStatus::NotFound => Ok(SubscriptionQuota::not_found("claude")),
+        CredentialStatus::ParseError => Ok(SubscriptionQuota::error(
+            "claude",
+            CredentialStatus::ParseError,
+            message.unwrap_or_else(|| "Failed to parse credentials".to_string()),
+        )),
+        CredentialStatus::Expired | CredentialStatus::RefreshPending => {
+            if let Some(token) = token {
+                let result = query_claude_quota(&token).await?;
+                if result.success {
+                    return Ok(result);
+                }
+            }
+            Ok(SubscriptionQuota::error(
+                "claude",
+                status,
+                message.unwrap_or_else(|| "OAuth token has expired".to_string()),
+            ))
+        }
+        CredentialStatus::Valid => {
+            let token = token.expect("token must be Some when status is Valid");
+            query_claude_quota(&token).await
+        }
+    }
+}
 
 /// 查询指定 CLI 工具的官方订阅额度
 ///

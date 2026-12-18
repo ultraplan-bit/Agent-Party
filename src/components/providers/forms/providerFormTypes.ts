@@ -1,5 +1,5 @@
 import { type ProviderFormData } from "@/lib/schemas/provider";
-import { type AppId, type AuthCenterTarget } from "@/lib/api";
+import { type AppId } from "@/lib/api";
 import type {
   EndpointChanges,
   ProviderEditorInactiveField,
@@ -34,7 +34,7 @@ export interface ProviderFormProps {
   submitLabel: string;
   onSubmit: (values: ProviderFormValues) => Promise<void> | void;
   onCancel: () => void;
-  onManageAuthAccounts?: (target: AuthCenterTarget) => void;
+  onManageAuthAccounts?: (target: string) => void;
   onSubmittingChange?: (isSubmitting: boolean) => void;
   onSubmitReadyChange?: (isReady: boolean) => void;
   /** Native account login supplies its own actions instead of the provider-save footer. */

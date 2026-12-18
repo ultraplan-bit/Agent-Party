@@ -3,78 +3,9 @@ import { FormLabel } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import EndpointSpeedTest from "../EndpointSpeedTest";
 import { ApiKeySection, EndpointField } from "../shared";
-import { CopilotAuthSection } from "../CopilotAuthSection";
-import { CodexOAuthSection } from "../CodexOAuthSection";
-import { XaiOAuthSection } from "../XaiOAuthSection";
 import type { ClaudeFieldValues } from "./claudeFieldValues";
-export function ClaudeOAuthFields({
-  isCopilotPreset,
-  selectedGitHubAccountId,
-  onGitHubAccountSelect,
-  onManageAuthAccounts,
-  isCodexOauthPreset,
-  selectedCodexAccountId,
-  onCodexAccountSelect,
-  codexFastMode,
-  onCodexFastModeChange,
-  isXaiOauthPreset,
-  selectedXaiAccountId,
-  onXaiAccountSelect,
-}: Pick<
-  ClaudeFieldValues,
-  | "isCopilotPreset"
-  | "selectedGitHubAccountId"
-  | "onGitHubAccountSelect"
-  | "onManageAuthAccounts"
-  | "isCodexOauthPreset"
-  | "selectedCodexAccountId"
-  | "onCodexAccountSelect"
-  | "codexFastMode"
-  | "onCodexFastModeChange"
-  | "isXaiOauthPreset"
-  | "selectedXaiAccountId"
-  | "onXaiAccountSelect"
->) {
-  return (
-    <>
-      {/* GitHub Copilot OAuth 认证 */}
-      {isCopilotPreset && (
-        <CopilotAuthSection
-          mode="select"
-          selectedAccountId={selectedGitHubAccountId}
-          onAccountSelect={onGitHubAccountSelect}
-          onManageAccounts={
-            onManageAuthAccounts
-              ? () => onManageAuthAccounts("github_copilot")
-              : undefined
-          }
-        />
-      )}
-
-      {/* Codex OAuth 认证 (ChatGPT Plus/Pro) */}
-      {isCodexOauthPreset && (
-        <CodexOAuthSection
-          mode="select"
-          selectedAccountId={selectedCodexAccountId}
-          onAccountSelect={onCodexAccountSelect}
-          onManageAccounts={
-            onManageAuthAccounts
-              ? () => onManageAuthAccounts("codex_oauth")
-              : undefined
-          }
-          fastModeEnabled={codexFastMode}
-          onFastModeChange={onCodexFastModeChange}
-        />
-      )}
-
-      {isXaiOauthPreset && (
-        <XaiOAuthSection
-          selectedAccountId={selectedXaiAccountId}
-          onAccountSelect={onXaiAccountSelect}
-        />
-      )}
-    </>
-  );
+export function ClaudeOAuthFields(_props: Partial<ClaudeFieldValues>) {
+  return null;
 }
 export function ClaudeApiKeyField({
   shouldShowApiKey,

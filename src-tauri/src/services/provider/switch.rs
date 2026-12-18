@@ -139,7 +139,6 @@ impl ProviderService {
             return Ok(SwitchResult::default());
         }
         if app_type == AppType::Kimi {
-            crate::services::kimi_oauth::ensure_profile_signed_in(&_provider.settings_config)?;
             let mut provider = _provider.clone();
             Self::set_provider_live_config_managed(&mut provider, true);
             crate::kimi_config::switch_and_commit(
@@ -407,7 +406,6 @@ impl ProviderService {
             .map_or(codex_direct::Owner::None, codex_direct::Owner::Provider);
         codex_direct::write_direct(
             state.db.as_ref(),
-            &state.codex_oauth_manager,
             crate::mode::state::op::SWITCH,
             owner,
             Some(provider),

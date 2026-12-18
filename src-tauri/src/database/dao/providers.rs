@@ -6,7 +6,7 @@ use crate::database::{lock_conn, Database};
 use crate::error::AppError;
 use crate::provider::adapter::{check_compatibility, compile_for_app, decompose_for_app};
 use crate::provider::{
-    EndpointChanges, Provider, ProviderAppBinding, ProviderAuth, ProviderMeta, ProviderProtocol,
+    EndpointChanges, Provider, ProviderAppBinding, ProviderMeta, ProviderProtocol,
     ProviderReference, TargetMode, UnifiedConnection, UnifiedProvider, UsageScript,
 };
 use crate::settings::CustomEndpoint;
@@ -190,17 +190,9 @@ fn visible_in_app_view(
     if app_type.spec().additive || matches!(app_type, AppType::Agy) {
         return false;
     }
-    // 专属官方入口只对对应官方 App 可见（可跨路由的托管 OAuth 在代理模式下也可见）。
+    // 专属官方入口只对对应官方 App 可见。
     if let Some(owner) = unified.connection.official_app.as_deref() {
-        if owner != app_type.as_str() {
-            let reusable_oauth = matches!(
-                &unified.connection.auth,
-                ProviderAuth::ManagedAccount { auth_provider, .. }
-                    if matches!(auth_provider.as_str(), "codex_oauth" | "github_copilot" | "xai_oauth")
-            );
-            return reusable_oauth && app_type.spec().route_mode;
-        }
-        return true;
+        return owner == app_type.as_str();
     }
     // 通用统一供应商：只要直连或本地路由任一模式兼容该 Agent，即自动可见并转译。
     let direct_ok = check_compatibility(unified, app_type, TargetMode::GlobalDirect).compatible;
@@ -624,111 +616,6 @@ impl Database {
 
     // ─── 按 Agent 视角的编译/转译兼容 DAO ────────────────────────────
 
-    /// Detach Codex providers bound to these deleted local accounts, atomically.
-    pub(crate) fn unbind_codex_managed_accounts(
-        &self,
-        account_ids: &[String],
-    ) -> Result<Vec<String>, AppError> {
-        if account_ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut conn = lock_conn!(self.conn);
-        let tx = conn
-            .transaction()
-            .map_err(|e| AppError::Database(e.to_string()))?;
-
-        let rows = {
-            let mut stmt = tx
-                .prepare(
-                    "SELECT p.id, p.connection_config, p.category, b.app_config, b.app_meta
-                     FROM providers p
-                     INNER JOIN provider_app_bindings b
-                       ON b.provider_id = p.id AND b.app_type = 'codex'
-                     WHERE json_extract(p.connection_config, '$.auth.type') = 'managed_account'
-                       AND json_extract(p.connection_config, '$.auth.authProvider') = 'codex_oauth'
-                     ORDER BY p.id",
-                )
-                .map_err(|e| AppError::Database(e.to_string()))?;
-            let rows = stmt
-                .query_map([], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, Option<String>>(2)?,
-                        row.get::<_, Option<String>>(3)?,
-                        row.get::<_, Option<String>>(4)?,
-                    ))
-                })
-                .map_err(|e| AppError::Database(e.to_string()))?;
-            rows.collect::<Result<Vec<_>, _>>()
-                .map_err(|e| AppError::Database(e.to_string()))?
-        };
-
-        let mut affected = Vec::new();
-        for (id, conn_text, category, app_config_text, app_meta_text) in rows {
-            let parse_err =
-                |e: serde_json::Error| AppError::Database(format!("供应商 {id} 配置无效: {e}"));
-            let mut unified_conn: UnifiedConnection =
-                serde_json::from_str(&conn_text).map_err(parse_err)?;
-            let matched = matches!(
-                &unified_conn.auth,
-                ProviderAuth::ManagedAccount {
-                    auth_provider,
-                    account_id: Some(bound),
-                } if auth_provider == "codex_oauth"
-                    && account_ids.iter().any(|candidate| candidate.trim() == bound.trim())
-            );
-            if !matched {
-                continue;
-            }
-            unified_conn.auth = ProviderAuth::NativeLogin;
-            let next_category = if category.is_none() {
-                Some("official".to_string())
-            } else {
-                category
-            };
-            let next_conn_text =
-                serde_json::to_string(&unified_conn).map_err(|e| AppError::Config(e.to_string()))?;
-            let stored_meta: String = tx
-                .query_row("SELECT meta FROM providers WHERE id = ?1", params![id], |r| {
-                    r.get(0)
-                })
-                .map_err(|e| AppError::Database(e.to_string()))?;
-            let mut root_meta: serde_json::Value =
-                serde_json::from_str(&stored_meta).map_err(parse_err)?;
-            if let Some(obj) = root_meta.as_object_mut() {
-                obj.remove("authBinding");
-            }
-            tx.execute(
-                "UPDATE providers SET connection_config = ?1, category = ?2, meta = ?3 WHERE id = ?4",
-                params![next_conn_text, next_category, root_meta.to_string(), id],
-            )
-            .map_err(|e| AppError::Database(e.to_string()))?;
-
-            if let (Some(cfg_text), Some(meta_text)) = (app_config_text, app_meta_text) {
-                let mut cfg: serde_json::Value =
-                    serde_json::from_str(&cfg_text).map_err(parse_err)?;
-                let mut meta: serde_json::Value =
-                    serde_json::from_str(&meta_text).map_err(parse_err)?;
-                if let Some(obj) = meta.as_object_mut() {
-                    obj.remove("authBinding");
-                }
-                if let Some(obj) = cfg.as_object_mut() {
-                    obj.insert("auth".to_string(), serde_json::json!({}));
-                }
-                tx.execute(
-                    "UPDATE provider_app_bindings SET app_config = ?1, app_meta = ?2
-                     WHERE provider_id = ?3 AND app_type = 'codex'",
-                    params![cfg.to_string(), meta.to_string(), id],
-                )
-                .map_err(|e| AppError::Database(e.to_string()))?;
-            }
-            affected.push(id);
-        }
-        tx.commit().map_err(|e| AppError::Database(e.to_string()))?;
-        Ok(affected)
-    }
-
     pub fn get_all_providers(
         &self,
         app_type: &AppType,
@@ -818,14 +705,7 @@ impl Database {
             // 若调用方显式按 id 请求（例如跨 Agent 方案引用或项目直连），仍允许非互斥官方条目编译返回。
             if let Some(owner) = unified.connection.official_app.as_deref() {
                 if owner != app_type.as_str() {
-                    let reusable_oauth = matches!(
-                        &unified.connection.auth,
-                        ProviderAuth::ManagedAccount { auth_provider, .. }
-                            if matches!(auth_provider.as_str(), "codex_oauth" | "github_copilot" | "xai_oauth")
-                    );
-                    if !reusable_oauth {
-                        return Ok(None);
-                    }
+                    return Ok(None);
                 }
             }
         }

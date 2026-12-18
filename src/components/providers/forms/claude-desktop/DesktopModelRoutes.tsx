@@ -14,7 +14,6 @@ import {
 } from "@/components/ui/select";
 import { ModelDropdown } from "../shared/ModelDropdown";
 import type { ClaudeApiFormat } from "@/types";
-import { isOAuthProviderType } from "@/config/constants";
 import { ClaudeReasoningEffortField } from "../ClaudeReasoningEffortField";
 import { routeRoleFromId, createRouteRow } from "./desktopFormState";
 import type { DesktopProviderDraft } from "./useDesktopProviderDraft";
@@ -31,7 +30,6 @@ export function DesktopModelRoutes({
     | "setReasoningEffort"
     | "fetchedModels"
     | "isFetchingModels"
-    | "activeProviderType"
     | "usesAutomaticCopilotFormat"
     | "usesManagedOAuth"
     | "effectiveMode"
@@ -52,7 +50,6 @@ export function DesktopModelRoutes({
     setReasoningEffort,
     fetchedModels,
     isFetchingModels,
-    activeProviderType,
     usesAutomaticCopilotFormat,
     usesManagedOAuth,
     effectiveMode,
@@ -152,71 +149,59 @@ export function DesktopModelRoutes({
 
       {needsModelMapping && (
         <div className="space-y-4 border-t border-border pt-4">
-          {activeProviderType !== "xai_oauth" && (
-            <div className="space-y-2">
-              <Label>
-                {t("providerForm.apiFormat", {
-                  defaultValue: "上游格式",
-                })}
-              </Label>
-              <Select
-                value={apiFormat}
-                disabled={usesAutomaticCopilotFormat}
-                onValueChange={(value) =>
-                  setApiFormat(value as ClaudeApiFormat)
-                }
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue
-                    key={usesAutomaticCopilotFormat ? "automatic" : "manual"}
-                  >
-                    {usesAutomaticCopilotFormat
-                      ? t("copilot.automaticFormat")
-                      : undefined}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="anthropic">
-                    {t("providerForm.apiFormatAnthropic", {
-                      defaultValue: "Anthropic Messages (原生)",
-                    })}
-                  </SelectItem>
-                  <SelectItem value="openai_chat">
-                    {t("providerForm.apiFormatOpenAIChat", {
-                      defaultValue: "OpenAI Chat Completions (需开启路由)",
-                    })}
-                  </SelectItem>
-                  <SelectItem value="openai_responses">
-                    {t("providerForm.apiFormatOpenAIResponses", {
-                      defaultValue: "OpenAI Responses API (需开启路由)",
-                    })}
-                  </SelectItem>
-                  <SelectItem value="gemini_native">
-                    {t("providerForm.apiFormatGeminiNative", {
-                      defaultValue:
-                        "Gemini Native generateContent (需开启路由)",
-                    })}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-              {usesAutomaticCopilotFormat && (
-                <p className="text-xs leading-relaxed text-fg-2">
-                  {t("copilot.automaticFormatHint")}
-                </p>
-              )}
-            </div>
-          )}
+          <div className="space-y-2">
+            <Label>
+              {t("providerForm.apiFormat", {
+                defaultValue: "上游格式",
+              })}
+            </Label>
+            <Select
+              value={apiFormat}
+              disabled={usesAutomaticCopilotFormat}
+              onValueChange={(value) => setApiFormat(value as ClaudeApiFormat)}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue
+                  key={usesAutomaticCopilotFormat ? "automatic" : "manual"}
+                >
+                  {usesAutomaticCopilotFormat
+                    ? t("copilot.automaticFormat")
+                    : undefined}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="anthropic">
+                  {t("providerForm.apiFormatAnthropic", {
+                    defaultValue: "Anthropic Messages (原生)",
+                  })}
+                </SelectItem>
+                <SelectItem value="openai_chat">
+                  {t("providerForm.apiFormatOpenAIChat", {
+                    defaultValue: "OpenAI Chat Completions (需开启路由)",
+                  })}
+                </SelectItem>
+                <SelectItem value="openai_responses">
+                  {t("providerForm.apiFormatOpenAIResponses", {
+                    defaultValue: "OpenAI Responses API (需开启路由)",
+                  })}
+                </SelectItem>
+                <SelectItem value="gemini_native">
+                  {t("providerForm.apiFormatGeminiNative", {
+                    defaultValue: "Gemini Native generateContent (需开启路由)",
+                  })}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
-          {!isOAuthProviderType(activeProviderType) &&
-            !usesAutomaticCopilotFormat &&
-            (apiFormat === "openai_chat" ||
-              apiFormat === "openai_responses") && (
-              <ClaudeReasoningEffortField
-                id="claudeDesktopReasoningEffort"
-                value={reasoningEffort}
-                onChange={setReasoningEffort}
-              />
-            )}
+          {(apiFormat === "openai_chat" ||
+            apiFormat === "openai_responses") && (
+            <ClaudeReasoningEffortField
+              id="claudeDesktopReasoningEffort"
+              value={reasoningEffort}
+              onChange={setReasoningEffort}
+            />
+          )}
 
           <div className="space-y-3">
             <div className="space-y-1 border-t border-border pt-4">

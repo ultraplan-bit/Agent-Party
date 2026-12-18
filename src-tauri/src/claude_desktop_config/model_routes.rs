@@ -12,6 +12,7 @@ use crate::provider::Provider;
 use serde_json::json;
 use serde_json::Value;
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) const MAX_MODEL_DESCRIPTION_CHARS: usize = 100;
 
 pub fn default_proxy_routes() -> Vec<ClaudeDesktopDefaultRoute> {
@@ -301,6 +302,7 @@ pub(super) fn next_catalog_safe_route_id(
 /// 本地 `/v1/models` 给 Desktop 的模型说明。没有说明时 Desktop 按 id 里的档位词显示
 /// Anthropic 写死的那句（`claude-fable-*` 一律是 Fable 的），映射到别家模型就名不副实；
 /// 上游就是 Claude 模型也看不出走的是哪家。所以一律写 `<供应商名> · <上游模型名> · <窗口>`。
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn discovered_model_description(
     provider_name: &str,
     upstream: &str,
@@ -313,6 +315,7 @@ pub fn discovered_model_description(
         .collect()
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn model_list_response(provider: &Provider) -> Result<Value, AppError> {
     let routes = proxy_model_routes(provider)?;
     let data: Vec<Value> = routes

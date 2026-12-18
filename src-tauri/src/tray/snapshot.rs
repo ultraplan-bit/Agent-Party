@@ -1,19 +1,15 @@
-//! 从供应商和账号读取应用快照，保留路由资格判断。
+//! 从供应商读取应用快照，保留路由资格判断。
 
 use super::quota::QuotaView;
 use super::text::truncate_chars;
-use super::usage::{claude_bound_account_id, managed_codex_account_id, usage_view};
+use super::usage::usage_view;
 use super::TrayTexts;
 use crate::app_config::AppType;
 use crate::error::AppError;
 use crate::provider::Provider;
-use crate::provider_kind::ProviderKind;
 use crate::store::AppState;
-use std::collections::HashMap;
 
-const TEMPLATE_TYPE_GITHUB_COPILOT: &str = "github_copilot";
-
-/// 官方账号卡（同前端 `isOfficialAccount`）：Codex 早期绑定托管账号的官方卡没有 category，按身份认。
+/// 官方账号卡（同前端 `isOfficialAccount`）。
 pub(super) fn is_official_account(app: &AppType, provider: &Provider) -> bool {
     provider.has_official_category()
         || (*app == AppType::Codex && crate::proxy::providers::is_codex_official_provider(provider))
@@ -50,24 +46,17 @@ pub(crate) fn provider_needs_routing(app: &AppType, provider: &Provider) -> bool
         return false;
     }
     let meta = provider.meta.as_ref();
-    let managed_oauth = ProviderKind::declared(provider).is_some();
     let full_url = meta.and_then(|meta| meta.is_full_url) == Some(true);
     let api_format = meta
         .and_then(|meta| meta.api_format.as_deref())
         .filter(|fmt| !fmt.is_empty());
     match app {
-        AppType::ClaudeDesktop => {
-            managed_oauth
-                || meta
-                    .and_then(|meta| meta.claude_desktop_mode.as_ref())
-                    .is_some_and(|mode| *mode == crate::provider::ClaudeDesktopMode::Proxy)
-        }
-        AppType::Claude => {
-            managed_oauth || full_url || api_format.is_some_and(|f| f != "anthropic")
-        }
+        AppType::ClaudeDesktop => meta
+            .and_then(|meta| meta.claude_desktop_mode.as_ref())
+            .is_some_and(|mode| *mode == crate::provider::ClaudeDesktopMode::Proxy),
+        AppType::Claude => full_url || api_format.is_some_and(|f| f != "anthropic"),
         AppType::Codex | AppType::GrokBuild => {
-            managed_oauth
-                || full_url
+            full_url
                 || matches!(api_format, Some("openai_chat" | "anthropic"))
                 || provider
                     .settings_config
@@ -90,6 +79,7 @@ pub(super) enum TrayMode {
     Route,
     /// 路由 + 自动故障转移：子菜单只读（#6022）。
     Failover,
+    #[cfg_attr(not(test), allow(dead_code))]
     Stack,
 }
 
@@ -161,131 +151,19 @@ fn sort_providers(providers: &indexmap::IndexMap<String, Provider>) -> Vec<(&Str
 }
 
 #[derive(Debug, Default)]
-pub(super) struct ManagedAccountLabels {
-    pub(super) labels: HashMap<String, String>,
-    pub(super) default_id: Option<String>,
-}
-
-impl ManagedAccountLabels {
-    pub(super) fn from_parts(
-        (labels, default_id): (HashMap<String, String>, Option<String>),
-    ) -> Self {
-        Self { labels, default_id }
-    }
-
-    /// 查显式绑定的账号；未显式绑定且允许回落时用默认账号。
-    /// 显式绑定的账号不存在时不回落默认账号，避免错标成别人的账号。
-    pub(super) fn resolve(&self, bound_id: Option<&str>, allow_default: bool) -> Option<&str> {
-        let target = match bound_id {
-            Some(id) => Some(id),
-            None if allow_default => self.default_id.as_deref(),
-            None => None,
-        }?;
-        self.labels
-            .get(target)
-            .map(String::as_str)
-            .map(str::trim)
-            .filter(|label| !label.is_empty())
-    }
-}
-
-#[derive(Debug, Default)]
-pub(super) struct TrayAccountLabels {
-    pub(super) claude: HashMap<String, String>,
-    pub(super) codex: ManagedAccountLabels,
-    pub(super) copilot: ManagedAccountLabels,
-    pub(super) xai: ManagedAccountLabels,
-}
+pub(super) struct TrayAccountLabels;
 
 impl TrayAccountLabels {
-    pub(super) fn load_from_disk(data_dir: &std::path::Path) -> Self {
-        Self {
-            claude: crate::services::claude_account::labels_on_disk(data_dir),
-            codex: ManagedAccountLabels::from_parts(
-                crate::proxy::providers::codex_oauth_auth::labels_on_disk(data_dir),
-            ),
-            copilot: ManagedAccountLabels::from_parts(
-                crate::proxy::providers::copilot_auth::labels_on_disk(data_dir),
-            ),
-            xai: ManagedAccountLabels::from_parts(
-                crate::proxy::providers::xai_oauth_auth::labels_on_disk(data_dir),
-            ),
-        }
+    pub(super) fn load_from_disk(_data_dir: &std::path::Path) -> Self {
+        Self
     }
 }
 
-fn trimmed_managed_account_id(provider: &Provider, auth_provider: &str) -> Option<String> {
-    provider
-        .meta
-        .as_ref()
-        .and_then(|meta| meta.managed_account_id_for(auth_provider))
-        .map(|id| id.trim().to_string())
-        .filter(|id| !id.is_empty())
-}
-
-fn is_copilot_proxy(app: &AppType, provider: &Provider) -> bool {
-    if *app == AppType::Copilot {
-        return false;
-    }
-    provider.is_github_copilot()
-        || provider
-            .meta
-            .as_ref()
-            .and_then(|meta| meta.usage_script.as_ref())
-            .and_then(|script| script.template_type.as_deref())
-            == Some(TEMPLATE_TYPE_GITHUB_COPILOT)
-}
-
-/// 绑定或默认使用的官方托管账号显示名（同主界面卡片副标题口径）。
-fn provider_account_label(
-    app: &AppType,
-    provider: &Provider,
-    accounts: &TrayAccountLabels,
-) -> Option<String> {
-    if let Some(id) = claude_bound_account_id(app, provider) {
-        return accounts
-            .claude
-            .get(&id)
-            .map(String::as_str)
-            .map(str::trim)
-            .filter(|label| !label.is_empty())
-            .map(str::to_string);
-    }
-    if *app == AppType::Codex {
-        // Codex 官方卡仅在显式绑定托管账号时显示该账号；未绑定的是 Codex CLI 原生登录，
-        // 不能回落到授权中心默认账号（预设里 providerType 同样带 codex_oauth）。
-        if let Some(id) = managed_codex_account_id(provider) {
-            return accounts.codex.resolve(Some(&id), false).map(str::to_string);
-        }
-    } else if provider.is_codex_oauth() {
-        let bound = trimmed_managed_account_id(provider, "codex_oauth");
-        return accounts
-            .codex
-            .resolve(bound.as_deref(), true)
-            .map(str::to_string);
-    }
-    if is_copilot_proxy(app, provider) {
-        let bound = trimmed_managed_account_id(provider, "github_copilot");
-        return accounts
-            .copilot
-            .resolve(bound.as_deref(), true)
-            .map(str::to_string);
-    }
-    if provider.is_xai_oauth() {
-        let bound = trimmed_managed_account_id(provider, "xai_oauth");
-        return accounts
-            .xai
-            .resolve(bound.as_deref(), true)
-            .map(str::to_string);
-    }
-    None
-}
-
-/// 副标题：备注 > 托管官方账号（同主界面卡片） > 官网域名。
+/// 副标题：备注 > 官网域名。
 pub(super) fn provider_hint(
-    app: &AppType,
+    _app: &AppType,
     provider: &Provider,
-    accounts: &TrayAccountLabels,
+    _accounts: &TrayAccountLabels,
 ) -> Option<String> {
     if let Some(notes) = provider
         .notes
@@ -295,9 +173,6 @@ pub(super) fn provider_hint(
         .filter(|notes| !notes.is_empty())
     {
         return Some(truncate_chars(notes, 24));
-    }
-    if let Some(label) = provider_account_label(app, provider, accounts) {
-        return Some(label);
     }
     let url = provider.website_url.as_deref()?.trim();
     let host = url

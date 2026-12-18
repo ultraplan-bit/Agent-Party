@@ -34,7 +34,6 @@ import {
 } from "./shared";
 import { RequestHeadersEditor } from "./RequestHeadersEditor";
 import { ProviderPresetSelector } from "./ProviderPresetSelector";
-import { CopilotAuthSection } from "./CopilotAuthSection";
 import type { ProviderFormProps } from "./providerFormTypes";
 import {
   PRESETS,
@@ -55,7 +54,6 @@ export function CopilotProviderForm({
   showButtons = true,
   onSubmittingChange,
   onSubmitReadyChange,
-  onManageAuthAccounts,
 }: ProviderFormProps) {
   const { t } = useTranslation();
   const draft = useCopilotProviderDraft({
@@ -90,8 +88,6 @@ export function CopilotProviderForm({
     setText,
     textError,
     setTextError,
-    accountId,
-    setAccountId,
     setFetchedModels,
     busy,
     preset,
@@ -247,17 +243,6 @@ export function CopilotProviderForm({
           />
           {isOfficial ? (
             <>
-              <CopilotAuthSection
-                mode="select"
-                selectedAccountId={accountId}
-                onAccountSelect={setAccountId}
-                noneOptionLabel={t("copilot.form.followCliLogin")}
-                onManageAccounts={
-                  onManageAuthAccounts
-                    ? () => onManageAuthAccounts("github_copilot")
-                    : undefined
-                }
-              />
               <div className="space-y-2">
                 <div className="flex items-center gap-0.5">
                   <FormLabel htmlFor="copilot-model">

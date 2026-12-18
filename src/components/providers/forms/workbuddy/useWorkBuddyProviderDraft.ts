@@ -16,15 +16,10 @@ import { useProvidersQuery } from "@/lib/query/queries";
 import type { ProviderFormData } from "@/lib/schemas/provider";
 import { piPresetModelSources } from "@/config/presetModelMetadata";
 import {
-  WORKBUDDY_ACCOUNT_AUTH_PROVIDER,
   WORKBUDDY_DEFAULT_CONFIG,
   type WorkBuddyModel,
   type WorkBuddySettingsConfig,
 } from "@/config/workbuddyProviderPresets";
-import { resolveManagedAccountId } from "@/lib/authBinding";
-import type { ManagedAuthAccount } from "@/lib/api";
-import { authApi } from "@/lib/api";
-import { WORKBUDDY_STATUS_KEY } from "@/components/providers/workbuddyOfficial";
 import { type FetchedModelSelection } from "../FetchedModelPicker";
 import {
   fillWorkBuddyModel,
@@ -60,17 +55,7 @@ export function useWorkBuddyProviderDraft({
   const [presetId, setPresetId] = useState("custom");
   const preset = presetById(presetId);
   const category = initialData?.category ?? preset?.category ?? "custom";
-  // 官方登录卡：只绑定授权中心的一个 WorkBuddy 账号，没有接口地址、Key、模型
   const isOfficial = category === "official";
-  const [accountId, setAccountId] = useState<string | null>(
-    () =>
-      resolveManagedAccountId(
-        initialData?.meta,
-        WORKBUDDY_ACCOUNT_AUTH_PROVIDER,
-      )?.trim() || null,
-  );
-  // 名称默认跟着选中账号的昵称；用户改过名称就不再覆盖
-  const autoName = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // The key is stored on every models.json entry this provider owns, so it is
@@ -121,19 +106,8 @@ export function useWorkBuddyProviderDraft({
     modelIds.every((id) => id && !takenBy(id)) &&
     new Set(modelIds).size === modelIds.length;
   const urlValid = /^https?:\/\/\S+$/.test(config.url?.trim() ?? "");
-  // 和账号区共用缓存：绑定的号已被删掉时不能保存，要重新选
-  const { data: workbuddyAccounts } = useQuery({
-    queryKey: WORKBUDDY_STATUS_KEY,
-    queryFn: () => authApi.authGetStatus(WORKBUDDY_ACCOUNT_AUTH_PROVIDER),
-    enabled: isOfficial,
-    staleTime: 30_000,
-  });
-  const accountAvailable =
-    accountId !== null &&
-    (workbuddyAccounts?.accounts.some((account) => account.id === accountId) ??
-      false);
   const ready = isOfficial
-    ? Boolean(name.trim() && accountAvailable)
+    ? Boolean(name.trim())
     : Boolean(
         jsonValid &&
           name.trim() &&
@@ -141,14 +115,6 @@ export function useWorkBuddyProviderDraft({
           urlValid &&
           modelsValid,
       );
-  const chooseAccount = (account: ManagedAuthAccount) => {
-    setAccountId(account.id);
-    const current = form.getValues("name").trim();
-    if (!current || current === autoName.current) {
-      form.setValue("name", account.login, { shouldDirty: true });
-      autoName.current = account.login;
-    }
-  };
   useEffect(() => {
     onSubmitReadyChange?.(ready);
   }, [ready, onSubmitReadyChange]);
@@ -304,11 +270,8 @@ export function useWorkBuddyProviderDraft({
       : presetConfig;
     update(next);
     setProviderKey(official ? "" : (selected?.providerKey ?? ""));
-    setAccountId(null);
-    autoName.current = null;
     form.reset({
-      // 官方登录卡的名称在选账号时填成昵称
-      name: official ? "" : (selected?.name ?? ""),
+      name: selected?.name ?? "",
       notes: "",
       websiteUrl: selected?.websiteUrl ?? "",
       icon: selected?.icon ?? "",
@@ -329,9 +292,6 @@ export function useWorkBuddyProviderDraft({
     preset,
     category,
     isOfficial,
-    accountId,
-    setAccountId,
-    autoName,
     busy,
     setBusy,
     error,
@@ -353,10 +313,7 @@ export function useWorkBuddyProviderDraft({
     setSkippedModels,
     modelsValid,
     urlValid,
-    workbuddyAccounts,
-    accountAvailable,
     ready,
-    chooseAccount,
     update,
     configRef,
     commitConfig,

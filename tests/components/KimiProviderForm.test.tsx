@@ -317,54 +317,6 @@ describe("KimiProviderForm", () => {
     expect(submit.mock.calls[0][0].providerKey).toBe("managed:kimi-code");
   });
 
-  it("adds models from the official account's own catalog", async () => {
-    const user = userEvent.setup();
-    let requested: unknown;
-    server.use(
-      http.post("http://tauri.local/kimi_oauth_models", async ({ request }) => {
-        requested = await request.json();
-        return HttpResponse.json({
-          "kimi-code/k3": {
-            provider: "managed:kimi-code",
-            model: "k3",
-            max_context_size: 1048576,
-          },
-          "kimi-code/k3.1-pro": {
-            provider: "managed:kimi-code",
-            model: "k3.1-pro",
-            display_name: "K3.1 Pro",
-            max_context_size: 1048576,
-            capabilities: ["tool_use", "thinking"],
-            support_efforts: ["high", "max"],
-            default_effort: "max",
-          },
-        });
-      }),
-    );
-    const submit = setup();
-    await user.click(
-      screen.getByRole("button", { name: "providerForm.fetchModels" }),
-    );
-    await user.click(await screen.findByRole("checkbox", { name: "k3.1-pro" }));
-    await user.click(
-      screen.getByRole("button", { name: "providerForm.modelPicker.apply" }),
-    );
-    expect(requested).toEqual({ accountId: "managed:kimi-code" });
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(submit).toHaveBeenCalledOnce());
-    const saved = JSON.parse(submit.mock.calls[0][0].settingsConfig);
-    expect(saved.models["kimi-code/k3.1-pro"]).toEqual({
-      provider: "managed:kimi-code",
-      model: "k3.1-pro",
-      display_name: "K3.1 Pro",
-      max_context_size: 1048576,
-      capabilities: ["tool_use", "thinking"],
-      support_efforts: ["high", "max"],
-      default_effort: "max",
-    });
-    expect(saved.models["kimi-code/k3"]).toEqual(config.models["kimi-code/k3"]);
-  });
-
   it("shows request headers inline like Pi", () => {
     const { oauth: _oauth, ...apiKeyProvider } = config.provider;
     setup(vi.fn(), undefined, {

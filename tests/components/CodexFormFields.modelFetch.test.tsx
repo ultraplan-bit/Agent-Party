@@ -1,46 +1,23 @@
 import type { ComponentProps } from "react";
-import {
-  act,
-  fireEvent,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { FormProvider, useForm } from "react-hook-form";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { renderWithQueryClient as render } from "../utils/testQueryClient";
 import { CodexFormFields } from "@/components/providers/forms/CodexFormFields";
 import {
-  copilotGetModels,
-  copilotGetModelsForAccount,
-  type CopilotModel,
-} from "@/lib/api/copilot";
-import {
   fetchModelsForConfig,
-  fetchXaiOauthModels,
   showFetchModelsError,
   type FetchedModel,
 } from "@/lib/api/model-fetch";
 
-vi.mock("@/lib/api/copilot", () => ({
-  copilotGetModels: vi.fn(),
-  copilotGetModelsForAccount: vi.fn(),
-}));
 vi.mock("@/lib/api/model-fetch", () => ({
   fetchModelsForConfig: vi.fn(),
-  fetchXaiOauthModels: vi.fn(),
   modelFetchRequestHeaders: vi.fn(),
   showFetchModelsError: vi.fn(),
 }));
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
-}));
-vi.mock("@/components/providers/forms/CopilotAuthSection", () => ({
-  CopilotAuthSection: () => null,
-}));
-vi.mock("@/components/providers/forms/XaiOAuthSection", () => ({
-  XaiOAuthSection: () => null,
 }));
 vi.mock("@/components/providers/forms/shared", async (importOriginal) => {
   const actual =
@@ -58,40 +35,26 @@ vi.mock("@/components/providers/forms/shared", async (importOriginal) => {
 });
 
 type Props = ComponentProps<typeof CodexFormFields>;
-type ProviderKind = "copilot" | "xai" | "config";
 
 function pendingModels() {
-  let resolve!: (models: Array<CopilotModel & FetchedModel>) => void;
+  let resolve!: (models: FetchedModel[]) => void;
   let reject!: (reason: Error) => void;
-  const promise = new Promise<Array<CopilotModel & FetchedModel>>(
-    (res, rej) => {
-      resolve = res;
-      reject = rej;
-    },
-  );
+  const promise = new Promise<FetchedModel[]>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
   return { promise, resolve, reject };
 }
 
-function advertisedModel(id = "model-1"): CopilotModel & FetchedModel {
+function advertisedModel(id = "model-1"): FetchedModel {
   return {
     id,
-    name: "Model One",
-    vendor: "vendor",
     ownedBy: "vendor",
-    model_picker_enabled: true,
-    supported_endpoints: ["/responses"],
-    context_window: 400_000,
   };
 }
 
-function makeProps(kind: ProviderKind): Props {
+function makeProps(): Props {
   return {
-    isCopilotPreset: kind === "copilot",
-    isCopilotAuthenticated: true,
-    selectedGitHubAccountId: "github-account",
-    isXaiOauthPreset: kind === "xai",
-    isXaiOauthAuthenticated: true,
-    selectedXaiAccountId: "xai-account",
     codexApiKey: "test-key",
     onApiKeyChange: vi.fn(),
     category: "third_party",
@@ -139,20 +102,12 @@ function Harness(props: Props) {
   );
 }
 
-const fetchMockFor = (kind: ProviderKind) =>
-  kind === "copilot"
-    ? vi.mocked(copilotGetModelsForAccount)
-    : kind === "xai"
-      ? vi.mocked(fetchXaiOauthModels)
-      : vi.mocked(fetchModelsForConfig);
-
 // 拉到列表后按钮改叫「选择模型」并自动打开模型选择页。
 const fetchButton = () =>
   screen.getAllByRole("button", {
     name: /^providerForm\.(fetchModels|modelPicker\.title)$/,
     hidden: true,
   })[0];
-const providerKinds: ProviderKind[] = ["copilot", "xai", "config"];
 
 describe("Codex model-fetch lifecycle", () => {
   beforeEach(() => {
@@ -163,210 +118,78 @@ describe("Codex model-fetch lifecycle", () => {
     vi.restoreAllMocks();
   });
 
-  it("fetches only models supporting the selected Copilot protocol", async () => {
-    const responsesModel = advertisedModel("responses-model");
-    const chatModel = {
-      ...advertisedModel("chat-model"),
-      supported_endpoints: ["/chat/completions"],
-    };
-    vi.mocked(copilotGetModelsForAccount).mockResolvedValue([
-      responsesModel,
-      chatModel,
-    ]);
-    const props = {
-      ...makeProps("copilot"),
-      copilotApiFormat: "openai_chat" as const,
-    };
-    render(<Harness {...props} />);
-    fireEvent.click(fetchButton());
-    await waitFor(() => expect(fetchButton()).toBeEnabled());
-    expect(screen.getByTestId("model-options")).toHaveTextContent("chat-model");
-    expect(screen.getByTestId("model-options")).not.toHaveTextContent(
-      "responses-model",
-    );
-    expect(props.onModelChange).toHaveBeenCalledWith("chat-model");
-    expect(props.onCatalogModelsChange).toHaveBeenCalledWith([
-      expect.objectContaining({ model: "chat-model" }),
-    ]);
-  });
-
-  it("discards a pending model list after the Copilot protocol changes", async () => {
+  it("loads config models through the existing provider route", async () => {
     const pending = pendingModels();
-    vi.mocked(copilotGetModelsForAccount).mockReturnValue(pending.promise);
-    const props = makeProps("copilot");
-    const { rerender } = render(<Harness {...props} />);
-    fireEvent.click(fetchButton());
-    rerender(<Harness {...props} copilotApiFormat="openai_chat" />);
-    await act(async () => pending.resolve([advertisedModel()]));
-    expect(props.onCatalogModelsChange).not.toHaveBeenCalled();
-    expect(props.onModelChange).not.toHaveBeenCalled();
-    expect(toast.success).not.toHaveBeenCalled();
-  });
-
-  it.each(["gpt-6-astra", "claude-model"])(
-    "prefers an available GPT model without replacing a valid selection (%s)",
-    async (currentModel) => {
-      vi.mocked(copilotGetModelsForAccount).mockResolvedValue([
-        advertisedModel("claude-model"),
-        advertisedModel("gpt-available"),
-      ]);
-      const props = { ...makeProps("copilot"), codexModel: currentModel };
-      render(<Harness {...props} />);
-      fireEvent.click(fetchButton());
-      await waitFor(() => expect(fetchButton()).toBeEnabled());
-      if (currentModel === "claude-model") {
-        expect(props.onModelChange).not.toHaveBeenCalled();
-      } else {
-        expect(props.onModelChange).toHaveBeenCalledWith("gpt-available");
-      }
-    },
-  );
-
-  it.each(providerKinds)(
-    "loads %s models through the existing provider route",
-    async (kind) => {
-      const pending = pendingModels();
-      fetchMockFor(kind).mockReturnValue(pending.promise);
-      const props = makeProps(kind);
-      render(<Harness {...props} />);
-
-      fireEvent.click(fetchButton());
-      expect(fetchButton()).toBeDisabled();
-      expect(fetchMockFor(kind)).toHaveBeenCalledTimes(1);
-      if (kind === "copilot") {
-        expect(copilotGetModelsForAccount).toHaveBeenCalledWith(
-          "github-account",
-        );
-      } else if (kind === "xai") {
-        expect(fetchXaiOauthModels).toHaveBeenCalledWith("xai-account");
-      } else {
-        expect(fetchModelsForConfig).toHaveBeenCalledWith(
-          props.codexBaseUrl,
-          "test-key",
-          false,
-          undefined,
-          "",
-          { requestHeaders: undefined },
-        );
-      }
-
-      await act(async () => pending.resolve([advertisedModel()]));
-      await waitFor(() => expect(fetchButton()).toBeEnabled());
-      expect(screen.getByTestId("model-options")).toHaveTextContent("model-1");
-      // 列表上的按钮拉取成功后直接打开选择弹窗，不再弹成功提示
-      expect(
-        await screen.findByRole("region", {
-          name: "providerForm.modelPicker.title",
-        }),
-      ).toBeInTheDocument();
-      expect(toast.success).not.toHaveBeenCalled();
-      expect(showFetchModelsError).not.toHaveBeenCalled();
-      if (kind === "copilot") {
-        expect(props.onCatalogModelsChange).toHaveBeenCalledWith([
-          {
-            model: "model-1",
-            displayName: "Model One",
-            contextWindow: 400_000,
-            supportsParallelToolCalls: false,
-          },
-        ]);
-      } else {
-        expect(props.onCatalogModelsChange).not.toHaveBeenCalled();
-      }
-    },
-  );
-
-  it.each(providerKinds.filter((kind) => kind !== "copilot"))(
-    "keeps the empty-list notification for %s",
-    async (kind) => {
-      fetchMockFor(kind).mockResolvedValue([]);
-      render(<Harness {...makeProps(kind)} />);
-      fireEvent.click(fetchButton());
-
-      await waitFor(() =>
-        expect(toast.info).toHaveBeenCalledWith(
-          "providerForm.fetchModelsEmpty",
-        ),
-      );
-      expect(
-        screen.getByRole("button", { name: "common.retry" }),
-      ).toBeEnabled();
-      expect(
-        screen.getByText("providerForm.fetchModelsManualHint"),
-      ).toBeVisible();
-      expect(toast.success).not.toHaveBeenCalled();
-    },
-  );
-
-  it("explains an account without picker-enabled Copilot models", async () => {
-    vi.mocked(copilotGetModelsForAccount).mockResolvedValue([]);
-    const props = {
-      ...makeProps("copilot"),
-      catalogModels: [{ model: "manual-model" }],
-    };
+    vi.mocked(fetchModelsForConfig).mockReturnValue(pending.promise);
+    const props = makeProps();
     render(<Harness {...props} />);
-    fireEvent.click(fetchButton());
 
-    await waitFor(() =>
-      expect(toast.info).toHaveBeenCalledWith("copilot.noPickerModels"),
+    fireEvent.click(fetchButton());
+    expect(fetchButton()).toBeDisabled();
+    expect(fetchModelsForConfig).toHaveBeenCalledTimes(1);
+    expect(fetchModelsForConfig).toHaveBeenCalledWith(
+      props.codexBaseUrl,
+      "test-key",
+      false,
+      undefined,
+      "",
+      { requestHeaders: undefined },
     );
+
+    await act(async () => pending.resolve([advertisedModel()]));
+    await waitFor(() => expect(fetchButton()).toBeEnabled());
+    expect(screen.getByTestId("model-options")).toHaveTextContent("model-1");
+    expect(
+      await screen.findByRole("region", {
+        name: "providerForm.modelPicker.title",
+      }),
+    ).toBeInTheDocument();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(showFetchModelsError).not.toHaveBeenCalled();
     expect(props.onCatalogModelsChange).not.toHaveBeenCalled();
-    expect(screen.getByDisplayValue("manual-model")).toBeVisible();
-    expect(toast.success).not.toHaveBeenCalled();
   });
 
-  it("explains Copilot models that do not support the selected format", async () => {
-    vi.mocked(copilotGetModelsForAccount).mockResolvedValue([
-      advertisedModel("responses-model"),
-    ]);
-    render(
-      <Harness
-        {...makeProps("copilot")}
-        copilotApiFormat={"openai_chat" as const}
-      />,
-    );
+  it("keeps the empty-list notification", async () => {
+    vi.mocked(fetchModelsForConfig).mockResolvedValue([]);
+    render(<Harness {...makeProps()} />);
     fireEvent.click(fetchButton());
 
     await waitFor(() =>
-      expect(toast.info).toHaveBeenCalledWith("copilot.noModelsForApiFormat"),
+      expect(toast.info).toHaveBeenCalledWith("providerForm.fetchModelsEmpty"),
     );
+    expect(
+      screen.getByRole("button", { name: "common.retry" }),
+    ).toBeEnabled();
+    expect(
+      screen.getByText("providerForm.fetchModelsManualHint"),
+    ).toBeVisible();
     expect(toast.success).not.toHaveBeenCalled();
   });
 
-  it.each(providerKinds)(
-    "reports %s failures and releases loading state",
-    async (kind) => {
-      const error = new Error("model-list unavailable");
-      fetchMockFor(kind).mockRejectedValue(error);
-      render(<Harness {...makeProps(kind)} />);
-      fireEvent.click(fetchButton());
+  it("reports failures and releases loading state", async () => {
+    const error = new Error("model-list unavailable");
+    vi.mocked(fetchModelsForConfig).mockRejectedValue(error);
+    render(<Harness {...makeProps()} />);
+    fireEvent.click(fetchButton());
 
-      await waitFor(() =>
-        expect(showFetchModelsError).toHaveBeenCalledWith(
-          error,
-          expect.any(Function),
-        ),
-      );
-      expect(
-        screen.getByRole("button", { name: "common.retry" }),
-      ).toBeEnabled();
-      expect(
-        screen.getByText("providerForm.fetchModelsManualHint"),
-      ).toBeVisible();
-      expect(toast.success).not.toHaveBeenCalled();
-      expect(console.warn).toHaveBeenCalledWith(
-        kind === "copilot"
-          ? "[Copilot] Failed to fetch models:"
-          : kind === "xai"
-            ? "[XaiOAuth] Failed to fetch models:"
-            : "[ModelFetch] Failed:",
+    await waitFor(() =>
+      expect(showFetchModelsError).toHaveBeenCalledWith(
         error,
-      );
-    },
-  );
+        expect.any(Function),
+      ),
+    );
+    expect(
+      screen.getByRole("button", { name: "common.retry" }),
+    ).toBeEnabled();
+    expect(
+      screen.getByText("providerForm.fetchModelsManualHint"),
+    ).toBeVisible();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledWith("[ModelFetch] Failed:", error);
+  });
 
   it("keeps the typed model on failure and opens the picker on retry", async () => {
-    const props = { ...makeProps("config"), codexModel: "typed-model" };
+    const props = { ...makeProps(), codexModel: "typed-model" };
     vi.mocked(fetchModelsForConfig)
       .mockRejectedValueOnce(new Error("HTTP 404"))
       .mockResolvedValueOnce([advertisedModel()]);
@@ -388,7 +211,7 @@ describe("Codex model-fetch lifecycle", () => {
   });
 
   it("clears the hint when the connection changes without a second request", async () => {
-    const props = makeProps("config");
+    const props = makeProps();
     vi.mocked(fetchModelsForConfig).mockResolvedValueOnce([]);
     const view = render(<Harness {...props} />);
     fireEvent.click(fetchButton());
@@ -401,281 +224,20 @@ describe("Codex model-fetch lifecycle", () => {
     expect(fetchModelsForConfig).toHaveBeenCalledTimes(1);
   });
 
-  it.each(providerKinds)(
-    "ignores stale %s results after the request identity changes",
-    async (kind) => {
-      const pending = pendingModels();
-      fetchMockFor(kind).mockReturnValue(pending.promise);
-      const props = makeProps(kind);
-      const view = render(<Harness {...props} />);
-      fireEvent.click(fetchButton());
-      view.rerender(
-        <Harness
-          {...props}
-          selectedGitHubAccountId="another-github-account"
-          selectedXaiAccountId="another-xai-account"
-          codexBaseUrl="https://other.example/v1"
-        />,
-      );
-
-      await act(async () => pending.resolve([advertisedModel()]));
-      await waitFor(() => expect(fetchButton()).toBeEnabled());
-      expect(screen.queryByTestId("model-options")).not.toBeInTheDocument();
-      expect(props.onCatalogModelsChange).not.toHaveBeenCalled();
-      expect(toast.success).not.toHaveBeenCalled();
-    },
-  );
-
-  it("keeps Copilot filtering, applies reported prompt limits and selects a default model", async () => {
-    vi.mocked(copilotGetModels).mockResolvedValue([
-      advertisedModel(),
-      {
-        ...advertisedModel("messages-only"),
-        supported_endpoints: ["/v1/messages"],
-      },
-    ]);
-    const props = {
-      ...makeProps("copilot"),
-      selectedGitHubAccountId: null,
-      codexModel: "unavailable",
-      catalogModels: [{ model: "model-1", contextWindow: 200_000 }],
-    };
-    render(<Harness {...props} />);
+  it("ignores stale results after the request identity changes", async () => {
+    const pending = pendingModels();
+    vi.mocked(fetchModelsForConfig).mockReturnValue(pending.promise);
+    const props = makeProps();
+    const view = render(<Harness {...props} />);
     fireEvent.click(fetchButton());
-
-    await waitFor(() =>
-      expect(props.onModelChange).toHaveBeenCalledWith("model-1"),
-    );
-    expect(copilotGetModels).toHaveBeenCalledTimes(1);
-    expect(copilotGetModelsForAccount).not.toHaveBeenCalled();
-    expect(props.onCatalogModelsChange).toHaveBeenCalledWith([
-      expect.objectContaining({ model: "model-1", contextWindow: 400_000 }),
-    ]);
-    expect(screen.getAllByTestId("model-options")[0]).not.toHaveTextContent(
-      "messages-only",
-    );
-  });
-
-  it("overrides stale managed metadata with live Copilot capabilities", async () => {
-    vi.mocked(copilotGetModelsForAccount).mockResolvedValue([
-      {
-        ...advertisedModel(),
-        context_window: 922_000,
-        supports_parallel_tool_calls: true,
-        supports_vision: true,
-        reasoning_effort: ["none", "low", "medium", "high", "xhigh"],
-      },
-    ]);
-    const props = {
-      ...makeProps("copilot"),
-      catalogModels: [
-        {
-          model: "model-1",
-          contextWindow: 1_048_576,
-          supportsParallelToolCalls: false,
-          inputModalities: ["text"],
-          reasoningLevels: ["max"],
-          baseInstructions: "Keep me",
-        },
-      ],
-    };
-    render(<Harness {...props} />);
-    fireEvent.click(fetchButton());
-
-    await waitFor(() =>
-      expect(props.onCatalogModelsChange).toHaveBeenCalledWith([
-        expect.objectContaining({
-          model: "model-1",
-          contextWindow: 922_000,
-          supportsParallelToolCalls: true,
-          inputModalities: ["text", "image"],
-          reasoningLevels: ["none", "low", "medium", "high", "xhigh"],
-          baseInstructions: "Keep me",
-        }),
-      ]),
-    );
-  });
-
-  it("preserves existing managed metadata when Copilot omits it", async () => {
-    vi.mocked(copilotGetModelsForAccount).mockResolvedValue([
-      {
-        ...advertisedModel(),
-        context_window: undefined,
-      },
-    ]);
-    const props = {
-      ...makeProps("copilot"),
-      catalogModels: [
-        {
-          model: "model-1",
-          contextWindow: 222_000,
-          supportsParallelToolCalls: true,
-          inputModalities: ["text", "image"],
-          reasoningLevels: ["high", "max"],
-        },
-      ],
-    };
-    render(<Harness {...props} />);
-    fireEvent.click(fetchButton());
-
-    await waitFor(() =>
-      expect(props.onCatalogModelsChange).toHaveBeenCalledWith([
-        expect.objectContaining({
-          model: "model-1",
-          contextWindow: 222_000,
-          supportsParallelToolCalls: true,
-          inputModalities: ["text", "image"],
-          reasoningLevels: ["high", "max"],
-        }),
-      ]),
-    );
-  });
-
-  it.each([
-    { vision: true, previous: undefined, expected: ["text", "image"] },
-    { vision: true, previous: ["text"], expected: ["text", "image"] },
-    {
-      vision: true,
-      previous: ["text", "image"],
-      expected: ["text", "image"],
-    },
-    { vision: false, previous: undefined, expected: ["text"] },
-    { vision: false, previous: ["text"], expected: ["text"] },
-    { vision: false, previous: ["text", "image"], expected: ["text"] },
-    { vision: undefined, previous: undefined, expected: undefined },
-    { vision: undefined, previous: ["text"], expected: ["text"] },
-    {
-      vision: undefined,
-      previous: ["text", "image"],
-      expected: ["text", "image"],
-    },
-  ])(
-    "maps Copilot vision=$vision with previous modalities=$previous",
-    async ({ vision, previous, expected }) => {
-      vi.mocked(copilotGetModelsForAccount).mockResolvedValue([
-        { ...advertisedModel(), supports_vision: vision },
-      ]);
-      const props = {
-        ...makeProps("copilot"),
-        catalogModels: previous
-          ? [{ model: "model-1", inputModalities: previous }]
-          : [],
-      };
-      render(<Harness {...props} />);
-      fireEvent.click(fetchButton());
-
-      await waitFor(() => expect(fetchButton()).toBeEnabled());
-      expect(props.onCatalogModelsChange).toHaveBeenCalledOnce();
-      const [models] = vi.mocked(props.onCatalogModelsChange!).mock.calls[0];
-      expect(models).toHaveLength(1);
-      expect(models[0].model).toBe("model-1");
-      expect(models[0].inputModalities).toEqual(expected);
-      if (expected === undefined) {
-        expect(models[0]).not.toHaveProperty("inputModalities");
-      }
-    },
-  );
-
-  it("clears stale reasoning levels when Copilot explicitly reports none", async () => {
-    vi.mocked(copilotGetModelsForAccount).mockResolvedValue([
-      {
-        ...advertisedModel(),
-        reasoning_effort: [],
-      },
-    ]);
-    const props = {
-      ...makeProps("copilot"),
-      catalogModels: [
-        {
-          model: "model-1",
-          reasoningLevels: ["high", "max"],
-        },
-      ],
-    };
-    render(<Harness {...props} />);
-    fireEvent.click(fetchButton());
-
-    await waitFor(() =>
-      expect(props.onCatalogModelsChange).toHaveBeenCalledWith([
-        expect.objectContaining({
-          model: "model-1",
-          reasoningLevels: [],
-        }),
-      ]),
-    );
-  });
-
-  it.each(providerKinds)("preserves %s preflight validation", (kind) => {
-    render(
-      <Harness
-        {...makeProps(kind)}
-        isCopilotAuthenticated={false}
-        isXaiOauthAuthenticated={false}
-        codexApiKey=""
-        codexBaseUrl=""
-      />,
-    );
-    fireEvent.click(fetchButton());
-
-    expect(fetchMockFor(kind)).not.toHaveBeenCalled();
-    expect(fetchButton()).toBeEnabled();
-    if (kind === "config") {
-      expect(showFetchModelsError).toHaveBeenCalledWith(
-        null,
-        expect.any(Function),
-        { hasApiKey: false, hasBaseUrl: false },
-      );
-    } else {
-      expect(toast.error).toHaveBeenCalledTimes(1);
-    }
-  });
-  it("removes unchecked catalog rows and moves the default to the new first row", async () => {
-    vi.mocked(fetchModelsForConfig).mockResolvedValue([
-      { id: "model-1", ownedBy: null },
-      { id: "model-2", ownedBy: null },
-    ]);
-    const props = {
-      ...makeProps("config"),
-      codexModel: "model-1",
-      catalogModels: [
-        { model: "model-1", contextWindow: 200_000 },
-        { model: "model-2", contextWindow: 128_000 },
-      ],
-    };
-    render(<Harness {...props} />);
-    fireEvent.click(fetchButton());
-
-    const dialog = await screen.findByRole("region", {
-      name: "providerForm.modelPicker.title",
-    });
-    fireEvent.click(within(dialog).getByRole("checkbox", { name: "model-1" }));
-    fireEvent.click(
-      within(dialog).getByRole("button", {
-        name: "providerForm.modelPicker.apply",
-      }),
+    view.rerender(
+      <Harness {...props} codexBaseUrl="https://other.example/v1" />,
     );
 
-    expect(props.onModelChange).toHaveBeenCalledWith("model-2");
-    await waitFor(() =>
-      expect(props.onCatalogModelsChange).toHaveBeenLastCalledWith([
-        expect.objectContaining({ model: "model-2", contextWindow: 128_000 }),
-      ]),
-    );
-  });
-  it("keeps the success notification for the default model fetch button without a model list", async () => {
-    vi.mocked(fetchModelsForConfig).mockResolvedValue([advertisedModel()]);
-    render(
-      <Harness {...makeProps("config")} onCatalogModelsChange={undefined} />,
-    );
-    fireEvent.click(fetchButton());
-
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
-        "providerForm.fetchModelsSuccess",
-      ),
-    );
-    expect(
-      screen.queryByRole("region", { name: "providerForm.modelPicker.title" }),
-    ).not.toBeInTheDocument();
+    await act(async () => pending.resolve([advertisedModel()]));
+    await waitFor(() => expect(fetchButton()).toBeEnabled());
+    expect(screen.queryByTestId("model-options")).not.toBeInTheDocument();
+    expect(props.onCatalogModelsChange).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
   });
 });

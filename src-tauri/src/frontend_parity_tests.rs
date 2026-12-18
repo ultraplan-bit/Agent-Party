@@ -112,14 +112,8 @@ fn routing_cards() -> Vec<(&'static str, Value)> {
         })
     };
     let card = |meta: Value, settings: Value| json!({"id": "p1", "name": "P1", "settingsConfig": settings, "meta": meta});
-    let mut official_copilot = card(json!({"providerType": "github_copilot"}), json!({}));
-    official_copilot["category"] = json!("official");
     vec![
         ("plain", card(json!({}), json!({}))),
-        (
-            "copilot",
-            card(json!({"providerType": "github_copilot"}), json!({})),
-        ),
         (
             "openai_chat",
             card(json!({"apiFormat": "openai_chat"}), json!({})),
@@ -138,7 +132,6 @@ fn routing_cards() -> Vec<(&'static str, Value)> {
             "desktop_proxy_mode",
             card(json!({"claudeDesktopMode": "proxy"}), json!({})),
         ),
-        ("official_copilot", official_copilot),
     ]
 }
 

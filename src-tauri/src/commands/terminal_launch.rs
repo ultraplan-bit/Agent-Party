@@ -21,10 +21,7 @@ use crate::tool_runtime::shell::{
     wsl_auto_shell_command,
 };
 pub(crate) use account_launch::open_agy_resume_terminal;
-use account_launch::{
-    agy_terminal_launch, copilot_bound_account, copilot_terminal_launch,
-    switch_agy_to_bound_account,
-};
+use account_launch::{agy_terminal_launch, copilot_terminal_launch};
 #[cfg(target_os = "linux")]
 use linux::{launch_linux_terminal, which_command};
 #[cfg(target_os = "macos")]
@@ -33,8 +30,8 @@ use macos::{
     launch_macos_terminal, launch_macos_terminal_app, launch_macos_warp,
 };
 use provider_config::{
-    claude_account_terminal_launch, claude_terminal_launch, codex_terminal_launch,
-    extract_env_vars_from_config, grok_terminal_launch,
+    claude_terminal_launch, codex_terminal_launch, extract_env_vars_from_config,
+    grok_terminal_launch,
 };
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use unix::write_unix_launcher;
@@ -79,18 +76,15 @@ fn wsl_hermes_dashboard_line(distro: &str) -> Result<String, String> {
 #[tauri::command]
 pub async fn open_provider_terminal(
     state: State<'_, crate::store::AppState>,
-    agy_accounts: State<'_, crate::commands::AgyAccountState>,
-    copilot_auth: State<'_, crate::commands::CopilotAuthState>,
     app: String,
     #[allow(non_snake_case)] providerId: String,
     cwd: Option<String>,
     #[allow(non_snake_case)] skipPermissions: Option<bool>,
     #[allow(non_snake_case)] extraArgs: Option<String>,
-    #[allow(non_snake_case)] agyUseCurrentLogin: Option<bool>,
 ) -> Result<bool, String> {
     let app_type = AppType::from_str(&app)?;
     let launch_cwd = resolve_launch_cwd(cwd)?;
-    // 先拆参数：填错了直接报错，不必等到切完 agy 登录、写完临时文件。
+    // 先拆参数：填错了直接报错，不必等到写完临时文件。
     let extra_args = split_launch_args(extraArgs.as_deref().unwrap_or_default())?;
 
     // 获取提供商配置
@@ -102,45 +96,21 @@ pub async fn open_provider_terminal(
         .ok_or_else(|| format!("提供商 {providerId} 不存在"))?;
 
     let mut launch = match app_type {
-        AppType::Agy => {
-            if !(cfg!(target_os = "linux") && agyUseCurrentLogin == Some(true)) {
-                switch_agy_to_bound_account(&agy_accounts.0, provider).await?;
-            }
-            agy_terminal_launch(provider)?
-        }
-        AppType::Copilot => {
-            let account = copilot_bound_account(&copilot_auth, provider).await?;
-            copilot_terminal_launch(provider, account)?
-        }
+        AppType::Agy => agy_terminal_launch(provider)?,
+        AppType::Copilot => copilot_terminal_launch(provider)?,
         AppType::Codex => codex_terminal_launch(state.db.as_ref(), provider)?,
         AppType::GrokBuild => grok_terminal_launch(state.db.as_ref(), provider)?,
         AppType::Claude => {
-            use crate::services::provider::claude_official::{terminal_account, AccountTerminal};
-            match terminal_account(provider)? {
-                Some(AccountTerminal::Dir(config_dir)) => {
-                    crate::services::claude_account::sync_shared(&config_dir);
-                    claude_account_terminal_launch(Some(config_dir))
-                }
-                Some(AccountTerminal::Default) => {
-                    crate::services::provider::claude_official::ensure_default_terminal_is_official(
-                        &state.db,
-                    )?;
-                    claude_account_terminal_launch(None)
-                }
-                None => {
-                    let env_vars =
-                        extract_env_vars_from_config(&provider.settings_config, &app_type);
-                    let drops = crate::services::provider::claude_switch_drops(
-                        state.inner(),
-                        &provider.settings_config,
-                    )
-                    .unwrap_or_else(|e| {
-                        log::warn!("计算终端要挡住的 live 键失败，按原样启动: {e}");
-                        Default::default()
-                    });
-                    claude_terminal_launch(&env_vars, &providerId, &provider.name, &drops)?
-                }
-            }
+            let env_vars = extract_env_vars_from_config(&provider.settings_config, &app_type);
+            let drops = crate::services::provider::claude_switch_drops(
+                state.inner(),
+                &provider.settings_config,
+            )
+            .unwrap_or_else(|e| {
+                log::warn!("计算终端要挡住的 live 键失败，按原样启动: {e}");
+                Default::default()
+            });
+            claude_terminal_launch(&env_vars, &providerId, &provider.name, &drops)?
         }
         _ => {
             let env_vars = extract_env_vars_from_config(&provider.settings_config, &app_type);

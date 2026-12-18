@@ -120,39 +120,4 @@ describe("ProviderCard Antigravity official quota", () => {
     });
     expect(screen.queryByTestId("subscription-quota")).not.toBeInTheDocument();
   });
-
-  const bound: Provider = {
-    ...official,
-    meta: {
-      ...official.meta,
-      authBinding: {
-        source: "managed_account",
-        authProvider: "agy_oauth",
-        accountId: "sub-b",
-      },
-    },
-  };
-
-  it.each(["mac", "linux"] as const)(
-    "shows the bound account's quota on %s",
-    (os) => {
-      platform.mac = os === "mac";
-      platform.linux = os === "linux";
-      renderCard(bound);
-      expect(screen.getByTestId("agy-account-quota")).toHaveTextContent(
-        "sub-b",
-      );
-      expect(
-        screen.queryByTestId("subscription-quota"),
-      ).not.toBeInTheDocument();
-    },
-  );
-
-  it("ignores the binding where accounts cannot be switched", () => {
-    platform.mac = false;
-    platform.linux = false;
-    renderCard(bound);
-    expect(screen.getByTestId("subscription-quota")).toHaveTextContent("agy");
-    expect(screen.queryByTestId("agy-account-quota")).not.toBeInTheDocument();
-  });
 });

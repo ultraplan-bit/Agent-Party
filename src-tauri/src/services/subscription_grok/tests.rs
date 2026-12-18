@@ -243,23 +243,3 @@ fn transient_grpc_statuses_propagate_as_err() {
     assert_eq!(auth.tool, "xai_oauth");
 }
 
-#[test]
-fn grok_plan_comes_from_the_cli_settings() {
-    // Grok CLI 缓存里的形状：在 settings 下
-    assert_eq!(
-        parse_grok_plan(&serde_json::json!({
-            "settings": {"subscription_tier": null, "subscription_tier_display": "SuperGrok"}
-        }))
-        .as_deref(),
-        Some("SuperGrok")
-    );
-    assert_eq!(
-        parse_grok_plan(&serde_json::json!({"subscription_tier": "SUPERGROK_HEAVY"})).as_deref(),
-        Some("SuperGrok Heavy")
-    );
-    assert_eq!(
-        parse_grok_plan(&serde_json::json!({"subscription_tier": "GROK_TEAM"})).as_deref(),
-        Some("Grok Team")
-    );
-    assert_eq!(parse_grok_plan(&serde_json::json!({"settings": {}})), None);
-}

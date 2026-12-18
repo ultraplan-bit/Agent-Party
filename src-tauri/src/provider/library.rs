@@ -83,13 +83,6 @@ pub enum ProviderAuth {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         secret_env_var: Option<String>,
     },
-    /// 绑定到「账号中心（Auth Center）」托管账号。
-    #[serde(rename_all = "camelCase")]
-    ManagedAccount {
-        auth_provider: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        account_id: Option<String>,
-    },
     /// 走 Agent 客户端原生登录（无静态密钥）。
     NativeLogin,
 }

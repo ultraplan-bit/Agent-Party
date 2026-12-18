@@ -3,8 +3,6 @@ use tauri::{Emitter, Manager, State};
 
 use super::run_db_task;
 use crate::app_config::AppType;
-use crate::commands::copilot::CopilotAuthState;
-use crate::commands::xai_oauth::XaiOAuthState;
 use crate::error::AppError;
 use crate::provider::{EndpointChanges, Provider, ProviderMeta};
 use crate::services::provider::{EditorSave, EditorView};
@@ -341,6 +339,15 @@ pub async fn ensure_claude_desktop_official_provider(
 }
 
 #[tauri::command]
+pub async fn workbuddy_model_owners(
+) -> Result<Vec<crate::workbuddy_config::WorkBuddyModelOwner>, String> {
+    tokio::task::spawn_blocking(crate::workbuddy_config::model_owners)
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub async fn ensure_grokbuild_official_provider(
     state: State<'_, AppState>,
 ) -> Result<bool, String> {
@@ -358,24 +365,12 @@ pub async fn ensure_grokbuild_official_provider(
 pub async fn queryProviderUsage(
     app_handle: tauri::AppHandle,
     state: State<'_, AppState>,
-    copilot_state: State<'_, CopilotAuthState>,
-    xai_state: State<'_, XaiOAuthState>,
     #[allow(non_snake_case)] providerId: String, // 使用 camelCase 匹配前端
     app: String,
 ) -> Result<crate::provider::UsageResult, String> {
     let app_type = AppType::from_str(&app)?;
-    // inner 可能以两种形式失败：
-    //   1) 返回 Ok(UsageResult { success: false, .. }) —— 确定性失败（401、脚本
-    //      报错、未知供应商等）。写进 UsageCache 并刷新托盘，让
-    //      format_script_summary 的 success 守卫生效、suffix 自然消失。
-    //   2) 返回 Err(String) —— 瞬时传输失败（网络/超时）及 DB/Copilot fetch 等。
-    //      不写失败快照、不 emit：保留上一份托盘快照，与前端 react-query reject
-    //      保留上次 data 的语义一致；否则失败快照会经 useUsageCacheBridge 盲写
-    //      回 query 缓存，抹掉 reject 本该保留的旧值。
     let inner = crate::services::provider::usage_query::query_provider_usage(
         &state,
-        &copilot_state,
-        &xai_state,
         app_type.clone(),
         &providerId,
     )

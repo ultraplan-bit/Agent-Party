@@ -1,21 +1,14 @@
-mod agy_account;
-mod auth;
 mod balance;
-mod claude_account;
-mod codex_oauth;
 mod coding_plan;
 mod config;
 mod cpa;
-pub(crate) mod copilot;
 mod custom_icon;
 mod deeplink;
-mod dsh;
 mod env;
 mod failover;
 mod global_proxy;
 mod hermes;
 mod import_export;
-mod kimi_oauth;
 mod mcp;
 mod misc;
 mod model_fetch;
@@ -37,12 +30,10 @@ mod stream_check;
 mod subscription;
 mod sync_support;
 mod terminal_launch;
-pub(crate) mod xai_oauth;
 
 mod s3_sync;
 mod usage;
 mod webdav_sync;
-mod workbuddy_account;
 mod workspace;
 
 #[cfg(test)]
@@ -50,24 +41,17 @@ mod provider_concurrency_tests;
 #[cfg(test)]
 mod startup_tests;
 
-pub use agy_account::*;
-pub use auth::*;
 pub use balance::*;
-pub use claude_account::*;
-pub use codex_oauth::*;
 pub use coding_plan::*;
 pub use config::*;
 pub use cpa::*;
-pub use copilot::*;
 pub use custom_icon::*;
 pub use deeplink::*;
-pub use dsh::*;
 pub use env::*;
 pub use failover::*;
 pub use global_proxy::*;
 pub use hermes::*;
 pub use import_export::*;
-pub use kimi_oauth::*;
 pub use mcp::*;
 pub use misc::*;
 pub use model_fetch::*;
@@ -88,12 +72,10 @@ pub use skill::*;
 pub use stream_check::*;
 pub use subscription::*;
 pub use terminal_launch::*;
-pub use xai_oauth::*;
 
 pub use s3_sync::*;
 pub use usage::*;
 pub use webdav_sync::*;
-pub use workbuddy_account::*;
 pub use workspace::*;
 
 /// 同步命令在 Tauri 2 里跑在主线程上：要等数据库连接锁（或等切换锁，切换时要拿库）的

@@ -11,13 +11,11 @@ import {
   ProviderForm,
   type ProviderFormValues,
 } from "@/components/providers/forms/ProviderForm";
-import { AuthSettingsPanel } from "@/components/providers/AuthSettingsPanel";
 import {
   openclawApi,
   providersApi,
   vscodeApi,
   type AppId,
-  type AuthCenterTarget,
 } from "@/lib/api";
 import type {
   EditorConflictPolicy,
@@ -92,12 +90,6 @@ export function EditProviderDialog({
   );
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [stackLayout, setStackLayout] = useState(false);
-  const [authSettingsTarget, setAuthSettingsTarget] =
-    useState<AuthCenterTarget | null>(null);
-
-  useEffect(() => {
-    setAuthSettingsTarget(null);
-  }, [appId, open, provider?.id]);
 
   const formSessionSequence = useRef(0);
   const formSessionToken = useMemo(
@@ -164,17 +156,12 @@ export function EditProviderDialog({
     useLiveEditConflict(formSessionToken);
 
   const closeDialog = useCallback(() => {
-    setAuthSettingsTarget(null);
     onOpenChange(false);
   }, [onOpenChange]);
 
   const handlePanelClose = useCallback(() => {
-    if (authSettingsTarget) {
-      setAuthSettingsTarget(null);
-      return;
-    }
     closeDialog();
-  }, [authSettingsTarget, closeDialog]);
+  }, [closeDialog]);
 
   useEffect(() => {
     let cancelled = false;
@@ -468,7 +455,6 @@ export function EditProviderDialog({
       submitLabel={t("common.save")}
       onSubmit={handleSubmit}
       onCancel={closeDialog}
-      onManageAuthAccounts={inline ? undefined : setAuthSettingsTarget}
       onSubmittingChange={handleSubmittingChange}
       onSubmitReadyChange={handleSubmitReadyChange}
       initialData={initialData}
@@ -578,10 +564,6 @@ export function EditProviderDialog({
       {currentNotice}
       {providerForm}
       {conflictDialog}
-      <AuthSettingsPanel
-        target={authSettingsTarget}
-        onClose={() => setAuthSettingsTarget(null)}
-      />
     </FullScreenPanel>
   );
 }

@@ -1,51 +1,5 @@
 use super::{launch_provider_terminal, resolve_launch_cwd, ProviderLaunch};
 
-/// 官方卡绑了授权中心的账号时，先把 agy 的全局登录切到它（已经是它就不写）。没绑的卡跟着
-/// agy 当前的登录走。不能切号的平台忽略绑定，照常打开。
-pub(super) async fn switch_agy_to_bound_account(
-    accounts: &crate::services::agy_account::AgyAccountManager,
-    provider: &crate::provider::Provider,
-) -> Result<(), String> {
-    if !crate::services::provider::agy_direct::is_official(provider) {
-        return Ok(());
-    }
-    let Some(account_id) = provider
-        .meta
-        .as_ref()
-        .and_then(|meta| meta.managed_account_id_for("agy_oauth"))
-        .filter(|id| !id.trim().is_empty())
-    else {
-        return Ok(());
-    };
-    if !crate::services::agy_account::keychain::supported() {
-        log::info!("[AgyAccount] 这个平台不能切号，忽略卡片绑定的账号");
-        return Ok(());
-    }
-    if !accounts
-        .list()
-        .await
-        .iter()
-        .any(|account| account.id == account_id)
-    {
-        return Err(crate::error::AppError::localized(
-            "agy.account.bound_missing",
-            format!(
-                "「{}」绑定的 Antigravity 账号不在这台电脑的授权中心里：请先在授权中心添加它，或编辑这张卡改选账号",
-                provider.name
-            ),
-            format!(
-                "The Antigravity account bound to \"{}\" is not in this computer's Auth Center. Add it there, or edit the card to choose another account.",
-                provider.name
-            ),
-        )
-        .to_string());
-    }
-    accounts
-        .switch_to(&account_id)
-        .await
-        .map_err(|error| error.to_string())
-}
-
 /// Antigravity CLI：官方登录卡跑 `agy`，卡上设了模型就加 `--model`（只对这次会话生效）；
 /// Key 卡用它的私有 `--gemini_dir`，Key 和地址只经环境变量传给这一个进程。
 pub(super) fn agy_terminal_launch(
@@ -106,62 +60,21 @@ pub(crate) fn open_agy_resume_terminal(
     launch_provider_terminal(&launch, cwd.as_deref()).map_err(|e| format!("启动终端失败: {e}"))
 }
 
-/// 官方卡绑定的授权中心 GitHub 账号的 Token 和域名；没绑时为 `None`，跟着 Copilot CLI 自己的登录走。
-pub(super) async fn copilot_bound_account(
-    auth: &crate::commands::CopilotAuthState,
-    provider: &crate::provider::Provider,
-) -> Result<Option<(String, String)>, String> {
-    let Some(account_id) = crate::services::provider::copilot_direct::bound_account_id(provider)
-    else {
-        return Ok(None);
-    };
-    let credentials = auth
-        .0
-        .read()
-        .await
-        .github_credentials_for_account(&account_id)
-        .await;
-    match credentials {
-        Some(credentials) => Ok(Some(credentials)),
-        None => Err(crate::error::AppError::localized(
-            "copilot.account.bound_missing",
-            format!(
-                "「{}」绑定的 GitHub 账号不在授权中心里：请先在授权中心添加它，或编辑这张卡改选账号",
-                provider.name
-            ),
-            format!(
-                "The GitHub account bound to \"{}\" is not in the Auth Center. Add it there, or edit the card to choose another account.",
-                provider.name
-            ),
-        )
-        .to_string()),
-    }
-}
-
-/// GitHub Copilot CLI：官方卡跑 `copilot`，卡上设了模型就加 `--model`；绑了授权中心账号时
-/// 经 `COPILOT_GITHUB_TOKEN` 只给这一个进程。自带模型卡要先添加进 providers.json，启动时
-/// `--model=<卡片 id>/<第一个模型>`，并清掉所有 `COPILOT_PROVIDER_*`（有它们 Copilot 就不读
-/// providers.json）。
+/// GitHub Copilot CLI：官方卡跑 `copilot`，卡上设了模型就加 `--model`。自带模型卡要先添加进
+/// providers.json，启动时 `--model=<卡片 id>/<第一个模型>`，并清掉所有 `COPILOT_PROVIDER_*`
+/// （有它们 Copilot 就不读 providers.json）。
 pub(super) fn copilot_terminal_launch(
     provider: &crate::provider::Provider,
-    account: Option<(String, String)>,
 ) -> Result<ProviderLaunch, String> {
     let launch = crate::services::provider::copilot_direct::terminal_launch(provider)?;
-    copilot_launch_command(&provider.name, launch, account)
+    copilot_launch_command(&provider.name, launch)
 }
 
 pub(super) fn copilot_launch_command(
     provider_name: &str,
     launch: crate::copilot_config::CopilotLaunch,
-    account: Option<(String, String)>,
 ) -> Result<ProviderLaunch, String> {
-    let mut env = launch.env;
-    if !launch.byok {
-        if let Some((token, domain)) = account {
-            env.push(("COPILOT_GITHUB_TOKEN", Some(token)));
-            env.push(("COPILOT_GH_HOST", Some(domain)));
-        }
-    }
+    let env = launch.env;
     // npm 装的是 copilot.cmd：不加 `call` 跑完不回到启动 .bat，后面删临时文件（含 Key、
     // GitHub 令牌的 .bat 本身）的几行就不执行了。`call` 会把 `%` 再展开一遍、把引号里的 `^`
     // 加倍，cmd 也不认 `\"`，所以模型名里有这些字符时不在 Windows 上启动。

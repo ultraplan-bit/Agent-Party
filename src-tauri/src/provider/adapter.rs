@@ -7,7 +7,7 @@ use super::library::{
     ProviderAppBinding, ProviderAuth, ProviderProtocol, TargetCompatibility, TargetMode,
     UnifiedConnection, UnifiedProvider,
 };
-use super::{AuthBinding, AuthBindingSource, Provider, ProviderMeta};
+use super::{Provider, ProviderMeta};
 use crate::app_config::AppType;
 use crate::error::AppError;
 
@@ -152,21 +152,10 @@ pub fn check_compatibility(
     app: &AppType,
     mode: TargetMode,
 ) -> TargetCompatibility {
-    // 专属官方入口只对其所属 Agent 生效（托管 OAuth 如 codex_oauth / github_copilot / xai_oauth 可跨本地代理路由复用）
+    // 专属官方入口只对其所属 Agent 生效
     if let Some(official_app) = unified.connection.official_app.as_deref() {
-        let same_app = official_app == app.as_str();
-        if !same_app {
-            let reusable_oauth = matches!(
-                &unified.connection.auth,
-                ProviderAuth::ManagedAccount { auth_provider, .. }
-                    if crate::provider_kind::ProviderKind::from_name(auth_provider).is_some()
-            );
-            if !reusable_oauth || !matches!(mode, TargetMode::GlobalProxy | TargetMode::ProjectProxy)
-            {
-                return TargetCompatibility::unsupported(format!(
-                    "仅限 {official_app} 原生登录使用"
-                ));
-            }
+        if official_app != app.as_str() {
+            return TargetCompatibility::unsupported(format!("仅限 {official_app} 原生登录使用"));
         }
     }
 
@@ -190,9 +179,6 @@ pub fn check_compatibility(
                         TargetCompatibility::ok()
                     }
                 }
-                ProviderAuth::ManagedAccount { .. } => TargetCompatibility::unsupported(
-                    "托管账号需要本地路由，请使用「项目本地路由 / 聚合」",
-                ),
                 ProviderAuth::NativeLogin => TargetCompatibility::unsupported(
                     "原生官方登录不支持项目独立直连，请使用继承全局连接",
                 ),
@@ -219,14 +205,7 @@ pub fn check_compatibility(
         }
         (AppType::Claude, TargetMode::GlobalDirect) => match unified.protocol {
             ProviderProtocol::Anthropic | ProviderProtocol::Bedrock | ProviderProtocol::Official => {
-                match &unified.connection.auth {
-                    ProviderAuth::ManagedAccount { auth_provider, .. }
-                        if auth_provider != "claude_official" =>
-                    {
-                        TargetCompatibility::via_proxy("该托管账号需开启本地路由")
-                    }
-                    _ => TargetCompatibility::ok(),
-                }
+                TargetCompatibility::ok()
             }
             ProviderProtocol::OpenAiChat
             | ProviderProtocol::OpenAiResponses
@@ -237,14 +216,7 @@ pub fn check_compatibility(
         },
         (AppType::Codex, TargetMode::GlobalDirect) => match unified.protocol {
             ProviderProtocol::OpenAiResponses | ProviderProtocol::Official => {
-                match &unified.connection.auth {
-                    ProviderAuth::ManagedAccount { auth_provider, .. }
-                        if auth_provider != "codex_oauth" =>
-                    {
-                        TargetCompatibility::via_proxy("该托管账号需开启本地路由")
-                    }
-                    _ => TargetCompatibility::ok(),
-                }
+                TargetCompatibility::ok()
             }
             ProviderProtocol::OpenAiChat | ProviderProtocol::Anthropic => {
                 TargetCompatibility::via_proxy("需开启本地路由转换为 Responses 协议")
@@ -387,33 +359,6 @@ fn infer_protocol(app: &AppType, provider: &Provider) -> ProviderProtocol {
 }
 
 fn infer_auth(app: &AppType, provider: &Provider) -> ProviderAuth {
-    if let Some(binding) = provider
-        .meta
-        .as_ref()
-        .and_then(|m| m.auth_binding.as_ref())
-        .filter(|b| b.source == AuthBindingSource::ManagedAccount)
-    {
-        if let Some(auth_provider) = binding.auth_provider.clone() {
-            return ProviderAuth::ManagedAccount {
-                auth_provider,
-                account_id: binding.account_id.clone(),
-            };
-        }
-    }
-    if let Some(kind) = crate::provider_kind::ProviderKind::declared(provider) {
-        let auth_provider = match kind {
-            crate::provider_kind::ProviderKind::GitHubCopilot => "github_copilot",
-            crate::provider_kind::ProviderKind::CodexOAuth => "codex_oauth",
-            crate::provider_kind::ProviderKind::XaiOAuth => "xai_oauth",
-        };
-        return ProviderAuth::ManagedAccount {
-            auth_provider: auth_provider.to_string(),
-            account_id: provider
-                .meta
-                .as_ref()
-                .and_then(|m| m.managed_account_id_for(auth_provider)),
-        };
-    }
     if is_app_specific_official(app, provider) {
         return ProviderAuth::NativeLogin;
     }
@@ -518,27 +463,7 @@ fn apply_auth_and_protocol_meta(
     meta: &mut ProviderMeta,
 ) {
     match &unified.connection.auth {
-        ProviderAuth::ManagedAccount {
-            auth_provider,
-            account_id,
-        } => {
-            meta.auth_binding = Some(AuthBinding {
-                source: AuthBindingSource::ManagedAccount,
-                auth_provider: Some(auth_provider.clone()),
-                account_id: account_id.clone(),
-            });
-            if crate::provider_kind::ProviderKind::from_name(auth_provider).is_some() {
-                meta.provider_type = Some(auth_provider.clone());
-            }
-        }
         ProviderAuth::StaticKey { auth_scheme, .. } => {
-            if meta
-                .auth_binding
-                .as_ref()
-                .is_some_and(|b| b.source == AuthBindingSource::ManagedAccount)
-            {
-                meta.auth_binding = None;
-            }
             if matches!(app, AppType::Claude | AppType::ClaudeDesktop) {
                 if auth_scheme.as_deref() == Some("api_key") {
                     meta.api_key_field = Some("ANTHROPIC_API_KEY".to_string());
@@ -547,15 +472,7 @@ fn apply_auth_and_protocol_meta(
                 }
             }
         }
-        ProviderAuth::NativeLogin => {
-            if meta
-                .auth_binding
-                .as_ref()
-                .is_some_and(|b| b.source == AuthBindingSource::ManagedAccount)
-            {
-                meta.auth_binding = None;
-            }
-        }
+        ProviderAuth::NativeLogin => {}
     }
 
     match app {
@@ -627,7 +544,7 @@ fn overlay_connection_into_app_config(
                     }
                     if !unified.connection.headers.is_empty() {
                         let mut pairs: Vec<_> = unified.connection.headers.iter().collect();
-                        pairs.sort_by(|(a, _), (b, _)| a.cmp(b));
+                        pairs.sort_by_key(|(a, _)| *a);
                         let formatted = pairs
                             .into_iter()
                             .map(|(k, v)| format!("{k}: {v}"))
@@ -722,7 +639,7 @@ pub fn synthesize_app_config(unified: &UnifiedProvider, app: &AppType) -> Value 
             }
             if !unified.connection.headers.is_empty() {
                 let mut pairs: Vec<_> = unified.connection.headers.iter().collect();
-                pairs.sort_by(|(a, _), (b, _)| a.cmp(b));
+                pairs.sort_by_key(|(a, _)| *a);
                 let formatted = pairs
                     .into_iter()
                     .map(|(k, v)| format!("{k}: {v}"))

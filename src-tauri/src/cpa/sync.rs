@@ -103,10 +103,10 @@ fn normalize_base_url(
                 base = stripped.to_string();
             }
         }
-        "codex" | "openai-compatibility" => {
-            if url::Url::parse(&base).is_ok_and(|u| matches!(u.path(), "" | "/")) {
-                base.push_str("/v1");
-            }
+        "codex" | "openai-compatibility"
+            if url::Url::parse(&base).is_ok_and(|u| matches!(u.path(), "" | "/")) =>
+        {
+            base.push_str("/v1");
         }
         _ => {}
     }

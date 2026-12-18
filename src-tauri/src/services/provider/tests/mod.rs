@@ -3,7 +3,7 @@ use super::*;
 use crate::claude_desktop_config::PROFILE_ID;
 use crate::config::{get_claude_settings_path, read_json_file, write_json_file};
 use crate::database::Database;
-use crate::provider::{AuthBinding, AuthBindingSource, ProviderMeta, UsageScript};
+use crate::provider::{ProviderMeta, UsageScript};
 #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 use crate::provider::{ClaudeDesktopMode, ClaudeDesktopModelRoute};
 use crate::store::AppState;
@@ -193,28 +193,6 @@ fn codex_provider_with_usage(
     provider
 }
 
-fn managed_codex_provider(id: &str, account_id: &str) -> Provider {
-    let mut provider = Provider::with_id(
-        id.to_string(),
-        format!("Managed {id}"),
-        json!({
-            "auth": {},
-            "config": ""
-        }),
-        None,
-    );
-    provider.category = Some("official".to_string());
-    provider.meta = Some(ProviderMeta {
-        auth_binding: Some(AuthBinding {
-            source: AuthBindingSource::ManagedAccount,
-            auth_provider: Some("codex_oauth".to_string()),
-            account_id: Some(account_id.to_string()),
-        }),
-        ..Default::default()
-    });
-    provider
-}
-
 fn openclaw_provider(id: &str) -> Provider {
     Provider {
         id: id.to_string(),
@@ -351,42 +329,9 @@ fn opencode_row_without_definition(id: &str) -> Provider {
     provider
 }
 
-/// 删号但不解绑供应商：模拟旧版删号留下的悬空行。解绑失败、别的设备同步来的行
-/// 同样会悬空，恢复路径仍要能处理。
-async fn remove_codex_account_leaving_dangling_bindings(
-    state: &AppState,
-    account_id: &str,
-) -> Result<(), String> {
-    let _switch_guard = state
-        .proxy_service
-        .lock_switch_for_app(AppType::Codex.as_str())
-        .await;
-    state
-        .codex_oauth_manager
-        .remove_account(account_id)
-        .await
-        .map_err(|error| error.to_string())
-}
-
-fn seed_codex_recovery_accounts(state: &AppState) {
-    tauri::async_runtime::block_on(async {
-        for (id, user) in [("acct-old", "old-user"), ("acct-new", "new-user")] {
-            state
-                .codex_oauth_manager
-                .add_test_account_with_user_identity(id, "access", user)
-                .await
-                .expect("seed account");
-        }
-    });
-}
-
 mod additive;
 mod claude_switch;
-mod codex_account_recovery;
-mod codex_account_removal;
 mod codex_binding;
-mod codex_recovery;
-mod codex_switch;
 mod common_config;
 mod editor_validation;
 mod native_import;

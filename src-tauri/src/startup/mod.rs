@@ -4,8 +4,8 @@ use crate::linux_fix;
 #[cfg(unix)]
 use crate::raise_open_file_limit;
 use crate::{
-    app_store, panic_hook, runtime_log_level_allows, services as app_services, settings,
-    show_database_init_error_dialog, tray, tray_panel, usage_events, window_fit, AppState,
+    app_store, panic_hook, runtime_log_level_allows, settings, show_database_init_error_dialog,
+    tray, tray_panel, usage_events, window_fit, AppState,
 };
 #[cfg(target_os = "windows")]
 use crate::{set_windows_app_user_model_id, tray_compat};
@@ -229,7 +229,6 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     );
     // 将同一个实例注入到全局状态，避免重复创建导致的不一致
     app.manage(app_state);
-    app.manage(app_services::kimi_oauth::KimiOAuthManager::default());
 
     services::initialize(app);
 

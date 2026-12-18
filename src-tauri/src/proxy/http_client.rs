@@ -34,6 +34,7 @@ static AGENT_PARTY_PROXY_PORT: OnceLock<RwLock<u16>> = OnceLock::new();
 static ACTIVE_PROXY_LISTENERS: OnceLock<RwLock<Vec<(String, u16)>>> = OnceLock::new();
 
 /// 活跃代理监听器的 RAII 注册句柄，释放时自动反注册
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) struct ActiveProxyListenerGuard {
     address: String,
     port: u16,
@@ -55,6 +56,7 @@ impl Drop for ActiveProxyListenerGuard {
 }
 
 /// 注册当前正在监听的 Agent Party 代理地址与端口
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn register_active_proxy_listener(
     address: impl Into<String>,
     port: u16,
@@ -79,6 +81,7 @@ pub(crate) fn active_proxy_listeners() -> Vec<(String, u16)> {
 /// 设置 Agent Party 代理服务器的监听端口
 ///
 /// 应在代理服务器启动时调用，以便系统代理检测能正确识别自己的端口
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn set_proxy_port(port: u16) {
     if let Some(lock) = AGENT_PARTY_PROXY_PORT.get() {
         if let Ok(mut current_port) = lock.write() {

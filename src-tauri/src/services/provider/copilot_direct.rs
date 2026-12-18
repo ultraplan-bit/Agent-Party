@@ -1,13 +1,9 @@
-//! GitHub Copilot CLI 的卡片：官方卡只用来打开终端（按会话传 `--model`，绑了授权中心
-//! 账号时经环境变量传令牌），绝不写文件；自带模型卡是累加式，「添加 / 移除」改写 Copilot
-//! 原生的 `providers.json`（见 `copilot_config` 模块说明）。
+//! GitHub Copilot CLI 的卡片：官方卡只用来打开终端（按会话传 `--model`），绝不写文件；
+//! 自带模型卡是累加式，「添加 / 移除」改写 Copilot 原生的 `providers.json`（见 `copilot_config` 模块说明）。
 
 use crate::copilot_config::{self, CopilotLaunch};
 use crate::error::AppError;
 use crate::provider::Provider;
-
-/// 授权中心里 GitHub 账号的托管标识，和 Copilot 代理供应商共用。
-pub(crate) const ACCOUNT_AUTH_PROVIDER: &str = "github_copilot";
 
 /// 官方登录卡：分类标为官方，或者没有自带模型的 `provider` 节点。供应商名称可编辑，不参与判断。
 pub(crate) fn is_official(provider: &Provider) -> bool {
@@ -49,18 +45,6 @@ pub(crate) fn terminal_launch(provider: &Provider) -> Result<CopilotLaunch, AppE
         ));
     }
     copilot_config::prepare_launch(&provider.id, &provider.settings_config)
-}
-
-/// 官方卡绑定的授权中心 GitHub 账号。
-pub(crate) fn bound_account_id(provider: &Provider) -> Option<String> {
-    if !is_official(provider) {
-        return None;
-    }
-    provider
-        .meta
-        .as_ref()
-        .and_then(|meta| meta.managed_account_id_for(ACCOUNT_AUTH_PROVIDER))
-        .filter(|id| !id.trim().is_empty())
 }
 
 #[cfg(test)]
@@ -107,7 +91,6 @@ mod tests {
     fn model_only_cards_use_the_github_login() {
         let row = provider(json!({"env":{"COPILOT_MODEL":"claude-sonnet-4.6"}}));
         assert!(is_official(&row));
-        assert_eq!(bound_account_id(&row), None);
         let launch = terminal_launch(&row).unwrap();
         assert_eq!(launch.model.as_deref(), Some("claude-sonnet-4.6"));
     }

@@ -451,11 +451,9 @@ fn slugify_prompt_id(raw: &str) -> String {
                 out.push(lower);
             }
             last_dash = false;
-        } else if matches!(ch, '-' | '_' | ' ' | '/' | '.' | ':') {
-            if !out.is_empty() && !last_dash {
-                out.push('-');
-                last_dash = true;
-            }
+        } else if matches!(ch, '-' | '_' | ' ' | '/' | '.' | ':') && !out.is_empty() && !last_dash {
+            out.push('-');
+            last_dash = true;
         }
     }
     while out.ends_with('-') {

@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::live::floor;
-use crate::provider::{AuthBindingSource, Provider};
+use crate::provider::Provider;
 use crate::services::profile::{native_config, ClaudeProjectConnection};
 
 const API_ENV: &[&str] = &[
@@ -68,17 +68,6 @@ pub(crate) fn validate_provider(provider: &Provider) -> Result<(), AppError> {
     {
         return Err(invalid(
             "完整请求地址需要本地路由，请选择标准 Anthropic API 基础地址",
-        ));
-    }
-    if provider.uses_managed_account_auth()
-        || provider
-            .meta
-            .as_ref()
-            .and_then(|meta| meta.auth_binding.as_ref())
-            .is_some_and(|binding| binding.source == AuthBindingSource::ManagedAccount)
-    {
-        return Err(invalid(
-            "托管账号需要本地路由，请选择使用 API Key 或 Token 的供应商",
         ));
     }
     for format in [

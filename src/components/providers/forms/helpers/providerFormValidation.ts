@@ -17,9 +17,6 @@ import type { useOpencodeFormState } from "../hooks/useOpencodeFormState";
 import type { useOpenclawFormState } from "../hooks/useOpenclawFormState";
 import type { useHermesFormState } from "../hooks/useHermesFormState";
 import type { useOmoDraftState } from "../hooks/useOmoDraftState";
-import type { useCopilotAuth } from "../hooks/useCopilotAuth";
-import type { useCodexOauth } from "../hooks/useCodexOauth";
-import type { useXaiOauth } from "../hooks/useXaiOauth";
 import { hasNativeOpencodeDefinition } from "./opencodeFormUtils";
 import { normalizeCodexCatalogModelsForSave } from "./providerFormNormalization";
 
@@ -62,29 +59,7 @@ export interface ProviderFormValidationOptions {
   isNativeOpencode: boolean;
   getSettingsConfig: () => string;
   readSubmitTimeCredentials: () => { baseUrl: string; apiKey: string };
-  hasManagedCopilotIdentity: boolean;
-  isCopilotStatusError: boolean;
-  isCopilotStatusSuccess: boolean;
-  isCopilotAuthenticated: boolean;
-  requiresExplicitCodexOfficialSelection: boolean;
-  requiresCodexOauthLogin: boolean;
-  isCodexOauthStatusError: boolean;
-  isCodexOauthStatusSuccess: boolean;
-  isCodexOauthAuthenticated: boolean;
-  isXaiOauthProvider: boolean;
-  isXaiOauthAuthenticated: boolean;
-  selectedGitHubAccountId: string | null;
-  selectedCodexAccountId: string | null;
-  selectedXaiAccountId: string | null;
-  copilotAccounts: ReturnType<typeof useCopilotAuth>["accounts"];
-  codexOauthAccounts: ReturnType<typeof useCodexOauth>["accounts"];
-  codexOauthDefaultAccountId: ReturnType<
-    typeof useCodexOauth
-  >["defaultAccountId"];
-  xaiOauthAccounts: ReturnType<typeof useXaiOauth>["accounts"];
   omoDraft: Pick<ReturnType<typeof useOmoDraftState>, "omoOtherFieldsStr">;
-  isClaudeCodexOauthProvider: boolean;
-  isCopilotProvider: boolean;
   codexBaseUrl: string;
   codexApiKey: string;
   useStackLayout: boolean;
@@ -127,27 +102,7 @@ export function validateProviderForm(
     isNativeOpencode,
     getSettingsConfig,
     readSubmitTimeCredentials,
-    hasManagedCopilotIdentity,
-    isCopilotStatusError,
-    isCopilotStatusSuccess,
-    isCopilotAuthenticated,
-    requiresExplicitCodexOfficialSelection,
-    requiresCodexOauthLogin,
-    isCodexOauthStatusError,
-    isCodexOauthStatusSuccess,
-    isCodexOauthAuthenticated,
-    isXaiOauthProvider,
-    isXaiOauthAuthenticated,
-    selectedGitHubAccountId,
-    selectedCodexAccountId,
-    selectedXaiAccountId,
-    copilotAccounts,
-    codexOauthAccounts,
-    codexOauthDefaultAccountId,
-    xaiOauthAccounts,
     omoDraft,
-    isClaudeCodexOauthProvider,
-    isCopilotProvider,
     codexBaseUrl,
     codexApiKey,
     useStackLayout,
@@ -325,133 +280,6 @@ export function validateProviderForm(
 
   const { baseUrl: submitBaseUrl, apiKey: submitApiKey } =
     readSubmitTimeCredentials();
-  // Same rule as isCopilotProvider, but with the submit-time base URL.
-  const isCopilotProviderAtSubmit =
-    (appId === "codex" && hasManagedCopilotIdentity) ||
-    (appId === "claude" &&
-      (hasManagedCopilotIdentity ||
-        submitBaseUrl.includes("githubcopilot.com")));
-
-  // OAuth 未登录：B 类（token 根本不存在，保存了也没法建立）
-  if (isCopilotProviderAtSubmit && isCopilotStatusError) {
-    toast.error(
-      t("copilot.statusLoadFailed", {
-        defaultValue: "无法加载 GitHub Copilot 账号状态，请重试。",
-      }),
-    );
-    return;
-  }
-  if (isCopilotProviderAtSubmit && !isCopilotStatusSuccess) {
-    toast.error(
-      t("copilot.statusLoading", {
-        defaultValue: "正在加载 GitHub Copilot 账号状态，请稍后再试。",
-      }),
-    );
-    return;
-  }
-  if (isCopilotProviderAtSubmit && !isCopilotAuthenticated) {
-    toast.error(
-      t("copilot.loginRequired", {
-        defaultValue: "请先登录 GitHub Copilot",
-      }),
-    );
-    return;
-  }
-  if (requiresExplicitCodexOfficialSelection) {
-    toast.error(
-      t("codexOauth.explicitSelectionRequired", {
-        defaultValue: "请先选择登录方式",
-      }),
-    );
-    return;
-  }
-  if (requiresCodexOauthLogin && isCodexOauthStatusError) {
-    toast.error(
-      t("codexOauth.statusLoadFailed", {
-        defaultValue: "无法加载 ChatGPT 账号状态，请重试。",
-      }),
-    );
-    return;
-  }
-  if (requiresCodexOauthLogin && !isCodexOauthStatusSuccess) {
-    toast.error(
-      t("codexOauth.statusLoading", {
-        defaultValue: "正在加载 ChatGPT 账号状态，请稍后再试。",
-      }),
-    );
-    return;
-  }
-  if (requiresCodexOauthLogin && !isCodexOauthAuthenticated) {
-    toast.error(
-      t("codexOauth.loginRequired", {
-        defaultValue: "请先登录 ChatGPT 账号",
-      }),
-    );
-    return;
-  }
-  if (isXaiOauthProvider && !isXaiOauthAuthenticated) {
-    toast.error(
-      t("xaiOauth.loginRequired", {
-        defaultValue: "请先登录 xAI 账号",
-      }),
-    );
-    return;
-  }
-
-  const selectedAccountExists = (
-    accountId: string | null,
-    accounts: Array<{ id: string }>,
-  ) =>
-    accountId === null || accounts.some((account) => account.id === accountId);
-  const selectedCodexAccountIsUsable = (accountId: string | null) => {
-    const effectiveAccountId =
-      accountId ??
-      codexOauthDefaultAccountId ??
-      codexOauthAccounts.find((account) => account.is_default)?.id ??
-      codexOauthAccounts[0]?.id;
-    return (
-      !!effectiveAccountId &&
-      codexOauthAccounts.some(
-        (account) =>
-          account.id === effectiveAccountId && !account.reauth_required,
-      )
-    );
-  };
-  const selectedXaiAccountIsUsable = (accountId: string | null) =>
-    accountId === null ||
-    xaiOauthAccounts.some(
-      (account) => account.id === accountId && !account.requires_reauth,
-    );
-  if (
-    isCopilotProviderAtSubmit &&
-    !selectedAccountExists(selectedGitHubAccountId, copilotAccounts)
-  ) {
-    toast.error(
-      t("managedAuth.selectedAccountUnavailable", {
-        defaultValue: "已绑定账号不存在，请重新选择账号",
-      }),
-    );
-    return;
-  }
-  if (
-    requiresCodexOauthLogin &&
-    !selectedCodexAccountIsUsable(selectedCodexAccountId)
-  ) {
-    toast.error(
-      t("managedAuth.selectedAccountNeedsReauth", {
-        defaultValue: "已绑定账号不存在或需要重新登录",
-      }),
-    );
-    return;
-  }
-  if (isXaiOauthProvider && !selectedXaiAccountIsUsable(selectedXaiAccountId)) {
-    toast.error(
-      t("managedAuth.selectedAccountNeedsReauth", {
-        defaultValue: "已绑定 xAI 账号不存在或需要重新登录",
-      }),
-    );
-    return;
-  }
 
   // OMO Other Fields JSON：B 类（格式错了保存下去数据就坏了）
   if (
@@ -486,23 +314,14 @@ export function validateProviderForm(
   // cloud_provider（如 Bedrock）通过模板变量处理认证，跳过通用校验
   if (category !== "official" && category !== "cloud_provider") {
     if (appId === "claude") {
-      if (
-        !isClaudeCodexOauthProvider &&
-        !isXaiOauthProvider &&
-        !submitBaseUrl.trim()
-      ) {
+      if (!submitBaseUrl.trim()) {
         issues.push(
           t("providerForm.endpointRequired", {
             defaultValue: "非官方供应商请填写 API 端点",
           }),
         );
       }
-      if (
-        !isCopilotProviderAtSubmit &&
-        !isClaudeCodexOauthProvider &&
-        !isXaiOauthProvider &&
-        !submitApiKey.trim()
-      ) {
+      if (!submitApiKey.trim()) {
         issues.push(
           t("providerForm.apiKeyRequired", {
             defaultValue: "非官方供应商请填写 API Key",
@@ -510,16 +329,14 @@ export function validateProviderForm(
         );
       }
     } else if (appId === "codex") {
-      // 托管 OAuth 预设（Copilot/xAI）：端点由 adapter 硬定向、token 由代理注入，
-      // 两项都不需要用户填写
-      if (!isCopilotProvider && !isXaiOauthProvider && !codexBaseUrl.trim()) {
+      if (!codexBaseUrl.trim()) {
         issues.push(
           t("providerForm.endpointRequired", {
             defaultValue: "非官方供应商请填写 API 端点",
           }),
         );
       }
-      if (!isCopilotProvider && !isXaiOauthProvider && !codexApiKey.trim()) {
+      if (!codexApiKey.trim()) {
         issues.push(
           t("providerForm.apiKeyRequired", {
             defaultValue: "非官方供应商请填写 API Key",

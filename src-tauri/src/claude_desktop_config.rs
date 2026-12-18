@@ -12,17 +12,19 @@ use std::path::PathBuf;
 mod file_transaction;
 mod model_routes;
 mod profiles;
+#[cfg_attr(not(test), allow(dead_code))]
 mod request_mapping;
 mod status;
 mod validation;
 
 pub use file_transaction::{apply_provider, direct_target, run, write_direct};
+#[cfg(test)]
 pub(crate) use model_routes::configured_proxy_model_routes;
-pub use model_routes::{
-    default_proxy_routes, discovered_model_description, is_claude_safe_model_id,
-    model_list_response, proxy_model_routes,
-};
+#[cfg(test)]
+pub use model_routes::{discovered_model_description, model_list_response};
+pub use model_routes::{default_proxy_routes, is_claude_safe_model_id, proxy_model_routes};
 pub use profiles::{proxy_gateway_base_url_from_db, route_profile};
+#[cfg(test)]
 pub use request_mapping::map_proxy_request_model;
 pub use status::{get_config_library_path, get_status};
 pub use validation::{
@@ -38,10 +40,13 @@ const CONFIG_FILE: &str = "claude_desktop_config.json";
 #[cfg(any(target_os = "macos", windows, target_os = "linux", test))]
 const CONFIG_LIBRARY_DIR: &str = "configLibrary";
 const GATEWAY_TOKEN_SETTING_KEY: &str = "claude_desktop_gateway_token";
+#[cfg_attr(not(test), allow(dead_code))]
 pub const DEFAULT_CREATED_AT: &str = "2024-01-01T00:00:00Z";
 /// `inferenceModels` 的上限（Desktop 的 schema 写着 `maxItems: 200`）。
 const MAX_INFERENCE_MODELS: usize = 200;
+#[cfg_attr(not(test), allow(dead_code))]
 const MIMO_REDACTED_THINKING_PLACEHOLDER: &str = "[redacted thinking]";
+#[cfg_attr(not(test), allow(dead_code))]
 const MIMO_TOOL_CALL_THINKING_PLACEHOLDER: &str = "tool call";
 
 /// Claude Desktop 模型菜单识别的 route ID 前缀。
@@ -53,6 +58,7 @@ pub const ANTHROPIC_CLAUDE_ROUTE_PREFIX: &str = "anthropic/claude-";
 pub const ONE_M_CONTEXT_MARKER: &str = "[1m]";
 
 const CURRENT_OPUS_ROUTE_ID: &str = "claude-opus-5";
+#[cfg_attr(not(test), allow(dead_code))]
 const LEGACY_OPUS_ROUTE_ID: &str = "claude-opus-4-8";
 /// 映射表 Haiku 档的键（前端 `CLAUDE_DESKTOP_ROLE_ROUTE_IDS.haiku`），目标不是旧 Haiku 时
 /// 发布成 [`CURRENT_HAIKU_ROUTE_ID`]。
@@ -165,6 +171,7 @@ pub fn provider_mode(provider: &Provider) -> ClaudeDesktopMode {
 
 /// 请求体的 `model` 已经是上游名（路由映射过，或聚合模型直接解出了上游名）之后，按上游的
 /// 怪癖做的整理：目前只有 MiMo 的 Anthropic 接口要补 thinking 历史。
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn normalize_upstream_request(mut body: Value, provider: &Provider) -> Value {
     let upstream_model = body
         .get("model")

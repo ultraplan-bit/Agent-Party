@@ -18,7 +18,6 @@ import { useProviderFormConfig } from "./hooks/useProviderFormConfig";
 import { useCodexProviderEditor } from "./hooks/useCodexProviderEditor";
 import { useGeminiProviderEditor } from "./hooks/useGeminiProviderEditor";
 import { useAdditiveProviderForm } from "./hooks/useAdditiveProviderForm";
-import { getPresetProviderType } from "./helpers/providerFormNormalization";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -41,14 +40,10 @@ import {
   useDraftEditorProjection,
   useTemplateValues,
   useSpeedTestEndpoints,
-  useCopilotAuth,
-  useCodexOauth,
-  useXaiOauth,
 } from "./hooks";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { toast } from "@/lib/toast";
-import { resolveManagedAccountId } from "@/lib/authBinding";
 import { resolveCodexOfficialIdentity } from "@/utils/providerCapabilities";
 import { appHas } from "@/config/appSpecs";
 import type { SmartFillPayload } from "./presetStep";
@@ -84,7 +79,6 @@ function ProviderFormFull({
   submitLabel,
   onSubmit,
   onCancel,
-  onManageAuthAccounts,
   onSubmittingChange,
   initialData,
   showButtons = true,
@@ -123,8 +117,6 @@ function ProviderFormFull({
     selectedPresetId,
     localApiKeyField,
     setLocalApiKeyField,
-    selectedCodexAccountId,
-    hasValidCodexOfficialSelection,
     setCodexChatReasoning,
     setPromptCacheRouting,
     claudeStackRows,
@@ -185,28 +177,6 @@ function ProviderFormFull({
   const { baseUrl, readSubmitTimeCredentials, shownClaudeStackRows } =
     claudeEditor;
 
-  // Copilot OAuth 认证状态（仅 Claude 应用需要）
-  const {
-    isAuthenticated: isCopilotAuthenticated,
-    isStatusSuccess: isCopilotStatusSuccess,
-    isStatusError: isCopilotStatusError,
-    accounts: copilotAccounts,
-  } = useCopilotAuth();
-
-  // Codex OAuth 认证状态（ChatGPT Plus/Pro 反代）
-  const {
-    isAuthenticated: isCodexOauthAuthenticated,
-    isStatusSuccess: isCodexOauthStatusSuccess,
-    isStatusError: isCodexOauthStatusError,
-    defaultAccountId: codexOauthDefaultAccountId,
-    accounts: codexOauthAccounts,
-  } = useCodexOauth();
-
-  const {
-    isAuthenticated: isXaiOauthAuthenticated,
-    accounts: xaiOauthAccounts,
-  } = useXaiOauth();
-
   // 聚合模式下 Claude Code / Codex 的第三方供应商用简化面板（连接 + 模型列表 + 高级）；
   // 两种布局共用同一份表单状态，完整表单从直连 / 路由那格打开。
   const { data: appModeView } = useAppMode(
@@ -233,8 +203,7 @@ function ProviderFormFull({
     setCodexChatReasoning,
     setPromptCacheRouting,
   });
-  const { codexBaseUrl, localCodexApiFormat, effectiveCodexCopilotApiFormat } =
-    codexEditor;
+  const { codexBaseUrl, localCodexApiFormat } = codexEditor;
 
   // useForm 已经用 defaultValues 初始化过；只在它之后变了时 reset，挂载时 reset 会多渲染一轮
   const formResetFor = useRef(defaultValues);
@@ -246,37 +215,11 @@ function ProviderFormFull({
 
   const { presetCategoryLabels, presetEntries, selectedPresetEntry } =
     useProviderPresetEntries(appId, selectedPresetId);
-  const presetProviderType = getPresetProviderType(selectedPresetEntry?.preset);
-  const initialProviderType = initialData?.meta?.providerType;
-  const hasManagedCopilotIdentity =
-    presetProviderType === "github_copilot" ||
-    initialProviderType === "github_copilot";
-  const isCopilotProvider =
-    (appId === "codex" && hasManagedCopilotIdentity) ||
-    (appId === "claude" &&
-      (hasManagedCopilotIdentity || baseUrl.includes("githubcopilot.com")));
-  // Auto can select Chat per request, so retain Chat-only options for that path.
-  const isCodexChatFormat = isCopilotProvider
-    ? effectiveCodexCopilotApiFormat !== "openai_responses"
-    : localCodexApiFormat === "openai_chat";
-  const isClaudeCodexOauthProvider =
-    appId === "claude" &&
-    (presetProviderType === "codex_oauth" ||
-      initialProviderType === "codex_oauth");
-  const isXaiOauthProvider =
-    (appId === "claude" || appId === "codex") &&
-    (presetProviderType === "xai_oauth" || initialProviderType === "xai_oauth");
-  const wasCodexOfficialManagedOauthBound =
-    appId === "codex" &&
-    Boolean(resolveManagedAccountId(initialData?.meta, "codex_oauth"));
+  const isCodexChatFormat = localCodexApiFormat === "openai_chat";
   const isCodexOfficialProvider =
     appId === "codex" &&
     (hasExistingCodexOfficialIdentity ||
-      wasCodexOfficialManagedOauthBound ||
-      (presetProviderType === "codex_oauth" &&
-        selectedPresetEntry?.preset.category === "official"));
-  const isCodexOfficialManagedOauthBound =
-    isCodexOfficialProvider && Boolean(selectedCodexAccountId);
+      selectedPresetEntry?.preset.category === "official");
   // 在聚合那格打开（没给就看应用实际是否在聚合模式）时，新增 / 编辑用聚合的简化表单
   const useStackLayout =
     (modeView ?? appModeView?.mode) === "stack" &&
@@ -287,10 +230,6 @@ function ProviderFormFull({
     onStackLayoutChange?.(useStackLayout);
     return () => onStackLayoutChange?.(false);
   }, [useStackLayout, onStackLayoutChange]);
-  const requiresExplicitCodexOfficialSelection =
-    isCodexOfficialProvider && !hasValidCodexOfficialSelection;
-  const requiresCodexOauthLogin =
-    isClaudeCodexOauthProvider || isCodexOfficialManagedOauthBound;
 
   const {
     templateValues,
@@ -359,23 +298,6 @@ function ProviderFormFull({
       isAnyOmoCategory,
       getSettingsConfig,
       readSubmitTimeCredentials,
-      hasManagedCopilotIdentity,
-      isCopilotStatusError,
-      isCopilotStatusSuccess,
-      isCopilotAuthenticated,
-      requiresExplicitCodexOfficialSelection,
-      requiresCodexOauthLogin,
-      isCodexOauthStatusError,
-      isCodexOauthStatusSuccess,
-      isCodexOauthAuthenticated,
-      isXaiOauthProvider,
-      isXaiOauthAuthenticated,
-      copilotAccounts,
-      codexOauthAccounts,
-      codexOauthDefaultAccountId,
-      xaiOauthAccounts,
-      isClaudeCodexOauthProvider,
-      isCopilotProvider,
       useStackLayout,
       shownClaudeStackRows,
     });
@@ -410,10 +332,7 @@ function ProviderFormFull({
     isEditMode &&
     shouldShowSpeedTest &&
     (appId === "claude" || appId === "codex") &&
-    !isClaudeCodexOauthProvider &&
-    !isXaiOauthProvider &&
-    !isCodexOfficialProvider &&
-    !isCopilotProvider;
+    !isCodexOfficialProvider;
 
   const performSubmit = async (
     values: ProviderFormData,
@@ -428,21 +347,12 @@ function ProviderFormFull({
       isCodexOfficialProvider,
       isAnyOmoCategory,
       isEditMode,
-      codexOauthAccounts,
-      selectedPresetEntry,
       initialData,
-      hasManagedCopilotIdentity,
-      readSubmitTimeCredentials,
-      isClaudeCodexOauthProvider,
-      isXaiOauthProvider,
       isCodexChatFormat,
       shouldApplyLocalProxyRequestOverrides,
-      isCopilotProvider,
       supportsBillingMultiplier,
       appId,
       category,
-      isCodexOfficialManagedOauthBound,
-      wasCodexOfficialManagedOauthBound,
     });
     if (!payload) return;
     if (showInlineEndpoints) {
@@ -586,13 +496,6 @@ function ProviderFormFull({
             category={category}
             isEditMode={isEditMode}
             presetEntries={presetEntries}
-            isCopilotProvider={isCopilotProvider}
-            isClaudeCodexOauthProvider={isClaudeCodexOauthProvider}
-            isXaiOauthProvider={isXaiOauthProvider}
-            isCopilotAuthenticated={isCopilotAuthenticated}
-            isCodexOauthAuthenticated={isCodexOauthAuthenticated}
-            isXaiOauthAuthenticated={isXaiOauthAuthenticated}
-            onManageAuthAccounts={onManageAuthAccounts}
             templateValueEntries={templateValueEntries}
             templateValues={templateValues}
             templatePreset={templatePreset}
@@ -603,12 +506,7 @@ function ProviderFormFull({
             useStackLayout={useStackLayout}
             connectionsOnly={connectionsOnly}
             directModeFormatNotice={directModeFormatNotice}
-            presetProviderType={presetProviderType}
-            initialData={initialData}
             isCodexOfficialProvider={isCodexOfficialProvider}
-            requiresExplicitCodexOfficialSelection={
-              requiresExplicitCodexOfficialSelection
-            }
             isAnyOmoCategory={isAnyOmoCategory}
             metadata={metadata}
             claudeEditor={claudeEditor}

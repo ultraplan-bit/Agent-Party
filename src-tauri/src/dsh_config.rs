@@ -17,11 +17,6 @@ mod provider_sync;
 mod providers;
 mod yaml_patch;
 
-/// Key of the DeepSeek account login written by DSH's `deepseek-account-platform` provider.
-pub(crate) const ACCOUNT_RECORD: &str = "deepseek-account-platform/default";
-pub(crate) use credentials::{
-    account_device_id, account_grant, remove_account_grant, store_account_grant,
-};
 pub(crate) use initialization::{has_uninitialized_profiles, initialize_profiles};
 pub(crate) use mcp::{mcp_entries, sync_mcp_and_commit};
 pub(crate) use provider_sync::{save_and_commit, set_provider};

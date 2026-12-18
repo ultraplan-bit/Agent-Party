@@ -1,7 +1,7 @@
 use super::validate_provider;
 use crate::app_config::AppType;
 use crate::database::{Database, Profile};
-use crate::provider::{AuthBinding, AuthBindingSource, Provider, ProviderMeta};
+use crate::provider::{Provider, ProviderMeta};
 use crate::services::profile::{ClaudeProjectConnection, ProfilePayload, ProfileScope};
 use crate::services::project_profile::manifest::manifest_path;
 use crate::services::project_profile::{
@@ -500,15 +500,6 @@ fn direct_provider_validation_accepts_explicit_keys_and_rejects_proxy_only_auth(
         "ANTHROPIC_API_KEY": "explicit-official-key"
     }});
     validate_provider(&official).unwrap();
-    let mut managed = valid.clone();
-    managed.meta = Some(ProviderMeta {
-        auth_binding: Some(AuthBinding {
-            source: AuthBindingSource::ManagedAccount,
-            auth_provider: Some("claude".into()),
-            ..Default::default()
-        }),
-        ..Default::default()
-    });
     let mut non_anthropic = valid.clone();
     non_anthropic.meta = Some(ProviderMeta {
         api_format: Some("openai_chat".into()),
@@ -521,7 +512,7 @@ fn direct_provider_validation_accepts_explicit_keys_and_rejects_proxy_only_auth(
         json!(crate::live::project::claude::PROXY_TOKEN_PLACEHOLDER);
     let mut keyless = official;
     keyless.settings_config = json!({});
-    for invalid in [managed, non_anthropic, both_keys, placeholder, keyless] {
+    for invalid in [non_anthropic, both_keys, placeholder, keyless] {
         assert!(validate_provider(&invalid).is_err(), "{}", invalid.id);
     }
 }

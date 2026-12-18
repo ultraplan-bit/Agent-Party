@@ -1,5 +1,4 @@
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { FormProvider, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { parse as parseToml } from "smol-toml";
@@ -10,8 +9,6 @@ import { parseModelsFromConfig } from "@/components/providers/forms/hooks/useMod
 import { CLAUDE_MODEL_ROLE_FIELDS } from "@/components/providers/forms/modelSettings";
 import { CodexRuntimeSettings } from "./CodexRuntimeSettings";
 import { Button } from "@/components/ui/button";
-import { authGetStatus, type ManagedAuthProvider } from "@/lib/api/auth";
-import { resolveManagedAccountId } from "@/lib/authBinding";
 import type { ProfileConfig, ProfileScope } from "@/lib/api/profiles";
 import type { CodexApiFormat, CodexCatalogModel, Provider } from "@/types";
 import {
@@ -159,41 +156,6 @@ function ProfileModelEditor({
     scope === "claude"
       ? String(provider?.settingsConfig.env?.ANTHROPIC_BASE_URL ?? "")
       : (extractCodexBaseUrl(provider?.settingsConfig.config ?? "") ?? "");
-  const providerType = provider?.meta?.providerType;
-  const isCopilot =
-    providerType === "github_copilot" ||
-    (scope === "claude" && baseUrl.includes("githubcopilot.com"));
-  const isCodexOauth =
-    providerType === "codex_oauth" ||
-    (scope === "codex" && provider?.category === "official");
-  const isXaiOauth = providerType === "xai_oauth";
-  const authProvider: ManagedAuthProvider | undefined = isCopilot
-    ? "github_copilot"
-    : isCodexOauth
-      ? "codex_oauth"
-      : isXaiOauth
-        ? "xai_oauth"
-        : undefined;
-  const accountId = authProvider
-    ? resolveManagedAccountId(provider?.meta, authProvider)
-    : null;
-  const authStatus = useQuery({
-    queryKey: ["managed-auth-status", authProvider],
-    queryFn: () => authGetStatus(authProvider!),
-    enabled: Boolean(authProvider),
-    networkMode: "always",
-    staleTime: 30000,
-  });
-  const authenticated = Boolean(
-    authStatus.data?.authenticated &&
-      (!accountId ||
-        authStatus.data.accounts.some(
-          (account) =>
-            account.id === accountId &&
-            !account.requires_reauth &&
-            !account.reauth_required,
-        )),
-  );
   const settings = config.modelSettings;
   const updateSetting = (key: string, value: string) =>
     setConfig((current) => ({
@@ -236,14 +198,6 @@ function ProfileModelEditor({
     onLocalProxyHeadersOverrideChange: noop,
     localProxyBodyOverride: "",
     onLocalProxyBodyOverrideChange: noop,
-    isCopilotPreset: isCopilot,
-    isCopilotAuthenticated: authenticated,
-    selectedGitHubAccountId: isCopilot ? accountId : null,
-    isCodexOauthPreset: isCodexOauth,
-    selectedCodexAccountId: isCodexOauth ? accountId : null,
-    isXaiOauthPreset: isXaiOauth,
-    isXaiOauthAuthenticated: authenticated,
-    selectedXaiAccountId: isXaiOauth ? accountId : null,
   };
   // Suggestions are the saved editor context, not the text currently being
   // typed. Adding every keystroke would switch the shared input's empty/list
@@ -297,7 +251,6 @@ function ProfileModelEditor({
           shouldShowSpeedTest={false}
           shouldShowModelSelector
           modelSuggestions={claudeSuggestions}
-          isCodexOauthAuthenticated={authenticated}
           templateValueEntries={[]}
           templateValues={{}}
           templatePresetName=""

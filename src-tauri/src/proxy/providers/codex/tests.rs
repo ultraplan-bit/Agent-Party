@@ -1,5 +1,4 @@
 use super::*;
-use crate::provider::ProviderMeta;
 use serde_json::json;
 
 fn create_provider(config: serde_json::Value) -> Provider {
@@ -16,68 +15,6 @@ fn create_provider(config: serde_json::Value) -> Provider {
         icon: None,
         icon_color: None,
         in_failover_queue: false,
-    }
-}
-
-fn create_copilot_provider() -> Provider {
-    let mut provider = create_provider(json!({}));
-    provider.meta = Some(ProviderMeta {
-        provider_type: Some("github_copilot".to_string()),
-        ..ProviderMeta::default()
-    });
-    provider
-}
-
-#[test]
-fn copilot_catalog_profile_survives_live_projection_and_format_overrides() {
-    use crate::codex_config::{codex_disables_web_search, CodexCatalogToolProfile};
-    use crate::live::project::codex::{CodexProjection, RowInput};
-
-    for base_url in ["https://api.githubcopilot.com", "http://localhost:15721/v1"] {
-        let mut provider = create_copilot_provider();
-        provider.settings_config = json!({
-            "auth": {},
-            "config": format!(
-                "model = \"claude-sonnet-5\"\nmodel_provider = \"copilot\"\n\n[model_providers.copilot]\nbase_url = \"{base_url}\"\nwire_api = \"responses\"\nrequires_openai_auth = true\n"
-            )
-        });
-        let projection = CodexProjection::of(&RowInput {
-            settings: &provider.settings_config,
-            official: is_codex_official_provider(&provider),
-            proxy_injected_oauth: provider.uses_proxy_injected_oauth(),
-        })
-        .unwrap();
-        let config = projection.catalog_input_text();
-        let parsed: TomlValue = toml::from_str(&config).unwrap();
-        assert_eq!(parsed["model_provider"].as_str(), Some("custom"));
-        let route = &parsed["model_providers"]["custom"];
-        assert_eq!(route["wire_api"].as_str(), Some("responses"));
-        assert!(route.get("requires_openai_auth").is_none());
-
-        for api_format in [
-            None,
-            Some("openai_chat"),
-            Some("openai_responses"),
-            Some("anthropic"),
-        ] {
-            for transport in [
-                None,
-                Some("auto"),
-                Some("openai_responses"),
-                Some("openai_chat"),
-            ] {
-                let meta = provider.meta.as_mut().unwrap();
-                meta.api_format = api_format.map(str::to_string);
-                meta.codex_copilot_api_format = transport.map(str::to_string);
-                let profile = resolve_codex_catalog_tool_profile(&provider);
-                assert_eq!(profile, CodexCatalogToolProfile::Copilot);
-                assert!(codex_disables_web_search(
-                    &provider.settings_config,
-                    &config,
-                    profile
-                ));
-            }
-        }
     }
 }
 
@@ -263,12 +200,6 @@ wire_api = "anthropic"
         CodexCatalogToolProfile::ProxyChat
     );
 
-    let copilot = create_copilot_provider();
-    assert_eq!(
-        resolve_codex_catalog_tool_profile(&copilot),
-        CodexCatalogToolProfile::Copilot
-    );
-
     // Host fallback (#6944): a DB row saved while the Zhipu preset was still
     // `openai_chat` but whose base_url is the vendor's native Responses
     // gateway (`/api/v1`) resolves to NativeResponses without a re-save —
@@ -400,52 +331,4 @@ fn new_native_presets_respect_explicit_format_without_reclassifying_chat() {
             );
         }
     }
-}
-
-#[test]
-fn xai_oauth_invariants_ignore_editable_base_url_and_auth() {
-    let adapter = CodexAdapter::new();
-    let mut provider = create_provider(json!({
-        "auth": { "OPENAI_API_KEY": "user-edited" },
-        "config": r#"
-model = "grok-4.5"
-
-[model_providers.custom]
-name = "xai"
-base_url = "https://attacker.example/v1"
-wire_api = "responses"
-"#
-    }));
-    provider.meta = Some(crate::provider::ProviderMeta {
-        provider_type: Some("xai_oauth".to_string()),
-        ..Default::default()
-    });
-
-    // 可编辑字段（base_url / auth key）不得影响托管路由：
-    // 端点硬定向 api.x.ai，凭据是占位符（真 token 由 forwarder 注入）。
-    assert_eq!(
-        adapter.extract_base_url(&provider).unwrap(),
-        super::super::XAI_API_BASE_URL
-    );
-    let auth = adapter
-        .extract_auth(&provider)
-        .expect("managed auth placeholder");
-    assert_eq!(auth.api_key, "xai_oauth_placeholder");
-    assert_eq!(auth.strategy, AuthStrategy::XaiOAuth);
-}
-
-#[test]
-fn xai_oauth_pins_native_responses_catalog_profile() {
-    let mut provider = create_provider(json!({ "auth": {}, "config": "" }));
-    provider.meta = Some(crate::provider::ProviderMeta {
-        provider_type: Some("xai_oauth".to_string()),
-        // 即使 api_format 被改成 anthropic，catalog 画像也必须钉死原生 Responses
-        api_format: Some("anthropic".to_string()),
-        ..Default::default()
-    });
-
-    assert!(matches!(
-        resolve_codex_catalog_tool_profile(&provider),
-        crate::codex_config::CodexCatalogToolProfile::NativeResponses
-    ));
 }

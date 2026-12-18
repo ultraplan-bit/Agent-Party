@@ -1,20 +1,16 @@
-//! 供应商用量查询编排：按 usage 模板类型（Copilot / Coding Plan / 余额 / 官方订阅 / JS 脚本）
+//! 供应商用量查询编排：按 usage 模板类型（Coding Plan / 余额 / 官方订阅 / JS 脚本）
 //! 分流到对应服务，并统一成 `UsageResult`。
 //!
 //! 命令层只负责触发、写缓存与通知托盘；这里不依赖 Tauri 的 `AppHandle`。
 
 use crate::app_config::AppType;
-use crate::commands::copilot::CopilotAuthState;
-use crate::commands::xai_oauth::XaiOAuthState;
 use crate::provider::{Provider, UsageData, UsageResult};
 use crate::services::ProviderService;
 use crate::store::AppState;
 
-const TEMPLATE_TYPE_GITHUB_COPILOT: &str = "github_copilot";
 const TEMPLATE_TYPE_TOKEN_PLAN: &str = "token_plan";
 const TEMPLATE_TYPE_BALANCE: &str = "balance";
 const TEMPLATE_TYPE_OFFICIAL_SUBSCRIPTION: &str = "official_subscription";
-const COPILOT_UNIT_PREMIUM: &str = "requests";
 
 /// Resolve `(base_url, api_key)` for native usage queries, delegating to the
 /// per-app resolver on `Provider`. Missing provider → empty credentials.
@@ -62,8 +58,6 @@ fn resolve_coding_plan_credentials(
 
 pub(crate) async fn query_provider_usage(
     state: &AppState,
-    copilot_state: &CopilotAuthState,
-    xai_state: &XaiOAuthState,
     app_type: AppType,
     provider_id: &str,
 ) -> Result<UsageResult, String> {
@@ -81,42 +75,6 @@ pub(crate) async fn query_provider_usage(
     let template_type = usage_script
         .and_then(|s| s.template_type.as_deref())
         .unwrap_or("");
-
-    // ── GitHub Copilot 专用路径 ──
-    if template_type == TEMPLATE_TYPE_GITHUB_COPILOT {
-        let copilot_account_id = provider
-            .and_then(|p| p.meta.as_ref())
-            .and_then(|m| m.managed_account_id_for(TEMPLATE_TYPE_GITHUB_COPILOT));
-
-        let auth_manager = copilot_state.0.read().await;
-        let usage = match copilot_account_id.as_deref() {
-            Some(account_id) => auth_manager
-                .fetch_usage_for_account(account_id)
-                .await
-                .map_err(|e| format!("Failed to fetch Copilot usage: {e}"))?,
-            None => auth_manager
-                .fetch_usage()
-                .await
-                .map_err(|e| format!("Failed to fetch Copilot usage: {e}"))?,
-        };
-        let premium = &usage.quota_snapshots.premium_interactions;
-        let used = premium.entitlement - premium.remaining;
-
-        return Ok(UsageResult {
-            success: true,
-            data: Some(vec![UsageData {
-                plan_name: Some(usage.copilot_plan),
-                remaining: Some(premium.remaining as f64),
-                total: Some(premium.entitlement as f64),
-                used: Some(used as f64),
-                unit: Some(COPILOT_UNIT_PREMIUM.to_string()),
-                is_valid: Some(true),
-                invalid_message: None,
-                extra: Some(format!("Reset: {}", usage.quota_reset_date)),
-            }]),
-            error: None,
-        });
-    }
 
     // ── Coding Plan 专用路径 ──
     if template_type == TEMPLATE_TYPE_TOKEN_PLAN {
@@ -245,20 +203,9 @@ pub(crate) async fn query_provider_usage(
             });
         }
 
-        // xAI OAuth 托管供应商的额度属绑定的 SuperGrok 账号，而非所在 app 的
-        // CLI 凭据（对 codex/claude 而言 CLI 凭据是 ChatGPT/Claude 订阅，跨了
-        // 订阅体系，查出来的数字张冠李戴）。
-        let quota = if provider.map(Provider::is_xai_oauth).unwrap_or(false) {
-            let account_id = provider
-                .and_then(|p| p.meta.as_ref())
-                .and_then(|m| m.managed_account_id_for("xai_oauth"));
-            crate::commands::xai_oauth::query_xai_oauth_quota_for(xai_state, account_id, false)
-                .await?
-        } else {
-            crate::services::subscription::get_subscription_quota(app_type.as_str())
-                .await
-                .map_err(|e| format!("Failed to query subscription quota: {e}"))?
-        };
+        let quota = crate::services::subscription::get_subscription_quota(app_type.as_str())
+            .await
+            .map_err(|e| format!("Failed to query subscription quota: {e}"))?;
 
         if !quota.success {
             return Ok(UsageResult {

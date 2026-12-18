@@ -12,8 +12,6 @@ import { renderWithQueryClient } from "../utils/testQueryClient";
 
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
-  oauth: vi.fn(),
-  status: vi.fn(),
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
@@ -21,11 +19,6 @@ vi.mock("react-i18next", () => ({
 vi.mock("@/lib/api/model-fetch", async (load) => ({
   ...(await load<typeof import("@/lib/api/model-fetch")>()),
   fetchModelsForConfig: mocks.fetch,
-  fetchCodexOauthModels: mocks.oauth,
-}));
-vi.mock("@/lib/api/auth", async (load) => ({
-  ...(await load<typeof import("@/lib/api/auth")>()),
-  authGetStatus: mocks.status,
 }));
 vi.mock("@/hooks/useModelMetadataFill", () => ({
   useModelMetadataFill: () => () => {},
@@ -66,10 +59,6 @@ afterEach(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
   mocks.fetch.mockReset().mockResolvedValue([]);
-  mocks.oauth.mockReset().mockResolvedValue([]);
-  mocks.status
-    .mockReset()
-    .mockResolvedValue({ authenticated: true, accounts: [] });
 });
 
 describe("Profile models reuse provider editing", () => {
@@ -435,43 +424,5 @@ describe("Profile models reuse provider editing", () => {
       model_context_window: "1000000",
       model_auto_compact_token_limit: "800000",
     });
-  });
-
-  it("shows models for official providers and resolves the bound OAuth account for fetching", async () => {
-    const provider: Provider = {
-      id: "official",
-      name: "Official",
-      category: "official",
-      settingsConfig: { config: "model='official-model'" },
-      meta: {
-        providerType: "codex_oauth",
-        authBinding: {
-          source: "managed_account",
-          authProvider: "codex_oauth",
-          accountId: "bound-account",
-        },
-      },
-    };
-    mocks.status.mockResolvedValue({
-      authenticated: true,
-      accounts: [{ id: "bound-account" }],
-    });
-    renderWithQueryClient(<Harness scope="codex" provider={provider} />);
-    expect(
-      screen.getByLabelText("profiles.editor.model", { selector: "input" }),
-    ).toHaveValue("official-model");
-    expect(
-      screen.getByLabelText("codexConfig.agentMaxThreadsLabel", {
-        selector: "input",
-      }),
-    ).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: "providerForm.fetchModels" }),
-    );
-    await waitFor(() =>
-      expect(mocks.oauth).toHaveBeenCalledWith("bound-account"),
-    );
-    expect(mocks.fetch).not.toHaveBeenCalled();
-    expect(draft().providerId).toBe("official");
   });
 });

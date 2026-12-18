@@ -43,19 +43,9 @@ impl ProviderService {
         }
         if app_type == AppType::Kimi {
             Self::ensure_kimi_provider_editable(id)?;
-            let saved = state.db.get_provider_by_id(id, &AppType::Kimi)?;
             crate::kimi_config::save_and_commit(id, None, false, || {
                 state.db.delete_provider(&AppType::Kimi, id)
             })?;
-            // The official node is already gone from Kimi (otherwise editing is
-            // refused above); its Agent Party-owned credential goes with the card.
-            if let Some(saved) = saved {
-                if let Err(error) =
-                    crate::services::kimi_oauth::forget_removed_profile(id, &saved.settings_config)
-                {
-                    log::warn!("[Kimi] 删除卡片后清理凭据失败: {error}");
-                }
-            }
             return Ok(());
         }
 
@@ -159,7 +149,6 @@ impl ProviderService {
             .db
             .get_provider_by_id(id, &AppType::Kimi)?
             .ok_or_else(|| AppError::Message(format!("供应商 {id} 不存在")))?;
-        crate::services::kimi_oauth::ensure_profile_signed_in(&provider.settings_config)?;
         Self::set_provider_live_config_managed(&mut provider, true);
         crate::kimi_config::add_and_commit(id, provider.settings_config.clone(), || {
             state.db.save_provider(&AppType::Kimi, &provider)

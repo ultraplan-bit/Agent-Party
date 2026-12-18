@@ -1,14 +1,11 @@
 import { Provider } from "@/types";
 import { type AppId } from "@/lib/api";
 import { isCopilotByok } from "@/config/copilotConfig";
-import { resolveManagedAccountId } from "@/lib/authBinding";
-import { resolveCodexOfficialIdentity } from "@/utils/providerCapabilities";
 import {
   extractCodexBaseUrl,
   extractCodexExperimentalBearerToken,
 } from "@/utils/codexConfigUtils";
 import { parseGrokBuildConfig } from "@/utils/grokBuildConfig";
-import { PROVIDER_TYPES } from "@/config/constants";
 import { detectBalanceProvider } from "@/config/balanceProviders";
 import { appHas } from "@/config/appSpecs";
 function isOfficialSubscriptionProvider(provider: Provider, appId: AppId) {
@@ -175,37 +172,20 @@ export function usageProviderIdentity(provider: Provider, appId: AppId) {
 
   const providerCredentials = getProviderCredentials();
   const balanceProvider = detectBalanceProvider(providerCredentials.baseUrl);
-  const isBoundCodexOfficial =
-    resolveCodexOfficialIdentity(appId, provider) === "managed_account";
   const isOfficialSubscription = isOfficialSubscriptionProvider(
     provider,
     appId,
   );
-  // Copilot CLI 官方卡：只有 Copilot Premium 额度一种查询；没设置过时，绑了授权中心账号的卡
-  // 默认打开（和卡片上的显示一致）。
   const isCopilotCliOfficial =
     appId === "copilot" && !isCopilotByok(provider.settingsConfig);
-  const copilotBoundAccountId = resolveManagedAccountId(
-    provider.meta,
-    PROVIDER_TYPES.GITHUB_COPILOT,
-  );
-  // 绑了授权中心账号的 Claude 官方卡：额度按这个号查（同 ProviderCard 的 claudeBoundAccountId）
-  const claudeBoundAccountId =
-    appId === "claude" && isOfficialSubscription
-      ? resolveManagedAccountId(provider.meta, "claude_official")?.trim() ||
-        null
-      : null;
-  // 绑了账号的官方卡没保存过开关时默认开（卡片和托盘同一规则）
-  const defaultsToEnabled =
-    isBoundCodexOfficial || Boolean(claudeBoundAccountId);
   return {
     providerCredentials,
     balanceProvider,
-    isBoundCodexOfficial,
+    isBoundCodexOfficial: false,
     isOfficialSubscription,
     isCopilotCliOfficial,
-    copilotBoundAccountId,
-    claudeBoundAccountId,
-    defaultsToEnabled,
+    copilotBoundAccountId: null as string | null,
+    claudeBoundAccountId: null as string | null,
+    defaultsToEnabled: false,
   };
 }

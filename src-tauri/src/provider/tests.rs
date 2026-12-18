@@ -7,30 +7,6 @@ use serde_json::json;
 use std::collections::HashMap;
 
 #[test]
-fn proxy_injected_oauth_excludes_codex_oauth() {
-    let mut provider = Provider::with_id("p".to_string(), "P".to_string(), json!({}), None);
-    assert!(!provider.uses_proxy_injected_oauth());
-
-    for (provider_type, expected) in [
-        ("xai_oauth", true),
-        ("github_copilot", true),
-        // the official ChatGPT login IS this card's credential — its
-        // auth.json fallback shape must never be neutralized
-        ("codex_oauth", false),
-    ] {
-        provider.meta = Some(ProviderMeta {
-            provider_type: Some(provider_type.to_string()),
-            ..ProviderMeta::default()
-        });
-        assert_eq!(
-            provider.uses_proxy_injected_oauth(),
-            expected,
-            "{provider_type}"
-        );
-    }
-}
-
-#[test]
 fn provider_meta_roundtrips_max_output_tokens() {
     let meta = ProviderMeta {
         max_output_tokens: Some(64000),
@@ -104,53 +80,6 @@ fn provider_with_id_populates_defaults() {
     assert!(provider.icon.is_none());
     assert!(provider.icon_color.is_none());
     assert!(!provider.in_failover_queue);
-}
-
-#[test]
-fn provider_managed_account_auth_detection_uses_type_or_known_endpoint() {
-    let mut copilot = Provider::with_id(
-        "copilot".to_string(),
-        "Copilot".to_string(),
-        json!({
-            "env": {
-                "ANTHROPIC_BASE_URL": "https://api.githubcopilot.com"
-            }
-        }),
-        None,
-    );
-    assert!(!copilot.is_github_copilot());
-    assert!(!copilot.uses_managed_account_auth());
-
-    let mut codex = Provider::with_id(
-        "codex".to_string(),
-        "Codex".to_string(),
-        json!({ "env": {} }),
-        None,
-    );
-    codex.meta = Some(ProviderMeta {
-        provider_type: Some("codex_oauth".to_string()),
-        ..Default::default()
-    });
-    assert!(codex.is_codex_oauth());
-    assert!(codex.uses_managed_account_auth());
-
-    let codex_endpoint = Provider::with_id(
-        "codex-endpoint".to_string(),
-        "Codex Endpoint".to_string(),
-        json!({
-            "env": {
-                "ANTHROPIC_BASE_URL": "https://chatgpt.com/backend-api/codex"
-            }
-        }),
-        None,
-    );
-    assert!(codex_endpoint.uses_managed_account_auth());
-
-    copilot.meta = Some(ProviderMeta {
-        provider_type: Some("github_copilot".to_string()),
-        ..Default::default()
-    });
-    assert!(copilot.is_github_copilot());
 }
 
 #[test]

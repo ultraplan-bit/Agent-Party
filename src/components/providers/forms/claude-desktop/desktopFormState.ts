@@ -11,7 +11,6 @@ import {
   type ClaudeDesktopRoleId,
 } from "@/config/claudeDesktopProviderPresets";
 import { type ClaudeDesktopDefaultRoute } from "@/lib/api/providers";
-import type { ManagedAuthProvider } from "@/lib/api";
 export type ClaudeDesktopProviderFormValues = ProviderFormData & {
   presetId?: string;
   presetCategory?: ProviderCategory;
@@ -46,7 +45,7 @@ export interface ClaudeDesktopProviderFormProps {
   };
   showButtons?: boolean;
   inlineEdit?: { detailsOpen: boolean; showDetails: () => void };
-  onManageAuthAccounts?: (target: ManagedAuthProvider) => void;
+  onManageAuthAccounts?: (target: string) => void;
 }
 
 export type RouteRow = {

@@ -9,7 +9,6 @@ use serde_json::Value;
 use super::{connection, manifest::ProjectManifest, CLAUDE_PROJECT_SETTINGS};
 use crate::app_config::AppType;
 use crate::live::floor::CLAUDE_PROTOCOL_SELECTORS;
-use crate::services::claude_account::snapshot::store::{CredentialStore, FileStore, Slot};
 use crate::store::AppState;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -303,7 +302,14 @@ fn routing(state: &AppState, url: &url::Url, device: &DeviceSettings) -> Inherit
     result
 }
 
-fn login(slot: &Slot) -> InheritedConnection {
+const CLAUDE_CREDENTIAL_ACCOUNT_KEYS: &[&str] = &[
+    "claudeAiOauth",
+    "organizationUuid",
+    "anthropicApiKey",
+    "oauthAccount",
+];
+
+fn login(config_dir: &Path) -> InheritedConnection {
     let unknown = || {
         InheritedConnection::new(
             ConnectionStatus::Unknown,
@@ -311,9 +317,13 @@ fn login(slot: &Slot) -> InheritedConnection {
             Some("unsupportedAuth"),
         )
     };
-    let secret = match FileStore.read(slot) {
-        Ok(Some(secret)) => secret,
-        Ok(None) => {
+    let cred_path = config_dir.join(".credentials.json");
+    let secret = match std::fs::read_to_string(&cred_path) {
+        Ok(content) => match serde_json::from_str::<Value>(&content) {
+            Ok(Value::Object(map)) => map,
+            _ => return InheritedConnection::unknown("invalidConfig"),
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return if cfg!(target_os = "macos") {
                 unknown()
             } else {
@@ -322,10 +332,11 @@ fn login(slot: &Slot) -> InheritedConnection {
         }
         Err(_) => return InheritedConnection::unknown("invalidConfig"),
     };
-    let Some(oauth) = secret.0.get("claudeAiOauth") else {
-        return if secret.0.keys().any(|key| {
-            crate::services::claude_account::snapshot::ACCOUNT_KEYS.contains(&key.as_str())
-        }) {
+    let Some(oauth) = secret.get("claudeAiOauth") else {
+        return if secret
+            .keys()
+            .any(|key| CLAUDE_CREDENTIAL_ACCOUNT_KEYS.contains(&key.as_str()))
+        {
             unknown()
         } else {
             InheritedConnection::new(ConnectionStatus::Missing, None, None)
@@ -479,12 +490,7 @@ fn inspect_inner(state: &AppState, project_root: Option<&Path>) -> Result<Inheri
             None,
         ));
     }
-    let slot = if env_dir.is_some() || device.claude_config_dir.is_some() {
-        Slot::Account(config_dir)
-    } else {
-        Slot::Default { home }
-    };
-    Ok(login(&slot))
+    Ok(login(&config_dir))
 }
 
 #[cfg(test)]

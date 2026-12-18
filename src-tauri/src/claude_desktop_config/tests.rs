@@ -199,34 +199,6 @@ fn mimo_anthropic_proxy_provider(id: &str) -> Provider {
     provider
 }
 
-fn oauth_proxy_provider(id: &str, provider_type: &str, api_format: &str) -> Provider {
-    let mut provider = Provider::with_id(
-        id.to_string(),
-        "OAuth Proxy".to_string(),
-        json!({
-            "env": {
-                "ANTHROPIC_BASE_URL": "https://oauth-upstream.example.com"
-            }
-        }),
-        Some("https://example.com".to_string()),
-    );
-    provider.meta = Some(ProviderMeta {
-        claude_desktop_mode: Some(ClaudeDesktopMode::Proxy),
-        api_format: Some(api_format.to_string()),
-        provider_type: Some(provider_type.to_string()),
-        claude_desktop_model_routes: std::collections::HashMap::from([(
-            "claude-sonnet-4-6".to_string(),
-            ClaudeDesktopModelRoute {
-                model: "gpt-5.4".to_string(),
-                label_override: Some("GPT-5.4".to_string()),
-                supports_1m: Some(false),
-            },
-        )]),
-        ..Default::default()
-    });
-    provider
-}
-
 fn direct_provider_with_models(id: &str) -> Provider {
     let mut provider = direct_provider(id);
     provider.meta = Some(ProviderMeta {
@@ -583,33 +555,6 @@ fn claude_desktop_proxy_apply_writes_local_gateway_profile_with_safe_models() {
         json!([{ "name": "claude-sonnet-4-6", "labelOverride": "Kimi K2", "supports1m": true, "prefer1m": true }])
     );
     assert!(!profile.to_string().contains("kimi-k2"));
-}
-
-#[test]
-fn claude_desktop_proxy_accepts_managed_oauth_providers_without_static_key() {
-    for (provider_type, api_format) in [
-        ("github_copilot", "openai_chat"),
-        ("codex_oauth", "openai_responses"),
-        ("xai_oauth", "openai_responses"),
-    ] {
-        let provider = oauth_proxy_provider(provider_type, provider_type, api_format);
-        validate_proxy_provider(&provider).expect("oauth proxy provider should validate");
-
-        let temp = TempDir::new().expect("tempdir");
-        let paths = test_paths(temp.path());
-        let db = test_db();
-        apply_provider_to_paths(&db, &provider, &paths).expect("apply oauth proxy provider");
-
-        let profile: Value = read_json_file(&paths.profile_path).expect("read profile");
-        assert_eq!(
-            profile["inferenceGatewayBaseUrl"],
-            json!("http://127.0.0.1:8317")
-        );
-        assert_eq!(
-            profile["inferenceModels"],
-            json!([{ "name": "claude-sonnet-4-6", "labelOverride": "GPT-5.4" }])
-        );
-    }
 }
 
 #[test]
@@ -1506,13 +1451,6 @@ fn claude_desktop_compatibility_filters_non_direct_providers() {
         ..Default::default()
     });
     assert!(!is_compatible_direct_provider(&openai_format));
-
-    let mut copilot = direct_provider("copilot");
-    copilot.meta = Some(ProviderMeta {
-        provider_type: Some("github_copilot".to_string()),
-        ..Default::default()
-    });
-    assert!(!is_compatible_direct_provider(&copilot));
 
     let mut full_url = direct_provider("full_url");
     full_url.meta = Some(ProviderMeta {

@@ -106,15 +106,6 @@ pub fn is_codex_official_provider(provider: &Provider) -> bool {
         return false;
     }
 
-    let has_managed_account = provider
-        .meta
-        .as_ref()
-        .and_then(|meta| meta.managed_account_id_for("codex_oauth"))
-        .is_some_and(|account_id| !account_id.trim().is_empty());
-    if has_managed_account {
-        return true;
-    }
-
     let has_stored_api_key = provider
         .settings_config
         .get("auth")
@@ -191,14 +182,6 @@ pub fn resolve_codex_catalog_tool_profile(
     use crate::codex_config::CodexCatalogToolProfile;
     if is_codex_official_provider(provider) {
         return CodexCatalogToolProfile::NativeResponses;
-    }
-    // xAI OAuth pins the native Responses profile regardless of editable
-    // api_format, mirroring the Claude-side managed-provider invariant.
-    if provider.is_xai_oauth() {
-        return CodexCatalogToolProfile::NativeResponses;
-    }
-    if provider.is_github_copilot() {
-        return CodexCatalogToolProfile::Copilot;
     }
     if codex_provider_uses_anthropic(provider) {
         return CodexCatalogToolProfile::Anthropic;
@@ -331,16 +314,6 @@ impl ProviderAdapter for CodexAdapter {
             return Ok(super::CHATGPT_CODEX_BASE_URL.to_string());
         }
 
-        if provider.is_github_copilot() {
-            return Ok("https://api.githubcopilot.com".to_string());
-        }
-
-        // xAI OAuth: ignore editable provider base URLs and always use the xAI
-        // API origin associated with the managed token.
-        if provider.is_xai_oauth() {
-            return Ok(super::XAI_API_BASE_URL.to_string());
-        }
-
         // 1. 尝试直接获取 base_url 字段
         if let Some(url) = provider
             .settings_config
@@ -397,22 +370,6 @@ impl ProviderAdapter for CodexAdapter {
     }
 
     fn extract_auth(&self, provider: &Provider) -> Option<AuthInfo> {
-        if provider.is_github_copilot() {
-            return Some(AuthInfo::new(
-                "copilot_placeholder".to_string(),
-                AuthStrategy::GitHubCopilot,
-            ));
-        }
-
-        // xAI OAuth (Grok subscription): placeholder credentials only; the real
-        // access_token is resolved per-request by the forwarder via XaiOAuthManager.
-        if provider.is_xai_oauth() {
-            return Some(AuthInfo::new(
-                "xai_oauth_placeholder".to_string(),
-                AuthStrategy::XaiOAuth,
-            ));
-        }
-
         // Anthropic upstream: the auth field is chosen by the user in the UI (meta.apiKeyField).
         //   ANTHROPIC_API_KEY    → x-api-key (AuthStrategy::Anthropic)
         //   ANTHROPIC_AUTH_TOKEN → Authorization: Bearer (default, AuthStrategy::Bearer)

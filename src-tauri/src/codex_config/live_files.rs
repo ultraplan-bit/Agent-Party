@@ -1,7 +1,5 @@
 //! Codex 配置路径和 auth/config 原生文件读写。
 
-#[cfg(test)]
-use super::get_codex_managed_oauth_live_auth_marker_path;
 use super::{validate_config_toml, AGENT_PARTY_CODEX_MODEL_CATALOG_FILENAME};
 use crate::config::{
     atomic_write, delete_file, get_home_dir, read_json_file, write_json_file_private,
@@ -11,36 +9,6 @@ use crate::error::AppError;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::PathBuf;
-
-/// 测试用：Codex live 的四个文件（auth、config、模型目录、托管账号标记）的字节，用来断言
-/// 「被拒的操作没有改动任何文件」。
-#[cfg(test)]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct CodexLiveStateSnapshot {
-    files: Vec<(PathBuf, Option<Vec<u8>>)>,
-}
-
-#[cfg(test)]
-impl CodexLiveStateSnapshot {
-    pub(crate) fn capture() -> Result<Self, AppError> {
-        let paths = [
-            get_codex_auth_path(),
-            get_codex_config_path(),
-            get_codex_model_catalog_path(),
-            get_codex_managed_oauth_live_auth_marker_path(),
-        ];
-        let mut files = Vec::with_capacity(paths.len());
-        for path in paths {
-            let bytes = match fs::read(&path) {
-                Ok(bytes) => Some(bytes),
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
-                Err(err) => return Err(AppError::io(&path, err)),
-            };
-            files.push((path, bytes));
-        }
-        Ok(Self { files })
-    }
-}
 
 /// 获取 Codex 配置目录路径
 pub fn get_codex_config_dir() -> PathBuf {

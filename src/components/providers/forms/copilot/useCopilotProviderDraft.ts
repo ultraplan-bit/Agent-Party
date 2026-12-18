@@ -9,7 +9,6 @@ import {
   showFetchModelsError,
   type FetchedModel,
 } from "@/lib/api/model-fetch";
-import { resolveManagedAccountId } from "@/lib/authBinding";
 import { useProvidersQuery } from "@/lib/query/queries";
 import type { ProviderFormData } from "@/lib/schemas/provider";
 import type { ProviderCategory, ProviderMeta } from "@/types";
@@ -103,9 +102,6 @@ export function useCopilotProviderDraft({
   const textId = (isEdit ? providerId : cardId) || "custom";
   const [text, setText] = useState(() => toNativeText(connection, textId));
   const [textError, setTextError] = useState<NativeError | null>(null);
-  const [accountId, setAccountId] = useState<string | null>(() =>
-    resolveManagedAccountId(initialData?.meta, "github_copilot"),
-  );
   const [fetchedModels, setFetchedModels] = useState<FetchedModel[]>([]);
   const [isFetchingModels, setIsFetchingModels] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -313,14 +309,6 @@ export function useCopilotProviderDraft({
     onSubmittingChange?.(true);
     try {
       const meta: ProviderMeta = { ...(initialData?.meta ?? {}) };
-      delete meta.authBinding;
-      if (isOfficial && accountId) {
-        meta.authBinding = {
-          source: "managed_account",
-          authProvider: "github_copilot",
-          accountId,
-        };
-      }
       const model = officialModel.trim();
       const settingsConfig = isOfficial
         ? // 官方卡只用 GitHub 登录：不留任何自带模型字段
@@ -380,8 +368,6 @@ export function useCopilotProviderDraft({
     setText,
     textError,
     setTextError,
-    accountId,
-    setAccountId,
     fetchedModels,
     setFetchedModels,
     isFetchingModels,

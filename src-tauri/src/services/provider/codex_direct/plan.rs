@@ -20,8 +20,8 @@ use crate::provider::Provider;
 
 use super::super::{codex_login, codex_official_models::NativeRows};
 use super::{
-    configured_proxy_base_url, exclusive_of, is_official, managed_account, outgoing_exclusive,
-    project, target_provider, Owner, Prepared, Target, PROXY_KEPT_CLIENT_KEYS,
+    configured_proxy_base_url, exclusive_of, is_official, outgoing_exclusive, project,
+    target_provider, Owner, Prepared, Target, PROXY_KEPT_CLIENT_KEYS,
 };
 
 /// 数据库里 Codex 第三方行保存的 Key，用于判断 live 凭据的归属。
@@ -48,10 +48,9 @@ fn retired_keys(db: &Database) -> Result<Vec<String>, AppError> {
 #[derive(Debug, Clone)]
 pub(super) enum AuthGoal {
     ThirdParty,
-    /// 代理的第三方路由，或者没有直连供应商：不动原生登录，只清托管账号的登录。
+    /// 代理的第三方路由，或者没有直连供应商：不动原生登录。
     KeepNative,
     Official(Value),
-    Managed(Value),
 }
 
 /// 行里的 `auth`（没有时是空对象）。
@@ -113,7 +112,6 @@ pub(crate) fn plan(
     };
 
     let official = provider.is_some_and(is_official);
-    let managed_login = prepared.target_login.as_ref().map(|(_, auth)| auth.clone());
     let mut openai_route = None;
     // 「暂停使用官方登录」只管代理契约：直连照常。
     let without_login = matches!(target, Target::Proxy { .. })
@@ -121,10 +119,10 @@ pub(crate) fn plan(
     let (route, stamp, auth) = match (target, &projection) {
         (Target::Direct(None), _) | (_, None) => (RouteWrite::Default, None, AuthGoal::KeepNative),
         (Target::Direct(Some(provider)), Some(projection)) => {
-            let auth = match &managed_login {
-                Some(login) => AuthGoal::Managed(login.clone()),
-                None if official => AuthGoal::Official(row_auth(provider)),
-                None => AuthGoal::ThirdParty,
+            let auth = if official {
+                AuthGoal::Official(row_auth(provider))
+            } else {
+                AuthGoal::ThirdParty
             };
             match &projection.route {
                 Route::Official if crate::settings::unify_codex_session_history() => {
@@ -160,10 +158,7 @@ pub(crate) fn plan(
             Some(projection),
         ) => {
             if official {
-                let auth = match &managed_login {
-                    Some(login) => AuthGoal::Managed(login.clone()),
-                    None => AuthGoal::Official(row_auth(route)),
-                };
+                let auth = AuthGoal::Official(row_auth(route));
                 let route = if without_login {
                     RouteWrite::Custom(proxy_route_table_with_token(
                         ROUTE_ID, base_url, api_key, false,
@@ -238,10 +233,7 @@ pub(crate) fn plan(
         .map(|catalog| sorted_json_bytes(&catalog))
         .transpose()?;
 
-    let leaving_official = owner
-        .provider()
-        .filter(|provider| is_official(provider) && managed_account(provider).is_none())
-        .map(row_auth);
+    let leaving_official = owner.provider().filter(|provider| is_official(provider)).map(row_auth);
 
     let config = CodexConfigPatch {
         top,
@@ -259,7 +251,6 @@ pub(crate) fn plan(
         target,
         &config,
         catalog.as_deref(),
-        prepared,
         official_login.as_deref(),
         openai_route.is_some(),
         without_login,
@@ -296,7 +287,6 @@ fn contract_of(
     target: &Target<'_>,
     config: &CodexConfigPatch,
     catalog: Option<&[u8]>,
-    prepared: &Prepared,
     official_login: Option<&str>,
     openai_route: bool,
     without_login: bool,
@@ -341,7 +331,6 @@ fn contract_of(
         "selector": selector,
         "table": table,
         "catalog": digest(catalog),
-        "managed": prepared.target_login.as_ref().map(|(account, _)| account),
         "login": official_login,
     });
     // 第三方路由按登录写成内置 openai：和以前只写 custom 表的契约区分开，升级后接上时重写一次。

@@ -383,15 +383,16 @@ async fn resident_cpa_direct_routing_prefix_management_proxy_and_usage_attributi
         "expected at least 2 ingested CPA usage rows, got {total_ingested}"
     );
 
-    let conn = db.conn.lock().unwrap();
-    let mut stmt = conn
-        .prepare("SELECT app_type, model, request_id, provider_id FROM proxy_request_logs")
-        .unwrap();
-    let rows: Vec<(String, String, String, String)> = stmt
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
-        .unwrap()
-        .map(Result::unwrap)
-        .collect();
+    let rows: Vec<(String, String, String, String)> = {
+        let conn = db.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT app_type, model, request_id, provider_id FROM proxy_request_logs")
+            .unwrap();
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    };
     assert!(
         rows.iter().any(|(app, _, _, _)| app == "claude"),
         "missing claude attribution: {rows:?}"
@@ -406,8 +407,6 @@ async fn resident_cpa_direct_routing_prefix_management_proxy_and_usage_attributi
         assert!(!prov_id.contains(&claude_key));
         assert!(!prov_id.contains(&codex_key));
     }
-    drop(stmt);
-    drop(conn);
 
     resident.stop().await.expect("stop resident CPA cleanly");
 }
