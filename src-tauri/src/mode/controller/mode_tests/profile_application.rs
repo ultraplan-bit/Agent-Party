@@ -16,7 +16,7 @@ async fn explicit_mode_changes_mark_profiles_stale_only_after_successful_configu
     .await;
     seed_applied_profile(&state, "a");
     assert!(
-        enter_with_route(&state, &AppType::Claude, false, Some("missing"))
+        enter_with_route(&state, &AppType::Claude, Some("missing"))
             .await
             .is_err()
     );
@@ -28,7 +28,7 @@ async fn explicit_mode_changes_mark_profiles_stale_only_after_successful_configu
             .as_deref(),
         Some("applied-profile")
     );
-    enter(&state, &AppType::Claude, false).await.unwrap();
+    enter(&state, &AppType::Claude).await.unwrap();
     assert_eq!(
         state
             .db
@@ -49,21 +49,6 @@ async fn explicit_mode_changes_mark_profiles_stale_only_after_successful_configu
         Some("applied-profile")
     );
     assert!(state.db.is_current_profile_stale("claude").unwrap());
-    enter(&state, &AppType::Claude, true).await.unwrap();
-    seed_applied_profile(&state, "a");
-    set_stack_member(&state, &AppType::Claude, "b", true)
-        .await
-        .unwrap();
-    assert_eq!(
-        state
-            .db
-            .get_current_profile_id("claude")
-            .unwrap()
-            .as_deref(),
-        Some("applied-profile")
-    );
-    assert!(state.db.is_current_profile_stale("claude").unwrap());
-    exit(&state, &AppType::Claude).await.unwrap();
 }
 
 #[tokio::test]
@@ -77,7 +62,7 @@ async fn startup_attach_restores_applied_profile_projection_without_modifying_pr
         json!({"CLAUDE_CODE_MAX_OUTPUT_TOKENS":"1024"}),
     );
     let state = state_with(AppType::Claude, std::slice::from_ref(&row), "a").await;
-    enter(&state, &AppType::Claude, false).await.unwrap();
+    enter(&state, &AppType::Claude).await.unwrap();
     seed_applied_profile(&state, "a");
     detach_all(&state).await;
     assert_eq!(
@@ -127,7 +112,7 @@ async fn startup_attach_does_not_project_a_profile_edited_after_it_was_applied()
         json!({"CLAUDE_CODE_MAX_OUTPUT_TOKENS":"1024"}),
     );
     let state = state_with(AppType::Claude, std::slice::from_ref(&row), "a").await;
-    enter(&state, &AppType::Claude, false).await.unwrap();
+    enter(&state, &AppType::Claude).await.unwrap();
     let before = settings();
     seed_applied_profile(&state, "a");
     state

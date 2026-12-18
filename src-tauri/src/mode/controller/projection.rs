@@ -1,17 +1,13 @@
 use super::claude_contract::claude_contract;
 use super::{
-    commit_state, direct_provider, err, mark_applied_profile_stale, published_members,
-    route_provider, settled_stack, AppError, AppState, AppType, Contract, ModeState, PendingTarget,
-    Provider, Value,
+    commit_state, direct_provider, err, mark_applied_profile_stale, route_provider, AppError,
+    AppState, AppType, Contract, ModeState, PendingTarget, Provider, Value,
 };
 use crate::claude_desktop_config::{self, DesktopTarget};
-use crate::live::project::claude::{direct_patch, ClaudeProjection, PROXY_TOKEN_PLACEHOLDER};
+use crate::live::project::claude::{direct_patch, ClaudeProjection};
 use crate::live::project::gemini::GeminiProjection;
 use crate::live::project::grok::GrokProjection;
-use crate::mode::{
-    contract, stack,
-    state::{op, StackState},
-};
+use crate::mode::{contract, state::op};
 use crate::services::provider::{
     claude_direct,
     codex_direct::{self, Owner},
@@ -22,7 +18,7 @@ use crate::services::provider::{
 pub(super) enum LiveNow {
     /// 直连投影（或还没写过任何东西）。
     Direct(Option<Provider>),
-    /// 代理契约；`route` 是写入契约时的路由供应商。
+    /// CPA 路由契约；`route` 是写入契约时的路由供应商。
     Proxy {
         contract: Option<Contract>,
         route: Option<Provider>,
@@ -42,7 +38,6 @@ impl LiveNow {
         }
     }
 
-    /// live 里现在由哪个供应商带进来的独有字段。
     pub(super) fn claude_exclusive_owner(&self) -> Option<ClaudeProjection> {
         match self {
             Self::Direct(provider) => provider
@@ -64,12 +59,10 @@ impl LiveNow {
         }
     }
 
-    /// 客户端文件现在就是这份契约（`key` 相同）。
     pub(super) fn has_contract(&self, key: &str) -> bool {
         matches!(self, Self::Proxy { contract: Some(contract), .. } if contract.key == key)
     }
 
-    /// live 现在是哪个直连供应商写进去的（Grok 在没有写入记录时据此推断要删的表）。
     pub(super) fn direct_owner(&self) -> Option<&Provider> {
         match self {
             Self::Direct(provider) => provider.as_ref(),
@@ -77,7 +70,6 @@ impl LiveNow {
         }
     }
 
-    /// Codex 的 live 现在是谁写进去的。
     pub(super) fn codex_owner(&self) -> Owner<'_> {
         match self {
             Self::Direct(provider) => provider.as_ref().map_or(Owner::None, Owner::Provider),
@@ -96,12 +88,7 @@ impl LiveNow {
     }
 }
 
-/// 写代理契约。`target` 的 `contract` 由这里填好。契约没变时不碰客户端文件（返回假）；接上
-/// （启动时）一律重写：顺带核对路由供应商还能用（比如托管账号还在），并修正 Agent Party
-/// 没运行期间客户端文件里的漂移。
-///
-/// `next_stack` 是这次操作之后的 Stack 名单：参与契约计算，随同一个操作落定
-/// （`PendingTarget::stack`）；`None` 按已落定的名单算。
+/// 写直连常驻 CPA（默认 `http://127.0.0.1:8317`）的客户端配置契约，使用各 Agent 专属访问 Key。
 pub(super) async fn write_proxy(
     state: &AppState,
     app: &AppType,
@@ -109,10 +96,8 @@ pub(super) async fn write_proxy(
     route: &Provider,
     live_now: &LiveNow,
     mut target: ModeState,
-    next_stack: Option<StackState>,
 ) -> Result<bool, String> {
     let applied_payload = if op_name == op::ATTACH {
-        // Only a Profile that still matches live configuration is projected again.
         state
             .db
             .get_applied_profile_id(app.as_str())
@@ -147,42 +132,24 @@ pub(super) async fn write_proxy(
         None
     };
     let route = restored_route.as_ref().unwrap_or(route);
-    let (proxy_url, codex_base_url) = state.proxy_service.build_proxy_urls().await?;
-    // 改用 Agent Party 的目录时契约可能没变（指针只在 live 里），也要重写。
-    let force = op_name == op::ATTACH || op_name == op::CATALOG;
-    let stack = match &next_stack {
-        Some(next) => next.clone(),
-        None => settled_stack(app)?,
-    };
-    // Validate and start the CPA candidate before touching native files. Failure
-    // drops this candidate; the published engine continues serving old streams.
-    let prepared_cpa = state.proxy_service.prepare_cpa(app, route, &stack).await?;
-    // 各应用把 `contract` 填进 `target` 之后，模式状态和新名单一起落定。
+    let (cpa_origin, cpa_v1_url) = state.proxy_service.build_proxy_urls().await?;
+    let client_api_key = state.proxy_service.agent_access_key(app).await?;
+    let force = op_name == op::ATTACH;
+
+    // 同步统一供应商库到常驻 CPA 路由池（热生效，零重启）
+    if let Err(error) = state.proxy_service.sync_providers_to_cpa().await {
+        log::warn!("进入/刷新 CPA 路由模式时同步供应商池失败: {error}");
+    }
+
     let pending = |target: ModeState| PendingTarget {
         state: Some(target),
-        stack: next_stack.clone(),
         ..PendingTarget::default()
     };
     let unchanged = match app {
         AppType::Claude => {
-            let members = published_members(state, app, &stack, route)?;
-            let published = stack::claude_published(&members);
-            let stack_default = stack::claude_route_default(&members);
-            let others: Vec<&Provider> = members
-                .iter()
-                .filter(|member| !member.route)
-                .map(|member| &member.provider)
-                .collect();
-            let (mut projection, mut contract) = claude_contract(
-                route,
-                &proxy_url,
-                &published,
-                stack_default.as_ref(),
-                &others,
-            );
+            let (mut projection, mut contract) =
+                claude_contract(route, &cpa_origin, &client_api_key);
             if let Some(payload) = &applied_payload {
-                // Profile apply writes explicit model overrides. Stable route aliases
-                // would instead resolve through the provider's older model defaults.
                 if payload.models.claude.is_some() {
                     match route
                         .settings_config
@@ -228,8 +195,8 @@ pub(super) async fn write_proxy(
         AppType::Gemini => {
             let projection = GeminiProjection::proxy_contract(
                 &GeminiProjection::of(&route.settings_config, false),
-                &proxy_url,
-                PROXY_TOKEN_PLACEHOLDER,
+                &cpa_origin,
+                &client_api_key,
             );
             let contract = contract::gemini(&projection);
             let unchanged = !force && live_now.has_contract(&contract.key);
@@ -245,17 +212,13 @@ pub(super) async fn write_proxy(
         }
         AppType::Codex => {
             let owner = live_now.codex_owner();
-            let members = published_members(state, app, &stack, route)?;
             let spec = codex_direct::Target::Proxy {
                 route,
-                base_url: &codex_base_url,
-                stack: &members,
+                base_url: &cpa_v1_url,
+                api_key: &client_api_key,
             };
-            let mut prepared =
+            let prepared =
                 codex_direct::prepare(&state.codex_oauth_manager, &owner, &spec).map_err(err)?;
-            codex_direct::prepare_official_rows(&state.db, &owner, &spec, &mut prepared)
-                .await
-                .map_err(err)?;
             let planned = codex_direct::plan(&state.db, &owner, &spec, &prepared).map_err(err)?;
             let unchanged = !force && live_now.has_contract(&planned.contract.key);
             target.contract = Some(planned.contract.clone());
@@ -268,11 +231,10 @@ pub(super) async fn write_proxy(
             unchanged
         }
         AppType::GrokBuild => {
-            let base_url = format!("{}/grokbuild/v1", proxy_url.trim_end_matches('/'));
             let projection = GrokProjection::proxy_contract(
                 &grok_direct::projection(route).map_err(err)?,
-                &base_url,
-                PROXY_TOKEN_PLACEHOLDER,
+                &cpa_v1_url,
+                &client_api_key,
             )
             .map_err(err)?;
             let contract = contract::grok(&projection);
@@ -289,14 +251,9 @@ pub(super) async fn write_proxy(
             unchanged
         }
         AppType::ClaudeDesktop => {
-            let members = published_members(state, app, &stack, route)?;
-            let profile = claude_desktop_config::route_profile(
-                &state.db,
-                route,
-                &proxy_url,
-                &stack::desktop_published(&members),
-            )
-            .map_err(err)?;
+            let profile =
+                claude_desktop_config::route_profile(route, &cpa_origin, &client_api_key)
+                    .map_err(err)?;
             let contract = contract::claude_desktop(&profile);
             let unchanged = !force && live_now.has_contract(&contract.key);
             target.contract = Some(contract);
@@ -309,12 +266,11 @@ pub(super) async fn write_proxy(
             .map_err(err)?;
             unchanged
         }
-        _ => return Err(format!("{} 不支持本地路由", app.as_str())),
+        _ => return Err(format!("{} 不支持 CPA 路由模式", app.as_str())),
     };
     if !unchanged && op_name != op::ATTACH {
         mark_applied_profile_stale(state, app)?;
     }
-    state.proxy_service.publish_cpa(prepared_cpa).await;
     Ok(!unchanged)
 }
 
@@ -339,8 +295,6 @@ pub(super) fn write_direct(
                 projection.as_ref().unwrap_or(&empty),
             );
             crate::services::provider::claude_official::strip_from_patch(&mut patch);
-            // 退出路由（不是退出 Agent Party 时的分离）回到直连的官方卡：和切换一样把它绑的
-            // 账号换进 Claude Code 的登录（路由期间可能改过这张卡绑的号）
             let login_target = usable_direct(app, direct.as_ref()).filter(|_| op_name == op::EXIT);
             crate::services::provider::claude_official::with_login_switch(login_target, || {
                 claude_direct::run(
@@ -367,8 +321,6 @@ pub(super) fn write_direct(
                 target,
                 pending_target.clone(),
             ) {
-                // 直连供应商写不出来（比如绑定的托管账号已被删除）也不能让客户端一直指着
-                // 代理：退一步只清空关键字段。
                 log::warn!("写回直连的 Codex 配置失败，只清空关键字段: {error}");
                 codex_direct::write_direct(
                     &state.db,
@@ -409,7 +361,6 @@ pub(super) fn write_direct(
             .map_err(err)?;
         }
         AppType::ClaudeDesktop => {
-            // 直连那家写不进去（模型映射卡、配置不全）也不能让 Desktop 一直指着路由：退回官方。
             let profile = if attached {
                 claude_desktop_config::direct_target(direct.as_ref()).unwrap_or_else(|error| {
                     log::warn!("写回直连的 Claude Desktop 配置失败，改为官方: {error}");
@@ -424,7 +375,7 @@ pub(super) fn write_direct(
             });
             claude_desktop_config::run(&state.db, op_name, write, pending_target).map_err(err)?;
         }
-        _ => return Err(format!("{} 不支持本地路由", app.as_str())),
+        _ => return Err(format!("{} 不支持 CPA 路由模式", app.as_str())),
     }
     if op_name == op::EXIT {
         mark_applied_profile_stale(state, app)?;
@@ -432,8 +383,6 @@ pub(super) fn write_direct(
     Ok(())
 }
 
-/// 直连供应商的投影。写不出来（没有、行里带着占位符、缺 Key）也不能让客户端一直指着
-/// 代理：退一步只清空关键字段（`empty`）。
 fn direct_or_empty<P>(
     app: &AppType,
     direct: Option<&Provider>,
@@ -453,8 +402,6 @@ fn direct_or_empty<P>(
         .unwrap_or_else(empty)
 }
 
-/// 能照写回 live 的直连供应商：行里本身带着占位符（旧版接管期间被导入的残留）的不行，
-/// 否则客户端会一直指着已经不在的本地代理。
 fn usable_direct<'a>(app: &AppType, direct: Option<&'a Provider>) -> Option<&'a Provider> {
     direct.filter(|provider| {
         let polluted = crate::services::ProxyService::config_has_proxy_placeholder(
@@ -463,7 +410,7 @@ fn usable_direct<'a>(app: &AppType, direct: Option<&'a Provider>) -> Option<&'a 
         );
         if polluted {
             log::warn!(
-                "直连供应商 {} 的行里带着代理占位符，只清空关键字段",
+                "直连供应商 {} 的行里带着本地 CPA 托管凭据，只清空关键字段",
                 provider.id
             );
         }

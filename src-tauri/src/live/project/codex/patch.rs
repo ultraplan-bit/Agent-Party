@@ -72,20 +72,27 @@ pub fn official_mirror_table(base_url: Option<&str>, supports_websockets: bool) 
     table
 }
 
-/// 指向本地代理的第三方路由表（代理契约和官方直连的休眠表共用）。
-pub fn proxy_route_table(name: &str, base_url: &str, requires_openai_auth: bool) -> Table {
+/// 指向常驻 CPA 的第三方路由表（带指定客户端访问 Key）。
+pub fn proxy_route_table_with_token(
+    name: &str,
+    base_url: &str,
+    token: &str,
+    requires_openai_auth: bool,
+) -> Table {
     let mut table = Table::new();
     table.insert("name", toml_edit::value(name));
     table.insert("base_url", toml_edit::value(base_url));
     table.insert("wire_api", toml_edit::value("responses"));
-    table.insert(
-        "experimental_bearer_token",
-        toml_edit::value(PROXY_TOKEN_PLACEHOLDER),
-    );
+    table.insert("experimental_bearer_token", toml_edit::value(token));
     if requires_openai_auth {
         table.insert("requires_openai_auth", toml_edit::value(true));
     }
     table
+}
+
+/// 指向本地代理的休眠路由表（带占位符）。
+pub fn proxy_route_table(name: &str, base_url: &str, requires_openai_auth: bool) -> Table {
+    proxy_route_table_with_token(name, base_url, PROXY_TOKEN_PLACEHOLDER, requires_openai_auth)
 }
 
 /// Codex `config.toml` 的补丁：只改关键字段和独有字段，其余字节不碰。

@@ -1060,11 +1060,10 @@ fn project_oauth(fx: &Fixture, account: Option<&str>) -> Result<OAuthAccountSnap
         &fx.default(),
         &fx.store,
         |id| fx.accounts.dir_of(id),
-        |_, account_id, secret, profile| {
+        |_, account_id, secret, _profile| {
             Ok(OAuthAccountSnapshot {
                 account_id,
                 secret,
-                profile,
             })
         },
     )

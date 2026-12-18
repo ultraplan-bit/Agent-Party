@@ -299,19 +299,21 @@ pub(crate) fn proxy_members(
     Ok(providers)
 }
 
-/// 为项目级 CPA 路由 / 聚合构造写入 `.claude/settings.local.json` 的连接描述符（真实密钥不落盘）。
+/// 为项目级 CPA 路由构造写入 `.claude/settings.local.json` 的连接描述符：
+/// 直指本机常驻 CPA（默认 `http://127.0.0.1:8317`）并写入项目专属访问 Key（`sk-ap-project-...`）。
 pub(super) fn proxy_connection_provider(
     state: &AppState,
     profile_id: &str,
     payload: &ProfilePayload,
 ) -> Result<(Provider, Vec<Provider>), AppError> {
     let members = proxy_members(state.db.as_ref(), payload)?;
-    let (proxy_origin, _) = futures::executor::block_on(state.proxy_service.build_proxy_urls())
-        .map_err(|error| AppError::Config(format!("无法确定本地代理地址: {error}")))?;
-    let project_base_url = format!("{}/project/{profile_id}", proxy_origin.trim_end_matches('/'));
+    let (cpa_origin, _) = futures::executor::block_on(state.proxy_service.build_proxy_urls())
+        .map_err(|error| AppError::Config(format!("无法确定常驻 CPA 地址: {error}")))?;
+    let project_key = futures::executor::block_on(state.resident_cpa.ensure_project_key(profile_id))
+        .map_err(|error| AppError::Config(format!("生成项目 CPA 访问密钥失败: {error}")))?;
     let display_name = if members.len() > 1 {
         format!(
-            "CPA 项目聚合（{}）",
+            "CPA 路由池（{}）",
             members
                 .iter()
                 .map(|m| m.name.as_str())
@@ -319,14 +321,14 @@ pub(super) fn proxy_connection_provider(
                 .join(" + ")
         )
     } else {
-        format!("CPA 本地路由 · {}", members[0].name)
+        format!("CPA 路由 · {}", members[0].name)
     };
     let mut env = Map::new();
-    env.insert("ANTHROPIC_BASE_URL".into(), Value::String(project_base_url));
     env.insert(
-        "ANTHROPIC_AUTH_TOKEN".into(),
-        Value::String(crate::live::project::claude::PROXY_TOKEN_PLACEHOLDER.to_string()),
+        "ANTHROPIC_BASE_URL".into(),
+        Value::String(cpa_origin.trim_end_matches('/').to_string()),
     );
+    env.insert("ANTHROPIC_AUTH_TOKEN".into(), Value::String(project_key));
     let synthetic = Provider::with_id(
         format!("project-proxy-{profile_id}"),
         display_name,
@@ -383,18 +385,7 @@ pub(super) fn model(payload: &ProfilePayload, provider: &Provider) -> Result<Str
         })
         .filter(|model| !model.trim().is_empty())
         .ok_or_else(|| invalid("请选择此供应商可用的项目模型"))?;
-    validate_model(model)?;
     Ok(model.to_string())
-}
-
-pub(super) fn validate_model(model: &str) -> Result<(), AppError> {
-    if !matches!(
-        crate::mode::stack::decode(&AppType::Claude, model),
-        crate::mode::stack::Decoded::Plain
-    ) {
-        return Err(invalid("聚合模型需要本地路由，请选择供应商的原始模型名称"));
-    }
-    Ok(())
 }
 
 fn allowed_field(key: &str) -> bool {

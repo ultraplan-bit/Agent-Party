@@ -244,6 +244,36 @@ export function UnifiedProviderForm({
   const [category, setCategory] = useState<string | undefined>(
     provider?.category ?? resolvedInitialPreset?.category,
   );
+  const [proxyUrl, setProxyUrl] = useState(
+    provider?.connection.proxyUrl ?? "",
+  );
+  const [cpaPoolEnabled, setCpaPoolEnabled] = useState(
+    provider?.connection.cpaPool?.enabled ?? false,
+  );
+  const [cpaPrefix, setCpaPrefix] = useState(
+    provider?.connection.cpaPool?.prefix ?? "",
+  );
+  const [cpaPriority, setCpaPriority] = useState(
+    provider?.connection.cpaPool?.priority != null
+      ? String(provider.connection.cpaPool.priority)
+      : "",
+  );
+  const [cpaWeight, setCpaWeight] = useState(
+    provider?.connection.cpaPool?.weight != null
+      ? String(provider.connection.cpaPool.weight)
+      : "",
+  );
+  const [cpaExcludedModels, setCpaExcludedModels] = useState(
+    (provider?.connection.cpaPool?.excludedModels ?? []).join(", "),
+  );
+  const [cpaDisableCooling, setCpaDisableCooling] = useState(
+    provider?.connection.cpaPool?.disableCooling ?? false,
+  );
+  const [cpaRequestRetry, setCpaRequestRetry] = useState(
+    provider?.connection.cpaPool?.requestRetry != null
+      ? String(provider.connection.cpaPool.requestRetry)
+      : "",
+  );
   const [submitted, setSubmitted] = useState(false);
 
   const [pasteNotice, setPasteNotice] = useState<{
@@ -477,6 +507,42 @@ export function UnifiedProviderForm({
         ? { add, remove }
         : undefined;
 
+    const parsedPriority =
+      cpaPriority.trim() !== "" && Number.isFinite(Number(cpaPriority))
+        ? Math.trunc(Number(cpaPriority))
+        : undefined;
+    const parsedWeight =
+      cpaWeight.trim() !== "" && Number.isFinite(Number(cpaWeight))
+        ? Math.max(1, Math.min(1_000_000, Math.trunc(Number(cpaWeight))))
+        : undefined;
+    const parsedRetry =
+      cpaRequestRetry.trim() !== "" && Number.isFinite(Number(cpaRequestRetry))
+        ? Math.trunc(Number(cpaRequestRetry))
+        : undefined;
+    const excludedModels = cpaExcludedModels
+      .split(/[\n,]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const supportsCpaPool =
+      authType === "static_key" &&
+      ["anthropic", "openai_responses", "openai_chat", "gemini", "vertex"].includes(
+        protocol,
+      );
+    const nextCpaPool = supportsCpaPool
+      ? {
+          enabled: cpaPoolEnabled,
+          ...(cpaPrefix.trim() ? { prefix: cpaPrefix.trim() } : {}),
+          ...(parsedPriority !== undefined ? { priority: parsedPriority } : {}),
+          ...(parsedWeight !== undefined ? { weight: parsedWeight } : {}),
+          ...(provider?.connection.cpaPool?.models?.length
+            ? { models: provider.connection.cpaPool.models }
+            : {}),
+          ...(excludedModels.length > 0 ? { excludedModels } : {}),
+          ...(cpaDisableCooling ? { disableCooling: true } : {}),
+          ...(parsedRetry !== undefined ? { requestRetry: parsedRetry } : {}),
+        }
+      : undefined;
+
     const next: UnifiedProvider = {
       id: provider?.id ?? generateUUID(),
       name: name.trim(),
@@ -495,7 +561,9 @@ export function UnifiedProviderForm({
         isFullUrl,
         endpointAutoSelect: autoSelect,
         auth: liveAuth,
+        proxyUrl: proxyUrl.trim() || undefined,
         defaultModel: defaultModel.trim() || undefined,
+        cpaPool: nextCpaPool,
       },
       endpoints: Object.fromEntries(
         normalizedUrls.map((url) => [
@@ -1046,6 +1114,133 @@ export function UnifiedProviderForm({
             onUrlsChange={setUrls}
             onAutoSelectChange={setAutoSelect}
           />
+
+          {/* CPA Routing Pool fields (one-way hot-synced to resident CPA /config/api-keys) */}
+          {["anthropic", "openai_responses", "openai_chat", "gemini", "vertex"].includes(
+            protocol,
+          ) && (
+            <div className="space-y-3 rounded-panel border border-border bg-subtle/40 p-3.5">
+              <label className="flex items-center justify-between gap-2 text-caption font-medium text-fg-1">
+                <span>
+                  {t("providerLibrary.cpaPool.enable", {
+                    defaultValue: "加入常驻 CPA 路由池",
+                  })}
+                </span>
+                <input
+                  type="checkbox"
+                  className="ui-checkbox"
+                  checked={cpaPoolEnabled}
+                  onChange={(e) => setCpaPoolEnabled(e.target.checked)}
+                />
+              </label>
+              <p className="text-caption text-fg-2">
+                {t("providerLibrary.cpaPool.hint", {
+                  defaultValue:
+                    "开启后单向热同步到常驻 CPA（默认 127.0.0.1:8317），供处于 CPA 模式的客户端与外部工具调度。",
+                })}
+              </p>
+
+              {cpaPoolEnabled && (
+                <div className="grid gap-3 pt-1 sm:grid-cols-2">
+                  <label className="space-y-1 text-caption font-medium text-fg-2">
+                    <span>
+                      {t("providerLibrary.cpaPool.prefix", {
+                        defaultValue: "模型前缀（prefix，可选）",
+                      })}
+                    </span>
+                    <Input
+                      value={cpaPrefix}
+                      onChange={(e) => setCpaPrefix(e.target.value)}
+                      placeholder="relay-a"
+                    />
+                  </label>
+                  <label className="space-y-1 text-caption font-medium text-fg-2">
+                    <span>
+                      {t("providerLibrary.cpaPool.proxyUrl", {
+                        defaultValue: "单供应商出站代理（可选）",
+                      })}
+                    </span>
+                    <Input
+                      value={proxyUrl}
+                      onChange={(e) => setProxyUrl(e.target.value)}
+                      placeholder={t("providerLibrary.cpaPool.proxyUrlPlaceholder", {
+                        defaultValue: "socks5://127.0.0.1:1080 or direct",
+                      })}
+                    />
+                  </label>
+                  <label className="space-y-1 text-caption font-medium text-fg-2">
+                    <span>
+                      {t("providerLibrary.cpaPool.priority", {
+                        defaultValue: "优先级（priority）",
+                      })}
+                    </span>
+                    <Input
+                      type="number"
+                      value={cpaPriority}
+                      onChange={(e) => setCpaPriority(e.target.value)}
+                      placeholder="0"
+                    />
+                  </label>
+                  <label className="space-y-1 text-caption font-medium text-fg-2">
+                    <span>
+                      {t("providerLibrary.cpaPool.weight", {
+                        defaultValue: "权重（weight）",
+                      })}
+                    </span>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={1000000}
+                      value={cpaWeight}
+                      onChange={(e) => setCpaWeight(e.target.value)}
+                      placeholder="1"
+                    />
+                  </label>
+                  <label className="space-y-1 text-caption font-medium text-fg-2">
+                    <span>
+                      {t("providerLibrary.cpaPool.requestRetry", {
+                        defaultValue: "单供应商重试轮数（可选）",
+                      })}
+                    </span>
+                    <Input
+                      type="number"
+                      min={0}
+                      value={cpaRequestRetry}
+                      onChange={(e) => setCpaRequestRetry(e.target.value)}
+                      placeholder={t("providerLibrary.cpaPool.requestRetryPlaceholder", {
+                        defaultValue: "Inherit global",
+                      })}
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 self-end pb-1.5 text-caption text-fg-2">
+                    <input
+                      type="checkbox"
+                      className="ui-checkbox"
+                      checked={cpaDisableCooling}
+                      onChange={(e) => setCpaDisableCooling(e.target.checked)}
+                    />
+                    <span>
+                      {t("providerLibrary.cpaPool.disableCooling", {
+                        defaultValue: "禁用此供应商故障冷却",
+                      })}
+                    </span>
+                  </label>
+                  <label className="space-y-1 text-caption font-medium text-fg-2 sm:col-span-2">
+                    <span>
+                      {t("providerLibrary.cpaPool.excludedModels", {
+                        defaultValue: "排除模型（逗号分隔，支持通配符 *）",
+                      })}
+                    </span>
+                    <Input
+                      value={cpaExcludedModels}
+                      onChange={(e) => setCpaExcludedModels(e.target.value)}
+                      placeholder="*-haiku*, gpt-4*"
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 

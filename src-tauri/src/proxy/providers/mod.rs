@@ -26,7 +26,7 @@ pub const XAI_API_BASE_URL: &str = "https://api.x.ai/v1";
 // 公开导出
 pub use adapter::ProviderAdapter;
 pub use auth::{AuthInfo, AuthStrategy};
-pub use claude::{get_claude_api_format, ClaudeAdapter};
+pub use claude::ClaudeAdapter;
 pub use codex::CodexAdapter;
 pub use codex::{is_codex_official_provider, resolve_codex_catalog_tool_profile};
 pub use gemini::GeminiAdapter;

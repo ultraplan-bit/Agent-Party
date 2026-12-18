@@ -391,7 +391,12 @@ pub async fn fetch_models_dev() -> Result<String, String> {
         return Err(format!("models.dev returned HTTP {status}"));
     }
 
-    let encoding = crate::proxy::content_encoding::get_content_encoding(response.headers());
+    let encoding = response
+        .headers()
+        .get(reqwest::header::CONTENT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty() && s != "identity");
 
     if let Some(len) = response.content_length() {
         if is_models_dev_response_too_large(len as usize) {
@@ -427,15 +432,24 @@ fn decode_models_dev_body(encoding: Option<&str>, body: Vec<u8>) -> Result<Vec<u
     let Some(encoding) = encoding else {
         return Ok(body);
     };
-    match crate::proxy::content_encoding::decompress_body_with_limit(
-        encoding,
-        &body,
-        MODELS_DEV_MAX_RESPONSE_BYTES,
-    ) {
-        Ok(decompressed) => decompressed
-            .ok_or_else(|| format!("Unsupported models.dev content-encoding: {encoding}")),
-        Err(error) => Err(format!("Failed to decompress models.dev response: {error}")),
+    if !encoding.eq_ignore_ascii_case("gzip") && !encoding.eq_ignore_ascii_case("x-gzip") {
+        return Err(format!("Unsupported models.dev content-encoding: {encoding}"));
     }
+    use std::io::Read;
+    let decoder = flate2::read::GzDecoder::new(body.as_slice());
+    let mut out = Vec::new();
+    let limit = MODELS_DEV_MAX_RESPONSE_BYTES as u64;
+    let mut limited = decoder.take(limit + 1);
+    limited
+        .read_to_end(&mut out)
+        .map_err(|error| format!("Failed to decompress models.dev response: {error}"))?;
+    if out.len() > MODELS_DEV_MAX_RESPONSE_BYTES {
+        return Err(format!(
+            "Failed to decompress models.dev response: decompressed payload exceeds {} bytes",
+            MODELS_DEV_MAX_RESPONSE_BYTES
+        ));
+    }
+    Ok(out)
 }
 
 /// 追加一个 chunk 并判断累计大小是否超限（读取过程中即时生效，避免 chunked 响应被整体缓冲）

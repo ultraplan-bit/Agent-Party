@@ -2,19 +2,14 @@
 //! 代理路由和直连指针互相独立；每一步崩溃都能按 pending 补完，启动按当前本机模式恢复。
 //! These file-transaction tests explicitly mock CPA readiness, not the listener or native writes.
 //! Real CPA preflight, routing, failed-switch protection and restore run in cpa::native_tests.
-use super::claude_contract::{CLAUDE_MAX_CONTEXT_ENV, CLAUDE_MODEL_PICKER};
-use super::routes::switch_route_checked;
-use super::stack_ops::check_stack_member;
 use super::transitions::enter_locked;
 use super::*;
 use crate::live::project::claude::PROXY_TOKEN_PLACEHOLDER;
 use crate::mode::state::op;
-use crate::services::provider::codex_client_catalog;
 
 use crate::database::Database;
 use crate::live::engine::DeviceStore;
 use crate::mode::operation::failpoint;
-use crate::mode::stack::StackMemberView;
 use crate::mode::state::{self, Mode};
 use crate::services::provider::ProviderService;
 use serde_json::{json, Value};
@@ -374,55 +369,6 @@ fn add_from_editor(
     )
 }
 
-// ---- Stack 模型（`mode::stack`） ----
-
-fn stack_rows() -> [Provider; 3] {
-    [
-        claude("a", "https://a.example", json!({})),
-        claude(
-            "kimi",
-            "https://kimi.example",
-            json!({
-                "ANTHROPIC_MODEL": "kimi-k3",
-                "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "128000"
-            }),
-        ),
-        claude(
-            "zhipu",
-            "https://zhipu.example",
-            json!({ "ANTHROPIC_MODEL": "glm-5.2[1M]" }),
-        ),
-    ]
-}
-
-fn stack_state() -> StackState {
-    state::stack(&DeviceStore::for_device(), "claude").unwrap()
-}
-
-/// 用户自己可能打开的模型发现开关（聚合模式不再写它）。
-const DISCOVERY_ENV: &str = "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY";
-
-/// `/model` 里列的 Stack 模型 id；没有 `modelPicker` 时为 `None`。
-fn picker() -> Option<Vec<String>> {
-    let picker = settings().get(CLAUDE_MODEL_PICKER)?.clone();
-    assert_eq!(picker["replaceBuiltInOptions"], true, "{picker}");
-    Some(
-        picker["options"]
-            .as_array()
-            .expect("options")
-            .iter()
-            .map(|row| row["model"].as_str().expect("model").to_string())
-            .collect(),
-    )
-}
-
-async fn set_member(state: &AppState, id: &str, enabled: bool) -> Vec<StackMemberView> {
-    set_stack_member(state, &AppType::Claude, id, enabled)
-        .await
-        .unwrap_or_else(|error| panic!("set {id}={enabled}: {error:?}"));
-    stack_views(state, &AppType::Claude).unwrap().members
-}
-
 /// Claude Desktop 的配置目录在 Linux 跟 `XDG_CONFIG_HOME`、在 Windows 跟 `LOCALAPPDATA`：
 /// 测试里一并指到临时目录，别写到真实的 Desktop 配置。
 struct DesktopDirs {
@@ -501,22 +447,15 @@ mod codex_fixtures;
 use codex_fixtures::*;
 
 mod add_dialog;
-mod claude_stack;
 mod codex_auth;
-mod codex_catalog;
-mod codex_clients;
 mod codex_direct;
 mod codex_drafts;
 mod codex_editor;
-mod codex_official_models;
 mod codex_recovery;
 mod codex_routes;
-mod codex_stack_agents;
-mod codex_stack_models;
 mod desktop;
 mod gemini;
 mod grok;
 mod profile_application;
 mod recovery;
 mod route_transitions;
-mod stack_operations;

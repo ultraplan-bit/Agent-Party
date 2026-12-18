@@ -2,7 +2,6 @@
 use super::claude_contract::claude_contract;
 use super::*;
 use crate::live::project::claude::{direct_patch, PROXY_TOKEN_PLACEHOLDER};
-use crate::mode::stack::StackModel;
 
 use crate::provider::ProviderMeta;
 use serde_json::Map;
@@ -27,121 +26,10 @@ fn assert_env_str(env: &Map<String, Value>, key: &str, expected: Option<&str>) {
     assert_eq!(env.get(key).and_then(Value::as_str), expected, "{key}");
 }
 
-fn stack_member(id: &str, env: Value) -> Provider {
-    Provider::with_id(id.to_string(), id.to_string(), json!({ "env": env }), None)
-}
-
-/// Stack 模式下的契约独有字段：`route` 是默认那家，`others` 是其余发布模型的成员。
-fn stack_exclusive(route: &Provider, others: &[&Provider]) -> Map<String, Value> {
-    let stack: Vec<StackModel> = std::iter::once(route)
-        .chain(others.iter().copied())
-        .flat_map(|provider| stack::claude_models(&provider.id, provider))
-        .collect();
-    let default = stack.first().cloned();
-    let (projection, contract) = claude_contract(
-        route,
-        "http://127.0.0.1:15721",
-        &stack,
-        default.as_ref(),
-        others,
-    );
-    assert_eq!(contract.exclusive, projection.exclusive);
-    projection.exclusive
-}
-
-#[test]
-fn stack_turns_off_a_feature_when_any_member_needs_it_off() {
-    let route = stack_member("kimi", json!({ "ANTHROPIC_MODEL": "kimi-k3" }));
-    let atlas = stack_member(
-        "atlas",
-        json!({
-            "ANTHROPIC_MODEL": "sonnet-5",
-            "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "1",
-            "CLAUDE_CODE_AUTO_MODE_SERVER": "0",
-            "CLAUDE_CODE_EXTRA_BODY": "{\"x\":1}",
-            "CLAUDE_CODE_DISABLE_THINKING": "1"
-        }),
-    );
-    let exclusive = stack_exclusive(&route, &[&atlas]);
-
-    assert_env_str(
-        &exclusive,
-        "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS",
-        Some("1"),
-    );
-    assert_env_str(&exclusive, "CLAUDE_CODE_AUTO_MODE_SERVER", Some("0"));
-    // 请求体附加、关思考只跟默认那家，不并进来。
-    assert_env_str(&exclusive, "CLAUDE_CODE_EXTRA_BODY", None);
-    assert_env_str(&exclusive, "CLAUDE_CODE_DISABLE_THINKING", None);
-}
-
-#[test]
-fn stack_does_not_take_a_member_switch_that_keeps_the_feature_on() {
-    let route = stack_member("kimi", json!({ "ANTHROPIC_MODEL": "kimi-k3" }));
-    let other = stack_member(
-        "other",
-        json!({
-            "ANTHROPIC_MODEL": "m",
-            "CLAUDE_CODE_AUTO_MODE_SERVER": "1",
-            "CLAUDE_CODE_DISABLE_ARTIFACT": "0"
-        }),
-    );
-    let exclusive = stack_exclusive(&route, &[&other]);
-
-    assert_env_str(&exclusive, "CLAUDE_CODE_AUTO_MODE_SERVER", None);
-    assert_env_str(&exclusive, "CLAUDE_CODE_DISABLE_ARTIFACT", None);
-}
-
-#[test]
-fn stack_keeps_a_feature_on_only_when_every_member_turns_it_on() {
-    let route = stack_member(
-        "eflow",
-        json!({ "ANTHROPIC_MODEL": "m-1", "ENABLE_TOOL_SEARCH": "true" }),
-    );
-    let with = stack_member(
-        "with",
-        json!({ "ANTHROPIC_MODEL": "m-2", "ENABLE_TOOL_SEARCH": "1" }),
-    );
-    let without = stack_member("without", json!({ "ANTHROPIC_MODEL": "m-3" }));
-
-    assert_env_str(
-        &stack_exclusive(&route, &[&with]),
-        "ENABLE_TOOL_SEARCH",
-        Some("true"),
-    );
-    assert_env_str(
-        &stack_exclusive(&route, &[&with, &without]),
-        "ENABLE_TOOL_SEARCH",
-        None,
-    );
-}
-
-#[test]
-fn route_mode_keeps_only_the_route_switches() {
-    let route = stack_member(
-        "eflow",
-        json!({ "ANTHROPIC_MODEL": "m-1", "ENABLE_TOOL_SEARCH": "true" }),
-    );
-    let other = stack_member(
-        "atlas",
-        json!({
-            "ANTHROPIC_MODEL": "m-2",
-            "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "1"
-        }),
-    );
-    // 没有发布 Stack 模型（路由模式）时契约和原来一样，不看别家。
-    let (projection, _) = claude_contract(&route, "http://127.0.0.1:15721", &[], None, &[&other]);
-    assert_env_str(&projection.exclusive, "ENABLE_TOOL_SEARCH", Some("true"));
-    assert_env_str(
-        &projection.exclusive,
-        "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS",
-        None,
-    );
-}
-
-/// 以 `live` 为底写入 `provider` 的代理契约，和进入代理时的补丁相同。
+/// 以 `live` 为底写入 `provider` 的 CPA 路由契约。
 fn takeover(live: &Value, provider: &Provider) -> Value {
-    let (projection, _) = claude_contract(provider, "http://127.0.0.1:15721", &[], None, &[]);
+    let (projection, _) =
+        claude_contract(provider, "http://127.0.0.1:8317", PROXY_TOKEN_PLACEHOLDER);
     let mut doc = live.clone();
     direct_patch(None, &projection)
         .apply_to(Path::new("settings.json"), &mut doc)

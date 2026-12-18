@@ -52,7 +52,7 @@ requires_openai_auth = true
     db.update_global_proxy_config(proxy)
         .await
         .expect("update proxy config");
-    crate::mode::controller::enter(&state, &AppType::Codex, false)
+    crate::mode::controller::enter(&state, &AppType::Codex)
         .await
         .expect("enter routing mode");
     assert!(

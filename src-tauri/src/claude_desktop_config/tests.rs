@@ -46,10 +46,7 @@ fn apply_provider_to_paths(
         None
     } else if needs_routing(provider) {
         let gateway = proxy_gateway_base_url_from_db(db)?;
-        let origin = gateway
-            .strip_suffix(CLAUDE_DESKTOP_PROXY_PREFIX)
-            .unwrap_or(&gateway);
-        Some(route_profile(db, provider, origin, &[])?)
+        Some(route_profile(provider, &gateway, "sk-ap-claude-desktop-test")?)
     } else {
         Some(direct_profile(provider)?)
     };
@@ -118,15 +115,6 @@ fn test_db() -> Database {
     Database::memory().expect("memory db")
 }
 
-fn set_proxy_port(db: &Database, port: u16) {
-    futures::executor::block_on(async {
-        let mut proxy = db.get_global_proxy_config().await?;
-        proxy.listen_port = port;
-        db.update_global_proxy_config(proxy).await
-    })
-    .expect("update proxy config");
-}
-
 fn direct_provider(id: &str) -> Provider {
     let mut provider = Provider::with_id(
         id.to_string(),
@@ -148,15 +136,11 @@ fn direct_provider(id: &str) -> Provider {
 }
 
 #[test]
-fn proxy_gateway_base_url_rejects_unresolved_ephemeral_port() {
+fn proxy_gateway_base_url_defaults_to_resident_cpa_8317() {
     let db = test_db();
-    set_proxy_port(&db, 0);
-
-    let err = proxy_gateway_base_url_from_db(&db)
-        .expect_err("unresolved ephemeral port should not produce a :0 URL");
-    assert!(
-        err.to_string().contains("真实监听端口"),
-        "unexpected error: {err}"
+    assert_eq!(
+        proxy_gateway_base_url_from_db(&db).unwrap(),
+        "http://127.0.0.1:8317"
     );
 }
 
@@ -470,13 +454,12 @@ fn claude_desktop_native_provider_without_catalog_can_start_routing() {
             provider.meta.as_mut().unwrap().claude_desktop_mode = Some(ClaudeDesktopMode::Direct);
         }
         let before = serde_json::to_value(&provider).expect("provider snapshot");
-        let db = test_db();
-        let profile = route_profile(&db, &provider, "http://127.0.0.1:15721", &[])
+        let profile = route_profile(&provider, "http://127.0.0.1:8317", "sk-ap-claude-desktop-test")
             .expect("native provider should not need a pre-existing mapping");
 
         assert_eq!(
             profile["inferenceGatewayBaseUrl"],
-            json!("http://127.0.0.1:15721/claude-desktop")
+            json!("http://127.0.0.1:8317")
         );
         assert_eq!(
             profile["inferenceModels"],
@@ -559,7 +542,7 @@ fn claude_desktop_mapping_provider_still_requires_explicit_routes() {
 
     let error = validate_proxy_provider(&provider).expect_err("mapping is required");
     assert!(error.to_string().contains("至少需要一个模型路由映射"));
-    route_profile(&test_db(), &provider, "http://127.0.0.1:15721", &[])
+    route_profile(&provider, "http://127.0.0.1:8317", "sk-ap-claude-desktop-test")
         .expect_err("an empty mapping must not silently become native defaults");
 }
 
@@ -586,7 +569,7 @@ fn claude_desktop_proxy_apply_writes_local_gateway_profile_with_safe_models() {
     let profile: Value = read_json_file(&paths.profile_path).expect("read profile");
     assert_eq!(
         profile["inferenceGatewayBaseUrl"],
-        json!("http://127.0.0.1:15721/claude-desktop")
+        json!("http://127.0.0.1:8317")
     );
     assert_eq!(profile["inferenceGatewayAuthScheme"], json!("bearer"));
     assert_eq!(profile["coworkEgressAllowedHosts"], json!(["*"]));
@@ -594,7 +577,7 @@ fn claude_desktop_proxy_apply_writes_local_gateway_profile_with_safe_models() {
     assert!(profile["inferenceGatewayApiKey"]
         .as_str()
         .expect("gateway token")
-        .starts_with("ccs-"));
+        .starts_with("sk-ap-claude-desktop-"));
     assert_eq!(
         profile["inferenceModels"],
         json!([{ "name": "claude-sonnet-4-6", "labelOverride": "Kimi K2", "supports1m": true, "prefer1m": true }])
@@ -620,7 +603,7 @@ fn claude_desktop_proxy_accepts_managed_oauth_providers_without_static_key() {
         let profile: Value = read_json_file(&paths.profile_path).expect("read profile");
         assert_eq!(
             profile["inferenceGatewayBaseUrl"],
-            json!("http://127.0.0.1:15721/claude-desktop")
+            json!("http://127.0.0.1:8317")
         );
         assert_eq!(
             profile["inferenceModels"],

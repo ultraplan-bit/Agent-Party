@@ -10,7 +10,7 @@ async fn codex_detaching_and_attaching_keep_the_login_next_to_a_third_party_rout
     seed_codex("", Some(&chatgpt_login("acct")));
     let state = state_with(AppType::Codex, &codex_a_b(), "a").await;
 
-    enter(&state, &AppType::Codex, false).await.expect("enter");
+    enter(&state, &AppType::Codex).await.expect("enter");
     assert_eq!(codex_login_file(), Some(chatgpt_login("acct")));
 
     detach_all(&state).await;
@@ -53,7 +53,7 @@ async fn codex_entering_the_proxy_gives_back_a_stashed_login() {
         "stashed next to a third-party route"
     );
 
-    enter(&state, &AppType::Codex, false).await.expect("enter");
+    enter(&state, &AppType::Codex).await.expect("enter");
     assert_eq!(codex_login_file(), Some(chatgpt_login("acct")));
     // 还回来的登录算数：第三方路由也写成内置 openai，会话和官方同组。
     let doc = codex_doc();
@@ -104,7 +104,7 @@ async fn codex_third_party_route_keeps_the_custom_table_when_openai_cannot_carry
         seed_codex("", Some(&chatgpt_login("acct")));
         let state = state_with(AppType::Codex, &[a.clone(), slow.clone()], route).await;
         ProviderService::switch(&state, AppType::Codex, route).expect("direct");
-        enter(&state, &AppType::Codex, false).await.expect("enter");
+        enter(&state, &AppType::Codex).await.expect("enter");
         let doc = codex_doc();
         assert_eq!(
             doc.get("model_provider").and_then(|v| v.as_str()),
@@ -147,7 +147,7 @@ async fn codex_paused_official_login_writes_a_login_free_custom_table() {
     let [a, _] = codex_a_b();
     let state = state_with(AppType::Codex, &[official, a], official_id).await;
     ProviderService::switch(&state, AppType::Codex, official_id).expect("direct");
-    enter(&state, &AppType::Codex, false).await.expect("enter");
+    enter(&state, &AppType::Codex).await.expect("enter");
     assert!(
         codex_doc().get("openai_base_url").is_some(),
         "{}",
@@ -179,9 +179,12 @@ async fn codex_paused_official_login_writes_a_login_free_custom_table() {
             "{route}: {}",
             codex_text()
         );
-        assert_eq!(
-            table["experimental_bearer_token"].as_str(),
-            Some(PROXY_TOKEN_PLACEHOLDER)
+        assert!(
+            table["experimental_bearer_token"]
+                .as_str()
+                .is_some_and(|v| v.starts_with("sk-ap-codex-")),
+            "{:?}",
+            table["experimental_bearer_token"]
         );
         assert_eq!(codex_login_file(), Some(chatgpt_login("acct")));
     }
@@ -235,7 +238,7 @@ async fn codex_official_routes_for_different_accounts_swap_the_login() {
     );
     ProviderService::switch(&state, AppType::Codex, "acct-a").expect("direct a again");
 
-    enter(&state, &AppType::Codex, false).await.expect("enter");
+    enter(&state, &AppType::Codex).await.expect("enter");
     let result = ProviderService::switch(&state, AppType::Codex, "acct-b").expect("route to b");
     assert_eq!(
         result.route,
@@ -249,7 +252,7 @@ async fn codex_official_routes_for_different_accounts_swap_the_login() {
         json!("acct-b"),
         "Codex signs in as the route's account"
     );
-    switch_route_checked(&state, &AppType::Codex, "acct-a", false)
+    set_route(&state, &AppType::Codex, "acct-a")
         .await
         .expect("route back to a");
     assert_eq!(account(), json!("acct-a"));
@@ -291,9 +294,9 @@ async fn codex_route_switch_with_the_same_contract_leaves_the_client_files_alone
     // d 和 b 只差模型名。
     let d = codex_row("d", "https://d.example/v1", "");
     let state = state_with(AppType::Codex, &[a, b, c, d], "b").await;
-    enter(&state, &AppType::Codex, false).await.expect("enter");
+    enter(&state, &AppType::Codex).await.expect("enter");
     let entered = codex_text();
-    assert!(entered.contains(PROXY_TOKEN_PLACEHOLDER), "{entered}");
+    assert!(entered.contains("sk-ap-codex-"), "{entered}");
     assert!(!entered.contains("sk-b"), "{entered}");
     let mtime = fs::metadata(codex_config_path())
         .unwrap()

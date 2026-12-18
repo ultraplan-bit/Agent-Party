@@ -1,21 +1,10 @@
-//! 代理服务器模块
-//!
-//! 提供本地HTTP代理服务，支持多Provider故障转移和请求透传
+//! 本地路由辅助模块（HTTP 客户端、模型映射、上游防回环、用量核算与协议适配器）。
 
-mod browser_guard;
-mod codex_models_passthrough;
-pub(crate) mod connection;
-pub(crate) mod content_encoding;
 pub mod error;
-pub(crate) mod handlers;
 pub mod http_client;
-pub mod log_codes;
-pub(crate) mod loopback_probe;
 pub mod model_mapper;
-pub mod privacy_filter;
 pub mod provider_router;
 pub mod providers;
-pub(crate) mod server;
 pub(crate) mod switch_lock;
 pub(crate) mod types;
 pub(crate) mod upstream_guard;

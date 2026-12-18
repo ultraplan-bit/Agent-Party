@@ -489,7 +489,7 @@ wire_api = "responses"
         "normal switch should inject the DeepSeek key into config.toml"
     );
 
-    agent_party_lib::mode::controller::enter(&state, &AppType::Codex, false)
+    agent_party_lib::mode::controller::enter(&state, &AppType::Codex)
         .await
         .expect("enter Codex routing mode");
     let proxy_status = state
@@ -1737,7 +1737,7 @@ fn sync_current_provider_for_app_leaves_the_proxy_contract_alone() {
             .update_global_proxy_config(proxy_config)
             .await
             .expect("use ephemeral proxy port");
-        agent_party_lib::mode::controller::enter(&state, &AppType::Claude, false)
+        agent_party_lib::mode::controller::enter(&state, &AppType::Claude)
             .await
             .expect("enter routing mode");
     });

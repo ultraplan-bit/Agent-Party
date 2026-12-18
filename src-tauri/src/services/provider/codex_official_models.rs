@@ -42,9 +42,7 @@ use serde_json::Value;
 
 use crate::codex_config::{extract_codex_auth_user_identity, normalize_codex_native_rows};
 use crate::live::engine::DeviceStore;
-use crate::services::subscription::{
-    parse_codex_credentials_json, CodexKeychainLogin, CredentialStatus,
-};
+use crate::services::subscription::{parse_codex_credentials_json, CredentialStatus};
 
 pub(crate) const CACHE_FILENAME: &str = "codex-official-models.json";
 /// 离 `fetched_at` 不到这么久算新的。目录只在 Codex 启动时读，刷新得再勤也要重启才看得到；
@@ -104,12 +102,11 @@ pub(crate) enum Fetch {
 /// 拉一次官方列表：登录、Codex 版本、上次的 etag。
 pub(crate) type FetchFn = dyn Fn(&OfficialLogin, &str, Option<&str>) -> Fetch + Send + Sync;
 
-/// 外部依赖：本机 Codex 版本、官方接口、Codex 自带的列表、钥匙串、时钟。测试里换成假的。
+/// 外部依赖：本机 Codex 版本、官方接口、Codex 自带的列表、时钟。测试里换成假的。
 pub(crate) struct Env {
     pub codex_version: Box<dyn Fn() -> Option<String> + Send + Sync>,
     pub fetch: Box<FetchFn>,
     pub bundled: Box<dyn Fn() -> Result<Vec<Value>, BundledSkip> + Send + Sync>,
-    pub keychain: Box<dyn Fn() -> CodexKeychainLogin + Send + Sync>,
     /// Unix 秒。
     pub now: Box<dyn Fn() -> u64 + Send + Sync>,
 }
@@ -134,11 +131,6 @@ pub(crate) fn reset_test_env() {
     *env_slot().lock_recover() = None;
     CLIENT_BEHIND.store(false, Ordering::SeqCst);
     *last_source_slot().lock_recover() = None;
-}
-
-/// 系统钥匙串里 Codex 的登录（`cli_auth_credentials_store` 为 keyring / auto 时）。
-pub(crate) fn keychain_login() -> CodexKeychainLogin {
-    (env().keychain)()
 }
 
 /// 缓存里一个身份的条目。
@@ -241,20 +233,6 @@ pub enum OfficialSkip {
     InvalidList,
 }
 
-impl OfficialSkip {
-    /// 给前端的原因码（`provider.officialModelsReason.<码>`）。
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::NoLogin => "noLogin",
-            Self::LoginStale => "loginStale",
-            Self::LoginIncomplete => "loginIncomplete",
-            Self::NoVersion => "noVersion",
-            Self::FetchFailed => "fetchFailed",
-            Self::InvalidList => "invalidList",
-        }
-    }
-}
-
 impl std::fmt::Display for OfficialSkip {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
@@ -277,17 +255,6 @@ pub enum BundledSkip {
     CliFailed,
     /// 跑出来了，但不合格或者没有一条能选的模型。
     NothingUsable,
-}
-
-impl BundledSkip {
-    /// 给前端的原因码（`provider.officialModelsReason.<码>`）。
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::NoCli => "noCli",
-            Self::CliFailed => "cliFailed",
-            Self::NothingUsable => "nothingUsable",
-        }
-    }
 }
 
 impl std::fmt::Display for BundledSkip {

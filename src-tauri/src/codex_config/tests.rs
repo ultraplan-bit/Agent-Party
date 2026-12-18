@@ -30,20 +30,18 @@ use super::{
     clear_codex_live_auth_for_managed_account_if_unchanged,
     codex_auth_has_credential_login_material, codex_auth_has_openai_account_material,
     codex_auth_matches_recorded_managed_oauth, codex_config_auth_store_mode,
-    codex_config_forces_multi_agent_v2, codex_config_routes_official_to_proxy,
-    codex_disables_web_search, codex_live_auth_is_managed_chatgpt_login,
+    codex_config_routes_official_to_proxy, codex_disables_web_search, codex_live_auth_is_managed_chatgpt_login,
     codex_live_auth_is_stale_third_party_residue, codex_managed_oauth_auth_value,
     codex_native_gateway_rejects_web_search, codex_single_model_catalog, codex_url_host,
     codex_url_host_matches_any, ensure_codex_live_auth_unchanged_for_managed_account,
     extract_codex_base_url, extract_codex_experimental_bearer_token,
     extract_codex_id_token_user_identity, get_codex_auth_path, get_codex_config_path,
     get_codex_managed_oauth_live_auth_marker_path, get_codex_model_catalog_path,
-    normalize_codex_native_rows, plan_codex_model_catalog, plan_codex_stack_catalog,
+    normalize_codex_native_rows, plan_codex_model_catalog,
     read_codex_live_auth_refresh_for_account, read_limited_string,
     record_codex_managed_oauth_live_auth, resolve_agent_party_catalog_path,
     strip_codex_unified_session_bucket, CodexAuthStoreMode, CodexBundledModelsError,
-    CodexCatalogRow, CodexCatalogToolProfile, CodexStackCatalogMember, CodexStackRoute,
-    AGENT_PARTY_CODEX_MODEL_CATALOG_FILENAME,
+    CodexCatalogToolProfile, AGENT_PARTY_CODEX_MODEL_CATALOG_FILENAME,
 };
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
@@ -150,6 +148,5 @@ mod managed_auth;
 mod official_mirrors;
 mod reasoning_levels;
 mod reasoning_overrides;
-mod stack_catalog;
 mod tool_profiles;
 mod vendor_catalog;

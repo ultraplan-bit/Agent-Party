@@ -362,13 +362,12 @@ fn unified_provider_direct_and_project_proxy_references_work_end_to_end() {
         &std::fs::read(directory.path().join(".claude/settings.local.json")).unwrap(),
     )
     .unwrap();
-    assert!(local_proxy["env"]["ANTHROPIC_BASE_URL"]
-        .as_str()
-        .unwrap()
-        .ends_with(&format!("/project/{}", project.id)));
     assert_eq!(
-        local_proxy["env"]["ANTHROPIC_AUTH_TOKEN"],
-        crate::live::project::claude::PROXY_TOKEN_PLACEHOLDER
+        local_proxy["env"]["ANTHROPIC_BASE_URL"],
+        "http://127.0.0.1:8317"
     );
+    assert!(local_proxy["env"]["ANTHROPIC_AUTH_TOKEN"]
+        .as_str()
+        .is_some_and(|key| key.starts_with("sk-ap-project-")));
     assert_eq!(local_proxy["env"]["ANTHROPIC_API_KEY"], "");
 }

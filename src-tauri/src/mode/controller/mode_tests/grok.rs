@@ -112,16 +112,22 @@ async fn grok_proxy_writes_the_route_table_through_the_engine() {
     .await;
     ProviderService::switch(&state, AppType::GrokBuild, "a").expect("direct a");
 
-    enter(&state, &AppType::GrokBuild, false)
+    enter(&state, &AppType::GrokBuild)
         .await
         .expect("enter");
     let proxy_url = state.proxy_service.build_proxy_urls().await.unwrap().0;
     let doc = grok_doc();
     let table = &doc["model"]["grok-4.5"];
-    assert_eq!(table["api_key"].as_str(), Some(PROXY_TOKEN_PLACEHOLDER));
+    assert!(
+        table["api_key"]
+            .as_str()
+            .is_some_and(|v| v.starts_with("sk-ap-grokbuild-")),
+        "{:?}",
+        table["api_key"]
+    );
     assert_eq!(
         table["base_url"].as_str(),
-        Some(format!("{proxy_url}/grokbuild/v1").as_str())
+        Some(format!("{proxy_url}/v1").as_str())
     );
 
     // 换一家表名不同的路由：旧的代理表按写入记录删掉。

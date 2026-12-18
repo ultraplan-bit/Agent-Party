@@ -7,10 +7,6 @@ pub(crate) struct Fake {
     pub version: Option<String>,
     pub responses: Arc<Mutex<Vec<Fetch>>>,
     pub bundled: Option<Vec<Value>>,
-    /// 钥匙串里的登录（测试可以中途换掉）。
-    pub keychain: Arc<Mutex<CodexKeychainLogin>>,
-    /// 读了几次钥匙串。
-    pub keychain_reads: Arc<std::sync::atomic::AtomicUsize>,
     pub now: Arc<Mutex<u64>>,
     pub calls: Calls,
     /// 拉取时顺带做的事（模拟拿锁前后之间登录变了、通知测试拉取发生了）。
@@ -23,8 +19,6 @@ impl Fake {
             version,
             responses,
             bundled,
-            keychain,
-            keychain_reads,
             now,
             calls,
             on_fetch,
@@ -51,10 +45,6 @@ impl Fake {
                 response
             }),
             bundled: Box::new(move || bundled.clone().ok_or(BundledSkip::NoCli)),
-            keychain: Box::new(move || {
-                keychain_reads.fetch_add(1, Ordering::SeqCst);
-                keychain.lock().unwrap().clone()
-            }),
             now: Box::new(move || *now.lock().unwrap()),
         });
     }
@@ -73,24 +63,6 @@ pub(crate) fn login(account: &str, sub: &str) -> Value {
         },
         "last_refresh": chrono::Utc::now().to_rfc3339(),
     })
-}
-
-/// 合格的官方行（只有新的指令字段，和 0.158 的缓存一样）。
-pub(crate) fn native_models(slugs: &[(&str, i64)]) -> Vec<Value> {
-    slugs
-        .iter()
-        .map(|(slug, priority)| {
-            serde_json::json!({
-                "slug": slug,
-                "priority": priority,
-                "visibility": "list",
-                "comp_hash": "3000",
-                "model_messages": { "instructions_template": "T" },
-                "supports_reasoning_summaries": true,
-                "supports_parallel_tool_calls": true,
-            })
-        })
-        .collect()
 }
 
 pub(crate) fn cache_fetched_at(identity: &str) -> Option<u64> {

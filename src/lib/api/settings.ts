@@ -33,11 +33,6 @@ export const settingsApi = {
     return await invoke("save_settings", { settings });
   },
 
-  /** Codex 的 config.toml 是否用 [features] multi_agent_v2 强制了新版子 agent 工具 */
-  async codexForcesMultiAgentV2(): Promise<boolean> {
-    return await invoke("codex_forces_multi_agent_v2");
-  },
-
   /** Codex 会话压缩开关（config.toml 的 [features] local_thread_store_compression） */
   async getCodexSessionCompression(): Promise<boolean> {
     return await invoke("get_codex_session_compression");
@@ -342,14 +337,6 @@ export const settingsApi = {
     tools: string[],
   ): Promise<ToolInstallationReport[]> {
     return await invoke("list_tool_installations", { tools });
-  },
-
-  async getPrivacyFilterConfig(): Promise<PrivacyFilterConfig> {
-    return await invoke("get_privacy_filter_config");
-  },
-
-  async setPrivacyFilterConfig(config: PrivacyFilterConfig): Promise<boolean> {
-    return await invoke("set_privacy_filter_config", { config });
   },
 
   async getLogConfig(): Promise<LogConfig> {

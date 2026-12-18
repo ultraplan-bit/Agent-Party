@@ -70,10 +70,10 @@ async fn gemini_proxy_contract_follows_the_route_model_and_skips_same_contract_r
     b.settings_config["env"]["GOOGLE_GEMINI_BASE_URL"] = json!("https://b.example");
     let state = state_with(AppType::Gemini, &[a, b], "a").await;
 
-    enter(&state, &AppType::Gemini, false).await.expect("enter");
+    enter(&state, &AppType::Gemini).await.expect("enter");
     let proxy_url = state.proxy_service.build_proxy_urls().await.unwrap().0;
     let env = gemini_env();
-    assert!(env.contains("GEMINI_API_KEY=PROXY_MANAGED"), "{env}");
+    assert!(env.contains("GEMINI_API_KEY=sk-ap-gemini-"), "{env}");
     assert!(
         env.contains(&format!("GOOGLE_GEMINI_BASE_URL={proxy_url}")),
         "{env}"

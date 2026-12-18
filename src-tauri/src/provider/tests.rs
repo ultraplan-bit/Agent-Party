@@ -190,6 +190,7 @@ fn unified_provider_compiles_for_claude_codex_and_gemini() {
             local_proxy_request_overrides: None,
             official_app: None,
             default_model: Some("claude-sonnet-4-6".to_string()),
+            cpa_pool: None,
         },
         endpoints: HashMap::new(),
         website_url: None,

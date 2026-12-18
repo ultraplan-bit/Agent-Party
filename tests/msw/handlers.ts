@@ -442,12 +442,6 @@ export const handlers = [
     }),
   ),
 
-  http.post(`${TAURI_ENDPOINT}/get_proxy_stack`, () =>
-    success({ active: false, members: [] }),
-  ),
-
-  http.post(`${TAURI_ENDPOINT}/set_proxy_stack_member`, () => success(null)),
-
   http.post(`${TAURI_ENDPOINT}/codex_forces_multi_agent_v2`, () =>
     success(false),
   ),
@@ -620,9 +614,6 @@ export const handlers = [
 
   // Read on mount by settings, provider and account components. Values are what
   // a fresh install with nothing signed in or configured returns.
-  http.post(`${TAURI_ENDPOINT}/get_privacy_filter_config`, () =>
-    success({ enabled: false, filterToolResults: false }),
-  ),
   http.post(`${TAURI_ENDPOINT}/get_codex_session_compression`, () =>
     success(false),
   ),
@@ -706,51 +697,60 @@ export const handlers = [
       });
     },
   ),
-  http.post(`${TAURI_ENDPOINT}/get_cpa_diagnostics`, () =>
-    success({ pendingUsageFiles: 0, kernels: [] }),
-  ),
-  http.post(`${TAURI_ENDPOINT}/get_cpa_routing_policy`, () =>
-    success({ strategy: "fill-first", maxRetryInterval: 0 }),
-  ),
-  http.post(`${TAURI_ENDPOINT}/set_cpa_routing_policy`, async ({ request }) => {
-    const { policy } = await withJson<{ policy: unknown }>(request);
-    return success(policy);
-  }),
-  http.post(`${TAURI_ENDPOINT}/get_cpa_provider_health`, () => success([])),
-  http.post(`${TAURI_ENDPOINT}/reset_cpa_provider_cooldown`, () =>
-    success(null),
-  ),
-  http.post(`${TAURI_ENDPOINT}/get_universal_gateway_config`, () =>
-    success({
-      enabled: false,
-      strategy: "fill-first",
-      maxRetries: 2,
-      maxRetryInterval: 0,
-      publishedProviders: [],
-      apiKeys: [],
-    }),
-  ),
   http.post(
-    `${TAURI_ENDPOINT}/get_proxy_config_for_app`,
+    `${TAURI_ENDPOINT}/cpa_management_request`,
     async ({ request }) => {
-      const { appType } = await withJson<{ appType: string }>(request);
-      // proxy_config column defaults (database/schema.rs)
+      const { method, path } = await withJson<{
+        method: string;
+        path: string;
+      }>(request);
+      if (method === "GET" && path === "/v8/management/config/routing") {
+        return success({
+          status: 200,
+          headers: { version: "8.1.29", pluginSupport: true },
+          body: {
+            strategy: "round-robin",
+            "session-affinity": false,
+            "session-affinity-ttl": "1h",
+            "force-model-prefix": false,
+            retry: { "request-retry": 3, "max-retry-interval": 30 },
+            cooldown: { "disable-cooling": false },
+          },
+        });
+      }
+      if (method === "GET" && path === "/v8/management/credentials") {
+        return success({
+          status: 200,
+          headers: { version: "8.1.29", pluginSupport: true },
+          body: { files: [] },
+        });
+      }
       return success({
-        appType,
-        enabled: false,
-        autoFailoverEnabled: false,
-        maxRetries: 3,
-        streamingFirstByteTimeout: 60,
-        streamingIdleTimeout: 120,
-        nonStreamingTimeout: 600,
-        circuitFailureThreshold: 4,
-        circuitSuccessThreshold: 2,
-        circuitTimeoutSeconds: 60,
-        circuitErrorRateThreshold: 0.6,
-        circuitMinRequests: 10,
+        status: 200,
+        headers: { version: "8.1.29", pluginSupport: true },
+        body: { ok: true },
       });
     },
   ),
+  http.post(`${TAURI_ENDPOINT}/sync_cpa_provider_pool`, () =>
+    success({ syncedCount: 0, skipped: [] }),
+  ),
+  http.post(`${TAURI_ENDPOINT}/list_cpa_external_keys`, () => success([])),
+  http.post(
+    `${TAURI_ENDPOINT}/create_cpa_external_key`,
+    async ({ request }) => {
+      const { name } = await withJson<{ name: string }>(request);
+      return success({
+        id: "ext-1",
+        name,
+        key: "sk-ap-ext-mockkey1234567890",
+        enabled: true,
+        createdAt: "2026-12-18T00:00:00Z",
+      });
+    },
+  ),
+  http.post(`${TAURI_ENDPOINT}/delete_cpa_external_key`, () => success([])),
+  http.post(`${TAURI_ENDPOINT}/toggle_cpa_external_key`, () => success([])),
   http.post(`${TAURI_ENDPOINT}/get_hermes_model_config`, () => success(null)),
   http.post(`${TAURI_ENDPOINT}/get_openclaw_env`, () => success({})),
   http.post(`${TAURI_ENDPOINT}/get_current_omo_provider_id`, () => success("")),

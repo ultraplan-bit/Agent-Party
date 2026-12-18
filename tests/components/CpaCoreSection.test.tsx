@@ -3,11 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestQueryClient } from "../utils/testQueryClient";
 import { CpaCoreSection } from "@/components/settings/CpaCoreSection";
-import type {
-  CpaCoreStatus,
-  CpaDiagnosticsSnapshot,
-  ResidentCpaStatus,
-} from "@/lib/api/cpa";
+import type { CpaCoreStatus, ResidentCpaStatus } from "@/lib/api/cpa";
 
 const mocks = vi.hoisted(() => ({
   status: vi.fn(),
@@ -17,22 +13,16 @@ const mocks = vi.hoisted(() => ({
   residentLogs: vi.fn(),
   getResidentServerConfig: vi.fn(),
   setResidentServerConfig: vi.fn(),
-  diagnostics: vi.fn(),
-  runtimeLogs: vi.fn(),
-  restartKernel: vi.fn(),
+  syncProviderPool: vi.fn(),
 }));
 vi.mock("@/lib/api/cpa", () => ({
   cpaApi: mocks,
   cpaCoreQueryKey: ["cpa-core-status"],
   cpaResidentQueryKey: ["cpa-resident-status"],
   cpaResidentServerConfigQueryKey: ["cpa-resident-server-config"],
-  cpaDiagnosticsQueryKey: ["cpa-diagnostics"],
-  cpaRoutingPolicyQueryKey: (app: string) => ["cpa-routing-policy", app],
-  cpaProviderHealthQueryKey: (ns: string) => ["cpa-provider-health", ns],
-  universalGatewayQueryKey: ["universal-gateway-config"],
-}));
-vi.mock("@/lib/query/proxy", () => ({
-  useProxyStatusQuery: () => ({ data: { running: false } }),
+  cpaRoutingConfigQueryKey: ["cpa-routing-config"],
+  cpaExternalKeysQueryKey: ["cpa-external-keys"],
+  cpaCredentialsQueryKey: ["cpa-credentials"],
 }));
 
 const installedCore: CpaCoreStatus = {
@@ -61,11 +51,6 @@ const runningResident: ResidentCpaStatus = {
   dataDir: "C:/data/cpa",
 };
 
-const emptyDiagnostics: CpaDiagnosticsSnapshot = {
-  pendingUsageFiles: 0,
-  kernels: [],
-};
-
 function show() {
   return render(
     <QueryClientProvider client={createTestQueryClient()}>
@@ -74,7 +59,7 @@ function show() {
   );
 }
 
-describe("CPA resident core status, logs & diagnostics", () => {
+describe("CPA resident core status, listen config & logs", () => {
   beforeEach(() => {
     mocks.status.mockReset().mockResolvedValue(installedCore);
     mocks.reinstall.mockReset().mockResolvedValue(installedCore);
@@ -84,18 +69,17 @@ describe("CPA resident core status, logs & diagnostics", () => {
     mocks.getResidentServerConfig
       .mockReset()
       .mockResolvedValue({ listenAddress: "127.0.0.1", listenPort: 8317 });
-    mocks.setResidentServerConfig
-      .mockReset()
-      .mockResolvedValue({
-        ...runningResident,
-        host: "0.0.0.0",
-        port: 18317,
-        configuredHost: "0.0.0.0",
-        configuredPort: 18317,
-      });
-    mocks.diagnostics.mockReset().mockResolvedValue(emptyDiagnostics);
-    mocks.runtimeLogs.mockReset().mockResolvedValue("ns line 1\nns line 2");
-    mocks.restartKernel.mockReset().mockResolvedValue(undefined);
+    mocks.setResidentServerConfig.mockReset().mockResolvedValue({
+      ...runningResident,
+      host: "0.0.0.0",
+      port: 18317,
+      configuredHost: "0.0.0.0",
+      configuredPort: 18317,
+    });
+    mocks.syncProviderPool.mockReset().mockResolvedValue({
+      syncedCount: 0,
+      skipped: [],
+    });
   });
 
   it("shows resident daemon status, host:port, plugin engine state, and opens sanitized resident logs", async () => {
@@ -175,32 +159,5 @@ describe("CPA resident core status, logs & diagnostics", () => {
       expect(screen.getByRole("alert")).toHaveTextContent("checksum"),
     );
     view.unmount();
-  });
-
-  it("renders active routing namespace diagnostics and opens namespace logs", async () => {
-    mocks.diagnostics.mockResolvedValue({
-      pendingUsageFiles: 2,
-      kernels: [
-        {
-          namespace: "claude",
-          healthy: true,
-          lastError: null,
-          providerCount: 2,
-          modelCount: 5,
-          oauthAccountCount: 1,
-          routingStrategy: "round-robin",
-          maxRetryInterval: 15,
-          startedAt: "2026-12-17T00:00:00Z",
-        },
-      ],
-    });
-    show();
-    expect(await screen.findByText("claude")).toBeInTheDocument();
-    const logButtons = screen.getAllByRole("button", {
-      name: "cpaCore.viewLogs",
-    });
-    fireEvent.click(logButtons[1]);
-    expect(await screen.findByText(/ns line 1/)).toBeInTheDocument();
-    expect(mocks.runtimeLogs).toHaveBeenCalledWith("claude", 250);
   });
 });

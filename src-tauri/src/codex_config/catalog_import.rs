@@ -190,13 +190,6 @@ pub(crate) fn build_simplified_catalog_from_texts(
         else {
             continue;
         };
-        // Stack 模型的行（保留前缀）不属于路由那家，不能进它的编辑表单、再被保存回库里。
-        if !matches!(
-            crate::mode::stack::decode(&crate::app_config::AppType::Codex, model),
-            crate::mode::stack::Decoded::Plain
-        ) {
-            continue;
-        }
         // 官方镜像只还原模型名及窗口、档位的显式差异，不能把官方能力当成用户填的存回库里。
         // 新旧指令字段都可用于识别；通用模板和旧版 Chat 克隆仍需经过下面的镜像比对。
         if entry
@@ -314,19 +307,13 @@ pub(crate) fn build_simplified_catalog_from_texts(
         return None;
     }
 
-    // 卡上选的自动审批模型写在每一行上（见 `apply_codex_auto_review_model`）：这张卡的行都写着
-    // 同一个、而且是这张卡自己的模型时才还原。聚合设置写的 `ccs-*` 不属于这张卡。
     let mut overrides = models.iter().filter_map(|entry| {
-        let slug = entry.get("slug").and_then(Value::as_str)?.trim();
-        matches!(
-            crate::mode::stack::decode(&crate::app_config::AppType::Codex, slug),
-            crate::mode::stack::Decoded::Plain
-        )
-        .then(|| {
+        let _slug = entry.get("slug").and_then(Value::as_str)?.trim();
+        Some(
             entry
                 .get("auto_review_model_override")
-                .and_then(Value::as_str)
-        })
+                .and_then(Value::as_str),
+        )
     });
     let auto_review = overrides.next().flatten().filter(|model| {
         overrides.all(|other| other == Some(*model))

@@ -232,7 +232,7 @@ fn deleted_codex_account_recovers_after_persisted_startup() {
         state.db.save_provider(&AppType::Codex, &current).unwrap();
         ProviderService::switch(&state, AppType::Codex, "current").unwrap();
         runtime.block_on(async {
-            crate::mode::controller::enter(&state, &AppType::Codex, false)
+            crate::mode::controller::enter(&state, &AppType::Codex)
                 .await
                 .unwrap();
             remove_codex_account_leaving_dangling_bindings(&state, "old-local-id")
@@ -314,7 +314,6 @@ fn deleted_codex_account_recovers_after_persisted_startup() {
                     .unwrap()
                     .enabled
             );
-            assert!(!restarted.proxy_service.is_running().await);
             assert!(!restarted
                 .proxy_service
                 .live_has_proxy_placeholder(&AppType::Codex));
@@ -332,7 +331,7 @@ fn deleted_codex_account_recovers_after_persisted_startup() {
         let target = managed_codex_provider("current", "new-local-id");
         ProviderService::update(&restarted, AppType::Codex, None, target).unwrap();
         runtime.block_on(async {
-            crate::mode::controller::enter(&restarted, &AppType::Codex, false)
+            crate::mode::controller::enter(&restarted, &AppType::Codex)
                 .await
                 .unwrap();
             assert!(
@@ -349,7 +348,7 @@ fn deleted_codex_account_recovers_after_persisted_startup() {
             crate::mode::controller::exit(&restarted, &AppType::Codex)
                 .await
                 .unwrap();
-            assert!(!restarted.proxy_service.is_running().await);
+            assert!(!crate::mode::current::is_proxy(&AppType::Codex));
         });
         let auth: Value = read_json_file(&crate::codex_config::get_codex_auth_path()).unwrap();
         assert_eq!(auth["tokens"]["access_token"], "new-access", "{exit_state}");

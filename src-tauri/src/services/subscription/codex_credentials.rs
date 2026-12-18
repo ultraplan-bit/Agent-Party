@@ -140,25 +140,6 @@ pub(crate) enum CodexKeychainLogin {
     Unknown,
 }
 
-pub(crate) fn read_codex_keychain_login() -> CodexKeychainLogin {
-    #[cfg(target_os = "macos")]
-    {
-        match read_codex_keychain_secret() {
-            Ok(Some(secret)) => serde_json::from_str(&secret)
-                .map_or(CodexKeychainLogin::Missing, CodexKeychainLogin::Found),
-            Ok(None) => CodexKeychainLogin::Missing,
-            Err(error) => {
-                log::warn!("读取 Keychain 里的 Codex 登录失败: {error}");
-                CodexKeychainLogin::Unknown
-            }
-        }
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        CodexKeychainLogin::Unknown
-    }
-}
-
 /// 解析 Codex 凭据 JSON（Keychain 和文件共用）
 pub(crate) fn parse_codex_credentials_json(content: &str) -> CodexCredentials {
     let auth: CodexAuthJson = match serde_json::from_str(content) {

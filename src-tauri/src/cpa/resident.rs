@@ -55,6 +55,7 @@ pub const BUILTIN_CLIENT_SLOTS: &[&str] = &[
 const LOG_ROTATE_BYTES: u64 = 5 * 1024 * 1024;
 const READY_TIMEOUT: Duration = Duration::from_secs(20);
 const HEALTH_POLL_INTERVAL: Duration = Duration::from_secs(2);
+const USAGE_POLL_INTERVAL: Duration = Duration::from_secs(5);
 const HEALTHY_BACKOFF_RESET: Duration = Duration::from_secs(60);
 const MAX_RESTART_BACKOFF: Duration = Duration::from_secs(30);
 const STOP_TIMEOUT: Duration = Duration::from_secs(8);
@@ -374,6 +375,7 @@ struct SpawnedResident {
 pub struct ResidentCpaManager {
     root_dir: Option<PathBuf>,
     binary_override: Option<PathBuf>,
+    db: Option<Arc<Database>>,
     server_config: Arc<RwLock<CpaServerConfig>>,
     lifecycle_lock: Mutex<()>,
     client_keys_lock: Mutex<()>,
@@ -394,6 +396,7 @@ impl ResidentCpaManager {
         Self {
             root_dir: None,
             binary_override: None,
+            db: None,
             server_config: Arc::new(RwLock::new(CpaServerConfig::default())),
             lifecycle_lock: Mutex::new(()),
             client_keys_lock: Mutex::new(()),
@@ -402,12 +405,21 @@ impl ResidentCpaManager {
         }
     }
 
-    /// Create a manager initialized with a saved `CpaServerConfig`.
+    /// Create a manager initialized with a saved `CpaServerConfig` and optional DB handle
+    /// for automatic provider-pool sync and background usage queue ingestion.
     pub fn with_server_config(server_config: CpaServerConfig) -> Self {
+        Self::with_db_and_server_config(None, server_config)
+    }
+
+    pub fn with_db_and_server_config(
+        db: Option<Arc<Database>>,
+        server_config: CpaServerConfig,
+    ) -> Self {
         let validated = server_config.validated().unwrap_or_default();
         Self {
             root_dir: None,
             binary_override: None,
+            db,
             server_config: Arc::new(RwLock::new(validated)),
             lifecycle_lock: Mutex::new(()),
             client_keys_lock: Mutex::new(()),
@@ -421,6 +433,7 @@ impl ResidentCpaManager {
         Self {
             root_dir: Some(root_dir),
             binary_override,
+            db: None,
             server_config: Arc::new(RwLock::new(CpaServerConfig::default())),
             lifecycle_lock: Mutex::new(()),
             client_keys_lock: Mutex::new(()),
@@ -438,6 +451,7 @@ impl ResidentCpaManager {
         Self {
             root_dir: Some(root_dir),
             binary_override,
+            db: None,
             server_config: Arc::new(RwLock::new(server_config)),
             lifecycle_lock: Mutex::new(()),
             client_keys_lock: Mutex::new(()),
@@ -494,6 +508,49 @@ impl ResidentCpaManager {
         self.state.read().await.snapshot(&dir, &cfg)
     }
 
+    pub async fn is_running(&self) -> bool {
+        let st = self.state.read().await;
+        st.state == "running" && st.live.is_some()
+    }
+
+    /// Non-blocking check for synchronous callers (e.g. tray menu rebuild).
+    pub fn running_now(&self) -> Option<bool> {
+        self.state
+            .try_read()
+            .ok()
+            .map(|st| st.state == "running" && st.live.is_some())
+    }
+
+    /// Origin written into local Agent configs (respecting optional `proxy_client_host` override).
+    pub async fn client_origin(&self) -> String {
+        let cfg = self.server_config.read().await.clone();
+        let port = self
+            .state
+            .read()
+            .await
+            .live
+            .as_ref()
+            .map(|s| s.port)
+            .unwrap_or(cfg.listen_port);
+        if let Some(host) = crate::settings::get_proxy_client_host() {
+            return local_connect_origin(&host, port);
+        }
+        local_connect_origin(&cfg.listen_address, port)
+    }
+
+    /// Synchronous helper for reading the configured client origin without blocking async locks.
+    pub fn configured_client_origin_sync(&self) -> String {
+        let cfg = self
+            .server_config
+            .try_read()
+            .map(|g| g.clone())
+            .unwrap_or_default();
+        if let Some(host) = crate::settings::get_proxy_client_host() {
+            return local_connect_origin(&host, cfg.listen_port);
+        }
+        cfg.local_origin()
+    }
+
     pub async fn management_client(&self) -> Result<CpaManagementClient, String> {
         let guard = self.state.read().await;
         guard
@@ -512,13 +569,157 @@ impl ResidentCpaManager {
             .ok_or_else(|| "Resident CPA daemon is not running".to_string())
     }
 
+    /// Map an Agent `AppType` to its persistent slot name in `client-keys.json`.
+    pub fn agent_slot_name(app: &crate::app_config::AppType) -> &'static str {
+        match app {
+            crate::app_config::AppType::Claude => "claude",
+            crate::app_config::AppType::Codex => "codex",
+            crate::app_config::AppType::Gemini => "gemini",
+            crate::app_config::AppType::GrokBuild => "grokbuild",
+            crate::app_config::AppType::ClaudeDesktop => "claude_desktop",
+            _ => "claude",
+        }
+    }
+
+    /// Return the stable persistent CPA access key for a built-in Agent slot.
+    pub async fn agent_key(&self, app: &crate::app_config::AppType) -> Result<String, String> {
+        let slot = Self::agent_slot_name(app);
+        let store = self.client_keys().await?;
+        store
+            .agent_key(slot)
+            .map(str::to_string)
+            .ok_or_else(|| format!("CPA client key missing for slot '{slot}'"))
+    }
+
     /// Load or initialize the persistent client access key store (`client-keys.json`, `0600`).
     pub async fn client_keys(&self) -> Result<ClientKeyStore, String> {
         let _guard = self.client_keys_lock.lock().await;
         let root = self.data_dir();
-        tokio::task::spawn_blocking(move || load_or_init_client_keys(&root))
-            .await
-            .map_err(|e| format!("Load CPA client keys: {e}"))?
+        if tokio::runtime::Handle::try_current().is_ok() {
+            tokio::task::spawn_blocking(move || load_or_init_client_keys(&root))
+                .await
+                .map_err(|e| format!("Load CPA client keys: {e}"))?
+        } else {
+            load_or_init_client_keys(&root)
+        }
+    }
+
+    /// List external third-party client API keys stored in `client-keys.json`.
+    pub async fn list_external_keys(&self) -> Result<Vec<ExternalClientKey>, String> {
+        Ok(self.client_keys().await?.external)
+    }
+
+    /// Create a new external third-party client API key and hot-sync CPA `access.api-keys`.
+    pub async fn create_external_key(&self, name: &str) -> Result<ExternalClientKey, String> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return Err("External API key name must not be empty".into());
+        }
+        if trimmed.len() > 64 {
+            return Err("External API key name must be at most 64 characters".into());
+        }
+        let _guard = self.client_keys_lock.lock().await;
+        let root = self.data_dir();
+        let label = trimmed.to_string();
+        let (created, all_keys) = tokio::task::spawn_blocking(move || {
+            let mut store = load_or_init_client_keys(&root)?;
+            let id = uuid::Uuid::new_v4().simple().to_string();
+            let entry = ExternalClientKey {
+                id,
+                name: label,
+                key: generate_client_slot_key("ext"),
+                enabled: true,
+                created_at: chrono::Utc::now().to_rfc3339(),
+            };
+            store.external.push(entry.clone());
+            save_client_keys(&root, &store)?;
+            Ok::<_, String>((entry, store.all_active_keys()))
+        })
+        .await
+        .map_err(|e| format!("Create CPA external key: {e}"))??;
+
+        if let Ok(client) = self.management_client().await {
+            client
+                .put_config_section("access/api-keys", &json!(all_keys))
+                .await?;
+        }
+        Ok(created)
+    }
+
+    /// Delete an external third-party client API key and hot-sync CPA `access.api-keys`.
+    pub async fn delete_external_key(
+        &self,
+        key_id: &str,
+    ) -> Result<Vec<ExternalClientKey>, String> {
+        let trimmed = key_id.trim();
+        if trimmed.is_empty() {
+            return Err("External API key ID must not be empty".into());
+        }
+        let _guard = self.client_keys_lock.lock().await;
+        let root = self.data_dir();
+        let id = trimmed.to_string();
+        let (remaining, all_keys) = tokio::task::spawn_blocking(move || {
+            let mut store = load_or_init_client_keys(&root)?;
+            let before = store.external.len();
+            store.external.retain(|item| item.id != id);
+            if store.external.len() == before {
+                return Err(format!("External API key not found: {id}"));
+            }
+            save_client_keys(&root, &store)?;
+            Ok::<_, String>((store.external.clone(), store.all_active_keys()))
+        })
+        .await
+        .map_err(|e| format!("Delete CPA external key: {e}"))??;
+
+        if let Ok(client) = self.management_client().await {
+            client
+                .put_config_section("access/api-keys", &json!(all_keys))
+                .await?;
+        }
+        Ok(remaining)
+    }
+
+    /// Toggle an external third-party client API key enabled state and hot-sync CPA `access.api-keys`.
+    pub async fn toggle_external_key(
+        &self,
+        key_id: &str,
+        enabled: bool,
+    ) -> Result<Vec<ExternalClientKey>, String> {
+        let trimmed = key_id.trim();
+        if trimmed.is_empty() {
+            return Err("External API key ID must not be empty".into());
+        }
+        let _guard = self.client_keys_lock.lock().await;
+        let root = self.data_dir();
+        let id = trimmed.to_string();
+        let (updated, all_keys) = tokio::task::spawn_blocking(move || {
+            let mut store = load_or_init_client_keys(&root)?;
+            let Some(entry) = store.external.iter_mut().find(|item| item.id == id) else {
+                return Err(format!("External API key not found: {id}"));
+            };
+            entry.enabled = enabled;
+            save_client_keys(&root, &store)?;
+            Ok::<_, String>((store.external.clone(), store.all_active_keys()))
+        })
+        .await
+        .map_err(|e| format!("Toggle CPA external key: {e}"))??;
+
+        if let Ok(client) = self.management_client().await {
+            client
+                .put_config_section("access/api-keys", &json!(all_keys))
+                .await?;
+        }
+        Ok(updated)
+    }
+
+    /// Drain CPA's in-memory usage queue into SQLite immediately (attributed via `client-keys.json`
+    /// with plaintext `api_key` stripped before storage).
+    pub async fn drain_usage_now(&self, db: &Database) -> Result<usize, String> {
+        let Ok(client) = self.management_client().await else {
+            return Ok(0);
+        };
+        let key_store = self.client_keys().await?;
+        super::usage::drain_usage_queue(db, &client, &key_store).await
     }
 
     /// Ensure a project profile has a stable CPA client access key, persisting it and
@@ -531,7 +732,7 @@ impl ResidentCpaManager {
         let _guard = self.client_keys_lock.lock().await;
         let root = self.data_dir();
         let id = trimmed.to_string();
-        let (key, all_keys, changed) = tokio::task::spawn_blocking(move || {
+        let work = move || {
             let mut store = load_or_init_client_keys(&root)?;
             let changed = if store
                 .projects
@@ -553,9 +754,14 @@ impl ResidentCpaManager {
                 .cloned()
                 .ok_or_else(|| "Project client key missing after initialization".to_string())?;
             Ok::<_, String>((key, store.all_active_keys(), changed))
-        })
-        .await
-        .map_err(|e| format!("Update CPA project client key: {e}"))??;
+        };
+        let (key, all_keys, changed) = if tokio::runtime::Handle::try_current().is_ok() {
+            tokio::task::spawn_blocking(work)
+                .await
+                .map_err(|e| format!("Update CPA project client key: {e}"))??
+        } else {
+            work()?
+        };
 
         if changed {
             if let Ok(client) = self.management_client().await {
@@ -686,6 +892,7 @@ impl ResidentCpaManager {
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
         let state_arc = self.state.clone();
         let server_cfg_arc = self.server_config.clone();
+        let db_for_loop = self.db.clone();
         let binary_for_loop = binary.clone();
         let root_for_loop = root_dir.clone();
         let task = tokio::spawn(supervise_resident(
@@ -694,6 +901,7 @@ impl ResidentCpaManager {
             root_for_loop,
             server_cfg_arc,
             state_arc,
+            db_for_loop,
             shutdown_rx,
         ));
 
@@ -706,6 +914,11 @@ impl ResidentCpaManager {
     }
 
     async fn stop_locked(&self) {
+        if let Some(db) = &self.db {
+            if let Err(error) = self.drain_usage_now(db).await {
+                log::warn!("Draining CPA usage queue before stop failed: {error}");
+            }
+        }
         let handle = self.supervisor.lock().await.take();
         if let Some(mut handle) = handle {
             if let Some(tx) = handle.shutdown.take() {
@@ -1291,10 +1504,13 @@ async fn supervise_resident(
     root_dir: PathBuf,
     server_config: Arc<RwLock<CpaServerConfig>>,
     state: Arc<RwLock<ResidentState>>,
+    db: Option<Arc<Database>>,
     mut shutdown_rx: oneshot::Receiver<()>,
 ) {
     let mut interval = tokio::time::interval(HEALTH_POLL_INTERVAL);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut usage_interval = tokio::time::interval(USAGE_POLL_INTERVAL);
+    usage_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut backoff = Duration::from_secs(1);
     let mut running_since = Instant::now();
 
@@ -1304,6 +1520,26 @@ async fn supervise_resident(
                 terminate_child(&mut *child).await;
                 remove_runtime_meta(&root_dir);
                 return;
+            }
+            _ = usage_interval.tick() => {
+                if let Some(db_ref) = db.as_ref() {
+                    let management = {
+                        state.read().await.live.as_ref().map(|s| s.management.clone())
+                    };
+                    if let Some(client) = management {
+                        let root_clone = root_dir.clone();
+                        if let Ok(Ok(key_store)) =
+                            tokio::task::spawn_blocking(move || load_or_init_client_keys(&root_clone)).await
+                        {
+                            if let Err(error) =
+                                super::usage::drain_usage_queue(db_ref, &client, &key_store).await
+                            {
+                                log::debug!("Periodic CPA usage queue drain failed: {error}");
+                            }
+                        }
+                    }
+                }
+                continue;
             }
             _ = interval.tick() => {}
         }

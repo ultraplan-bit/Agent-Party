@@ -106,13 +106,6 @@ impl ProfileService {
         let Some(overrides) = payload.model_settings.get(app).and_then(Option::as_ref) else {
             return Ok(());
         };
-        if app == &AppType::Codex
-            && crate::mode::current::mode_state(app).is_proxy()
-            && crate::mode::state::stack(&crate::live::engine::DeviceStore::for_device(), "codex")?
-                .enabled
-        {
-            return Ok(());
-        }
         let mut desired =
             if let Some(provider_id) = payload.providers.get(app).and_then(Option::as_deref) {
                 let Some(settings) = provider_model_settings(state, app, provider_id)? else {
@@ -189,12 +182,6 @@ impl ProfileService {
         let Some(catalog_settings) = payload.model_catalog.codex.as_ref() else {
             return Ok(());
         };
-        let mode = crate::mode::current::mode_state(&AppType::Codex);
-        let stack =
-            crate::mode::state::stack(&crate::live::engine::DeviceStore::for_device(), "codex")?;
-        if mode.is_proxy() && stack.enabled {
-            return Ok(());
-        }
         let provider_id = match payload.providers.codex.clone() {
             Some(id) => Some(id),
             None => crate::mode::current::provider_for(

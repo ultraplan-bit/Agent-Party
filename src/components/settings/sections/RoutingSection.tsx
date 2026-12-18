@@ -1,29 +1,41 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import { useQueries } from "@tanstack/react-query";
-import { toast } from "@/lib/toast";
-import { ChevronRight, Loader2 } from "lucide-react";
+import {
+  ChevronRight,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import type { AppId } from "@/lib/api";
 import { proxyApi } from "@/lib/api/proxy";
 import { providersQueryOptions } from "@/lib/query";
 import { useVisibleAppIds } from "@/components/mcp/useVisibleAppIds";
 import {
-  useGlobalProxyConfig,
   useProxyClientHost,
-  useProxyStatusQuery,
   useSetProxyClientHost,
-  useUpdateGlobalProxyConfig,
 } from "@/lib/query/proxy";
+import {
+  useCpaExternalKeys,
+  useCpaResidentStatus,
+  useCpaRoutingConfig,
+  useCreateCpaExternalKey,
+  useDeleteCpaExternalKey,
+  useToggleCpaExternalKey,
+  useUpdateCpaRoutingConfig,
+} from "@/lib/query/cpa";
+import type { CpaRoutingConfig, CpaRoutingStrategy } from "@/lib/api/cpa";
 import { useProxyStatus } from "@/hooks/useProxyStatus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { HelpTip, DisabledReason } from "@/components/ui/help-tip";
+import { Switch } from "@/components/ui/switch";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { AutoFailoverConfigPanel } from "@/components/proxy/AutoFailoverConfigPanel";
 import { CpaCoreSection } from "@/components/settings/CpaCoreSection";
-import { UniversalGatewaySection } from "@/components/settings/UniversalGatewaySection";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
 import { MODE_TONE } from "@/components/providers/mode/ModeTabs";
 import {
@@ -32,16 +44,12 @@ import {
   SettingsRow,
   SettingsSwitchRow,
 } from "@/components/settings/SettingsLayout";
-import type { AppMode } from "@/types/proxy";
+import { toast } from "@/lib/toast";
+import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
-import {
-  APP_IDS_WITH,
-  ROUTE_MODE_APP_IDS,
-  type AppIdWith,
-} from "@/config/appSpecs";
+import { ROUTE_MODE_APP_IDS } from "@/config/appSpecs";
 
 interface RoutingSectionProps {
-  /** 「前往」打开这个应用的供应商页 */
   onOpenApp: (app: AppId) => void;
 }
 
@@ -50,7 +58,6 @@ const isValidListenAddress = (address: string): boolean => {
   if (/^(\d{1,3}\.){3}\d{1,3}$/.test(address)) {
     return address.split(".").every((part) => Number(part) <= 255);
   }
-  // IPv6 字面量：必须含 `:` 且能在 [..] 包装后被 URL 解析器接受（后端会把 `::` 改写成 `::1`）
   if (!address.includes(":")) return false;
   try {
     new URL(`http://[${address}]/`);
@@ -60,7 +67,6 @@ const isValidListenAddress = (address: string): boolean => {
   }
 };
 
-/** 客户端地址：空（按监听地址）、IP 或主机名；`0.0.0.0` / `::` 客户端连不上 */
 const isValidClientHost = (host: string): boolean => {
   if (host === "") return true;
   if (host === "0.0.0.0" || host === "::") return false;
@@ -72,7 +78,6 @@ const isValidClientHost = (host: string): boolean => {
   );
 };
 
-/** 没设客户端地址时写给客户端的主机，和后端 `proxy_origin` 一致 */
 const defaultClientHost = (listenAddress: string): string =>
   listenAddress === "0.0.0.0"
     ? "127.0.0.1"
@@ -80,53 +85,68 @@ const defaultClientHost = (listenAddress: string): string =>
       ? "::1"
       : listenAddress;
 
-function formatUptime(seconds: number, t: TFunction) {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  return hours > 0
-    ? t("routingSettings.uptimeHours", { hours, minutes })
-    : t("routingSettings.uptimeMinutes", { minutes: Math.max(minutes, 0) });
+function maskKey(key: string): string {
+  if (key.length <= 14) return "••••••••";
+  return `${key.slice(0, 10)}••••••${key.slice(-4)}`;
 }
 
 /**
- * 设置 → 本地路由（v7）：服务（状态、统计、启停、监听地址、请求日志）→ 正在使用路由的应用
- * → 全部回到直连 → CPA 重试与网关超时。进出路由在各应用页的模式 tab 里。
+ * 统一的「CPA 路由与网关」设置页：
+ * 1. 常驻 CPA 内核状态与监听地址/端口（默认 127.0.0.1:8317）
+ * 2. 原生 CPA 路由策略（经统一管理代理直连读写 `/v8/management/config/routing`）
+ * 3. 已接入 CPA 模式的客户端应用 + 自定义客户端地址
+ * 4. 外部第三方工具接入地址与 API Keys（托管于 `client-keys.json` 并热同步 `access.api-keys`）
  */
 export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
   const { t } = useTranslation();
-  const { data: status } = useProxyStatusQuery();
-  const running = status?.running ?? false;
-  const { startProxyServer, stopProxyServer, stopWithRestore, isPending } =
-    useProxyStatus();
-  const { data: config } = useGlobalProxyConfig();
-  const updateConfig = useUpdateGlobalProxyConfig();
+  const { data: resident } = useCpaResidentStatus();
+  const residentRunning = resident?.running === true;
+  const { stopWithRestore } = useProxyStatus();
   const { data: savedClientHost } = useProxyClientHost();
   const saveClientHostMutation = useSetProxyClientHost();
-  const [address, setAddress] = useState("127.0.0.1");
-  const [port, setPort] = useState("15721");
-  const [addressError, setAddressError] = useState<string | null>(null);
-  const [portError, setPortError] = useState<string | null>(null);
+
+  const { data: routingConfig } = useCpaRoutingConfig(residentRunning);
+  const updateRouting = useUpdateCpaRoutingConfig();
+
+  const { data: externalKeys = [] } = useCpaExternalKeys();
+  const createExternalKey = useCreateCpaExternalKey();
+  const deleteExternalKey = useDeleteCpaExternalKey();
+  const toggleExternalKey = useToggleCpaExternalKey();
+
   const [clientHost, setClientHost] = useState("");
   const [clientHostError, setClientHostError] = useState<string | null>(null);
   const [confirmExitAll, setConfirmExitAll] = useState(false);
-  const [selectedFailoverApp, setFailoverApp] =
-    useState<AppIdWith<"localProxy">>("claude");
-  const appIds = useVisibleAppIds(ROUTE_MODE_APP_IDS);
-  const failoverApps = useVisibleAppIds(APP_IDS_WITH.localProxy);
-  const failoverApp = failoverApps.includes(selectedFailoverApp)
-    ? selectedFailoverApp
-    : failoverApps[0];
 
-  useEffect(() => {
-    if (config) {
-      setAddress(config.listenAddress);
-      setPort(String(config.listenPort));
-    }
-  }, [config]);
+  const [strategy, setStrategy] = useState<CpaRoutingStrategy>("round-robin");
+  const [sessionAffinity, setSessionAffinity] = useState(false);
+  const [sessionAffinityTtl, setSessionAffinityTtl] = useState("1h");
+  const [forceModelPrefix, setForceModelPrefix] = useState(false);
+  const [requestRetry, setRequestRetry] = useState("3");
+  const [maxRetryInterval, setMaxRetryInterval] = useState("30");
+  const [disableCooling, setDisableCooling] = useState(false);
+  const [routingDirty, setRoutingDirty] = useState(false);
+
+  const [newKeyName, setNewKeyName] = useState("");
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
+
+  const appIds = useVisibleAppIds(ROUTE_MODE_APP_IDS);
 
   useEffect(() => {
     if (savedClientHost !== undefined) setClientHost(savedClientHost);
   }, [savedClientHost]);
+
+  useEffect(() => {
+    if (!routingConfig || routingDirty) return;
+    setStrategy(routingConfig.strategy ?? "round-robin");
+    setSessionAffinity(Boolean(routingConfig["session-affinity"]));
+    setSessionAffinityTtl(routingConfig["session-affinity-ttl"] ?? "1h");
+    setForceModelPrefix(Boolean(routingConfig["force-model-prefix"]));
+    setRequestRetry(String(routingConfig.retry?.["request-retry"] ?? 3));
+    setMaxRetryInterval(
+      String(routingConfig.retry?.["max-retry-interval"] ?? 30),
+    );
+    setDisableCooling(Boolean(routingConfig.cooldown?.["disable-cooling"]));
+  }, [routingConfig, routingDirty]);
 
   const modeQueries = useQueries({
     queries: ROUTE_MODE_APP_IDS.map((app) => ({
@@ -138,7 +158,6 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
     queries: appIds.map(providersQueryOptions),
   });
 
-  // Hidden Agents can still be using the shared service; keep its stop guard intact.
   const activeRoutingCount = modeQueries.filter(
     ({ data }) => data && data.mode !== "direct",
   ).length;
@@ -153,41 +172,29 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
           view.routeProviderId
         ]?.name) ||
       "—";
-    return [{ app, mode: view.mode as AppMode, routeName }];
+    return [{ app, routeName }];
   });
   const usingCount = usingApps.length;
-  const gatewayHost =
-    clientHost.trim() ||
-    defaultClientHost(config?.listenAddress ?? "127.0.0.1");
+
+  const activeHost =
+    resident?.host ?? resident?.configuredHost ?? "127.0.0.1";
+  const activePort = resident?.port ?? resident?.configuredPort ?? 8317;
+  const gatewayHost = clientHost.trim() || defaultClientHost(activeHost);
   const gatewayAuthority = gatewayHost.includes(":")
     ? `[${gatewayHost}]`
     : gatewayHost;
+  const cpaOrigin = `http://${gatewayAuthority}:${activePort}`;
+  const openaiBaseUrl = `${cpaOrigin}/v1`;
+  const anthropicBaseUrl = cpaOrigin;
 
-  const saveListen = async () => {
-    if (!config) return;
-    const trimmed = address.trim();
-    const portValue = Number(port.trim());
-    const addressOk = isValidListenAddress(trimmed);
-    const portOk =
-      /^\d+$/.test(port.trim()) && portValue >= 1024 && portValue <= 65535;
-    setAddressError(addressOk ? null : t("proxy.settings.invalidAddress"));
-    setPortError(portOk ? null : t("proxy.settings.invalidPort"));
-    if (!addressOk || !portOk) return;
+  const copyText = async (value: string, message?: string) => {
     try {
-      await updateConfig.mutateAsync({
-        ...config,
-        listenAddress: trimmed === "localhost" ? "127.0.0.1" : trimmed,
-        listenPort: portValue,
-      });
+      await navigator.clipboard.writeText(value);
+      toast.success(message ?? t("common.success"));
     } catch {
-      // useUpdateGlobalProxyConfig 的 onSuccess / onError 已经弹过 toast
+      toast.error(t("common.error"));
     }
   };
-
-  const listenDirty =
-    !!config &&
-    (address.trim() !== config.listenAddress ||
-      port.trim() !== String(config.listenPort));
 
   const saveClientHost = async () => {
     const trimmed = clientHost.trim();
@@ -197,161 +204,278 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
     try {
       await saveClientHostMutation.mutateAsync(trimmed);
     } catch {
-      // useSetProxyClientHost 的 onSuccess / onError 已经弹过 toast
+      // handled by mutation
     }
   };
 
-  const toggleLogging = async (enabled: boolean) => {
-    if (!config) return;
+  const saveRoutingStrategy = async () => {
+    const parsedRetry = Number.parseInt(requestRetry.trim(), 10);
+    const parsedInterval = Number.parseInt(maxRetryInterval.trim(), 10);
+    const patch: CpaRoutingConfig = {
+      strategy,
+      "session-affinity": sessionAffinity,
+      "session-affinity-ttl": sessionAffinityTtl.trim() || "1h",
+      "force-model-prefix": forceModelPrefix,
+      retry: {
+        "request-retry": Number.isFinite(parsedRetry)
+          ? Math.max(0, parsedRetry)
+          : 3,
+        "max-retry-interval": Number.isFinite(parsedInterval)
+          ? Math.max(0, parsedInterval)
+          : 30,
+      },
+      cooldown: {
+        "disable-cooling": disableCooling,
+      },
+    };
     try {
-      await updateConfig.mutateAsync({ ...config, enableLogging: enabled });
-    } catch {
-      toast.error(t("proxy.logging.failed"));
+      await updateRouting.mutateAsync(patch);
+      setRoutingDirty(false);
+      toast.success(t("proxy.settings.toast.saved"));
+    } catch (err) {
+      toast.error(extractErrorMessage(err) || t("cpaCore.failed"));
     }
   };
 
-  const stopReason =
-    running && activeRoutingCount > 0
-      ? t("routingSettings.stopBlocked")
-      : undefined;
+  const handleCreateKey = async () => {
+    const trimmed = newKeyName.trim();
+    if (!trimmed || createExternalKey.isPending) return;
+    try {
+      const created = await createExternalKey.mutateAsync(trimmed);
+      setNewKeyName("");
+      setRevealedIds((prev) => ({ ...prev, [created.id]: true }));
+      toast.success(
+        t("universalGateway.keyCreated", { defaultValue: "API Key 已创建" }),
+      );
+    } catch (err) {
+      toast.error(extractErrorMessage(err) || t("common.error"));
+    }
+  };
+
+  const keysBusy =
+    createExternalKey.isPending ||
+    deleteExternalKey.isPending ||
+    toggleExternalKey.isPending;
 
   return (
     <>
       <CpaCoreSection />
-      <SettingsBlock title={t("routingSettings.service")}>
+
+      {/* CPA Native Routing Strategy (direct /v8/management/config/routing) */}
+      <SettingsBlock
+        title={t("cpaPolicy.routingTitle", { defaultValue: "CPA 路由策略" })}
+        actions={
+          routingDirty ? (
+            <Button
+              variant="solid"
+              size="compact"
+              disabled={!residentRunning || updateRouting.isPending}
+              onClick={() => void saveRoutingStrategy()}
+            >
+              {updateRouting.isPending && (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              )}
+              {t("common.save")}
+            </Button>
+          ) : null
+        }
+      >
         <SettingsCard>
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3.5">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1 text-body font-medium text-fg-1">
-                {t("routingSettings.serviceName")}
-                <HelpTip title={t("routingSettings.serviceName")}>
-                  {t("routingSettings.serviceHelp")}
-                </HelpTip>
-              </div>
-              <div className="mt-0.5 flex items-center gap-1.5 text-caption text-fg-2">
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "h-1.5 w-1.5 rounded-full",
-                    running ? "bg-route" : "bg-fg-3",
-                  )}
+          <SettingsRow
+            label={t("cpaPolicy.strategy", { defaultValue: "调度策略" })}
+            control={
+              <SegmentedControl
+                size="sm"
+                aria-label={t("cpaPolicy.strategy", {
+                  defaultValue: "调度策略",
+                })}
+                value={strategy}
+                onValueChange={(value) => {
+                  setStrategy(value as CpaRoutingStrategy);
+                  setRoutingDirty(true);
+                }}
+                items={[
+                  {
+                    value: "round-robin",
+                    label: t("cpaPolicy.strategyRoundRobin", {
+                      defaultValue: "轮询",
+                    }),
+                    disabled: !residentRunning,
+                  },
+                  {
+                    value: "weighted-round-robin",
+                    label: t("cpaPolicy.strategyWeighted", {
+                      defaultValue: "加权轮询",
+                    }),
+                    disabled: !residentRunning,
+                  },
+                  {
+                    value: "fill-first",
+                    label: t("cpaPolicy.strategyFillFirst", {
+                      defaultValue: "优先打满",
+                    }),
+                    disabled: !residentRunning,
+                  },
+                ]}
+              />
+            }
+          />
+
+          <SettingsSwitchRow
+            label={t("cpaPolicy.sessionAffinity", {
+              defaultValue: "会话亲和（Session Affinity）",
+            })}
+            description={t("cpaPolicy.sessionAffinityHint", {
+              defaultValue:
+                "同一会话尽量固定到同一上游凭据以复用 Prompt Cache，故障时自动切换",
+            })}
+            checked={sessionAffinity}
+            disabled={!residentRunning}
+            onCheckedChange={(checked) => {
+              setSessionAffinity(checked);
+              setRoutingDirty(true);
+            }}
+          />
+
+          {sessionAffinity && (
+            <SettingsRow
+              label={t("cpaPolicy.sessionAffinityTtl", {
+                defaultValue: "会话粘滞时长 (TTL)",
+              })}
+              control={
+                <Input
+                  value={sessionAffinityTtl}
+                  disabled={!residentRunning}
+                  onChange={(e) => {
+                    setSessionAffinityTtl(e.target.value);
+                    setRoutingDirty(true);
+                  }}
+                  placeholder="1h"
+                  className="h-8 w-28 font-mono text-xs"
                 />
-                {running
-                  ? t("routingSettings.runningFor", {
-                      uptime: formatUptime(status?.uptime_seconds ?? 0, t),
-                    })
-                  : t("routingSettings.stopped")}
-              </div>
-            </div>
-            {running && (
-              <dl className="flex gap-6 text-end">
-                {[
-                  [
-                    t("routingSettings.totalRequests"),
-                    status?.total_requests ?? 0,
-                  ],
-                  [
-                    t("routingSettings.successRate"),
-                    `${(status?.success_rate ?? 0).toFixed(1)}%`,
-                  ],
-                  [
-                    t("routingSettings.activeConnections"),
-                    status?.active_connections ?? 0,
-                  ],
-                ].map(([label, value]) => (
-                  <div key={String(label)}>
-                    <dt className="text-caption text-fg-2">{label}</dt>
-                    <dd className="m-0 text-strong font-semibold tabular-nums text-fg-1">
-                      {typeof value === "number"
-                        ? value.toLocaleString()
-                        : value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            {running ? (
-              <DisabledReason reason={stopReason} align="end">
-                <Button
-                  variant="neutral"
-                  size="regular"
-                  disabled={isPending}
-                  onClick={() => void stopProxyServer()}
-                >
-                  {t("routingSettings.stop")}
-                </Button>
-              </DisabledReason>
-            ) : (
-              <Button
-                variant="neutral"
-                size="regular"
-                disabled={isPending}
-                onClick={() => void startProxyServer()}
-              >
-                {t("routingSettings.start")}
-              </Button>
-            )}
-          </div>
+              }
+            />
+          )}
+
+          <SettingsSwitchRow
+            label={t("cpaPolicy.forceModelPrefix", {
+              defaultValue: "严格匹配模型前缀（force-model-prefix）",
+            })}
+            description={t("cpaPolicy.forceModelPrefixHint", {
+              defaultValue:
+                "开启后，不带 prefix/ 前缀的请求只路由给未配置前缀的凭据",
+            })}
+            checked={forceModelPrefix}
+            disabled={!residentRunning}
+            onCheckedChange={(checked) => {
+              setForceModelPrefix(checked);
+              setRoutingDirty(true);
+            }}
+          />
 
           <SettingsRow
-            label={t("routingSettings.listen")}
+            label={t("cpaPolicy.retryTitle", { defaultValue: "重试与冷却" })}
             control={
-              <div className="flex items-start gap-3">
-                <label className="space-y-1">
-                  <span className="block text-caption font-medium text-fg-2">
-                    {t("routingSettings.address")}
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-1.5 text-caption text-fg-2">
+                  <span>
+                    {t("cpaPolicy.requestRetry", { defaultValue: "重试轮数" })}
                   </span>
                   <Input
-                    value={address}
-                    onChange={(event) => setAddress(event.target.value)}
-                    aria-invalid={addressError ? true : undefined}
-                    className="w-[150px]"
+                    type="number"
+                    min={0}
+                    max={20}
+                    value={requestRetry}
+                    disabled={!residentRunning}
+                    onChange={(e) => {
+                      setRequestRetry(e.target.value);
+                      setRoutingDirty(true);
+                    }}
+                    className="h-8 w-20 font-mono text-xs"
                   />
-                  <span
-                    className={cn(
-                      "block text-caption",
-                      addressError ? "text-danger-text" : "text-fg-3",
-                    )}
-                  >
-                    {addressError ?? t("routingSettings.addressHint")}
-                  </span>
                 </label>
-                <label className="space-y-1">
-                  <span className="block text-caption font-medium text-fg-2">
-                    {t("routingSettings.port")}
+                <label className="flex items-center gap-1.5 text-caption text-fg-2">
+                  <span>
+                    {t("cpaPolicy.maxRetryInterval", {
+                      defaultValue: "最大冷却等待 (秒)",
+                    })}
                   </span>
                   <Input
-                    value={port}
-                    inputMode="numeric"
-                    onChange={(event) => setPort(event.target.value)}
-                    aria-invalid={portError ? true : undefined}
-                    className="w-[96px]"
+                    type="number"
+                    min={0}
+                    max={600}
+                    value={maxRetryInterval}
+                    disabled={!residentRunning}
+                    onChange={(e) => {
+                      setMaxRetryInterval(e.target.value);
+                      setRoutingDirty(true);
+                    }}
+                    className="h-8 w-24 font-mono text-xs"
                   />
-                  <span
-                    className={cn(
-                      "block text-caption",
-                      portError ? "text-danger-text" : "text-fg-3",
-                    )}
-                  >
-                    {portError ?? "1024–65535"}
-                  </span>
                 </label>
-                <Button
-                  variant="neutral"
-                  size="regular"
-                  // 和输入框顶边对齐：上面的小标题 18 + 间距 4
-                  className="mt-[22px]"
-                  disabled={!listenDirty || updateConfig.isPending}
-                  onClick={() => void saveListen()}
-                >
-                  {updateConfig.isPending && (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  )}
-                  {t("routingSettings.saveAndRestart")}
-                </Button>
               </div>
             }
           />
+
+          <SettingsSwitchRow
+            label={t("cpaPolicy.disableCooling", {
+              defaultValue: "禁用全局故障冷却",
+            })}
+            checked={disableCooling}
+            disabled={!residentRunning}
+            onCheckedChange={(checked) => {
+              setDisableCooling(checked);
+              setRoutingDirty(true);
+            }}
+          />
+        </SettingsCard>
+      </SettingsBlock>
+
+      {/* External Tools & API Keys (client-keys.json -> CPA access.api-keys) */}
+      <SettingsBlock
+        title={t("universalGateway.title", {
+          defaultValue: "外部工具接入与 API Keys",
+        })}
+        help={{
+          title: t("universalGateway.title", {
+            defaultValue: "外部工具接入与 API Keys",
+          }),
+          body: t("universalGateway.description", {
+            defaultValue:
+              "第三方工具（Cursor / Cline / Cherry Studio / OpenWebUI 等）可直接连接常驻 CPA 端口，使用此处生成的专属 API Key 鉴权与统计用量。",
+          }),
+        }}
+      >
+        <SettingsCard>
+          <div className="px-4 py-3 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-caption font-mono text-fg-2">
+              <span className="inline-flex items-center gap-1">
+                <span className="text-fg-3">OpenAI / Codex:</span>
+                <span className="text-fg-1">{openaiBaseUrl}</span>
+                <Button
+                  variant="ghost"
+                  size="compact"
+                  aria-label="Copy OpenAI URL"
+                  onClick={() => void copyText(openaiBaseUrl)}
+                >
+                  <Copy className="h-3 w-3" />
+                </Button>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="text-fg-3">Anthropic / Gemini:</span>
+                <span className="text-fg-1">{anthropicBaseUrl}</span>
+                <Button
+                  variant="ghost"
+                  size="compact"
+                  aria-label="Copy Anthropic URL"
+                  onClick={() => void copyText(anthropicBaseUrl)}
+                >
+                  <Copy className="h-3 w-3" />
+                </Button>
+              </span>
+            </div>
+          </div>
+
           <SettingsRow
             label={t("routingSettings.clientHost")}
             help={{
@@ -363,13 +487,11 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
                 <label className="space-y-1">
                   <Input
                     value={clientHost}
-                    placeholder={defaultClientHost(
-                      config?.listenAddress ?? "127.0.0.1",
-                    )}
+                    placeholder={defaultClientHost(activeHost)}
                     onChange={(event) => setClientHost(event.target.value)}
                     aria-label={t("routingSettings.clientHost")}
                     aria-invalid={clientHostError ? true : undefined}
-                    className="w-[262px]"
+                    className="w-[240px]"
                   />
                   <span
                     className={cn(
@@ -394,19 +516,126 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
               </div>
             }
           />
-          <SettingsSwitchRow
-            label={t("routingSettings.logging")}
-            help={{
-              title: t("routingSettings.logging"),
-              body: t("routingSettings.loggingHelp"),
-            }}
-            checked={config?.enableLogging ?? false}
-            disabled={!config}
-            onCheckedChange={(value) => void toggleLogging(value)}
-          />
+
+          <div className="border-t border-border px-4 py-3 space-y-3">
+            <div>
+              <div className="flex items-center gap-1.5 text-body font-medium text-fg-1">
+                <KeyRound className="h-4 w-4 text-fg-2" />
+                {t("universalGateway.apiKeys", { defaultValue: "外部工具 API Keys" })}
+              </div>
+              <p className="text-caption text-fg-2">
+                {t("universalGateway.apiKeysHint", {
+                  defaultValue:
+                    "持久化保存于 ~/.agent-party/cpa/client-keys.json，热同步至 CPA access.api-keys。",
+                })}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Input
+                value={newKeyName}
+                placeholder={t("universalGateway.keyNamePlaceholder", {
+                  defaultValue: "备注名称，如 Cursor / Cline",
+                })}
+                onChange={(e) => setNewKeyName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void handleCreateKey();
+                }}
+                className="max-w-[260px]"
+              />
+              <Button
+                variant="neutral"
+                size="regular"
+                disabled={!newKeyName.trim() || keysBusy}
+                onClick={() => void handleCreateKey()}
+              >
+                {createExternalKey.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5" />
+                )}
+                {t("universalGateway.createKey", { defaultValue: "生成 Key" })}
+              </Button>
+            </div>
+
+            {externalKeys.length === 0 ? (
+              <p className="text-caption text-fg-3">
+                {t("universalGateway.noKeys", {
+                  defaultValue: "尚未创建外部工具 API Key",
+                })}
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {externalKeys.map((apiKey) => {
+                  const revealed = Boolean(revealedIds[apiKey.id]);
+                  return (
+                    <div
+                      key={apiKey.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-subtle px-3 py-2 text-caption"
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="font-medium text-fg-1">
+                          {apiKey.name}
+                        </div>
+                        <div className="font-mono text-fg-2 truncate">
+                          {revealed ? apiKey.key : maskKey(apiKey.key)}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Switch
+                          aria-label={apiKey.name}
+                          checked={apiKey.enabled}
+                          disabled={keysBusy}
+                          onCheckedChange={(checked) =>
+                            toggleExternalKey.mutate({
+                              keyId: apiKey.id,
+                              enabled: checked,
+                            })
+                          }
+                        />
+                        <Button
+                          variant="ghost"
+                          size="compact"
+                          onClick={() =>
+                            setRevealedIds((prev) => ({
+                              ...prev,
+                              [apiKey.id]: !revealed,
+                            }))
+                          }
+                        >
+                          {revealed ? (
+                            <EyeOff className="h-3.5 w-3.5" />
+                          ) : (
+                            <Eye className="h-3.5 w-3.5" />
+                          )}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="compact"
+                          onClick={() => void copyText(apiKey.key)}
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="compact"
+                          aria-label={`${t("common.delete")} ${apiKey.name}`}
+                          disabled={keysBusy}
+                          onClick={() => deleteExternalKey.mutate(apiKey.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </SettingsCard>
       </SettingsBlock>
 
+      {/* Apps currently connected to CPA */}
       <SettingsBlock
         title={t("routingSettings.usingApps", { count: usingCount })}
       >
@@ -416,17 +645,13 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
           </div>
         ) : (
           <SettingsCard>
-            {usingApps.map(({ app, mode, routeName }) => (
+            {usingApps.map(({ app, routeName }) => (
               <UsingAppRow
                 key={app}
                 app={app}
                 modeLabel={t("mode.names.proxy")}
-                dotClass={MODE_TONE[mode].dot}
-                detail={
-                  mode === "stack"
-                    ? t("routingSettings.stackDetail", { name: routeName })
-                    : t("routingSettings.routeDetail", { name: routeName })
-                }
+                dotClass={MODE_TONE.route.dot}
+                detail={t("routingSettings.routeDetail", { name: routeName })}
                 onOpen={() => onOpenApp(app)}
               />
             ))}
@@ -443,35 +668,6 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
         )}
       </SettingsBlock>
 
-      <UniversalGatewaySection
-        proxyOrigin={`http://${gatewayAuthority}:${config?.listenPort ?? 15721}`}
-      />
-
-      {failoverApp && (
-        <SettingsBlock
-          title={t("settings.advanced.failover.title")}
-          help={{
-            title: t("settings.advanced.failover.title"),
-            body: t("routingSettings.failoverHelp"),
-          }}
-        >
-          <div className="space-y-4 rounded-panel border border-border bg-surface p-5">
-            <SegmentedControl
-              size="sm"
-              aria-label={t("settings.advanced.failover.title")}
-              value={failoverApp}
-              onValueChange={setFailoverApp}
-              items={failoverApps.map((app) => ({
-                value: app,
-                label: APP_DISPLAY_NAME[app],
-              }))}
-            />
-            <AutoFailoverConfigPanel key={failoverApp} appType={failoverApp} />
-          </div>
-        </SettingsBlock>
-      )}
-
-      {/* 可恢复的操作（路由目标、队列、聚合名单都保留），不用红色 */}
       <ConfirmDialog
         isOpen={confirmExitAll && activeRoutingCount === usingCount}
         variant="info"

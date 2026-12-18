@@ -131,16 +131,6 @@ async fn codex_unsupported_login_stashes_block_prediction_and_writes_without_cha
             let error = codex_direct::predicted_auth_file(&state.db, &owner, &target)
                 .expect_err("prediction rejects unsupported stash");
             assert!(error.to_string().contains(invalid_field), "{error}");
-            assert!(
-                codex_direct::predicted_official_login(
-                    &state.db,
-                    &owner,
-                    &target,
-                    &Prepared::default(),
-                )
-                .is_err(),
-                "official model prediction rejects unsupported stash"
-            );
             let planned = codex_direct::plan(&state.db, &owner, &target, &Prepared::default())
                 .expect("in-memory plan");
             let error = codex_direct::run(

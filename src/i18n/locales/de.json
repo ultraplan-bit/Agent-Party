@@ -587,13 +587,6 @@
         "mediaHeuristic": "Preflight für reine Textmodelle",
         "mediaHeuristicDescription": "Entfernt vor dem Senden Bilder für Modelle aus dem integrierten Register bestätigter reiner Textmodelle. Das Ausschalten deaktiviert nur den registerbasierten Preflight des Proxys; die Behandlung deklarierter reiner Textmodelle und der Fallback bei Upstream-Fehlern bleiben bestehen, und die Fähigkeitsangaben im Codex-Modellkatalog bleiben unverändert"
       },
-      "privacyFilter": {
-        "title": "Datenschutzfilter",
-        "description": "Wenn aktiviert, ersetzt der Proxy personenbezogene Daten (E-Mail, Telefonnummer, Ausweisnummer, Bankkarte, IP) und Geheimnisse (API-Schlüssel, Tokens, Passwörter, private Schlüssel) in Benutzereingaben und System-Prompts vor der Weiterleitung durch Platzhalter wie [EMAIL] und [SECRET]. Wenn deaktiviert, werden Anfragen unverändert weitergeleitet. Die Platzhalter folgen der Sprache der Oberfläche. Dies ist ein lokaler, regelbasierter Filter, und Ersetzungen lassen sich nicht rückgängig machen. Er gilt im Routing- und im Aggregationsmodus; im Direktmodus laufen Anfragen nicht über Agent Party und werden nicht gefiltert. Modellantworten, Thinking-Blöcke, Argumente von Tool-Aufrufen und Bilder bleiben unverändert; Tool-Ergebnisse bleiben standardmäßig unverändert und lassen sich mit dem Schalter unten einbeziehen. Loopback-Adressen wie 127.0.0.1 zählen nicht als IPs. Portiert von packyme/privacy-filter.",
-        "enabled": "Datenschutzfilter aktivieren",
-        "filterToolResults": "Auch Tool-Ergebnisse filtern",
-        "filterToolResultsDescription": "Tool-Ergebnisse wie Dateiinhalte und Befehlsausgaben werden ebenfalls ersetzt. Das Modell sieht dann nur Platzhalter: Edit / apply_patch können fehlschlagen, weil sie nicht mehr zum Originaltext passen, und ein vollständiges Neuschreiben einer Datei kann Platzhalter in Ihre echten Dateien schreiben. Aktivieren Sie dies nur, wenn Sie das in Kauf nehmen."
-      },
       "optimizer": {
         "title": "Bedrock-Anfrageoptimierer",
         "description": "Thinking- und Cache-Konfiguration vor dem Senden von Anfragen automatisch optimieren (gilt nur für Bedrock-Anbieter)",
@@ -5949,7 +5942,17 @@
     "strategyRoundRobin": "Round-Robin",
     "strategyHint": "Priorität folgt der Failover-Reihenfolge; Round-Robin verteilt Anfragen gleichmäßig.",
     "maxRetryInterval": "Max. Abkühl-Wartezeit (Sek.)",
-    "maxRetryIntervalHint": "Maximale Wartezeit bei kurzer Abkühlung (0–300 Sek., 0 = nicht warten)."
+    "maxRetryIntervalHint": "Maximale Wartezeit bei kurzer Abkühlung (0–300 Sek., 0 = nicht warten).",
+    "routingTitle": "CPA Routing Policy",
+    "strategyWeighted": "Weighted round-robin",
+    "sessionAffinity": "Session Affinity",
+    "sessionAffinityHint": "Keep requests from the same session pinned to one upstream credential for prompt cache reuse, failing over automatically on errors.",
+    "sessionAffinityTtl": "Session affinity TTL",
+    "forceModelPrefix": "Strict model prefix (force-model-prefix)",
+    "forceModelPrefixHint": "When enabled, unprefixed model requests only route to credentials without a prefix.",
+    "retryTitle": "Retry & Cooldown",
+    "requestRetry": "Retry rounds",
+    "disableCooling": "Disable global failure cooldown"
   },
   "cpaHealth": {
     "degradedTitle": "CPA meldet {{count}} Zugangsdaten in Abkühlung oder fehlerhaft",
@@ -6090,6 +6093,19 @@
     "listAria": "Provider list",
     "filterAria": "Filter by protocol",
     "detailAria": "Provider details and editor",
-    "selectPrompt": "Select a provider on the left to inspect or edit"
+    "selectPrompt": "Select a provider on the left to inspect or edit",
+    "cpaPool": {
+      "enable": "Include in resident CPA routing pool",
+      "hint": "When enabled, one-way hot-syncs to the resident CPA daemon (default 127.0.0.1:8317) for CPA-mode Agents and external tools.",
+      "prefix": "Model prefix (optional)",
+      "proxyUrl": "Per-provider outbound proxy (optional)",
+      "priority": "Priority",
+      "weight": "Weight",
+      "requestRetry": "Per-provider retry rounds (optional)",
+      "disableCooling": "Disable failure cooldown for this provider",
+      "excludedModels": "Excluded models (comma-separated, supports * wildcards)",
+      "proxyUrlPlaceholder": "socks5://127.0.0.1:1080 or direct",
+      "requestRetryPlaceholder": "Inherit global"
+    }
   }
 }

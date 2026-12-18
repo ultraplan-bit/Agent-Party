@@ -11,10 +11,34 @@ use super::catalog_templates::{
 use super::official_models::{
     codex_official_model_entry, codex_openai_official_models, find_codex_official_model,
 };
-use super::stack_catalog::apply_codex_responses_lite;
 use super::{codex_native_gateway_rejects_web_search, codex_top_level_model, CodexCatalogPlan};
 use crate::error::AppError;
 use serde_json::{json, Value};
+
+fn apply_codex_responses_lite(
+    entries: &mut [Value],
+    specs: &[CodexCatalogModelSpec],
+    profile: CodexCatalogToolProfile,
+    row_has_no_catalog: bool,
+) {
+    let official = if row_has_no_catalog && profile == CodexCatalogToolProfile::NativeResponses {
+        codex_openai_official_models()
+    } else {
+        Vec::new()
+    };
+    for (entry, spec) in entries.iter_mut().zip(specs) {
+        let lite = find_codex_official_model(&spec.model, &official)
+            .and_then(|found| found.get("use_responses_lite"))
+            == Some(&Value::Bool(true));
+        if let Some(obj) = entry.as_object_mut() {
+            if lite {
+                obj.insert("use_responses_lite".to_string(), Value::Bool(true));
+            } else if obj.get("use_responses_lite") == Some(&Value::Bool(true)) {
+                obj.insert("use_responses_lite".to_string(), Value::Bool(false));
+            }
+        }
+    }
+}
 
 /// Which Codex tool surface the generated model catalog should target.
 ///

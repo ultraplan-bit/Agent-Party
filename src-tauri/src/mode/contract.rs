@@ -101,7 +101,7 @@ mod tests {
             "Route",
             url,
             ProxyAuth::AuthToken,
-            None,
+            "sk-ap-claude-test",
         ))
     }
 

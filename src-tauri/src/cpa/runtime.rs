@@ -2,8 +2,7 @@ use std::{
     collections::HashMap,
     fs,
     io::{Read, Seek, SeekFrom},
-    net::TcpListener,
-    path::{Path, PathBuf},
+    path::Path,
     process::Stdio,
     sync::Arc,
     time::Duration,
@@ -14,10 +13,7 @@ use regex::Regex;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tempfile::TempDir;
-use tokio::{process::Command, sync::Mutex, time::Instant};
-
-use super::{config::CpaPlan, oauth, CORE_VERSION};
+use tokio::{process::Command, sync::Mutex};
 
 const MAX_LOG_READ_BYTES: u64 = 256 * 1024;
 const ETAG_MAX_ATTEMPTS: usize = 3;
@@ -61,6 +57,27 @@ pub struct ManagementResponse {
     pub body: Value,
 }
 
+/// Response headers forwarded to the frontend by `cpa_management_request`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManagementProxyHeaders {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub etag: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plugin_support: Option<bool>,
+}
+
+/// Structured response returned to the frontend by `cpa_management_request`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManagementProxyResponse {
+    pub status: u16,
+    pub headers: ManagementProxyHeaders,
+    pub body: Value,
+}
+
 /// Cloneable authenticated client for CPA `/v8/management/*` endpoints with
 /// serialized `ETag` / `If-Match` concurrency protection for config writes.
 #[derive(Clone)]
@@ -85,22 +102,181 @@ impl CpaManagementClient {
         &self.origin
     }
 
+    /// Normalize and strictly validate a CPA management endpoint path.
+    /// Allows `/v8/management` (and subpaths) and `/v0/management/quota` (and subpaths).
+    /// Rejects path traversal, backslashes, control chars, scheme/host injections, or other prefixes.
+    pub fn validate_proxy_path(path: &str) -> Result<String, String> {
+        let trimmed = path.trim();
+        if trimmed.is_empty()
+            || trimmed.contains('\\')
+            || trimmed.contains('\r')
+            || trimmed.contains('\n')
+            || trimmed.chars().any(|c| c.is_control())
+            || trimmed.starts_with("//")
+            || trimmed.contains("://")
+        {
+            return Err("Invalid CPA management endpoint path".into());
+        }
+        let path_only = trimmed.split('?').next().unwrap_or(trimmed);
+        if path_only.contains('#')
+            || path_only
+                .split('/')
+                .any(|seg| matches!(seg, "." | "..") || seg.contains("%2e") || seg.contains("%2E"))
+        {
+            return Err("Invalid CPA management endpoint path".into());
+        }
+        let allowed = trimmed == "/v8/management"
+            || trimmed.starts_with("/v8/management/")
+            || trimmed == "/v0/management/quota"
+            || trimmed.starts_with("/v0/management/quota/");
+        if !allowed {
+            return Err(
+                "CPA management proxy only permits /v8/management/* and /v0/management/quota/*"
+                    .into(),
+            );
+        }
+        Ok(trimmed.to_string())
+    }
+
     fn normalize_management_path(path: &str) -> Result<String, String> {
         let trimmed = path.trim();
         if trimmed.is_empty() || trimmed.contains('\\') || trimmed.chars().any(|c| c.is_control()) {
             return Err("Invalid CPA management endpoint path".into());
         }
-        let path_only = trimmed.split('?').next().unwrap_or(trimmed);
-        if path_only.split('/').any(|seg| matches!(seg, "." | "..")) {
-            return Err("Invalid CPA management endpoint path".into());
+        if trimmed.starts_with("/v8/management") || trimmed.starts_with("/v0/management/quota") {
+            return Self::validate_proxy_path(trimmed);
         }
-        if trimmed.starts_with("/v8/management/") || trimmed == "/v8/management" {
-            Ok(trimmed.to_string())
-        } else if trimmed.starts_with('/') {
-            Ok(format!("/v8/management{trimmed}"))
+        let prefixed = if trimmed.starts_with('/') {
+            format!("/v8/management{trimmed}")
         } else {
-            Ok(format!("/v8/management/{trimmed}"))
+            format!("/v8/management/{trimmed}")
+        };
+        Self::validate_proxy_path(&prefixed)
+    }
+
+    fn is_config_write_path(path: &str) -> bool {
+        let path_only = path.split('?').next().unwrap_or(path);
+        path_only == "/v8/management/config" || path_only.starts_with("/v8/management/config/")
+    }
+
+    /// Unified secure proxy entry point for frontend calls to CPA `/v8/management/*` and
+    /// `/v0/management/quota/*`. Injects `Authorization: Bearer <management_key>` in Rust,
+    /// strips forbidden caller headers, and serializes `/v8/management/config*` writes with
+    /// automatic `ETag` / `If-Match` optimistic concurrency retries.
+    pub async fn proxy_request(
+        &self,
+        method_raw: &str,
+        path: &str,
+        body: Option<&Value>,
+        headers: Option<&HashMap<String, String>>,
+    ) -> Result<ManagementProxyResponse, String> {
+        let method = match method_raw.trim().to_ascii_uppercase().as_str() {
+            "GET" => Method::GET,
+            "POST" => Method::POST,
+            "PUT" => Method::PUT,
+            "PATCH" => Method::PATCH,
+            "DELETE" => Method::DELETE,
+            other => {
+                return Err(format!(
+                    "Unsupported CPA management HTTP method: {other}"
+                ));
+            }
+        };
+        let normalized = Self::validate_proxy_path(path)?;
+
+        let mut safe_headers: Vec<(String, String)> = Vec::new();
+        let mut caller_if_match: Option<String> = None;
+        if let Some(map) = headers {
+            for (k, v) in map {
+                let name = k.trim();
+                let val = v.trim();
+                if name.is_empty()
+                    || name.chars().any(|c| c.is_control() || c == ':')
+                    || val.chars().any(|c| c.is_control())
+                {
+                    return Err("Invalid CPA management header".into());
+                }
+                let lower = name.to_ascii_lowercase();
+                if matches!(
+                    lower.as_str(),
+                    "authorization" | "host" | "content-length" | "transfer-encoding" | "connection"
+                ) {
+                    continue;
+                }
+                if lower == "if-match" {
+                    if !val.is_empty() {
+                        caller_if_match = Some(val.to_string());
+                    }
+                    continue;
+                }
+                safe_headers.push((name.to_string(), val.to_string()));
+            }
         }
+        let extra_refs: Vec<(&str, &str)> = safe_headers
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+
+        let is_config_write = matches!(method, Method::PUT | Method::PATCH | Method::DELETE)
+            && Self::is_config_write_path(&normalized);
+
+        let resp = if is_config_write {
+            let _guard = self.config_write_lock.lock().await;
+            if let Some(explicit_etag) = caller_if_match.as_deref() {
+                self.request_json(
+                    method,
+                    &normalized,
+                    body,
+                    Some(explicit_etag),
+                    &extra_refs,
+                )
+                .await?
+            } else {
+                let mut last_resp = None;
+                for attempt in 0..ETAG_MAX_ATTEMPTS {
+                    let (_, etag) = self.get_config().await?;
+                    let r = self
+                        .request_json(
+                            method.clone(),
+                            &normalized,
+                            body,
+                            etag.as_deref(),
+                            &extra_refs,
+                        )
+                        .await?;
+                    if matches!(
+                        r.status,
+                        reqwest::StatusCode::CONFLICT | reqwest::StatusCode::PRECONDITION_FAILED
+                    ) && attempt + 1 < ETAG_MAX_ATTEMPTS
+                    {
+                        last_resp = Some(r);
+                        continue;
+                    }
+                    last_resp = Some(r);
+                    break;
+                }
+                last_resp.ok_or_else(|| "CPA management config write failed".to_string())?
+            }
+        } else {
+            self.request_json(
+                method,
+                &normalized,
+                body,
+                caller_if_match.as_deref(),
+                &extra_refs,
+            )
+            .await?
+        };
+
+        Ok(ManagementProxyResponse {
+            status: resp.status.as_u16(),
+            headers: ManagementProxyHeaders {
+                etag: resp.etag,
+                version: resp.version,
+                plugin_support: resp.plugin_support,
+            },
+            body: resp.body,
+        })
     }
 
     pub async fn request_json(
@@ -117,7 +293,7 @@ impl CpaManagementClient {
             .client
             .request(method, url)
             .bearer_auth(&self.management_key)
-            .timeout(Duration::from_secs(10));
+            .timeout(Duration::from_secs(15));
         if let Some(etag) = if_match.filter(|value| !value.trim().is_empty()) {
             req = req.header(reqwest::header::IF_MATCH, etag);
         }
@@ -339,6 +515,7 @@ impl CpaManagementClient {
             .map_err(|_| "CPA returned an invalid usage queue".to_string())
     }
 
+    #[allow(dead_code)]
     pub(crate) async fn list_credentials(&self) -> Result<Vec<CpaRawCredential>, String> {
         let resp = self.get_json("/v8/management/credentials").await?;
         if !resp.status.is_success() {
@@ -351,6 +528,7 @@ impl CpaManagementClient {
             .map_err(|_| "CPA returned an unexpected credentials list format".to_string())
     }
 
+    #[allow(dead_code)]
     pub(crate) async fn reset_cooldown(&self, auth_index: &str) -> Result<(), String> {
         let auth_index = auth_index.trim();
         if auth_index.is_empty() {
@@ -378,7 +556,7 @@ pub(super) fn build_local_http_client() -> Result<reqwest::Client, String> {
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(1))
-        .timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(15))
         .build()
         .map_err(|e| format!("Create CPA management client: {e}"))
 }
@@ -459,284 +637,6 @@ pub(super) fn spawn_cpa_child(
     command.spawn().map_err(|e| format!("Start CPA: {e}"))
 }
 
-/// Owns exactly one CPA process and its disposable configuration. Each Agent (or
-/// the Universal Gateway) has a separate instance so plain model names cannot cross
-/// namespaces. Agent Party owns the lifetime; CPA owns request execution and protocol
-/// conversion.
-pub struct CpaRuntime {
-    // Drop the process before its temporary files, including during failed startup.
-    child: Box<dyn TokioChildWrapper>,
-    workspace: Option<TempDir>,
-    client: reqwest::Client,
-    config: Value,
-    origin: String,
-    client_key: String,
-    management_key: String,
-    log_path: PathBuf,
-    auth_dir: PathBuf,
-}
-
-impl CpaRuntime {
-    pub async fn start(binary: &Path, plan: &CpaPlan) -> Result<Self, String> {
-        Self::start_with_proxy(binary, plan, None).await
-    }
-
-    pub(crate) async fn start_with_proxy(
-        binary: &Path,
-        plan: &CpaPlan,
-        proxy_url: Option<String>,
-    ) -> Result<Self, String> {
-        let binary = binary
-            .canonicalize()
-            .map_err(|_| "CPA binary does not exist; prepare the pinned core first".to_string())?;
-        if !binary.is_file() {
-            return Err("CPA binary must be a file".into());
-        }
-        let workspace = tempfile::Builder::new()
-            .prefix("agent-party-cpa-probe-")
-            .tempdir()
-            .map_err(|e| format!("Create CPA probe directory: {e}"))?;
-        super::private_dir::restrict(workspace.path())?;
-        let auth_dir = workspace.path().join("auth");
-        oauth::write_auth_files(&auth_dir, &plan.oauth_credentials)?;
-
-        let listener =
-            TcpListener::bind("127.0.0.1:0").map_err(|e| format!("Reserve CPA probe port: {e}"))?;
-        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-        let client_key = uuid::Uuid::new_v4().to_string();
-        let management_key = uuid::Uuid::new_v4().to_string();
-        let config = json!({
-            "config-version": 8,
-            "server": {
-                "server-id": uuid::Uuid::new_v4().to_string(),
-                "host": "127.0.0.1", "port": port,
-                "discovery": {"enabled": false},
-                "kv-store": {"disabled": true}
-            },
-            "management": {
-                "allow-remote": false, "secret-key": management_key,
-                "disable-control-panel": true, "disable-auto-update-panel": true
-            },
-            "access": {"api-keys": [client_key]},
-            "api-keys": plan.provider_groups(),
-            "routing": {
-                "strategy": plan.routing_strategy.as_cpa_str(),
-                "retry": {
-                    "request-retry": plan.request_retries,
-                    "max-retry-credentials": plan.max_retry_credentials,
-                    "max-retry-interval": plan.max_retry_interval
-                }
-            },
-            "requests": {"proxy-url": proxy_url.unwrap_or_default()},
-            "multimedia": {"disable-image-generation": "chat"},
-            "oauth": {"auth-dir": auth_dir},
-            "observability": {
-                "logs": {"debug": false, "logging-to-file": false, "request-log": false},
-                "usage": {"usage-statistics-enabled": true, "redis-usage-queue-retention-seconds": 300},
-                "pprof": {"enable": false}
-            },
-            "plugins": {"enabled": false}
-        });
-        let config_path = workspace.path().join("config.yaml");
-        fs::write(&config_path, yaml(&config)?)
-            .map_err(|e| format!("Write CPA probe config: {e}"))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&config_path, fs::Permissions::from_mode(0o600))
-                .map_err(|e| format!("Restrict CPA probe config: {e}"))?;
-        }
-        let log_path = workspace.path().join("core.log");
-        // CPA cannot accept an inherited listener. A concurrent bind is caught by
-        // child exit plus an authenticated readiness check, never by TCP alone.
-        drop(listener);
-        let child = spawn_cpa_child(&binary, &config_path, workspace.path(), &log_path, false)?;
-        let client = build_local_http_client()?;
-        let mut runtime = Self {
-            child,
-            workspace: Some(workspace),
-            client,
-            config,
-            origin: format!("http://127.0.0.1:{port}"),
-            client_key,
-            management_key,
-            log_path,
-            auth_dir,
-        };
-        if let Err(error) = runtime.wait_ready().await {
-            let _ = runtime.stop().await;
-            return Err(error);
-        }
-        Ok(runtime)
-    }
-
-    async fn wait_ready(&mut self) -> Result<(), String> {
-        let deadline = Instant::now() + Duration::from_secs(20);
-        loop {
-            self.ensure_running()?;
-            let result = self
-                .client
-                .get(format!("{}/v8/management/config", self.origin))
-                .bearer_auth(&self.management_key)
-                .timeout(Duration::from_millis(750))
-                .send()
-                .await;
-            if let Ok(response) = result {
-                if response.status().is_success() {
-                    let version = response
-                        .headers()
-                        .get("x-cpa-version")
-                        .and_then(|v| v.to_str().ok());
-                    if version != Some(CORE_VERSION) {
-                        return Err(format!("CPA probe requires version {CORE_VERSION}"));
-                    }
-                    self.ensure_running()?;
-                    return Ok(());
-                }
-            }
-            if Instant::now() >= deadline {
-                return Err("CPA authenticated readiness check timed out".into());
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-    }
-
-    pub(crate) fn management_client(&self) -> CpaManagementClient {
-        CpaManagementClient::new(
-            self.client.clone(),
-            self.origin.clone(),
-            self.management_key.clone(),
-        )
-    }
-
-    pub(crate) fn log_path(&self) -> &Path {
-        &self.log_path
-    }
-
-    pub(crate) fn auth_dir(&self) -> &Path {
-        &self.auth_dir
-    }
-
-    /// Resolve CPA's exact runtime `auth_index` for each OAuth file name.
-    pub(crate) async fn resolve_oauth_auth_indices(&self) -> Result<HashMap<String, String>, String> {
-        let credentials = self.management_client().list_credentials().await?;
-        let mut map = HashMap::new();
-        for cred in credentials {
-            if !cred.runtime_only && !cred.name.is_empty() && !cred.auth_index.is_empty() {
-                map.insert(cred.name, cred.auth_index);
-            }
-        }
-        Ok(map)
-    }
-
-    pub fn ensure_running(&mut self) -> Result<(), String> {
-        match self
-            .child
-            .try_wait()
-            .map_err(|e| format!("Inspect CPA process: {e}"))?
-        {
-            Some(status) => Err(format!("CPA process exited ({status})")),
-            None => Ok(()),
-        }
-    }
-
-    pub fn origin(&self) -> &str {
-        &self.origin
-    }
-
-    pub fn client_key(&self) -> &str {
-        &self.client_key
-    }
-
-    #[cfg(test)]
-    pub(super) fn workspace_path(&self) -> &Path {
-        self.workspace.as_ref().unwrap().path()
-    }
-
-    /// Hot replacement. Callers must treat an error as uncertain state;
-    /// no native client file or application database is changed here.
-    pub async fn replace_plan(&mut self, plan: &CpaPlan) -> Result<(), String> {
-        self.ensure_running()?;
-        let mut next = self.config.clone();
-        next["api-keys"] = plan.provider_groups();
-        next["routing"]["strategy"] = json!(plan.routing_strategy.as_cpa_str());
-        next["routing"]["retry"]["request-retry"] = json!(plan.request_retries);
-        next["routing"]["retry"]["max-retry-credentials"] = json!(plan.max_retry_credentials);
-        next["routing"]["retry"]["max-retry-interval"] = json!(plan.max_retry_interval);
-        let response = self
-            .client
-            .put(format!("{}/v8/management/config.yaml", self.origin))
-            .bearer_auth(&self.management_key)
-            .header("content-type", "application/yaml")
-            .body(yaml(&next)?)
-            .send()
-            .await
-            .map_err(|_| "CPA config update failed; runtime state must be checked".to_string())?;
-        if !response.status().is_success() {
-            return Err(format!(
-                "CPA rejected config update ({})",
-                response.status()
-            ));
-        }
-        self.config = next;
-        Ok(())
-    }
-
-    /// Reading consumes CPA's in-memory queue. The caller must persist/archive records.
-    pub async fn take_usage(&mut self) -> Result<Vec<Value>, String> {
-        self.ensure_running()?;
-        self.client
-            .get(format!(
-                "{}/v8/management/observability/usage/queue?count=100",
-                self.origin
-            ))
-            .bearer_auth(&self.management_key)
-            .send()
-            .await
-            .and_then(reqwest::Response::error_for_status)
-            .map_err(|_| "Read CPA usage queue failed".to_string())?
-            .json()
-            .await
-            .map_err(|_| "CPA returned an invalid usage queue".to_string())
-    }
-
-    pub async fn stop(mut self) -> Result<(), String> {
-        if self.child.try_wait().map_err(|e| e.to_string())?.is_none() {
-            self.child
-                .start_kill()
-                .map_err(|e| format!("Stop CPA: {e}"))?;
-        }
-        tokio::time::timeout(Duration::from_secs(5), Box::into_pin(self.child.wait()))
-            .await
-            .map_err(|_| "Timed out waiting for CPA to exit".to_string())?
-            .map_err(|e| format!("Wait for CPA exit: {e}"))?;
-        // Files are removed only after the child is reaped.
-        self.workspace
-            .take()
-            .unwrap()
-            .close()
-            .map_err(|e| format!("Remove CPA probe files: {e}"))
-    }
-}
-
-impl Drop for CpaRuntime {
-    fn drop(&mut self) {
-        if matches!(self.child.try_wait(), Ok(None)) {
-            let _ = self.child.start_kill();
-            let deadline = std::time::Instant::now() + Duration::from_secs(2);
-            while matches!(self.child.try_wait(), Ok(None)) && std::time::Instant::now() < deadline
-            {
-                std::thread::sleep(Duration::from_millis(10));
-            }
-        }
-        if let Some(workspace) = self.workspace.take() {
-            if let Err(error) = workspace.close() {
-                log::warn!("CPA probe directory cleanup failed: {error}");
-            }
-        }
-    }
-}
-
 /// Read the tail of CPA's `core.log` (bounded to 256 KiB) and scrub potential secrets.
 pub(crate) fn read_sanitized_log_tail(path: &Path, max_lines: usize) -> Result<String, String> {
     let mut file = fs::File::open(path).map_err(|_| "CPA runtime log is unavailable".to_string())?;
@@ -812,5 +712,39 @@ mod tests {
         assert!(!clean.contains("my_secret_key_value"));
         assert!(clean.contains("[REDACTED]"));
         assert!(clean.contains("\"status\":\"ok\""));
+    }
+
+    #[test]
+    fn proxy_path_whitelist_enforces_allowed_prefixes_and_blocks_traversal() {
+        assert_eq!(
+            CpaManagementClient::validate_proxy_path("/v8/management/config/routing").unwrap(),
+            "/v8/management/config/routing"
+        );
+        assert_eq!(
+            CpaManagementClient::validate_proxy_path("/v8/management/credentials?limit=50")
+                .unwrap(),
+            "/v8/management/credentials?limit=50"
+        );
+        assert_eq!(
+            CpaManagementClient::validate_proxy_path("/v0/management/quota/providers").unwrap(),
+            "/v0/management/quota/providers"
+        );
+
+        for bad in [
+            "",
+            "/v1/messages",
+            "/v8/management/../v1/messages",
+            "/v8/management/%2e%2e/secret",
+            "/v8/management\\foo",
+            "http://evil.test/v8/management/config",
+            "//evil.test/v8/management/config",
+            "/v0/management/config",
+            "/v8/management/config\r\nX-Injected: 1",
+        ] {
+            assert!(
+                CpaManagementClient::validate_proxy_path(bad).is_err(),
+                "expected rejection for {bad:?}"
+            );
+        }
     }
 }

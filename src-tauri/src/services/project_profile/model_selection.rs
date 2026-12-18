@@ -19,37 +19,11 @@ pub(crate) fn desired_project_model(
         if model.is_empty() {
             return Ok(Some(None));
         }
-        match crate::mode::stack::resolve(
-            state.db.as_ref(),
-            &crate::live::engine::DeviceStore::for_device(),
-            app,
-            model,
-        )? {
-            crate::mode::stack::Resolved::Plain => {}
-            crate::mode::stack::Resolved::Hit(target) => {
-                if payload
-                    .providers
-                    .get(app)
-                    .and_then(Option::as_deref)
-                    .is_some_and(|id| id != target.provider.id)
-                {
-                    warnings.push("Profile 的聚合模型与所选供应商不匹配，保留项目模型".to_string());
-                    return Ok(None);
-                }
-                return Ok(Some(Some(model.to_string())));
-            }
-            crate::mode::stack::Resolved::Miss(reason) => {
-                warnings.push(reason.message(model));
-                return Ok(None);
-            }
-        }
     }
     let Some(provider_id) = payload.providers.get(app).and_then(Option::as_deref) else {
         if let Some(model) = selected {
             return Ok(Some(Some(model.to_string())));
         }
-        // A captured empty side clears only its previously managed model; an
-        // uncaptured side leaves project configuration alone.
         return Ok(ProfileScope::for_app(app)
             .is_some_and(|scope| payload.scope_captured(scope))
             .then_some(None));
@@ -64,51 +38,21 @@ pub(crate) fn desired_project_model(
         }
     };
 
-    let mode = crate::mode::current::mode_state(app);
-    let stack = crate::mode::state::stack(
-        &crate::live::engine::DeviceStore::for_device(),
-        app.as_str(),
-    )?;
-    let stack_member = if mode.is_proxy() && stack.enabled {
-        crate::mode::stack::members(state.db.as_ref(), app, &stack, mode.proxy_route.as_deref())?
-            .into_iter()
-            .find(|member| member.provider.id == provider_id)
-    } else {
-        None
-    };
     let current = crate::mode::current::provider_for(
         state.db.as_ref(),
         app,
         crate::mode::current::Purpose::InUse,
     )?;
-    if stack_member.is_none() && current.as_deref() != Some(provider_id) {
+    if current.as_deref() != Some(provider_id) {
         warnings.push(format!(
-            "Profile 的模型供应商当前未连接或未加入聚合，项目模型保持不变 ({})",
+            "Profile 的模型供应商当前未连接，项目模型保持不变 ({})",
             provider.name
         ));
         return Ok(None);
     }
 
     let model = if let Some(model) = selected {
-        if let Some(member) = stack_member
-            .as_ref()
-            .filter(|member| !(app == &AppType::Codex && member.route))
-        {
-            let upstream =
-                crate::proxy::model_mapper::strip_one_m_suffix_for_upstream(model).trim();
-            Some(crate::mode::stack::encode(
-                app,
-                &member.key,
-                upstream,
-                crate::live::project::claude::has_one_m_marker(model),
-            ))
-        } else {
-            Some(model.to_string())
-        }
-    } else if let Some(member) =
-        stack_member.filter(|member| !(app == &AppType::Codex && member.route))
-    {
-        member.model_ids.into_iter().next()
+        Some(model.to_string())
     } else {
         match app {
             AppType::Claude => match provider
@@ -188,11 +132,8 @@ pub(super) fn desired_project_model_settings(
         settings.extend(payload.model_settings.claude.clone().unwrap_or_default());
         for key in crate::services::profile::CLAUDE_PROFILE_MODEL_KEYS {
             let value = settings.entry((*key).to_string()).or_default();
-            if key.ends_with("_MODEL") {
-                if value.is_empty() {
-                    *value = model.clone();
-                }
-                connection::validate_model(value)?;
+            if key.ends_with("_MODEL") && value.is_empty() {
+                *value = model.clone();
             }
         }
         return Ok(Some(settings));

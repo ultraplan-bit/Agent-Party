@@ -12,7 +12,6 @@ use store::{CredentialStore, Secret, Slot};
 pub(crate) struct OAuthAccountSnapshot {
     pub account_id: String,
     pub secret: Secret,
-    pub profile: Value,
 }
 
 pub(crate) struct OAuthRefresh<'a> {
@@ -21,42 +20,6 @@ pub(crate) struct OAuthRefresh<'a> {
     pub access_token: &'a str,
     pub refresh_token: &'a str,
     pub expires_at_ms: Option<i64>,
-}
-
-pub(crate) fn read_oauth_account(
-    data_dir: &Path,
-    account: Option<&str>,
-) -> Result<OAuthAccountSnapshot, String> {
-    with_account(
-        data_dir,
-        account,
-        &Slot::default_slot(),
-        store::platform_store().as_ref(),
-        |id| crate::services::claude_account::config_dir_on_disk(data_dir, id),
-        |_, account_id, secret, profile| {
-            Ok(OAuthAccountSnapshot {
-                account_id,
-                secret,
-                profile,
-            })
-        },
-    )
-}
-
-pub(crate) fn adopt_oauth_refresh(
-    data_dir: &Path,
-    account: &str,
-    refresh: &OAuthRefresh<'_>,
-) -> Result<(), String> {
-    let store = store::platform_store();
-    with_account(
-        data_dir,
-        Some(account),
-        &Slot::default_slot(),
-        store.as_ref(),
-        |id| crate::services::claude_account::config_dir_on_disk(data_dir, id),
-        |slot, _, secret, _| apply_refresh(store.as_ref(), slot, secret, refresh),
-    )
 }
 
 pub(super) fn with_account<R>(

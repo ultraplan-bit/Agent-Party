@@ -565,15 +565,6 @@ impl Database {
                         });
                     }
                 }
-                if app.spec().stack
-                    && crate::mode::stack::is_member(&app, provider_id).unwrap_or(false)
-                {
-                    refs.push(ProviderReference {
-                        kind: "stack_member".into(),
-                        scope: app.as_str().into(),
-                        label: app.as_str().into(),
-                    });
-                }
             }
         }
 

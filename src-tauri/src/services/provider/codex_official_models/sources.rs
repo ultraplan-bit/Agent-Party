@@ -45,7 +45,6 @@ impl Env {
                     }
                 })
             }),
-            keychain: Box::new(crate::services::subscription::read_codex_keychain_login),
             now: Box::new(|| {
                 SystemTime::now()
                     .duration_since(UNIX_EPOCH)
