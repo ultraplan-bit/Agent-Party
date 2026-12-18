@@ -1,19 +1,7 @@
 //! Claude connection parsing shared by CPA projection and endpoint checks.
 use super::{AuthInfo, AuthStrategy, ProviderAdapter, ProviderType};
-use crate::{provider::Provider, provider_kind::is_copilot_url, proxy::error::ProxyError};
+use crate::{provider::Provider, proxy::error::ProxyError};
 pub fn get_claude_api_format(provider: &Provider) -> &'static str {
-    // 0) Managed Responses OAuth providers force their wire protocol. This is
-    // an invariant, not a preset default: editable metadata must not be able to
-    // send an Anthropic Messages body to a Responses-only upstream.
-    if let Some(meta) = provider.meta.as_ref() {
-        if matches!(
-            meta.provider_type.as_deref(),
-            Some("codex_oauth" | "xai_oauth")
-        ) {
-            return "openai_responses";
-        }
-    }
-
     // 1) Preferred: meta.apiFormat (SSOT, never written to Claude Code config)
     if let Some(meta) = provider.meta.as_ref() {
         if let Some(api_format) = meta.api_format.as_deref() {
@@ -69,9 +57,6 @@ impl ClaudeAdapter {
     /// 获取供应商类型
     ///
     /// 根据 base_url 和 auth_mode 检测具体的供应商类型：
-    /// - GitHubCopilot: meta.provider_type 为 github_copilot 或 base_url 包含 githubcopilot.com
-    /// - CodexOAuth: meta.provider_type 为 codex_oauth
-    /// - XaiOAuth: meta.provider_type 为 xai_oauth
     /// - OpenRouter: base_url 包含 openrouter.ai
     /// - ClaudeAuth: auth_mode 为 bearer_only
     /// - Claude: 默认 Anthropic 官方
@@ -86,19 +71,6 @@ impl ClaudeAdapter {
             };
         }
 
-        // 检测 Codex OAuth (ChatGPT Plus/Pro)
-        if provider.is_codex_oauth() {
-            return ProviderType::CodexOAuth;
-        }
-
-        if provider.is_xai_oauth() {
-            return ProviderType::XaiOAuth;
-        }
-
-        if self.is_github_copilot(provider) {
-            return ProviderType::GitHubCopilot;
-        }
-
         // 检测 OpenRouter
         if self.is_openrouter(provider) {
             return ProviderType::OpenRouter;
@@ -110,15 +82,6 @@ impl ClaudeAdapter {
         }
 
         ProviderType::Claude
-    }
-
-    /// `Provider::is_github_copilot`, plus old data whose Copilot URL sits in
-    /// `base_url` / `baseURL` / `apiEndpoint` instead of `env.ANTHROPIC_BASE_URL`.
-    fn is_github_copilot(&self, provider: &Provider) -> bool {
-        provider.is_github_copilot()
-            || self
-                .extract_base_url(provider)
-                .is_ok_and(|base_url| is_copilot_url(&base_url))
     }
 
     /// 检测是否使用 OpenRouter
@@ -282,17 +245,6 @@ impl Default for ClaudeAdapter {
 
 impl ProviderAdapter for ClaudeAdapter {
     fn extract_base_url(&self, provider: &Provider) -> Result<String, ProxyError> {
-        // Codex OAuth: 强制使用 ChatGPT 后端 API 端点（忽略用户配置的 base_url）
-        if provider.is_codex_oauth() {
-            return Ok(super::CHATGPT_CODEX_BASE_URL.to_string());
-        }
-
-        // xAI OAuth: ignore editable provider base URLs and always use the xAI
-        // API origin associated with the managed token.
-        if provider.is_xai_oauth() {
-            return Ok(super::XAI_API_BASE_URL.to_string());
-        }
-
         // 1. 从 env 中获取
         if let Some(env) = provider.settings_config.get("env") {
             if let Some(url) = env.get("ANTHROPIC_BASE_URL").and_then(|v| v.as_str()) {
@@ -332,33 +284,6 @@ impl ProviderAdapter for ClaudeAdapter {
 
     fn extract_auth(&self, provider: &Provider) -> Option<AuthInfo> {
         let provider_type = self.provider_type(provider);
-
-        // GitHub Copilot 使用特殊的认证策略
-        // 实际的 token 会在代理请求时动态获取
-        if provider_type == ProviderType::GitHubCopilot {
-            // 返回一个占位符，实际 token 由 CopilotAuthManager 动态提供
-            return Some(AuthInfo::new(
-                "copilot_placeholder".to_string(),
-                AuthStrategy::GitHubCopilot,
-            ));
-        }
-
-        // Codex OAuth (ChatGPT Plus/Pro) 同样使用占位符
-        // 实际的 access_token 由 CodexOAuthManager 动态提供
-        if provider_type == ProviderType::CodexOAuth {
-            return Some(AuthInfo::new(
-                "codex_oauth_placeholder".to_string(),
-                AuthStrategy::CodexOAuth,
-            ));
-        }
-
-        if provider_type == ProviderType::XaiOAuth {
-            return Some(AuthInfo::new(
-                "xai_oauth_placeholder".to_string(),
-                AuthStrategy::XaiOAuth,
-            ));
-        }
-
         let key = self.extract_key(provider)?;
 
         match provider_type {

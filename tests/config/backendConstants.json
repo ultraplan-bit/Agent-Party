@@ -162,24 +162,6 @@
       }
     },
     {
-      "name": "copilot",
-      "provider": {
-        "id": "p1",
-        "name": "P1",
-        "settingsConfig": {},
-        "meta": {
-          "providerType": "github_copilot"
-        }
-      },
-      "needsRouting": {
-        "claude": true,
-        "claude-desktop": true,
-        "codex": true,
-        "gemini": false,
-        "grokbuild": true
-      }
-    },
-    {
       "name": "openai_chat",
       "provider": {
         "id": "p1",
@@ -288,25 +270,6 @@
       "needsRouting": {
         "claude": false,
         "claude-desktop": true,
-        "codex": false,
-        "gemini": false,
-        "grokbuild": false
-      }
-    },
-    {
-      "name": "official_copilot",
-      "provider": {
-        "id": "p1",
-        "name": "P1",
-        "settingsConfig": {},
-        "meta": {
-          "providerType": "github_copilot"
-        },
-        "category": "official"
-      },
-      "needsRouting": {
-        "claude": false,
-        "claude-desktop": false,
         "codex": false,
         "gemini": false,
         "grokbuild": false

@@ -313,7 +313,6 @@ impl ProviderService {
         } else {
             codex_direct::write_direct(
                 state.db.as_ref(),
-                &state.codex_oauth_manager,
                 crate::mode::state::op::APPLY,
                 existing.map_or(codex_direct::Owner::None, codex_direct::Owner::Provider),
                 Some(provider),

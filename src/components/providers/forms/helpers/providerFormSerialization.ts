@@ -15,8 +15,6 @@ import { normalizeCodexCatalogModelsForSave } from "./providerFormNormalization"
 export interface ProviderFormSerializationOptions {
   appId: AppId;
   category: ProviderCategory | undefined;
-  isCodexOfficialManagedOauthBound: boolean;
-  wasCodexOfficialManagedOauthBound: boolean;
   codexAuth: string;
   codexConfig: string;
   codexCatalogModels: CodexCatalogModel[];
@@ -39,8 +37,6 @@ export function serializeProviderFormConfig(
   const {
     appId,
     category,
-    isCodexOfficialManagedOauthBound,
-    wasCodexOfficialManagedOauthBound,
     codexAuth,
     codexConfig,
     codexCatalogModels,
@@ -56,11 +52,7 @@ export function serializeProviderFormConfig(
 
   if (appId === "codex") {
     try {
-      const shouldStripCodexOfficialAuth =
-        isCodexOfficialManagedOauthBound || wasCodexOfficialManagedOauthBound;
-      const authJson = shouldStripCodexOfficialAuth
-        ? {}
-        : JSON.parse(codexAuth);
+      const authJson = JSON.parse(codexAuth);
       const codexConfigForSave = codexConfig ?? "";
       let normalizedCodexConfig =
         category !== "official" && codexConfigForSave.trim()

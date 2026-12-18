@@ -140,9 +140,6 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
 
   const modelFetch = useClaudeModelFetch(fields);
   const {
-    copilotModels,
-    codexOauthModels,
-    xaiOauthModels,
     fetchedModels,
     modelFetchLoading,
     handleModelFetchClick,
@@ -226,14 +223,7 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
   }
 
   if (variant === "stack") {
-    // 批量勾选模型用当前预设对应的那份上游列表。
-    const stackFetchedModels: FetchedModel[] = isCopilotPreset
-      ? copilotModels.map((m) => ({ id: m.id, ownedBy: m.vendor || null }))
-      : isCodexOauthPreset
-        ? codexOauthModels
-        : isXaiOauthPreset
-          ? xaiOauthModels
-          : fetchedModels;
+    const stackFetchedModels: FetchedModel[] = fetchedModels;
     // 认证字段只对 Anthropic 格式、自己填 Key 的供应商有意义，放在 Key 旁边。
     const showAuthField =
       shouldShowApiKey &&

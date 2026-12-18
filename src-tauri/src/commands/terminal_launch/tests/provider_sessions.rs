@@ -100,17 +100,13 @@ fn copilot_byok_launch_selects_the_card_model_and_clears_byok_variables() {
         "provider": {"baseUrl":"https://relay.test/v1","apiKey":"fixture-key","wireApi":"responses"},
         "models": [{"id":"gpt-5.4"}]
     }));
-    // A bound account never applies to bring-your-own-model cards.
-    let launch =
-        copilot_launch_command("Relay", launch, Some(("gho_x".into(), "github.com".into())))
-            .unwrap();
+    let launch = copilot_launch_command("Relay", launch).unwrap();
     let command = unix_launch_command(&launch);
     assert!(
         command.ends_with(" copilot --model=relay/gpt-5.4"),
         "{command}"
     );
     assert!(!command.contains("fixture-key"), "{command}");
-    assert!(!command.contains("gho_x"), "{command}");
     // providers.json is ignored while any COPILOT_PROVIDER_* is set, so all are cleared.
     for key in crate::copilot_config::BYOK_ENV_KEYS {
         assert!(command.contains(&format!("-u {key}")), "{key}: {command}");
@@ -118,7 +114,6 @@ fn copilot_byok_launch_selects_the_card_model_and_clears_byok_variables() {
     assert!(command.contains("-u COPILOT_MODEL"), "{command}");
     let env_file = unix_launch_env_file(&launch);
     assert!(!env_file.contains("fixture-key"));
-    assert!(!env_file.contains("gho_x"));
     assert_eq!(
         launch.batch_command,
         format!("call copilot \"--model=%{COPILOT_MODEL_BATCH_VAR}%\"")
@@ -136,7 +131,7 @@ fn copilot_launch_passes_the_card_reasoning_effort() {
         "models": [{"id":"deepseek-v4-flash"}],
         "reasoningEffort":"none"
     }));
-    let mut launch = copilot_launch_command("Relay", launch, None).unwrap();
+    let mut launch = copilot_launch_command("Relay", launch).unwrap();
     assert!(
         unix_launch_command(&launch)
             .ends_with(" copilot --model=relay/deepseek-v4-flash --reasoning-effort=none"),
@@ -174,7 +169,7 @@ fn copilot_launch_passes_the_card_reasoning_effort() {
 }
 
 #[test]
-fn copilot_login_launch_uses_the_model_flag_and_bound_account() {
+fn copilot_login_launch_uses_the_model_flag() {
     let mut row = crate::provider::Provider::with_id(
         "login".into(),
         "GitHub".into(),
@@ -182,7 +177,7 @@ fn copilot_login_launch_uses_the_model_flag_and_bound_account() {
         None,
     );
     row.category = Some("official".into());
-    let launch = copilot_terminal_launch(&row, None).unwrap();
+    let launch = copilot_terminal_launch(&row).unwrap();
     let command = unix_launch_command(&launch);
     assert!(
         command.ends_with(" copilot --model=claude-sonnet-4.6"),
@@ -197,17 +192,7 @@ fn copilot_login_launch_uses_the_model_flag_and_bound_account() {
         format!("call copilot \"--model=%{COPILOT_MODEL_BATCH_VAR}%\"")
     );
 
-    let launch = copilot_terminal_launch(
-        &row,
-        Some(("gho_fixture".into(), "github.example.com".into())),
-    )
-    .unwrap();
-    assert!(!unix_launch_command(&launch).contains("gho_fixture"));
-    let env_file = unix_launch_env_file(&launch);
-    assert!(env_file.contains("gho_fixture"));
-    assert!(env_file.contains("github.example.com"));
-
     row.settings_config = serde_json::json!({"env":{}});
-    let launch = copilot_terminal_launch(&row, None).unwrap();
+    let launch = copilot_terminal_launch(&row).unwrap();
     assert!(unix_launch_command(&launch).ends_with(" copilot"));
 }

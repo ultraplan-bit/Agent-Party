@@ -24,10 +24,8 @@ use toml_edit::Value as TomlValue;
 
 use crate::app_config::AppType;
 use crate::codex_config::{
-    codex_config_auth_store_mode, codex_disables_web_search,
-    codex_live_auth_is_managed_chatgpt_login, codex_managed_oauth_marker_bytes,
-    get_codex_auth_path, get_codex_config_path, get_codex_managed_oauth_live_auth_marker_path,
-    get_codex_model_catalog_path, CodexAuthStoreMode,
+    codex_config_auth_store_mode, codex_disables_web_search, get_codex_auth_path,
+    get_codex_config_path, get_codex_model_catalog_path, CodexAuthStoreMode,
 };
 use crate::config::sorted_json_bytes;
 use crate::database::Database;
@@ -41,28 +39,19 @@ use crate::live::project::codex::{
 use crate::mode::operation::{AppWrite, FileChange, OperationReport};
 use crate::mode::state::{op, Contract, PendingTarget};
 use crate::provider::Provider;
-use crate::proxy::providers::codex_oauth_auth::CodexLiveAuthSwitchGuard;
-use crate::proxy::providers::codex_oauth_auth::CodexOAuthManager;
 use crate::services::subscription::CodexKeychainLogin;
-use std::sync::Arc;
 
 use super::codex_login::{self, AuthInput, AuthPlan, AuthTarget, LoginStash, STASH_FILENAME};
 use super::codex_official_models::{NativeRows, OfficialLogin};
-use super::ProviderService;
 
 fn app() -> &'static str {
     AppType::Codex.as_str()
 }
 
-/// 官方卡：`category == "official"`，或按 `is_codex_official_provider` 认出来的（早期
-/// 绑定托管账号时没存 category 的卡）。
+/// 官方卡：`category == "official"`，或按 `is_codex_official_provider` 认出来的。
 pub(crate) fn is_official(provider: &Provider) -> bool {
     provider.has_official_category()
         || crate::proxy::providers::is_codex_official_provider(provider)
-}
-
-fn managed_account(provider: &Provider) -> Option<String> {
-    ProviderService::managed_codex_oauth_account_id(provider)
 }
 
 /// 常驻 CPA 给 Codex 的地址（带 `/v1`）：官方直连时写休眠表用。
@@ -133,17 +122,13 @@ impl<'a> Owner<'a> {
     }
 }
 
-/// 拿写锁之前准备好的托管账号凭据和官方模型行。
+/// 拿写锁之前准备好的官方模型行。
 #[derive(Default)]
 pub(crate) struct Prepared {
-    /// 目标托管账号和它的登录。
-    target_login: Option<(String, Value)>,
-    /// 要切走的托管账号，和采纳 CLI 轮换后记下的盘上 refresh token。
-    outgoing: Option<(String, CodexLiveAuthSwitchGuard)>,
-    /// 官方做路由、又发布了 Stack 模型时目录里的官方行（[`prepare_official_rows`]）。
+    /// 官方做路由、又发布了模型时目录里的官方行。
     native: Option<NativeRows>,
-    /// 钥匙串里 Codex 的登录，在拿锁之前读好（见 [`prepare_official_rows`]）：钥匙串不归
-    /// 写锁管，`security` 还可能弹出授权对话框，不能让写锁等着用户点。锁里没有就当读不出。
+    /// 钥匙串里 Codex 的登录，在拿锁之前读好：钥匙串不归写锁管，
+    /// `security` 还可能弹出授权对话框，不能让写锁等着用户点。锁里没有就当读不出。
     keychain: Option<CodexKeychainLogin>,
 }
 
@@ -154,48 +139,10 @@ fn target_provider<'a>(target: &Target<'a>) -> Option<&'a Provider> {
     }
 }
 
-fn target_account(target: &Target<'_>) -> Option<String> {
-    target_provider(target)
-        .filter(|provider| is_official(provider))
-        .and_then(managed_account)
-}
-
-/// 取目标托管账号的登录（必要时刷新 token），并在切走托管账号前采纳 Codex CLI 轮换过的
-/// refresh token。都可能联网，所以在拿写锁之前做。
-pub(crate) fn prepare(
-    manager: &Arc<CodexOAuthManager>,
-    owner: &Owner<'_>,
-    target: &Target<'_>,
-) -> Result<Prepared, AppError> {
-    // 托管凭据刷新会同步写 live auth；先拒绝不可读暂存，锁内执行时仍需重新校验。
+/// 写锁前的准备工作：先校验登录暂存是否可读。
+pub(crate) fn prepare(_owner: &Owner<'_>, _target: &Target<'_>) -> Result<Prepared, AppError> {
     load_stash(&DeviceStore::for_device())?;
-    let target_account = target_account(target);
-    let target_login = match &target_account {
-        Some(account) => Some((
-            account.clone(),
-            super::live::get_codex_managed_oauth_live_auth_value(manager.clone(), account.clone())?,
-        )),
-        None => None,
-    };
-    let outgoing = match owner
-        .provider()
-        .and_then(managed_account)
-        .filter(|account| target_account.as_ref() != Some(account))
-    {
-        Some(account) => {
-            let guard = super::live::prepare_codex_managed_oauth_live_auth_switch_away(
-                manager.clone(),
-                account.clone(),
-            )?;
-            Some((account, guard))
-        }
-        None => None,
-    };
-    Ok(Prepared {
-        target_login,
-        outgoing,
-        ..Prepared::default()
-    })
+    Ok(Prepared::default())
 }
 
 /// 放到阻塞线程池里做，不占异步运行时的工作线程。
@@ -223,7 +170,7 @@ fn predicted_auth(
     let stash = load_stash(&DeviceStore::for_device())?.stash;
     let auth_plan = codex_login::plan(AuthInput {
         live: live.as_ref(),
-        live_is_managed: live_is_managed(prepared, live.as_ref()),
+        live_is_managed: false,
         third_party_keys: &planned.retired_keys,
         leaving_official: planned.leaving_official.as_ref(),
         target: auth_target(&planned.auth, op::SWITCH),
@@ -289,28 +236,6 @@ pub(crate) fn read_config_text() -> String {
         .unwrap_or_default()
 }
 
-/// live 的 `auth.json` 是不是这次涉及的托管账号的登录（切走时要清掉，不进暂存）。已被
-/// 删除的托管账号放弃了所有权：它留在盘上的登录按用户自己的登录处理。
-fn live_is_managed(prepared: &Prepared, live: Option<&Value>) -> bool {
-    let managed_accounts: Vec<&str> = prepared
-        .outgoing
-        .iter()
-        .filter(|(_, guard)| !matches!(guard, CodexLiveAuthSwitchGuard::MissingAccount))
-        .map(|(account, _)| account.as_str())
-        .chain(
-            prepared
-                .target_login
-                .iter()
-                .map(|(account, _)| account.as_str()),
-        )
-        .collect();
-    live.is_some_and(|auth| {
-        managed_accounts
-            .iter()
-            .any(|account| codex_live_auth_is_managed_chatgpt_login(auth, account))
-    })
-}
-
 /// 这次操作切到第三方时是否保留 `auth.json` 里的登录。退出 Agent Party 时的分离只是临时
 /// 指回直连，下次启动还要接上代理：照保留登录开关删掉登录，Agent Party 关着时 Codex 桌面版
 /// 没有 ChatGPT 登录就续不了会话，接上后也回不来（#8431）。
@@ -327,7 +252,6 @@ fn auth_target<'a>(goal: &'a AuthGoal, op_name: &str) -> AuthTarget<'a> {
             restore_last: op_name == op::ENTER || op_name == op::ATTACH,
         },
         AuthGoal::Official(row_auth) => AuthTarget::Official { row_auth },
-        AuthGoal::Managed(auth) => AuthTarget::Managed { auth },
     }
 }
 
@@ -335,7 +259,7 @@ pub(super) fn project(provider: &Provider) -> Result<CodexProjection, AppError> 
     CodexProjection::of(&RowInput {
         settings: &provider.settings_config,
         official: is_official(provider),
-        proxy_injected_oauth: provider.uses_proxy_injected_oauth(),
+        proxy_injected_oauth: false,
     })
 }
 
@@ -457,11 +381,6 @@ pub(crate) fn run_with_edits(
     let write = AppWrite::begin(db, app())?;
     let store = &write.store;
 
-    // 切走的托管账号：采纳之后 CLI 又刷新了就停下，免得删掉新 token。
-    if let Some((account, outgoing)) = &prepared.outgoing {
-        outgoing.ensure_unchanged(account)?;
-    }
-
     // auth.json 读不了（比如被换成了目录）：不碰它，其余照常写。
     let auth_path = get_codex_auth_path();
     let (auth_pre, auth_readable) = match read_current(&auth_path) {
@@ -474,11 +393,6 @@ pub(crate) fn run_with_edits(
     let live_auth = auth_pre
         .as_deref()
         .map(|bytes| serde_json::from_slice::<Value>(bytes).unwrap_or(Value::Null));
-    let live_is_managed = live_is_managed(prepared, live_auth.as_ref());
-    let outgoing_missing = prepared
-        .outgoing
-        .as_ref()
-        .is_some_and(|(_, guard)| matches!(guard, CodexLiveAuthSwitchGuard::MissingAccount));
 
     let LoadedStash {
         stash,
@@ -487,7 +401,7 @@ pub(crate) fn run_with_edits(
     let preserve = preserve_login(op);
     let auth_plan = codex_login::plan(AuthInput {
         live: live_auth.as_ref(),
-        live_is_managed,
+        live_is_managed: false,
         third_party_keys: &planned.retired_keys,
         leaving_official: planned.leaving_official.as_ref(),
         target: auth_target(&planned.auth, op),
@@ -555,21 +469,6 @@ pub(crate) fn run_with_edits(
         });
     let auth_patch = auth_patch.transpose()?;
 
-    let marker_path = get_codex_managed_oauth_live_auth_marker_path();
-    let marker_pre = read_current(&marker_path)?;
-    let marker_patch = match (&prepared.target_login, &auth_plan.auth) {
-        (Some((account, login)), Some(Some(written))) if written == login => {
-            codex_managed_oauth_marker_bytes(login, account)?
-                .map(|bytes| guarded(marker_pre.as_deref(), WholeFile::Write(bytes)))
-        }
-        _ if marker_pre.is_some()
-            && ((live_is_managed && auth_plan.auth == Some(None)) || outgoing_missing) =>
-        {
-            Some(guarded(marker_pre.as_deref(), WholeFile::Delete))
-        }
-        _ => None,
-    };
-
     let stash_patch = auth_plan
         .stash
         .as_ref()
@@ -606,12 +505,6 @@ pub(crate) fn run_with_edits(
             patch,
         });
     }
-    if let Some(patch) = &marker_patch {
-        changes.push(FileChange {
-            file: LiveFile::private(&marker_path),
-            patch,
-        });
-    }
     if let Some(patch) = &stash_patch {
         changes.push(FileChange {
             file: LiveFile::private(store.file(STASH_FILENAME)),
@@ -628,14 +521,13 @@ pub(crate) fn run_with_edits(
 /// 直连写入：`prepare` → `plan` → `run`。
 pub(crate) fn write_direct(
     db: &Database,
-    manager: &Arc<CodexOAuthManager>,
     op: &str,
     owner: Owner<'_>,
     target: Option<&Provider>,
     pending: PendingTarget,
 ) -> Result<OperationReport, AppError> {
     let target = Target::Direct(target);
-    let prepared = prepare(manager, &owner, &target)?;
+    let prepared = prepare(&owner, &target)?;
     let planned = plan(db, &owner, &target, &prepared)?;
     run(db, op, planned, &prepared, pending)
 }

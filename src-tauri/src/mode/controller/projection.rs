@@ -180,8 +180,7 @@ pub(super) async fn write_proxy(
                 contract = contract::claude(&projection);
             }
             let unchanged = !force && live_now.has_contract(&contract.key);
-            let mut patch = direct_patch(live_now.claude_exclusive_owner().as_ref(), &projection);
-            crate::services::provider::claude_official::strip_from_patch(&mut patch);
+            let patch = direct_patch(live_now.claude_exclusive_owner().as_ref(), &projection);
             target.contract = Some(contract);
             claude_direct::run(
                 &state.db,
@@ -217,8 +216,7 @@ pub(super) async fn write_proxy(
                 base_url: &cpa_v1_url,
                 api_key: &client_api_key,
             };
-            let prepared =
-                codex_direct::prepare(&state.codex_oauth_manager, &owner, &spec).map_err(err)?;
+            let prepared = codex_direct::prepare(&owner, &spec).map_err(err)?;
             let planned = codex_direct::plan(&state.db, &owner, &spec, &prepared).map_err(err)?;
             let unchanged = !force && live_now.has_contract(&planned.contract.key);
             target.contract = Some(planned.contract.clone());
@@ -290,20 +288,16 @@ pub(super) fn write_direct(
             let empty = ClaudeProjection::default();
             let projection = usable_direct(app, direct.as_ref())
                 .map(|provider| ClaudeProjection::of(&provider.settings_config));
-            let mut patch = direct_patch(
+            let patch = direct_patch(
                 live_now.claude_exclusive_owner().as_ref(),
                 projection.as_ref().unwrap_or(&empty),
             );
-            crate::services::provider::claude_official::strip_from_patch(&mut patch);
-            let login_target = usable_direct(app, direct.as_ref()).filter(|_| op_name == op::EXIT);
-            crate::services::provider::claude_official::with_login_switch(login_target, || {
-                claude_direct::run(
-                    &state.db,
-                    op_name,
-                    attached.then_some(&patch),
-                    pending_target,
-                )
-            })
+            claude_direct::run(
+                &state.db,
+                op_name,
+                attached.then_some(&patch),
+                pending_target,
+            )
             .map_err(err)?;
         }
         AppType::Codex => {
@@ -315,7 +309,6 @@ pub(super) fn write_direct(
             let owner = live_now.codex_owner();
             if let Err(error) = codex_direct::write_direct(
                 &state.db,
-                &state.codex_oauth_manager,
                 op_name,
                 owner,
                 target,
@@ -324,7 +317,6 @@ pub(super) fn write_direct(
                 log::warn!("写回直连的 Codex 配置失败，只清空关键字段: {error}");
                 codex_direct::write_direct(
                     &state.db,
-                    &state.codex_oauth_manager,
                     op_name,
                     owner,
                     None,

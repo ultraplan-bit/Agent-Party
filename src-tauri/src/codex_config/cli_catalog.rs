@@ -32,6 +32,7 @@ pub(super) const CODEX_DESKTOP_CLI_IN_BUNDLE: &[&str] = &[
 ];
 
 /// 新结构的 bundle 里，自带 CLI 的包描述（`version` 字段就是它的版本）。旧结构没有。
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) const CODEX_DESKTOP_CLI_PACKAGE_IN_BUNDLE: &str =
     "Contents/Resources/codex-cli/codex-package.json";
 
@@ -42,10 +43,12 @@ pub(super) const CODEX_DESKTOP_CLI_PACKAGE_IN_BUNDLE: &str =
 ///
 /// 桌面版自动更新后、用它建新对话之前，Codex 线程里记的还都是旧版本，而只装桌面版的人 PATH
 /// 上又没有 `codex`：不看这里就一直按旧版本拉官方模型列表。版本号认不认得由调用方判断。
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn codex_desktop_cli_versions() -> Vec<String> {
     codex_desktop_cli_versions_in(&get_home_dir())
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn codex_desktop_cli_versions_in(home: &Path) -> Vec<String> {
     let mut versions = Vec::new();
     for bundle in CODEX_DESKTOP_APP_BUNDLES {
@@ -79,6 +82,7 @@ pub(super) fn codex_desktop_cli_versions_in(home: &Path) -> Vec<String> {
 
 /// `versions_dir` 下装着 `exe` 的子目录名（桌面版按版本号建目录）。
 #[cfg(any(windows, test))]
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn codex_cli_version_dir_names(versions_dir: &Path, exe: &str) -> Vec<String> {
     let Ok(entries) = fs::read_dir(versions_dir) else {
         return Vec::new();

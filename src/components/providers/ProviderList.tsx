@@ -54,13 +54,6 @@ import { extractProviderBaseUrl } from "@/utils/codexConfigUtils";
 import { usePiCurrentState } from "@/lib/query/pi";
 import { isOfficialAccount } from "@/utils/providerCapabilities";
 import { isHermesReadOnlyProvider } from "@/config/hermesProviderPresets";
-import { isWorkBuddyOfficial } from "@/components/providers/workbuddyOfficial";
-import { useWorkBuddyOfficial } from "@/components/providers/useWorkBuddyOfficial";
-import {
-  DshAccountCard,
-  accountName as dshAccountName,
-  useDshAccountStatus,
-} from "@/components/providers/DshAccount";
 import {
   buildAdditiveSections,
   buildLaunchSections,
@@ -182,12 +175,6 @@ export function ProviderList({
     appId === "omp" ? "omp" : "pi",
   );
   const isPiStateReady = !appHas(appId, "piFamily") || isPiCurrentStateSuccess;
-  // WorkBuddy 官方登录卡：有这种卡时才去读账号和运行状态
-  const hasWorkBuddyOfficial =
-    appId === "workbuddy" &&
-    Object.values(providers).some((provider) => isWorkBuddyOfficial(provider));
-  const { state: workbuddyOfficial, switchTo: switchWorkBuddyAccount } =
-    useWorkBuddyOfficial(hasWorkBuddyOfficial);
   // 累加式应用要等 live 里有哪些供应商读回来（成功或失败）才知道卡片该进哪个分区；
   // 在那之前按加载中画骨架，不然卡片先全落进「可添加」，读回来再整体搬到「已添加」。
   // 一张卡都没有时不用等，直接出空状态
@@ -344,19 +331,6 @@ export function ProviderList({
 
   const searchKeyword = isSearchOpen ? searchTerm.trim().toLowerCase() : "";
 
-  // DSH 登录了 DeepSeek 账号时，「已添加」最前面画一张官方账号卡（不是供应商行，见 DshAccountCard）
-  const { data: dshAccount } = useDshAccountStatus(appId === "dsh");
-  const dshAccountCard =
-    appId === "dsh" && dshAccount?.signedIn ? dshAccount : null;
-  const showDshAccountCard = Boolean(
-    dshAccountCard &&
-      (!searchKeyword ||
-        ["deepseek", dshAccountName(dshAccountCard, "")]
-          .join("\n")
-          .toLowerCase()
-          .includes(searchKeyword)),
-  );
-
   // 关掉面板就不再过滤：搜索词留着，下次打开还在，但列表不会悄悄少几家
   const filteredProviders = useMemo(() => {
     const keyword = searchKeyword;
@@ -431,9 +405,7 @@ export function ProviderList({
           hermesLiveIds.includes(provider.id)),
       piStateUnavailable: appHas(appId, "piFamily") && !isPiStateReady,
       kimiCurrentId: currentProviderId,
-      workbuddyOfficial,
       copilotDefaultId: appId === "copilot" ? currentProviderId : null,
-      extraAdded: showDshAccountCard ? 1 : 0,
       actions: {
         add: onSwitch,
         remove: (provider) =>
@@ -445,7 +417,6 @@ export function ProviderList({
             ? onDisableOmoSlim?.()
             : onDisableOmo?.(),
         setDefault: (provider, modelId) => onSetAsDefault?.(provider, modelId),
-        switchAccount: (provider) => void switchWorkBuddyAccount(provider),
         openTerminal: (provider) => onOpenTerminal?.(provider),
       },
     });
@@ -467,14 +438,11 @@ export function ProviderList({
     hermesModelConfig?.provider,
     isPiStateReady,
     currentProviderId,
-    showDshAccountCard,
     onRemoveFromConfig,
     onDelete,
     onDisableOmo,
     onDisableOmoSlim,
     onSetAsDefault,
-    workbuddyOfficial,
-    switchWorkBuddyAccount,
   ]);
 
   const piStateRawError =
@@ -547,7 +515,7 @@ export function ProviderList({
     );
   }
 
-  if (sortedProviders.length === 0 && !dshAccountCard) {
+  if (sortedProviders.length === 0) {
     return (
       <div className="space-y-4">
         {piStateErrorNotice}
@@ -685,9 +653,7 @@ export function ProviderList({
   const hostedSearch = searchSlot !== undefined;
   const leadSection = sections[0];
   const liftLeadTitle =
-    !hostedSearch &&
-    Boolean(leadSection?.title) &&
-    (filteredProviders.length > 0 || showDshAccountCard);
+    !hostedSearch && Boolean(leadSection?.title) && filteredProviders.length > 0;
   const showListHeader =
     !hostedSearch && (Boolean(leadSection?.title) || isSearchOpen);
 
@@ -712,7 +678,7 @@ export function ProviderList({
         </div>
       )}
 
-      {filteredProviders.length === 0 && !showDshAccountCard ? (
+      {filteredProviders.length === 0 ? (
         <div className="rounded-panel border border-dashed border-border px-6 py-8 text-center text-body text-fg-2">
           {t("provider.noSearchResults", {
             defaultValue: "No providers match your search.",
@@ -730,12 +696,7 @@ export function ProviderList({
               {section.title && !(index === 0 && liftLeadTitle) && (
                 <div className="pt-1">{renderSectionTitle(section)}</div>
               )}
-              {section.key === "added" &&
-                showDshAccountCard &&
-                dshAccountCard && <DshAccountCard status={dshAccountCard} />}
-              {section.items.length === 0 &&
-              section.emptyText &&
-              !(section.key === "added" && showDshAccountCard) ? (
+              {section.items.length === 0 && section.emptyText ? (
                 <div className="rounded-panel border border-dashed border-border px-4 py-3 text-caption text-fg-3">
                   {section.emptyText}
                 </div>

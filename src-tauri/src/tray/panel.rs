@@ -59,11 +59,8 @@ fn cached_reset_credits(
             .map(|credits| credits.expires_at.len())
     };
     match source? {
-        TrayUsageSource::ManagedCodex(account_id) => {
-            usage_cache.with_codex_oauth(account_id, count).flatten()
-        }
         TrayUsageSource::Subscription => usage_cache.with_subscription(app_type, count).flatten(),
-        TrayUsageSource::ClaudeAccount(_) | TrayUsageSource::Script => None,
+        TrayUsageSource::Script => None,
     }
 }
 

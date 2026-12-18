@@ -16,6 +16,7 @@ use crate::database::Database;
 
 use super::{BundledSkip, Env, Fetch, OfficialLogin};
 
+const CODEX_OAUTH_MODELS_URL: &str = "https://chatgpt.com/backend-api/codex/models";
 const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 /// 取版本时看 Codex 最近创建的这么多个线程：够覆盖最近用过的各个客户端，又不让早已
@@ -189,7 +190,7 @@ fn fetch_models(login: &OfficialLogin, version: &str, etag: Option<&str>) -> Fet
     let run = move || {
         tauri::async_runtime::block_on(async move {
             let mut request = crate::proxy::http_client::get()
-                .get(crate::services::codex_oauth_models::CODEX_OAUTH_MODELS_URL)
+                .get(CODEX_OAUTH_MODELS_URL)
                 .query(&[("client_version", version.as_str())])
                 .header("Authorization", format!("Bearer {access_token}"))
                 .header("ChatGPT-Account-Id", account_id)

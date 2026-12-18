@@ -50,11 +50,6 @@ impl ProviderService {
                     return Ok(state.db.get_provider_rows(&app_type)?.readable);
                 }
             };
-            let nicknames = if app_type == AppType::Kimi {
-                crate::services::kimi_oauth::account_nicknames()
-            } else {
-                Default::default()
-            };
             for (id, config) in &native {
                 if !saved.contains_key(id) {
                     let name = config.get("name").and_then(Value::as_str).unwrap_or(id);
@@ -73,10 +68,7 @@ impl ProviderService {
                 }
                 Self::set_provider_live_config_managed(provider, native.contains_key(id));
                 if app_type == AppType::Kimi {
-                    crate::kimi_config::normalize_provider_identity(
-                        provider,
-                        nicknames.get(id).map(String::as_str),
-                    );
+                    crate::kimi_config::normalize_provider_identity(provider, None);
                 }
                 state.db.save_provider(&app_type, provider)?;
             }

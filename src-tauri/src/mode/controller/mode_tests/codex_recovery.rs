@@ -155,55 +155,30 @@ async fn codex_unsupported_login_stashes_block_prediction_and_writes_without_cha
 
 #[tokio::test]
 #[serial]
-async fn codex_invalid_stash_is_rejected_before_managed_account_access() {
-    use crate::provider::{AuthBinding, AuthBindingSource, ProviderMeta};
+async fn codex_invalid_stash_is_rejected_before_write() {
     use crate::services::provider::codex_direct::{self, Owner, Target};
 
     let _home = Home::new();
     seed_codex(CODEX_USER_LIVE, Some(&chatgpt_login("native")));
-    let state = state_with(AppType::Codex, &codex_a_b(), "a").await;
-    let mut managed = codex_official();
-    managed.meta = Some(ProviderMeta {
-        auth_binding: Some(AuthBinding {
-            source: AuthBindingSource::ManagedAccount,
-            auth_provider: Some("codex_oauth".to_string()),
-            account_id: Some("missing-managed-account".to_string()),
-        }),
-        ..Default::default()
-    });
-    let target = Target::Direct(Some(&managed));
+    let _state = state_with(AppType::Codex, &codex_a_b(), "a").await;
+    let official = codex_official();
+    let target = Target::Direct(Some(&official));
     let stash = DeviceStore::for_device().file("codex-login-stash.json");
     fs::create_dir_all(stash.parent().unwrap()).unwrap();
-    fs::write(&stash, br#"{"version":1,"logins":{}}"#).unwrap();
-    let error = codex_direct::prepare(&state.codex_oauth_manager, &Owner::None, &target)
-        .err()
-        .expect("missing managed account");
-    assert!(
-        error.to_string().contains("missing-managed-account"),
-        "{error}"
-    );
-
     let broken = br#"{"version":0,"logins":{}}"#;
     fs::write(&stash, broken).unwrap();
     let auth_before = fs::read(codex_auth_path()).unwrap();
     let config_before = fs::read(codex_config_path()).unwrap();
-    let accounts = crate::config::get_app_config_dir().join("codex_oauth_auth.json");
-    let accounts_before = fs::read(&accounts).ok();
-    let error = codex_direct::prepare(&state.codex_oauth_manager, &Owner::None, &target)
+    let error = codex_direct::prepare(&Owner::None, &target)
         .err()
-        .expect("stash rejected before token preparation");
+        .expect("broken stash should be rejected");
     assert!(
         error.to_string().contains("codex-login-stash.json"),
-        "{error}"
-    );
-    assert!(
-        !error.to_string().contains("missing-managed-account"),
         "{error}"
     );
     assert_eq!(fs::read(codex_auth_path()).unwrap(), auth_before);
     assert_eq!(fs::read(codex_config_path()).unwrap(), config_before);
     assert_eq!(fs::read(&stash).unwrap(), broken);
-    assert_eq!(fs::read(&accounts).ok(), accounts_before);
 }
 
 #[tokio::test]

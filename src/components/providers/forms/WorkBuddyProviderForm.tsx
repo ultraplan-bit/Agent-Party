@@ -4,11 +4,7 @@ import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import JsonEditor from "@/components/JsonEditor";
-import {
-  WORKBUDDY_ACCOUNT_AUTH_PROVIDER,
-  type WorkBuddySettingsConfig,
-} from "@/config/workbuddyProviderPresets";
-import { WorkBuddyOfficialSection } from "./WorkBuddyOfficialSection";
+import { type WorkBuddySettingsConfig } from "@/config/workbuddyProviderPresets";
 import { BasicFormFields, REQUIRED_LABEL } from "./BasicFormFields";
 import { ProviderPresetSelector } from "./ProviderPresetSelector";
 import { ApiKeySection, EndpointField, RawConfigCollapsible } from "./shared";
@@ -49,7 +45,6 @@ export function WorkBuddyProviderForm({
     preset,
     category,
     isOfficial,
-    accountId,
     busy,
     setBusy,
     error,
@@ -63,7 +58,6 @@ export function WorkBuddyProviderForm({
     form,
     models,
     ready,
-    chooseAccount,
     update,
     choosePreset,
   } = draft;
@@ -82,14 +76,7 @@ export function WorkBuddyProviderForm({
               await onSubmit({
                 ...identity,
                 name: identity.name.trim(),
-                meta: {
-                  ...initialData?.meta,
-                  authBinding: {
-                    source: "managed_account",
-                    authProvider: WORKBUDDY_ACCOUNT_AUTH_PROVIDER,
-                    accountId: accountId ?? undefined,
-                  },
-                },
+                meta: initialData?.meta,
                 providerKey: isEdit
                   ? providerId
                   : officialKey(existing?.providers ?? {}),
@@ -193,12 +180,7 @@ export function WorkBuddyProviderForm({
             }
           />
 
-          {isOfficial ? (
-            <WorkBuddyOfficialSection
-              value={accountId}
-              onChange={chooseAccount}
-            />
-          ) : (
+          {!isOfficial && (
             <>
               <ApiKeySection
                 id="workbuddy-api-key"

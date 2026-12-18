@@ -321,7 +321,7 @@ pub(crate) fn normalize(app: &AppType, text: &str, strict: bool) -> Result<Strin
         let valid = match &document {
             NativeDocument::Json(value) => value.get(*container).is_none_or(Value::is_object),
             NativeDocument::Toml(value) => value
-                .get(*container)
+                .get(container)
                 .is_none_or(|item| item.as_table_like().is_some()),
         };
         if !valid {
@@ -369,7 +369,7 @@ pub(crate) fn normalize(app: &AppType, text: &str, strict: bool) -> Result<Strin
                 .and_then(Value::as_object)
                 .is_some_and(|value| value.is_empty()),
             NativeDocument::Toml(value) => value
-                .get(*container)
+                .get(container)
                 .and_then(Item::as_table_like)
                 .is_some_and(|value| value.is_empty()),
         };

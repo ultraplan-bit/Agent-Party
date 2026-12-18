@@ -2,9 +2,11 @@ pub mod adapter;
 pub mod library;
 mod opencode;
 
+#[cfg(test)]
+pub use library::CpaModelAlias;
 pub use library::{
-    CpaModelAlias, CpaPoolConfig, ProviderAppBinding, ProviderAuth, ProviderProtocol,
-    ProviderReference, TargetMode, UnifiedConnection, UnifiedProvider,
+    CpaPoolConfig, ProviderAppBinding, ProviderAuth, ProviderProtocol, ProviderReference,
+    TargetMode, UnifiedConnection, UnifiedProvider,
 };
 pub use opencode::{OpenCodeConfigFormat, OpenCodeProviderConfig};
 
@@ -13,8 +15,6 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
-
-use crate::provider_kind::ProviderKind;
 
 pub(crate) fn parse_billing_multiplier(raw: &str) -> Result<rust_decimal::Decimal, String> {
     let raw = raw.trim();
@@ -110,35 +110,6 @@ impl Provider {
         }
     }
 
-    pub fn is_codex_oauth(&self) -> bool {
-        ProviderKind::declared(self) == Some(ProviderKind::CodexOAuth)
-    }
-
-    pub fn is_xai_oauth(&self) -> bool {
-        ProviderKind::declared(self) == Some(ProviderKind::XaiOAuth)
-    }
-
-    pub fn is_github_copilot(&self) -> bool {
-        ProviderKind::of(self) == Some(ProviderKind::GitHubCopilot)
-    }
-
-    pub fn uses_managed_account_auth(&self) -> bool {
-        self.is_github_copilot()
-            || self.is_codex_oauth()
-            || self.is_xai_oauth()
-            || self.claude_base_url_contains("chatgpt.com/backend-api/codex")
-    }
-
-    /// Third-party managed OAuth (xai_oauth, github_copilot, …): the real
-    /// credential is injected per-request by the local proxy, so the card is
-    /// keyless by design and its stored config is only an upstream snapshot.
-    /// `codex_oauth` is deliberately excluded — the official ChatGPT login
-    /// in auth.json IS its credential, so the `requires_openai_auth = true`
-    /// fallback is its correct shape, never a legacy leftover.
-    pub fn uses_proxy_injected_oauth(&self) -> bool {
-        self.is_xai_oauth() || self.is_github_copilot()
-    }
-
     /// Whether the provider form's "auth field" was explicitly set to
     /// ANTHROPIC_API_KEY. The form only persists `meta.apiKeyField` for the
     /// non-default choice, so `None` means the default ANTHROPIC_AUTH_TOKEN.
@@ -153,14 +124,6 @@ impl Provider {
     /// The stored OpenCode source format; only native declarations record one.
     pub fn opencode_config_format(&self) -> Option<OpenCodeConfigFormat> {
         self.meta.as_ref().and_then(|m| m.opencode_config_format)
-    }
-
-    fn claude_base_url_contains(&self, needle: &str) -> bool {
-        self.settings_config
-            .pointer("/env/ANTHROPIC_BASE_URL")
-            .and_then(|value| value.as_str())
-            .map(|base_url| base_url.contains(needle))
-            .unwrap_or(false)
     }
 
     pub fn codex_fast_mode_enabled(&self) -> bool {
@@ -439,31 +402,6 @@ pub struct UsageResult {
     pub error: Option<String>,
 }
 
-/// 认证绑定来源
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum AuthBindingSource {
-    /// 从 provider 自身配置读取认证信息（默认）
-    #[default]
-    ProviderConfig,
-    /// 使用托管账号认证（如 GitHub Copilot OAuth）
-    ManagedAccount,
-}
-
-/// 通用认证绑定
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct AuthBinding {
-    /// 认证来源
-    #[serde(default)]
-    pub source: AuthBindingSource,
-    /// 托管认证供应商标识（如 github_copilot）
-    #[serde(rename = "authProvider", skip_serializing_if = "Option::is_none")]
-    pub auth_provider: Option<String>,
-    /// 托管账号 ID；为空表示跟随该认证供应商的默认账号
-    #[serde(rename = "accountId", skip_serializing_if = "Option::is_none")]
-    pub account_id: Option<String>,
-}
-
 /// Claude Desktop 3P 写入模式。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -573,16 +511,6 @@ pub struct ProviderMeta {
     /// - "openai_responses": OpenAI Responses API 格式，需要转换
     #[serde(rename = "apiFormat", skip_serializing_if = "Option::is_none")]
     pub api_format: Option<String>,
-    /// Codex Copilot only: absent or auto prefers advertised Responses, then Chat.
-    /// Legacy `apiFormat` does not imply an explicit Copilot protocol override.
-    #[serde(
-        rename = "codexCopilotApiFormat",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub codex_copilot_api_format: Option<String>,
-    /// 通用认证绑定（provider_config / managed_account）
-    #[serde(rename = "authBinding", skip_serializing_if = "Option::is_none")]
-    pub auth_binding: Option<AuthBinding>,
     /// Claude 认证字段名（"ANTHROPIC_AUTH_TOKEN" 或 "ANTHROPIC_API_KEY"）
     #[serde(rename = "apiKeyField", skip_serializing_if = "Option::is_none")]
     pub api_key_field: Option<String>,
@@ -655,10 +583,6 @@ pub struct ProviderMeta {
         skip_serializing_if = "Option::is_none"
     )]
     pub opencode_config_format: Option<OpenCodeConfigFormat>,
-    /// 供应商类型标识（用于特殊供应商检测）
-    /// - "github_copilot": GitHub Copilot 供应商
-    #[serde(rename = "providerType", skip_serializing_if = "Option::is_none")]
-    pub provider_type: Option<String>,
     /// Stack 模式下这家 Claude Code 供应商发布的模型（`mode::stack`）。`None` 是没配列表，
     /// 按模型映射（`ANTHROPIC_MODEL` 和各档）发布；空列表是用户清空了，什么都不发布。
     #[serde(
@@ -717,19 +641,6 @@ impl ProviderMeta {
     /// 经校验的 Provider 级自定义 User-Agent。见 [`parse_custom_user_agent`]。
     pub fn custom_user_agent_header(&self) -> Result<Option<HeaderValue>, InvalidHeaderValue> {
         parse_custom_user_agent(self.custom_user_agent.as_deref())
-    }
-
-    /// 解析指定托管认证供应商绑定的账号 ID。
-    pub fn managed_account_id_for(&self, auth_provider: &str) -> Option<String> {
-        if let Some(binding) = self.auth_binding.as_ref() {
-            if binding.source == AuthBindingSource::ManagedAccount
-                && binding.auth_provider.as_deref() == Some(auth_provider)
-            {
-                return binding.account_id.clone();
-            }
-        }
-
-        None
     }
 }
 

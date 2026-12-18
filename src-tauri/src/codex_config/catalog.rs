@@ -360,6 +360,7 @@ pub(crate) fn codex_single_model_catalog(
 }
 
 /// 一家第三方供应商发布的模型：行里的模型目录；没有配置目录时只有行的 `model`。
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn codex_published_specs(
     settings: &Value,
     config_text: &str,
@@ -380,6 +381,7 @@ pub(super) fn codex_published_specs(
 
 /// Stack 模型用：一家第三方供应商发布的模型名（按目录顺序）。`config_text` 是行里的
 /// `config`（只读顶层 `model`）。
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn codex_published_models(settings: &Value, config_text: &str) -> Vec<String> {
     codex_published_specs(settings, config_text)
         .into_iter()

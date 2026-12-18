@@ -12,9 +12,6 @@ import {
 } from "@/config/claudeDesktopProviderPresets";
 import { type FetchedModel } from "@/lib/api/model-fetch";
 import { providersApi } from "@/lib/api/providers";
-import { resolveManagedAccountId } from "@/lib/authBinding";
-import { useCopilotAuth, useCodexOauth, useXaiOauth } from "../hooks";
-import { isOAuthProviderType } from "@/config/constants";
 import {
   toClaudeReasoningEffortChoice,
   type ClaudeReasoningEffortChoice,
@@ -36,9 +33,7 @@ export function useDesktopProviderDraft(
   onSubmittingChange: ClaudeDesktopProviderFormProps["onSubmittingChange"],
 ) {
   const { t } = useTranslation();
-  const initialMode = isOAuthProviderType(initialData?.meta?.providerType)
-    ? "proxy"
-    : (initialData?.meta?.claudeDesktopMode ?? "direct");
+  const initialMode = initialData?.meta?.claudeDesktopMode ?? "direct";
   const [mode, setMode] = useState<"direct" | "proxy">(initialMode);
   const [apiFormat, setApiFormat] = useState<ClaudeApiFormat>(
     initialData?.meta?.apiFormat ?? "anthropic",
@@ -58,18 +53,6 @@ export function useDesktopProviderDraft(
     envString(initialData?.settingsConfig, "ANTHROPIC_API_KEY")
       ? "ANTHROPIC_API_KEY"
       : "ANTHROPIC_AUTH_TOKEN",
-  );
-  const [selectedGitHubAccountId, setSelectedGitHubAccountId] = useState<
-    string | null
-  >(() => resolveManagedAccountId(initialData?.meta, "github_copilot"));
-  const [selectedCodexAccountId, setSelectedCodexAccountId] = useState<
-    string | null
-  >(() => resolveManagedAccountId(initialData?.meta, "codex_oauth"));
-  const [selectedXaiAccountId, setSelectedXaiAccountId] = useState<
-    string | null
-  >(() => resolveManagedAccountId(initialData?.meta, "xai_oauth"));
-  const [codexFastMode, setCodexFastMode] = useState<boolean>(
-    () => initialData?.meta?.codexFastMode ?? false,
   );
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(
     "custom",
@@ -167,32 +150,10 @@ export function useDesktopProviderDraft(
     }),
     [t],
   );
-  const activeProviderType =
-    activePreset?.providerType ?? initialData?.meta?.providerType;
-  // Codex/xAI OAuth ignore editable URLs and use fixed backend endpoints.
-  const usesAutomaticCopilotFormat =
-    activeProviderType === "github_copilot" ||
-    (activeProviderType !== "codex_oauth" &&
-      activeProviderType !== "xai_oauth" &&
-      baseUrl.includes("githubcopilot.com"));
-  const { isAuthenticated: isCopilotAuthenticated, accounts: copilotAccounts } =
-    useCopilotAuth();
-  const {
-    isAuthenticated: isCodexOauthAuthenticated,
-    defaultAccountId: codexOauthDefaultAccountId,
-    accounts: codexOauthAccounts,
-  } = useCodexOauth();
-  const {
-    isAuthenticated: isXaiOauthAuthenticated,
-    accounts: xaiOauthAccounts,
-  } = useXaiOauth();
   const isOfficial =
     initialData?.category === "official" ||
     activePreset?.category === "official";
-  const usesManagedOAuth =
-    activePreset?.requiresOAuth === true ||
-    isOAuthProviderType(activeProviderType);
-  const effectiveMode: "direct" | "proxy" = usesManagedOAuth ? "proxy" : mode;
+  const effectiveMode: "direct" | "proxy" = mode;
   const needsModelMapping = effectiveMode === "proxy";
   const routes = needsModelMapping ? proxyRoutes : directRoutes;
   const setRoutes = needsModelMapping ? setProxyRoutes : setDirectRoutes;
@@ -226,10 +187,7 @@ export function useDesktopProviderDraft(
     setApiFormat(preset.apiFormat ?? "anthropic");
     setReasoningEffort("auto");
 
-    const presetMode =
-      preset.requiresOAuth === true || isOAuthProviderType(preset.providerType)
-        ? "proxy"
-        : preset.mode;
+    const presetMode = preset.mode;
     setMode(presetMode);
     setDirectRoutes(
       presetMode === "direct" && preset.modelRoutes
@@ -326,7 +284,6 @@ export function useDesktopProviderDraft(
   };
 
   const handleModelMappingChange = (checked: boolean) => {
-    if (usesManagedOAuth) return;
     setMode(checked ? "proxy" : "direct");
     if (checked) {
       // 切到 proxy：只恢复/初始化映射模式自己的固定四档，不复用直连模型列表。
@@ -363,21 +320,6 @@ export function useDesktopProviderDraft(
     setProxyRoutes(normalizeProxyRows(defaultProxyRouteRows));
   }, [defaultProxyRouteRows, effectiveMode, proxyRoutes.length]);
 
-  // 托管 OAuth 供应商没有地址和 Key，模型列表走各自账号的接口（与 Claude Code 表单一致）。
-  // 换账号或换供应商（含切回普通供应商）后旧列表作废，在途请求的结果也丢弃。
-  const managedModelsRequestRef = useRef(0);
-  useEffect(() => {
-    managedModelsRequestRef.current += 1;
-    setFetchedModels([]);
-    setIsFetchingModels(false);
-  }, [
-    usesManagedOAuth,
-    activeProviderType,
-    selectedGitHubAccountId,
-    selectedCodexAccountId,
-    selectedXaiAccountId,
-  ]);
-
   return {
     initialMode,
     mode,
@@ -392,14 +334,6 @@ export function useDesktopProviderDraft(
     setApiKey,
     apiKeyField,
     setApiKeyField,
-    selectedGitHubAccountId,
-    setSelectedGitHubAccountId,
-    selectedCodexAccountId,
-    setSelectedCodexAccountId,
-    selectedXaiAccountId,
-    setSelectedXaiAccountId,
-    codexFastMode,
-    setCodexFastMode,
     selectedPresetId,
     setSelectedPresetId,
     activePreset,
@@ -419,17 +353,9 @@ export function useDesktopProviderDraft(
     form,
     presetEntries,
     presetCategoryLabels,
-    activeProviderType,
-    usesAutomaticCopilotFormat,
-    isCopilotAuthenticated,
-    copilotAccounts,
-    isCodexOauthAuthenticated,
-    codexOauthDefaultAccountId,
-    codexOauthAccounts,
-    isXaiOauthAuthenticated,
-    xaiOauthAccounts,
+    usesAutomaticCopilotFormat: false,
     isOfficial,
-    usesManagedOAuth,
+    usesManagedOAuth: false,
     effectiveMode,
     needsModelMapping,
     routes,
@@ -444,7 +370,6 @@ export function useDesktopProviderDraft(
     updateRoute,
     updateRouteModel,
     handleModelMappingChange,
-    managedModelsRequestRef,
   };
 }
 export type DesktopProviderDraft = ReturnType<typeof useDesktopProviderDraft>;

@@ -6,7 +6,6 @@ use crate::database::CLAUDE_DESKTOP_OFFICIAL_PROVIDER_ID;
 use crate::error::AppError;
 use crate::provider::ClaudeDesktopMode;
 use crate::provider::Provider;
-use crate::provider_kind::ProviderKind;
 use serde_json::Value;
 
 pub fn is_compatible_direct_provider(provider: &Provider) -> bool {
@@ -17,14 +16,9 @@ pub fn is_official_provider(provider: &Provider) -> bool {
     provider.id == CLAUDE_DESKTOP_OFFICIAL_PROVIDER_ID
 }
 
-/// 这张卡在直连模式下写不进去，要经本地路由：模型映射卡（上游模型名 Desktop 不认）、托管
-/// OAuth（凭据由路由注入）。和前端 `providerNeedsRouting`、托盘的 `provider_needs_routing`
-/// 是同一条规则。卡片上的 `claudeDesktopMode` 只说明这张卡是哪种，不再决定 Desktop 的模式
-/// （模式在 `live-state.json`，见 `mode::controller`）。
+/// 这张卡在直连模式下写不进去，要经本地路由：模型映射卡（上游模型名 Desktop 不认）。
 pub fn needs_routing(provider: &Provider) -> bool {
-    !is_official_provider(provider)
-        && (matches!(provider_mode(provider), ClaudeDesktopMode::Proxy)
-            || ProviderKind::declared(provider).is_some())
+    !is_official_provider(provider) && matches!(provider_mode(provider), ClaudeDesktopMode::Proxy)
 }
 
 pub fn direct_gateway_credentials(
@@ -108,14 +102,6 @@ pub fn validate_direct_provider(provider: &Provider) -> Result<(), AppError> {
             ));
         }
 
-        if ProviderKind::declared(provider).is_some() {
-            return Err(AppError::localized(
-                "claude_desktop.provider.type_unsupported",
-                "Claude Desktop 直连模式不支持需要本地代理转换的供应商",
-                "Claude Desktop direct mode does not support providers that require local proxy conversion",
-            ));
-        }
-
         if meta.is_full_url == Some(true) {
             return Err(AppError::localized(
                 "claude_desktop.provider.full_url_unsupported",
@@ -181,10 +167,6 @@ pub(super) fn has_proxy_base_url_and_key(provider: &Provider) -> bool {
         .and_then(Value::as_str)
         .map(str::trim)
         .is_some_and(|value| !value.is_empty());
-
-    if ProviderKind::declared(provider).is_some() {
-        return has_base_url;
-    }
 
     let has_key = env
         .and_then(|value| {

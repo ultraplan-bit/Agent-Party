@@ -231,8 +231,19 @@ pub(super) async fn query_gemini_quota(access_token: &str) -> Result<Subscriptio
         extra_usage: None,
         reset_credits: None,
         credits_balance: None,
-        plan_name: crate::services::agy_account::quota::code_assist_plan(&load_raw),
+        plan_name: code_assist_plan(&load_raw),
         error: None,
         queried_at: Some(now_millis()),
     })
+}
+
+fn code_assist_plan(load_raw: &[u8]) -> Option<String> {
+    let body: serde_json::Value = serde_json::from_slice(load_raw).ok()?;
+    let tier = body.get("paidTier").or_else(|| body.get("currentTier"))?;
+    tier.get("name")
+        .or_else(|| tier.get("id"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
 }

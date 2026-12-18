@@ -1,3 +1,4 @@
+#![cfg_attr(not(test), allow(dead_code))]
 //! Provider Adapters Module
 //!
 //! 供应商适配器模块，提供统一的接口抽象不同上游供应商的处理逻辑。
@@ -13,15 +14,11 @@ mod adapter;
 mod auth;
 mod claude;
 mod codex;
-pub mod codex_oauth_auth;
-pub mod copilot_auth;
 mod gemini;
-pub mod xai_oauth_auth;
 
 use crate::app_config::AppType;
 
 pub const CHATGPT_CODEX_BASE_URL: &str = "https://chatgpt.com/backend-api/codex";
-pub const XAI_API_BASE_URL: &str = "https://api.x.ai/v1";
 
 // 公开导出
 pub use adapter::ProviderAdapter;
@@ -47,12 +44,6 @@ pub enum ProviderType {
     GeminiCli,
     /// OpenRouter（已支持 Claude Code 兼容接口，默认透传；保留旧转换逻辑备用）
     OpenRouter,
-    /// GitHub Copilot (OAuth + Copilot Token，需要 Anthropic ↔ OpenAI 转换)
-    GitHubCopilot,
-    /// OpenAI Codex (ChatGPT Plus/Pro OAuth，需要 Anthropic ↔ Responses API 转换)
-    CodexOAuth,
-    /// xAI Grok OAuth（需要 Anthropic ↔ Responses API 转换）
-    XaiOAuth,
 }
 
 /// 根据 AppType 获取对应的适配器

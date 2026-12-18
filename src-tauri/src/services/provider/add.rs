@@ -227,7 +227,6 @@ impl ProviderService {
         state.db.save_provider(&app_type, &provider)?;
         let written = codex_direct::write_direct(
             state.db.as_ref(),
-            &state.codex_oauth_manager,
             crate::mode::state::op::SWITCH,
             codex_direct::Owner::None,
             Some(&provider),

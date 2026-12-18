@@ -70,10 +70,22 @@ fn split_launch_args_groups_quoted_values_without_a_shell() {
     assert!(split_launch_args(&too_many).is_err());
 }
 
+fn bare_claude_launch() -> ProviderLaunch {
+    ProviderLaunch {
+        title: "Starting Claude",
+        detail: None,
+        program: "claude",
+        args: Vec::new(),
+        batch_command: "claude".to_string(),
+        env: Vec::new(),
+        batch_vars: Vec::new(),
+        cleanup: Vec::new(),
+    }
+}
+
 #[test]
 fn fish_gets_its_own_quoting_for_user_text() {
-    let mut launch = claude_account_terminal_launch(None);
-    launch.env.clear();
+    let mut launch = bare_claude_launch();
     launch
         .append_user_args(vec!["x\\'; printf INJECTED; #".into(), "C:\\work\\".into()])
         .unwrap();
@@ -92,16 +104,14 @@ fn fish_gets_its_own_quoting_for_user_text() {
         build_provider_command_line("/usr/bin/fish", "claude", Some(Path::new("/tmp/a\\'b"))),
         "'/usr/bin/fish' -ic 'cd '\"'\"'/tmp/a\\\\\\'\"'\"'b'\"'\"' && claude'"
     );
-    let mut launch = claude_account_terminal_launch(None);
-    launch.env.clear();
+    let mut launch = bare_claude_launch();
     launch.append_user_args(vec!["=sh".into()]).unwrap();
     assert_eq!(unix_launch_command_in(&launch, "/bin/zsh"), "claude '=sh'");
 }
 
 #[test]
 fn user_args_follow_the_generated_args_and_pass_through_batch_vars() {
-    let mut launch = claude_account_terminal_launch(None);
-    launch.env.clear();
+    let mut launch = bare_claude_launch();
     launch.skip_permissions();
     launch
         .append_user_args(vec!["--append-system-prompt".into(), "a & b | c".into()])
@@ -125,8 +135,7 @@ fn user_args_follow_the_generated_args_and_pass_through_batch_vars() {
 
 #[test]
 fn skip_permissions_appends_the_flag_on_every_platform() {
-    let mut launch = claude_account_terminal_launch(None);
-    launch.env.clear();
+    let mut launch = bare_claude_launch();
     launch.skip_permissions();
     assert_eq!(
         unix_launch_command(&launch),

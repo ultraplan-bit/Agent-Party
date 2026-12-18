@@ -234,39 +234,6 @@ pub(super) fn claude_terminal_launch(
     })
 }
 
-/// Claude 官方卡绑了账号：`CLAUDE_CONFIG_DIR` 放在启动环境里（不用 `--settings`）。
-/// 变量在进程启动前就设好，Claude Code 一开始预取钥匙串读的就是这个账号的条目
-/// （写在 settings 里的话 macOS 上前 30 秒会用默认登录的令牌）。会把它指向别处的变量一并清掉。
-/// 绑号卡的终端：清掉会改走别家服务或别的登录的变量，再指定账号目录；`None` 是账号正在默认
-/// 槽位里，去掉 `CLAUDE_CONFIG_DIR` 用默认目录。
-pub(super) fn claude_account_terminal_launch(config_dir: Option<PathBuf>) -> ProviderLaunch {
-    let mut env: Vec<(&'static str, Option<String>)> =
-        crate::services::claude_account::login::CLAUDE_ACCOUNT_UNSET
-            .iter()
-            .map(|name| (*name, None))
-            .collect();
-    env.push((
-        "CLAUDE_CONFIG_DIR",
-        config_dir
-            .as_ref()
-            .map(|dir| dir.to_string_lossy().into_owned()),
-    ));
-    ProviderLaunch {
-        title: if config_dir.is_some() {
-            "Using this Claude account's config directory:"
-        } else {
-            "Using this Claude account via Claude Code's current sign-in."
-        },
-        detail: config_dir,
-        program: "claude",
-        args: Vec::new(),
-        batch_command: "claude".to_string(),
-        env,
-        batch_vars: Vec::new(),
-        cleanup: Vec::new(),
-    }
-}
-
 /// 写入 claude 配置文件（含凭据，0600）
 ///
 /// 这个文件叠在用户级 `settings.json` 上：`env` 按键合并、顶层按键覆盖。所以：

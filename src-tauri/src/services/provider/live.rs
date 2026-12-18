@@ -15,7 +15,6 @@ use crate::store::AppState;
 use super::normalize_claude_models_in_value;
 
 mod additive;
-mod codex_auth;
 pub(crate) mod imports;
 
 pub use additive::{
@@ -25,11 +24,6 @@ pub use additive::{
 use additive::{
     remove_hermes_provider_from_live, remove_openclaw_provider_from_live,
     remove_opencode_provider_from_live,
-};
-#[cfg(test)]
-use codex_auth::codex_managed_oauth_live_auth;
-pub(crate) use codex_auth::{
-    get_codex_managed_oauth_live_auth_value, prepare_codex_managed_oauth_live_auth_switch_away,
 };
 pub(crate) use imports::imports_default_config;
 pub use imports::{import_default_config, should_import_default_config_on_startup};
@@ -116,7 +110,6 @@ pub(crate) fn write_live_for_state(
         // Codex 同理：只替换关键字段和独有字段，不合并片段、不补回 MCP。
         super::codex_direct::write_direct(
             db,
-            &state.codex_oauth_manager,
             crate::mode::state::op::APPLY,
             super::codex_direct::Owner::Provider(provider),
             Some(provider),
@@ -730,60 +723,5 @@ pub fn read_live_settings(app_type: AppType) -> Result<Value, AppError> {
             "Oh My Pi providers are read from Oh My Pi's native models file".to_string(),
         )),
         AppType::Copilot => crate::copilot_config::read_live_settings(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn codex_managed_oauth_live_auth_matches_codex_cli_shape() {
-        assert_eq!(
-            codex_managed_oauth_live_auth(
-                "acct-managed",
-                "access-token",
-                Some("id-token"),
-                "refresh-token",
-                "2026-01-02T03:04:05.000000000Z",
-            ),
-            json!({
-                "auth_mode": "chatgpt",
-                "OPENAI_API_KEY": null,
-                "tokens": {
-                    "id_token": "id-token",
-                    "access_token": "access-token",
-                    "refresh_token": "refresh-token",
-                    "account_id": "acct-managed"
-                },
-                "last_refresh": "2026-01-02T03:04:05.000000000Z"
-            }),
-            "managed live auth must carry refresh_token + last_refresh so the Codex CLI can self-refresh"
-        );
-    }
-
-    #[test]
-    fn codex_managed_oauth_live_auth_without_id_token_omits_it() {
-        assert_eq!(
-            codex_managed_oauth_live_auth(
-                "acct-managed",
-                "access-token",
-                None,
-                "refresh-token",
-                "2026-01-02T03:04:05.000000000Z",
-            ),
-            json!({
-                "auth_mode": "chatgpt",
-                "OPENAI_API_KEY": null,
-                "tokens": {
-                    "access_token": "access-token",
-                    "refresh_token": "refresh-token",
-                    "account_id": "acct-managed"
-                },
-                "last_refresh": "2026-01-02T03:04:05.000000000Z"
-            }),
-            "without a stored id_token the field is omitted rather than written as null"
-        );
     }
 }

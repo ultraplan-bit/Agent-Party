@@ -88,23 +88,6 @@ describe("OpenTerminalDialog", () => {
     agyRunningMock.mockReset().mockResolvedValue(false);
   });
 
-  const agyOfficial = (accountId?: string) =>
-    ({
-      id: "agy-official",
-      name: "Google Official",
-      category: "official",
-      settingsConfig: { env: {} },
-      meta: accountId
-        ? {
-            authBinding: {
-              source: "managed_account",
-              authProvider: "agy_oauth",
-              accountId,
-            },
-          }
-        : undefined,
-    }) as Provider;
-
   it("opens a page while keeping the sidebar available, and returns without launching", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
@@ -226,59 +209,6 @@ describe("OpenTerminalDialog", () => {
 
     expect(screen.getByTitle("/work/alpha")).toBeInTheDocument();
     expect(screen.queryByTitle("/work/old-selection")).not.toBeInTheDocument();
-  });
-
-  it("says agy's sign-in will switch when the card is bound to another account", async () => {
-    agyRunningMock.mockResolvedValue(true);
-    renderDialog(vi.fn(), agyOfficial("b"), "agy");
-    expect(
-      await screen.findByText(/打开前把 agy 的登录切换到 b@example.com/),
-    ).toBeInTheDocument();
-    expect(await screen.findByText(/检测到 agy 正在运行/)).toBeInTheDocument();
-    expect(
-      screen.queryByRole("checkbox", {
-        name: "provider.openTerminalDialog.agyUseCurrentLogin",
-      }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("can use agy's current login once on Linux when a synced binding is missing", async () => {
-    platform.linux = true;
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(["/work/alpha"]));
-    const onClose = renderDialog(vi.fn(), agyOfficial("remote"), "agy");
-
-    expect(
-      await screen.findByText("provider.openTerminalDialog.agyBindingMissing"),
-    ).toBeInTheDocument();
-    const useCurrent = screen.getByRole("checkbox", {
-      name: "provider.openTerminalDialog.agyUseCurrentLogin",
-    });
-    expect(useCurrent).not.toBeChecked();
-    fireEvent.click(useCurrent);
-    expect(
-      screen.queryByText("provider.openTerminalDialog.agyBindingMissing"),
-    ).not.toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "provider.openTerminalDialog.confirm",
-      }),
-    );
-
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(openTerminalMock).toHaveBeenCalledWith("agy-official", "agy", {
-      cwd: "/work/alpha",
-      skipPermissions: false,
-      agyUseCurrentLogin: true,
-    });
-  });
-
-  it("stays quiet when the bound account is already signed in, or nothing is bound", async () => {
-    renderDialog(vi.fn(), agyOfficial("a"), "agy");
-    await waitFor(() => expect(agyStatusMock).toHaveBeenCalled());
-    expect(screen.queryByText(/切换到/)).not.toBeInTheDocument();
-    agyStatusMock.mockClear();
-    renderDialog(vi.fn(), agyOfficial(), "agy");
-    expect(agyStatusMock).not.toHaveBeenCalled();
   });
 
   it("explains first and only opens the folder picker on request", async () => {
@@ -466,26 +396,6 @@ describe("OpenTerminalDialog", () => {
     expect(
       screen.queryByText("provider.openTerminalDialog.isolationTitle"),
     ).not.toBeInTheDocument();
-  });
-
-  // 绑了授权中心账号的官方卡：终端用这个账号的 CLAUDE_CONFIG_DIR 启动，固定在这个号上
-  it("shows the isolation notice for an official card bound to a Claude account", () => {
-    renderDialog(vi.fn(), {
-      id: "official",
-      name: "Claude Official",
-      category: "official",
-      settingsConfig: { env: {} },
-      meta: {
-        authBinding: {
-          source: "managed_account",
-          authProvider: "claude_official",
-          accountId: "acct-1",
-        },
-      },
-    } as Provider);
-    expect(
-      screen.getByText("provider.openTerminalDialog.isolationTitle"),
-    ).toBeInTheDocument();
   });
 
   // agy 带 Key 的卡用自己的私有目录启动；官方登录卡跟着全局登录走

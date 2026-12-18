@@ -432,7 +432,7 @@ pub(super) fn locate_default_tool(
 ) -> Result<std::path::PathBuf, String> {
     #[cfg(target_os = "windows")]
     {
-        return locate_default_tool_with_native_preference(tool, deadline).map(|(path, _)| path);
+        locate_default_tool_with_native_preference(tool, deadline).map(|(path, _)| path)
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -465,7 +465,7 @@ pub(crate) fn locate_default_tool_in(
     let mut seen = std::collections::HashSet::new();
     let mut candidates = Vec::new();
     for dir in search_paths {
-        for candidate in tool_executable_candidates(tool, &dir) {
+        for candidate in tool_executable_candidates(tool, dir) {
             if !candidate.exists() {
                 continue;
             }

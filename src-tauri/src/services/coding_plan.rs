@@ -206,7 +206,6 @@ use mimo::query_mimo_token_plan;
 mod command_code;
 use command_code::query_command_code;
 mod volcengine;
-pub(crate) use kimi::query_kimi_at;
 use volcengine::query_volcengine;
 
 // ── 公开入口 ────────────────────────────────────────────────

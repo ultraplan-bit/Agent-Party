@@ -22,12 +22,10 @@ import type { ClaudeReasoningEffortChoice } from "../ClaudeReasoningEffortField"
 import type { useOpencodeFormState } from "../hooks/useOpencodeFormState";
 import type { useOpenclawFormState } from "../hooks/useOpenclawFormState";
 import type { useHermesFormState } from "../hooks/useHermesFormState";
-import type { useCodexOauth } from "../hooks/useCodexOauth";
 import type {
   ProviderFormProps,
   ProviderFormValues,
   ActivePreset,
-  PresetEntry,
 } from "../providerFormTypes";
 import { normalizeCodexChatReasoningForSave } from "./providerFormNormalization";
 import {
@@ -52,23 +50,11 @@ export interface ProviderFormSubmissionOptions
   >;
   hermesForm: Pick<ReturnType<typeof useHermesFormState>, "hermesProviderKey">;
   activePreset: ActivePreset | null;
-  codexOauthAccounts: ReturnType<typeof useCodexOauth>["accounts"];
-  selectedCodexAccountId: string | null;
-  selectedPresetEntry: PresetEntry | null;
   draftCustomEndpoints: string[];
   initialData: ProviderFormProps["initialData"];
-  hasManagedCopilotIdentity: boolean;
-  readSubmitTimeCredentials: () => { baseUrl: string; apiKey: string };
-  isClaudeCodexOauthProvider: boolean;
-  isXaiOauthProvider: boolean;
   claudeStackRows: ClaudeStackModelRow[] | null;
   isNativeOpencode: boolean;
   endpointAutoSelect: boolean;
-  selectedGitHubAccountId: string | null;
-  selectedXaiAccountId: string | null;
-  selectedAgyAccountId: string | null;
-  selectedClaudeAccountId: string | null;
-  codexFastMode: boolean;
   isCodexChatFormat: boolean;
   codexChatReasoning: CodexChatReasoning;
   promptCacheRouting: PromptCacheRoutingMode;
@@ -77,8 +63,6 @@ export interface ProviderFormSubmissionOptions
   customUserAgent: string;
   shouldApplyLocalProxyRequestOverrides: boolean;
   localCodexApiFormat: CodexApiFormat;
-  isCopilotProvider: boolean;
-  codexCopilotApiFormat: NonNullable<ProviderMeta["codexCopilotApiFormat"]>;
   localApiKeyField: ClaudeApiKeyField;
   localCodexAnthropicAuthField: ClaudeApiKeyField;
   localCodexImpersonateClaudeCode: boolean;
@@ -98,7 +82,6 @@ export function buildProviderFormPayload(
   const {
     appId,
     category,
-    isCodexOfficialManagedOauthBound,
     t,
     isCodexOfficialProvider,
     isAnyOmoCategory,
@@ -107,23 +90,11 @@ export function buildProviderFormPayload(
     openclawForm,
     hermesForm,
     activePreset,
-    codexOauthAccounts,
-    selectedCodexAccountId,
-    selectedPresetEntry,
     draftCustomEndpoints,
     initialData,
-    hasManagedCopilotIdentity,
-    readSubmitTimeCredentials,
-    isClaudeCodexOauthProvider,
-    isXaiOauthProvider,
     claudeStackRows,
     isNativeOpencode,
     endpointAutoSelect,
-    selectedGitHubAccountId,
-    selectedXaiAccountId,
-    selectedAgyAccountId,
-    selectedClaudeAccountId,
-    codexFastMode,
     isCodexChatFormat,
     codexChatReasoning,
     promptCacheRouting,
@@ -132,8 +103,6 @@ export function buildProviderFormPayload(
     customUserAgent,
     shouldApplyLocalProxyRequestOverrides,
     localCodexApiFormat,
-    isCopilotProvider,
-    codexCopilotApiFormat,
     localApiKeyField,
     localCodexAnthropicAuthField,
     localCodexImpersonateClaudeCode,
@@ -207,21 +176,6 @@ export function buildProviderFormPayload(
     }
   }
 
-  if (!isEditMode && isCodexOfficialManagedOauthBound) {
-    const selectedAccountLogin = codexOauthAccounts.find(
-      (account) => account.id === selectedCodexAccountId,
-    )?.login;
-    const presetName = selectedPresetEntry
-      ? "nameKey" in selectedPresetEntry.preset &&
-        selectedPresetEntry.preset.nameKey
-        ? t(selectedPresetEntry.preset.nameKey)
-        : selectedPresetEntry.preset.name
-      : null;
-    if (selectedAccountLogin && presetName && payload.name === presetName) {
-      payload.name = `${presetName} (${selectedAccountLogin})`;
-    }
-  }
-
   if (!isEditMode && draftCustomEndpoints.length > 0) {
     const customEndpointsToSave: Record<
       string,
@@ -275,19 +229,6 @@ export function buildProviderFormPayload(
     delete baseMeta.custom_endpoints;
   }
 
-  const isCopilotProviderForSubmit =
-    (appId === "codex" && hasManagedCopilotIdentity) ||
-    (appId === "claude" &&
-      (hasManagedCopilotIdentity ||
-        readSubmitTimeCredentials().baseUrl.includes("githubcopilot.com")));
-  const providerType = isCopilotProviderForSubmit
-    ? "github_copilot"
-    : isClaudeCodexOauthProvider || isCodexOfficialManagedOauthBound
-      ? "codex_oauth"
-      : isXaiOauthProvider
-        ? "xai_oauth"
-        : undefined;
-
   // 动过列表才存；清空了存空列表（什么都不发布），和没配（跟着映射）区分开。
   const stackModels =
     appId === "claude" && category !== "official" && claudeStackRows
@@ -299,48 +240,6 @@ export function buildProviderFormPayload(
     opencodeConfigFormat: isNativeOpencode ? "v2" : undefined,
     endpointAutoSelect,
     claudeDesktopMode: undefined,
-    // 保存 providerType（用于识别 Copilot / Codex OAuth 等特殊供应商）
-    providerType,
-    authBinding: isCopilotProviderForSubmit
-      ? {
-          source: "managed_account",
-          authProvider: "github_copilot",
-          accountId: selectedGitHubAccountId ?? undefined,
-        }
-      : isClaudeCodexOauthProvider
-        ? {
-            source: "managed_account",
-            authProvider: "codex_oauth",
-            accountId: selectedCodexAccountId ?? undefined,
-          }
-        : isCodexOfficialManagedOauthBound
-          ? {
-              source: "managed_account",
-              authProvider: "codex_oauth",
-              accountId: selectedCodexAccountId ?? undefined,
-            }
-          : isXaiOauthProvider
-            ? {
-                source: "managed_account",
-                authProvider: "xai_oauth",
-                accountId: selectedXaiAccountId ?? undefined,
-              }
-            : appId === "agy" && category === "official" && selectedAgyAccountId
-              ? {
-                  source: "managed_account",
-                  authProvider: "agy_oauth",
-                  accountId: selectedAgyAccountId,
-                }
-              : appId === "claude" &&
-                  category === "official" &&
-                  selectedClaudeAccountId
-                ? {
-                    source: "managed_account",
-                    authProvider: "claude_official",
-                    accountId: selectedClaudeAccountId,
-                  }
-                : undefined,
-    codexFastMode: isClaudeCodexOauthProvider ? codexFastMode : undefined,
     codexChatReasoning:
       appId === "codex" && category !== "official" && isCodexChatFormat
         ? normalizeCodexChatReasoningForSave(codexChatReasoning)
@@ -369,18 +268,10 @@ export function buildProviderFormPayload(
       : undefined,
     apiFormat:
       appId === "claude" && category !== "official"
-        ? isXaiOauthProvider
-          ? "openai_responses"
-          : localApiFormat
-        : appId === "codex" && category !== "official" && !isCopilotProvider
-          ? isXaiOauthProvider
-            ? "openai_responses"
-            : localCodexApiFormat
+        ? localApiFormat
+        : appId === "codex" && category !== "official"
+          ? localCodexApiFormat
           : undefined,
-    codexCopilotApiFormat:
-      appId === "codex" && isCopilotProvider && codexCopilotApiFormat !== "auto"
-        ? codexCopilotApiFormat
-        : undefined,
     apiKeyField:
       appId === "claude" &&
       category !== "official" &&
@@ -410,27 +301,19 @@ export function buildProviderFormPayload(
         ? Number(localCodexMaxOutputTokens)
         : undefined,
     isFullUrl:
-      supportsFullUrl &&
-      category !== "official" &&
-      !isCopilotProvider &&
-      !isXaiOauthProvider &&
-      localIsFullUrl
+      supportsFullUrl && category !== "official" && localIsFullUrl
         ? true
         : undefined,
     stackModels,
   };
 
-  // Remove the legacy representative value, including on existing Copilot cards.
-  if (appId === "codex" && isCopilotProvider) {
-    delete nextMeta.apiFormat;
-  }
-  if (!isClaudeCodexOauthProvider && "codexFastMode" in nextMeta) {
+  if ("codexFastMode" in nextMeta) {
     delete nextMeta.codexFastMode;
   }
-  if (!providerType && "providerType" in nextMeta) {
+  if ("providerType" in nextMeta) {
     delete nextMeta.providerType;
   }
-  if (!nextMeta.authBinding && "authBinding" in nextMeta) {
+  if ("authBinding" in nextMeta) {
     delete nextMeta.authBinding;
   }
 

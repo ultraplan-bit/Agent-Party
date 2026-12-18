@@ -17,8 +17,6 @@ import {
 import type { DirectModeFormatNotice } from "./shared";
 import { CodexFormFields } from "./CodexFormFields";
 import { GeminiFormFields } from "./GeminiFormFields";
-import { AgyAccountSelect } from "./AgyOAuthSection";
-import { ClaudeAccountSelect } from "./ClaudeOfficialSection";
 import { OmoFormFields } from "./OmoFormFields";
 import {
   useApiKeyLink,
@@ -26,30 +24,19 @@ import {
   useSpeedTestEndpoints,
 } from "./hooks";
 
-import { canSwitchAgyAccount } from "@/lib/authBinding";
 import type { useProviderFormMetadata } from "./hooks/useProviderFormMetadata";
 import type { useClaudeProviderEditor } from "./hooks/useClaudeProviderEditor";
 import type { useCodexProviderEditor } from "./hooks/useCodexProviderEditor";
 import type { useGeminiProviderEditor } from "./hooks/useGeminiProviderEditor";
 import type { useAdditiveProviderForm } from "./hooks/useAdditiveProviderForm";
 import type { ProviderFormProps, PresetEntry } from "./providerFormTypes";
-import type { getPresetProviderType } from "./helpers/providerFormNormalization";
 
 interface Props
-  extends Pick<
-    ProviderFormProps,
-    "appId" | "providerId" | "initialData" | "onManageAuthAccounts"
-  > {
+  extends Pick<ProviderFormProps, "appId" | "providerId"> {
   form: UseFormReturn<ProviderFormData>;
   category: ProviderCategory | undefined;
   isEditMode: boolean;
   presetEntries: PresetEntry[];
-  isCopilotProvider: boolean;
-  isClaudeCodexOauthProvider: boolean;
-  isXaiOauthProvider: boolean;
-  isCopilotAuthenticated: boolean;
-  isCodexOauthAuthenticated: boolean;
-  isXaiOauthAuthenticated: boolean;
   templateValueEntries: ReturnType<
     typeof useTemplateValues
   >["templateValueEntries"];
@@ -65,9 +52,7 @@ interface Props
   connectionsOnly: boolean;
   inlineDetailsOpen?: boolean;
   directModeFormatNotice: DirectModeFormatNotice | undefined;
-  presetProviderType: ReturnType<typeof getPresetProviderType>;
   isCodexOfficialProvider: boolean;
-  requiresExplicitCodexOfficialSelection: boolean;
   isAnyOmoCategory: boolean;
   metadata: Pick<
     ReturnType<typeof useProviderFormMetadata>,
@@ -83,17 +68,6 @@ interface Props
     | "setLocalIsFullUrl"
     | "localApiKeyField"
     | "localApiFormat"
-    | "selectedGitHubAccountId"
-    | "setSelectedGitHubAccountId"
-    | "selectedCodexAccountId"
-    | "setSelectedCodexAccountId"
-    | "setHasValidCodexOfficialSelection"
-    | "selectedXaiAccountId"
-    | "setSelectedXaiAccountId"
-    | "selectedAgyAccountId"
-    | "setSelectedAgyAccountId"
-    | "selectedClaudeAccountId"
-    | "setSelectedClaudeAccountId"
     | "codexFastMode"
     | "setCodexFastMode"
     | "codexChatReasoning"
@@ -196,13 +170,6 @@ export function ProviderAgentFields({
   category,
   isEditMode,
   presetEntries,
-  isCopilotProvider,
-  isClaudeCodexOauthProvider,
-  isXaiOauthProvider,
-  isCopilotAuthenticated,
-  isCodexOauthAuthenticated,
-  isXaiOauthAuthenticated,
-  onManageAuthAccounts,
   templateValueEntries,
   templateValues,
   templatePreset,
@@ -214,10 +181,7 @@ export function ProviderAgentFields({
   connectionsOnly,
   inlineDetailsOpen,
   directModeFormatNotice,
-  presetProviderType,
-  initialData,
   isCodexOfficialProvider,
-  requiresExplicitCodexOfficialSelection,
   isAnyOmoCategory,
   metadata,
   claudeEditor,
@@ -262,17 +226,6 @@ export function ProviderAgentFields({
     setLocalIsFullUrl,
     localApiKeyField,
     localApiFormat,
-    selectedGitHubAccountId,
-    setSelectedGitHubAccountId,
-    selectedCodexAccountId,
-    setSelectedCodexAccountId,
-    setHasValidCodexOfficialSelection,
-    selectedXaiAccountId,
-    setSelectedXaiAccountId,
-    selectedAgyAccountId,
-    setSelectedAgyAccountId,
-    selectedClaudeAccountId,
-    setSelectedClaudeAccountId,
     codexFastMode,
     setCodexFastMode,
     codexChatReasoning,
@@ -467,27 +420,18 @@ export function ProviderAgentFields({
           websiteUrl={claudeWebsiteUrl}
           isPartner={isClaudePartner}
           partnerPromotionKey={claudePartnerPromotionKey}
-          isCopilotPreset={isCopilotProvider}
-          isCodexOauthPreset={isClaudeCodexOauthProvider}
-          isXaiOauthPreset={isXaiOauthProvider}
-          usesOAuth={
-            templatePreset?.requiresOAuth === true ||
-            isCopilotProvider ||
-            isClaudeCodexOauthProvider ||
-            isXaiOauthProvider
-          }
-          isCopilotAuthenticated={isCopilotAuthenticated}
-          selectedGitHubAccountId={selectedGitHubAccountId}
-          onGitHubAccountSelect={setSelectedGitHubAccountId}
-          onManageAuthAccounts={onManageAuthAccounts}
-          isCodexOauthAuthenticated={isCodexOauthAuthenticated}
-          selectedCodexAccountId={selectedCodexAccountId}
-          onCodexAccountSelect={setSelectedCodexAccountId}
+          isCopilotPreset={false}
+          isCodexOauthPreset={false}
+          isXaiOauthPreset={false}
+          usesOAuth={false}
+          isCopilotAuthenticated={false}
+          selectedGitHubAccountId={null}
+          isCodexOauthAuthenticated={false}
+          selectedCodexAccountId={null}
           codexFastMode={codexFastMode}
           onCodexFastModeChange={setCodexFastMode}
-          isXaiOauthAuthenticated={isXaiOauthAuthenticated}
-          selectedXaiAccountId={selectedXaiAccountId}
-          onXaiAccountSelect={setSelectedXaiAccountId}
+          isXaiOauthAuthenticated={false}
+          selectedXaiAccountId={null}
           templateValueEntries={templateValueEntries}
           templateValues={templateValues}
           templatePresetName={templatePreset?.name || ""}
@@ -548,32 +492,16 @@ export function ProviderAgentFields({
           onCompatToggleChange={handleClaudeCompatToggle}
         />
       )}
-      {appId === "claude" && category === "official" && (
-        <ClaudeAccountSelect
-          value={selectedClaudeAccountId}
-          onChange={setSelectedClaudeAccountId}
-          onManageAccounts={
-            onManageAuthAccounts
-              ? () => onManageAuthAccounts("claude_official")
-              : undefined
-          }
-        />
-      )}
       {appId === "codex" && (
         <CodexFormFields
           inlineDetailsOpen={inlineDetailsOpen}
           providerId={providerId}
-          isCopilotPreset={isCopilotProvider}
-          isCopilotAuthenticated={isCopilotAuthenticated}
-          selectedGitHubAccountId={selectedGitHubAccountId}
-          onGitHubAccountSelect={setSelectedGitHubAccountId}
-          isXaiOauthPreset={
-            presetProviderType === "xai_oauth" ||
-            initialData?.meta?.providerType === "xai_oauth"
-          }
-          isXaiOauthAuthenticated={isXaiOauthAuthenticated}
-          selectedXaiAccountId={selectedXaiAccountId}
-          onXaiAccountSelect={setSelectedXaiAccountId}
+          isCopilotPreset={false}
+          isCopilotAuthenticated={false}
+          selectedGitHubAccountId={null}
+          isXaiOauthPreset={false}
+          isXaiOauthAuthenticated={false}
+          selectedXaiAccountId={null}
           codexApiKey={codexApiKey}
           onApiKeyChange={handleCodexApiKeyChange}
           category={category}
@@ -582,15 +510,7 @@ export function ProviderAgentFields({
           isPartner={isCodexPartner}
           partnerPromotionKey={codexPartnerPromotionKey}
           isCodexOauthPreset={isCodexOfficialProvider}
-          selectedCodexAccountId={selectedCodexAccountId}
-          onCodexAccountSelect={setSelectedCodexAccountId}
-          onCodexAuthSelectionConfirmed={() =>
-            setHasValidCodexOfficialSelection(true)
-          }
-          onCodexAuthSelectionInvalidated={() =>
-            setHasValidCodexOfficialSelection(false)
-          }
-          onManageAuthAccounts={onManageAuthAccounts}
+          selectedCodexAccountId={null}
           codexOauthSelectionLabel={t("codexOauth.signInMethod")}
           codexOauthNoneOptionLabel={t("codexOauth.noneOptionLabel")}
           codexOauthNoneOptionDescription={t(
@@ -598,9 +518,7 @@ export function ProviderAgentFields({
           )}
           codexOauthAllowUnboundSelection
           codexOauthAllowUnboundSelectionWithoutStatus
-          codexOauthRequireExplicitSelection={
-            requiresExplicitCodexOfficialSelection
-          }
+          codexOauthRequireExplicitSelection={false}
           shouldShowSpeedTest={shouldShowSpeedTest}
           codexBaseUrl={codexBaseUrl}
           onBaseUrlChange={handleCodexBaseUrlChange}
@@ -700,13 +618,6 @@ export function ProviderAgentFields({
           id="gemini-billing-multiplier"
           value={billingMultiplier}
           onChange={setBillingMultiplier}
-        />
-      )}
-      {/* 切号只实现了 macOS、Windows；别的平台上不显示，卡上已有的绑定原样保留 */}
-      {appId === "agy" && category === "official" && canSwitchAgyAccount() && (
-        <AgyAccountSelect
-          value={selectedAgyAccountId}
-          onChange={setSelectedAgyAccountId}
         />
       )}
       {appId === "opencode" && !isAnyOmoCategory && !isNativeOpencode && (

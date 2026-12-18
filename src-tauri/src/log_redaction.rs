@@ -115,6 +115,7 @@ pub(crate) fn redact_url_for_log_with_secrets(url_str: &str, known_secrets: &[St
 /// 只保留 `scheme://host:port`，丢掉 path/query/userinfo。用于我们手里没有任何
 /// 已知密钥可脱敏 path 的场景——凭据可能整个内嵌在 base_url 的 path 里，此时
 /// 记录 path 无法保证不泄漏，只能退回到 origin。
+#[cfg(test)]
 pub(crate) fn redact_url_origin_for_log(url_str: &str) -> String {
     let scheme_relative = url_str.starts_with("//");
     let parsed = if scheme_relative {

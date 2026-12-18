@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { Download, Loader2, RefreshCw } from "lucide-react";
 import { ModelFetchHint } from "../ModelFetchHint";
 import { ModelDropdown, ModelInputWithFetch } from "../shared";
-import { type FetchedModel } from "@/lib/api/model-fetch";
 import {
   CLAUDE_MODEL_ROLE_FIELDS,
   CLAUDE_SUBAGENT_MODEL_FIELD,
@@ -136,12 +135,6 @@ export function ClaudeRoleModels({
     }
 
     if (isCopilotPreset && copilotModels.length > 0) {
-      // Reuse the searchable dropdown by mapping Copilot models to FetchedModel.
-      const copilotFetchedModels: FetchedModel[] = copilotModels.map((m) => ({
-        id: m.id,
-        ownedBy: m.vendor || null,
-      }));
-
       return (
         <div className="flex gap-1">
           <Input
@@ -154,7 +147,7 @@ export function ClaudeRoleModels({
             className="flex-1"
           />
           <ModelDropdown
-            models={withSuggestions(copilotFetchedModels)}
+            models={withSuggestions(copilotModels)}
             onSelect={updateValue}
           />
         </div>

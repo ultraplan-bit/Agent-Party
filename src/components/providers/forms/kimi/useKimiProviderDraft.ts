@@ -8,7 +8,6 @@ import {
   showFetchModelsError,
   type FetchedModel,
 } from "@/lib/api/model-fetch";
-import { kimiOAuthApi } from "@/lib/api/kimiOAuth";
 import { toast } from "@/lib/toast";
 import { useProvidersQuery } from "@/lib/query/queries";
 import type { ProviderFormData } from "@/lib/schemas/provider";
@@ -175,34 +174,6 @@ export function useKimiProviderDraft({
   }, [providerType, baseUrl, apiKey, headersKey]);
 
   const handleFetchModels = useCallback(() => {
-    if (isOfficial && providerId) {
-      const generation = ++modelFetchGeneration.current;
-      setFetchedModels([]);
-      setIsFetchingModels(true);
-      kimiOAuthApi
-        .models(providerId)
-        .then((catalog) => {
-          if (generation !== modelFetchGeneration.current) return;
-          officialCatalog.current = catalog;
-          setFetchedModels(
-            Object.values(catalog).map((model) => ({
-              id: model.model,
-              ownedBy: null,
-            })),
-          );
-        })
-        .catch((err) => {
-          if (generation !== modelFetchGeneration.current) return;
-          console.warn("[KimiOAuth] Failed to fetch models:", err);
-          showFetchModelsError(err, t);
-        })
-        .finally(() => {
-          if (generation === modelFetchGeneration.current) {
-            setIsFetchingModels(false);
-          }
-        });
-      return;
-    }
     const endpoint = baseUrl.trim();
     const requestHeaders = normalizeRequestHeaders(
       JSON.parse(headersKey) as Record<string, string>,

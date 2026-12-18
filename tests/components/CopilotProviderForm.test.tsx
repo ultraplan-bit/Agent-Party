@@ -304,27 +304,17 @@ describe("CopilotProviderForm", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
-  it("official cards keep only the model and bind an Auth Center account", async () => {
+  it("official cards keep only the model without BYOK fields", async () => {
     const submit = setup(
       { env: { COPILOT_MODEL: "claude-sonnet-4.6" } },
       "official",
     );
     expect(screen.queryByLabelText(/copilot\.form\.baseUrl/)).toBeNull();
     expect(document.getElementById("copilot-provider-id")).toBeNull();
-    // 不绑账号时用的是 Copilot CLI 自己的登录，不是授权中心的默认账号
-    expect(screen.getByTestId("copilot-none-option")).toHaveTextContent(
-      "copilot.form.followCliLogin",
-    );
-    fireEvent.click(screen.getByRole("button", { name: "bind-account" }));
     const values = await save(submit);
     expect(values.providerKey).toBeUndefined();
     expect(JSON.parse(values.settingsConfig)).toEqual({
       env: { COPILOT_MODEL: "claude-sonnet-4.6" },
-    });
-    expect(values.meta.authBinding).toEqual({
-      source: "managed_account",
-      authProvider: "github_copilot",
-      accountId: "12345",
     });
   });
 });

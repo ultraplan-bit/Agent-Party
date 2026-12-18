@@ -156,8 +156,6 @@ pub(crate) enum AuthTarget<'a> {
     ProxyThirdParty { restore_last: bool },
     /// 没绑托管账号的官方卡（直连，或代理的官方路由）。
     Official { row_auth: &'a Value },
-    /// 托管账号：整份写它的登录。
-    Managed { auth: &'a Value },
 }
 
 pub(crate) struct AuthInput<'a> {
@@ -239,12 +237,6 @@ pub(crate) fn plan(input: AuthInput<'_>) -> AuthPlan {
                 Some(saved) => Some(Some(saved)),
                 None => managed.then_some(None),
             }
-        }
-        AuthTarget::Managed { auth } => {
-            if let Some(live) = native {
-                stash.put(live);
-            }
-            Some(Some(auth.clone()))
         }
         AuthTarget::Official { row_auth } => {
             official(row_auth, native, managed || residue, &mut stash)

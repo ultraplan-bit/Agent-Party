@@ -88,7 +88,7 @@ mod tests {
     };
     use crate::app_config::AppType;
     use crate::database::Database;
-    use crate::provider::{AuthBinding, AuthBindingSource, Provider, ProviderMeta};
+    use crate::provider::Provider;
     use indexmap::IndexMap;
     use serde_json::json;
 
@@ -99,37 +99,18 @@ mod tests {
     }
 
     #[test]
-    fn failover_allows_managed_codex_oauth_and_rejects_unbound_official_cards() {
+    fn failover_rejects_codex_official_cards() {
         let db = Database::memory().expect("memory db");
-        let mut managed_official = Provider::with_id(
-            "official-a".to_string(),
+        let mut official = Provider::with_id(
+            "official-unbound".to_string(),
             "OpenAI Official".to_string(),
             json!({ "auth": {}, "config": "" }),
             None,
         );
-        managed_official.category = Some("official".to_string());
-        managed_official.meta = Some(ProviderMeta {
-            auth_binding: Some(AuthBinding {
-                source: AuthBindingSource::ManagedAccount,
-                auth_provider: Some("codex_oauth".to_string()),
-                account_id: Some("account-a".to_string()),
-            }),
-            ..Default::default()
-        });
-        db.save_provider(&AppType::Codex, &managed_official)
-            .expect("save managed official");
-        assert!(require_failover_provider(&db, &AppType::Codex, &managed_official.id).is_ok());
-
-        let mut unbound_official = Provider::with_id(
-            "official-unbound".to_string(),
-            "OpenAI Unbound".to_string(),
-            json!({ "auth": {}, "config": "" }),
-            None,
-        );
-        unbound_official.category = Some("official".to_string());
-        db.save_provider(&AppType::Codex, &unbound_official)
-            .expect("save unbound official");
-        assert!(require_failover_provider(&db, &AppType::Codex, &unbound_official.id).is_err());
+        official.category = Some("official".to_string());
+        db.save_provider(&AppType::Codex, &official)
+            .expect("save official");
+        assert!(require_failover_provider(&db, &AppType::Codex, &official.id).is_err());
     }
 
     #[test]

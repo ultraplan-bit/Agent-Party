@@ -211,7 +211,7 @@ impl ProviderService {
                 (None, None) => codex_editor::Origin::Live(codex_editor::live_exclusive(state)?),
             },
             codex_direct::is_official(&provider),
-            provider.uses_proxy_injected_oauth(),
+            false,
             editor.on_conflict,
         )?;
         provider.settings_config = plan.row_settings.clone();
@@ -225,7 +225,6 @@ impl ProviderService {
         let written = if key_fields {
             codex_editor::write_live(
                 state.db.as_ref(),
-                &state.codex_oauth_manager,
                 &plan.edits,
                 codex_editor::KeyFields::Direct {
                     prev: existing.as_ref(),
@@ -236,7 +235,6 @@ impl ProviderService {
         } else {
             codex_editor::write_live(
                 state.db.as_ref(),
-                &state.codex_oauth_manager,
                 &plan.edits,
                 codex_editor::KeyFields::None,
             )

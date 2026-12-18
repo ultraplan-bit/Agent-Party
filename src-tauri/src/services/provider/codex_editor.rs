@@ -13,8 +13,6 @@
 //! `[model_providers]` 下 Agent Party 路由表以外的每张表。嵌在用户表里的模型名是关键字段，
 //! 不算全局改动。
 
-use std::sync::Arc;
-
 use serde_json::{Map, Value};
 use toml_edit::{DocumentMut, Item};
 
@@ -31,7 +29,6 @@ use crate::live::project::codex::{
 use crate::mode::operation::{AppWrite, FileChange};
 use crate::mode::state::{op, PendingTarget};
 use crate::provider::{Provider, ProviderMeta};
-use crate::proxy::providers::codex_oauth_auth::CodexOAuthManager;
 use crate::store::AppState;
 
 use super::claude_editor::{ConflictPolicy, EditorView, InactiveField};
@@ -146,9 +143,7 @@ pub fn view(
     // 没绑托管账号的官方卡：auth.json 框和 TOML 一样显示切过去之后盘上的样子。行里存的
     // 登录是旧版回填的快照，Codex 轮换 token 后就对不上了；切换也不拿它覆盖同一个人的
     // 登录（见 `codex_login::official`）。用户没改就不存回行，见 [`plan_save`]。
-    if codex_direct::is_official(&provider)
-        && super::ProviderService::managed_codex_oauth_account_id(&provider).is_none()
-    {
+    if codex_direct::is_official(&provider) {
         let on_disk = codex_direct::predicted_auth_file(
             &state.db,
             &live_owner.owner(),
@@ -506,7 +501,6 @@ pub(crate) enum KeyFields<'a> {
 /// 把编辑器保存的改动写进 live。没有要写的就什么都不做。
 pub(crate) fn write_live(
     db: &Database,
-    manager: &Arc<CodexOAuthManager>,
     edits: &TomlEdits,
     key_fields: KeyFields<'_>,
 ) -> Result<(), AppError> {
@@ -518,7 +512,7 @@ pub(crate) fn write_live(
         } => {
             let owner = prev.map_or(Owner::None, Owner::Provider);
             let spec = Target::Direct(Some(target));
-            let prepared = codex_direct::prepare(manager, &owner, &spec)?;
+            let prepared = codex_direct::prepare(&owner, &spec)?;
             let planned = codex_direct::plan(db, &owner, &spec, &prepared)?;
             codex_direct::run_with_edits(
                 db,

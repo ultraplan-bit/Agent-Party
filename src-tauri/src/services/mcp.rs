@@ -378,10 +378,6 @@ impl McpService {
         match app {
             AppType::Claude => {
                 mcp::sync_single_server_to_claude(&server.id, &server.server)?;
-                // 各官方账号目录镜像默认 .claude.json 的 mcpServers
-                crate::services::claude_account::sync_all_shared(
-                    &crate::config::get_app_config_dir(),
-                );
             }
             AppType::ClaudeDesktop => {
                 log::debug!("Claude Desktop 3P profiles do not use Agent Party MCP sync, skipping");
@@ -435,9 +431,6 @@ impl McpService {
         match app {
             AppType::Claude => {
                 mcp::remove_server_from_claude(id)?;
-                crate::services::claude_account::sync_all_shared(
-                    &crate::config::get_app_config_dir(),
-                );
             }
             AppType::ClaudeDesktop => {
                 log::debug!("Claude Desktop 3P profiles do not use Agent Party MCP sync, skipping");

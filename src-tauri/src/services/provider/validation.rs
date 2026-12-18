@@ -9,15 +9,6 @@ use serde_json::Value;
 use super::ProviderService;
 
 impl ProviderService {
-    pub(crate) fn managed_codex_oauth_account_id(provider: &Provider) -> Option<String> {
-        provider
-            .meta
-            .as_ref()
-            .and_then(|meta| meta.managed_account_id_for("codex_oauth"))
-            .map(|id| id.trim().to_string())
-            .filter(|id| !id.is_empty())
-    }
-
     pub(super) fn normalize_provider_if_claude(app_type: &AppType, provider: &mut Provider) {
         if matches!(app_type, AppType::Claude) {
             let mut v = provider.settings_config.clone();

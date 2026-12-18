@@ -8,7 +8,6 @@ import type {
   PromptCacheRoutingMode,
   ProviderCategory,
 } from "@/types";
-import type { ManagedAuthProvider } from "@/lib/api";
 import type { AppId } from "@/lib/api";
 interface EndpointCandidate {
   url: string;
@@ -39,7 +38,7 @@ export interface CodexFormFieldsProps {
   onCodexAccountSelect?: (accountId: string | null) => void;
   onCodexAuthSelectionConfirmed?: () => void;
   onCodexAuthSelectionInvalidated?: () => void;
-  onManageAuthAccounts?: (target: ManagedAuthProvider) => void;
+  onManageAuthAccounts?: (target: string) => void;
   codexOauthSelectionLabel?: string;
   codexOauthNoneOptionLabel?: string;
   codexOauthNoneOptionDescription?: string;

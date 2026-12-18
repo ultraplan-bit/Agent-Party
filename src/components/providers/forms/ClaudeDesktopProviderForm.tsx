@@ -23,11 +23,10 @@ export function ClaudeDesktopProviderForm({
   initialData,
   showButtons = true,
   inlineEdit,
-  onManageAuthAccounts,
 }: ClaudeDesktopProviderFormProps) {
   const { t } = useTranslation();
   const draft = useDesktopProviderDraft(initialData, onSubmittingChange);
-  const actions = useDesktopProviderActions(initialData, onSubmit, draft);
+  const actions = useDesktopProviderActions({ initialData, onSubmit }, draft);
   const {
     selectedPresetId,
     activePreset,
@@ -38,12 +37,7 @@ export function ClaudeDesktopProviderForm({
     handlePresetChange,
   } = draft;
   const { handleSubmit } = actions;
-  const connectionFields = (
-    <DesktopConnectionFields
-      draft={draft}
-      onManageAuthAccounts={onManageAuthAccounts}
-    />
-  );
+  const connectionFields = <DesktopConnectionFields draft={draft} />;
   return (
     <Form {...form}>
       <form

@@ -2,9 +2,11 @@ mod ipc;
 mod log_redaction;
 mod shutdown;
 mod startup;
+#[cfg(test)]
+pub(crate) use log_redaction::redact_url_origin_for_log;
 pub(crate) use log_redaction::{
-    error_for_log, redact_known_secrets_strict, redact_url_for_log, redact_url_origin_for_log,
-    url_for_log, url_for_log_with_secrets,
+    error_for_log, redact_known_secrets_strict, redact_url_for_log, url_for_log,
+    url_for_log_with_secrets,
 };
 pub(crate) use shutdown::remove_tray_icon_before_exit;
 use shutdown::window_state_flags;
@@ -66,7 +68,6 @@ mod pi_config;
 mod prompt;
 mod prompt_files;
 mod provider;
-mod provider_kind;
 mod proxy;
 mod services;
 mod session_manager;

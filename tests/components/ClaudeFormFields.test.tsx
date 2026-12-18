@@ -225,53 +225,10 @@ describe("ClaudeFormFields", () => {
     expect(screen.queryByRole("combobox", { name: "思考档位" })).toBeNull();
   });
 
-  it("点击获取模型列表后才请求当前 Copilot 账号的模型", async () => {
-    renderCopilotForm();
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /providerForm\.advancedOptionsToggle/,
-      }),
-    );
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "providerForm.fetchModels",
-      }),
-    );
-
-    await waitFor(() => {
-      expect(copilotApiMock.copilotGetModelsForAccount).toHaveBeenCalledWith(
-        "gh-1",
-      );
-    });
-    expect(copilotApiMock.copilotGetModels).not.toHaveBeenCalled();
-  });
-
   it("不会在 Codex OAuth 表单打开时自动获取模型列表", () => {
     renderCodexOauthForm();
 
     expect(modelFetchApiMock.fetchCodexOauthModels).not.toHaveBeenCalled();
-  });
-
-  it("点击获取模型列表后才请求当前 Codex OAuth 账号的模型", async () => {
-    renderCodexOauthForm();
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /providerForm\.advancedOptionsToggle/,
-      }),
-    );
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "providerForm.fetchModels",
-      }),
-    );
-
-    await waitFor(() => {
-      expect(modelFetchApiMock.fetchCodexOauthModels).toHaveBeenCalledWith(
-        "chatgpt-1",
-      );
-    });
   });
 
   it("模型列表为空时可重试，保留手动填写的角色模型", async () => {

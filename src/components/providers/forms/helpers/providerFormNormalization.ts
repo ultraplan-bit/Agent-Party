@@ -10,18 +10,6 @@ import {
 } from "../ClaudeStackModelsField";
 import { setClaudeOneMMarker } from "../hooks/useModelState";
 import { normalizeEnabledCodexChatEffortParam } from "../helpers/codexChatReasoning";
-import type { PresetEntry } from "../providerFormTypes";
-
-export function getPresetProviderType(
-  preset: PresetEntry["preset"] | null | undefined,
-): "github_copilot" | "codex_oauth" | "xai_oauth" | undefined {
-  if (!preset || !("providerType" in preset)) return undefined;
-  return preset.providerType === "github_copilot" ||
-    preset.providerType === "codex_oauth" ||
-    preset.providerType === "xai_oauth"
-    ? preset.providerType
-    : undefined;
-}
 
 export const normalizeCodexCatalogModelsForSave = (
   models: CodexCatalogModel[],

@@ -1,7 +1,6 @@
-use super::claude_account::{account_quota_with_cache, account_uuid_of, needs_cli_usage};
 #[cfg(target_os = "macos")]
 use super::claude_credentials::read_claude_credentials_from_keychain_with;
-use super::claude_credentials::{parse_claude_credentials_json, plan_from_credentials_json};
+use super::claude_credentials::parse_claude_credentials_json;
 use super::claude_quota::parse_claude_quota;
 #[cfg(target_os = "macos")]
 use super::codex_credentials::{codex_keychain_account, SECURITY_ITEM_NOT_FOUND};
@@ -11,86 +10,6 @@ use super::codex_quota::{
     window_seconds_to_tier_name,
 };
 use super::*;
-
-// ── 绑号卡额度：令牌过期时才借 Claude Code 的缓存，太旧的缓存不用 ──
-
-fn expired_quota() -> SubscriptionQuota {
-    SubscriptionQuota::error(
-        "claude",
-        CredentialStatus::Expired,
-        "OAuth token has expired".to_string(),
-    )
-}
-
-fn cached_usage(fetched_at_ms: i64) -> crate::services::claude_account::usage::CachedUsage {
-    crate::services::claude_account::usage::CachedUsage {
-        fetched_at_ms,
-        utilization: serde_json::json!({
-            "five_hour": {"utilization": 13.0, "resets_at": null}
-        }),
-    }
-}
-
-#[test]
-fn default_plan_reads_the_plan_next_to_the_login() {
-    let plan = plan_from_credentials_json(
-        r#"{"claudeAiOauth":{"accessToken":"at","subscriptionType":"team","rateLimitTier":"default_claude_max_5x"}}"#,
-    )
-    .unwrap();
-    assert_eq!(plan.subscription_type.as_deref(), Some("team"));
-    assert_eq!(
-        plan.rate_limit_tier.as_deref(),
-        Some("default_claude_max_5x")
-    );
-    assert_eq!(plan_from_credentials_json(r#"{"claudeAiOauth":{}}"#), None);
-    assert_eq!(plan_from_credentials_json("not json"), None);
-}
-
-#[test]
-fn only_an_expired_token_runs_claude_usage() {
-    assert!(needs_cli_usage(&expired_quota()));
-    let pending = SubscriptionQuota::error(
-        "claude",
-        CredentialStatus::RefreshPending,
-        "pending".to_string(),
-    );
-    assert!(needs_cli_usage(&pending));
-    // 查成功、凭据坏了、或接口别的错误（令牌有效）都不跑
-    assert!(!needs_cli_usage(&parse_claude_quota(
-        &serde_json::json!({})
-    )));
-    assert!(!needs_cli_usage(&SubscriptionQuota::not_found("claude")));
-    assert!(!needs_cli_usage(&SubscriptionQuota::error(
-        "claude",
-        CredentialStatus::Valid,
-        "HTTP 500".to_string(),
-    )));
-}
-
-#[test]
-fn expired_token_uses_a_fresh_cache_but_not_a_stale_one() {
-    let now = 1_700_000_000_000_i64;
-    let fresh = account_quota_with_cache(expired_quota(), Some(cached_usage(now - 1_000)), now);
-    assert!(fresh.success);
-    assert_eq!(fresh.queried_at, Some(now - 1_000));
-    assert_eq!(fresh.tiers.len(), 1);
-
-    // /usage 一直没跑成：几天前的缓存不能当成查到了，照样报过期
-    let stale_at = now - 3 * 24 * 60 * 60 * 1000;
-    let stale = account_quota_with_cache(expired_quota(), Some(cached_usage(stale_at)), now);
-    assert!(!stale.success);
-    assert!(matches!(stale.credential_status, CredentialStatus::Expired));
-
-    let none = account_quota_with_cache(expired_quota(), None, now);
-    assert!(!none.success);
-}
-
-#[test]
-fn account_uuid_is_the_part_before_the_organization() {
-    assert_eq!(account_uuid_of("acc-1:org-1"), "acc-1");
-    assert_eq!(account_uuid_of("acc-1:"), "acc-1");
-    assert_eq!(account_uuid_of("acc-1"), "acc-1");
-}
 
 #[cfg(target_os = "macos")]
 fn claude_keychain_output(code: i32, secret: &str) -> std::process::Output {

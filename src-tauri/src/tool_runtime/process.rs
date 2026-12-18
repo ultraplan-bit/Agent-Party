@@ -296,54 +296,6 @@ pub(crate) fn locate_detected_tool(tool: &str, timeout: std::time::Duration) -> 
     locate_default_tool(tool, CommandDeadline::from_timeout(Some(timeout))).map(|_| ())
 }
 
-/// 构造运行本机工具默认入口的命令（定位规则和 PATH 补全同 [`run_detected_tool_command_with_timeout`]），
-/// 不设 stdio、不等待：给要自己管子进程的调用方用（比如长时间运行、要往 stdin 写东西的登录）。
-/// `timeout` 只约束定位工具这一步。工具配置在 WSL 里时报错。
-pub(crate) fn detected_tool_command(
-    tool: &str,
-    args: &[&str],
-    timeout: std::time::Duration,
-) -> Result<std::process::Command, String> {
-    if known_tool(tool).is_none() {
-        return Err(format!("Unsupported tool: {tool}"));
-    }
-    let deadline = CommandDeadline::from_timeout(Some(timeout));
-
-    #[cfg(target_os = "windows")]
-    if wsl_distro_for_tool(tool).is_some() {
-        return Err(format!(
-            "{tool} runs in WSL; this action needs it on Windows"
-        ));
-    }
-
-    let tool_path = locate_default_tool(tool, deadline)?;
-    let dir = tool_path
-        .parent()
-        .ok_or_else(|| format!("Invalid {tool} executable path"))?;
-
-    #[cfg(target_os = "windows")]
-    {
-        let new_path = format!("{};{}", dir.display(), effective_path_string());
-        Ok(build_windows_tool_command(&tool_path, args, &new_path))
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    {
-        let inherited = std::env::var_os("PATH")
-            .map(|value| value.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let current_path = match login_shell_path(deadline) {
-            Some(login_path) => merge_path_segments(&login_path, &inherited),
-            None => inherited,
-        };
-        let mut cmd = std::process::Command::new(&tool_path);
-        cmd.args(args)
-            .env("PATH", format!("{}:{current_path}", dir.display()));
-        isolate_child_process_group(&mut cmd);
-        Ok(cmd)
-    }
-}
-
 #[cfg(target_os = "windows")]
 fn run_windows_tool_command_capture(
     tool_path: &Path,

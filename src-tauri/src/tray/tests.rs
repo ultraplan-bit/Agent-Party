@@ -11,8 +11,7 @@ use super::quota::{
     QuotaFailure, QuotaView, COPILOT_UNIT_PREMIUM,
 };
 use super::snapshot::{
-    codex_wire_api, collect_app_snapshot, provider_hint, AppSnapshot, ManagedAccountLabels,
-    ProviderEntry, TrayAccountLabels, TrayMode,
+    codex_wire_api, collect_app_snapshot, AppSnapshot, ProviderEntry, TrayAccountLabels, TrayMode,
 };
 use super::status::{
     clear_app_problems, collect_problems, current_feedback, feedback_text, mark_attention,
@@ -20,16 +19,13 @@ use super::status::{
     ATTACH_FAILURES, FEEDBACK, FEEDBACK_TTL, SWITCH_FAILURES,
 };
 use super::text::{app_display_name, map_locale_to_tray_language};
-use super::usage::{
-    provider_uses_official_subscription, tray_usage_source, usage_view, TrayUsageSource,
-};
+use super::usage::{tray_usage_source, usage_view, TrayUsageSource};
 use super::{mark_feedback_seen, TrayNavigation, TrayTexts, TRAY_APPS, TRAY_ID};
 use crate::app_config::AppType;
 use crate::provider::Provider;
 use crate::services::usage_cache::UsageCache;
 use crate::store::AppState;
 use crate::sync_utils::MutexExt;
-use std::collections::HashMap;
 use tauri::image::Image;
 
 use crate::provider::{UsageData, UsageResult};
@@ -198,29 +194,6 @@ fn codex_provider(account_id: Option<&str>, enabled: Option<bool>) -> Provider {
     .unwrap()
 }
 
-fn claude_bound_provider(account_id: Option<&str>, enabled: Option<bool>) -> Provider {
-    serde_json::from_value(serde_json::json!({
-        "id": "claude-bound",
-        "name": "Claude Official",
-        "settingsConfig": {"env": {}},
-        "category": "official",
-        "meta": {
-            "authBinding": account_id.map(|id| serde_json::json!({
-                "source": "managed_account",
-                "authProvider": "claude_official",
-                "accountId": id
-            })),
-            "usage_script": enabled.map(|enabled| serde_json::json!({
-                "enabled": enabled,
-                "language": "javascript",
-                "code": "",
-                "templateType": "official_subscription"
-            }))
-        }
-    }))
-    .unwrap()
-}
-
 fn entry(id: &str, name: &str) -> ProviderEntry {
     ProviderEntry {
         id: id.to_string(),
@@ -280,7 +253,6 @@ fn children_of(menu: &[TrayEntry], app: &AppType) -> Vec<TrayEntry> {
         .expect("submenu")
 }
 
-mod account_labels;
 mod language;
 mod menu;
 mod quota;

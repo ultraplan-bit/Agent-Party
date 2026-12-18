@@ -11,7 +11,6 @@ import {
   type ClaudeReasoningEffortChoice,
 } from "../ClaudeReasoningEffortField";
 import { type ClaudeStackModelRow } from "../ClaudeStackModelsField";
-import { resolveManagedAccountId } from "@/lib/authBinding";
 import type { ActivePreset, ProviderFormProps } from "../providerFormTypes";
 import { initialClaudeStackRows } from "../helpers/providerFormNormalization";
 
@@ -62,13 +61,6 @@ export function useProviderFormMetadata({
     setLocalIsFullUrl(
       supportsFullUrl ? (initialData?.meta?.isFullUrl ?? false) : false,
     );
-    setSelectedGitHubAccountId(
-      resolveManagedAccountId(initialData?.meta, "github_copilot"),
-    );
-    setSelectedCodexAccountId(
-      resolveManagedAccountId(initialData?.meta, "codex_oauth"),
-    );
-    setHasValidCodexOfficialSelection(true);
     setCodexFastMode(initialData?.meta?.codexFastMode ?? false);
     setCodexChatReasoning(initialData?.meta?.codexChatReasoning ?? {});
     setClaudeReasoningEffort(
@@ -111,28 +103,6 @@ export function useProviderFormMetadata({
     setLocalApiFormat(format);
   }, []);
 
-  // 选中的 GitHub 账号 ID（多账号支持）
-  const [selectedGitHubAccountId, setSelectedGitHubAccountId] = useState<
-    string | null
-  >(() => resolveManagedAccountId(initialData?.meta, "github_copilot"));
-
-  // 选中的 ChatGPT 账号 ID（Codex OAuth 多账号支持）
-  const [selectedCodexAccountId, setSelectedCodexAccountId] = useState<
-    string | null
-  >(() => resolveManagedAccountId(initialData?.meta, "codex_oauth"));
-  const [hasValidCodexOfficialSelection, setHasValidCodexOfficialSelection] =
-    useState(true);
-  const [selectedXaiAccountId, setSelectedXaiAccountId] = useState<
-    string | null
-  >(() => resolveManagedAccountId(initialData?.meta, "xai_oauth"));
-  // Antigravity 官方卡绑定的授权中心账号；null = 跟着 agy 当前的登录
-  const [selectedAgyAccountId, setSelectedAgyAccountId] = useState<
-    string | null
-  >(() => resolveManagedAccountId(initialData?.meta, "agy_oauth"));
-  // Claude 官方卡绑定的 Claude 官方账号；null = 默认登录（~/.claude）
-  const [selectedClaudeAccountId, setSelectedClaudeAccountId] = useState<
-    string | null
-  >(() => resolveManagedAccountId(initialData?.meta, "claude_official"));
   const [codexFastMode, setCodexFastMode] = useState<boolean>(
     () => initialData?.meta?.codexFastMode ?? false,
   );
@@ -191,18 +161,6 @@ export function useProviderFormMetadata({
     setLocalApiKeyField,
     localApiFormat,
     setLocalApiFormat,
-    selectedGitHubAccountId,
-    setSelectedGitHubAccountId,
-    selectedCodexAccountId,
-    setSelectedCodexAccountId,
-    hasValidCodexOfficialSelection,
-    setHasValidCodexOfficialSelection,
-    selectedXaiAccountId,
-    setSelectedXaiAccountId,
-    selectedAgyAccountId,
-    setSelectedAgyAccountId,
-    selectedClaudeAccountId,
-    setSelectedClaudeAccountId,
     codexFastMode,
     setCodexFastMode,
     codexChatReasoning,

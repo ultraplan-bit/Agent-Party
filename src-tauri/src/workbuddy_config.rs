@@ -55,6 +55,53 @@ pub(crate) fn config_path() -> PathBuf {
     data_dir().join("models.json")
 }
 
+/// WorkBuddy 当前登录账号的目录（`<data_dir>/user-<uid>-<scope>`）；读不到或未登录时退回 `data_dir`。
+pub(crate) fn user_data_dir() -> PathBuf {
+    let root = data_dir();
+    let home = get_home_dir();
+    #[cfg(target_os = "macos")]
+    let shared_data_dir = home.join("Library/Application Support/CodeBuddyExtension/Data/Public");
+    #[cfg(windows)]
+    let shared_data_dir = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| home.join("AppData").join("Local"))
+        .join("CodeBuddyExtension")
+        .join("Data")
+        .join("Public");
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let shared_data_dir = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| home.join(".local/share"))
+        .join("CodeBuddyExtension/Data/Public");
+
+    let auth_dir = shared_data_dir.join("auth");
+    if auth_dir.join("workbuddy-desktop.info.logged-out").exists() {
+        return root;
+    }
+    let Some(account) = fs::read(auth_dir.join("workbuddy-desktop.info"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .and_then(|mut doc| doc.get_mut("account").map(Value::take))
+    else {
+        return root;
+    };
+    let plain = |value: Option<&Value>| match value? {
+        Value::String(text) => Some(text.trim().to_string()).filter(|text| !text.is_empty()),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    };
+    let is_path_segment = |value: &str| !value.contains(['/', '\\']) && !value.contains("..");
+    let Some(uid) = plain(account.get("uid")).filter(|uid| is_path_segment(uid)) else {
+        return root;
+    };
+    let scope = plain(account.get("enterpriseId"))
+        .filter(|scope| is_path_segment(scope))
+        .unwrap_or_else(|| "personal".to_string());
+    root.join(format!("user-{uid}-{scope}"))
+}
+
 /// 读出整个文件；不存在或为空（WorkBuddy 首启会建一个 0 字节文件）都当作空对象。
 /// 顶层是数组的旧写法也接受（WorkBuddy 同样接受），写回时统一成对象。
 fn read(path: &Path) -> Result<Map<String, Value>, AppError> {
