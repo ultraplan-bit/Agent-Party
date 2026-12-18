@@ -4660,7 +4660,8 @@
     "needsAttention": "Dikkat edilmesi gerekiyor",
     "back": "Geri",
     "plugins": "Eklentiler",
-    "providerLibrary": "Providers"
+    "providerLibrary": "Providers",
+    "cpaPlugins": "CPA Plugins"
   },
   "appsPage": {
     "showInSidebar": "Kenar çubuğunda {{name}}'yi göster",
@@ -6106,6 +6107,208 @@
       "excludedModels": "Excluded models (comma-separated, supports * wildcards)",
       "proxyUrlPlaceholder": "socks5://127.0.0.1:1080 or direct",
       "requestRetryPlaceholder": "Inherit global"
+    }
+  },
+  "cpaAuth": {
+    "title": "Accounts & Credentials",
+    "description": "Manage subscription OAuth logins, Vertex service accounts, credential health, and proxied quota checks directly through the resident CLIProxyAPI (CPA) core. Raw tokens never leave CPA.",
+    "residentNotRunning": "The resident CPA core is not running. Start or restart it before managing OAuth accounts and credentials.",
+    "refreshed": "Credentials refreshed",
+    "providers": {
+      "builtinTitle": "Built-in Providers",
+      "builtinHint": "Start native CPA OAuth login or import a service account",
+      "pluginTitle": "CPA Plugin Providers",
+      "pluginEmpty": "No OAuth-capable CPA plugins are currently enabled. Install and enable plugins in CPA Plugins to unlock more login providers here.",
+      "managePlugins": "Manage CPA Plugins",
+      "browserFlow": "Browser OAuth",
+      "deviceFlow": "Device Code",
+      "jsonImport": "Service Account JSON"
+    },
+    "oauth": {
+      "loginTitle": "Sign in to {{provider}}",
+      "reloginTitle": "Re-authenticate {{provider}}",
+      "siwcTitle": "Bind Codex SIWC",
+      "description": "Complete authorization in your browser to save the credential into the resident CPA core.",
+      "reloginDescription": "Targeted recovery for {{account}}. Sign in with the same account to avoid mismatch.",
+      "siwcDescription": "Authorize in your browser, then paste the full callback URL from the address bar below to bind Codex SIWC.",
+      "starting": "Starting OAuth session with resident CPA…",
+      "authUrlLabel": "Authorization URL",
+      "openBrowser": "Open Browser",
+      "linkCopied": "Authorization link copied",
+      "deviceCodeLabel": "Device Verification Code",
+      "waitingCallback": "Waiting for authorization to complete…",
+      "manualCallbackTitle": "Manual Callback URL / Code",
+      "manualCallbackHint": "If the browser cannot reach localhost or you signed in from another profile/device, paste the full redirected callback URL here.",
+      "siwcCallbackHint": "Paste the complete http://127.0.0.1:1455/auth/callback?... URL (including state, code, and client_id).",
+      "manualCallbackPlaceholder": "Paste full callback URL (e.g. http://127.0.0.1:.../callback?code=...&state=...)",
+      "submitCallback": "Submit Callback",
+      "callbackSubmitted": "Callback submitted, exchanging credentials…",
+      "callbackFailed": "Failed to submit callback",
+      "startFailed": "Failed to start OAuth login",
+      "failed": "Authentication failed",
+      "expired": "OAuth session expired. Please try again.",
+      "success": "Signed in and saved credential to resident CPA",
+      "siwcSuccess": "Codex SIWC bound successfully",
+      "showAdvanced": "Advanced options (session proxy / verification)",
+      "hideAdvanced": "Hide advanced options",
+      "sessionProxyLabel": "OAuth Session Proxy URL (optional)",
+      "verifyAfterLogin": "Run 1-token inference verification after sign-in",
+      "restartWithOptions": "Restart login with these options",
+      "codeCopied": "Code copied"
+    },
+    "vertex": {
+      "title": "Import Vertex AI Service Account",
+      "description": "Select a Google Cloud Vertex service account JSON file to upload into the resident CPA core.",
+      "fileLabel": "Service Account JSON File",
+      "filePlaceholder": "Select a local .json file path",
+      "locationLabel": "Default Location",
+      "locationHint": "For example: us-central1, europe-west4, or global",
+      "importButton": "Import Credential",
+      "importSuccess": "Imported Vertex service account {{project}}",
+      "importFailed": "Failed to import Vertex service account",
+      "browse": "Browse"
+    },
+    "credentials": {
+      "title": "Managed Credentials",
+      "searchPlaceholder": "Search email, account, provider, or note…",
+      "empty": "No CPA credentials yet. Choose a provider above to sign in.",
+      "noMatches": "No matching credentials found."
+    },
+    "status": {
+      "active": "Active",
+      "disabled": "Disabled",
+      "coolingDown": "Cooling Down",
+      "needsRelogin": "Sign-in Required",
+      "quotaBlocked": "Quota Blocked",
+      "retryAfter": "Retry after {{time}}"
+    },
+    "stats": {
+      "requests": "OK {{success}} · Failed {{failed}}"
+    },
+    "codex": {
+      "recoveryStage": "Recovery",
+      "renewalState": "Renewal"
+    },
+    "quota": {
+      "title": "Quota",
+      "refresh": "Check Quota",
+      "refreshAll": "Refresh All Quotas",
+      "refreshedAll": "Refreshed quota for {{succeeded}}/{{total}} credentials",
+      "clickToQuery": "Click Check Quota to query upstream via CPA without exposing tokens.",
+      "noWindows": "No quota windows returned for this credential.",
+      "failed": "Failed to fetch quota"
+    },
+    "actions": {
+      "toggleEnabled": "Enable or disable credential",
+      "relogin": "Re-login",
+      "bindSiwc": "Bind SIWC",
+      "rebindSiwc": "Rebind SIWC",
+      "verify": "1-Token Verify",
+      "verifySuccess": "Inference verification passed",
+      "verifyFailed": "Inference verification failed",
+      "resetCooldown": "Reset Cooldown",
+      "cooldownResetSuccess": "Cooldown reset",
+      "releaseAffinity": "Release Affinity",
+      "affinityReleased": "Released {{count}} session affinity binding(s)",
+      "settings": "Routing Settings",
+      "models": "Models",
+      "deleted": "Credential deleted"
+    },
+    "settings": {
+      "title": "Credential Routing Settings",
+      "prefix": "Model Prefix",
+      "prefixHint": "Route <prefix>/<model> requests to this credential and strip the prefix automatically",
+      "note": "Note",
+      "notePlaceholder": "e.g. Primary / Team plan",
+      "priority": "Priority",
+      "weight": "Weight",
+      "requestRetry": "Request Retry",
+      "inheritGlobal": "Empty inherits global",
+      "proxyUrl": "Credential Proxy URL",
+      "excludedModels": "Excluded Models (one per line or comma-separated)",
+      "excludedModelsPlaceholder": "e.g. claude-opus-4-1",
+      "modelAliases": "Model Aliases",
+      "addAlias": "Add Alias",
+      "noAliases": "No model aliases configured.",
+      "upstreamModel": "Upstream model",
+      "publicAlias": "Public alias",
+      "invalidNumber": "Please enter a valid integer",
+      "invalidWeight": "Weight must be a positive integer",
+      "saved": "Credential settings saved",
+      "saveFailed": "Failed to save credential settings"
+    },
+    "models": {
+      "title": "Available Models",
+      "searchPlaceholder": "Filter model IDs…",
+      "empty": "No registered models found for this credential."
+    },
+    "delete": {
+      "title": "Delete Credential",
+      "message": "Delete credential \"{{name}}\"? This permanently removes the credential file from the resident CPA core."
+    }
+  },
+  "cpaPlugins": {
+    "title": "CPA Kernel Plugins",
+    "description": "Manage dynamic plugins for the resident CLIProxyAPI (CPA) core (extra OAuth providers, quota providers, and custom routes). Independent from per-Agent plugins.",
+    "tabs": {
+      "installed": "Installed",
+      "store": "Plugin Store"
+    },
+    "importLocal": "Import Local",
+    "localImportSuccess": "Installed local plugin {{id}}",
+    "localImportFailed": "Failed to install local plugin",
+    "unsupportedEngine": "This CPA core build does not advertise dynamic plugin support (X-CPA-SUPPORT-PLUGIN is false).",
+    "restartRequiredHint": "Restart the resident CPA core to load newly installed or updated plugins.",
+    "installedEmpty": "No CPA kernel plugins installed yet. Browse the store or import a local package.",
+    "browseStore": "Browse Store",
+    "toggleEnabled": "Enable or disable plugin",
+    "enabledToast": "Plugin enabled",
+    "disabledToast": "Plugin disabled",
+    "deletedToast": "Uninstalled plugin {{id}}",
+    "configure": "Configure",
+    "uninstall": "Uninstall",
+    "status": {
+      "active": "Active",
+      "disabled": "Disabled",
+      "fused": "Fused",
+      "pendingRestart": "Restart Required"
+    },
+    "config": {
+      "title": "Configure Plugin: {{name}}",
+      "description": "Edit /v8/management/config/plugins/configs/{{id}} on the resident CPA core.",
+      "formMode": "Form View",
+      "jsonMode": "JSON View",
+      "invalidJsonObject": "Plugin configuration must be a valid JSON object",
+      "saved": "Plugin configuration saved",
+      "saveFailed": "Failed to save plugin configuration"
+    },
+    "routes": {
+      "title": "Plugin Routes: {{name}}",
+      "description": "Invokes plugin-owned management routes with X-CPA-Plugin-Generation and X-CPA-Plugin-SHA256 headers.",
+      "button": "Routes ({{count}})",
+      "invoke": "Invoke"
+    },
+    "delete": {
+      "title": "Uninstall CPA Plugin",
+      "message": "Uninstall plugin \"{{name}}\"? This removes the plugin binary and its configuration from CPA."
+    },
+    "store": {
+      "searchPlaceholder": "Search plugins by name, author, or tag…",
+      "refreshCatalog": "Refresh Store",
+      "refreshed": "Plugin store catalog refreshed",
+      "empty": "No matching plugins found.",
+      "installed": "Installed",
+      "updateAvailable": "Update",
+      "install": "Install",
+      "update": "Update",
+      "reinstall": "Reinstall",
+      "installSuccess": "Installed plugin {{name}}",
+      "installFailed": "Failed to install plugin",
+      "filter": {
+        "all": "All",
+        "installed": "Installed",
+        "updates": "Updates"
+      }
     }
   }
 }

@@ -411,3 +411,89 @@ async fn resident_cpa_direct_routing_prefix_management_proxy_and_usage_attributi
 
     resident.stop().await.expect("stop resident CPA cleanly");
 }
+
+#[tokio::test]
+async fn resident_cpa_oauth_session_lifecycle_plugins_and_vertex_multipart() {
+    let temp = tempfile::tempdir().unwrap();
+    let Some(binary) = find_or_extract_cpa_binary(temp.path()) else {
+        eprintln!("Skipping real CPA OAuth/Plugins test: bundled CLIProxyAPI v8.1.29 binary not found");
+        return;
+    };
+
+    let port = pick_ephemeral_port();
+    let root = temp.path().join("cpa-oauth-data");
+    let resident = ResidentCpaManager::with_root_and_config(
+        root,
+        Some(binary),
+        CpaServerConfig {
+            listen_address: "127.0.0.1".into(),
+            listen_port: port,
+        },
+    );
+
+    let status = resident.ensure_started().await.expect("start resident CPA");
+    assert!(status.running);
+    let mgmt = resident.management_client().await.unwrap();
+
+    // 1. Plugins endpoint works via unified management proxy
+    let plugins_resp = mgmt
+        .proxy_request("GET", "/v8/management/plugins", None, None)
+        .await
+        .expect("list plugins");
+    assert_eq!(plugins_resp.status, 200);
+    assert!(plugins_resp.body.get("plugins").is_some());
+
+    // 2. Built-in OAuth start -> status(wait) -> cancel session
+    let start_resp = mgmt
+        .proxy_request("GET", "/v8/management/oauth/auth-url?provider=claude", None, None)
+        .await
+        .expect("start claude oauth");
+    assert_eq!(start_resp.status, 200, "start body: {}", start_resp.body);
+    let state = start_resp.body["state"]
+        .as_str()
+        .expect("oauth state string");
+    assert!(!state.is_empty());
+    assert!(start_resp.body["url"]
+        .as_str()
+        .is_some_and(|u| u.starts_with("https://")));
+
+    let poll_resp = mgmt
+        .proxy_request(
+            "GET",
+            &format!("/v8/management/oauth/status?state={state}"),
+            None,
+            None,
+        )
+        .await
+        .expect("poll oauth status");
+    assert_eq!(poll_resp.status, 200);
+    assert_eq!(poll_resp.body["status"], json!("wait"));
+
+    let cancel_resp = mgmt
+        .proxy_request(
+            "DELETE",
+            &format!("/v8/management/oauth/session?state={state}"),
+            None,
+            None,
+        )
+        .await
+        .expect("cancel oauth session");
+    assert!(
+        (200..300).contains(&cancel_resp.status),
+        "cancel body: {}",
+        cancel_resp.body
+    );
+
+    // 3. Vertex multipart upload reaches CPA ImportVertexCredential validation
+    let invalid_sa = br#"{"type":"service_account"}"#;
+    let vertex_err = mgmt
+        .import_vertex_multipart("bad-sa.json", invalid_sa, Some("us-central1"))
+        .await
+        .expect_err("incomplete service account should be rejected by CPA");
+    assert!(
+        vertex_err.contains("400") || vertex_err.to_lowercase().contains("service account") || vertex_err.to_lowercase().contains("project"),
+        "unexpected vertex error: {vertex_err}"
+    );
+
+    resident.stop().await.expect("stop resident CPA cleanly");
+}

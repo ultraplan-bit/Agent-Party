@@ -119,7 +119,7 @@ export const cpaApi = {
 
   /** Unified secure management proxy to the local resident CPA `/v8/management/*`. */
   managementRequest: <T = unknown>(
-    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+    method: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE",
     path: string,
     body?: unknown,
     headers?: Record<string, string>,

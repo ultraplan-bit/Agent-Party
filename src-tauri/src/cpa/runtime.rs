@@ -172,6 +172,7 @@ impl CpaManagementClient {
     ) -> Result<ManagementProxyResponse, String> {
         let method = match method_raw.trim().to_ascii_uppercase().as_str() {
             "GET" => Method::GET,
+            "HEAD" => Method::HEAD,
             "POST" => Method::POST,
             "PUT" => Method::PUT,
             "PATCH" => Method::PATCH,
@@ -268,6 +269,12 @@ impl CpaManagementClient {
             .await?
         };
 
+        let body = if resp.status.is_success() && is_credential_download_path(&normalized) {
+            redact_credential_download_body(resp.body)
+        } else {
+            resp.body
+        };
+
         Ok(ManagementProxyResponse {
             status: resp.status.as_u16(),
             headers: ManagementProxyHeaders {
@@ -275,8 +282,59 @@ impl CpaManagementClient {
                 version: resp.version,
                 plugin_support: resp.plugin_support,
             },
-            body: resp.body,
+            body,
         })
+    }
+
+    /// Upload a Google Cloud Vertex service account JSON file as a multipart `file`
+    /// form upload to `POST /v8/management/oauth/import?provider=vertex`.
+    pub async fn import_vertex_multipart(
+        &self,
+        file_name: &str,
+        file_bytes: &[u8],
+        location: Option<&str>,
+    ) -> Result<Value, String> {
+        let safe_name = sanitize_multipart_filename(file_name);
+        let boundary = format!("----AgentPartyVertex{}", uuid::Uuid::new_v4().simple());
+        let multipart_body = build_vertex_multipart_body(&boundary, &safe_name, file_bytes, location);
+
+        let url = format!("{}/v8/management/oauth/import?provider=vertex", self.origin);
+        let response = self
+            .client
+            .post(url)
+            .bearer_auth(&self.management_key)
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .timeout(Duration::from_secs(30))
+            .body(multipart_body)
+            .send()
+            .await
+            .map_err(|_| "CPA Vertex credential import request failed".to_string())?;
+
+        let status = response.status();
+        let raw_bytes = response
+            .bytes()
+            .await
+            .map_err(|_| "Failed to read CPA Vertex import response".to_string())?;
+        let parsed = if raw_bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice::<Value>(&raw_bytes)
+                .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&raw_bytes).into_owned()))
+        };
+
+        if !status.is_success() {
+            let detail = parsed
+                .get("message")
+                .and_then(Value::as_str)
+                .or_else(|| parsed.get("error").and_then(Value::as_str))
+                .unwrap_or("Vertex credential import rejected by CPA");
+            return Err(format!("{detail} (HTTP {})", status.as_u16()));
+        }
+
+        Ok(parsed)
     }
 
     pub async fn request_json(
@@ -289,11 +347,12 @@ impl CpaManagementClient {
     ) -> Result<ManagementResponse, String> {
         let normalized = Self::normalize_management_path(path)?;
         let url = format!("{}{normalized}", self.origin);
+        let timeout = request_timeout_for_path(&normalized);
         let mut req = self
             .client
             .request(method, url)
             .bearer_auth(&self.management_key)
-            .timeout(Duration::from_secs(15));
+            .timeout(timeout);
         if let Some(etag) = if_match.filter(|value| !value.trim().is_empty()) {
             req = req.header(reqwest::header::IF_MATCH, etag);
         }
@@ -693,6 +752,129 @@ pub(super) fn yaml(config: &Value) -> Result<String, String> {
     serde_yaml::to_string(config).map_err(|_| "Cannot encode CPA configuration".to_string())
 }
 
+fn request_timeout_for_path(normalized_path: &str) -> Duration {
+    let path_only = normalized_path.split('?').next().unwrap_or(normalized_path);
+    if path_only.starts_with("/v8/management/plugins/store")
+        || path_only == "/v8/management/credentials/verify"
+        || path_only == "/v8/management/credentials/refresh"
+        || path_only == "/v8/management/requests/api-call"
+        || path_only == "/v8/management/oauth/import"
+        || path_only.ends_with("/quota")
+        || path_only.starts_with("/v0/management/quota")
+    {
+        Duration::from_secs(60)
+    } else {
+        Duration::from_secs(15)
+    }
+}
+
+fn is_credential_download_path(normalized_path: &str) -> bool {
+    let path_only = normalized_path.split('?').next().unwrap_or(normalized_path);
+    path_only == "/v8/management/credentials/download"
+}
+
+fn is_secret_credential_key(key: &str) -> bool {
+    let lower = key.trim().to_ascii_lowercase().replace('-', "_");
+    matches!(
+        lower.as_str(),
+        "access_token"
+            | "refresh_token"
+            | "id_token"
+            | "token"
+            | "tokens"
+            | "api_key"
+            | "apikey"
+            | "dca_token"
+            | "private_key"
+            | "private_key_id"
+            | "client_secret"
+            | "secret"
+            | "secret_key"
+            | "session_token"
+            | "cookie"
+            | "cookies"
+            | "authorization"
+            | "password"
+            | "service_account"
+            | "siwc"
+    ) || lower.ends_with("_token")
+        || lower.ends_with("_secret")
+        || lower.ends_with("_password")
+        || lower.ends_with("_cookie")
+}
+
+/// Strip raw OAuth/service-account secrets from `/v8/management/credentials/download`
+/// responses before forwarding non-secret routing metadata (`prefix`, `proxy_url`,
+/// `excluded_models`, `model_aliases`, `note`, etc.) to the renderer.
+fn redact_credential_download_body(value: Value) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut cleaned = serde_json::Map::new();
+            for (k, v) in map {
+                if is_secret_credential_key(&k) {
+                    continue;
+                }
+                cleaned.insert(k, redact_credential_download_body(v));
+            }
+            Value::Object(cleaned)
+        }
+        Value::Array(items) => Value::Array(
+            items
+                .into_iter()
+                .map(redact_credential_download_body)
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
+fn sanitize_multipart_filename(file_name: &str) -> String {
+    let base = Path::new(file_name)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("service-account.json");
+    let cleaned: String = base
+        .chars()
+        .filter(|c| !c.is_control() && *c != '"' && *c != '\\' && *c != '/')
+        .collect();
+    if cleaned.trim().is_empty() {
+        "service-account.json".to_string()
+    } else if cleaned.to_ascii_lowercase().ends_with(".json") {
+        cleaned
+    } else {
+        format!("{cleaned}.json")
+    }
+}
+
+fn build_vertex_multipart_body(
+    boundary: &str,
+    file_name: &str,
+    file_bytes: &[u8],
+    location: Option<&str>,
+) -> Vec<u8> {
+    let mut body = Vec::with_capacity(file_bytes.len() + 256);
+    if let Some(loc) = location.map(str::trim).filter(|s| !s.is_empty()) {
+        let safe_loc: String = loc.chars().filter(|c| !c.is_control()).collect();
+        if !safe_loc.is_empty() {
+            body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+            body.extend_from_slice(b"Content-Disposition: form-data; name=\"location\"\r\n\r\n");
+            body.extend_from_slice(safe_loc.as_bytes());
+            body.extend_from_slice(b"\r\n");
+        }
+    }
+    body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+    body.extend_from_slice(
+        format!(
+            "Content-Disposition: form-data; name=\"file\"; filename=\"{file_name}\"\r\n\
+             Content-Type: application/json\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(file_bytes);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    body
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -746,5 +928,55 @@ mod tests {
                 "expected rejection for {bad:?}"
             );
         }
+    }
+
+    #[test]
+    fn credential_download_redaction_strips_tokens_and_preserves_routing_fields() {
+        let raw = json!({
+            "type": "codex",
+            "email": "dev@example.com",
+            "prefix": "work",
+            "proxy_url": "http://127.0.0.1:7890",
+            "priority": 10,
+            "weight": 3,
+            "note": "Primary",
+            "excluded_models": ["gpt-4o-mini"],
+            "model_aliases": [{ "name": "gpt-5", "alias": "fast", "force-mapping": true }],
+            "access_token": "secret-access",
+            "refresh_token": "secret-refresh",
+            "id_token": "secret-id",
+            "siwc": { "access_token": "secret-siwc", "refresh_token": "secret-siwc-rt" },
+            "service_account": { "private_key": "-----BEGIN PRIVATE KEY-----" }
+        });
+        let clean = redact_credential_download_body(raw);
+        assert_eq!(clean["email"], json!("dev@example.com"));
+        assert_eq!(clean["prefix"], json!("work"));
+        assert_eq!(clean["proxy_url"], json!("http://127.0.0.1:7890"));
+        assert_eq!(clean["priority"], json!(10));
+        assert_eq!(clean["weight"], json!(3));
+        assert_eq!(clean["note"], json!("Primary"));
+        assert_eq!(clean["excluded_models"], json!(["gpt-4o-mini"]));
+        assert!(clean.get("access_token").is_none());
+        assert!(clean.get("refresh_token").is_none());
+        assert!(clean.get("id_token").is_none());
+        assert!(clean.get("siwc").is_none());
+        assert!(clean.get("service_account").is_none());
+    }
+
+    #[test]
+    fn vertex_multipart_body_encodes_file_and_optional_location() {
+        let bytes = br#"{"project_id":"demo"}"#;
+        let payload = build_vertex_multipart_body(
+            "TESTBOUNDARY",
+            "sa.json",
+            bytes,
+            Some("us-central1"),
+        );
+        let text = String::from_utf8(payload).unwrap();
+        assert!(text.contains("--TESTBOUNDARY\r\n"));
+        assert!(text.contains("name=\"location\"\r\n\r\nus-central1\r\n"));
+        assert!(text.contains("name=\"file\"; filename=\"sa.json\""));
+        assert!(text.contains("{\"project_id\":\"demo\"}"));
+        assert!(text.ends_with("--TESTBOUNDARY--\r\n"));
     }
 }

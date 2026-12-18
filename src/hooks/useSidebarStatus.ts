@@ -6,6 +6,7 @@ import type { ManagedAuthProvider } from "@/lib/api/auth";
 import { useProxyStatusQuery } from "@/lib/query/proxy";
 import { proxyApi } from "@/lib/api/proxy";
 import { useUsageSummary } from "@/lib/query/usage";
+import { useCpaCredentialsList } from "@/lib/query/cpaAuth";
 import { parseFiniteNumber } from "@/components/usage/format";
 import type { UsageRangeSelection } from "@/types/usage";
 import type { AppMode } from "@/types/proxy";
@@ -49,6 +50,7 @@ export function useSidebarStatus() {
   });
 
   const serviceRunning = proxyStatus?.running ?? false;
+  const { data: cpaCredentials = [] } = useCpaCredentialsList(serviceRunning);
   const modes = ROUTE_MODE_APP_IDS.map(
     (_, index) => modeQueries[index]?.data?.mode,
   );
@@ -76,11 +78,19 @@ export function useSidebarStatus() {
   const todayRequests = todaySummary?.totalRequests ?? 0;
   const todayHitRate = todaySummary?.cacheHitRate ?? 0;
 
-  const authNeedsAttention = authStatuses.some((query) =>
-    query.data?.accounts.some(
-      (account) => account.requires_reauth || account.reauth_required === true,
-    ),
-  );
+  const authNeedsAttention =
+    cpaCredentials.some(
+      (cred) =>
+        !cred.disabled &&
+        (cred.requires_sign_in === true ||
+          cred.recovery_stage === "sign_in_required"),
+    ) ||
+    authStatuses.some((query) =>
+      query.data?.accounts.some(
+        (account) =>
+          account.requires_reauth || account.reauth_required === true,
+      ),
+    );
 
   return {
     appStatus,

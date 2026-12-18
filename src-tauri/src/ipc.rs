@@ -11,6 +11,8 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::get_cpa_resident_server_config,
         commands::set_cpa_resident_server_config,
         commands::cpa_management_request,
+        commands::cpa_oauth_import_vertex,
+        commands::cpa_install_local_plugin,
         commands::sync_cpa_provider_pool,
         commands::list_cpa_external_keys,
         commands::create_cpa_external_key,

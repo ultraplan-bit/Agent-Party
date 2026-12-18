@@ -16,6 +16,7 @@ import {
   Layers,
   LayoutGrid,
   Plug,
+  Puzzle,
   Route,
   Server,
   Settings,
@@ -287,6 +288,11 @@ function MainDirectory({
       label: t("nav.auth"),
       icon: KeyRound,
       alert: authNeedsAttention ? t("nav.authNeedsReauth") : undefined,
+    },
+    {
+      page: "cpaPlugins",
+      label: t("nav.cpaPlugins", { defaultValue: "CPA 插件" }),
+      icon: Puzzle,
     },
     {
       page: "usage",

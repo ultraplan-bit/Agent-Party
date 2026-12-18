@@ -725,12 +725,53 @@ export const handlers = [
           body: { files: [] },
         });
       }
+      if (method === "GET" && path === "/v8/management/plugins") {
+        return success({
+          status: 200,
+          headers: { version: "8.1.29", pluginSupport: true },
+          body: {
+            plugins_enabled: true,
+            plugins_dir: "/cpa/plugins",
+            plugins: [],
+          },
+        });
+      }
+      if (method === "GET" && path.startsWith("/v8/management/plugins/store")) {
+        return success({
+          status: 200,
+          headers: { version: "8.1.29", pluginSupport: true },
+          body: {
+            plugins_enabled: true,
+            plugins_dir: "/cpa/plugins",
+            sources: [],
+            plugins: [],
+          },
+        });
+      }
       return success({
         status: 200,
         headers: { version: "8.1.29", pluginSupport: true },
         body: { ok: true },
       });
     },
+  ),
+  http.post(`${TAURI_ENDPOINT}/cpa_oauth_import_vertex`, () =>
+    success({
+      status: "ok",
+      project_id: "demo-vertex-project",
+      email: "sa@demo-vertex-project.iam.gserviceaccount.com",
+      location: "us-central1",
+    }),
+  ),
+  http.post(`${TAURI_ENDPOINT}/cpa_install_local_plugin`, () =>
+    success({
+      id: "local-demo",
+      version: "1.0.0",
+      fileName: "local-demo-v1.0.0.dll",
+      path: "/cpa/plugins/local-demo-v1.0.0.dll",
+      registered: false,
+      restartRequired: true,
+    }),
   ),
   http.post(`${TAURI_ENDPOINT}/sync_cpa_provider_pool`, () =>
     success({ syncedCount: 0, skipped: [] }),

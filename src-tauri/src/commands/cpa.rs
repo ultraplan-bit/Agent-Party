@@ -1,10 +1,11 @@
 //! 常驻 CPA 内核管理、统一安全管理代理、供应商单向热同步与外部访问密钥槽位 Tauri 命令。
 
-use std::collections::HashMap;
+use std::{collections::HashMap, fs, path::PathBuf};
 
 use serde_json::Value;
 
 use crate::cpa::{
+    plugins::{install_local_plugin, LocalPluginInstallResult},
     resident::{
         load_server_config, save_server_config, CpaServerConfig, ExternalClientKey,
         ResidentCpaStatus,
@@ -13,6 +14,8 @@ use crate::cpa::{
     sync::CpaSyncSummary,
 };
 use crate::store::AppState;
+
+const MAX_VERTEX_JSON_BYTES: u64 = 4 * 1024 * 1024;
 
 #[tauri::command]
 pub async fn get_cpa_resident_status(
@@ -140,4 +143,68 @@ pub async fn toggle_cpa_external_key(
     enabled: bool,
 ) -> Result<Vec<ExternalClientKey>, String> {
     state.resident_cpa.toggle_external_key(&key_id, enabled).await
+}
+
+/// 读取用户选择的本地 Google Cloud Vertex 服务账号 JSON 文件，并以 multipart `file`
+/// 上传至常驻 CPA `POST /v8/management/oauth/import?provider=vertex`。
+#[tauri::command]
+pub async fn cpa_oauth_import_vertex(
+    state: tauri::State<'_, AppState>,
+    file_path: String,
+    location: Option<String>,
+) -> Result<Value, String> {
+    let trimmed = file_path.trim();
+    if trimmed.is_empty() {
+        return Err("请选择 Vertex 服务账号 JSON 文件".into());
+    }
+    let path = PathBuf::from(trimmed);
+    let (file_name, bytes) = tauri::async_runtime::spawn_blocking(move || {
+        let meta = fs::metadata(&path)
+            .map_err(|e| format!("无法读取 Vertex 服务账号文件: {e}"))?;
+        if !meta.is_file() {
+            return Err("所选路径不是有效文件".into());
+        }
+        if meta.len() == 0 {
+            return Err("所选 Vertex 服务账号文件为空".into());
+        }
+        if meta.len() > MAX_VERTEX_JSON_BYTES {
+            return Err("Vertex 服务账号文件过大（上限 4 MiB）".into());
+        }
+        let bytes = fs::read(&path)
+            .map_err(|e| format!("读取 Vertex 服务账号文件失败: {e}"))?;
+        let parsed: Value = serde_json::from_slice(&bytes)
+            .map_err(|_| "所选文件不是有效的 JSON 格式".to_string())?;
+        if !parsed.is_object() {
+            return Err("Vertex 服务账号 JSON 必须是对象".into());
+        }
+        let file_name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("service-account.json")
+            .to_string();
+        Ok::<_, String>((file_name, bytes))
+    })
+    .await
+    .map_err(|e| format!("读取 Vertex 服务账号文件任务失败: {e}"))??;
+
+    let client = state.resident_cpa.management_client().await?;
+    client
+        .import_vertex_multipart(&file_name, &bytes, location.as_deref())
+        .await
+}
+
+/// 将用户选择的本地 CPA 插件文件（动态库或包含动态库的 `.zip`/`.tar.gz`）安装至
+/// `~/.agent-party/cpa/plugins/`，在 CPA 配置中启用并检查注册状态。
+#[tauri::command]
+pub async fn cpa_install_local_plugin(
+    state: tauri::State<'_, AppState>,
+    file_path: String,
+) -> Result<LocalPluginInstallResult, String> {
+    let trimmed = file_path.trim();
+    if trimmed.is_empty() {
+        return Err("请选择本地 CPA 插件文件".into());
+    }
+    let plugins_dir = state.resident_cpa.plugins_dir();
+    let management = state.resident_cpa.management_client().await.ok();
+    install_local_plugin(plugins_dir, PathBuf::from(trimmed), management.as_ref()).await
 }

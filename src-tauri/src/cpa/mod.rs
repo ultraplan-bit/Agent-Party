@@ -2,6 +2,7 @@
 //! unified management proxy client, and minimal usage queue ingestion.
 
 pub mod install;
+pub mod plugins;
 pub(super) mod private_dir;
 pub mod resident;
 pub mod runtime;
