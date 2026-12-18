@@ -8,12 +8,11 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import type { Provider } from "@/types";
 import type { AppMode, StartupAttachFailure } from "@/types/proxy";
 import { settingsApi } from "@/lib/api";
-import { cpaApi, cpaCoreQueryKey } from "@/lib/api/cpa";
 import { failoverApi } from "@/lib/api/failover";
 import { providersApi } from "@/lib/api/providers";
 import { proxyApi } from "@/lib/api/proxy";
@@ -57,7 +56,6 @@ import {
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { ModeTabs, type ConnectionMode } from "./ModeTabs";
 import { ModeDialog, type ModeDialogState } from "./ModeDialog";
-import { CpaInstallBanner } from "./CpaInstallBanner";
 import { LocalProxyStackSection } from "./LocalProxyStackSection";
 import { RouteSettingsSheet } from "./RouteSettingsSheet";
 import { StackSettingsSheet } from "./StackSettingsSheet";
@@ -148,16 +146,6 @@ export function SwitchModePanel({
 
   const { data: proxyStatus } = useProxyStatusQuery();
   const serviceRunning = proxyStatus?.running ?? false;
-  const cpaStatusQuery = useQuery({
-    queryKey: cpaCoreQueryKey,
-    queryFn: cpaApi.status,
-    staleTime: 30_000,
-    retry: false,
-  });
-  const cpaInstallMutation = useMutation({
-    mutationFn: cpaApi.install,
-    onSuccess: (data) => queryClient.setQueryData(cpaCoreQueryKey, data),
-  });
   const { data: cpaHealth = [] } = useCpaProviderHealth(
     app,
     serviceRunning && isProxy,
@@ -495,25 +483,7 @@ export function SwitchModePanel({
     }
   };
 
-  const cpaInstall = {
-    status: cpaStatusQuery.data,
-    installing: cpaInstallMutation.isPending,
-    error: cpaInstallMutation.error,
-    onInstall: () => cpaInstallMutation.mutateAsync(),
-  };
-
   const notices: React.ReactNode[] = [];
-  if (isProxy && cpaStatusQuery.data?.installed === false) {
-    notices.push(
-      <CpaInstallBanner
-        key="cpaMissing"
-        status={cpaStatusQuery.data}
-        installing={cpaInstallMutation.isPending}
-        error={cpaInstallMutation.error}
-        onInstall={() => cpaInstallMutation.mutate()}
-      />,
-    );
-  }
   const unhealthyCredentials = cpaHealth.filter(
     (item) => item.status === "cooling" || item.status === "error",
   );
@@ -835,7 +805,6 @@ export function SwitchModePanel({
         directId={directId}
         eligibleIds={eligibleIds}
         defaultPick={routeId ?? directId}
-        cpaInstall={cpaInstall}
         onClose={() => setDialog(null)}
         onEnter={enterLocalProxy}
         onExit={(useProviderId) =>

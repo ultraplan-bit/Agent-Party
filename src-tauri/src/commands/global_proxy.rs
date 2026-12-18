@@ -69,8 +69,11 @@ pub async fn set_global_proxy_url(
     })
     .await?;
 
-    // 3. DB 写入成功后再应用到运行态
+    // 3. DB 写入成功后再应用到运行态，并同步热更新到常驻 CPA
     http_client::apply_proxy(url_opt)?;
+    if let Err(error) = state.resident_cpa.sync_proxy_url(url_opt).await {
+        log::warn!("[GlobalProxy] Failed to sync outbound proxy to resident CPA: {error}");
+    }
 
     log::info!(
         "[GlobalProxy] [GP-009] Configuration updated: {}",

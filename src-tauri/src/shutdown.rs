@@ -14,13 +14,16 @@ use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 pub async fn cleanup_before_exit(app_handle: &tauri::AppHandle) {
     if let Some(state) = app_handle.try_state::<store::AppState>() {
         crate::mode::controller::detach_all(state.inner()).await;
+        if let Err(error) = state.resident_cpa.stop().await {
+            log::warn!("退出时停止常驻 CPA 内核失败: {error}");
+        }
         // 切换后几秒内退出：给开着的 Claude Code 会话写的空值墓碑现在删掉（刚写的最多等 3 秒），
         // 不留到下次启动
         let _ = tokio::task::spawn_blocking(
             crate::services::provider::claude_direct::finish_tombstones_before_exit,
         )
         .await;
-        log::info!("退出清理完成：客户端已指回直连，代理已停止");
+        log::info!("退出清理完成：客户端已指回直连，代理与常驻 CPA 已停止");
     }
 }
 

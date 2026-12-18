@@ -35,17 +35,6 @@ describe("ModeDialog enter Local Proxy", () => {
     const props = renderDialog({
       state: { kind: "enter" },
       active: "direct",
-      cpaInstall: {
-        status: {
-          installed: true,
-          version: "8.1.3",
-          path: "/bin/cpa",
-          platformSupported: true,
-        },
-        installing: false,
-        error: null,
-        onInstall: vi.fn(),
-      },
     });
 
     expect(screen.getByText("mode.dialog.proxyTitle")).toBeInTheDocument();
@@ -59,176 +48,37 @@ describe("ModeDialog enter Local Proxy", () => {
     expect(props.onClose).toHaveBeenCalled();
   });
 
-  it("installs CPA core and enables Local Proxy in one click when CPA is missing on a supported platform", async () => {
-    const onInstall = vi.fn().mockResolvedValue({
-      installed: true,
-      version: "8.1.3",
-      path: "/bin/cpa",
-      platformSupported: true,
-    });
-    const props = renderDialog({
-      state: { kind: "enter" },
-      active: "direct",
-      cpaInstall: {
-        status: {
-          installed: false,
-          version: "8.1.3",
-          path: null,
-          platformSupported: true,
-        },
-        installing: false,
-        error: null,
-        onInstall,
-      },
-    });
-
-    expect(screen.getByText("mode.cpaMissing.title")).toBeInTheDocument();
-    const installAndEnable = screen.getByRole("button", {
-      name: "mode.dialog.installAndEnableProxy",
-    });
-    expect(installAndEnable).not.toBeDisabled();
-
-    fireEvent.click(installAndEnable);
-    await waitFor(() => expect(onInstall).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(props.onEnter).toHaveBeenCalledWith("deepseek"));
-    expect(props.onClose).toHaveBeenCalled();
-  });
-
-  it("keeps the dialog open and skips entering Local Proxy when CPA installation fails", async () => {
-    const onInstall = vi.fn().mockRejectedValue(new Error("download failed"));
-    const props = renderDialog({
-      state: { kind: "enter" },
-      active: "direct",
-      cpaInstall: {
-        status: {
-          installed: false,
-          version: "8.1.3",
-          path: null,
-          platformSupported: true,
-        },
-        installing: false,
-        error: null,
-        onInstall,
-      },
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "mode.dialog.installAndEnableProxy" }),
-    );
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "download failed",
-    );
-    expect(props.onEnter).not.toHaveBeenCalled();
-    expect(props.onClose).not.toHaveBeenCalled();
-  });
-
-  it("disables enabling Local Proxy when CPA is missing on an unsupported platform", () => {
-    renderDialog({
-      state: { kind: "enter" },
-      active: "direct",
-      cpaInstall: {
-        status: {
-          installed: false,
-          version: "8.1.3",
-          path: null,
-          platformSupported: false,
-        },
-        installing: false,
-        error: null,
-        onInstall: vi.fn(),
-      },
-    });
-
-    expect(screen.getByText("cpaCore.unsupported")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "mode.dialog.confirmProxy" }),
-    ).toBeDisabled();
-  });
-
-  it("installs CPA core and enables Local Proxy in one click from the needsRoute dialog", async () => {
-    const onInstall = vi.fn().mockResolvedValue({
-      installed: true,
-      version: "8.1.3",
-      path: "/bin/cpa",
-      platformSupported: true,
-    });
+  it("enables Local Proxy directly from the needsRoute dialog", async () => {
     const props = renderDialog({
       state: { kind: "needsRoute", providerId: "kimi", reason: "openai_chat" },
       active: "direct",
-      cpaInstall: {
-        status: {
-          installed: false,
-          version: "8.1.3",
-          path: null,
-          platformSupported: true,
-        },
-        installing: false,
-        error: null,
-        onInstall,
-      },
     });
 
     fireEvent.click(
-      screen.getByRole("button", { name: "mode.dialog.installAndRouteUse" }),
+      screen.getByRole("button", { name: "mode.dialog.routeAndUse" }),
     );
-    await waitFor(() => expect(onInstall).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(props.onEnter).toHaveBeenCalledWith("kimi"));
     expect(props.onClose).toHaveBeenCalled();
   });
 
-  it("explains empty providers and still lets the user install CPA core first", async () => {
-    const onInstall = vi.fn().mockResolvedValue({
-      installed: true,
-      version: "8.1.3",
-      path: "/bin/cpa",
-      platformSupported: true,
-    });
-    const props = renderDialog({
+  it("explains empty providers and disables entering Local Proxy", () => {
+    renderDialog({
       state: { kind: "enter" },
       active: "direct",
       providers: [],
       directId: null,
       eligibleIds: [],
       defaultPick: null,
-      cpaInstall: {
-        status: {
-          installed: false,
-          version: "8.1.3",
-          path: null,
-          platformSupported: true,
-        },
-        installing: false,
-        error: null,
-        onInstall,
-      },
     });
 
     expect(screen.getByText("mode.dialog.noEligibleEmpty")).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(
-      screen.getByText("mode.cpaMissing.bodyInstallOnly"),
-    ).toBeInTheDocument();
-    expect(
       screen.getByRole("button", { name: "mode.dialog.confirmProxy" }),
     ).toBeDisabled();
-
-    const installBtn = screen.getByRole("button", { name: "cpaCore.install" });
-    expect(installBtn).toBeEnabled();
-    fireEvent.click(installBtn);
-
-    await waitFor(() => expect(onInstall).toHaveBeenCalledTimes(1));
-    expect(
-      await screen.findByText("mode.dialog.cpaInstalledTitle"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("mode.dialog.cpaInstalledBody"),
-    ).toBeInTheDocument();
-    expect(props.onEnter).not.toHaveBeenCalled();
-    expect(props.onClose).not.toHaveBeenCalled();
   });
 
-  it("explains when all providers are blocked from routing and surfaces install errors", async () => {
-    const onInstall = vi.fn().mockRejectedValue(new Error("network timeout"));
+  it("explains when all providers are blocked from routing", () => {
     renderDialog({
       state: { kind: "enter" },
       active: "direct",
@@ -236,26 +86,14 @@ describe("ModeDialog enter Local Proxy", () => {
       directId: "official",
       eligibleIds: [],
       defaultPick: "official",
-      cpaInstall: {
-        status: {
-          installed: false,
-          version: "8.1.3",
-          path: null,
-          platformSupported: true,
-        },
-        installing: false,
-        error: null,
-        onInstall,
-      },
     });
 
     expect(
       screen.getByText("mode.dialog.noEligibleAllBlocked"),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "cpaCore.install" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "network timeout",
-    );
+    expect(
+      screen.getByRole("button", { name: "mode.dialog.confirmProxy" }),
+    ).toBeDisabled();
   });
 
   it("syncs default selection when eligible providers arrive after the dialog opens", async () => {
@@ -270,17 +108,6 @@ describe("ModeDialog enter Local Proxy", () => {
       directId: null,
       eligibleIds: [],
       defaultPick: null,
-      cpaInstall: {
-        status: {
-          installed: true,
-          version: "8.1.3",
-          path: "/bin/cpa",
-          platformSupported: true,
-        },
-        installing: false,
-        error: null,
-        onInstall: vi.fn(),
-      },
       onClose,
       onEnter,
       onExit: vi.fn().mockResolvedValue(undefined),

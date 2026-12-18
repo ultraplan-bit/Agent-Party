@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import {
   CheckCircle2,
   Copy,
-  Download,
   Eye,
   EyeOff,
   KeyRound,
@@ -12,6 +11,7 @@ import {
   Play,
   Plus,
   Trash2,
+  Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,7 +23,7 @@ import {
   useCpaCoreStatus,
   useCreateUniversalGatewayKey,
   useDeleteUniversalGatewayKey,
-  useInstallCpaCore,
+  useReinstallCpaCore,
   useSaveUniversalGatewayConfig,
   useToggleUniversalGatewayKey,
   useUniversalGatewayConfig,
@@ -77,7 +77,7 @@ export function UniversalGatewaySection({
   const { t } = useTranslation();
   const { data: config, isLoading } = useUniversalGatewayConfig();
   const { data: cpaStatus } = useCpaCoreStatus();
-  const installCpa = useInstallCpaCore();
+  const repairCpa = useReinstallCpaCore();
   const {
     isRunning: proxyRunning,
     startProxyServer,
@@ -180,10 +180,10 @@ export function UniversalGatewaySection({
     }
   };
 
-  const handleInstallCpa = async () => {
+  const handleRepairCpa = async () => {
     try {
-      await installCpa.mutateAsync();
-      toast.success(t("cpaCore.installed"));
+      await repairCpa.mutateAsync();
+      toast.success(t("cpaCore.repaired"));
     } catch (err) {
       toast.error(extractErrorMessage(err) || t("common.error"));
     }
@@ -293,15 +293,15 @@ export function UniversalGatewaySection({
                   type="button"
                   variant="solid"
                   size="compact"
-                  disabled={installCpa.isPending}
-                  onClick={() => void handleInstallCpa()}
+                  disabled={repairCpa.isPending}
+                  onClick={() => void handleRepairCpa()}
                 >
-                  {installCpa.isPending ? (
+                  {repairCpa.isPending ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Download className="h-3.5 w-3.5" />
+                    <Wrench className="h-3.5 w-3.5" />
                   )}
-                  {t("universalGateway.readiness.installKernel")}
+                  {t("cpaCore.repair")}
                 </Button>
               )}
               {cpaInstalled && !proxyRunning && (

@@ -19,15 +19,18 @@ const mocks = vi.hoisted(() => ({
   toggleUniversalGatewayKey: vi.fn(),
   status: vi.fn().mockResolvedValue({
     installed: true,
-    version: "8.1.3",
-    installSupported: true,
+    bundled: true,
+    version: "8.1.29",
+    path: "/bin/cpa",
+    platformSupported: true,
   }),
-  install: vi.fn(),
+  reinstall: vi.fn(),
 }));
 
 vi.mock("@/lib/api/cpa", () => ({
   cpaApi: mocks,
   cpaCoreQueryKey: ["cpa-core-status"],
+  cpaResidentQueryKey: ["cpa-resident-status"],
   cpaDiagnosticsQueryKey: ["cpa-diagnostics"],
   universalGatewayQueryKey: ["universal-gateway-config"],
 }));

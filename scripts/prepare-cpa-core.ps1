@@ -2,16 +2,16 @@
 # The upstream MIT license is kept beside the executable.
 [CmdletBinding()]
 param(
-    [string]$OutputDirectory = (Join-Path ([System.IO.Path]::GetTempPath()) 'agent-party-cpa-8.1.3')
+    [string]$OutputDirectory = (Join-Path ([System.IO.Path]::GetTempPath()) 'agent-party-cpa-8.1.29')
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$version = '8.1.3'
+$version = '8.1.29'
 $archiveName = "CLIProxyAPI_${version}_windows_amd64.zip"
 $archiveUrl = "https://github.com/router-for-me/CLIProxyAPI/releases/download/v$version/$archiveName"
-$archiveSha256 = '764a79b0734338be5c191ff72b72a1441f38cdfcbc40b5d40e4de13d648ca23c'
+$archiveSha256 = '31496f6cf6abf9ae1ec44d2dab5ea9e8af17153a807353c9676e49bd809c938e'
 
 if ($env:OS -ne 'Windows_NT' -or
     [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne

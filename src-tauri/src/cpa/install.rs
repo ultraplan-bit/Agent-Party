@@ -1,4 +1,4 @@
-//! Explicit installation and lifecycle maintenance of a pinned, checksum-verified CPA release.
+//! Bundled auto-extraction and checksum-verified lifecycle maintenance of the pinned CPA core.
 use super::CORE_VERSION;
 use crate::store::AppState;
 use flate2::read::GzDecoder;
@@ -9,14 +9,15 @@ use std::{
     fs,
     io::{Cursor, Read},
     path::{Path, PathBuf},
+    sync::RwLock,
     time::Duration,
 };
 
-const DOWNLOAD_LIMIT: usize = 45 * 1024 * 1024;
-const EXECUTABLE_LIMIT: u64 = 120 * 1024 * 1024;
+const DOWNLOAD_LIMIT: usize = 64 * 1024 * 1024;
+const EXECUTABLE_LIMIT: u64 = 128 * 1024 * 1024;
 const LICENSE_LIMIT: u64 = 32 * 1024;
 const MANIFEST_LIMIT: u64 = 4 * 1024;
-const MANIFEST_FILE: &str = ".cpa-manifest.json";
+const MANIFEST_FILE: &str = ".core-manifest.json";
 /// Windows release ZIPs package `LICENSE` with CRLF line endings.
 const LICENSE_DIGEST_WINDOWS: &str =
     "93df585e5fa07ead6d47a3ab2dbdf0255782a39fe830022c0274a70394223cc8";
@@ -33,27 +34,31 @@ enum ArchiveKind {
 #[derive(Clone, Copy)]
 struct Artifact<'a> {
     target: &'a str,
+    asset_name: &'a str,
     url: &'a str,
     kind: ArchiveKind,
     executable_name: &'a str,
     archive: &'a str,
-    /// When pinned directly in source, verified on every launch even without a manifest.
+    /// Pinned executable SHA-256 verified on extraction and every launch.
     executable: Option<&'a str>,
     license: &'a str,
 }
 
-// Official v8.1.3 GitHub release asset and binary digests across all 6 desktop targets.
+// Official v8.1.29 GitHub release asset and binary digests across all 6 desktop targets.
+// Linux targets strictly use the standard build (with dynamic library plugin support),
+// never the `_no-plugin` asset.
 #[cfg_attr(
     not(all(target_os = "windows", target_arch = "x86_64")),
     allow(dead_code)
 )]
 const ARTIFACT_WINDOWS_X64: Artifact<'static> = Artifact {
     target: "windows-x86_64",
-    url: "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.3/CLIProxyAPI_8.1.3_windows_amd64.zip",
+    asset_name: "CLIProxyAPI_8.1.29_windows_amd64.zip",
+    url: "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.29/CLIProxyAPI_8.1.29_windows_amd64.zip",
     kind: ArchiveKind::Zip,
     executable_name: "cli-proxy-api.exe",
-    archive: "764a79b0734338be5c191ff72b72a1441f38cdfcbc40b5d40e4de13d648ca23c",
-    executable: Some("9c7f1f125715ae2cbd00d9e1c1b98a80f95493bd2085f75302492903b9b777a4"),
+    archive: "31496f6cf6abf9ae1ec44d2dab5ea9e8af17153a807353c9676e49bd809c938e",
+    executable: Some("d6c56c8fbe15cad61906cdb35c818e7e099d9cf6b8407ebf2ba5fd9f04869232"),
     license: LICENSE_DIGEST_WINDOWS,
 };
 
@@ -63,11 +68,12 @@ const ARTIFACT_WINDOWS_X64: Artifact<'static> = Artifact {
 )]
 const ARTIFACT_WINDOWS_ARM64: Artifact<'static> = Artifact {
     target: "windows-aarch64",
-    url: "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.3/CLIProxyAPI_8.1.3_windows_aarch64.zip",
+    asset_name: "CLIProxyAPI_8.1.29_windows_aarch64.zip",
+    url: "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.29/CLIProxyAPI_8.1.29_windows_aarch64.zip",
     kind: ArchiveKind::Zip,
     executable_name: "cli-proxy-api.exe",
-    archive: "e9d8c3b817ae7b56dbf5a8be00d5f53afb88beac5ee36fddac80781bbb6d46c7",
-    executable: Some("7b00d1580b601f8f21ef9c58dede3f9f910394341d5dbabf609cf1b5528520d5"),
+    archive: "fb69c4d228992b9c2d1744091ec18dcfbccda92a8c4bd1b0c792c689b0650bef",
+    executable: Some("5abfff1cc4ce51a5c9bd75cf6c89a3b4537b4dcbbc55675cc59c49a04f69b753"),
     license: LICENSE_DIGEST_WINDOWS,
 };
 
@@ -77,11 +83,12 @@ const ARTIFACT_WINDOWS_ARM64: Artifact<'static> = Artifact {
 )]
 const ARTIFACT_MACOS_ARM64: Artifact<'static> = Artifact {
     target: "macos-aarch64",
-    url: "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.3/CLIProxyAPI_8.1.3_darwin_aarch64.tar.gz",
+    asset_name: "CLIProxyAPI_8.1.29_darwin_aarch64.tar.gz",
+    url: "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.29/CLIProxyAPI_8.1.29_darwin_aarch64.tar.gz",
     kind: ArchiveKind::TarGz,
     executable_name: "cli-proxy-api",
-    archive: "c6eee7e616e3942e4ee279c93fbe7f989a337f91ac5b00665174244ae8b5726f",
-    executable: Some("b578f4c19b23cd94f95ff9ccb78dd1f1f2944b87d1737a90a6c09a18685d7f68"),
+    archive: "cb86a78166cf96ba8f11dc350f729f7e72a66ec55af1f3bf0f4683d9b032b84f",
+    executable: Some("650412b585acae08fbd7d8744823a770e532e219159c28609ffa21537c90c380"),
     license: LICENSE_DIGEST_UNIX,
 };
 
@@ -91,11 +98,12 @@ const ARTIFACT_MACOS_ARM64: Artifact<'static> = Artifact {
 )]
 const ARTIFACT_MACOS_X64: Artifact<'static> = Artifact {
     target: "macos-x86_64",
-    url: "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.3/CLIProxyAPI_8.1.3_darwin_amd64.tar.gz",
+    asset_name: "CLIProxyAPI_8.1.29_darwin_amd64.tar.gz",
+    url: "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.29/CLIProxyAPI_8.1.29_darwin_amd64.tar.gz",
     kind: ArchiveKind::TarGz,
     executable_name: "cli-proxy-api",
-    archive: "5f4096e5f1b8a36588e17f5460902e9093c4caea955f045d6256ec7b8553ccf0",
-    executable: Some("921406a25267cf42d2e25c17cb296be4cb945e4fd8a0c638010fb0783fc8b9ab"),
+    archive: "a5e402801a2e8151f27a6947578d551e314bdf4395e314d103d07c33921dc923",
+    executable: Some("15a44921076c7905bbb1eacfd480dc8a037190b8f88aae0f74809ffd29a01499"),
     license: LICENSE_DIGEST_UNIX,
 };
 
@@ -105,11 +113,12 @@ const ARTIFACT_MACOS_X64: Artifact<'static> = Artifact {
 )]
 const ARTIFACT_LINUX_X64: Artifact<'static> = Artifact {
     target: "linux-x86_64",
-    url: "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.3/CLIProxyAPI_8.1.3_linux_amd64.tar.gz",
+    asset_name: "CLIProxyAPI_8.1.29_linux_amd64.tar.gz",
+    url: "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.29/CLIProxyAPI_8.1.29_linux_amd64.tar.gz",
     kind: ArchiveKind::TarGz,
     executable_name: "cli-proxy-api",
-    archive: "f9c6651318d833a6c84d8b260554872fdee04ab78cfa8e16e270bc4ba7e7947e",
-    executable: Some("20a82370342cd9282187038253a95309c5f011921e13d370adc622cf941cd169"),
+    archive: "bcc6d6e4a47312ff8cdee2e269419f80210c84b88422f53a44f6591cb7176a77",
+    executable: Some("1f1c625f3628f093e4a2a8a9dcb3aca784646eefbd79cfa0299114a09ce0011c"),
     license: LICENSE_DIGEST_UNIX,
 };
 
@@ -119,34 +128,50 @@ const ARTIFACT_LINUX_X64: Artifact<'static> = Artifact {
 )]
 const ARTIFACT_LINUX_ARM64: Artifact<'static> = Artifact {
     target: "linux-aarch64",
-    url: "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.3/CLIProxyAPI_8.1.3_linux_aarch64.tar.gz",
+    asset_name: "CLIProxyAPI_8.1.29_linux_aarch64.tar.gz",
+    url: "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.29/CLIProxyAPI_8.1.29_linux_aarch64.tar.gz",
     kind: ArchiveKind::TarGz,
     executable_name: "cli-proxy-api",
-    archive: "ea767472aaa8eedf0415a62942a55ea3f65f04f666b479b1e293effb4832df31",
-    executable: Some("3d53c95ea3e5ecc7b1433a05e7e0c6cfbedd7845ecdd86a866e16f7b6b7d2d87"),
+    archive: "2b2923083189a753878780e6aa58108e5436a37af9386fc0e59296f58fc603d9",
+    executable: Some("27d3fc8772440fa0661dafcc445025ecd2c7fb8aebec75db4f94f1fcb849cd0f"),
     license: LICENSE_DIGEST_UNIX,
 };
 
 static INSTALL_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static RESOURCE_DIR: RwLock<Option<PathBuf>> = RwLock::new(None);
 
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct InstallManifest {
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CoreManifest {
     version: String,
     target: String,
+    asset_name: String,
     archive_sha256: String,
     executable_sha256: String,
     license_sha256: String,
+    installed_at: String,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CoreStatus {
     pub installed: bool,
+    pub bundled: bool,
     pub version: &'static str,
     pub path: Option<String>,
     pub platform_supported: bool,
     pub target: &'static str,
+}
+
+/// Record Tauri's application resource directory so bundled CPA archives can be located at startup.
+pub fn set_resource_dir(dir: Option<PathBuf>) {
+    if let Ok(mut slot) = RESOURCE_DIR.write() {
+        *slot = dir;
+    }
+}
+
+fn stored_resource_dir() -> Option<PathBuf> {
+    RESOURCE_DIR.read().ok().and_then(|slot| slot.clone())
 }
 
 fn current_artifact() -> Option<&'static Artifact<'static>> {
@@ -191,11 +216,8 @@ fn current_target_label() -> &'static str {
     current_artifact().map_or("unsupported", |artifact| artifact.target)
 }
 
-fn install_dir() -> PathBuf {
-    crate::config::get_app_config_dir()
-        .join("cpa")
-        .join("bin")
-        .join(CORE_VERSION)
+pub(crate) fn core_dir() -> PathBuf {
+    crate::config::get_app_config_dir().join("cpa").join("core")
 }
 
 fn digest(bytes: &[u8]) -> String {
@@ -225,10 +247,15 @@ fn regular_directory(path: &Path) -> Result<bool, String> {
     }
 }
 
+fn is_regular_nonempty_file(path: &Path, limit: u64) -> bool {
+    fs::symlink_metadata(path)
+        .map(|meta| meta.is_file() && !is_link(&meta) && meta.len() > 0 && meta.len() <= limit)
+        .unwrap_or(false)
+}
+
 fn read_regular_file(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
     let metadata = fs::symlink_metadata(path).map_err(|_| {
-        "CPA installation is incomplete; reinstall or choose an empty installation directory"
-            .to_string()
+        "CPA installation is incomplete; repair CPA core in Settings → Local routing".to_string()
     })?;
     if !metadata.is_file() || is_link(&metadata) || metadata.len() == 0 || metadata.len() > limit {
         return Err(
@@ -249,39 +276,115 @@ fn check_payload(path: &Path, expected: &str, limit: u64) -> Result<(), String> 
     Ok(())
 }
 
-fn expected_executable_digest(directory: &Path, artifact: &Artifact<'_>) -> Result<String, String> {
-    if let Some(pinned) = artifact.executable {
-        return Ok(pinned.to_string());
+fn bundled_archive_candidates(
+    resource_dir: Option<&Path>,
+    artifact: &Artifact<'_>,
+) -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Some(dir) = std::env::var_os("AGENT_PARTY_CPA_BUNDLE_DIR") {
+        let dir = PathBuf::from(dir);
+        if !dir.as_os_str().is_empty() {
+            candidates.push(dir.join(artifact.asset_name));
+        }
     }
-    let bytes = read_regular_file(&directory.join(MANIFEST_FILE), MANIFEST_LIMIT)?;
-    let manifest: InstallManifest = serde_json::from_slice(&bytes)
-        .map_err(|_| "CPA installation manifest is invalid; reinstall CPA core".to_string())?;
-    if manifest.version != CORE_VERSION
-        || manifest.target != artifact.target
-        || manifest.archive_sha256 != artifact.archive
-        || manifest.license_sha256 != artifact.license
-        || manifest.executable_sha256.len() != 64
-        || !manifest
-            .executable_sha256
+    if let Some(res_dir) = resource_dir {
+        candidates.push(res_dir.join("cpa-core").join(artifact.asset_name));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(exe_dir) = exe.parent() {
+            candidates.push(exe_dir.join("cpa-core").join(artifact.asset_name));
+            candidates.push(
+                exe_dir
+                    .join("resources")
+                    .join("cpa-core")
+                    .join(artifact.asset_name),
+            );
+        }
+    }
+    #[cfg(debug_assertions)]
+    {
+        candidates.push(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("resources")
+                .join("cpa-core")
+                .join(artifact.asset_name),
+        );
+    }
+    candidates.push(
+        crate::config::get_app_config_dir()
+            .join("cpa")
+            .join("cache")
+            .join(artifact.asset_name),
+    );
+    candidates
+}
+
+fn find_bundled_archive(resource_dir: Option<&Path>, artifact: &Artifact<'_>) -> Option<PathBuf> {
+    bundled_archive_candidates(resource_dir, artifact)
+        .into_iter()
+        .find(|path| is_regular_nonempty_file(path, DOWNLOAD_LIMIT as u64))
+}
+
+fn read_manifest(directory: &Path) -> Result<Option<CoreManifest>, String> {
+    let manifest_path = directory.join(MANIFEST_FILE);
+    match fs::symlink_metadata(&manifest_path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("Inspect CPA manifest: {error}")),
+        Ok(_) => {
+            let bytes = read_regular_file(&manifest_path, MANIFEST_LIMIT)?;
+            let manifest = serde_json::from_slice::<CoreManifest>(&bytes)
+                .map_err(|_| "CPA installation manifest is invalid; repair CPA core".to_string())?;
+            Ok(Some(manifest))
+        }
+    }
+}
+
+fn is_sha256_hex(value: &str) -> bool {
+    value.len() == 64
+        && value
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+/// Returns `Ok(true)` if `directory` holds a checksum-verified installation of `CORE_VERSION`.
+/// Returns `Ok(false)` if missing or if an older release version is present (eligible for auto-upgrade).
+/// Returns `Err` if files for the current version are tampered or paths are invalid.
+fn verified_at(directory: &Path, artifact: &Artifact<'_>) -> Result<bool, String> {
+    if !regular_directory(directory)? {
+        return Ok(false);
+    }
+    let Some(manifest) = read_manifest(directory)? else {
+        return Ok(false);
+    };
+    if manifest.version != CORE_VERSION {
+        return Ok(false);
+    }
+    if manifest.target != artifact.target
+        || manifest.asset_name != artifact.asset_name
+        || manifest.archive_sha256 != artifact.archive
+        || manifest.license_sha256 != artifact.license
+        || !is_sha256_hex(&manifest.executable_sha256)
     {
         return Err(
             "CPA installation manifest does not match the pinned release; existing data was preserved"
                 .into(),
         );
     }
-    Ok(manifest.executable_sha256)
-}
-
-fn verified_at(directory: &Path, artifact: &Artifact<'_>) -> Result<bool, String> {
-    if !regular_directory(directory)? {
-        return Ok(false);
-    }
-    let expected_exe = expected_executable_digest(directory, artifact)?;
+    let expected_exe = match artifact.executable {
+        Some(pinned) => {
+            if manifest.executable_sha256 != pinned {
+                return Err(
+                    "CPA installation manifest checksum does not match the pinned release; existing data was preserved"
+                        .into(),
+                );
+            }
+            pinned
+        }
+        None => manifest.executable_sha256.as_str(),
+    };
     check_payload(
         &directory.join(artifact.executable_name),
-        &expected_exe,
+        expected_exe,
         EXECUTABLE_LIMIT,
     )?;
     check_payload(&directory.join("LICENSE"), artifact.license, LICENSE_LIMIT)?;
@@ -292,17 +395,14 @@ fn verified_at(directory: &Path, artifact: &Artifact<'_>) -> Result<bool, String
 pub fn installed_binary() -> Result<PathBuf, String> {
     let artifact = current_artifact()
         .ok_or("CPA bundled installation is not supported on this platform/architecture")?;
-    let directory = install_dir();
-    for parent in [
-        directory.parent().unwrap().parent().unwrap(),
-        directory.parent().unwrap(),
-    ] {
+    let directory = core_dir();
+    if let Some(parent) = directory.parent() {
         if !regular_directory(parent)? {
-            return Err("CPA core is not installed. Install it in Settings → Local routing".into());
+            return Err("CPA core is not installed. Repair it in Settings → Local routing".into());
         }
     }
     if !verified_at(&directory, artifact)? {
-        return Err("CPA core is not installed. Install it in Settings → Local routing".into());
+        return Err("CPA core is not installed. Repair it in Settings → Local routing".into());
     }
     let exe_path = directory.join(artifact.executable_name);
     #[cfg(unix)]
@@ -318,24 +418,24 @@ pub fn installed_binary() -> Result<PathBuf, String> {
     Ok(exe_path)
 }
 
-fn status() -> Result<CoreStatus, String> {
+fn status_with_resource_dir(resource_dir: Option<&Path>) -> Result<CoreStatus, String> {
     let Some(artifact) = current_artifact() else {
         return Ok(CoreStatus {
             installed: false,
+            bundled: false,
             version: CORE_VERSION,
             path: None,
             platform_supported: false,
             target: current_target_label(),
         });
     };
-    let directory = install_dir();
-    for parent in [
-        directory.parent().unwrap().parent().unwrap(),
-        directory.parent().unwrap(),
-    ] {
+    let bundled = find_bundled_archive(resource_dir, artifact).is_some();
+    let directory = core_dir();
+    if let Some(parent) = directory.parent() {
         if !regular_directory(parent)? {
             return Ok(CoreStatus {
                 installed: false,
+                bundled,
                 version: CORE_VERSION,
                 path: None,
                 platform_supported: true,
@@ -346,6 +446,7 @@ fn status() -> Result<CoreStatus, String> {
     let installed = verified_at(&directory, artifact)?;
     Ok(CoreStatus {
         installed,
+        bundled,
         version: CORE_VERSION,
         path: installed.then(|| {
             directory
@@ -356,6 +457,53 @@ fn status() -> Result<CoreStatus, String> {
         platform_supported: true,
         target: artifact.target,
     })
+}
+
+fn status() -> Result<CoreStatus, String> {
+    let resource_dir = stored_resource_dir();
+    status_with_resource_dir(resource_dir.as_deref())
+}
+
+/// Silently extract or upgrade the bundled CPA archive into `~/.agent-party/cpa/core/`
+/// when missing or outdated. Safe to run on every startup; no-op when already verified.
+pub async fn ensure_bundled_core_installed_async() -> Result<CoreStatus, String> {
+    let _guard = INSTALL_LOCK.lock().await;
+    let resource_dir = stored_resource_dir();
+    tokio::task::spawn_blocking(move || {
+        ensure_bundled_core_at(&core_dir(), resource_dir.as_deref())
+    })
+    .await
+    .map_err(|e| format!("Extract bundled CPA core: {e}"))?
+}
+
+fn ensure_bundled_core_at(
+    directory: &Path,
+    resource_dir: Option<&Path>,
+) -> Result<CoreStatus, String> {
+    let Some(artifact) = current_artifact() else {
+        return Ok(CoreStatus {
+            installed: false,
+            bundled: false,
+            version: CORE_VERSION,
+            path: None,
+            platform_supported: false,
+            target: current_target_label(),
+        });
+    };
+    if matches!(verified_at(directory, artifact), Ok(true)) {
+        return status_with_resource_dir(resource_dir);
+    }
+    let Some(archive_path) = find_bundled_archive(resource_dir, artifact) else {
+        return status_with_resource_dir(resource_dir);
+    };
+    let bytes = read_regular_file(&archive_path, DOWNLOAD_LIMIT as u64)?;
+    reinstall_archive(&bytes, directory, artifact)?;
+    log::info!(
+        "CPA v{} core extracted from bundled archive ({})",
+        CORE_VERSION,
+        archive_path.display()
+    );
+    status_with_resource_dir(resource_dir)
 }
 
 async fn download_artifact(artifact: &Artifact<'_>) -> Result<Vec<u8>, String> {
@@ -387,37 +535,25 @@ async fn download_artifact(artifact: &Artifact<'_>) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-fn checked_managed_version_dir(directory: &Path) -> Result<bool, String> {
+fn checked_managed_core_dir(directory: &Path) -> Result<bool, String> {
     let parent = directory.parent().ok_or("Invalid CPA install path")?;
-    let managed_root = parent.parent().ok_or("Invalid CPA install path")?;
-    for ancestor in [managed_root, parent] {
-        if !regular_directory(ancestor)? {
-            return Ok(false);
-        }
+    if !regular_directory(parent)? {
+        return Ok(false);
     }
     if !regular_directory(directory)? {
         return Ok(false);
     }
-    // Verify no entry inside is a link before removal.
     for entry in fs::read_dir(directory).map_err(|e| format!("Inspect CPA directory: {e}"))? {
         let entry = entry.map_err(|e| format!("Inspect CPA directory entry: {e}"))?;
         let meta = fs::symlink_metadata(entry.path())
             .map_err(|e| format!("Inspect CPA file metadata: {e}"))?;
         if is_link(&meta) || meta.is_dir() {
             return Err(
-                "CPA installation directory contains unexpected entries; manual cleanup required"
-                    .into(),
+                "CPA core directory contains unexpected entries; manual cleanup required".into(),
             );
         }
     }
     Ok(true)
-}
-
-fn remove_managed_version_dir(directory: &Path) -> Result<(), String> {
-    if checked_managed_version_dir(directory)? {
-        fs::remove_dir_all(directory).map_err(|e| format!("Remove CPA installation: {e}"))?;
-    }
-    Ok(())
 }
 
 #[tauri::command]
@@ -427,55 +563,50 @@ pub async fn get_cpa_core_status() -> Result<CoreStatus, String> {
         .map_err(|e| format!("Inspect CPA core: {e}"))?
 }
 
-#[tauri::command]
-pub async fn install_cpa_core() -> Result<CoreStatus, String> {
-    let _guard = INSTALL_LOCK
-        .try_lock()
-        .map_err(|_| "CPA installation is already in progress")?;
-    let artifact = current_artifact()
-        .ok_or("CPA bundled installation is not supported on this platform/architecture")?;
-    let current = get_cpa_core_status().await?;
-    if current.installed {
-        return Ok(current);
-    }
-    let bytes = download_artifact(artifact).await?;
-    let directory = install_dir();
-    tokio::task::spawn_blocking(move || install_archive(&bytes, &directory, artifact))
-        .await
-        .map_err(|e| format!("Install CPA core: {e}"))??;
-    get_cpa_core_status().await
-}
-
-#[tauri::command]
-pub async fn uninstall_cpa_core(state: tauri::State<'_, AppState>) -> Result<CoreStatus, String> {
-    let _guard = INSTALL_LOCK
-        .try_lock()
-        .map_err(|_| "CPA installation is already in progress")?;
-    if state.proxy_service.is_running().await {
-        return Err("Stop local routing before uninstalling CPA core".into());
-    }
-    let directory = install_dir();
-    tokio::task::spawn_blocking(move || remove_managed_version_dir(&directory))
-        .await
-        .map_err(|e| format!("Uninstall CPA core: {e}"))??;
-    get_cpa_core_status().await
-}
-
+/// Repair or re-extract the pinned CPA core. Prefers the bundled release archive and falls back
+/// to downloading the official checksum-verified archive when running from a dev build without a
+/// staged bundle. Stops and restarts the resident CPA daemon around binary replacement.
 #[tauri::command]
 pub async fn reinstall_cpa_core(state: tauri::State<'_, AppState>) -> Result<CoreStatus, String> {
     let _guard = INSTALL_LOCK
         .try_lock()
-        .map_err(|_| "CPA installation is already in progress")?;
+        .map_err(|_| "CPA core maintenance is already in progress")?;
     if state.proxy_service.is_running().await {
-        return Err("Stop local routing before reinstalling CPA core".into());
+        return Err("Stop local routing before repairing CPA core".into());
     }
     let artifact = current_artifact()
         .ok_or("CPA bundled installation is not supported on this platform/architecture")?;
-    let bytes = download_artifact(artifact).await?;
-    let directory = install_dir();
+
+    let resource_dir = stored_resource_dir();
+    let bundled_bytes = {
+        let resource_dir = resource_dir.clone();
+        tokio::task::spawn_blocking(move || -> Option<Vec<u8>> {
+            let path = find_bundled_archive(resource_dir.as_deref(), artifact)?;
+            let bytes = read_regular_file(&path, DOWNLOAD_LIMIT as u64).ok()?;
+            (digest(&bytes) == artifact.archive).then_some(bytes)
+        })
+        .await
+        .map_err(|e| format!("Inspect bundled CPA archive: {e}"))?
+    };
+
+    let bytes = match bundled_bytes {
+        Some(bytes) => bytes,
+        None => download_artifact(artifact).await?,
+    };
+
+    // Stop the resident daemon so Windows does not hold an open executable lock during swap.
+    let _ = state.resident_cpa.stop().await;
+
+    let directory = core_dir();
     tokio::task::spawn_blocking(move || reinstall_archive(&bytes, &directory, artifact))
         .await
-        .map_err(|e| format!("Reinstall CPA core: {e}"))??;
+        .map_err(|e| format!("Repair CPA core: {e}"))??;
+
+    // Restart the resident daemon on the freshly verified binary.
+    if let Err(error) = state.resident_cpa.ensure_started().await {
+        log::warn!("Resident CPA restart after core repair failed: {error}");
+    }
+
     get_cpa_core_status().await
 }
 
@@ -678,6 +809,7 @@ fn extract_targz_payloads(
     }
 }
 
+#[cfg(test)]
 fn install_archive(bytes: &[u8], directory: &Path, artifact: &Artifact<'_>) -> Result<(), String> {
     install_archive_inner(bytes, directory, artifact, false)
 }
@@ -717,15 +849,19 @@ fn install_archive_inner(
     }
 
     let parent = directory.parent().ok_or("Invalid CPA install path")?;
-    let managed_root = parent.parent().ok_or("Invalid CPA install path")?;
-    for path in [managed_root, parent] {
-        if !regular_directory(path)? {
-            fs::create_dir(path).map_err(|e| format!("Create CPA install directory: {e}"))?;
-        }
+    if !regular_directory(parent)? {
+        fs::create_dir_all(parent).map_err(|e| format!("Create CPA install directory: {e}"))?;
     }
     if regular_directory(directory)? && !replace {
-        return verified_at(directory, artifact).map(|_| ());
+        return verified_at(directory, artifact).and_then(|ok| {
+            if ok {
+                Ok(())
+            } else {
+                Err("CPA installation directory already exists with unverified contents".into())
+            }
+        });
     }
+
     let staging = tempfile::Builder::new()
         .prefix(".cpa-install-")
         .tempdir_in(parent)
@@ -741,12 +877,14 @@ fn install_archive_inner(
     }
     fs::write(staging.path().join("LICENSE"), &license_bytes)
         .map_err(|e| format!("Write CPA staging file: {e}"))?;
-    let manifest = InstallManifest {
+    let manifest = CoreManifest {
         version: CORE_VERSION.to_string(),
         target: artifact.target.to_string(),
+        asset_name: artifact.asset_name.to_string(),
         archive_sha256: artifact.archive.to_string(),
         executable_sha256: exe_digest,
         license_sha256: license_digest,
+        installed_at: chrono::Utc::now().to_rfc3339(),
     };
     let manifest_bytes =
         serde_json::to_vec_pretty(&manifest).map_err(|_| "Encode CPA manifest".to_string())?;
@@ -757,7 +895,6 @@ fn install_archive_inner(
         return replace_staged_installation(staging.path(), directory);
     }
 
-    // Publish the verified files together. Never replace an existing version directory.
     if fs::symlink_metadata(directory).is_ok() {
         return Err("CPA install destination changed; existing data was preserved".into());
     }
@@ -766,7 +903,7 @@ fn install_archive_inner(
 }
 
 fn replace_staged_installation(staging: &Path, directory: &Path) -> Result<(), String> {
-    if !checked_managed_version_dir(directory)? {
+    if !checked_managed_core_dir(directory)? {
         return fs::rename(staging, directory)
             .map_err(|e| format!("Publish CPA installation: {e}"));
     }
@@ -779,7 +916,6 @@ fn replace_staged_installation(staging: &Path, directory: &Path) -> Result<(), S
     fs::rename(directory, &previous).map_err(|e| format!("Back up CPA installation: {e}"))?;
 
     if let Err(publish_error) = fs::rename(staging, directory) {
-        // Do not replace a path created by another process while publishing failed.
         let restore = match fs::symlink_metadata(directory) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 fs::rename(&previous, directory)
@@ -861,10 +997,11 @@ mod tests {
     #[test]
     fn verifies_zip_installs_idempotently_and_preserves_existing_data() {
         let temp = tempfile::tempdir().unwrap();
-        let target = temp.path().join("cpa/bin/8.1.3");
+        let target = temp.path().join("cpa/core");
         let bytes = zip_archive(&[("cli-proxy-api.exe", b"binary"), ("LICENSE", b"license")]);
         let artifact = Artifact {
             target: "windows-x86_64",
+            asset_name: "CLIProxyAPI_8.1.29_windows_amd64.zip",
             url: "https://example.invalid/cpa.zip",
             kind: ArchiveKind::Zip,
             executable_name: "cli-proxy-api.exe",
@@ -886,10 +1023,11 @@ mod tests {
     #[test]
     fn reinstall_preserves_working_core_until_replacement_is_verified() {
         let temp = tempfile::tempdir().unwrap();
-        let target = temp.path().join("cpa/bin/8.1.3");
+        let target = temp.path().join("cpa/core");
         let original = zip_archive(&[("cli-proxy-api.exe", b"original"), ("LICENSE", b"license")]);
         let original_artifact = Artifact {
             target: "windows-x86_64",
+            asset_name: "CLIProxyAPI_8.1.29_windows_amd64.zip",
             url: "https://example.invalid/cpa.zip",
             kind: ArchiveKind::Zip,
             executable_name: "cli-proxy-api.exe",
@@ -931,10 +1069,11 @@ mod tests {
     #[test]
     fn failed_reinstall_publish_restores_previous_directory() {
         let temp = tempfile::tempdir().unwrap();
-        let target = temp.path().join("cpa/bin/8.1.3");
+        let target = temp.path().join("cpa/core");
         let bytes = zip_archive(&[("cli-proxy-api.exe", b"original"), ("LICENSE", b"license")]);
         let artifact = Artifact {
             target: "windows-x86_64",
+            asset_name: "CLIProxyAPI_8.1.29_windows_amd64.zip",
             url: "https://example.invalid/cpa.zip",
             kind: ArchiveKind::Zip,
             executable_name: "cli-proxy-api.exe",
@@ -944,7 +1083,6 @@ mod tests {
         };
         install_archive(&bytes, &target, &artifact).unwrap();
 
-        // Losing staging before publication forces the second rename to fail.
         let error =
             replace_staged_installation(&temp.path().join("missing-staging"), &target).unwrap_err();
         assert!(error.contains("previous installation restored"));
@@ -953,9 +1091,40 @@ mod tests {
     }
 
     #[test]
-    fn verifies_targz_cross_platform_install_and_uninstall() {
+    fn older_manifest_version_is_treated_as_unverified_for_upgrade() {
         let temp = tempfile::tempdir().unwrap();
-        let target = temp.path().join("cpa/bin/8.1.3");
+        let target = temp.path().join("cpa/core");
+        let bytes = zip_archive(&[("cli-proxy-api.exe", b"binary"), ("LICENSE", b"license")]);
+        let artifact = Artifact {
+            target: "windows-x86_64",
+            asset_name: "CLIProxyAPI_8.1.29_windows_amd64.zip",
+            url: "https://example.invalid/cpa.zip",
+            kind: ArchiveKind::Zip,
+            executable_name: "cli-proxy-api.exe",
+            archive: &digest(&bytes),
+            executable: Some(&digest(b"binary")),
+            license: &digest(b"license"),
+        };
+        install_archive(&bytes, &target, &artifact).unwrap();
+        // Simulate an older installed version manifest
+        let mut manifest: CoreManifest =
+            serde_json::from_slice(&fs::read(target.join(MANIFEST_FILE)).unwrap()).unwrap();
+        manifest.version = "8.1.3".into();
+        fs::write(
+            target.join(MANIFEST_FILE),
+            serde_json::to_vec_pretty(&manifest).unwrap(),
+        )
+        .unwrap();
+        assert!(!verified_at(&target, &artifact).unwrap());
+        // Atomic upgrade replaces the older version cleanly
+        reinstall_archive(&bytes, &target, &artifact).unwrap();
+        assert!(verified_at(&target, &artifact).unwrap());
+    }
+
+    #[test]
+    fn verifies_targz_cross_platform_install() {
+        let temp = tempfile::tempdir().unwrap();
+        let target = temp.path().join("cpa/core");
         let bytes = targz_archive(&[
             ("./cli-proxy-api", b"unix-binary", b'0'),
             ("./LICENSE", b"license-text", b'0'),
@@ -963,6 +1132,7 @@ mod tests {
         ]);
         let artifact = Artifact {
             target: "linux-x86_64",
+            asset_name: "CLIProxyAPI_8.1.29_linux_amd64.tar.gz",
             url: "https://example.invalid/cpa.tar.gz",
             kind: ArchiveKind::TarGz,
             executable_name: "cli-proxy-api",
@@ -973,19 +1143,14 @@ mod tests {
         install_archive(&bytes, &target, &artifact).unwrap();
         assert!(verified_at(&target, &artifact).unwrap());
 
-        // Tampering with the executable must fail manifest verification.
         fs::write(target.join("cli-proxy-api"), b"tampered").unwrap();
         assert!(verified_at(&target, &artifact).is_err());
-
-        // Clean removal works on regular files.
-        remove_managed_version_dir(&target).unwrap();
-        assert!(!target.exists());
     }
 
     #[test]
     fn rejects_bad_digest_unsafe_paths_links_and_missing_license_before_install() {
         let temp = tempfile::tempdir().unwrap();
-        let target = temp.path().join("cpa/bin/8.1.3");
+        let target = temp.path().join("cpa/core");
         assert!(install_archive(b"wrong", &target, &ARTIFACT_WINDOWS_X64).is_err());
 
         for entries in [
@@ -998,6 +1163,7 @@ mod tests {
             let bytes = zip_archive(&entries);
             let artifact = Artifact {
                 target: "windows-x86_64",
+                asset_name: "CLIProxyAPI_8.1.29_windows_amd64.zip",
                 url: "https://example.invalid/cpa.zip",
                 kind: ArchiveKind::Zip,
                 executable_name: "cli-proxy-api.exe",
@@ -1009,13 +1175,13 @@ mod tests {
             assert!(!target.exists());
         }
 
-        // Reject symlink entry in tar.gz
         let symlink_tar = targz_archive(&[
             ("cli-proxy-api", b"binary", b'2'),
             ("LICENSE", b"license", b'0'),
         ]);
         let artifact = Artifact {
             target: "macos-aarch64",
+            asset_name: "CLIProxyAPI_8.1.29_darwin_aarch64.tar.gz",
             url: "https://example.invalid/cpa.tar.gz",
             kind: ArchiveKind::TarGz,
             executable_name: "cli-proxy-api",
@@ -1028,13 +1194,7 @@ mod tests {
     }
 
     #[test]
-    fn all_platform_artifacts_have_pinned_hex_digests_and_os_license_checksums() {
-        let is_sha256_hex = |value: &str| {
-            value.len() == 64
-                && value
-                    .bytes()
-                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        };
+    fn all_platform_artifacts_have_pinned_hex_digests_plugin_support_and_os_license_checksums() {
         let all = [
             ARTIFACT_WINDOWS_X64,
             ARTIFACT_WINDOWS_ARM64,
@@ -1046,6 +1206,21 @@ mod tests {
         let mut targets = HashSet::new();
         for artifact in all {
             assert!(targets.insert(artifact.target));
+            assert!(
+                !artifact.asset_name.contains("_no-plugin"),
+                "must bundle standard plugin-capable build: {}",
+                artifact.asset_name
+            );
+            assert!(
+                artifact.url.ends_with(artifact.asset_name),
+                "url must match asset_name: {}",
+                artifact.url
+            );
+            assert!(
+                artifact.asset_name.contains(CORE_VERSION),
+                "asset_name must match CORE_VERSION: {}",
+                artifact.asset_name
+            );
             assert!(is_sha256_hex(artifact.archive), "{}", artifact.target);
             let exe = artifact
                 .executable

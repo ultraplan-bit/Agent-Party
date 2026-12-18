@@ -1,15 +1,16 @@
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Copy,
   FileText,
   Loader2,
-  RotateCw,
-  Trash2,
+  Puzzle,
   RefreshCw,
+  RotateCw,
+  Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -18,13 +19,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { cpaApi, cpaCoreQueryKey } from "@/lib/api/cpa";
+import { cpaApi } from "@/lib/api/cpa";
 import {
+  useCpaCoreStatus,
   useCpaDiagnostics,
+  useCpaResidentStatus,
   useReinstallCpaCore,
   useRestartCpaKernel,
-  useUninstallCpaCore,
+  useRestartCpaResident,
+  useSetCpaResidentServerConfig,
 } from "@/lib/query/cpa";
 import { useProxyStatusQuery } from "@/lib/query/proxy";
 import { toast } from "@/lib/toast";
@@ -32,44 +35,81 @@ import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
 import { SettingsBlock, SettingsCard, SettingsRow } from "./SettingsLayout";
 
+type LogTarget =
+  | { kind: "resident" }
+  | { kind: "namespace"; namespace: string };
+
 export function CpaCoreSection() {
   const { t } = useTranslation();
-  const client = useQueryClient();
   const { data: proxyStatus } = useProxyStatusQuery();
   const routingRunning = proxyStatus?.running ?? false;
 
-  const status = useQuery({
-    queryKey: cpaCoreQueryKey,
-    queryFn: cpaApi.status,
-    staleTime: 30_000,
-    retry: false,
-  });
-  const install = useMutation({
-    mutationFn: cpaApi.install,
-    onSuccess: (data) => client.setQueryData(cpaCoreQueryKey, data),
-  });
+  const status = useCpaCoreStatus();
+  const resident = useCpaResidentStatus();
   const reinstall = useReinstallCpaCore();
-  const uninstall = useUninstallCpaCore();
+  const restartResident = useRestartCpaResident();
+  const saveServerConfig = useSetCpaResidentServerConfig();
   const restartKernel = useRestartCpaKernel();
   const diagnostics = useCpaDiagnostics(status.data?.installed === true);
 
-  const [confirmUninstall, setConfirmUninstall] = useState(false);
-  const [logNamespace, setLogNamespace] = useState<string | null>(null);
+  const [logTarget, setLogTarget] = useState<LogTarget | null>(null);
   const [logText, setLogText] = useState<string>("");
   const [logLoading, setLogLoading] = useState(false);
   const [logError, setLogError] = useState<string | null>(null);
 
-  const busy = install.isPending || reinstall.isPending || uninstall.isPending;
-  const error =
-    install.error ?? reinstall.error ?? uninstall.error ?? status.error;
-  const installed = status.data?.installed === true;
+  const [hostInput, setHostInput] = useState("127.0.0.1");
+  const [portInput, setPortInput] = useState("8317");
+  const [serverDirty, setServerDirty] = useState(false);
 
-  const loadLogs = async (namespace: string) => {
-    setLogNamespace(namespace);
+  const busy =
+    reinstall.isPending ||
+    restartResident.isPending ||
+    saveServerConfig.isPending;
+  const residentData = resident.data;
+  const residentRunning = residentData?.running === true;
+  const installed = status.data?.installed === true;
+  const version = residentData?.version ?? status.data?.version ?? "";
+  const error =
+    saveServerConfig.error ??
+    reinstall.error ??
+    restartResident.error ??
+    resident.error ??
+    status.error ??
+    (residentData?.lastError ? new Error(residentData.lastError) : null);
+
+  useEffect(() => {
+    if (!residentData || serverDirty) return;
+    setHostInput(residentData.configuredHost || "127.0.0.1");
+    setPortInput(String(residentData.configuredPort || 8317));
+  }, [residentData, serverDirty]);
+
+  const handleSaveServerConfig = async () => {
+    const parsedPort = Number.parseInt(portInput.trim(), 10);
+    if (!Number.isInteger(parsedPort) || parsedPort < 1024 || parsedPort > 65535) {
+      toast.error(t("cpaCore.invalidPort"));
+      return;
+    }
+    try {
+      await saveServerConfig.mutateAsync({
+        listenAddress: hostInput.trim() || "127.0.0.1",
+        listenPort: parsedPort,
+      });
+      setServerDirty(false);
+      toast.success(t("cpaCore.listenConfigSaved"));
+    } catch (err) {
+      toast.error(extractErrorMessage(err) || t("cpaCore.failed"));
+    }
+  };
+
+  const loadLogs = async (target: LogTarget) => {
+    setLogTarget(target);
     setLogLoading(true);
     setLogError(null);
     try {
-      const content = await cpaApi.runtimeLogs(namespace, 250);
+      const content =
+        target.kind === "resident"
+          ? await cpaApi.residentLogs(250)
+          : await cpaApi.runtimeLogs(target.namespace, 250);
       setLogText(content);
     } catch (err) {
       setLogText("");
@@ -89,17 +129,68 @@ export function CpaCoreSection() {
     }
   };
 
-  const handleRestartNamespace = async (namespace: string) => {
+  const handleRestartResident = async () => {
     try {
-      await restartKernel.mutateAsync(namespace);
-      toast.success(t("cpaCore.restarted", { namespace }));
+      await restartResident.mutateAsync();
+      toast.success(t("cpaCore.residentRestarted"));
     } catch (err) {
       toast.error(extractErrorMessage(err) || t("cpaCore.failed"));
     }
   };
 
-  const kernels = diagnostics.data?.kernels ?? [];
+  const handleRestartNamespace = async (namespace: string) => {
+    try {
+      await restartKernel.mutateAsync(namespace);
+      toast.success(t("cpaCore.restarted"));
+    } catch (err) {
+      toast.error(extractErrorMessage(err) || t("cpaCore.failed"));
+    }
+  };
+
+  const stateLabel = (() => {
+    if (resident.isPending && status.isPending) return t("common.loading");
+    switch (residentData?.state) {
+      case "running":
+        return t("cpaCore.residentRunning", { version });
+      case "starting":
+        return t("cpaCore.residentStarting", { version });
+      case "error":
+        return t("cpaCore.residentError", { version });
+      case "stopped":
+        return installed
+          ? t("cpaCore.residentStopped", { version })
+          : t("cpaCore.notInstalled", { version });
+      default:
+        return status.data
+          ? t(installed ? "cpaCore.installed" : "cpaCore.notInstalled", {
+              version: status.data.version,
+            })
+          : t("common.unknown");
+    }
+  })();
+
+  const statusDotClass = residentRunning
+    ? "bg-route"
+    : residentData?.state === "error"
+      ? "bg-danger-text"
+      : "bg-fg-3";
+
+  const pluginEngineLabel = residentRunning
+    ? residentData.pluginSupport
+      ? residentData.pluginsEnabled
+        ? t("cpaCore.pluginEngineEnabled")
+        : t("cpaCore.pluginEngineSupported")
+      : t("cpaCore.pluginEngineUnsupported")
+    : null;
+
+  const activeRoutes = diagnostics.data?.kernels ?? [];
   const pendingUsageFiles = diagnostics.data?.pendingUsageFiles ?? 0;
+  const activeHost =
+    residentData?.host ?? residentData?.configuredHost ?? "127.0.0.1";
+  const activePort = residentData?.port ?? residentData?.configuredPort ?? 8317;
+  const listenEndpoint = activeHost.includes(":")
+    ? `[${activeHost}]:${activePort}`
+    : `${activeHost}:${activePort}`;
 
   return (
     <SettingsBlock title={t("cpaCore.title")}>
@@ -108,95 +199,103 @@ export function CpaCoreSection() {
           label="CLIProxyAPI"
           help={{ title: t("cpaCore.title"), body: t("cpaCore.description") }}
           description={
-            status.data?.path
-              ? `${status.data.path}${status.data.target ? ` (${status.data.target})` : ""}`
-              : status.data?.target
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span
+                  className="inline-flex items-center gap-1.5"
+                  role="status"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn("h-2 w-2 rounded-full", statusDotClass)}
+                  />
+                  <span className="text-fg-1 font-medium">{stateLabel}</span>
+                </span>
+                {residentRunning && residentData?.port != null && (
+                  <span className="font-mono text-fg-2">{listenEndpoint}</span>
+                )}
+                {pluginEngineLabel && (
+                  <span className="inline-flex items-center gap-1 text-fg-2">
+                    <Puzzle className="h-3 w-3" aria-hidden="true" />
+                    <span>{pluginEngineLabel}</span>
+                  </span>
+                )}
+              </div>
+              {status.data?.path && (
+                <div className="truncate font-mono text-[11px] text-fg-3">
+                  {status.data.path}
+                  {status.data.target ? ` (${status.data.target})` : ""}
+                </div>
+              )}
+            </div>
           }
           control={
             <>
-              <span className="text-caption text-fg-2" role="status">
-                {status.isPending
-                  ? t("common.loading")
-                  : status.data
-                    ? t(
-                        installed
-                          ? "cpaCore.installed"
-                          : "cpaCore.notInstalled",
-                        {
-                          version: status.data.version,
-                        },
-                      )
-                    : t("common.unknown")}
-              </span>
-              {!installed && status.data?.platformSupported && (
+              <Button
+                variant="ghost"
+                size="regular"
+                disabled={busy}
+                onClick={() => void loadLogs({ kind: "resident" })}
+              >
+                <FileText className="h-3.5 w-3.5" />
+                {t("cpaCore.viewLogs")}
+              </Button>
+              {status.data?.platformSupported !== false && (
                 <Button
                   variant="neutral"
                   size="regular"
-                  disabled={busy}
-                  onClick={() => install.mutate()}
+                  disabled={busy || !installed}
+                  onClick={() => void handleRestartResident()}
                 >
-                  {install.isPending && (
+                  {restartResident.isPending ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
                   )}
                   {t(
-                    install.isPending
-                      ? "cpaCore.installing"
-                      : "cpaCore.install",
+                    restartResident.isPending
+                      ? "cpaCore.restartingResident"
+                      : "cpaCore.restartResident",
                   )}
                 </Button>
               )}
-              {installed && status.data?.platformSupported && (
-                <>
-                  <Button
-                    variant="ghost"
-                    size="regular"
-                    disabled={busy || routingRunning}
-                    title={
-                      routingRunning
-                        ? t("cpaCore.stopBeforeMaintain")
-                        : t("cpaCore.reinstall")
-                    }
-                    onClick={() => reinstall.mutate()}
-                  >
-                    {reinstall.isPending ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <RotateCw className="h-3.5 w-3.5" />
-                    )}
-                    {t(
-                      reinstall.isPending
-                        ? "cpaCore.reinstalling"
-                        : "cpaCore.reinstall",
-                    )}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="regular"
-                    disabled={busy || routingRunning}
-                    title={
-                      routingRunning
-                        ? t("cpaCore.stopBeforeMaintain")
-                        : t("cpaCore.uninstall")
-                    }
-                    onClick={() => setConfirmUninstall(true)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    {t("cpaCore.uninstall")}
-                  </Button>
-                </>
+              {status.data?.platformSupported && (
+                <Button
+                  variant="ghost"
+                  size="regular"
+                  disabled={busy || routingRunning}
+                  title={
+                    routingRunning
+                      ? t("cpaCore.stopBeforeMaintain")
+                      : t("cpaCore.repairHint")
+                  }
+                  onClick={() => reinstall.mutate()}
+                >
+                  {reinstall.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Wrench className="h-3.5 w-3.5" />
+                  )}
+                  {t(
+                    reinstall.isPending
+                      ? "cpaCore.repairing"
+                      : "cpaCore.repair",
+                  )}
+                </Button>
               )}
               <Button
                 variant="ghost"
                 size="regular"
-                disabled={status.isFetching || busy}
+                disabled={status.isFetching || resident.isFetching || busy}
                 onClick={() => {
-                  install.reset();
                   reinstall.reset();
-                  uninstall.reset();
+                  restartResident.reset();
                   void status.refetch();
+                  void resident.refetch();
                   void diagnostics.refetch();
                 }}
               >
+                <RotateCw className="h-3.5 w-3.5" />
                 {t("common.refresh")}
               </Button>
             </>
@@ -205,7 +304,7 @@ export function CpaCoreSection() {
           {status.data?.platformSupported === false && (
             <p className="text-caption text-fg-2">{t("cpaCore.unsupported")}</p>
           )}
-          {(install.isPending || reinstall.isPending) && (
+          {reinstall.isPending && (
             <p className="text-caption text-fg-2">
               {t("cpaCore.downloadHint")}
             </p>
@@ -220,7 +319,54 @@ export function CpaCoreSection() {
           )}
         </SettingsRow>
 
-        {installed && (
+        {status.data?.platformSupported !== false && (
+          <SettingsRow
+            label={t("cpaCore.listenAddressLabel")}
+            description={t("cpaCore.listenAddressHint")}
+            control={
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  aria-label={t("cpaCore.listenHostAria")}
+                  value={hostInput}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setHostInput(e.target.value);
+                    setServerDirty(true);
+                  }}
+                  className="h-8 w-36 font-mono text-xs"
+                  placeholder="127.0.0.1"
+                />
+                <Input
+                  aria-label={t("cpaCore.listenPortAria")}
+                  type="number"
+                  min={1024}
+                  max={65535}
+                  value={portInput}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setPortInput(e.target.value);
+                    setServerDirty(true);
+                  }}
+                  className="h-8 w-24 font-mono text-xs"
+                  placeholder="8317"
+                />
+                <Button
+                  variant="neutral"
+                  size="regular"
+                  disabled={busy || !serverDirty}
+                  onClick={() => void handleSaveServerConfig()}
+                >
+                  {saveServerConfig.isPending && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  {t("cpaCore.applyListenConfig")}
+                </Button>
+              </div>
+            }
+          />
+        )}
+
+        {installed && (activeRoutes.length > 0 || pendingUsageFiles > 0) && (
           <div className="border-t border-border px-4 py-3 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-caption text-fg-2">
               <span className="font-medium text-fg-1">
@@ -228,7 +374,7 @@ export function CpaCoreSection() {
               </span>
               <div className="flex items-center gap-3">
                 <span>
-                  {t("cpaCore.activeInstances", { count: kernels.length })}
+                  {t("cpaCore.activeInstances", { count: activeRoutes.length })}
                 </span>
                 {pendingUsageFiles > 0 && (
                   <span className="text-warning-text">
@@ -238,13 +384,9 @@ export function CpaCoreSection() {
               </div>
             </div>
 
-            {kernels.length === 0 ? (
-              <p className="text-caption text-fg-3">
-                {t("cpaCore.noActiveInstances")}
-              </p>
-            ) : (
+            {activeRoutes.length > 0 && (
               <div className="space-y-1.5">
-                {kernels.map((kernel) => (
+                {activeRoutes.map((kernel) => (
                   <div
                     key={kernel.namespace}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-subtle px-3 py-2 text-caption"
@@ -280,7 +422,12 @@ export function CpaCoreSection() {
                       <Button
                         variant="ghost"
                         size="compact"
-                        onClick={() => void loadLogs(kernel.namespace)}
+                        onClick={() =>
+                          void loadLogs({
+                            kind: "namespace",
+                            namespace: kernel.namespace,
+                          })
+                        }
                       >
                         <FileText className="h-3.5 w-3.5" />
                         {t("cpaCore.viewLogs")}
@@ -305,31 +452,20 @@ export function CpaCoreSection() {
         )}
       </SettingsCard>
 
-      <ConfirmDialog
-        isOpen={confirmUninstall}
-        variant="destructive"
-        title={t("cpaCore.uninstallTitle")}
-        message={t("cpaCore.uninstallMessage")}
-        confirmText={t("cpaCore.uninstall")}
-        onConfirm={() => {
-          setConfirmUninstall(false);
-          uninstall.mutate();
-        }}
-        onCancel={() => setConfirmUninstall(false)}
-      />
-
       <Dialog
-        open={logNamespace !== null}
+        open={logTarget !== null}
         onOpenChange={(open) => {
-          if (!open) setLogNamespace(null);
+          if (!open) setLogTarget(null);
         }}
       >
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>
-              {t("cpaCore.logsDialogTitle", {
-                namespace: logNamespace ?? "",
-              })}
+              {logTarget?.kind === "namespace"
+                ? t("cpaCore.logsDialogTitle", {
+                    namespace: logTarget.namespace,
+                  })
+                : t("cpaCore.residentLogsDialogTitle")}
             </DialogTitle>
             <DialogDescription>
               {t("cpaCore.logsRedactedHint")}
@@ -346,8 +482,8 @@ export function CpaCoreSection() {
             <Button
               variant="ghost"
               size="regular"
-              disabled={!logNamespace || logLoading}
-              onClick={() => logNamespace && void loadLogs(logNamespace)}
+              disabled={!logTarget || logLoading}
+              onClick={() => logTarget && void loadLogs(logTarget)}
             >
               {t("common.refresh")}
             </Button>

@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 import type { AppId } from "@/lib/api";
-import type { CpaCoreStatus } from "@/lib/api/cpa";
 import type { Provider } from "@/types";
 import type { AppMode } from "@/types/proxy";
 import {
@@ -12,7 +11,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
 import {
   Select,
   SelectContent,
@@ -24,7 +22,6 @@ import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { logFrontendInfo } from "@/lib/frontendLogger";
 import { isOfficialAccount } from "@/utils/providerCapabilities";
-import { CpaInstallBanner } from "./CpaInstallBanner";
 
 /** 本地代理改写的客户端文件（确认框里写明，用默认位置）。 */
 const CLIENT_FILE: Partial<Record<AppId, string>> = {
@@ -39,13 +36,6 @@ export type ModeDialogState =
   /** 回到直连；`useProviderId` 不为空时回到直连后改用这家 */
   | { kind: "exit"; useProviderId?: string }
   | { kind: "needsRoute"; providerId: string; reason: string };
-
-export interface ModeDialogCpaInstall {
-  status?: CpaCoreStatus;
-  installing: boolean;
-  error: unknown;
-  onInstall: () => Promise<CpaCoreStatus>;
-}
 
 /** 框里的选择写进日志：取消、仍然直连切换、启用本地代理在日志里分得清。 */
 function logDialog(app: AppId, state: ModeDialogState, choice: string) {
@@ -69,8 +59,6 @@ interface ModeDialogProps {
   eligibleIds: string[];
   /** 默认选中：上次的路由目标，没有就用直连那家 */
   defaultPick: string | null;
-  /** 未安装 CPA 内核时，提供就地安装引导 */
-  cpaInstall?: ModeDialogCpaInstall;
   onClose: () => void;
   /** 启用本地代理（选中默认线路） */
   onEnter: (pick: string) => Promise<void>;
@@ -82,7 +70,7 @@ interface ModeDialogProps {
 
 /**
  * 二态连接模式切换确认框（启用本地代理 / 回到直连 / 需要本地代理）。
- * 出错时就地显示，不关框；未安装 CPA 内核时就地提供一键安装。
+ * 出错时就地显示，不关框。
  */
 export function ModeDialog(props: ModeDialogProps) {
   const { app, state, onClose } = props;
@@ -122,7 +110,6 @@ function EnterBody({
   providers,
   eligibleIds,
   defaultPick,
-  cpaInstall,
   onClose,
   onCancel,
   onEnter,
@@ -141,12 +128,10 @@ function EnterBody({
   const [pick, setPick] = useState(initialPick);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [installedInDialog, setInstalledInDialog] = useState(false);
 
   useEffect(() => {
     setPick(initialPick);
     setError(null);
-    setInstalledInDialog(false);
     // 每次打开按传进来的预选重置
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
@@ -159,13 +144,6 @@ function EnterBody({
     }
   }, [pickValid, initialPick, pick]);
 
-  const cpaMissing =
-    cpaInstall?.status?.installed === false && !installedInDialog;
-  const cpaSupported = Boolean(cpaInstall?.status?.platformSupported);
-  const canInstallAndEnable = cpaMissing && cpaSupported && hasEligible;
-  const canInstallOnly = cpaMissing && cpaSupported && !hasEligible;
-  const cpaBlocked = cpaMissing && !cpaSupported;
-  const working = busy || Boolean(cpaInstall?.installing);
   const notes =
     app === "claude-desktop"
       ? [
@@ -181,44 +159,12 @@ function EnterBody({
           t("mode.dialog.routeNoteKeepRunning"),
         ];
 
-  const installCoreOnly = async () => {
-    if (!canInstallOnly || !cpaInstall || working) return;
-    logDialog(app, state, "无可用供应商时仅安装 CPA 内核");
-    setBusy(true);
-    setError(null);
-    try {
-      const installedStatus = await cpaInstall.onInstall();
-      if (!installedStatus?.installed) {
-        setError(t("cpaCore.failed"));
-        return;
-      }
-      setInstalledInDialog(true);
-    } catch (err) {
-      setError(extractErrorMessage(err) || t("common.unknown"));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const confirm = async () => {
-    if (!pick || working || cpaBlocked) return;
-    logDialog(
-      app,
-      state,
-      canInstallAndEnable
-        ? `一键安装内核并开启，选 ${pick}`
-        : `确认，选 ${pick}`,
-    );
+    if (!pick || busy) return;
+    logDialog(app, state, `确认，选 ${pick}`);
     setBusy(true);
     setError(null);
     try {
-      if (canInstallAndEnable && cpaInstall) {
-        const installedStatus = await cpaInstall.onInstall();
-        if (!installedStatus?.installed) {
-          setError(t("cpaCore.failed"));
-          return;
-        }
-      }
       await onEnter(pick);
       onClose();
     } catch (err) {
@@ -245,31 +191,12 @@ function EnterBody({
         </DialogDescription>
       </div>
 
-      {cpaMissing && cpaInstall?.status && (
-        <CpaInstallBanner
-          status={cpaInstall.status}
-          installing={Boolean(cpaInstall.installing) || (busy && cpaMissing)}
-          error={null}
-          showAction={canInstallOnly}
-          body={
-            canInstallOnly ? t("mode.cpaMissing.bodyInstallOnly") : undefined
-          }
-          onInstall={canInstallOnly ? () => void installCoreOnly() : undefined}
-        />
-      )}
-
-      {!cpaMissing && installedInDialog && !hasEligible && (
-        <Notice tone="route" title={t("mode.dialog.cpaInstalledTitle")}>
-          {t("mode.dialog.cpaInstalledBody")}
-        </Notice>
-      )}
-
       <div className="space-y-1.5">
         <label className="text-caption font-semibold text-fg-2">
           {pickLabel}
         </label>
         {hasEligible ? (
-          <Select value={pick} onValueChange={setPick} disabled={working}>
+          <Select value={pick} onValueChange={setPick} disabled={busy}>
             <SelectTrigger className="h-9" aria-label={pickLabel}>
               <SelectValue />
             </SelectTrigger>
@@ -313,7 +240,7 @@ function EnterBody({
           variant="neutral"
           size="regular"
           autoFocus
-          disabled={working}
+          disabled={busy}
           onClick={onCancel}
         >
           {t("common.cancel")}
@@ -321,17 +248,13 @@ function EnterBody({
         <Button
           variant="route"
           size="regular"
-          disabled={working || !pick || cpaBlocked}
+          disabled={busy || !pick}
           onClick={() => void confirm()}
         >
-          {hasEligible && working && (
+          {hasEligible && busy && (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           )}
-          {hasEligible && cpaInstall?.installing
-            ? t("cpaCore.installing")
-            : canInstallAndEnable
-              ? t("mode.dialog.installAndEnableProxy")
-              : t("mode.dialog.confirmProxy")}
+          {t("mode.dialog.confirmProxy")}
         </Button>
       </div>
     </div>
@@ -453,7 +376,6 @@ function NeedsRouteBody({
   app,
   state,
   providers,
-  cpaInstall,
   onClose,
   onCancel,
   onEnter,
@@ -467,29 +389,13 @@ function NeedsRouteBody({
   const [error, setError] = useState<string | null>(null);
   const provider = providers.find((p) => p.id === state.providerId);
   const name = provider?.name ?? state.providerId;
-  const cpaMissing = cpaInstall?.status?.installed === false;
-  const canInstallAndEnable =
-    cpaMissing && Boolean(cpaInstall?.status?.platformSupported);
-  const cpaBlocked = cpaMissing && !canInstallAndEnable;
-  const working = busy || Boolean(cpaInstall?.installing);
 
   const route = async () => {
-    if (cpaBlocked || working) return;
-    logDialog(
-      app,
-      state,
-      canInstallAndEnable ? "安装内核并启用本地代理" : "启用本地代理并使用",
-    );
+    if (busy) return;
+    logDialog(app, state, "启用本地代理并使用");
     setBusy(true);
     setError(null);
     try {
-      if (canInstallAndEnable && cpaInstall) {
-        const installedStatus = await cpaInstall.onInstall();
-        if (!installedStatus?.installed) {
-          setError(t("cpaCore.failed"));
-          return;
-        }
-      }
       await onEnter(state.providerId);
       onClose();
     } catch (err) {
@@ -514,15 +420,6 @@ function NeedsRouteBody({
         </DialogDescription>
       </div>
 
-      {cpaMissing && cpaInstall?.status && (
-        <CpaInstallBanner
-          status={cpaInstall.status}
-          installing={cpaInstall.installing}
-          error={null}
-          showAction={false}
-        />
-      )}
-
       {error && (
         <p
           role="alert"
@@ -536,7 +433,7 @@ function NeedsRouteBody({
           variant="neutral"
           size="regular"
           autoFocus
-          disabled={working}
+          disabled={busy}
           onClick={onCancel}
         >
           {t("common.cancel")}
@@ -546,7 +443,7 @@ function NeedsRouteBody({
           <Button
             variant="neutral"
             size="regular"
-            disabled={working}
+            disabled={busy}
             onClick={() => {
               logDialog(app, state, "仍然直连切换");
               onClose();
@@ -559,15 +456,11 @@ function NeedsRouteBody({
         <Button
           variant="route"
           size="regular"
-          disabled={working || cpaBlocked}
+          disabled={busy}
           onClick={() => void route()}
         >
-          {working && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          {cpaInstall?.installing
-            ? t("cpaCore.installing")
-            : canInstallAndEnable
-              ? t("mode.dialog.installAndRouteUse")
-              : t("mode.dialog.routeAndUse")}
+          {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          {t("mode.dialog.routeAndUse")}
         </Button>
       </div>
     </div>

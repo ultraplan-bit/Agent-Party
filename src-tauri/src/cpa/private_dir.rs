@@ -32,6 +32,44 @@ pub(super) fn restrict(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Ensure a persistent private directory exists with owner-only permissions.
+/// Newly created directories are restricted immediately while empty; existing
+/// directories are verified to be regular (non-symlink, non-reparse-point).
+pub(super) fn ensure_private_dir(path: &Path) -> Result<(), String> {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) => {
+            if !metadata.is_dir() || metadata.file_type().is_symlink() {
+                return Err("CPA private directory must be a regular directory".into());
+            }
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if metadata.file_attributes() & 0x400 != 0 {
+                    return Err("CPA private directory must not be a reparse point".into());
+                }
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                if metadata.permissions().mode() & 0o077 != 0 {
+                    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))
+                        .map_err(|_| "Cannot restrict existing CPA private directory")?;
+                }
+            }
+            Ok(())
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("Create CPA parent directory: {e}"))?;
+            }
+            std::fs::create_dir(path).map_err(|e| format!("Create CPA private directory: {e}"))?;
+            restrict(path)
+        }
+        Err(_) => Err("Cannot inspect the CPA private directory".into()),
+    }
+}
+
 #[cfg(windows)]
 mod windows {
     use std::{ffi::c_void, os::windows::ffi::OsStrExt, path::Path, ptr};
