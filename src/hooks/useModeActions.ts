@@ -46,12 +46,7 @@ export function useModeActions(app: AppId) {
     ) => {
       setPending(true);
       try {
-        await proxyApi.setProxyTakeoverForApp(
-          app,
-          true,
-          mode === "stack",
-          route,
-        );
+        await proxyApi.setProxyTakeoverForApp(app, true, route);
         await refresh();
         toast.success(
           mode === "route"

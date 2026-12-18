@@ -13,7 +13,6 @@ mod gateway;
 mod live_files;
 mod managed_oauth;
 mod official_models;
-mod stack_catalog;
 
 #[cfg(test)]
 pub(crate) use auth::test_codex_id_token;
@@ -28,8 +27,8 @@ pub(crate) use auth::{
 };
 pub use catalog::CodexCatalogToolProfile;
 pub(crate) use catalog::{
-    apply_codex_auto_review_model, codex_disables_web_search, codex_published_models,
-    codex_single_model_catalog, plan_codex_model_catalog,
+    codex_disables_web_search, codex_published_models, codex_single_model_catalog,
+    plan_codex_model_catalog,
 };
 pub(crate) use catalog_import::{
     build_simplified_catalog_from_texts, read_codex_model_catalog_text, read_limited_string,
@@ -51,7 +50,7 @@ pub use connection::{
     strip_codex_unified_session_bucket_from_settings, validate_config_toml,
     AGENT_PARTY_CODEX_MODEL_PROVIDER_ID,
 };
-pub(crate) use connection::{codex_config_feature_enabled, codex_config_forces_multi_agent_v2};
+pub(crate) use connection::codex_config_feature_enabled;
 #[cfg(test)]
 pub(crate) use connection::{
     ANTHROPIC_WIRE_APIS, CHAT_WIRE_APIS, CODEX_RESERVED_MODEL_PROVIDER_IDS,
@@ -84,10 +83,6 @@ pub(crate) use managed_oauth::{
 pub(crate) use managed_oauth::{
     codex_managed_oauth_marker_bytes, get_codex_managed_oauth_live_auth_marker_path,
     read_codex_live_auth_refresh_for_managed_account,
-};
-pub(crate) use stack_catalog::{
-    codex_stack_third_party_rows, plan_codex_stack_catalog, CodexCatalogRow,
-    CodexStackCatalogMember, CodexStackRoute,
 };
 
 pub(crate) struct CodexManagedLiveRefresh {

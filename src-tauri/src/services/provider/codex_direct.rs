@@ -14,14 +14,8 @@
 //! 3. [`run`]：拿写锁，读 live 的 `auth.json` 决定它的去向（见 `codex_login`），再按
 //!    盘上有没有登录定下路由表的 `requires_openai_auth`，一起提交。
 
-mod catalog;
 mod plan;
 
-#[cfg(test)]
-use catalog::stack_subagent_nested;
-pub(crate) use catalog::{
-    check_stack_member, route_owns_catalog, settings_without_row_catalog, stack_subagent_choices,
-};
 use plan::AuthGoal;
 pub(crate) use plan::{plan, Planned};
 
@@ -45,7 +39,6 @@ use crate::live::project::codex::{
     requires_openai_auth, CodexProjection, RouteAuth, RouteWrite, RowInput, WEB_SEARCH_DISABLED,
 };
 use crate::mode::operation::{AppWrite, FileChange, OperationReport};
-use crate::mode::stack::Member;
 use crate::mode::state::{op, Contract, PendingTarget};
 use crate::provider::Provider;
 use crate::proxy::providers::codex_oauth_auth::CodexLiveAuthSwitchGuard;
@@ -54,7 +47,7 @@ use crate::services::subscription::CodexKeychainLogin;
 use std::sync::Arc;
 
 use super::codex_login::{self, AuthInput, AuthPlan, AuthTarget, LoginStash, STASH_FILENAME};
-use super::codex_official_models::{self, NativeRows, OfficialLogin, OfficialSkip};
+use super::codex_official_models::{NativeRows, OfficialLogin};
 use super::ProviderService;
 
 fn app() -> &'static str {
@@ -72,36 +65,32 @@ fn managed_account(provider: &Provider) -> Option<String> {
     ProviderService::managed_codex_oauth_account_id(provider)
 }
 
-/// 本地代理给 Codex 的地址（带 `/v1`），不需要代理在运行：官方直连时写休眠表用。
+/// 常驻 CPA 给 Codex 的地址（带 `/v1`）：官方直连时写休眠表用。
 pub(crate) fn configured_proxy_base_url(db: &Database) -> String {
-    let (address, port) = db.get_proxy_client_endpoint_sync();
-    let port = if port == 0 {
-        crate::proxy::types::ProxyConfig::default().listen_port
+    let cfg = crate::cpa::resident::load_server_config(db).unwrap_or_default();
+    let origin = if let Some(host) = crate::settings::get_proxy_client_host() {
+        crate::cpa::resident::local_connect_origin(&host, cfg.listen_port)
     } else {
-        port
+        cfg.local_origin()
     };
-    format!(
-        "{}/v1",
-        crate::services::proxy::proxy_origin(&address, port)
-    )
+    format!("{}/v1", origin.trim_end_matches('/'))
 }
 
-/// `config_text` 是不是代理的官方路由（指向本地代理，但不带占位 Key）。
+/// `config_text` 是不是代理的官方路由（指向常驻 CPA，但不带占位 Key）。
 pub(crate) fn routes_official_to_proxy(db: &Database, config_text: &str) -> bool {
-    let (address, port) = db.get_proxy_client_endpoint_sync();
+    let cfg = crate::cpa::resident::load_server_config(db).unwrap_or_default();
+    let host = crate::settings::get_proxy_client_host().unwrap_or(cfg.listen_address);
     crate::codex_config::codex_config_routes_official_to_proxy(config_text, |url| {
-        is_proxy_base_url(url, &address, port)
+        is_proxy_base_url(url, &host, cfg.listen_port)
     })
 }
 
-/// `url`（去掉末尾 `/`）是不是本地代理给 Codex 的地址。端口配成 0 时代理用系统分配的
-/// 端口，只核对主机和路径。
+/// `url`（去掉末尾 `/`）是不是常驻 CPA 给 Codex 的地址。
 fn is_proxy_base_url(url: &str, address: &str, port: u16) -> bool {
     let origin = crate::services::proxy::proxy_origin(address, port);
     if port != 0 {
         return url == format!("{origin}/v1");
     }
-    // `http://127.0.0.1:0` → `http://127.0.0.1:`
     let host = origin.strip_suffix('0').unwrap_or(&origin);
     url.strip_prefix(host)
         .and_then(|rest| rest.strip_suffix("/v1"))
@@ -113,12 +102,11 @@ fn is_proxy_base_url(url: &str, address: &str, port: u16) -> bool {
 pub(crate) enum Target<'a> {
     /// 直连：这个供应商（`None`：没有直连供应商，只清掉关键字段）。
     Direct(Option<&'a Provider>),
-    /// 代理契约：路由供应商；`base_url` 是本地代理给 Codex 的地址（带 `/v1`）；`stack` 是
-    /// 发布的 Stack 供应商（不含路由那家），为空时和没有 Stack 模型逐字节一致。
+    /// CPA 路由契约：路由供应商、`base_url`（`http://127.0.0.1:8317/v1`）与 Codex 专属客户端访问 Key。
     Proxy {
         route: &'a Provider,
         base_url: &'a str,
-        stack: &'a [Member],
+        api_key: &'a str,
     },
 }
 
@@ -210,41 +198,6 @@ pub(crate) fn prepare(
     })
 }
 
-/// 官方做路由、又发布了 Stack 模型时，按操作之后 Codex 会用的登录取官方模型行。可能联网，
-/// 所以和 [`prepare`] 一样在拿写锁之前做；登录是按未加锁读到的内容预测的，拿锁后在
-/// [`run_with_edits`] 里按真实输入再核对一次。
-///
-/// 读钥匙串（`security` 可能等用户点授权框）和取官方行（跑 Codex 子进程、联网最多
-/// 10 秒）放到阻塞线程池里做，不占异步运行时的工作线程。
-pub(crate) async fn prepare_official_rows(
-    db: &Database,
-    owner: &Owner<'_>,
-    target: &Target<'_>,
-    prepared: &mut Prepared,
-) -> Result<(), AppError> {
-    let Target::Proxy { route, stack, .. } = target else {
-        return Ok(());
-    };
-    if !needs_official_rows(route, stack) {
-        return Ok(());
-    }
-    if matches!(
-        codex_config_auth_store_mode(&read_config_text()),
-        CodexAuthStoreMode::Keyring | CodexAuthStoreMode::Auto
-    ) {
-        prepared.keychain = Some(off_runtime(codex_official_models::keychain_login).await?);
-    }
-    let login = predicted_official_login(db, owner, target, prepared)?;
-    let rows = off_runtime(move || codex_official_models::rows_for_switch(&login)).await?;
-    // 取官方行最多要 10 秒，这期间 Codex 可能在钥匙串里换了号。取完再读一次，拿锁后按
-    // 这次读到的核对（见 `run_with_edits`），换了号就停下。
-    if rows.identity().is_some() && prepared.keychain.is_some() {
-        prepared.keychain = Some(off_runtime(codex_official_models::keychain_login).await?);
-    }
-    prepared.native = Some(rows);
-    Ok(())
-}
-
 /// 放到阻塞线程池里做，不占异步运行时的工作线程。
 pub(crate) async fn off_runtime<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
@@ -252,34 +205,6 @@ pub(crate) async fn off_runtime<T: Send + 'static>(
     tauri::async_runtime::spawn_blocking(work)
         .await
         .map_err(|error| AppError::Message(format!("后台线程异常退出: {error}")))
-}
-
-/// 官方做路由、发布了 Stack 模型：目录里要写全官方模型。
-pub(crate) fn needs_official_rows(route: &Provider, stack: &[Member]) -> bool {
-    !stack.is_empty() && is_official(route)
-}
-
-/// 按未加锁读到的内容预测这次操作之后 Codex 会用的登录（能取官方列表的才是 `Ok`，否则带
-/// 着取不到的原因）。钥匙串没预先读过（[`prepare_official_rows`] 之外的调用方）就在用到时
-/// 读，调用方要在阻塞线程里。
-pub(crate) fn predicted_official_login(
-    db: &Database,
-    owner: &Owner<'_>,
-    target: &Target<'_>,
-    prepared: &Prepared,
-) -> Result<Result<OfficialLogin, OfficialSkip>, AppError> {
-    let (auth_plan, live) = predicted_auth(db, owner, target, prepared)?;
-    let keychain = || {
-        prepared
-            .keychain
-            .clone()
-            .unwrap_or_else(codex_official_models::keychain_login)
-    };
-    Ok(
-        login_after(&auth_plan, live.as_ref(), &read_config_text(), keychain)
-            .ok_or(OfficialSkip::NoLogin)
-            .and_then(|auth| OfficialLogin::of(&auth)),
-    )
 }
 
 /// 按未加锁读到的内容预测这次操作对 `auth.json` 的去向，和读到的 live `auth.json`。只读。
@@ -723,47 +648,7 @@ pub(crate) fn preflight(db: &Database, provider: &Provider) -> Result<(), AppErr
 
 #[cfg(test)]
 mod tests {
-    use super::{is_proxy_base_url, stack_subagent_nested};
-    use serde_json::json;
-
-    /// 子代理设置按合并目录校验：不在目录里、或者父 agent 用新版工具时会拒收的
-    /// （`multi_agent_version = "disabled"`）都不写；强度不在档位里只写模型。
-    #[test]
-    fn stack_subagent_is_written_only_when_the_catalog_accepts_it() {
-        let catalog = json!({ "models": [
-            { "slug": "ccs-ds/v4", "supported_reasoning_levels": [
-                { "effort": "low" }, { "effort": "high" }
-            ]},
-            { "slug": "ccs-ds/off", "multi_agent_version": "disabled" },
-        ]});
-        let written = |model: Option<&str>, effort: Option<&str>| -> Vec<(String, String)> {
-            stack_subagent_nested(&catalog, model, effort)
-                .into_iter()
-                .map(|(path, value)| (path.join("."), value.as_str().unwrap().to_string()))
-                .collect()
-        };
-        let model = (
-            "agents.default_subagent_model".to_string(),
-            "ccs-ds/v4".to_string(),
-        );
-        let effort = (
-            "agents.default_subagent_reasoning_effort".to_string(),
-            "high".to_string(),
-        );
-
-        assert_eq!(
-            written(Some("ccs-ds/v4"), Some("high")),
-            vec![model.clone(), effort]
-        );
-        assert_eq!(
-            written(Some("ccs-ds/v4"), Some("xhigh")),
-            vec![model.clone()]
-        );
-        assert_eq!(written(Some("ccs-ds/v4"), None), vec![model]);
-        assert!(written(Some("ccs-gone/v4"), Some("high")).is_empty());
-        assert!(written(Some("ccs-ds/off"), None).is_empty());
-        assert!(written(None, Some("high")).is_empty());
-    }
+    use super::is_proxy_base_url;
 
     #[test]
     fn the_proxy_base_url_matches_the_listen_address() {

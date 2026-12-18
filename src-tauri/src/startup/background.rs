@@ -10,11 +10,23 @@ pub(super) fn start(app: &tauri::App) {
     tauri::async_runtime::spawn(async move {
         let state = app_handle.state::<AppState>();
 
-        // 1. 首次启动或 AP 升级时静默解压随包内置的 CPA 内核，随后拉起单常驻 CPA 守护内核。
+        // 1. 首次启动或 AP 升级时静默解压随包内置的 CPA 内核，随后拉起单常驻 CPA 守护内核并单向热同步供应商池。
         match crate::cpa::install::ensure_bundled_core_installed_async().await {
             Ok(core_status) if core_status.installed => {
-                if let Err(error) = state.resident_cpa.ensure_started().await {
-                    log::warn!("启动常驻 CPA 内核失败: {error}");
+                match state.resident_cpa.ensure_started().await {
+                    Ok(_) => {
+                        if let Err(error) = crate::cpa::sync::sync_providers_to_cpa(
+                            &state.db,
+                            &state.resident_cpa,
+                        )
+                        .await
+                        {
+                            log::warn!("启动后同步供应商池到常驻 CPA 失败: {error}");
+                        }
+                    }
+                    Err(error) => {
+                        log::warn!("启动常驻 CPA 内核失败: {error}");
+                    }
                 }
             }
             Ok(_) => {

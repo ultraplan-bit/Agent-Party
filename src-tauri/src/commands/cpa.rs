@@ -1,14 +1,16 @@
-//! CPA 内核诊断、路由策略、凭据健康/冷却重置与通用本地 API 网关 Tauri 命令。
+//! 常驻 CPA 内核管理、统一安全管理代理、供应商单向热同步与外部访问密钥槽位 Tauri 命令。
 
-use std::str::FromStr;
+use std::collections::HashMap;
 
-use crate::app_config::AppType;
+use serde_json::Value;
+
 use crate::cpa::{
-    gateway::{CpaDiagnosticsSnapshot, GATEWAY_NAMESPACE},
-    kernel::CpaProviderCredentialStatus,
-    policy::{load_routing_policy, save_routing_policy, CpaRoutingPolicy},
-    resident::{load_server_config, save_server_config, CpaServerConfig, ResidentCpaStatus},
-    universal::{self, UniversalGatewayApiKey, UniversalGatewayConfig},
+    resident::{
+        load_server_config, save_server_config, CpaServerConfig, ExternalClientKey,
+        ResidentCpaStatus,
+    },
+    runtime::ManagementProxyResponse,
+    sync::CpaSyncSummary,
 };
 use crate::store::AppState;
 
@@ -23,7 +25,13 @@ pub async fn get_cpa_resident_status(
 pub async fn restart_cpa_resident(
     state: tauri::State<'_, AppState>,
 ) -> Result<ResidentCpaStatus, String> {
-    state.resident_cpa.restart().await
+    let status = state.resident_cpa.restart().await?;
+    if let Err(error) =
+        crate::cpa::sync::sync_providers_to_cpa(&state.db, &state.resident_cpa).await
+    {
+        log::warn!("重启常驻 CPA 后同步供应商池失败: {error}");
+    }
+    Ok(status)
 }
 
 #[tauri::command]
@@ -48,6 +56,8 @@ pub async fn get_cpa_resident_server_config(
         .map_err(|e| format!("读取常驻 CPA 监听配置失败: {e}"))?
 }
 
+/// 修改常驻 CPA 监听地址/端口：保存配置、平滑重启常驻 CPA、热同步供应商池，
+/// 并自动刷新所有处于 CPA 模式的本机 Agent 客户端配置。
 #[tauri::command]
 pub async fn set_cpa_resident_server_config(
     state: tauri::State<'_, AppState>,
@@ -59,171 +69,75 @@ pub async fn set_cpa_resident_server_config(
     let saved = tauri::async_runtime::spawn_blocking(move || save_server_config(&db, to_save))
         .await
         .map_err(|e| format!("保存常驻 CPA 监听配置失败: {e}"))??;
-    state.resident_cpa.reconfigure_and_restart(saved).await
-}
-
-fn require_cpa_app(app_type: &str) -> Result<AppType, String> {
-    let app = AppType::from_str(app_type).map_err(|error| format!("无效的应用类型: {error}"))?;
-    if !matches!(
-        app,
-        AppType::Claude
-            | AppType::Codex
-            | AppType::Gemini
-            | AppType::GrokBuild
-            | AppType::ClaudeDesktop
-    ) {
-        return Err(format!("{} 不支持 CPA 路由", app.as_str()));
+    let status = state.resident_cpa.reconfigure_and_restart(saved).await?;
+    if let Err(error) =
+        crate::cpa::sync::sync_providers_to_cpa(&state.db, &state.resident_cpa).await
+    {
+        log::warn!("切换 CPA 监听端口后同步供应商池失败: {error}");
     }
-    Ok(app)
-}
-
-fn validate_namespace(namespace: &str) -> Result<String, String> {
-    let trimmed = namespace.trim();
-    if trimmed == GATEWAY_NAMESPACE {
-        return Ok(GATEWAY_NAMESPACE.to_string());
+    if let Err(error) = crate::mode::controller::resync_routes(state.inner()).await {
+        log::warn!("切换 CPA 监听端口后刷新 Agent 客户端配置失败: {error}");
     }
-    let app = require_cpa_app(trimmed)?;
-    Ok(app.as_str().to_string())
+    Ok(status)
 }
 
+/// 统一安全管理代理：限定转发至当前本机常驻 CPA 回环地址，白名单限定 `/v8/management/*` 与
+/// `/v0/management/quota/*`，在 Rust 层注入 `Authorization: Bearer <management_key>`（永不向前端泄露），
+/// 并对 `/v8/management/config*` 写操作自动走互斥锁 + `ETag`/`If-Match` 冲突重试。
 #[tauri::command]
-pub async fn get_cpa_diagnostics(
+pub async fn cpa_management_request(
     state: tauri::State<'_, AppState>,
-) -> Result<CpaDiagnosticsSnapshot, String> {
-    Ok(state.proxy_service.cpa_diagnostics().await)
-}
-
-#[tauri::command]
-pub async fn get_cpa_runtime_logs(
-    state: tauri::State<'_, AppState>,
-    namespace: String,
-    max_lines: Option<usize>,
-) -> Result<String, String> {
-    let ns = validate_namespace(&namespace)?;
-    let limit = max_lines.unwrap_or(200).clamp(1, 1000);
-    state.proxy_service.cpa_read_logs(&ns, limit).await
-}
-
-#[tauri::command]
-pub async fn restart_cpa_kernel(
-    state: tauri::State<'_, AppState>,
-    namespace: String,
-) -> Result<(), String> {
-    let ns = validate_namespace(&namespace)?;
-    state.proxy_service.cpa_restart_namespace(&ns).await
-}
-
-#[tauri::command]
-pub async fn get_cpa_routing_policy(
-    state: tauri::State<'_, AppState>,
-    app_type: String,
-) -> Result<CpaRoutingPolicy, String> {
-    let app = require_cpa_app(&app_type)?;
-    let db = state.db.clone();
-    tauri::async_runtime::spawn_blocking(move || load_routing_policy(&db, &app))
-        .await
-        .map_err(|e| format!("读取 CPA 路由策略失败: {e}"))?
-}
-
-#[tauri::command]
-pub async fn set_cpa_routing_policy(
-    state: tauri::State<'_, AppState>,
-    app_type: String,
-    policy: CpaRoutingPolicy,
-) -> Result<CpaRoutingPolicy, String> {
-    let app = require_cpa_app(&app_type)?;
-    let db = state.db.clone();
-    let app_for_save = app.clone();
-    let saved =
-        tauri::async_runtime::spawn_blocking(move || save_routing_policy(&db, &app_for_save, policy))
-            .await
-            .map_err(|e| format!("保存 CPA 路由策略失败: {e}"))??;
-    let _ = state.proxy_service.refresh_cpa(&app).await;
-    Ok(saved)
-}
-
-#[tauri::command]
-pub async fn get_cpa_provider_health(
-    state: tauri::State<'_, AppState>,
-    namespace: String,
-) -> Result<Vec<CpaProviderCredentialStatus>, String> {
-    let ns = validate_namespace(&namespace)?;
-    state.proxy_service.cpa_provider_health(&ns).await
-}
-
-#[tauri::command]
-pub async fn reset_cpa_provider_cooldown(
-    state: tauri::State<'_, AppState>,
-    namespace: String,
-    provider_id: String,
-) -> Result<(), String> {
-    let ns = validate_namespace(&namespace)?;
-    let trimmed = provider_id.trim();
-    if trimmed.is_empty() {
-        return Err("provider_id 不能为空".into());
-    }
-    state
-        .proxy_service
-        .cpa_reset_provider_cooldown(&ns, trimmed)
+    method: String,
+    path: String,
+    body: Option<Value>,
+    headers: Option<HashMap<String, String>>,
+) -> Result<ManagementProxyResponse, String> {
+    let client = state.resident_cpa.management_client().await?;
+    client
+        .proxy_request(&method, &path, body.as_ref(), headers.as_ref())
         .await
 }
 
+/// 单向热同步统一供应商库中已启用进入 CPA 池的 API Key 供应商至 CPA `/v8/management/config/api-keys`。
 #[tauri::command]
-pub async fn get_universal_gateway_config(
+pub async fn sync_cpa_provider_pool(
     state: tauri::State<'_, AppState>,
-) -> Result<UniversalGatewayConfig, String> {
-    let db = state.db.clone();
-    tauri::async_runtime::spawn_blocking(move || universal::load_config(&db))
-        .await
-        .map_err(|e| format!("读取通用网关配置失败: {e}"))?
+) -> Result<CpaSyncSummary, String> {
+    crate::cpa::sync::sync_providers_to_cpa(&state.db, &state.resident_cpa).await
 }
 
+/// 列出 `~/.agent-party/cpa/client-keys.json` 中的外部第三方工具 API Keys。
 #[tauri::command]
-pub async fn save_universal_gateway_config(
+pub async fn list_cpa_external_keys(
     state: tauri::State<'_, AppState>,
-    config: UniversalGatewayConfig,
-) -> Result<UniversalGatewayConfig, String> {
-    let db = state.db.clone();
-    let saved = tauri::async_runtime::spawn_blocking(move || universal::save_config(&db, config))
-        .await
-        .map_err(|e| format!("保存通用网关配置失败: {e}"))??;
-    state
-        .proxy_service
-        .invalidate_cpa_namespace(GATEWAY_NAMESPACE)
-        .await;
-    Ok(saved)
+) -> Result<Vec<ExternalClientKey>, String> {
+    state.resident_cpa.list_external_keys().await
 }
 
+/// 创建新的外部第三方工具 API Key 并热同步到 CPA `access.api-keys`。
 #[tauri::command]
-pub async fn create_universal_gateway_key(
+pub async fn create_cpa_external_key(
     state: tauri::State<'_, AppState>,
     name: String,
-) -> Result<UniversalGatewayApiKey, String> {
-    let db = state.db.clone();
-    tauri::async_runtime::spawn_blocking(move || universal::create_api_key(&db, &name))
-        .await
-        .map_err(|e| format!("创建通用网关 API Key 失败: {e}"))?
+) -> Result<ExternalClientKey, String> {
+    state.resident_cpa.create_external_key(&name).await
 }
 
+/// 删除外部第三方工具 API Key 并热同步到 CPA `access.api-keys`。
 #[tauri::command]
-pub async fn delete_universal_gateway_key(
+pub async fn delete_cpa_external_key(
     state: tauri::State<'_, AppState>,
     key_id: String,
-) -> Result<UniversalGatewayConfig, String> {
-    let db = state.db.clone();
-    tauri::async_runtime::spawn_blocking(move || universal::delete_api_key(&db, &key_id))
-        .await
-        .map_err(|e| format!("删除通用网关 API Key 失败: {e}"))?
+) -> Result<Vec<ExternalClientKey>, String> {
+    state.resident_cpa.delete_external_key(&key_id).await
 }
 
+/// 启停外部第三方工具 API Key 并热同步到 CPA `access.api-keys`。
 #[tauri::command]
-pub async fn toggle_universal_gateway_key(
+pub async fn toggle_cpa_external_key(
     state: tauri::State<'_, AppState>,
     key_id: String,
     enabled: bool,
-) -> Result<UniversalGatewayConfig, String> {
-    let db = state.db.clone();
-    tauri::async_runtime::spawn_blocking(move || universal::toggle_api_key(&db, &key_id, enabled))
-        .await
-        .map_err(|e| format!("更新通用网关 API Key 状态失败: {e}"))?
+) -> Result<Vec<ExternalClientKey>, String> {
+    state.resident_cpa.toggle_external_key(&key_id, enabled).await
 }

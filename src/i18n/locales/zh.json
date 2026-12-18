@@ -587,13 +587,6 @@
         "mediaHeuristic": "纯文本模型预判",
         "mediaHeuristicDescription": "发送前根据内置的已确认纯文本模型注册表剥离图片。关闭仅停用代理的注册表预判；已声明纯文本模型的处理和上游报错兜底仍保留，且不会改变 Codex 模型目录的能力声明"
       },
-      "privacyFilter": {
-        "title": "隐私过滤器",
-        "description": "开启后，代理转发请求前会把用户输入和系统提示中的个人信息（邮箱、手机号、身份证、银行卡、IP）和密钥（API Key、Token、密码、私钥等）替换为 [邮箱]、[密钥] 等占位符；关闭后请求原样转发。占位符跟随界面语言。本地规则匹配，替换不可逆，作用于路由和聚合模式；直连模式下请求不经过 Agent Party，不会被过滤。模型回复、思考块、工具调用参数和图片不受影响；工具结果默认不处理，可用下方子开关开启。回环地址（如 127.0.0.1）不算 IP。移植自 packyme/privacy-filter。",
-        "enabled": "启用隐私过滤",
-        "filterToolResults": "同时过滤工具结果",
-        "filterToolResultsDescription": "文件内容、命令输出等工具结果也会被替换。模型只能看到占位符：Edit / apply_patch 可能因对不上原文而失败，整文件重写时占位符可能被写回你的真实文件。请确认能接受后再开启。"
-      },
       "optimizer": {
         "title": "Bedrock 请求优化器",
         "description": "在请求发送前自动优化 Thinking 和 Cache 配置（仅 Bedrock 供应商生效）",
@@ -5949,7 +5942,17 @@
     "strategyRoundRobin": "轮询均衡",
     "strategyHint": "主备优先按队列顺序兜底；轮询均衡在队列内同优先级供应商/账号间均匀分配请求。",
     "maxRetryInterval": "重试冷却等待上限（秒）",
-    "maxRetryIntervalHint": "凭据短暂冷却时最多等待秒数，范围 0-300，填 0 表示不等待直接切换。"
+    "maxRetryIntervalHint": "凭据短暂冷却时最多等待秒数，范围 0-300，填 0 表示不等待直接切换。",
+    "routingTitle": "CPA 路由策略",
+    "strategyWeighted": "加权轮询",
+    "sessionAffinity": "会话亲和（Session Affinity）",
+    "sessionAffinityHint": "同一会话尽量固定到同一上游凭据以复用 Prompt Cache，故障时自动切换。",
+    "sessionAffinityTtl": "会话粘滞时长 (TTL)",
+    "forceModelPrefix": "严格匹配模型前缀（force-model-prefix）",
+    "forceModelPrefixHint": "开启后，不带 prefix/ 前缀的请求只路由给未配置前缀的凭据。",
+    "retryTitle": "重试与冷却",
+    "requestRetry": "重试轮数",
+    "disableCooling": "禁用全局故障冷却"
   },
   "cpaHealth": {
     "degradedTitle": "CPA 检测到 {{count}} 个凭据处于冷却或异常状态",
@@ -6090,6 +6093,19 @@
     "listAria": "供应商列表",
     "filterAria": "按协议筛选",
     "detailAria": "供应商详情与编辑",
-    "selectPrompt": "在左侧选择一个供应商查看或编辑配置"
+    "selectPrompt": "在左侧选择一个供应商查看或编辑配置",
+    "cpaPool": {
+      "enable": "加入常驻 CPA 路由池",
+      "hint": "开启后单向热同步到常驻 CPA（默认 127.0.0.1:8317），供处于 CPA 模式的客户端与外部工具调度。",
+      "prefix": "模型前缀（prefix，可选）",
+      "proxyUrl": "单供应商出站代理（可选）",
+      "priority": "优先级（priority）",
+      "weight": "权重（weight）",
+      "requestRetry": "单供应商重试轮数（可选）",
+      "disableCooling": "禁用此供应商故障冷却",
+      "excludedModels": "排除模型（逗号分隔，支持通配符 *）",
+      "proxyUrlPlaceholder": "socks5://127.0.0.1:1080 或 direct",
+      "requestRetryPlaceholder": "继承全局"
+    }
   }
 }

@@ -81,7 +81,7 @@ async fn codex_a_row_catalog_pointer_leaves_with_its_provider() {
     assert_eq!(pointer(), None, "{}", codex_text());
 
     // 代理模式：路由从 c 换到 a，契约带进 a 的指针；退出代理写回直连 c 时删掉。
-    enter(&state, &AppType::Codex, false).await.expect("enter");
+    enter(&state, &AppType::Codex).await.expect("enter");
     ProviderService::switch(&state, AppType::Codex, "a").expect("route to a");
     assert_eq!(pointer().as_deref(), Some("/work/a-catalog.json"));
     exit(&state, &AppType::Codex).await.expect("exit");
@@ -148,8 +148,8 @@ async fn codex_official_switch_leaves_a_dormant_route_table() {
     let dormant = &doc["model_providers"]["custom"];
     assert_eq!(
         dormant["base_url"].as_str(),
-        Some("http://127.0.0.1:15721/v1"),
-        "the dormant table points at the configured local proxy: {text}"
+        Some("http://127.0.0.1:8317/v1"),
+        "the dormant table points at the configured resident CPA: {text}"
     );
     assert_eq!(
         dormant["experimental_bearer_token"].as_str(),

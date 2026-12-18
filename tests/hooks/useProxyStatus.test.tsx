@@ -101,8 +101,7 @@ describe("useProxyStatus", () => {
   it("keeps the established proxy query key shapes", () => {
     expect(proxyKeys.status).toEqual(["proxyStatus"]);
     expect(proxyKeys.takeoverStatus).toEqual(["proxyTakeoverStatus"]);
-    expect(proxyKeys.globalConfig).toEqual(["globalProxyConfig"]);
-    expect(proxyKeys.appConfig("claude")).toEqual(["appProxyConfig", "claude"]);
+    expect(proxyKeys.clientHost).toEqual(["proxyClientHost"]);
   });
 
   it("shows interpolated address and port after proxy server starts", async () => {

@@ -29,7 +29,7 @@ async fn saving_the_current_provider_waits_for_entering_proxy_mode() {
     assert!(!updater.is_finished(), "the save waits for the switch lock");
     assert_eq!(settings()["env"]["ANTHROPIC_BASE_URL"], "https://a.example");
 
-    enter_locked(state, &AppType::Claude, op::ENTER, Some(false), None)
+    enter_locked(state, &AppType::Claude, op::ENTER, None)
         .await
         .expect("enter");
     drop(guard);
@@ -42,7 +42,9 @@ async fn saving_the_current_provider_waits_for_entering_proxy_mode() {
     let proxy_url = state.proxy_service.build_proxy_urls().await.unwrap().0;
     let live = settings();
     assert_eq!(live["env"]["ANTHROPIC_BASE_URL"], proxy_url.as_str());
-    assert_eq!(live["env"]["ANTHROPIC_AUTH_TOKEN"], PROXY_TOKEN_PLACEHOLDER);
+    assert!(live["env"]["ANTHROPIC_AUTH_TOKEN"]
+        .as_str()
+        .is_some_and(|v| v.starts_with("sk-ap-claude-")));
 
     exit(state, &AppType::Claude).await.expect("exit");
     assert_eq!(
@@ -58,7 +60,7 @@ async fn saving_the_current_provider_waits_for_entering_proxy_mode() {
     });
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     assert!(!syncer.is_finished(), "the sync waits for the switch lock");
-    enter_locked(state, &AppType::Claude, op::ENTER, Some(false), None)
+    enter_locked(state, &AppType::Claude, op::ENTER, None)
         .await
         .expect("enter");
     drop(guard);
@@ -67,10 +69,9 @@ async fn saving_the_current_provider_waits_for_entering_proxy_mode() {
         .unwrap()
         .unwrap()
         .expect("sync");
-    assert_eq!(
-        settings()["env"]["ANTHROPIC_AUTH_TOKEN"],
-        PROXY_TOKEN_PLACEHOLDER
-    );
+    assert!(settings()["env"]["ANTHROPIC_AUTH_TOKEN"]
+        .as_str()
+        .is_some_and(|v| v.starts_with("sk-ap-claude-")));
     exit(state, &AppType::Claude).await.expect("exit");
 }
 
@@ -152,14 +153,16 @@ async fn a_crash_at_any_step_is_finished_or_discarded_on_startup() {
         )
         .await;
         failpoint::crash_at(Some(point));
-        let result = enter(&state, &AppType::Claude, false).await;
+        let result = enter(&state, &AppType::Claude).await;
         failpoint::crash_at(None);
         assert!(result.is_err(), "{point}");
 
         crate::mode::operation::recover_on_startup(&state.db);
         let recovered = mode(&AppType::Claude);
         let live = settings();
-        let live_is_proxy = live["env"]["ANTHROPIC_AUTH_TOKEN"] == PROXY_TOKEN_PLACEHOLDER;
+        let live_is_proxy = live["env"]["ANTHROPIC_AUTH_TOKEN"]
+            .as_str()
+            .is_some_and(|v| v.starts_with("sk-ap-claude-"));
         assert_eq!(recovered.is_proxy(), expect_proxy, "{point}");
         assert_eq!(recovered.attached, expect_proxy, "{point}");
         assert_eq!(live_is_proxy, expect_proxy, "{point}: file and state agree");
@@ -191,7 +194,7 @@ async fn a_crash_while_leaving_proxy_mode_is_finished_on_startup() {
         "a",
     )
     .await;
-    enter(&state, &AppType::Claude, false).await.expect("enter");
+    enter(&state, &AppType::Claude).await.expect("enter");
     failpoint::crash_at(Some("published:0"));
     let result = exit(&state, &AppType::Claude).await;
     failpoint::crash_at(None);

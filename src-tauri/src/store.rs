@@ -21,13 +21,15 @@ impl AppState {
     pub fn new(db: Arc<Database>) -> Self {
         let codex_oauth_manager =
             Arc::new(CodexOAuthManager::new(crate::config::get_app_config_dir()));
-        let proxy_service =
-            ProxyService::new_with_oauth(db.clone(), Some(codex_oauth_manager.clone()));
         let server_config = load_server_config(&db).unwrap_or_else(|error| {
             log::warn!("读取常驻 CPA 监听配置失败，将回退默认值 127.0.0.1:8317: {error}");
             Default::default()
         });
-        let resident_cpa = Arc::new(ResidentCpaManager::with_server_config(server_config));
+        let resident_cpa = Arc::new(ResidentCpaManager::with_db_and_server_config(
+            Some(db.clone()),
+            server_config,
+        ));
+        let proxy_service = ProxyService::new_with_resident(db.clone(), resident_cpa.clone());
 
         Self {
             db,

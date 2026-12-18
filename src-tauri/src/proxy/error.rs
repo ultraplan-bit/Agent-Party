@@ -1,58 +1,7 @@
-use axum::{
-    http::StatusCode,
-    response::{IntoResponse, Response},
-    Json,
-};
-use serde_json::json;
 #[derive(Debug, thiserror::Error)]
 pub enum ProxyError {
-    #[error("请求体超过大小上限: {0} 字节")]
-    RequestBodyTooLarge(usize),
-    #[error("服务器已在运行")]
-    AlreadyRunning,
-    #[error("服务器未运行")]
-    NotRunning,
-    #[error("地址绑定失败: {0}")]
-    BindFailed(String),
-    #[error("停止超时")]
-    StopTimeout,
-    #[error("停止失败: {0}")]
-    StopFailed(String),
-    #[error("请求转发失败: {0}")]
-    ForwardFailed(String),
-    #[error("无可用的Provider")]
-    NoAvailableProvider,
-    #[error("数据库错误: {0}")]
-    DatabaseError(String),
     #[error("配置错误: {0}")]
     ConfigError(String),
-    #[error("无效的请求: {0}")]
-    InvalidRequest(String),
-    #[error("超时: {0}")]
-    Timeout(String),
-    #[error("认证失败: {0}")]
-    AuthError(String),
-    #[error("内部错误: {0}")]
-    Internal(String),
-}
-impl IntoResponse for ProxyError {
-    fn into_response(self) -> Response {
-        let status = match &self {
-            Self::AlreadyRunning => StatusCode::CONFLICT,
-            Self::NotRunning | Self::NoAvailableProvider => StatusCode::SERVICE_UNAVAILABLE,
-            Self::ForwardFailed(_) => StatusCode::BAD_GATEWAY,
-            Self::ConfigError(_) | Self::InvalidRequest(_) => StatusCode::BAD_REQUEST,
-            Self::Timeout(_) => StatusCode::GATEWAY_TIMEOUT,
-            Self::AuthError(_) => StatusCode::UNAUTHORIZED,
-            Self::RequestBodyTooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
-            _ => StatusCode::INTERNAL_SERVER_ERROR,
-        };
-        (
-            status,
-            Json(json!({"error":{"type":"proxy_error","message":self.to_string()}})),
-        )
-            .into_response()
-    }
 }
 /// 把错误连同 `source()` 原因链拼成一行。
 ///

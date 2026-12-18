@@ -4,26 +4,21 @@ use serde_json::{Map, Value};
 use toml_edit::{Item, Table, Value as TomlValue};
 
 use crate::app_config::AppType;
-use crate::codex_config::{
-    apply_codex_auto_review_model, extract_codex_auth_api_key, plan_codex_model_catalog,
-};
+use crate::codex_config::{extract_codex_auth_api_key, plan_codex_model_catalog};
 use crate::config::sorted_json_bytes;
 use crate::database::Database;
 use crate::error::AppError;
 use crate::live::engine::digest;
 use crate::live::patch::toml::value_text;
 use crate::live::project::codex::{
-    official_mirror_table, proxy_route_table, CodexConfigPatch, Route, RouteAuth, RouteWrite,
-    ROUTE_ID,
+    official_mirror_table, proxy_route_table_with_token, CodexConfigPatch, Route, RouteAuth,
+    RouteWrite, ROUTE_ID,
 };
 use crate::mode::contract::CONTRACT_VERSION;
 use crate::mode::state::Contract;
 use crate::provider::Provider;
 
 use super::super::{codex_login, codex_official_models::NativeRows};
-use super::catalog::{
-    is_subagent_key, stack_catalog, stack_subagent_nested, STACK_SUNK_WINDOW_KEYS,
-};
 use super::{
     configured_proxy_base_url, exclusive_of, is_official, managed_account, outgoing_exclusive,
     project, target_provider, Owner, Prepared, Target, PROXY_KEPT_CLIENT_KEYS,
@@ -108,7 +103,7 @@ pub(crate) fn plan(
     let provider = target_provider(target);
     let projection = provider.map(project).transpose()?;
 
-    let (top, mut nested, mut exclusive) = match (&projection, provider) {
+    let (top, nested, exclusive) = match (&projection, provider) {
         (Some(projection), Some(provider)) => (
             projection.top.clone(),
             projection.nested.clone(),
@@ -158,7 +153,9 @@ pub(crate) fn plan(
         }
         (
             Target::Proxy {
-                route, base_url, ..
+                route,
+                base_url,
+                api_key,
             },
             Some(projection),
         ) => {
@@ -167,11 +164,10 @@ pub(crate) fn plan(
                     Some(login) => AuthGoal::Managed(login.clone()),
                     None => AuthGoal::Official(row_auth(route)),
                 };
-                // 暂停使用官方登录：官方路由也写成不要求登录的 custom 表（Codex 就不按登录
-                // 账号的额度锁发送键），登录照常留在 auth.json；代理在本地拒绝官方请求，
-                // 聚合里的第三方成员照常可用。
                 let route = if without_login {
-                    RouteWrite::Custom(proxy_route_table(ROUTE_ID, base_url, false))
+                    RouteWrite::Custom(proxy_route_table_with_token(
+                        ROUTE_ID, base_url, api_key, false,
+                    ))
                 } else {
                     RouteWrite::OfficialProxy {
                         base_url: base_url.to_string(),
@@ -180,13 +176,8 @@ pub(crate) fn plan(
                 };
                 (route, None, auth)
             } else {
-                // The proxy owns its URL/auth, but the route still owns the remote
-                // compaction preference. Preserve the existing UI's OpenAI-name
-                // toggle and Codex's explicit override (including "unsupported").
-                let mut proxy_table = proxy_route_table(ROUTE_ID, base_url, false);
-                // 写完后盘上有登录时，改成和官方路由一样的写法（见 `Planned::openai_route`）。
-                // 行里写了内置 openai 表达不了的客户端设置时仍写 custom 表，统一会话历史开着时
-                // 本来就全在 custom 组。
+                let mut proxy_table =
+                    proxy_route_table_with_token(ROUTE_ID, base_url, api_key, false);
                 let client_owned = match &projection.route {
                     Route::Custom { table, .. } => {
                         PROXY_KEPT_CLIENT_KEYS
@@ -217,8 +208,6 @@ pub(crate) fn plan(
                         capabilities.insert("remote_compaction", compaction.clone());
                         proxy_table.insert("capabilities", Item::Table(capabilities));
                     }
-                    // 重试次数和流空闲超时是 Codex 客户端自己的行为（对本地路由同样生效），
-                    // 照搬行里的值；旧版接管只改地址，这几个键一直留着（#8265）。
                     for key in PROXY_KEPT_CLIENT_KEYS {
                         if let Some(value) = table.get(key) {
                             proxy_table.insert(key, value.clone());
@@ -227,7 +216,6 @@ pub(crate) fn plan(
                 }
                 (
                     RouteWrite::Custom(proxy_table),
-                    // 暂停使用官方登录时不按盘上的登录补 `requires_openai_auth`，恒为 false。
                     (!without_login).then_some(RouteAuth::Bearer),
                     AuthGoal::KeepNative,
                 )
@@ -235,41 +223,8 @@ pub(crate) fn plan(
         }
     };
 
-    let stack = match target {
-        Target::Proxy { stack, .. } => *stack,
-        Target::Direct(_) => &[],
-    };
-    // 聚合模式下不写行里的子代理设置：行里是路由那家的模型名，主模型换成别家的 Stack 模型
-    // 后，子代理会被悄悄发回路由那家。改用聚合面板的设备级设置（见 [`stack_subagent_nested`]）。
-    if !stack.is_empty() {
-        nested.retain(|(path, _)| !is_subagent_key(path));
-    }
-    let mut stack_catalog = match (provider, &projection) {
-        (Some(provider), Some(projection)) => stack_catalog(provider, projection, stack, prepared)?,
-        _ => None,
-    };
-    if let Some(catalog) = stack_catalog.as_mut() {
-        // 聚合下的自动审批模型用聚合设置里的（卡上的只在直连、路由下用），不在合并目录里就
-        // 不写，用 Codex 的默认。
-        if let Some(model) = crate::settings::codex_stack_auto_review_model() {
-            apply_codex_auto_review_model(catalog, &model);
-        }
-    }
-    if let Some(catalog) = &stack_catalog {
-        let (model, effort) = crate::settings::codex_stack_subagent();
-        nested.extend(stack_subagent_nested(
-            catalog,
-            model.as_deref(),
-            effort.as_deref(),
-        ));
-    }
-    let catalog = match (stack_catalog, provider, &projection) {
-        (Some(catalog), _, _) => {
-            // 窗口类全局键会覆盖目录里的每一行，改由各家写进自己的行。
-            exclusive.retain(|(key, _)| !STACK_SUNK_WINDOW_KEYS.contains(&key.as_str()));
-            Some(catalog)
-        }
-        (None, Some(provider), Some(projection)) => {
+    let catalog = match (provider, &projection) {
+        (Some(provider), Some(projection)) => {
             plan_codex_model_catalog(
                 &provider.settings_config,
                 &projection.catalog_input_text(),

@@ -1,13 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { AppIdWith } from "@/config/appSpecs";
-import { appHas } from "@/config/appSpecs";
 import type { Provider } from "@/types";
-import {
-  useAppMode,
-  useProxyStack,
-  useProxyStatusQuery,
-} from "@/lib/query/proxy";
-import { useAutoFailoverEnabled } from "@/lib/query/failover";
+import { useAppMode, useProxyStatusQuery } from "@/lib/query/proxy";
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { MODE_TONE } from "@/components/providers/mode/ModeTabs";
@@ -26,12 +20,7 @@ export function AgentConnectionStatus({
   const { t } = useTranslation();
   const { data: modeView } = useAppMode(app);
   const { data: proxyStatus } = useProxyStatusQuery();
-  const { data: stack } = useProxyStack(app, appHas(app, "stack"));
-  const { data: failoverOn } = useAutoFailoverEnabled(
-    app,
-    appHas(app, "localProxy"),
-  );
-  const active = modeView?.mode ?? "direct";
+  const active = modeView?.mode === "route" ? "route" : "direct";
   const isProxy = active !== "direct";
   const providerId = isProxy
     ? modeView?.routeProviderId
@@ -41,23 +30,7 @@ export function AgentConnectionStatus({
   const connected =
     Boolean(providerId && providers[providerId]) &&
     (!isProxy || Boolean(proxyStatus?.running && modeView?.attached));
-  const otherMembers = (stack?.members ?? []).filter(
-    (member) => member.providerId !== providerId,
-  );
-  const value =
-    active === "stack"
-      ? t("mode.status.stackValue", {
-          name: providerName,
-          count: otherMembers.length,
-          models: otherMembers.reduce(
-            (sum, member) => sum + member.modelIds.length,
-            0,
-          ),
-        })
-      : isProxy && failoverOn
-        ? t("mode.status.byQueue")
-        : providerName;
-  const summary = `${t(`mode.status.${active}Lead`)} ${value}`;
+  const summary = `${t(`mode.status.${active}Lead`)} ${providerName}`;
 
   return (
     <HoverTip content={summary}>
@@ -83,7 +56,7 @@ export function AgentConnectionStatus({
           ·
         </span>
         <span className="min-w-0 truncate font-medium text-fg-1">
-          {active === "stack" ? providerName : value}
+          {providerName}
         </span>
       </Button>
     </HoverTip>

@@ -41,7 +41,7 @@ async fn codex_keyless_draft_is_shown_and_saved_but_never_written_to_live() {
     // 直连（当前是官方卡）。
     view(&state, "direct");
     // 代理的官方路由：live 顶层是 openai_base_url。
-    enter(&state, &AppType::Codex, false).await.expect("enter");
+    enter(&state, &AppType::Codex).await.expect("enter");
     let routed = codex_text();
     assert!(routed.contains("openai_base_url"), "{routed}");
     let shown = view(&state, "official proxy route");

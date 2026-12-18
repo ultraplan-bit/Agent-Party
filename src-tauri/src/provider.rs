@@ -3,8 +3,8 @@ pub mod library;
 mod opencode;
 
 pub use library::{
-    ProviderAppBinding, ProviderAuth, ProviderProtocol, ProviderReference, TargetMode,
-    UnifiedConnection, UnifiedProvider,
+    CpaModelAlias, CpaPoolConfig, ProviderAppBinding, ProviderAuth, ProviderProtocol,
+    ProviderReference, TargetMode, UnifiedConnection, UnifiedProvider,
 };
 pub use opencode::{OpenCodeConfigFormat, OpenCodeProviderConfig};
 
@@ -27,15 +27,6 @@ pub(crate) fn parse_billing_multiplier(raw: &str) -> Result<rust_decimal::Decima
                 && *v <= rust_decimal::Decimal::from(1000)
         })
         .ok_or_else(|| "Billing multiplier must be a decimal from 0 to 1000.".to_string())
-}
-
-pub(crate) fn billing_multiplier(provider: &Provider) -> rust_decimal::Decimal {
-    provider
-        .meta
-        .as_ref()
-        .and_then(|meta| meta.billing_multiplier.as_deref())
-        .and_then(|raw| parse_billing_multiplier(raw).ok())
-        .unwrap_or(rust_decimal::Decimal::ONE)
 }
 
 // SSOT 模式：不再写供应商副本文件

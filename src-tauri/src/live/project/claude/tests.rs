@@ -189,47 +189,18 @@ fn stack_mode_points_every_alias_at_the_default_model() {
         "CLAUDE_CODE_SUBAGENT_MODEL": "glm-4.7-air"
     }});
     let route = ClaudeProjection::of(&row);
-    let stacked = proxy_projection(
-        &route,
-        "Route",
-        "http://127.0.0.1:15721",
-        ProxyAuth::AuthToken,
-        Some(StackRoleModel {
-            id: "ccs-claude-z--glm-5.2[1m]",
-            name: "GLM 5.2",
-        }),
-    );
-    let env = |key: &str| stacked.env.get(key).and_then(Value::as_str);
-    // haiku 档也带 1M 标记：Stack id 不是 claude- 开头，不带标记会按 200K 算。
-    for role in ["HAIKU", "SONNET", "OPUS", "FABLE"] {
-        assert_eq!(
-            env(&format!("ANTHROPIC_DEFAULT_{role}_MODEL")),
-            Some("ccs-claude-z--glm-5.2[1m]")
-        );
-    }
-    for role in ["HAIKU", "SONNET", "OPUS", "FABLE"] {
-        assert_eq!(
-            env(&format!("ANTHROPIC_DEFAULT_{role}_MODEL_NAME")),
-            Some("GLM 5.2")
-        );
-    }
-    assert_eq!(env("CLAUDE_CODE_SUBAGENT_MODEL"), None);
-    assert_eq!(env("ANTHROPIC_AUTH_TOKEN"), Some(PROXY_TOKEN_PLACEHOLDER));
-
-    // 路由模式照旧写 `claude-*` 别名和行里的子代理模型。
     let routed = proxy_projection(
         &route,
         "Route",
-        "http://127.0.0.1:15721",
+        "http://127.0.0.1:8317",
         ProxyAuth::AuthToken,
-        None,
+        PROXY_TOKEN_PLACEHOLDER,
     );
     assert_eq!(
         routed.env["ANTHROPIC_DEFAULT_SONNET_MODEL"],
         "claude-sonnet-5[1m]"
     );
     assert_eq!(routed.env["CLAUDE_CODE_SUBAGENT_MODEL"], "glm-4.7-air");
-    // `/model` 的说明：哪家的哪个模型，上游标了 1M 才写窗口；fable 没配不写；不写菜单。
     assert_eq!(
         routed.env["ANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION"],
         "Route · glm-5.2 · 1M"
@@ -249,20 +220,14 @@ fn stack_mode_points_every_alias_at_the_default_model() {
     let routed = proxy_projection(
         &ClaudeProjection::of(&own),
         "Route",
-        "http://127.0.0.1:15721",
+        "http://127.0.0.1:8317",
         ProxyAuth::AuthToken,
-        None,
+        PROXY_TOKEN_PLACEHOLDER,
     );
     assert_eq!(
         routed.env["ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION"],
         "mine"
     );
-    // Stack 模式由 modelPicker 列模型（控制器写），四档不写说明。
-    assert!(stacked.top.is_empty());
-    assert!(stacked
-        .env
-        .keys()
-        .all(|key| !key.ends_with("_MODEL_DESCRIPTION")));
 }
 
 #[test]
@@ -280,7 +245,7 @@ fn route_mode_always_places_the_placeholder_in_auth_token() {
         "Route",
         "http://127.0.0.1:15721",
         ProxyAuth::AuthToken,
-        None,
+        PROXY_TOKEN_PLACEHOLDER,
     );
     assert_eq!(
         projected.env["ANTHROPIC_AUTH_TOKEN"],
@@ -303,7 +268,7 @@ fn route_mode_always_places_the_placeholder_in_auth_token() {
         "Route",
         "http://127.0.0.1:15721",
         ProxyAuth::AuthToken,
-        None,
+        PROXY_TOKEN_PLACEHOLDER,
     );
     assert_eq!(
         projected.env["ANTHROPIC_AUTH_TOKEN"],
@@ -327,7 +292,7 @@ fn point_release_upstream_uses_catalog_ids() {
         "Route",
         "http://127.0.0.1:15721",
         ProxyAuth::AuthToken,
-        None,
+        PROXY_TOKEN_PLACEHOLDER,
     );
     let env = |key: &str| routed.env.get(key).and_then(Value::as_str);
     assert_eq!(
@@ -365,7 +330,7 @@ fn fable_point_release_upstream_uses_catalog_id() {
         "Route",
         "http://127.0.0.1:15721",
         ProxyAuth::AuthToken,
-        None,
+        PROXY_TOKEN_PLACEHOLDER,
     );
     assert_eq!(
         routed
@@ -470,9 +435,9 @@ fn projected_subagent_id_round_trips_through_model_mapping() {
         let routed = proxy_projection(
             &ClaudeProjection::of(&row),
             "Route",
-            "http://127.0.0.1:15721",
+            "http://127.0.0.1:8317",
             ProxyAuth::AuthToken,
-            None,
+            PROXY_TOKEN_PLACEHOLDER,
         );
         let client_id = routed.env["CLAUDE_CODE_SUBAGENT_MODEL"]
             .as_str()

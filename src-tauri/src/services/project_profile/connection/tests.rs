@@ -640,56 +640,6 @@ fn later_deployment_failure_rolls_back_connection_ignore_file_and_manifest() {
 
 #[test]
 #[serial_test::serial]
-fn direct_connections_reject_aggregated_main_and_role_models_before_writing() {
-    let (_home, state) = test_state();
-    provider(&state, "api", "project-secret");
-    for role in [
-        None,
-        Some("ANTHROPIC_DEFAULT_SONNET_MODEL"),
-        Some("CLAUDE_CODE_SUBAGENT_MODEL"),
-    ] {
-        let project = tempfile::tempdir().unwrap();
-        write_local(project.path(), &json!({"userField":true}));
-        let before = fs::read(project.path().join(CLAUDE_PROJECT_SETTINGS)).unwrap();
-        let mut candidate = profile(
-            &state,
-            project.path(),
-            "aggregate-model",
-            Some("api"),
-            ClaudeProjectConnection::Direct,
-            if role.is_none() {
-                "ccs-claude-member--remote-model"
-            } else {
-                "plain-model"
-            },
-        );
-        if let Some(role) = role {
-            let mut payload: ProfilePayload = serde_json::from_str(&candidate.payload).unwrap();
-            payload
-                .model_settings
-                .claude
-                .as_mut()
-                .unwrap()
-                .insert(role.into(), "ccs-claude-member--remote-model".into());
-            candidate.payload = serde_json::to_string(&payload).unwrap();
-            state.db.save_profile(&candidate).unwrap();
-        }
-        assert!(test_projects::deploy(&state, &candidate.id, ProfileScope::Claude, None).is_err());
-        assert_eq!(
-            fs::read(project.path().join(CLAUDE_PROJECT_SETTINGS)).unwrap(),
-            before
-        );
-        assert!(!project.path().join(".claude/.gitignore").exists());
-        assert!(
-            !manifest_path(&project.path().canonicalize().unwrap(), "claude")
-                .unwrap()
-                .exists()
-        );
-    }
-}
-
-#[test]
-#[serial_test::serial]
 fn returning_to_global_connection_clears_models_owned_by_the_previous_project_provider() {
     let (_home, state) = test_state();
     let project = tempfile::tempdir().unwrap();

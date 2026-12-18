@@ -22,37 +22,26 @@ import {
 import { cpaApi } from "@/lib/api/cpa";
 import {
   useCpaCoreStatus,
-  useCpaDiagnostics,
   useCpaResidentStatus,
   useReinstallCpaCore,
-  useRestartCpaKernel,
   useRestartCpaResident,
   useSetCpaResidentServerConfig,
 } from "@/lib/query/cpa";
-import { useProxyStatusQuery } from "@/lib/query/proxy";
 import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
 import { SettingsBlock, SettingsCard, SettingsRow } from "./SettingsLayout";
 
-type LogTarget =
-  | { kind: "resident" }
-  | { kind: "namespace"; namespace: string };
-
 export function CpaCoreSection() {
   const { t } = useTranslation();
-  const { data: proxyStatus } = useProxyStatusQuery();
-  const routingRunning = proxyStatus?.running ?? false;
 
   const status = useCpaCoreStatus();
   const resident = useCpaResidentStatus();
   const reinstall = useReinstallCpaCore();
   const restartResident = useRestartCpaResident();
   const saveServerConfig = useSetCpaResidentServerConfig();
-  const restartKernel = useRestartCpaKernel();
-  const diagnostics = useCpaDiagnostics(status.data?.installed === true);
 
-  const [logTarget, setLogTarget] = useState<LogTarget | null>(null);
+  const [logsOpen, setLogsOpen] = useState(false);
   const [logText, setLogText] = useState<string>("");
   const [logLoading, setLogLoading] = useState(false);
   const [logError, setLogError] = useState<string | null>(null);
@@ -85,7 +74,11 @@ export function CpaCoreSection() {
 
   const handleSaveServerConfig = async () => {
     const parsedPort = Number.parseInt(portInput.trim(), 10);
-    if (!Number.isInteger(parsedPort) || parsedPort < 1024 || parsedPort > 65535) {
+    if (
+      !Number.isInteger(parsedPort) ||
+      parsedPort < 1024 ||
+      parsedPort > 65535
+    ) {
       toast.error(t("cpaCore.invalidPort"));
       return;
     }
@@ -101,15 +94,12 @@ export function CpaCoreSection() {
     }
   };
 
-  const loadLogs = async (target: LogTarget) => {
-    setLogTarget(target);
+  const loadLogs = async () => {
+    setLogsOpen(true);
     setLogLoading(true);
     setLogError(null);
     try {
-      const content =
-        target.kind === "resident"
-          ? await cpaApi.residentLogs(250)
-          : await cpaApi.runtimeLogs(target.namespace, 250);
+      const content = await cpaApi.residentLogs(250);
       setLogText(content);
     } catch (err) {
       setLogText("");
@@ -119,10 +109,10 @@ export function CpaCoreSection() {
     }
   };
 
-  const handleCopyLogs = async () => {
-    if (!logText) return;
+  const handleCopyText = async (text: string) => {
+    if (!text) return;
     try {
-      await navigator.clipboard.writeText(logText);
+      await navigator.clipboard.writeText(text);
       toast.success(t("common.success"));
     } catch {
       toast.error(t("common.error"));
@@ -132,16 +122,8 @@ export function CpaCoreSection() {
   const handleRestartResident = async () => {
     try {
       await restartResident.mutateAsync();
+      await cpaApi.syncProviderPool();
       toast.success(t("cpaCore.residentRestarted"));
-    } catch (err) {
-      toast.error(extractErrorMessage(err) || t("cpaCore.failed"));
-    }
-  };
-
-  const handleRestartNamespace = async (namespace: string) => {
-    try {
-      await restartKernel.mutateAsync(namespace);
-      toast.success(t("cpaCore.restarted"));
     } catch (err) {
       toast.error(extractErrorMessage(err) || t("cpaCore.failed"));
     }
@@ -183,14 +165,21 @@ export function CpaCoreSection() {
       : t("cpaCore.pluginEngineUnsupported")
     : null;
 
-  const activeRoutes = diagnostics.data?.kernels ?? [];
-  const pendingUsageFiles = diagnostics.data?.pendingUsageFiles ?? 0;
   const activeHost =
     residentData?.host ?? residentData?.configuredHost ?? "127.0.0.1";
   const activePort = residentData?.port ?? residentData?.configuredPort ?? 8317;
+  const connectHost =
+    activeHost === "0.0.0.0"
+      ? "127.0.0.1"
+      : activeHost === "::"
+        ? "::1"
+        : activeHost;
   const listenEndpoint = activeHost.includes(":")
     ? `[${activeHost}]:${activePort}`
     : `${activeHost}:${activePort}`;
+  const connectOrigin = connectHost.includes(":")
+    ? `http://[${connectHost}]:${activePort}`
+    : `http://${connectHost}:${activePort}`;
 
   return (
     <SettingsBlock title={t("cpaCore.title")}>
@@ -212,7 +201,17 @@ export function CpaCoreSection() {
                   <span className="text-fg-1 font-medium">{stateLabel}</span>
                 </span>
                 {residentRunning && residentData?.port != null && (
-                  <span className="font-mono text-fg-2">{listenEndpoint}</span>
+                  <span className="inline-flex items-center gap-1 font-mono text-fg-2">
+                    <span>{listenEndpoint}</span>
+                    <button
+                      type="button"
+                      aria-label={t("common.copy", "复制")}
+                      onClick={() => void handleCopyText(connectOrigin)}
+                      className="rounded p-0.5 text-fg-3 hover:text-fg-1"
+                    >
+                      <Copy className="h-3 w-3" />
+                    </button>
+                  </span>
                 )}
                 {pluginEngineLabel && (
                   <span className="inline-flex items-center gap-1 text-fg-2">
@@ -235,7 +234,7 @@ export function CpaCoreSection() {
                 variant="ghost"
                 size="regular"
                 disabled={busy}
-                onClick={() => void loadLogs({ kind: "resident" })}
+                onClick={() => void loadLogs()}
               >
                 <FileText className="h-3.5 w-3.5" />
                 {t("cpaCore.viewLogs")}
@@ -263,12 +262,8 @@ export function CpaCoreSection() {
                 <Button
                   variant="ghost"
                   size="regular"
-                  disabled={busy || routingRunning}
-                  title={
-                    routingRunning
-                      ? t("cpaCore.stopBeforeMaintain")
-                      : t("cpaCore.repairHint")
-                  }
+                  disabled={busy}
+                  title={t("cpaCore.repairHint")}
                   onClick={() => reinstall.mutate()}
                 >
                   {reinstall.isPending ? (
@@ -277,9 +272,7 @@ export function CpaCoreSection() {
                     <Wrench className="h-3.5 w-3.5" />
                   )}
                   {t(
-                    reinstall.isPending
-                      ? "cpaCore.repairing"
-                      : "cpaCore.repair",
+                    reinstall.isPending ? "cpaCore.repairing" : "cpaCore.repair",
                   )}
                 </Button>
               )}
@@ -292,7 +285,6 @@ export function CpaCoreSection() {
                   restartResident.reset();
                   void status.refetch();
                   void resident.refetch();
-                  void diagnostics.refetch();
                 }}
               >
                 <RotateCw className="h-3.5 w-3.5" />
@@ -365,108 +357,12 @@ export function CpaCoreSection() {
             }
           />
         )}
-
-        {installed && (activeRoutes.length > 0 || pendingUsageFiles > 0) && (
-          <div className="border-t border-border px-4 py-3 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-caption text-fg-2">
-              <span className="font-medium text-fg-1">
-                {t("cpaCore.diagnosticsTitle")}
-              </span>
-              <div className="flex items-center gap-3">
-                <span>
-                  {t("cpaCore.activeInstances", { count: activeRoutes.length })}
-                </span>
-                {pendingUsageFiles > 0 && (
-                  <span className="text-warning-text">
-                    {t("cpaCore.pendingUsage", { count: pendingUsageFiles })}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {activeRoutes.length > 0 && (
-              <div className="space-y-1.5">
-                {activeRoutes.map((kernel) => (
-                  <div
-                    key={kernel.namespace}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-subtle px-3 py-2 text-caption"
-                  >
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "h-2 w-2 rounded-full",
-                            kernel.healthy ? "bg-route" : "bg-danger-text",
-                          )}
-                        />
-                        <span className="font-medium text-fg-1">
-                          {kernel.namespace}
-                        </span>
-                        <span className="text-fg-3">
-                          {t("cpaCore.instanceMeta", {
-                            providers: kernel.providerCount,
-                            oauth: kernel.oauthAccountCount,
-                            models: kernel.modelCount,
-                            strategy: kernel.routingStrategy,
-                          })}
-                        </span>
-                      </div>
-                      {kernel.lastError && (
-                        <p className="truncate text-danger-text">
-                          {kernel.lastError}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Button
-                        variant="ghost"
-                        size="compact"
-                        onClick={() =>
-                          void loadLogs({
-                            kind: "namespace",
-                            namespace: kernel.namespace,
-                          })
-                        }
-                      >
-                        <FileText className="h-3.5 w-3.5" />
-                        {t("cpaCore.viewLogs")}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="compact"
-                        disabled={restartKernel.isPending}
-                        onClick={() =>
-                          void handleRestartNamespace(kernel.namespace)
-                        }
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                        {t("cpaCore.restartInstance")}
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
       </SettingsCard>
 
-      <Dialog
-        open={logTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) setLogTarget(null);
-        }}
-      >
+      <Dialog open={logsOpen} onOpenChange={setLogsOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>
-              {logTarget?.kind === "namespace"
-                ? t("cpaCore.logsDialogTitle", {
-                    namespace: logTarget.namespace,
-                  })
-                : t("cpaCore.residentLogsDialogTitle")}
-            </DialogTitle>
+            <DialogTitle>{t("cpaCore.residentLogsDialogTitle")}</DialogTitle>
             <DialogDescription>
               {t("cpaCore.logsRedactedHint")}
             </DialogDescription>
@@ -482,8 +378,8 @@ export function CpaCoreSection() {
             <Button
               variant="ghost"
               size="regular"
-              disabled={!logTarget || logLoading}
-              onClick={() => logTarget && void loadLogs(logTarget)}
+              disabled={logLoading}
+              onClick={() => void loadLogs()}
             >
               {t("common.refresh")}
             </Button>
@@ -491,7 +387,7 @@ export function CpaCoreSection() {
               variant="neutral"
               size="regular"
               disabled={!logText}
-              onClick={() => void handleCopyLogs()}
+              onClick={() => void handleCopyText(logText)}
             >
               <Copy className="h-3.5 w-3.5" />
               {t("common.copy", "复制")}

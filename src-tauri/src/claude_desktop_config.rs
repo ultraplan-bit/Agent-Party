@@ -22,7 +22,7 @@ pub use model_routes::{
     default_proxy_routes, discovered_model_description, is_claude_safe_model_id,
     model_list_response, proxy_model_routes,
 };
-pub use profiles::{get_or_create_gateway_token, proxy_gateway_base_url_from_db, route_profile};
+pub use profiles::{proxy_gateway_base_url_from_db, route_profile};
 pub use request_mapping::map_proxy_request_model;
 pub use status::{get_config_library_path, get_status};
 pub use validation::{
@@ -38,7 +38,6 @@ const CONFIG_FILE: &str = "claude_desktop_config.json";
 #[cfg(any(target_os = "macos", windows, target_os = "linux", test))]
 const CONFIG_LIBRARY_DIR: &str = "configLibrary";
 const GATEWAY_TOKEN_SETTING_KEY: &str = "claude_desktop_gateway_token";
-const CLAUDE_DESKTOP_PROXY_PREFIX: &str = "/claude-desktop";
 pub const DEFAULT_CREATED_AT: &str = "2024-01-01T00:00:00Z";
 /// `inferenceModels` 的上限（Desktop 的 schema 写着 `maxItems: 200`）。
 const MAX_INFERENCE_MODELS: usize = 200;
@@ -178,13 +177,9 @@ pub fn normalize_upstream_request(mut body: Value, provider: &Provider) -> Value
     body
 }
 
-/// 本地路由的 `/claude-desktop` 入口。`proxy_url` 是路由服务的地址（不带路径）。
+/// 常驻 CPA 给 Claude Desktop 的 3P gateway 入口地址（直连常驻 CPA，不再经 Axum 前缀转发）。
 pub fn gateway_base_url(proxy_url: &str) -> String {
-    format!(
-        "{}{}",
-        proxy_url.trim_end_matches('/'),
-        CLAUDE_DESKTOP_PROXY_PREFIX
-    )
+    proxy_url.trim_end_matches('/').to_string()
 }
 
 #[cfg(test)]

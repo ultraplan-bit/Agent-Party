@@ -24,6 +24,7 @@
 
 mod creds;
 mod files;
+#[cfg(test)]
 mod oauth;
 mod recover;
 mod state;
@@ -41,9 +42,8 @@ use crate::error::AppError;
 use store::{CredentialStore, Slot};
 
 pub use files::backup_dir;
-pub(crate) use oauth::{
-    adopt_oauth_refresh, read_oauth_account, OAuthAccountSnapshot, OAuthRefresh,
-};
+#[cfg(test)]
+pub(crate) use oauth::{OAuthAccountSnapshot, OAuthRefresh};
 pub use recover::recover;
 pub use state::{confirm, load_state, update_state, Journal, State, Step};
 pub use switch::{check_out, replace_live, vacate};

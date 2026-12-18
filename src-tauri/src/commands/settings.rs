@@ -117,14 +117,6 @@ pub async fn save_settings(
         crate::settings::merge_settings(|current| merge_settings_for_save(settings, current))?;
     let unify_codex_changed =
         merged.unify_codex_session_history != existing.unify_codex_session_history;
-    // 经典子 agent 开关、聚合子 agent 模型/强度和聚合自动审批模型都只影响 Stack 模式下
-    // 写给 Codex 的内容。
-    let stack_settings_changed = merged.codex_stack_classic_tools
-        != existing.codex_stack_classic_tools
-        || merged.codex_stack_subagent_model != existing.codex_stack_subagent_model
-        || merged.codex_stack_subagent_reasoning_effort
-            != existing.codex_stack_subagent_reasoning_effort
-        || merged.codex_stack_auto_review_model != existing.codex_stack_auto_review_model;
     let tray_style_changed = merged.native_tray_menu != existing.native_tray_menu;
     let tray_tool_dirs_changed = merged.claude_config_dir != existing.claude_config_dir
         || merged.codex_config_dir != existing.codex_config_dir
@@ -136,26 +128,11 @@ pub async fn save_settings(
     let preserve_login_changed = merged.preserve_codex_official_auth_on_switch
         != existing.preserve_codex_official_auth_on_switch;
 
-    // 立即重写，失败时回滚本次调用修改的全部前端可编辑字段（保留后端自有字段），
-    // 避免前端因 save_settings 失败而跳过 applyDirectories 等副作用后，磁盘上残留已落盘的目录等改动。
-    if stack_settings_changed {
-        if let Err(err) = crate::mode::controller::resync_codex_stack_catalog(state.inner()).await {
-            log::warn!("Codex 聚合设置变更后重写客户端配置失败，回滚设置: {err}");
-            rollback_save_settings(&existing, "Codex 聚合");
-            return Err(format!(
-                "聚合设置未生效（Codex 配置重写失败） (The aggregation setting did not take effect: rewriting the Codex config failed): {err}"
-            ));
-        }
-    }
-
-    // 「暂停使用官方登录」只影响路由 / 聚合模式下写给 Codex 的内容：立即重写，失败回滚。
+    // 「暂停使用官方登录」只影响 CPA 模式下写给 Codex 的内容：立即重写，失败回滚。
     if without_login_changed {
         if let Err(err) = crate::mode::controller::resync_codex_proxy(state.inner()).await {
             log::warn!("「暂停使用官方登录」变更后重写 Codex 配置失败，回滚设置: {err}");
             rollback_save_settings(&existing, "「暂停使用官方登录」");
-            if stack_settings_changed {
-                let _ = crate::mode::controller::resync_codex_stack_catalog(state.inner()).await;
-            }
             return Err(format!(
                 "「暂停使用官方登录」未生效（Codex 配置重写失败） (\"Pause the official login\" did not take effect: rewriting the Codex config failed): {err}"
             ));
@@ -170,9 +147,6 @@ pub async fn save_settings(
         {
             log::warn!("「非接管切换时保留官方登录」变更后重写 Codex 配置失败，回滚设置: {err}");
             rollback_save_settings(&existing, "「非接管切换时保留官方登录」");
-            if stack_settings_changed {
-                let _ = crate::mode::controller::resync_codex_stack_catalog(state.inner()).await;
-            }
             if without_login_changed {
                 let _ = crate::mode::controller::resync_codex_proxy(state.inner()).await;
             }
@@ -190,9 +164,6 @@ pub async fn save_settings(
         {
             log::warn!("统一 Codex 会话历史开关变更后重写 live 配置失败，回滚设置: {err}");
             rollback_save_settings(&existing, "统一会话开关");
-            if stack_settings_changed {
-                let _ = crate::mode::controller::resync_codex_stack_catalog(state.inner()).await;
-            }
             if without_login_changed {
                 let _ = crate::mode::controller::resync_codex_proxy(state.inner()).await;
             }
@@ -221,16 +192,6 @@ pub async fn save_settings(
     }
 
     Ok(true)
-}
-
-/// Codex 的 `config.toml` 是不是用 `[features] multi_agent_v2` 强制了新版子 agent 工具
-/// （这时「经典子 agent 工具」开关不生效，界面上提示）。
-#[tauri::command]
-pub async fn codex_forces_multi_agent_v2() -> Result<bool, String> {
-    let text = crate::codex_config::read_codex_config_text()?;
-    Ok(crate::codex_config::codex_config_forces_multi_agent_v2(
-        &text,
-    ))
 }
 
 /// Codex 会话压缩开关（`[features] local_thread_store_compression`）当前是否开启。
@@ -838,26 +799,6 @@ mod tests {
             Some("secret")
         );
     }
-}
-
-#[tauri::command]
-pub async fn get_privacy_filter_config(
-    state: tauri::State<'_, crate::AppState>,
-) -> Result<crate::proxy::types::PrivacyFilterConfig, AppError> {
-    state.db.get_privacy_filter_config()
-}
-
-#[tauri::command]
-pub async fn set_privacy_filter_config(
-    state: tauri::State<'_, crate::AppState>,
-    config: crate::proxy::types::PrivacyFilterConfig,
-) -> Result<bool, String> {
-    state.db.set_privacy_filter_config(&config)?;
-    if config.enabled {
-        // 规则编译有一次性耗时，开关打开时在后台预热，不压到第一个请求上
-        std::thread::spawn(crate::proxy::privacy_filter::warm_up);
-    }
-    Ok(true)
 }
 
 #[tauri::command]

@@ -106,11 +106,7 @@ fn deleted_codex_account_can_rebind_or_switch_in_either_mode() {
                 ProviderService::switch(state, AppType::Codex, &current.id).unwrap();
                 if mode == "proxy" {
                     runtime
-                        .block_on(crate::mode::controller::enter(
-                            state,
-                            &AppType::Codex,
-                            false,
-                        ))
+                        .block_on(crate::mode::controller::enter(state, &AppType::Codex))
                         .unwrap();
                 }
                 runtime
@@ -150,11 +146,7 @@ fn deleted_codex_account_can_rebind_or_switch_in_either_mode() {
                 // 绑定已失效：直连下进入路由要报错让用户重新绑定，客户端文件不动。
                 if mode == "direct" {
                     let error = runtime
-                        .block_on(crate::mode::controller::enter(
-                            state,
-                            &AppType::Codex,
-                            false,
-                        ))
+                        .block_on(crate::mode::controller::enter(state, &AppType::Codex))
                         .unwrap_err();
                     assert!(error.contains("选择账号"), "{error}");
                     assert!(!crate::mode::current::is_proxy(&AppType::Codex));
@@ -203,14 +195,14 @@ fn deleted_codex_account_can_rebind_or_switch_in_either_mode() {
                 }
                 runtime.block_on(async {
                     if mode == "direct" {
-                        crate::mode::controller::enter(state, &AppType::Codex, false)
+                        crate::mode::controller::enter(state, &AppType::Codex)
                             .await
                             .unwrap();
                     }
                     crate::mode::controller::exit(state, &AppType::Codex)
                         .await
                         .unwrap();
-                    assert!(!state.proxy_service.is_running().await);
+                    assert!(!crate::mode::current::is_proxy(&AppType::Codex));
                 });
                 let restored: Value =
                     read_json_file(&crate::codex_config::get_codex_auth_path()).unwrap();

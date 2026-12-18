@@ -12,11 +12,13 @@ async fn entering_and_leaving_proxy_mode_only_touches_key_and_exclusive_fields()
     )
     .await;
 
-    enter(&state, &AppType::Claude, false).await.expect("enter");
+    enter(&state, &AppType::Claude).await.expect("enter");
     let proxy_url = state.proxy_service.build_proxy_urls().await.unwrap().0;
     let live = settings();
     assert_eq!(live["env"]["ANTHROPIC_BASE_URL"], proxy_url.as_str());
-    assert_eq!(live["env"]["ANTHROPIC_AUTH_TOKEN"], PROXY_TOKEN_PLACEHOLDER);
+    assert!(live["env"]["ANTHROPIC_AUTH_TOKEN"]
+        .as_str()
+        .is_some_and(|v| v.starts_with("sk-ap-claude-")));
     assert_eq!(
         live["env"]["ANTHROPIC_DEFAULT_SONNET_MODEL"],
         "claude-sonnet-5"
@@ -38,7 +40,7 @@ async fn entering_and_leaving_proxy_mode_only_touches_key_and_exclusive_fields()
     assert_back_to_user_settings();
     // 第一次写入可能挪动关键字段的位置，之后的往返字节稳定。
     let settled = settled_bytes();
-    enter(&state, &AppType::Claude, false)
+    enter(&state, &AppType::Claude)
         .await
         .expect("enter again");
     exit(&state, &AppType::Claude).await.expect("exit again");
@@ -47,7 +49,8 @@ async fn entering_and_leaving_proxy_mode_only_touches_key_and_exclusive_fields()
     assert_eq!(left.mode, Some(Mode::Direct));
     assert_eq!(left.proxy_route.as_deref(), Some("a"), "the route is kept");
     assert!(!state.db.get_proxy_flags_sync(&AppType::Claude).0);
-    assert!(!state.proxy_service.is_running().await);
+    // 常驻 CPA 不因单个应用切回直连而停机
+    assert!(state.proxy_service.is_running().await);
 }
 
 #[test]
@@ -55,7 +58,6 @@ fn route_switch_results_serialize_the_renderer_contract() {
     for (kind, name) in [
         (RouteSwitchKind::Remembered, "remembered"),
         (RouteSwitchKind::Route, "route"),
-        (RouteSwitchKind::Stack, "stack"),
     ] {
         for changed in [false, true] {
             let result = RouteSwitchResult {
@@ -102,7 +104,7 @@ async fn route_switch_results_follow_the_applied_mode_not_the_viewed_tab() {
     }
     assert_eq!(settled_bytes(), unchanged);
     assert!(!current::is_proxy(&AppType::Claude));
-    enter(&state, &AppType::Claude, false).await.unwrap();
+    enter(&state, &AppType::Claude).await.unwrap();
     let result = set_route(&state, &AppType::Claude, "a").await.unwrap();
     assert_eq!(
         result,
@@ -111,11 +113,8 @@ async fn route_switch_results_follow_the_applied_mode_not_the_viewed_tab() {
             client_config_changed: false,
         }
     );
-    enter(&state, &AppType::Claude, true).await.unwrap();
-    let result = set_route(&state, &AppType::Claude, "b").await.unwrap();
-    assert_eq!(result.kind, RouteSwitchKind::Stack);
-    let result = ProviderService::switch(&state, AppType::Claude, "a").unwrap();
-    assert_eq!(result.route.unwrap().kind, RouteSwitchKind::Stack);
+    let result = ProviderService::switch(&state, AppType::Claude, "b").unwrap();
+    assert_eq!(result.route.unwrap().kind, RouteSwitchKind::Route);
     // A detached proxy mode only remembers a target: the client is back on direct config.
     detach_all(&state).await;
     let result = set_route(&state, &AppType::Claude, "b").await.unwrap();
@@ -146,7 +145,7 @@ async fn a_route_switch_with_the_same_contract_leaves_the_client_file_alone() {
         "a",
     )
     .await;
-    enter(&state, &AppType::Claude, false).await.expect("enter");
+    enter(&state, &AppType::Claude).await.expect("enter");
     let before = settled_bytes();
     let mtime = fs::metadata(settings_path()).unwrap().modified().unwrap();
 
@@ -193,7 +192,7 @@ async fn the_route_providers_exclusive_fields_follow_the_contract() {
         "a",
     )
     .await;
-    enter(&state, &AppType::Claude, false).await.expect("enter");
+    enter(&state, &AppType::Claude).await.expect("enter");
     ProviderService::switch(&state, AppType::Claude, "deepseek").expect("switch route");
     assert_eq!(settings()["env"]["CLAUDE_CODE_DISABLE_ARTIFACT"], "1");
     assert_eq!(
@@ -225,12 +224,12 @@ async fn the_proxy_route_is_independent_of_the_direct_pointer() {
         "a",
     )
     .await;
-    enter(&state, &AppType::Claude, false).await.expect("enter");
+    enter(&state, &AppType::Claude).await.expect("enter");
     ProviderService::switch(&state, AppType::Claude, "b").expect("route to b");
     exit(&state, &AppType::Claude).await.expect("exit");
     assert_eq!(in_use(&state, &AppType::Claude).as_deref(), Some("a"));
 
-    enter(&state, &AppType::Claude, false)
+    enter(&state, &AppType::Claude)
         .await
         .expect("enter again");
     assert_eq!(in_use(&state, &AppType::Claude).as_deref(), Some("b"));
@@ -243,10 +242,9 @@ async fn the_proxy_route_is_independent_of_the_direct_pointer() {
     let restarted = mode(&AppType::Claude);
     assert!(restarted.attached);
     assert_eq!(restarted.proxy_route.as_deref(), Some("b"));
-    assert_eq!(
-        settings()["env"]["ANTHROPIC_AUTH_TOKEN"],
-        PROXY_TOKEN_PLACEHOLDER
-    );
+    assert!(settings()["env"]["ANTHROPIC_AUTH_TOKEN"]
+        .as_str()
+        .is_some_and(|v| v.starts_with("sk-ap-claude-")));
     exit(&state, &AppType::Claude).await.expect("exit");
 }
 
@@ -265,7 +263,7 @@ async fn proxy_mode_refuses_an_official_provider_and_keeps_the_route() {
         "a",
     )
     .await;
-    enter(&state, &AppType::Claude, false).await.expect("enter");
+    enter(&state, &AppType::Claude).await.expect("enter");
     let before = settled_bytes();
 
     let err = ProviderService::switch(&state, AppType::Claude, "official")
@@ -305,7 +303,7 @@ async fn failover_moves_the_route_without_writing_client_files() {
         "a",
     )
     .await;
-    enter(&state, &AppType::Claude, false).await.expect("enter");
+    enter(&state, &AppType::Claude).await.expect("enter");
     let before = settled_bytes();
 
     assert!(record_failover_route(&state, &AppType::Claude, "b")
@@ -339,18 +337,19 @@ async fn gemini_proxy_contract_keeps_the_other_env_lines() {
     );
     let state = state_with(AppType::Gemini, &[row], "g").await;
 
-    enter(&state, &AppType::Gemini, false).await.expect("enter");
+    enter(&state, &AppType::Gemini).await.expect("enter");
     let proxy_url = state.proxy_service.build_proxy_urls().await.unwrap().0;
+    let gemini_key = state.resident_cpa.agent_key(&AppType::Gemini).await.unwrap();
     assert_eq!(
         fs::read_to_string(&env_path).unwrap(),
         format!(
-            "# my notes\nGEMINI_SANDBOX=true\nGEMINI_API_KEY=PROXY_MANAGED\nGOOGLE_GEMINI_BASE_URL={proxy_url}\n"
+            "# my notes\nGEMINI_SANDBOX=true\nGEMINI_API_KEY={gemini_key}\nGOOGLE_GEMINI_BASE_URL={proxy_url}\n"
         )
     );
     exit(&state, &AppType::Gemini).await.expect("exit");
     let text = fs::read_to_string(&env_path).unwrap();
     assert!(text.contains("GEMINI_API_KEY=real-key"), "{text}");
-    assert!(!text.contains("PROXY_MANAGED"), "{text}");
+    assert!(!text.contains(&gemini_key), "{text}");
 }
 
 /// 代理换了端口：一个应用重写失败（配置文件解析不了），其余接上代理的应用照样按新
@@ -381,22 +380,23 @@ async fn a_new_proxy_address_reaches_every_app_even_if_one_fails() {
         .set_current_provider(&AppType::Gemini, "g")
         .unwrap();
     crate::settings::set_current_provider(&AppType::Gemini, Some("g")).unwrap();
-    enter(&state, &AppType::Claude, false)
+    enter(&state, &AppType::Claude)
         .await
         .expect("enter claude");
-    enter(&state, &AppType::Gemini, false)
+    enter(&state, &AppType::Gemini)
         .await
         .expect("enter gemini");
     let old_url = state.proxy_service.build_proxy_urls().await.unwrap().0;
 
     fs::write(settings_path(), "not json").unwrap();
-    let mut config = state.db.get_global_proxy_config().await.unwrap();
-    config.listen_port = 0;
-    assert!(state
-        .proxy_service
-        .update_global_config(&config)
+    state
+        .resident_cpa
+        .set_server_config_only(crate::cpa::resident::CpaServerConfig {
+            listen_address: "127.0.0.1".into(),
+            listen_port: 18317,
+        })
         .await
-        .unwrap());
+        .unwrap();
     let new_url = state.proxy_service.build_proxy_urls().await.unwrap().0;
     assert_ne!(new_url, old_url);
 
@@ -423,7 +423,7 @@ async fn saving_the_client_host_rewrites_routed_clients_and_retries_on_the_same_
         "a",
     )
     .await;
-    enter(&state, &AppType::Claude, false)
+    enter(&state, &AppType::Claude)
         .await
         .expect("enter claude");
     let routed = settled_string();

@@ -2,15 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   cpaApi,
   cpaCoreQueryKey,
-  cpaDiagnosticsQueryKey,
-  cpaProviderHealthQueryKey,
+  cpaCredentialsQueryKey,
+  cpaExternalKeysQueryKey,
   cpaResidentQueryKey,
   cpaResidentServerConfigQueryKey,
-  cpaRoutingPolicyQueryKey,
-  universalGatewayQueryKey,
-  type CpaRoutingPolicy,
+  cpaRoutingConfigQueryKey,
+  type CpaRoutingConfig,
   type CpaServerConfig,
-  type UniversalGatewayConfig,
 } from "@/lib/api/cpa";
 
 export function useCpaCoreStatus(enabled = true) {
@@ -39,7 +37,8 @@ export function useRestartCpaResident() {
     mutationFn: cpaApi.restartResident,
     onSuccess: (data) => {
       client.setQueryData(cpaResidentQueryKey, data);
-      void client.invalidateQueries({ queryKey: cpaDiagnosticsQueryKey });
+      void client.invalidateQueries({ queryKey: cpaRoutingConfigQueryKey });
+      void client.invalidateQueries({ queryKey: cpaCredentialsQueryKey });
     },
   });
 }
@@ -64,81 +63,7 @@ export function useSetCpaResidentServerConfig() {
         listenAddress: status.configuredHost || config.listenAddress,
         listenPort: status.configuredPort || config.listenPort,
       });
-      void client.invalidateQueries({ queryKey: cpaDiagnosticsQueryKey });
-    },
-  });
-}
-
-export function useCpaDiagnostics(enabled = true) {
-  return useQuery({
-    queryKey: cpaDiagnosticsQueryKey,
-    queryFn: cpaApi.diagnostics,
-    enabled,
-    refetchInterval: enabled ? 10_000 : false,
-    retry: false,
-  });
-}
-
-export function useCpaRoutingPolicy(appType: string, enabled = true) {
-  return useQuery({
-    queryKey: cpaRoutingPolicyQueryKey(appType),
-    queryFn: () => cpaApi.getRoutingPolicy(appType),
-    enabled: enabled && Boolean(appType),
-    retry: false,
-  });
-}
-
-export function useSetCpaRoutingPolicy() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      appType,
-      policy,
-    }: {
-      appType: string;
-      policy: CpaRoutingPolicy;
-    }) => cpaApi.setRoutingPolicy(appType, policy),
-    onSuccess: (saved, { appType }) => {
-      client.setQueryData(cpaRoutingPolicyQueryKey(appType), saved);
-      void client.invalidateQueries({ queryKey: cpaDiagnosticsQueryKey });
-    },
-  });
-}
-
-export function useCpaProviderHealth(namespace: string, enabled = true) {
-  return useQuery({
-    queryKey: cpaProviderHealthQueryKey(namespace),
-    queryFn: () => cpaApi.providerHealth(namespace),
-    enabled: enabled && Boolean(namespace),
-    refetchInterval: enabled ? 10_000 : false,
-    retry: false,
-  });
-}
-
-export function useResetCpaProviderCooldown() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      namespace,
-      providerId,
-    }: {
-      namespace: string;
-      providerId: string;
-    }) => cpaApi.resetProviderCooldown(namespace, providerId),
-    onSuccess: (_res, { namespace }) => {
-      void client.invalidateQueries({
-        queryKey: cpaProviderHealthQueryKey(namespace),
-      });
-    },
-  });
-}
-
-export function useRestartCpaKernel() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (namespace: string) => cpaApi.restartKernel(namespace),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: cpaDiagnosticsQueryKey });
+      void client.invalidateQueries({ queryKey: cpaRoutingConfigQueryKey });
     },
   });
 }
@@ -150,72 +75,86 @@ export function useReinstallCpaCore() {
     onSuccess: (data) => {
       client.setQueryData(cpaCoreQueryKey, data);
       void client.invalidateQueries({ queryKey: cpaResidentQueryKey });
-      void client.invalidateQueries({ queryKey: cpaDiagnosticsQueryKey });
     },
   });
 }
 
-export function useUniversalGatewayConfig(enabled = true) {
+export function useCpaRoutingConfig(enabled = true) {
   return useQuery({
-    queryKey: universalGatewayQueryKey,
-    queryFn: cpaApi.getUniversalGatewayConfig,
+    queryKey: cpaRoutingConfigQueryKey,
+    queryFn: cpaApi.getRoutingConfig,
     enabled,
     retry: false,
   });
 }
 
-export function useSaveUniversalGatewayConfig() {
+export function useUpdateCpaRoutingConfig() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (config: UniversalGatewayConfig) =>
-      cpaApi.saveUniversalGatewayConfig(config),
-    onSuccess: (saved) => {
-      client.setQueryData(universalGatewayQueryKey, saved);
-      void client.invalidateQueries({ queryKey: cpaDiagnosticsQueryKey });
+    mutationFn: (patch: CpaRoutingConfig) => cpaApi.updateRoutingConfig(patch),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: cpaRoutingConfigQueryKey });
     },
   });
 }
 
-export function useCreateUniversalGatewayKey() {
+export function useCpaExternalKeys(enabled = true) {
+  return useQuery({
+    queryKey: cpaExternalKeysQueryKey,
+    queryFn: cpaApi.listExternalKeys,
+    enabled,
+    retry: false,
+  });
+}
+
+export function useCreateCpaExternalKey() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (name: string) => cpaApi.createUniversalGatewayKey(name),
-    onSuccess: (created) => {
-      client.setQueryData<UniversalGatewayConfig>(
-        universalGatewayQueryKey,
-        (current) =>
-          current
-            ? {
-                ...current,
-                apiKeys: [
-                  ...current.apiKeys.filter((key) => key.id !== created.id),
-                  created,
-                ],
-              }
-            : current,
-      );
-      return client.invalidateQueries({ queryKey: universalGatewayQueryKey });
+    mutationFn: (name: string) => cpaApi.createExternalKey(name),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: cpaExternalKeysQueryKey });
     },
   });
 }
 
-export function useDeleteUniversalGatewayKey() {
+export function useDeleteCpaExternalKey() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (keyId: string) => cpaApi.deleteUniversalGatewayKey(keyId),
-    onSuccess: (saved) => {
-      client.setQueryData(universalGatewayQueryKey, saved);
+    mutationFn: (keyId: string) => cpaApi.deleteExternalKey(keyId),
+    onSuccess: (remaining) => {
+      client.setQueryData(cpaExternalKeysQueryKey, remaining);
     },
   });
 }
 
-export function useToggleUniversalGatewayKey() {
+export function useToggleCpaExternalKey() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ keyId, enabled }: { keyId: string; enabled: boolean }) =>
-      cpaApi.toggleUniversalGatewayKey(keyId, enabled),
-    onSuccess: (saved) => {
-      client.setQueryData(universalGatewayQueryKey, saved);
+      cpaApi.toggleExternalKey(keyId, enabled),
+    onSuccess: (updated) => {
+      client.setQueryData(cpaExternalKeysQueryKey, updated);
+    },
+  });
+}
+
+export function useCpaCredentials(enabled = true) {
+  return useQuery({
+    queryKey: cpaCredentialsQueryKey,
+    queryFn: cpaApi.listCredentials,
+    enabled,
+    refetchInterval: enabled ? 15_000 : false,
+    retry: false,
+  });
+}
+
+export function useResetCpaCredentialCooldown() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (authIndex: string) =>
+      cpaApi.resetCredentialCooldown(authIndex),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: cpaCredentialsQueryKey });
     },
   });
 }

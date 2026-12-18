@@ -232,11 +232,7 @@ pub fn get_for_url(url: &str) -> Client {
     }
 }
 
-/// 发往 `url` 时应使用的上游代理：本机地址返回 None（直连），其余返回当前全局代理
-pub fn proxy_url_for(url: &str) -> Option<String> {
-    upstream_proxy_for(url, get_current_proxy_url())
-}
-
+#[cfg(test)]
 fn upstream_proxy_for(url: &str, current: Option<String>) -> Option<String> {
     if is_loopback_url(url) {
         None

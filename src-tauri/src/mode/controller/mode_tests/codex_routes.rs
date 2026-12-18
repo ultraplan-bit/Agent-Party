@@ -45,7 +45,7 @@ async fn codex_routes_between_official_and_third_party_contracts() {
     let auth_path = crate::codex_config::get_codex_auth_path();
     let auth = || -> Value { crate::config::read_json_file(&auth_path).unwrap() };
 
-    enter(&state, &AppType::Codex, false).await.expect("enter");
+    enter(&state, &AppType::Codex).await.expect("enter");
     let third_party = fs::read_to_string(&config_path).unwrap();
     assert!(
         third_party.contains(PROXY_TOKEN_PLACEHOLDER),
@@ -166,7 +166,7 @@ async fn codex_official_route_keeps_the_direct_session_bucket() {
         };
         assert_eq!(selector(), bucket, "direct, unified={unified}");
 
-        enter(&state, &AppType::Codex, false).await.expect("enter");
+        enter(&state, &AppType::Codex).await.expect("enter");
         let contract = fs::read_to_string(&config_path).unwrap();
         assert_eq!(selector(), bucket, "proxy, unified={unified}: {contract}");
         let doc: toml::Table = toml::from_str(&contract).unwrap();

@@ -9,7 +9,10 @@
 mod patch;
 mod routes;
 
-pub use patch::{official_mirror_table, proxy_route_table, CodexConfigPatch, RouteWrite};
+pub use patch::{
+    official_mirror_table, proxy_route_table, proxy_route_table_with_token, CodexConfigPatch,
+    RouteWrite,
+};
 use routes::third_party_route;
 pub use routes::{is_keyless_fallback, requires_openai_auth, Route, RouteAuth};
 

@@ -39,6 +39,7 @@ pub fn decompose_for_app(
         local_proxy_request_overrides: meta.local_proxy_request_overrides.clone(),
         official_app,
         default_model,
+        cpa_pool: None,
     };
 
     let mut clean_meta = meta.clone();

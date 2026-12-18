@@ -163,9 +163,7 @@ use claude_account::get_local_claude_quota;
 pub use claude_account::{get_claude_account_quota, ClaudeAccountQuota};
 pub use claude_credentials::read_claude_default_plan;
 use codex_credentials::read_codex_credentials;
-pub(crate) use codex_credentials::{
-    parse_codex_credentials_json, read_codex_keychain_login, CodexKeychainLogin,
-};
+pub(crate) use codex_credentials::{parse_codex_credentials_json, CodexKeychainLogin};
 pub(crate) use codex_quota::{query_codex_quota, title_case_words};
 use gemini_credentials::{read_gemini_credentials, refresh_gemini_token};
 use gemini_quota::query_gemini_quota;

@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { UsageDisplaySettings } from "@/types";
-import { useGlobalProxyConfig } from "@/lib/query/proxy";
+import { useCpaResidentStatus } from "@/lib/query/cpa";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { KNOWN_APP_TYPES } from "@/types/usage";
 import { useVisibleAppIds } from "@/components/mcp/useVisibleAppIds";
@@ -113,8 +113,8 @@ function SettingsRow({
 
 function LoggingStatus() {
   const { t } = useTranslation();
-  const { data: config, isLoading } = useGlobalProxyConfig();
-  if (isLoading || !config) {
+  const { data: resident, isLoading } = useCpaResidentStatus();
+  if (isLoading || !resident) {
     return (
       <Loader2
         aria-hidden="true"
@@ -124,7 +124,7 @@ function LoggingStatus() {
   }
   return (
     <span className="text-body text-fg-2">
-      {config.enableLogging ? t("usage.sources.on") : t("usage.sources.off")}
+      {resident.running ? t("usage.sources.on") : t("usage.sources.off")}
     </span>
   );
 }

@@ -82,61 +82,6 @@ fn absent_or_invalid_reasoning_overrides_keep_official_defaults() {
 }
 
 #[test]
-fn stack_keeps_third_party_overrides_and_native_official_levels() {
-    with_official_models(official_gpt_rows(), || {
-        let settings = json!({ "modelCatalog": { "models": [{
-            "model": "gpt-6-sol", "reasoningLevels": ["max", "ultra"],
-        }] } });
-        for official_route in [false, true] {
-            let route = if official_route {
-                CodexStackRoute::Official {
-                    native: official_gpt_rows(),
-                    config_text: "",
-                }
-            } else {
-                CodexStackRoute::ThirdParty(CodexCatalogRow {
-                    settings: &settings,
-                    config_text: "",
-                    profile: CodexCatalogToolProfile::NativeResponses,
-                })
-            };
-            let catalog = plan_codex_stack_catalog(
-                route,
-                &[CodexStackCatalogMember {
-                    key: "relay",
-                    provider_name: "Relay",
-                    row: CodexCatalogRow {
-                        settings: &settings,
-                        config_text: "",
-                        profile: CodexCatalogToolProfile::NativeResponses,
-                    },
-                }],
-                false,
-            )
-            .unwrap();
-            let models = catalog["models"].as_array().unwrap();
-            let member = models
-                .iter()
-                .find(|m| m["slug"] == "ccs-relay/gpt-6-sol")
-                .unwrap();
-            let efforts: Vec<&str> = member["supported_reasoning_levels"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|level| level["effort"].as_str().unwrap())
-                .collect();
-            assert_eq!(efforts, ["max", "ultra"]);
-            assert_eq!(member["default_reasoning_level"], "ultra");
-            let route_model = models.iter().find(|m| m["slug"] == "gpt-6-sol").unwrap();
-            assert_eq!(
-                route_model["default_reasoning_level"],
-                if official_route { "low" } else { "ultra" }
-            );
-        }
-    });
-}
-
-#[test]
 fn official_gpt_reasoning_overrides_survive_catalog_recovery() {
     with_official_models(official_gpt_rows(), || {
         for (levels, default) in [

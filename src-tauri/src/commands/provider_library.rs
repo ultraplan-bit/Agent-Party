@@ -70,6 +70,11 @@ pub async fn save_unified_provider(
     })
     .await?;
 
+    if let Err(error) =
+        crate::cpa::sync::sync_providers_to_cpa(&state.db, &state.resident_cpa).await
+    {
+        log::warn!("保存供应商后热同步到常驻 CPA 失败: {error}");
+    }
     let _ = app.emit("unified-providers-changed", &saved.id);
     crate::tray::refresh_tray_menu(&app);
     Ok(saved)
@@ -101,6 +106,11 @@ pub async fn delete_unified_provider(
     .await?;
 
     if deleted {
+        if let Err(error) =
+            crate::cpa::sync::sync_providers_to_cpa(&state.db, &state.resident_cpa).await
+        {
+            log::warn!("删除供应商后热同步到常驻 CPA 失败: {error}");
+        }
         let _ = app.emit("unified-providers-changed", &id);
         crate::tray::refresh_tray_menu(&app);
     }

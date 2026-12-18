@@ -215,7 +215,7 @@ fn missing_codex_account_preserves_native_login_but_corrupt_store_blocks_recover
                         let mut config = state.db.get_global_proxy_config().await.unwrap();
                         config.listen_port = 0;
                         state.db.update_global_proxy_config(config).await.unwrap();
-                        crate::mode::controller::enter(state, &AppType::Codex, false)
+                        crate::mode::controller::enter(state, &AppType::Codex)
                             .await
                             .unwrap();
                     });

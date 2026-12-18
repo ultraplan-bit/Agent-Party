@@ -180,7 +180,7 @@ async fn update_current_claude_provider_writes_live_when_backup_row_is_stale() {
     )
     .await
     .expect("seed stale backup");
-    assert!(!state.proxy_service.is_running().await);
+    assert!(!crate::mode::current::is_proxy(&AppType::Claude));
 
     let mut updated = original.clone();
     updated.settings_config["env"]["ANTHROPIC_BASE_URL"] =
@@ -232,7 +232,7 @@ async fn update_current_claude_provider_ignores_enabled_flag_without_evidence() 
     db.update_proxy_config_for_app(config)
         .await
         .expect("leave enabled flag set");
-    assert!(!state.proxy_service.is_running().await);
+    assert!(!crate::mode::current::is_proxy(&AppType::Claude));
 
     let mut updated = original.clone();
     updated.settings_config["env"]["ANTHROPIC_BASE_URL"] =
@@ -297,7 +297,7 @@ async fn editing_the_routed_claude_provider_rewrites_the_proxy_contract() {
     db.update_global_proxy_config(proxy)
         .await
         .expect("update proxy config");
-    crate::mode::controller::enter(&state, &AppType::Claude, false)
+    crate::mode::controller::enter(&state, &AppType::Claude)
         .await
         .expect("enter routing mode");
     let proxy_url = state
@@ -324,9 +324,11 @@ async fn editing_the_routed_claude_provider_rewrites_the_proxy_contract() {
 
     let live: Value = read_json_file(&get_claude_settings_path()).expect("read live");
     let env = &live["env"];
-    // 行里只配了 `ANTHROPIC_API_KEY`（供上游跳用 x-api-key），本地占位符仍落在
+    // 行里只配了 `ANTHROPIC_API_KEY`（供上游跳用 x-api-key），本地 CPA 访问 Key 仍落在
     // `ANTHROPIC_AUTH_TOKEN`，且本地不出现 `ANTHROPIC_API_KEY`（#8104）。
-    assert_eq!(env["ANTHROPIC_AUTH_TOKEN"], "PROXY_MANAGED");
+    assert!(env["ANTHROPIC_AUTH_TOKEN"]
+        .as_str()
+        .is_some_and(|key| key.starts_with("sk-ap-claude-")));
     assert_eq!(
         env.get("ANTHROPIC_API_KEY"),
         None,
@@ -401,7 +403,7 @@ async fn update_claude_desktop_route_provider_rewrites_profile_in_route_mode() {
         .expect("set local current provider");
 
     // 路由模式路由到这张映射卡：编辑它要按新行重写指向本地路由的 profile。
-    crate::mode::controller::enter_with_route(&state, &AppType::ClaudeDesktop, false, Some("p1"))
+    crate::mode::controller::enter_with_route(&state, &AppType::ClaudeDesktop, Some("p1"))
         .await
         .expect("enter desktop route mode");
     let gateway_url = crate::claude_desktop_config::proxy_gateway_base_url_from_db(&db)

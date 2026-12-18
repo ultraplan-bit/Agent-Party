@@ -328,9 +328,6 @@ pub(super) fn tray_mode(app_state: &AppState, app: &AppType) -> TrayMode {
     if !crate::mode::current::is_proxy(app) {
         return TrayMode::Direct;
     }
-    if crate::mode::stack::stack_mode_now(app) {
-        return TrayMode::Stack;
-    }
     let (_, auto_failover) = app_state.db.get_proxy_flags_sync(app);
     if auto_failover {
         TrayMode::Failover
@@ -381,15 +378,7 @@ pub(super) fn collect_app_snapshot(
     } else {
         Vec::new()
     };
-    let stack_members = if mode == TrayMode::Stack {
-        crate::mode::state::stack(
-            &crate::live::engine::DeviceStore::for_device(),
-            app.as_str(),
-        )?
-        .members
-    } else {
-        Vec::new()
-    };
+    let stack_members = Vec::new();
 
     let quota = current_id.as_deref().and_then(|id| {
         let provider = rows.get(id)?;

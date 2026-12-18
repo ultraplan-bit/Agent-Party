@@ -83,8 +83,6 @@ fn install_with(
         version: version.map(str::to_string),
         responses: responses.clone(),
         bundled,
-        keychain: Arc::new(Mutex::new(CodexKeychainLogin::Missing)),
-        keychain_reads: Arc::default(),
         now: now.clone(),
         calls: calls.clone(),
         on_fetch: notify.map(|notify| -> Box<dyn Fn() + Send + Sync> {

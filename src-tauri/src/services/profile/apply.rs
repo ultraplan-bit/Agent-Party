@@ -70,34 +70,6 @@ impl ProfileService {
                 native_config::validate_global_ownership(app)?;
             }
         }
-        if scope == ProfileScope::Codex
-            && crate::mode::current::mode_state(&AppType::Codex).is_proxy()
-            && crate::mode::state::stack(&crate::live::engine::DeviceStore::for_device(), "codex")?
-                .enabled
-        {
-            let has_catalog = payload.model_catalog.codex.as_ref().is_some_and(|catalog| {
-                catalog
-                    .get("models")
-                    .and_then(serde_json::Value::as_array)
-                    .is_some_and(|models| !models.is_empty())
-                    || catalog
-                        .get("autoReviewModel")
-                        .and_then(serde_json::Value::as_str)
-                        .is_some_and(|model| !model.is_empty())
-                    || catalog
-                        .get("officialSpeedTiers")
-                        .and_then(serde_json::Value::as_bool)
-                        == Some(true)
-            });
-            let has_settings = payload
-                .model_settings
-                .codex
-                .as_ref()
-                .is_some_and(|settings| settings.values().any(|value| !value.is_empty()));
-            if has_catalog || has_settings {
-                return Err(AppError::InvalidInput("此 Profile 含独立模型目录或模型参数，与当前聚合配置冲突；请在聚合设置中配置模型，或退出聚合后再应用。当前配置未修改".into()));
-            }
-        }
 
         if !payload.scope_captured(scope) {
             warnings.push(format!(

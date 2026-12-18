@@ -184,53 +184,14 @@ fn project_models_use_registered_stack_members_and_keep_unavailable_snapshots() 
             let native = live.apps.entry(app.as_str().into()).or_default();
             native.mode = Some(crate::mode::state::Mode::Proxy);
             native.proxy_route = Some("model-provider".into());
-            native.stack.members = vec!["model-provider".into()];
-            native
-                .stack
-                .keys
-                .insert("registered".into(), "model-provider".into());
         })
         .unwrap();
-        // Ordinary route mode must not emit reserved Stack model IDs.
         assert_eq!(
             desired_project_model(&state, &payload, &app, &mut warnings).unwrap(),
             Some(Some("test-model".into()))
         );
         crate::mode::state::update(&store, |live| {
-            live.apps.get_mut(app.as_str()).unwrap().stack.enabled = true;
-        })
-        .unwrap();
-        let route_model = desired_project_model(&state, &payload, &app, &mut warnings)
-            .unwrap()
-            .unwrap()
-            .unwrap();
-        if app == AppType::Codex {
-            assert_eq!(route_model, "test-model");
-        } else {
-            assert_eq!(route_model, "ccs-claude-registered--test-model");
-        }
-        crate::mode::state::update(&store, |live| {
             live.apps.get_mut(app.as_str()).unwrap().proxy_route = Some("other-provider".into());
-        })
-        .unwrap();
-        let model = desired_project_model(&state, &payload, &app, &mut warnings)
-            .unwrap()
-            .unwrap()
-            .unwrap();
-        let crate::mode::stack::Resolved::Hit(target) =
-            crate::mode::stack::resolve(state.db.as_ref(), &store, &app, &model).unwrap()
-        else {
-            panic!("project model must resolve to the selected provider")
-        };
-        assert_eq!(target.provider.id, "model-provider");
-        assert_eq!(target.upstream_model, "test-model");
-        crate::mode::state::update(&store, |live| {
-            live.apps
-                .get_mut(app.as_str())
-                .unwrap()
-                .stack
-                .members
-                .clear();
         })
         .unwrap();
         assert_eq!(

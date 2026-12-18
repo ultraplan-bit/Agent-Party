@@ -587,13 +587,6 @@
         "mediaHeuristic": "Предварительная проверка текстовых моделей",
         "mediaHeuristicDescription": "Перед отправкой удаляет изображения для моделей из встроенного подтверждённого реестра text-only. Если отключить, выключается только основанная на реестре предпроверка прокси; обработка моделей, явно объявленных как text-only, и fallback по ошибке upstream остаются, а объявления возможностей в каталоге моделей Codex не меняются."
       },
-      "privacyFilter": {
-        "title": "Фильтр конфиденциальности",
-        "description": "Когда включён, прокси перед пересылкой заменяет в пользовательском вводе и системных промптах персональные данные (email, номер телефона, номер удостоверения личности, банковская карта, IP) и секреты (API-ключи, токены, пароли, приватные ключи) на заполнители вроде [EMAIL] и [SECRET]. Когда выключен, запросы пересылаются без изменений. Заполнители следуют языку интерфейса. Это локальный фильтр на основе правил, замену нельзя отменить. Работает в режимах маршрутизации и агрегации; в прямом режиме запросы не проходят через Agent Party и не фильтруются. Ответы модели, блоки thinking, аргументы вызовов инструментов и изображения не изменяются; результаты инструментов по умолчанию не изменяются и могут быть включены переключателем ниже. Loopback-адреса вроде 127.0.0.1 не считаются IP. Портировано из packyme/privacy-filter.",
-        "enabled": "Включить фильтр конфиденциальности",
-        "filterToolResults": "Фильтровать также результаты инструментов",
-        "filterToolResultsDescription": "Результаты инструментов, такие как содержимое файлов и вывод команд, тоже заменяются. Тогда модель видит только заполнители: Edit / apply_patch могут завершиться ошибкой, так как больше не совпадают с исходным текстом, а полная перезапись файла может записать заполнители в ваши реальные файлы. Включайте только если вы принимаете это."
-      },
       "optimizer": {
         "title": "Оптимизатор запросов Bedrock",
         "description": "Автоматически оптимизирует настройки Thinking и Cache перед отправкой запросов (только для провайдеров Bedrock)",
@@ -5947,7 +5940,17 @@
     "strategyRoundRobin": "Круговая (round-robin)",
     "strategyHint": "Приоритетная использует порядок очереди; круговая равномерно распределяет запросы.",
     "maxRetryInterval": "Макс. ожидание охлаждения (сек.)",
-    "maxRetryIntervalHint": "Максимум секунд ожидания при кратком охлаждении (0–300, 0 — без ожидания)."
+    "maxRetryIntervalHint": "Максимум секунд ожидания при кратком охлаждении (0–300, 0 — без ожидания).",
+    "routingTitle": "CPA Routing Policy",
+    "strategyWeighted": "Weighted round-robin",
+    "sessionAffinity": "Session Affinity",
+    "sessionAffinityHint": "Keep requests from the same session pinned to one upstream credential for prompt cache reuse, failing over automatically on errors.",
+    "sessionAffinityTtl": "Session affinity TTL",
+    "forceModelPrefix": "Strict model prefix (force-model-prefix)",
+    "forceModelPrefixHint": "When enabled, unprefixed model requests only route to credentials without a prefix.",
+    "retryTitle": "Retry & Cooldown",
+    "requestRetry": "Retry rounds",
+    "disableCooling": "Disable global failure cooldown"
   },
   "cpaHealth": {
     "degradedTitle": "CPA обнаружил {{count}} учётных данных в охлаждении или с ошибкой",
@@ -6088,6 +6091,19 @@
     "listAria": "Provider list",
     "filterAria": "Filter by protocol",
     "detailAria": "Provider details and editor",
-    "selectPrompt": "Select a provider on the left to inspect or edit"
+    "selectPrompt": "Select a provider on the left to inspect or edit",
+    "cpaPool": {
+      "enable": "Include in resident CPA routing pool",
+      "hint": "When enabled, one-way hot-syncs to the resident CPA daemon (default 127.0.0.1:8317) for CPA-mode Agents and external tools.",
+      "prefix": "Model prefix (optional)",
+      "proxyUrl": "Per-provider outbound proxy (optional)",
+      "priority": "Priority",
+      "weight": "Weight",
+      "requestRetry": "Per-provider retry rounds (optional)",
+      "disableCooling": "Disable failure cooldown for this provider",
+      "excludedModels": "Excluded models (comma-separated, supports * wildcards)",
+      "proxyUrlPlaceholder": "socks5://127.0.0.1:1080 or direct",
+      "requestRetryPlaceholder": "Inherit global"
+    }
   }
 }

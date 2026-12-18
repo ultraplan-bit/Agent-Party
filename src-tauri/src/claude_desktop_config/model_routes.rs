@@ -307,7 +307,7 @@ pub fn discovered_model_description(
     supports_1m: bool,
 ) -> String {
     let window = if supports_1m { 1_000_000 } else { 0 };
-    crate::mode::stack::provider_model_description(provider_name, upstream, window)
+    crate::live::project::claude::provider_model_description(provider_name, upstream, window)
         .chars()
         .take(MAX_MODEL_DESCRIPTION_CHARS)
         .collect()

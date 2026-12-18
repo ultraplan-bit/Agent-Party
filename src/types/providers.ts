@@ -328,6 +328,22 @@ export type ProviderAuth =
       type: "native_login";
     };
 
+export interface CpaModelAlias {
+  name: string;
+  alias?: string;
+}
+
+export interface CpaPoolConfig {
+  enabled: boolean;
+  prefix?: string;
+  priority?: number;
+  weight?: number;
+  models?: CpaModelAlias[];
+  excludedModels?: string[];
+  disableCooling?: boolean;
+  requestRetry?: number;
+}
+
 export interface UnifiedConnection {
   baseUrl: string;
   isFullUrl: boolean;
@@ -339,6 +355,7 @@ export interface UnifiedConnection {
   localProxyRequestOverrides?: LocalProxyRequestOverrides;
   officialApp?: string;
   defaultModel?: string;
+  cpaPool?: CpaPoolConfig;
 }
 
 export interface UnifiedProvider {

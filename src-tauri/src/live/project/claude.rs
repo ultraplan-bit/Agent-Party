@@ -309,47 +309,58 @@ pub enum ProxyAuth {
     Managed { auth_token: bool },
 }
 
-/// Stack 模式下 Claude Code 四档别名都指向的模型：默认那家列表里的第一个
-/// （`mode::stack::claude_route_default`）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct StackRoleModel<'a> {
-    /// 发布给客户端的 Stack id，1M 模型带 `[1m]`。
-    pub id: &'a str,
-    /// 模型自己的显示名（不带供应商名）。
-    pub name: &'a str,
+/// 格式化 `/model` 描述：`<供应商名> · <模型名>[ · <窗口>]`。
+pub(crate) fn provider_model_description(
+    provider_name: &str,
+    upstream: &str,
+    window: u64,
+) -> String {
+    let mut parts = Vec::new();
+    let provider = provider_name.trim();
+    if !provider.is_empty() {
+        parts.push(provider.to_string());
+    }
+    let model = upstream.trim();
+    if !model.is_empty() {
+        parts.push(model.to_string());
+    }
+    if window >= 1_000_000 {
+        let m = window as f64 / 1_000_000.0;
+        if (m - m.round()).abs() < 0.01 {
+            parts.push(format!("{}M", m.round() as u64));
+        } else {
+            parts.push(format!("{m:.1}M"));
+        }
+    } else if window >= 1_000 {
+        parts.push(format!("{}K", window / 1_000));
+    }
+    parts.join(" · ")
 }
 
-/// 代理契约：代理模式下 `settings.json` 的关键字段和独有字段。
+/// CPA 路由契约：CPA 模式下 `settings.json` 的关键字段和独有字段。
 ///
-/// - 关键字段：本地代理地址、占位凭据、按角色写的模型；其余关键字段（协议选择器、云凭据、
-///   `/model` 的选择等）一律清空，否则 Claude Code 会绕过代理；
-///   - 路由模式（`stack_default` 为 `None`）：稳定的 `claude-*` 别名，显示名跟着路由供应商，
-///     说明写 `<route_name> · <上游模型名>`，真实模型由代理映射；
-///   - Stack 模式：四档都写 `stack_default` 的 Stack id，请求直达默认那家的这个模型；
-/// - 独有字段：路由供应商的。它们在客户端发请求时生效，代理不能替它补上。
+/// - 关键字段：常驻 CPA 地址（如 `http://127.0.0.1:8317`）、专属客户端访问 Key（`sk-ap-claude-...`）、
+///   路由模型的档位配置；其余关键字段（协议选择器、云凭据、`/model` 选择等）一律清空，防止绕过 CPA。
+/// - 独有字段：路由供应商的兼容开关。
 pub fn proxy_projection(
     route: &ClaudeProjection,
     route_name: &str,
     proxy_url: &str,
     auth: ProxyAuth,
-    stack_default: Option<StackRoleModel<'_>>,
+    api_key: &str,
 ) -> ClaudeProjection {
     let mut env = Map::new();
     env.insert(
         "ANTHROPIC_BASE_URL".to_string(),
         Value::String(proxy_url.to_string()),
     );
-    let fields = match stack_default {
-        Some(model) => stack_model_fields(model),
-        None => proxy_model_fields(&route.env, route_name),
-    };
-    for (key, value) in fields {
+    for (key, value) in proxy_model_fields(&route.env, route_name) {
         env.insert(key.to_string(), Value::String(value));
     }
-    let placeholder = Value::String(PROXY_TOKEN_PLACEHOLDER.to_string());
+    let credential = Value::String(api_key.to_string());
     match auth {
         ProxyAuth::AuthToken => {
-            env.insert("ANTHROPIC_AUTH_TOKEN".to_string(), placeholder);
+            env.insert("ANTHROPIC_AUTH_TOKEN".to_string(), credential);
         }
         ProxyAuth::Managed { auth_token } => {
             let key = if auth_token {
@@ -357,7 +368,7 @@ pub fn proxy_projection(
             } else {
                 "ANTHROPIC_API_KEY"
             };
-            env.insert(key.to_string(), placeholder);
+            env.insert(key.to_string(), credential);
         }
     }
     ClaudeProjection {
@@ -464,7 +475,7 @@ impl TierModel<'_> {
                 } else {
                     0
                 };
-                crate::mode::stack::provider_model_description(provider_name, model.trim(), window)
+                provider_model_description(provider_name, model.trim(), window)
             })
     }
 
@@ -621,44 +632,6 @@ pub(crate) fn client_model_for_subagent(upstream: &str) -> String {
         client_model.push_str(ONE_M_MARKER_FOR_CLIENT);
     }
     client_model
-}
-
-/// Stack 模式的四档：都写同一个 Stack id（1M 模型带 `[1m]` 标记），显示名也一样。haiku 档
-/// 也带标记：Stack id 不是 `claude-` 开头，不带标记 Claude Code 会按 200K 算这一档的窗口
-/// （路由契约的 haiku 别名是 `claude-haiku-5-5`，Claude Code 本身就按 1M 算，所以那边不用）。
-/// 不写 `CLAUDE_CODE_SUBAGENT_MODEL`：子代理跟随主模型，也就是用户在 `/model` 里选的。
-fn stack_model_fields(model: StackRoleModel<'_>) -> Vec<(&'static str, String)> {
-    let roles = [
-        (
-            "ANTHROPIC_DEFAULT_HAIKU_MODEL",
-            "ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME",
-            model.id,
-        ),
-        (
-            "ANTHROPIC_DEFAULT_SONNET_MODEL",
-            "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME",
-            model.id,
-        ),
-        (
-            "ANTHROPIC_DEFAULT_OPUS_MODEL",
-            "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME",
-            model.id,
-        ),
-        (
-            "ANTHROPIC_DEFAULT_FABLE_MODEL",
-            "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME",
-            model.id,
-        ),
-    ];
-    let name = model.name.trim();
-    let mut fields = Vec::with_capacity(roles.len() * 2);
-    for (model_key, name_key, id) in roles {
-        fields.push((model_key, id.to_string()));
-        if !name.is_empty() {
-            fields.push((name_key, name.to_string()));
-        }
-    }
-    fields
 }
 
 pub(crate) fn env_string<'a>(env: &'a Map<String, Value>, key: &str) -> Option<&'a str> {

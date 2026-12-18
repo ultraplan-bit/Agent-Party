@@ -1,12 +1,15 @@
-//! 代理服务业务逻辑层
+//! 本地路由门面服务（纯常驻 CPA 数据面）。
 //!
-//! 提供代理服务器的启动、停止和配置管理
+//! 不再托管任何 Axum HTTP 代理服务器；所有数据面路由由单一常驻 CPA（默认 `127.0.0.1:8317`）
+//! 负责。本模块仅保留：
+//! - 每应用切换锁（`SwitchLockManager`）与前端事件派发（`AppHandle`）
+//! - 委托 `ResidentCpaManager` 暴露常驻内核状态、接入地址与客户端访问 Key
+//! - 客户端 Live 配置中 CPA 托管凭据/占位符的识别辅助函数
 
 use crate::app_config::AppType;
 use crate::config::{get_claude_settings_path, read_json_file};
+use crate::cpa::resident::{load_server_config, ResidentCpaManager};
 use crate::database::Database;
-use crate::provider::Provider;
-use crate::proxy::server::ProxyServer;
 use crate::proxy::switch_lock::SwitchLockManager;
 use crate::proxy::types::*;
 use serde_json::{json, Value};
@@ -19,51 +22,41 @@ use crate::live::project::claude::PROXY_TOKEN_PLACEHOLDER;
 #[derive(Clone)]
 pub struct ProxyService {
     db: Arc<Database>,
-    server: Arc<RwLock<Option<ProxyServer>>>,
-    /// AppHandle，用于传递给 ProxyServer 以支持故障转移时的 UI 更新
+    resident_cpa: Arc<ResidentCpaManager>,
     app_handle: Arc<RwLock<Option<tauri::AppHandle>>>,
     switch_locks: SwitchLockManager,
-    codex_oauth: Option<Arc<crate::proxy::providers::codex_oauth_auth::CodexOAuthManager>>,
     #[cfg(any(test, feature = "test-hooks"))]
     cpa_lifecycle_mock: bool,
 }
 
-pub(crate) enum PreparedCpa {
-    Real(crate::cpa::gateway::PreparedKernel),
-    #[cfg(any(test, feature = "test-hooks"))]
-    FileTransactionTest,
-}
-
-/// 客户端连接代理用的地址。`host` 是设置里的客户端地址，没设时是监听地址，后者可能是
+/// 客户端连接常驻 CPA 用的地址。`host` 是设置里的客户端地址，没设时是监听地址，后者可能是
 /// `0.0.0.0` / `::`（监听所有网卡），客户端连不上这个地址，改用本机回环；IPv6 加方括号。
 pub(crate) fn proxy_origin(host: &str, listen_port: u16) -> String {
-    let host = match host {
-        "0.0.0.0" => "127.0.0.1",
-        "::" => "::1",
-        other => other,
-    };
-    if host.contains(':') && !host.starts_with('[') {
-        format!("http://[{host}]:{listen_port}")
-    } else {
-        format!("http://{host}:{listen_port}")
-    }
+    crate::cpa::resident::local_connect_origin(host, listen_port)
+}
+
+/// 判断某个凭据值是否是 Agent Party 写入客户端配置的本地 CPA 托管 Key 或旧占位符。
+pub(crate) fn is_managed_cpa_credential(value: &str) -> bool {
+    let trimmed = value.trim();
+    trimmed == PROXY_TOKEN_PLACEHOLDER || trimmed.starts_with("sk-ap-")
 }
 
 impl ProxyService {
     pub fn new(db: Arc<Database>) -> Self {
-        Self::new_with_oauth(db, None)
+        let server_config = load_server_config(&db).unwrap_or_default();
+        let resident_cpa = Arc::new(ResidentCpaManager::with_db_and_server_config(
+            Some(db.clone()),
+            server_config,
+        ));
+        Self::new_with_resident(db, resident_cpa)
     }
 
-    pub fn new_with_oauth(
-        db: Arc<Database>,
-        codex_oauth: Option<Arc<crate::proxy::providers::codex_oauth_auth::CodexOAuthManager>>,
-    ) -> Self {
+    pub fn new_with_resident(db: Arc<Database>, resident_cpa: Arc<ResidentCpaManager>) -> Self {
         Self {
             db,
-            server: Arc::new(RwLock::new(None)),
+            resident_cpa,
             app_handle: Arc::new(RwLock::new(None)),
             switch_locks: SwitchLockManager::new(),
-            codex_oauth,
             #[cfg(any(test, feature = "test-hooks"))]
             cpa_lifecycle_mock: false,
         }
@@ -91,113 +84,47 @@ impl ProxyService {
         self.switch_locks.lock_for_app(app_type).await
     }
 
-    /// 启动代理服务器。成功、失败都让托盘比对一次（图标圆点、问题区、「退出」的后果跟着变）。
+    /// 确保常驻 CPA 内核已启动并同步供应商池。
     pub async fn start(&self) -> Result<ProxyServerInfo, String> {
-        let result = self.start_server().await;
+        #[cfg(any(test, feature = "test-hooks"))]
+        if self.cpa_lifecycle_mock {
+            let cfg = self.resident_cpa.server_config().await;
+            return Ok(ProxyServerInfo {
+                address: cfg.listen_address,
+                port: cfg.listen_port,
+                started_at: chrono::Utc::now().to_rfc3339(),
+            });
+        }
+        let status = self.resident_cpa.ensure_started().await?;
+        let _ = crate::cpa::sync::sync_providers_to_cpa(&self.db, &self.resident_cpa).await;
         self.notify_tray().await;
-        result
+        Ok(ProxyServerInfo {
+            address: status.host.unwrap_or(status.configured_host),
+            port: status.port.unwrap_or(status.configured_port),
+            started_at: status
+                .started_at
+                .unwrap_or_else(|| chrono::Utc::now().to_rfc3339()),
+        })
     }
 
-    /// 停止代理服务器。同 [`Self::start`]，结束后让托盘比对一次。
+    /// 停止常驻 CPA 内核（仅当用户显式停机时调用；正常情况下由 AP 托管常驻运行）。
     pub async fn stop(&self) -> Result<(), String> {
-        let result = self.stop_server().await;
+        #[cfg(any(test, feature = "test-hooks"))]
+        if self.cpa_lifecycle_mock {
+            return Ok(());
+        }
+        self.resident_cpa.stop().await?;
         self.notify_tray().await;
-        result
+        Ok(())
     }
 
-    /// 托盘在后台线程比对、变了才重建，这里不等它。
     async fn notify_tray(&self) {
         if let Some(handle) = self.app_handle.read().await.as_ref() {
             crate::tray::schedule_tray_status_check(handle);
         }
     }
 
-    async fn start_server(&self) -> Result<ProxyServerInfo, String> {
-        // 1. 启动时自动设置 proxy_enabled = true
-        let mut global_config = self
-            .db
-            .get_global_proxy_config()
-            .await
-            .map_err(|e| format!("获取全局代理配置失败: {e}"))?;
-
-        if !global_config.proxy_enabled {
-            global_config.proxy_enabled = true;
-            self.db
-                .update_global_proxy_config(global_config.clone())
-                .await
-                .map_err(|e| format!("更新代理总开关失败: {e}"))?;
-        }
-
-        // 2. 获取配置
-        let config = self
-            .db
-            .get_listen_config()
-            .await
-            .map_err(|e| format!("获取代理配置失败: {e}"))?;
-
-        // 3. 若已在运行：确保持久化状态（如需要）并返回当前信息
-        if let Some(server) = self.server.read().await.as_ref() {
-            let status = server.get_status().await;
-            return Ok(ProxyServerInfo {
-                address: status.address,
-                port: status.port,
-                // 无法精确取回首次启动时间，返回当前时间用于 UI 展示即可
-                started_at: chrono::Utc::now().to_rfc3339(),
-            });
-        }
-
-        // 4. 创建并启动服务器
-        let app_handle = self.app_handle.read().await.clone();
-        let server = ProxyServer::new_with_locks(
-            config.clone(),
-            self.db.clone(),
-            app_handle,
-            self.switch_locks.clone(),
-            self.codex_oauth.clone(),
-        );
-        let info = server
-            .start()
-            .await
-            .map_err(|e| format!("启动代理服务器失败: {e}"))?;
-        if let Err(e) = self
-            .persist_ephemeral_listen_port_if_needed(&config, info.port)
-            .await
-        {
-            let _ = server.stop().await;
-            return Err(e);
-        }
-
-        // 5. 保存服务器实例
-        *self.server.write().await = Some(server);
-
-        log::info!("代理服务器已启动: {}:{}", info.address, info.port);
-        Ok(info)
-    }
-
-    async fn persist_ephemeral_listen_port_if_needed(
-        &self,
-        config: &ProxyConfig,
-        actual_port: u16,
-    ) -> Result<(), String> {
-        if config.listen_port != 0 {
-            return Ok(());
-        }
-
-        // 端口是全局字段，不能通过旧接口回写各应用独立的重试和超时配置。
-        let mut resolved_config = self
-            .db
-            .get_global_proxy_config()
-            .await
-            .map_err(|e| format!("获取全局代理配置失败: {e}"))?;
-        resolved_config.listen_port = actual_port;
-        self.db
-            .update_global_proxy_config(resolved_config)
-            .await
-            .map_err(|e| format!("保存动态代理端口失败: {e}"))
-    }
-
-    /// 各应用是否处于代理模式（读设备本地的模式状态，不读会随云同步的
-    /// `proxy_config.enabled`）。
+    /// 各应用是否处于 CPA 路由模式（读设备本地的模式状态）。
     pub async fn get_takeover_status(&self) -> Result<ProxyTakeoverStatus, String> {
         let [claude, codex, gemini, grokbuild, claude_desktop] =
             crate::mode::current::proxy_flags([
@@ -216,15 +143,6 @@ impl ProxyService {
         })
     }
 
-    /// 把代理的上游指向 `provider`（状态面板里的「使用中」）。
-    pub(crate) async fn set_active_target(&self, app_type: &AppType, provider: &Provider) {
-        if let Some(server) = self.server.read().await.as_ref() {
-            server
-                .set_active_target(app_type.as_str(), &provider.id, &provider.name)
-                .await;
-        }
-    }
-
     pub(crate) async fn emit(&self, event: &str, payload: Value) {
         if let Some(handle) = self.app_handle.read().await.as_ref() {
             if let Err(error) = handle.emit(event, payload) {
@@ -233,70 +151,39 @@ impl ProxyService {
         }
     }
 
-    async fn stop_server(&self) -> Result<(), String> {
-        if let Some(server) = self.server.write().await.take() {
-            server
-                .stop()
-                .await
-                .map_err(|e| format!("停止代理服务器失败: {e}"))?;
-
-            // 停止时设置 proxy_enabled = false
-            let mut global_config = self
-                .db
-                .get_global_proxy_config()
-                .await
-                .map_err(|e| format!("获取全局代理配置失败: {e}"))?;
-
-            if global_config.proxy_enabled {
-                global_config.proxy_enabled = false;
-                if let Err(e) = self.db.update_global_proxy_config(global_config).await {
-                    log::warn!("更新代理总开关失败: {e}");
-                }
-            }
-
-            log::info!("代理服务器已停止");
-            Ok(())
-        } else {
-            Err("代理服务器未运行".to_string())
-        }
-    }
-
-    /// 构造写入 Live 的代理地址（处理 0.0.0.0 / IPv6 等特殊情况）
+    /// 构造写入 Live 的常驻 CPA 接入地址（`http://127.0.0.1:8317` 与 `http://127.0.0.1:8317/v1`）。
     pub(crate) async fn build_proxy_urls(&self) -> Result<(String, String), String> {
-        let config = self
-            .db
-            .get_listen_config()
-            .await
-            .map_err(|e| format!("获取代理配置失败: {e}"))?;
-
-        let mut listen_port = config.listen_port;
-        if let Some(server) = self.server.read().await.as_ref() {
-            let status = server.get_status().await;
-            if status.running {
-                listen_port = status.port;
-            }
-        }
-        if listen_port == 0 {
-            return Err("代理监听端口为 0，但代理服务器尚未运行，无法生成接管地址".to_string());
-        }
-
-        let host = crate::settings::get_proxy_client_host().unwrap_or(config.listen_address);
-        let proxy_url = proxy_origin(&host, listen_port);
-        let proxy_codex_base_url = format!("{proxy_url}/v1");
-        Ok((proxy_url, proxy_codex_base_url))
+        let origin = self.resident_cpa.client_origin().await;
+        let v1 = format!("{}/v1", origin.trim_end_matches('/'));
+        Ok((origin, v1))
     }
 
-    /// 客户端文件里有没有接管占位符 `PROXY_MANAGED`（旧版接管的遗留物，或新版接上代理
-    /// 时写的契约）。Codex 的官方路由不带占位符，按指向本地代理的地址认。
+    /// 返回该 Agent 在 `client-keys.json` 中的专属 CPA 访问 Key。
+    pub(crate) async fn agent_access_key(&self, app: &AppType) -> Result<String, String> {
+        self.resident_cpa.agent_key(app).await
+    }
+
+    /// 同步统一供应商库到常驻 CPA 路由池。
+    pub async fn sync_providers_to_cpa(&self) -> Result<(), String> {
+        #[cfg(any(test, feature = "test-hooks"))]
+        if self.cpa_lifecycle_mock {
+            return Ok(());
+        }
+        crate::cpa::sync::sync_providers_to_cpa(&self.db, &self.resident_cpa)
+            .await
+            .map(|_| ())
+    }
+
+    /// 客户端文件里有没有 CPA 托管访问 Key 或旧占位符。
     pub(crate) fn live_has_proxy_placeholder(&self, app_type: &AppType) -> bool {
         match app_type {
             AppType::Claude => match self.read_claude_live() {
                 Ok(config) => Self::is_claude_live_taken_over(&config),
                 Err(_) => false,
             },
-            AppType::Codex => {
-                match self.read_codex_live() {
-                    Ok(config) => Self::is_codex_live_taken_over(&config)
+            AppType::Codex => match self.read_codex_live() {
+                Ok(config) => {
+                    Self::is_codex_live_taken_over(&config)
                         || config
                             .get("config")
                             .and_then(|v| v.as_str())
@@ -304,10 +191,10 @@ impl ProxyService {
                                 crate::services::provider::codex_direct::routes_official_to_proxy(
                                     &self.db, text,
                                 )
-                            }),
-                    Err(_) => false,
+                            })
                 }
-            }
+                Err(_) => false,
+            },
             AppType::Gemini => match self.read_gemini_live() {
                 Ok(config) => Self::is_gemini_live_taken_over(&config),
                 Err(_) => false,
@@ -320,8 +207,6 @@ impl ProxyService {
         }
     }
 
-    /// 一份配置（客户端文件或供应商行）里有没有接管占位符：行里带着它的是旧版接管期间
-    /// 被导入的残留，不能照写回 live，否则客户端会一直指着已经不在的本地代理。
     pub(crate) fn config_has_proxy_placeholder(app_type: &AppType, config: &Value) -> bool {
         match app_type {
             AppType::Claude => Self::is_claude_live_taken_over(config),
@@ -344,7 +229,11 @@ impl ProxyService {
             "OPENROUTER_API_KEY",
             "OPENAI_API_KEY",
         ] {
-            if env.get(key).and_then(|v| v.as_str()) == Some(PROXY_TOKEN_PLACEHOLDER) {
+            if env
+                .get(key)
+                .and_then(|v| v.as_str())
+                .is_some_and(is_managed_cpa_credential)
+            {
                 return true;
             }
         }
@@ -358,7 +247,7 @@ impl ProxyService {
             .and_then(|v| v.as_object())
             .and_then(|auth| auth.get("OPENAI_API_KEY"))
             .and_then(|v| v.as_str())
-            == Some(PROXY_TOKEN_PLACEHOLDER)
+            .is_some_and(is_managed_cpa_credential)
         {
             return true;
         }
@@ -367,8 +256,7 @@ impl ProxyService {
             .get("config")
             .and_then(|v| v.as_str())
             .and_then(crate::codex_config::extract_codex_experimental_bearer_token)
-            .as_deref()
-            == Some(PROXY_TOKEN_PLACEHOLDER)
+            .is_some_and(|token| is_managed_cpa_credential(&token))
     }
 
     fn is_codex_live_taken_over(config: &Value) -> bool {
@@ -384,7 +272,9 @@ impl ProxyService {
             Some(env) => env,
             None => return false,
         };
-        env.get("GEMINI_API_KEY").and_then(|v| v.as_str()) == Some(PROXY_TOKEN_PLACEHOLDER)
+        env.get("GEMINI_API_KEY")
+            .and_then(|v| v.as_str())
+            .is_some_and(is_managed_cpa_credential)
     }
 
     fn is_grok_live_taken_over(config: &Value) -> bool {
@@ -393,10 +283,10 @@ impl ProxyService {
             .and_then(Value::as_str)
             .is_some_and(|config_toml| {
                 crate::grok_config::has_proxy_placeholder(config_toml, PROXY_TOKEN_PLACEHOLDER)
+                    || crate::grok_config::extract_credentials(config_toml)
+                        .is_some_and(|(_, key)| is_managed_cpa_credential(&key))
             })
     }
-
-    // ==================== Live 配置读写辅助方法 ====================
 
     fn read_claude_live(&self) -> Result<Value, String> {
         let path = get_claude_settings_path();
@@ -412,16 +302,8 @@ impl ProxyService {
         }
 
         if !value.is_object() {
-            let kind = match &value {
-                Value::Null => "null",
-                Value::Bool(_) => "boolean",
-                Value::Number(_) => "number",
-                Value::String(_) => "string",
-                Value::Array(_) => "array",
-                Value::Object(_) => "object",
-            };
             return Err(format!(
-                "Claude 配置文件格式错误：根节点必须是 JSON 对象（当前为 {kind}），路径: {}",
+                "Claude 配置文件格式错误：根节点必须是 JSON 对象，路径: {}",
                 path.display()
             ));
         }
@@ -451,388 +333,71 @@ impl ProxyService {
             .map_err(|e| format!("读取 Grok Build 配置失败: {e}"))
     }
 
-    // ==================== 原有方法 ====================
-
-    /// 获取服务器状态
+    /// 返回常驻 CPA 状态投影为 `ProxyStatus`（兼容侧栏/状态指示）。
     pub async fn get_status(&self) -> Result<ProxyStatus, String> {
-        if let Some(server) = self.server.read().await.as_ref() {
-            Ok(server.get_status().await)
-        } else {
-            // 服务器未运行时返回默认状态
-            Ok(ProxyStatus {
-                running: false,
-                ..Default::default()
-            })
-        }
-    }
-
-    /// 设置页「保存并重启服务」：只写四个全局字段，各应用自己的重试次数和超时不碰。返回代理
-    /// 是否因地址或端口变了而重启：重启后调用方要按新地址重写接上代理的客户端
-    /// （`mode::controller::resync_route`）。
-    pub async fn update_global_config(&self, config: &GlobalProxyConfig) -> Result<bool, String> {
-        let previous = self
-            .db
-            .get_global_proxy_config()
-            .await
-            .map_err(|e| format!("获取全局代理配置失败: {e}"))?;
-
-        self.db
-            .update_global_proxy_config(config.clone())
-            .await
-            .map_err(|e| format!("保存全局代理配置失败: {e}"))?;
-
-        let require_restart = config.listen_address != previous.listen_address
-            || config.listen_port != previous.listen_port;
-        self.apply_saved_config(require_restart, previous).await
-    }
-
-    /// 让运行中的服务用上刚写进库的配置：地址或端口变了就重启（返回 true），否则实时应用。
-    /// 服务没在跑时什么都不做。新地址绑不上就把 `previous` 写回库、按旧地址重新拉起，让
-    /// 「保存失败」就是什么都没变：服务停着不管的话，下一次保存会因为没在跑而假成功，
-    /// 客户端也还指着旧地址。
-    async fn apply_saved_config(
-        &self,
-        require_restart: bool,
-        previous: GlobalProxyConfig,
-    ) -> Result<bool, String> {
-        let mut server_guard = self.server.write().await;
-        if server_guard.is_none() {
-            return Ok(false);
-        }
-        let new_config = self
-            .db
-            .get_listen_config()
-            .await
-            .map_err(|e| format!("获取代理配置失败: {e}"))?;
-
-        if !require_restart {
-            if let Some(server) = server_guard.as_ref() {
-                server.apply_runtime_config(&new_config).await;
-                log::info!("代理配置已实时应用，无需重启代理服务器");
-            }
-            return Ok(false);
-        }
-
-        if let Some(server) = server_guard.take() {
-            server
-                .stop()
-                .await
-                .map_err(|e| format!("重启前停止代理服务器失败: {e}"))?;
-        }
-
-        let error = match self.start_with(&new_config).await {
-            Ok(server) => {
-                *server_guard = Some(server);
-                log::info!("代理配置已更新，服务器已自动重启应用最新配置");
-                return Ok(true);
-            }
-            Err(error) => format!("重启代理服务器失败: {error}"),
-        };
-
-        log::warn!("{error}，恢复原配置并重新启动");
-        match self.restore_and_start(previous).await {
-            Ok(server) => {
-                *server_guard = Some(server);
-                Err(format!("{error}；已按原配置重新启动"))
-            }
-            Err(restore_error) => Err(format!("{error}；恢复原配置也失败: {restore_error}")),
-        }
-    }
-
-    /// 按 `config` 起一个新服务，动态端口回写进库。
-    async fn start_with(&self, config: &ProxyConfig) -> Result<ProxyServer, String> {
-        let app_handle = self.app_handle.read().await.clone();
-        let server = ProxyServer::new_with_locks(
-            config.clone(),
-            self.db.clone(),
-            app_handle,
-            self.switch_locks.clone(),
-            self.codex_oauth.clone(),
-        );
-        let info = server.start().await.map_err(|e| e.to_string())?;
-        if let Err(e) = self
-            .persist_ephemeral_listen_port_if_needed(config, info.port)
-            .await
-        {
-            let _ = server.stop().await;
-            return Err(e);
-        }
-        Ok(server)
-    }
-
-    async fn restore_and_start(&self, previous: GlobalProxyConfig) -> Result<ProxyServer, String> {
-        self.db
-            .update_global_proxy_config(previous)
-            .await
-            .map_err(|e| format!("恢复原代理配置失败: {e}"))?;
-        let config = self
-            .db
-            .get_listen_config()
-            .await
-            .map_err(|e| format!("获取代理配置失败: {e}"))?;
-        self.start_with(&config).await
-    }
-
-    /// 检查服务器是否正在运行
-    pub(crate) async fn prepare_cpa(
-        &self,
-        app: &AppType,
-        route: &Provider,
-        stack: &crate::mode::state::StackState,
-    ) -> Result<PreparedCpa, String> {
         #[cfg(any(test, feature = "test-hooks"))]
         if self.cpa_lifecycle_mock {
-            return Ok(PreparedCpa::FileTransactionTest);
+            let cfg = self.resident_cpa.server_config().await;
+            return Ok(ProxyStatus {
+                running: true,
+                address: cfg.listen_address,
+                port: cfg.listen_port,
+                ..Default::default()
+            });
         }
-        self.server
-            .read()
-            .await
-            .as_ref()
-            .ok_or("Local routing is not running")?
-            .prepare_cpa(app, route, stack)
-            .await
-            .map(PreparedCpa::Real)
-    }
-
-    pub(crate) async fn publish_cpa(&self, prepared: PreparedCpa) {
-        match prepared {
-            PreparedCpa::Real(prepared) => {
-                if let Some(server) = self.server.read().await.as_ref() {
-                    server.publish_cpa(prepared).await;
-                }
-            }
-            #[cfg(any(test, feature = "test-hooks"))]
-            PreparedCpa::FileTransactionTest => {}
-        }
+        let st = self.resident_cpa.status().await;
+        let uptime_seconds = st
+            .started_at
+            .as_deref()
+            .and_then(|ts| chrono::DateTime::parse_from_rfc3339(ts).ok())
+            .map(|dt| {
+                let now = chrono::Utc::now();
+                now.signed_duration_since(dt.with_timezone(&chrono::Utc))
+                    .num_seconds()
+                    .max(0) as u64
+            })
+            .unwrap_or(0);
+        Ok(ProxyStatus {
+            running: st.running,
+            address: st.host.unwrap_or(st.configured_host),
+            port: st.port.unwrap_or(st.configured_port),
+            uptime_seconds,
+            last_error: st.last_error,
+            ..Default::default()
+        })
     }
 
     pub async fn is_running(&self) -> bool {
-        self.server.read().await.is_some()
+        #[cfg(any(test, feature = "test-hooks"))]
+        if self.cpa_lifecycle_mock {
+            return true;
+        }
+        self.resident_cpa.is_running().await
     }
 
-    /// 同 [`Self::is_running`]，但不等锁：托盘菜单这种同步路径用。正在启动 / 停止、拿不到锁时
-    /// 为 `None`（按「不知道」处理，不报问题）。
+    /// 非阻塞检查常驻 CPA 是否运行（托盘菜单用）。
     pub fn running_now(&self) -> Option<bool> {
-        self.server.try_read().ok().map(|server| server.is_some())
-    }
-
-    /// Refresh the CPA configuration after retry policy or queue changes.
-    pub async fn refresh_cpa(&self, app: &AppType) -> Result<(), String> {
-        if let Some(server) = self.server.read().await.as_ref() {
-            server.refresh_cpa(app).await;
+        #[cfg(any(test, feature = "test-hooks"))]
+        if self.cpa_lifecycle_mock {
+            return Some(true);
         }
-        Ok(())
+        self.resident_cpa.running_now()
     }
 
-    pub async fn invalidate_cpa_namespace(&self, namespace: &str) {
-        if let Some(server) = self.server.read().await.as_ref() {
-            server.invalidate_cpa_namespace(namespace).await;
-        }
-    }
-
-    pub async fn cpa_diagnostics(&self) -> crate::cpa::gateway::CpaDiagnosticsSnapshot {
-        if let Some(server) = self.server.read().await.as_ref() {
-            server.cpa_diagnostics().await
-        } else {
-            crate::cpa::gateway::CpaDiagnosticsSnapshot {
-                pending_usage_files: crate::cpa::spool::pending_count().unwrap_or(0),
-                kernels: Vec::new(),
-            }
-        }
-    }
-
-    pub async fn cpa_read_logs(&self, namespace: &str, max_lines: usize) -> Result<String, String> {
-        self.server
-            .read()
-            .await
-            .as_ref()
-            .ok_or("Local routing is not running")?
-            .cpa_read_logs(namespace, max_lines)
-            .await
-    }
-
-    pub async fn cpa_restart_namespace(&self, namespace: &str) -> Result<(), String> {
-        self.server
-            .read()
-            .await
-            .as_ref()
-            .ok_or("Local routing is not running")?
-            .cpa_restart_namespace(namespace)
-            .await
-    }
-
-    pub async fn cpa_provider_health(
-        &self,
-        namespace: &str,
-    ) -> Result<Vec<crate::cpa::kernel::CpaProviderCredentialStatus>, String> {
-        if let Some(server) = self.server.read().await.as_ref() {
-            server.cpa_provider_health(namespace).await
-        } else {
-            Ok(Vec::new())
-        }
-    }
-
-    pub async fn cpa_reset_provider_cooldown(
-        &self,
-        namespace: &str,
-        provider_id: &str,
-    ) -> Result<(), String> {
-        self.server
-            .read()
-            .await
-            .as_ref()
-            .ok_or("Local routing is not running")?
-            .cpa_reset_provider_cooldown(namespace, provider_id)
-            .await
-    }
-
-    /// 移出故障转移队列：DB 清掉它的健康状态，运行中的路由也丢掉它的熔断器，
-    /// 再加回队列时路由和卡片显示的一样是健康的。
     pub async fn remove_from_failover_queue(
         &self,
         app_type: &AppType,
         provider_id: &str,
     ) -> Result<(), crate::error::AppError> {
         self.db.remove_from_failover_queue(app_type, provider_id)?;
-        let _ = self.refresh_cpa(app_type).await;
         Ok(())
     }
 
-    /// 清掉一个应用的健康状态，DB 和运行中路由的熔断器一起清。
     pub async fn clear_provider_health_for_app(
         &self,
         app_type: &AppType,
     ) -> Result<(), crate::error::AppError> {
         self.db.clear_provider_health_for_app(app_type).await?;
-        let _ = self.refresh_cpa(app_type).await;
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    async fn seed_distinct_app_proxy_configs(db: &Database) -> Vec<Value> {
-        let mut configs = Vec::new();
-        for (app, retries) in [
-            (AppType::Claude, 6),
-            (AppType::Codex, 0),
-            (AppType::Gemini, 2),
-            (AppType::GrokBuild, 3),
-        ] {
-            let mut config = db.get_proxy_config_for_app(&app).await.unwrap();
-            config.enabled = retries % 2 == 0;
-            config.auto_failover_enabled = retries % 2 != 0;
-            config.max_retries = retries;
-            config.streaming_first_byte_timeout = 30 + retries;
-            config.streaming_idle_timeout = 90 + retries;
-            config.non_streaming_timeout = 300 + retries;
-            config.circuit_failure_threshold = 5 + retries;
-            configs.push(serde_json::to_value(&config).unwrap());
-            db.update_proxy_config_for_app(config).await.unwrap();
-        }
-        configs
-    }
-
-    async fn assert_app_proxy_configs_unchanged(db: &Database, configs: &[Value]) {
-        for expected in configs {
-            let app: AppType = expected["appType"].as_str().unwrap().parse().unwrap();
-            let actual = db.get_proxy_config_for_app(&app).await.unwrap();
-            assert_eq!(serde_json::to_value(actual).unwrap(), *expected, "{app}");
-        }
-    }
-
-    #[tokio::test]
-    async fn ephemeral_port_preserves_app_proxy_configs() {
-        let db = Arc::new(Database::memory().unwrap());
-        let configs = seed_distinct_app_proxy_configs(&db).await;
-        let service = ProxyService::new(db.clone());
-        let mut config = db.get_listen_config().await.unwrap();
-        config.listen_port = 0;
-        let mut expected_global = db.get_global_proxy_config().await.unwrap();
-        expected_global.listen_port = 23456;
-
-        service
-            .persist_ephemeral_listen_port_if_needed(&config, 23456)
-            .await
-            .unwrap();
-
-        assert_app_proxy_configs_unchanged(&db, &configs).await;
-        assert_eq!(
-            serde_json::to_value(db.get_global_proxy_config().await.unwrap()).unwrap(),
-            serde_json::to_value(expected_global).unwrap()
-        );
-
-        config.listen_port = 23456;
-        service
-            .persist_ephemeral_listen_port_if_needed(&config, 34567)
-            .await
-            .unwrap();
-        assert_eq!(
-            db.get_global_proxy_config().await.unwrap().listen_port,
-            23456
-        );
-        assert_app_proxy_configs_unchanged(&db, &configs).await;
-    }
-
-    #[tokio::test]
-    async fn update_global_config_preserves_app_proxy_configs() {
-        let db = Arc::new(Database::memory().unwrap());
-        let configs = seed_distinct_app_proxy_configs(&db).await;
-        let service = ProxyService::new(db.clone());
-        let mut global = db.get_global_proxy_config().await.unwrap();
-        global.enable_logging = !global.enable_logging;
-        global.listen_port = 23456;
-
-        let restarted = service.update_global_config(&global).await.unwrap();
-
-        assert!(!restarted, "服务没在跑，不该报重启");
-        assert_app_proxy_configs_unchanged(&db, &configs).await;
-        assert_eq!(
-            serde_json::to_value(db.get_global_proxy_config().await.unwrap()).unwrap(),
-            serde_json::to_value(global).unwrap()
-        );
-    }
-
-    /// 新端口绑不上时「保存失败」要等于什么都没变：库里还是旧端口、服务还在旧端口上跑。
-    /// 服务停着不管的话，下一次保存会因为「没在跑」直接假成功。
-    #[tokio::test]
-    async fn failed_restart_restores_previous_config_and_server() {
-        let db = Arc::new(Database::memory().unwrap());
-        let service = ProxyService::new(db.clone());
-        let mut global = db.get_global_proxy_config().await.unwrap();
-        global.listen_address = "127.0.0.1".to_string();
-        global.listen_port = 0;
-        db.update_global_proxy_config(global).await.unwrap();
-        let running_port = service.start().await.unwrap().port;
-        assert_ne!(running_port, 0);
-
-        // 占住另一个端口，让重启时绑定失败
-        let blocker = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let taken_port = blocker.local_addr().unwrap().port();
-        let mut attempt = db.get_global_proxy_config().await.unwrap();
-        attempt.listen_port = taken_port;
-
-        let error = service
-            .update_global_config(&attempt)
-            .await
-            .expect_err("binding a taken port must fail");
-        assert!(error.contains("重启代理服务器失败"), "{error}");
-
-        assert_eq!(
-            db.get_global_proxy_config().await.unwrap().listen_port,
-            running_port,
-            "库里应回到原端口"
-        );
-        let status = service.get_status().await.unwrap();
-        assert!(status.running, "服务应按原配置重新拉起");
-        assert_eq!(status.port, running_port);
-
-        // 再保存一次不再假成功：服务在跑，配置没变就实时应用
-        let again = db.get_global_proxy_config().await.unwrap();
-        assert!(!service.update_global_config(&again).await.unwrap());
-        assert!(service.is_running().await);
-        service.stop().await.unwrap();
-        drop(blocker);
     }
 }

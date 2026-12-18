@@ -104,6 +104,47 @@ impl Default for ProviderAuth {
     }
 }
 
+/// CPA 路由池中的单条模型别名映射（`api-keys.<protocol>[].models[]`）。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CpaModelAlias {
+    /// 上游真实模型名。
+    pub name: String,
+    /// 客户端请求时使用的别名（留空则与上游同名）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alias: Option<String>,
+}
+
+/// 统一供应商加入常驻 CPA 路由池的配置（单向同步至 CPA `/v8/management/config/api-keys`）。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CpaPoolConfig {
+    /// 是否将此供应商同步到 CPA 路由池。
+    #[serde(default)]
+    pub enabled: bool,
+    /// 可选模型前缀（如 `"my-relay"`，请求 `"my-relay/claude-sonnet-4"` 时定向路由）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+    /// 优先级（数值越大越优先）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<i32>,
+    /// 加权轮询权重（默认 1，最大 1,000,000）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weight: Option<u32>,
+    /// 显式模型映射与别名列表。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<CpaModelAlias>,
+    /// 排除路由的模型名或通配符模式。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub excluded_models: Vec<String>,
+    /// 单供应商冷却开关覆盖。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disable_cooling: Option<bool>,
+    /// 单供应商请求重试轮数覆盖。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request_retry: Option<i32>,
+}
+
 /// 统一供应商库保存的规范化连接体（与具体 Agent 配置文件格式解耦）。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -128,6 +169,9 @@ pub struct UnifiedConnection {
     /// 可选推荐默认模型。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_model: Option<String>,
+    /// 常驻 CPA 路由池配置（仅对 API Key 供应商生效，单向同步到 CPA `/v8/management/config/api-keys`）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpa_pool: Option<CpaPoolConfig>,
 }
 
 /// 统一供应商库一等实体（单一事实源，无 `app_type` 分裂）。

@@ -174,36 +174,6 @@ pub fn unify_codex_session_history() -> bool {
     read_settings().unify_codex_session_history
 }
 
-pub fn codex_stack_classic_tools() -> bool {
-    read_settings().codex_stack_classic_tools
-}
-
-/// Codex 聚合模式下的子 agent 设置：(模型 slug, 推理强度)，空串当作没设。
-pub fn codex_stack_subagent() -> (Option<String>, Option<String>) {
-    let settings = read_settings();
-    let non_empty = |value: &Option<String>| {
-        value
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(str::to_string)
-    };
-    (
-        non_empty(&settings.codex_stack_subagent_model),
-        non_empty(&settings.codex_stack_subagent_reasoning_effort),
-    )
-}
-
-/// Codex 聚合模式下的自动审批模型 slug，空串当作没设。
-pub fn codex_stack_auto_review_model() -> Option<String> {
-    read_settings()
-        .codex_stack_auto_review_model
-        .as_deref()
-        .map(str::trim)
-        .filter(|model| !model.is_empty())
-        .map(str::to_string)
-}
-
 // ===== 当前供应商管理函数 =====
 
 /// 获取指定应用类型的当前供应商 ID（从本地 settings 读取）

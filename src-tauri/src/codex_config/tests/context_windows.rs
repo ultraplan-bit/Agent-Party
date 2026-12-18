@@ -79,29 +79,6 @@ fn gemini_context_windows_and_compaction_limits_agree_in_every_catalog_mode() {
             );
             assert_eq!(single["models"][1]["context_window"], 128_000);
 
-            let stacked = plan_codex_stack_catalog(
-                CodexStackRoute::ThirdParty(CodexCatalogRow {
-                    settings: &json!({}),
-                    config_text: "",
-                    profile,
-                }),
-                &[CodexStackCatalogMember {
-                    key: "gemini",
-                    provider_name: "Gemini",
-                    row: CodexCatalogRow {
-                        settings: &settings,
-                        config_text: "",
-                        profile,
-                    },
-                }],
-                false,
-            )
-            .unwrap();
-            let model = &stacked["models"][0];
-            assert_eq!(model["slug"], "ccs-gemini/gemini-3.8-flash-high");
-            assert_eq!(model["context_window"], window);
-            assert_eq!(model["auto_compact_token_limit"], window * 9 / 10);
-
             let global = codex_model_catalog_from_settings(
                 &settings,
                 "model_context_window = 512000\nmodel_auto_compact_token_limit = 400000\n",

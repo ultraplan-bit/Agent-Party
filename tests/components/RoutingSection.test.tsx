@@ -1,18 +1,34 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RoutingSection } from "@/components/settings/sections/RoutingSection";
-import type { AppMode, GlobalProxyConfig } from "@/types/proxy";
+import type { AppMode } from "@/types/proxy";
+import type { ResidentCpaStatus } from "@/lib/api/cpa";
 
 const state = vi.hoisted(() => ({
   apps: ["codex"] as string[],
   modes: {} as Record<string, { mode: AppMode; routeProviderId?: string }>,
-  running: false,
-  config: undefined as GlobalProxyConfig | undefined,
+  resident: {
+    state: "running",
+    running: true,
+    version: "8.1.29",
+    host: "127.0.0.1",
+    port: 8317,
+    configuredHost: "127.0.0.1",
+    configuredPort: 8317,
+    pid: 100,
+    pluginSupport: true,
+    pluginsEnabled: true,
+    startedAt: "2026-12-18T00:00:00Z",
+    restartCount: 0,
+    lastError: null,
+    dataDir: "/cpa",
+  } as ResidentCpaStatus,
   clientHost: "",
   providersQueryOptions: vi.fn((app: string) => ({
     queryKey: ["providers", app],
   })),
-  stop: vi.fn(),
+  updateRouting: vi.fn(),
+  createExternalKey: vi.fn(),
   stopWithRestore: vi.fn(),
 }));
 
@@ -34,70 +50,70 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
     })),
 }));
 vi.mock("@/lib/query/proxy", () => ({
-  useProxyStatusQuery: () => ({ data: { running: state.running } }),
-  useGlobalProxyConfig: () => ({ data: state.config }),
-  useUpdateGlobalProxyConfig: () => ({ mutateAsync: vi.fn() }),
   useProxyClientHost: () => ({ data: state.clientHost }),
-  useSetProxyClientHost: () => ({ mutateAsync: vi.fn() }),
+  useSetProxyClientHost: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
+vi.mock("@/lib/query/cpa", () => ({
+  useCpaResidentStatus: () => ({ data: state.resident }),
+  useCpaRoutingConfig: () => ({
+    data: {
+      strategy: "round-robin",
+      "session-affinity": false,
+      "session-affinity-ttl": "1h",
+      "force-model-prefix": false,
+      retry: { "request-retry": 3, "max-retry-interval": 30 },
+      cooldown: { "disable-cooling": false },
+    },
+  }),
+  useUpdateCpaRoutingConfig: () => ({
+    mutateAsync: state.updateRouting,
+    isPending: false,
+  }),
+  useCpaExternalKeys: () => ({ data: [] }),
+  useCreateCpaExternalKey: () => ({
+    mutateAsync: state.createExternalKey,
+    isPending: false,
+  }),
+  useDeleteCpaExternalKey: () => ({ mutate: vi.fn(), isPending: false }),
+  useToggleCpaExternalKey: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("@/hooks/useProxyStatus", () => ({
   useProxyStatus: () => ({
-    startProxyServer: vi.fn(),
-    stopProxyServer: state.stop,
     stopWithRestore: state.stopWithRestore,
     isPending: false,
   }),
 }));
-vi.mock("@/components/proxy/AutoFailoverConfigPanel", () => ({
-  AutoFailoverConfigPanel: ({ appType }: { appType: string }) => (
-    <div data-testid="failover-config">{appType}</div>
-  ),
-}));
 vi.mock("@/components/settings/CpaCoreSection", () => ({
   CpaCoreSection: () => <div data-testid="cpa-core" />,
 }));
-vi.mock("@/components/settings/UniversalGatewaySection", () => ({
-  UniversalGatewaySection: ({ proxyOrigin }: { proxyOrigin: string }) => (
-    <div data-testid="universal-gateway">{proxyOrigin}/gateway/v1</div>
-  ),
-}));
 
-describe("RoutingSection Agent availability", () => {
+describe("RoutingSection unified CPA routing & gateway settings", () => {
   beforeEach(() => {
     state.apps = ["codex"];
     state.modes = {};
-    state.running = false;
-    state.config = undefined;
+    state.resident = {
+      ...state.resident,
+      host: "127.0.0.1",
+      port: 8317,
+      configuredHost: "127.0.0.1",
+      configuredPort: 8317,
+      running: true,
+    };
     state.clientHost = "";
     state.providersQueryOptions.mockClear();
+    state.updateRouting.mockReset().mockResolvedValue(undefined);
+    state.createExternalKey.mockReset();
+    state.stopWithRestore.mockReset();
   });
 
-  it("only exposes available routing Agents and replaces a stale failover selection", () => {
-    state.apps = ["codex", "gemini"];
-    const view = render(<RoutingSection onOpenApp={vi.fn()} />);
+  it("renders CPA core, native routing policy controls, and external access URLs", () => {
+    render(<RoutingSection onOpenApp={vi.fn()} />);
     expect(screen.getByTestId("cpa-core")).toBeInTheDocument();
-    expect(screen.queryByText("settings.advanced.rectifier.title")).toBeNull();
-    expect(screen.getByTestId("failover-config")).toHaveTextContent("codex");
-    expect(screen.queryByRole("button", { name: "Claude Code" })).toBeNull();
-    expect(state.providersQueryOptions.mock.calls.map(([app]) => app)).toEqual([
-      "codex",
-      "gemini",
-    ]);
-
-    fireEvent.click(screen.getByRole("button", { name: "Gemini CLI" }));
-    expect(screen.getByTestId("failover-config")).toHaveTextContent("gemini");
-    state.apps = ["codex"];
-    view.rerender(<RoutingSection onOpenApp={vi.fn()} />);
-    expect(screen.getByTestId("failover-config")).toHaveTextContent("codex");
-    expect(screen.queryByRole("button", { name: "Gemini CLI" })).toBeNull();
-
-    state.apps = [];
-    view.rerender(<RoutingSection onOpenApp={vi.fn()} />);
-    expect(screen.queryByTestId("failover-config")).toBeNull();
+    expect(screen.getByText("http://127.0.0.1:8317/v1")).toBeInTheDocument();
+    expect(screen.getByText("http://127.0.0.1:8317")).toBeInTheDocument();
   });
 
-  it("hides unavailable running Agents without permitting a global stop to affect them", () => {
-    state.running = true;
+  it("hides unavailable running Agents and prevents exitAll from affecting hidden Agents", () => {
     state.modes = {
       claude: { mode: "route", routeProviderId: "route" },
       codex: { mode: "route", routeProviderId: "route" },
@@ -110,13 +126,8 @@ describe("RoutingSection Agent availability", () => {
     );
     expect(onOpenApp).toHaveBeenCalledWith("codex");
     expect(
-      screen.getByRole("button", { name: "routingSettings.stop" }),
-    ).toHaveAttribute("aria-disabled", "true");
-    expect(
       screen.queryByRole("button", { name: "routingSettings.exitAll" }),
     ).toBeNull();
-    expect(state.stop).not.toHaveBeenCalled();
-    expect(state.stopWithRestore).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -124,18 +135,16 @@ describe("RoutingSection Agent availability", () => {
     { listen: "::1", client: "", host: "[::1]" },
     { listen: "127.0.0.1", client: "2001:db8::1", host: "[2001:db8::1]" },
   ])(
-    "renders a valid IPv6 gateway endpoint for $listen / $client",
+    "renders a valid IPv6 CPA endpoint for $listen / $client",
     ({ listen, client, host }) => {
-      state.config = {
-        listenAddress: listen,
-        listenPort: 15721,
-        enableLogging: false,
-      } as GlobalProxyConfig;
+      state.resident = {
+        ...state.resident,
+        host: listen,
+        port: 8317,
+      };
       state.clientHost = client;
       render(<RoutingSection onOpenApp={vi.fn()} />);
-      expect(screen.getByTestId("universal-gateway")).toHaveTextContent(
-        `http://${host}:15721/gateway/v1`,
-      );
+      expect(screen.getByText(`http://${host}:8317/v1`)).toBeInTheDocument();
     },
   );
 });
