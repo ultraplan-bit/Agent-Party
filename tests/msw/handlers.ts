@@ -632,12 +632,79 @@ export const handlers = [
   http.post(`${TAURI_ENDPOINT}/get_global_proxy_url`, () => success(null)),
   http.post(`${TAURI_ENDPOINT}/get_cpa_core_status`, () =>
     success({
-      installed: false,
-      version: "8.1.3",
-      path: null,
+      installed: true,
+      bundled: true,
+      version: "8.1.29",
+      path: "/cpa/core/cli-proxy-api",
       platformSupported: true,
       target: "windows-x86_64",
     }),
+  ),
+  http.post(`${TAURI_ENDPOINT}/get_cpa_resident_status`, () =>
+    success({
+      state: "running",
+      running: true,
+      version: "8.1.29",
+      host: "127.0.0.1",
+      port: 8317,
+      configuredHost: "127.0.0.1",
+      configuredPort: 8317,
+      pid: 4242,
+      pluginSupport: true,
+      pluginsEnabled: true,
+      startedAt: "2026-12-18T00:00:00Z",
+      restartCount: 0,
+      lastError: null,
+      dataDir: "/cpa",
+    }),
+  ),
+  http.post(`${TAURI_ENDPOINT}/restart_cpa_resident`, () =>
+    success({
+      state: "running",
+      running: true,
+      version: "8.1.29",
+      host: "127.0.0.1",
+      port: 8317,
+      configuredHost: "127.0.0.1",
+      configuredPort: 8317,
+      pid: 4243,
+      pluginSupport: true,
+      pluginsEnabled: true,
+      startedAt: "2026-12-18T00:01:00Z",
+      restartCount: 0,
+      lastError: null,
+      dataDir: "/cpa",
+    }),
+  ),
+  http.post(`${TAURI_ENDPOINT}/get_cpa_resident_logs`, () => success("")),
+  http.post(`${TAURI_ENDPOINT}/get_cpa_resident_server_config`, () =>
+    success({ listenAddress: "127.0.0.1", listenPort: 8317 }),
+  ),
+  http.post(
+    `${TAURI_ENDPOINT}/set_cpa_resident_server_config`,
+    async ({ request }) => {
+      const { config } = await withJson<{
+        config?: { listenAddress?: string; listenPort?: number };
+      }>(request);
+      const host = config?.listenAddress || "127.0.0.1";
+      const port = config?.listenPort || 8317;
+      return success({
+        state: "running",
+        running: true,
+        version: "8.1.29",
+        host,
+        port,
+        configuredHost: host,
+        configuredPort: port,
+        pid: 4244,
+        pluginSupport: true,
+        pluginsEnabled: true,
+        startedAt: "2026-12-18T00:02:00Z",
+        restartCount: 0,
+        lastError: null,
+        dataDir: "/cpa",
+      });
+    },
   ),
   http.post(`${TAURI_ENDPOINT}/get_cpa_diagnostics`, () =>
     success({ pendingUsageFiles: 0, kernels: [] }),

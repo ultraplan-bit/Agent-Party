@@ -7,11 +7,60 @@ use crate::cpa::{
     gateway::{CpaDiagnosticsSnapshot, GATEWAY_NAMESPACE},
     kernel::CpaProviderCredentialStatus,
     policy::{load_routing_policy, save_routing_policy, CpaRoutingPolicy},
-    universal::{
-        self, UniversalGatewayApiKey, UniversalGatewayConfig,
-    },
+    resident::{load_server_config, save_server_config, CpaServerConfig, ResidentCpaStatus},
+    universal::{self, UniversalGatewayApiKey, UniversalGatewayConfig},
 };
 use crate::store::AppState;
+
+#[tauri::command]
+pub async fn get_cpa_resident_status(
+    state: tauri::State<'_, AppState>,
+) -> Result<ResidentCpaStatus, String> {
+    Ok(state.resident_cpa.status().await)
+}
+
+#[tauri::command]
+pub async fn restart_cpa_resident(
+    state: tauri::State<'_, AppState>,
+) -> Result<ResidentCpaStatus, String> {
+    state.resident_cpa.restart().await
+}
+
+#[tauri::command]
+pub async fn get_cpa_resident_logs(
+    state: tauri::State<'_, AppState>,
+    max_lines: Option<usize>,
+) -> Result<String, String> {
+    let limit = max_lines.unwrap_or(200).clamp(1, 1000);
+    let manager = state.resident_cpa.clone();
+    tauri::async_runtime::spawn_blocking(move || manager.read_logs(limit))
+        .await
+        .map_err(|e| format!("读取常驻 CPA 日志失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn get_cpa_resident_server_config(
+    state: tauri::State<'_, AppState>,
+) -> Result<CpaServerConfig, String> {
+    let db = state.db.clone();
+    tauri::async_runtime::spawn_blocking(move || load_server_config(&db))
+        .await
+        .map_err(|e| format!("读取常驻 CPA 监听配置失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn set_cpa_resident_server_config(
+    state: tauri::State<'_, AppState>,
+    config: CpaServerConfig,
+) -> Result<ResidentCpaStatus, String> {
+    let validated = config.validated()?;
+    let db = state.db.clone();
+    let to_save = validated.clone();
+    let saved = tauri::async_runtime::spawn_blocking(move || save_server_config(&db, to_save))
+        .await
+        .map_err(|e| format!("保存常驻 CPA 监听配置失败: {e}"))??;
+    state.resident_cpa.reconfigure_and_restart(saved).await
+}
 
 fn require_cpa_app(app_type: &str) -> Result<AppType, String> {
     let app = AppType::from_str(app_type).map_err(|error| format!("无效的应用类型: {error}"))?;

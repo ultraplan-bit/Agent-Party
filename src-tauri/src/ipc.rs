@@ -4,9 +4,12 @@ use crate::{commands, cpa, tray, tray_panel};
 pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder.invoke_handler(tauri::generate_handler![
         cpa::install::get_cpa_core_status,
-        cpa::install::install_cpa_core,
-        cpa::install::uninstall_cpa_core,
         cpa::install::reinstall_cpa_core,
+        commands::get_cpa_resident_status,
+        commands::restart_cpa_resident,
+        commands::get_cpa_resident_logs,
+        commands::get_cpa_resident_server_config,
+        commands::set_cpa_resident_server_config,
         commands::get_cpa_diagnostics,
         commands::get_cpa_runtime_logs,
         commands::restart_cpa_kernel,

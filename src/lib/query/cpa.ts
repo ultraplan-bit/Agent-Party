@@ -4,9 +4,12 @@ import {
   cpaCoreQueryKey,
   cpaDiagnosticsQueryKey,
   cpaProviderHealthQueryKey,
+  cpaResidentQueryKey,
+  cpaResidentServerConfigQueryKey,
   cpaRoutingPolicyQueryKey,
   universalGatewayQueryKey,
   type CpaRoutingPolicy,
+  type CpaServerConfig,
   type UniversalGatewayConfig,
 } from "@/lib/api/cpa";
 
@@ -20,12 +23,48 @@ export function useCpaCoreStatus(enabled = true) {
   });
 }
 
-export function useInstallCpaCore() {
+export function useCpaResidentStatus(enabled = true) {
+  return useQuery({
+    queryKey: cpaResidentQueryKey,
+    queryFn: cpaApi.residentStatus,
+    enabled,
+    refetchInterval: enabled ? 10_000 : false,
+    retry: false,
+  });
+}
+
+export function useRestartCpaResident() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: cpaApi.install,
+    mutationFn: cpaApi.restartResident,
     onSuccess: (data) => {
-      client.setQueryData(cpaCoreQueryKey, data);
+      client.setQueryData(cpaResidentQueryKey, data);
+      void client.invalidateQueries({ queryKey: cpaDiagnosticsQueryKey });
+    },
+  });
+}
+
+export function useCpaResidentServerConfig(enabled = true) {
+  return useQuery({
+    queryKey: cpaResidentServerConfigQueryKey,
+    queryFn: cpaApi.getResidentServerConfig,
+    enabled,
+    retry: false,
+  });
+}
+
+export function useSetCpaResidentServerConfig() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (config: CpaServerConfig) =>
+      cpaApi.setResidentServerConfig(config),
+    onSuccess: (status, config) => {
+      client.setQueryData(cpaResidentQueryKey, status);
+      client.setQueryData(cpaResidentServerConfigQueryKey, {
+        listenAddress: status.configuredHost || config.listenAddress,
+        listenPort: status.configuredPort || config.listenPort,
+      });
+      void client.invalidateQueries({ queryKey: cpaDiagnosticsQueryKey });
     },
   });
 }
@@ -104,23 +143,13 @@ export function useRestartCpaKernel() {
   });
 }
 
-export function useUninstallCpaCore() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: cpaApi.uninstall,
-    onSuccess: (data) => {
-      client.setQueryData(cpaCoreQueryKey, data);
-      void client.invalidateQueries({ queryKey: cpaDiagnosticsQueryKey });
-    },
-  });
-}
-
 export function useReinstallCpaCore() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: cpaApi.reinstall,
     onSuccess: (data) => {
       client.setQueryData(cpaCoreQueryKey, data);
+      void client.invalidateQueries({ queryKey: cpaResidentQueryKey });
       void client.invalidateQueries({ queryKey: cpaDiagnosticsQueryKey });
     },
   });

@@ -5,19 +5,22 @@ use std::{
     net::TcpListener,
     path::{Path, PathBuf},
     process::Stdio,
+    sync::Arc,
     time::Duration,
 };
 
 use process_wrap::tokio::{KillOnDrop, TokioChildWrapper, TokioCommandWrap};
 use regex::Regex;
+use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tempfile::TempDir;
-use tokio::{process::Command, time::Instant};
+use tokio::{process::Command, sync::Mutex, time::Instant};
 
 use super::{config::CpaPlan, oauth, CORE_VERSION};
 
 const MAX_LOG_READ_BYTES: u64 = 256 * 1024;
+const ETAG_MAX_ATTEMPTS: usize = 3;
 
 /// Raw credential entry returned by CPA `GET /v8/management/credentials`.
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -48,32 +51,300 @@ pub(crate) struct CpaRawCredential {
     pub failed: u64,
 }
 
-/// Cloneable authenticated client for CPA `/v8/management/*` endpoints.
-/// Allows concurrent credential health inspection and cooldown resets without
-/// blocking the kernel's background usage-draining loop.
+/// Structured response from a CPA `/v8/management/*` endpoint.
+#[derive(Debug, Clone)]
+pub struct ManagementResponse {
+    pub status: reqwest::StatusCode,
+    pub etag: Option<String>,
+    pub version: Option<String>,
+    pub plugin_support: Option<bool>,
+    pub body: Value,
+}
+
+/// Cloneable authenticated client for CPA `/v8/management/*` endpoints with
+/// serialized `ETag` / `If-Match` concurrency protection for config writes.
 #[derive(Clone)]
-pub(crate) struct CpaManagementClient {
+pub struct CpaManagementClient {
     client: reqwest::Client,
     origin: String,
     management_key: String,
+    config_write_lock: Arc<Mutex<()>>,
 }
 
 impl CpaManagementClient {
-    pub(crate) async fn list_credentials(&self) -> Result<Vec<CpaRawCredential>, String> {
-        let response = self
+    pub fn new(client: reqwest::Client, origin: String, management_key: String) -> Self {
+        Self {
+            client,
+            origin,
+            management_key,
+            config_write_lock: Arc::new(Mutex::new(())),
+        }
+    }
+
+    pub fn origin(&self) -> &str {
+        &self.origin
+    }
+
+    fn normalize_management_path(path: &str) -> Result<String, String> {
+        let trimmed = path.trim();
+        if trimmed.is_empty() || trimmed.contains('\\') || trimmed.chars().any(|c| c.is_control()) {
+            return Err("Invalid CPA management endpoint path".into());
+        }
+        let path_only = trimmed.split('?').next().unwrap_or(trimmed);
+        if path_only.split('/').any(|seg| matches!(seg, "." | "..")) {
+            return Err("Invalid CPA management endpoint path".into());
+        }
+        if trimmed.starts_with("/v8/management/") || trimmed == "/v8/management" {
+            Ok(trimmed.to_string())
+        } else if trimmed.starts_with('/') {
+            Ok(format!("/v8/management{trimmed}"))
+        } else {
+            Ok(format!("/v8/management/{trimmed}"))
+        }
+    }
+
+    pub async fn request_json(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+        if_match: Option<&str>,
+        extra_headers: &[(&str, &str)],
+    ) -> Result<ManagementResponse, String> {
+        let normalized = Self::normalize_management_path(path)?;
+        let url = format!("{}{normalized}", self.origin);
+        let mut req = self
             .client
-            .get(format!("{}/v8/management/credentials", self.origin))
+            .request(method, url)
             .bearer_auth(&self.management_key)
-            .timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(10));
+        if let Some(etag) = if_match.filter(|value| !value.trim().is_empty()) {
+            req = req.header(reqwest::header::IF_MATCH, etag);
+        }
+        for (name, value) in extra_headers {
+            req = req.header(*name, *value);
+        }
+        if let Some(payload) = body {
+            req = req.json(payload);
+        }
+        let response = req
             .send()
             .await
-            .and_then(reqwest::Response::error_for_status)
-            .map_err(|_| "Read CPA credentials failed".to_string())?;
-        let payload: Value = response
-            .json()
+            .map_err(|_| format!("CPA management request failed ({normalized})"))?;
+
+        let status = response.status();
+        let headers = response.headers();
+        let etag = headers
+            .get(reqwest::header::ETAG)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        let version = headers
+            .get("x-cpa-version")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        let plugin_support = headers
+            .get("x-cpa-support-plugin")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|raw| match raw.trim().to_ascii_lowercase().as_str() {
+                "true" | "1" | "yes" => Some(true),
+                "false" | "0" | "no" => Some(false),
+                _ => None,
+            });
+
+        let raw_bytes = response
+            .bytes()
             .await
-            .map_err(|_| "CPA returned an invalid credentials payload".to_string())?;
-        let Some(files) = payload.get("files") else {
+            .map_err(|_| format!("Failed to read CPA management response ({normalized})"))?;
+        let parsed = if raw_bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice::<Value>(&raw_bytes)
+                .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&raw_bytes).into_owned()))
+        };
+
+        Ok(ManagementResponse {
+            status,
+            etag,
+            version,
+            plugin_support,
+            body: parsed,
+        })
+    }
+
+    pub async fn get_json(&self, path: &str) -> Result<ManagementResponse, String> {
+        self.request_json(Method::GET, path, None, None, &[]).await
+    }
+
+    pub async fn post_json(&self, path: &str, body: &Value) -> Result<ManagementResponse, String> {
+        self.request_json(Method::POST, path, Some(body), None, &[])
+            .await
+    }
+
+    pub async fn put_json(
+        &self,
+        path: &str,
+        body: &Value,
+        if_match: Option<&str>,
+    ) -> Result<ManagementResponse, String> {
+        self.request_json(Method::PUT, path, Some(body), if_match, &[])
+            .await
+    }
+
+    pub async fn patch_json(
+        &self,
+        path: &str,
+        body: &Value,
+        if_match: Option<&str>,
+    ) -> Result<ManagementResponse, String> {
+        self.request_json(Method::PATCH, path, Some(body), if_match, &[])
+            .await
+    }
+
+    pub async fn delete_json(&self, path: &str) -> Result<ManagementResponse, String> {
+        self.request_json(Method::DELETE, path, None, None, &[])
+            .await
+    }
+
+    /// Fetch the full `/v8/management/config` JSON payload and its current `ETag`.
+    pub async fn get_config(&self) -> Result<(Value, Option<String>), String> {
+        let resp = self.get_json("/v8/management/config").await?;
+        if !resp.status.is_success() {
+            return Err(format!(
+                "CPA rejected config read (HTTP {})",
+                resp.status.as_u16()
+            ));
+        }
+        Ok((resp.body, resp.etag))
+    }
+
+    /// Apply a partial JSON patch to `/v8/management/config` under a write mutex with
+    /// `ETag` / `If-Match` optimistic concurrency and automatic retry on 409/412.
+    pub async fn patch_config(&self, patch: &Value) -> Result<Value, String> {
+        let _guard = self.config_write_lock.lock().await;
+        for attempt in 0..ETAG_MAX_ATTEMPTS {
+            let (_, etag) = self.get_config().await?;
+            let resp = self
+                .patch_json("/v8/management/config", patch, etag.as_deref())
+                .await?;
+            if resp.status.is_success() {
+                return Ok(resp.body);
+            }
+            if matches!(
+                resp.status,
+                reqwest::StatusCode::CONFLICT | reqwest::StatusCode::PRECONDITION_FAILED
+            ) && attempt + 1 < ETAG_MAX_ATTEMPTS
+            {
+                continue;
+            }
+            return Err(format!(
+                "CPA rejected config patch (HTTP {})",
+                resp.status.as_u16()
+            ));
+        }
+        Err("CPA config patch conflicted after retries".into())
+    }
+
+    /// Replace a specific `/v8/management/config/<section_path>` field/section with `ETag` protection.
+    pub async fn put_config_section(
+        &self,
+        section_path: &str,
+        value: &Value,
+    ) -> Result<Value, String> {
+        let trimmed = section_path.trim().trim_start_matches('/');
+        if trimmed.is_empty() {
+            return Err("CPA config section path must not be empty".into());
+        }
+        let endpoint = format!("/v8/management/config/{trimmed}");
+        let _guard = self.config_write_lock.lock().await;
+        for attempt in 0..ETAG_MAX_ATTEMPTS {
+            let (_, etag) = self.get_config().await?;
+            let resp = self.put_json(&endpoint, value, etag.as_deref()).await?;
+            if resp.status.is_success() {
+                return Ok(resp.body);
+            }
+            if matches!(
+                resp.status,
+                reqwest::StatusCode::CONFLICT | reqwest::StatusCode::PRECONDITION_FAILED
+            ) && attempt + 1 < ETAG_MAX_ATTEMPTS
+            {
+                continue;
+            }
+            return Err(format!(
+                "CPA rejected config section update ({trimmed}, HTTP {})",
+                resp.status.as_u16()
+            ));
+        }
+        Err(format!(
+            "CPA config section update conflicted after retries ({trimmed})"
+        ))
+    }
+
+    /// Read-modify-write `/v8/management/config` atomically using `ETag` / `If-Match`.
+    pub async fn update_config_with_etag<F>(&self, mutate: F) -> Result<Value, String>
+    where
+        F: Fn(&mut Value) -> Result<(), String>,
+    {
+        let _guard = self.config_write_lock.lock().await;
+        for attempt in 0..ETAG_MAX_ATTEMPTS {
+            let (mut config, etag) = self.get_config().await?;
+            mutate(&mut config)?;
+            let resp = self
+                .put_json("/v8/management/config", &config, etag.as_deref())
+                .await?;
+            if resp.status.is_success() {
+                return Ok(resp.body);
+            }
+            if matches!(
+                resp.status,
+                reqwest::StatusCode::CONFLICT | reqwest::StatusCode::PRECONDITION_FAILED
+            ) && attempt + 1 < ETAG_MAX_ATTEMPTS
+            {
+                continue;
+            }
+            return Err(format!(
+                "CPA rejected full config update (HTTP {})",
+                resp.status.as_u16()
+            ));
+        }
+        Err("CPA config update conflicted after retries".into())
+    }
+
+    /// Query `/v8/management/plugins` to inspect installed plugins and `X-CPA-SUPPORT-PLUGIN`.
+    pub async fn list_plugins(&self) -> Result<ManagementResponse, String> {
+        let resp = self.get_json("/v8/management/plugins").await?;
+        if !resp.status.is_success() {
+            return Err(format!(
+                "CPA rejected plugins query (HTTP {})",
+                resp.status.as_u16()
+            ));
+        }
+        Ok(resp)
+    }
+
+    /// Consume up to `count` records from CPA's in-memory usage queue.
+    pub async fn take_usage(&self, count: usize) -> Result<Vec<Value>, String> {
+        let count = count.clamp(1, 100);
+        let resp = self
+            .get_json(&format!(
+                "/v8/management/observability/usage/queue?count={count}"
+            ))
+            .await?;
+        if !resp.status.is_success() {
+            return Err(format!(
+                "Read CPA usage queue failed (HTTP {})",
+                resp.status.as_u16()
+            ));
+        }
+        serde_json::from_value(resp.body)
+            .map_err(|_| "CPA returned an invalid usage queue".to_string())
+    }
+
+    pub(crate) async fn list_credentials(&self) -> Result<Vec<CpaRawCredential>, String> {
+        let resp = self.get_json("/v8/management/credentials").await?;
+        if !resp.status.is_success() {
+            return Err("Read CPA credentials failed".to_string());
+        }
+        let Some(files) = resp.body.get("files") else {
             return Ok(Vec::new());
         };
         serde_json::from_value(files.clone())
@@ -85,23 +356,107 @@ impl CpaManagementClient {
         if auth_index.is_empty() {
             return Err("CPA auth_index is required to reset cooldown".into());
         }
-        let response = self
-            .client
-            .post(format!("{}/v8/management/routing/cooldown/reset", self.origin))
-            .bearer_auth(&self.management_key)
-            .json(&json!({ "auth_index": auth_index }))
-            .timeout(Duration::from_secs(5))
-            .send()
-            .await
-            .map_err(|_| "CPA cooldown reset request failed".to_string())?;
-        if !response.status().is_success() {
+        let resp = self
+            .post_json(
+                "/v8/management/routing/cooldown/reset",
+                &json!({ "auth_index": auth_index }),
+            )
+            .await?;
+        if !resp.status.is_success() {
             return Err(format!(
                 "CPA rejected cooldown reset (HTTP {})",
-                response.status().as_u16()
+                resp.status.as_u16()
             ));
         }
         Ok(())
     }
+}
+
+/// Build an isolated loopback HTTP client suitable for local CPA management requests.
+pub(super) fn build_local_http_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(1))
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| format!("Create CPA management client: {e}"))
+}
+
+/// Rotate `log_path` to `log_path.1` when it exceeds `max_bytes`.
+pub(super) fn rotate_log_if_needed(log_path: &Path, max_bytes: u64) {
+    if let Ok(meta) = fs::symlink_metadata(log_path) {
+        if meta.is_file() && meta.len() >= max_bytes {
+            let backup = log_path.with_extension("log.1");
+            let _ = fs::remove_file(&backup);
+            let _ = fs::rename(log_path, &backup);
+        }
+    }
+}
+
+/// Launch a CPA child process with hardened environment isolation, log redirection,
+/// Unix process-group ownership, and Windows JobObject + CREATE_NO_WINDOW binding.
+pub(super) fn spawn_cpa_child(
+    binary: &Path,
+    config_path: &Path,
+    working_dir: &Path,
+    log_path: &Path,
+    append_log: bool,
+) -> Result<Box<dyn TokioChildWrapper>, String> {
+    let mut open_opts = fs::OpenOptions::new();
+    open_opts.create(true).write(true);
+    if append_log {
+        open_opts.append(true);
+    } else {
+        open_opts.truncate(true);
+    }
+    let log = open_opts
+        .open(log_path)
+        .map_err(|e| format!("Open CPA log file: {e}"))?;
+
+    let mut command = Command::new(binary);
+    // Preserve only essential OS/runtime variables across Windows, macOS, and Linux.
+    command.env_clear();
+    for name in [
+        "SystemRoot",
+        "WINDIR",
+        "PATH",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "XDG_RUNTIME_DIR",
+        "LD_LIBRARY_PATH",
+        "DYLD_LIBRARY_PATH",
+    ] {
+        if let Some(value) = std::env::var_os(name) {
+            command.env(name, value);
+        }
+    }
+    command
+        .args(["-config"])
+        .arg(config_path)
+        .arg("-local-model")
+        .current_dir(working_dir)
+        .env("HOME", working_dir)
+        .env("USERPROFILE", working_dir)
+        .env("NO_PROXY", "127.0.0.1,localhost,::1")
+        .stdin(Stdio::null())
+        .stdout(log.try_clone().map_err(|e| e.to_string())?)
+        .stderr(log);
+
+    let mut command = TokioCommandWrap::from(command);
+    command.wrap(KillOnDrop);
+    #[cfg(unix)]
+    command.wrap(process_wrap::tokio::ProcessGroup::leader());
+    #[cfg(windows)]
+    {
+        let mut flags = process_wrap::tokio::CreationFlags(Default::default());
+        flags.0 .0 = 0x08000000; // CREATE_NO_WINDOW
+        command.wrap(flags).wrap(process_wrap::tokio::JobObject);
+    }
+    command.spawn().map_err(|e| format!("Start CPA: {e}"))
 }
 
 /// Owns exactly one CPA process and its disposable configuration. Each Agent (or
@@ -192,60 +547,11 @@ impl CpaRuntime {
                 .map_err(|e| format!("Restrict CPA probe config: {e}"))?;
         }
         let log_path = workspace.path().join("core.log");
-        let log =
-            fs::File::create(&log_path).map_err(|e| format!("Create CPA probe log: {e}"))?;
-        let mut command = Command::new(binary);
-        // Do not inherit Home/remote-control credentials, proxy variables, .env,
-        // or real OAuth storage. Preserve essential OS/runtime variables across
-        // Windows, macOS, and Linux.
-        command.env_clear();
-        for name in [
-            "SystemRoot",
-            "WINDIR",
-            "PATH",
-            "TEMP",
-            "TMP",
-            "TMPDIR",
-            "SSL_CERT_FILE",
-            "SSL_CERT_DIR",
-            "XDG_RUNTIME_DIR",
-        ] {
-            if let Some(value) = std::env::var_os(name) {
-                command.env(name, value);
-            }
-        }
-        command
-            .args(["-config"])
-            .arg(&config_path)
-            .arg("-local-model")
-            .current_dir(workspace.path())
-            .env("HOME", workspace.path())
-            .env("USERPROFILE", workspace.path())
-            .env("NO_PROXY", "127.0.0.1,localhost,::1")
-            .stdin(Stdio::null())
-            .stdout(log.try_clone().map_err(|e| e.to_string())?)
-            .stderr(log);
-        let mut command = TokioCommandWrap::from(command);
-        command.wrap(KillOnDrop);
-        #[cfg(unix)]
-        command.wrap(process_wrap::tokio::ProcessGroup::leader());
-        #[cfg(windows)]
-        {
-            let mut flags = process_wrap::tokio::CreationFlags(Default::default());
-            flags.0 .0 = 0x08000000; // CREATE_NO_WINDOW
-            command.wrap(flags).wrap(process_wrap::tokio::JobObject);
-        }
         // CPA cannot accept an inherited listener. A concurrent bind is caught by
         // child exit plus an authenticated readiness check, never by TCP alone.
         drop(listener);
-        let child = command.spawn().map_err(|e| format!("Start CPA: {e}"))?;
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(1))
-            .timeout(Duration::from_secs(10))
-            .build()
-            .map_err(|e| format!("Create CPA management client: {e}"))?;
+        let child = spawn_cpa_child(&binary, &config_path, workspace.path(), &log_path, false)?;
+        let client = build_local_http_client()?;
         let mut runtime = Self {
             child,
             workspace: Some(workspace),
@@ -296,11 +602,11 @@ impl CpaRuntime {
     }
 
     pub(crate) fn management_client(&self) -> CpaManagementClient {
-        CpaManagementClient {
-            client: self.client.clone(),
-            origin: self.origin.clone(),
-            management_key: self.management_key.clone(),
-        }
+        CpaManagementClient::new(
+            self.client.clone(),
+            self.origin.clone(),
+            self.management_key.clone(),
+        )
     }
 
     pub(crate) fn log_path(&self) -> &Path {
@@ -483,7 +789,7 @@ fn scrub_log_secrets(input: &str) -> String {
     output
 }
 
-fn yaml(config: &Value) -> Result<String, String> {
+pub(super) fn yaml(config: &Value) -> Result<String, String> {
     serde_yaml::to_string(config).map_err(|_| "Cannot encode CPA configuration".to_string())
 }
 

@@ -174,6 +174,28 @@ jobs:
           private-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
+      - name: Prepare bundled CPA core (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_RELEASE_ARCH: ${{ matrix.arch || 'x86_64' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cpaTarget = if ($env:WINDOWS_RELEASE_ARCH -eq 'arm64') { 'windows-aarch64' } else { 'windows-x86_64' }
+          node scripts/prepare-bundled-cpa.mjs --target $cpaTarget
+
+      - name: Prepare bundled CPA core (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCH="${{ matrix.arch || 'x86_64' }}"
+          if [ "$ARCH" = "arm64" ]; then
+            node scripts/prepare-bundled-cpa.mjs --target linux-aarch64
+          else
+            node scripts/prepare-bundled-cpa.mjs --target linux-x86_64
+          fi
+
       - name: Build Tauri App (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -257,6 +279,9 @@ jobs:
             $portableDir = 'release-assets/Agent-Party-Portable'
             New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
             Copy-Item $exePath $portableDir
+            if (Test-Path 'src-tauri/resources/cpa-core') {
+              Copy-Item -Recurse -Force 'src-tauri/resources/cpa-core' (Join-Path $portableDir 'cpa-core')
+            }
             $portableIniPath = Join-Path $portableDir 'portable.ini'
             $portableContent = if ($isArm64) {
               @(
@@ -538,6 +563,10 @@ jobs:
             macos-binaries/macos-binary-x86_64-apple-darwin/agent-party
           chmod +x "$out/agent-party"
           lipo -info "$out/agent-party"
+
+      - name: Prepare bundled CPA core (macOS universal)
+        shell: bash
+        run: node scripts/prepare-bundled-cpa.mjs --target macos-universal
 
       # 只打 .app（连同 updater 的 .app.tar.gz 和 .sig）：发布用的 DMG 在下面由 create-dmg 制作，
       # Tauri 自己的 DMG 从来不上传。失败只重试这一步，不会重编。

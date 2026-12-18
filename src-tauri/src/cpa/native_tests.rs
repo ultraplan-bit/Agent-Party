@@ -379,7 +379,7 @@ async fn request(
 }
 
 #[tokio::test]
-#[ignore = "requires a checksum-verified CPA 8.1.3 binary in AGENT_PARTY_CPA_BIN; localhost mocks only"]
+#[ignore = "requires a checksum-verified CPA 8.1.29 binary in AGENT_PARTY_CPA_BIN; localhost mocks only"]
 async fn pinned_core_routes_streams_tools_usage_and_stops() {
     let binary =
         PathBuf::from(std::env::var_os("AGENT_PARTY_CPA_BIN").expect("set AGENT_PARTY_CPA_BIN"));
@@ -909,4 +909,112 @@ async fn desktop_routing_stack_failover_usage_and_native_restore() {
     let saved: String = db.conn.lock().unwrap().query_row("SELECT GROUP_CONCAT(provider_id || ':' || COALESCE(error_message,'')) FROM proxy_request_logs", [], |row| row.get(0)).unwrap();
     assert!(!saved.contains("mock-a-key") && !saved.contains("mock-b-key"));
     println!("Desktop CPA routing/Stack/failover, browser guard, failed switch protection, usage DB and native restore passed");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires checksum-verified CPA 8.1.29 binary in AGENT_PARTY_CPA_BIN; real resident daemon integration test"]
+async fn resident_cpa_v8129_fixed_port_etag_plugins_and_shutdown() {
+    use super::resident::{CpaServerConfig, ResidentCpaManager, BUILTIN_CLIENT_SLOTS};
+
+    let binary =
+        PathBuf::from(std::env::var_os("AGENT_PARTY_CPA_BIN").expect("set AGENT_PARTY_CPA_BIN"));
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("cpa");
+
+    // Pick a free loopback port so the test never collides with a user's live 8317 daemon.
+    let probe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let test_port = probe.local_addr().unwrap().port();
+    drop(probe);
+
+    let manager = ResidentCpaManager::with_root_and_config(
+        root.clone(),
+        Some(binary),
+        CpaServerConfig {
+            listen_address: "127.0.0.1".into(),
+            listen_port: test_port,
+        },
+    );
+
+    // 1. Startup readiness & fixed-port binding
+    let status = manager.ensure_started().await.unwrap();
+    assert!(status.running, "resident CPA should be running: {status:?}");
+    assert_eq!(status.state, "running");
+    assert_eq!(status.version.as_deref(), Some(super::CORE_VERSION));
+    assert_eq!(status.host.as_deref(), Some("127.0.0.1"));
+    assert_eq!(status.port, Some(test_port));
+    assert_eq!(status.configured_port, test_port);
+    assert!(status.plugin_support, "standard CPA 8.1.29 must support plugins");
+    assert!(status.plugins_enabled, "plugins must be enabled in resident config");
+
+    // 2. Persistent client access keys initialized and synced into CPA config
+    let keys_before = manager.client_keys().await.unwrap();
+    for &slot in BUILTIN_CLIENT_SLOTS {
+        assert!(keys_before.agent_key(slot).is_some(), "missing slot {slot}");
+    }
+    let mgmt = manager.management_client().await.unwrap();
+    let (cfg_before, etag_before) = mgmt.get_config().await.unwrap();
+    assert!(etag_before.is_some(), "GET /v8/management/config must return ETag");
+    let cpa_keys: Vec<String> = cfg_before["access"]["api-keys"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect();
+    for &slot in BUILTIN_CLIENT_SLOTS {
+        let expected = keys_before.agent_key(slot).unwrap().to_string();
+        assert!(
+            cpa_keys.contains(&expected),
+            "CPA access.api-keys missing slot {slot}"
+        );
+    }
+
+    // 3. ETag hot-write via /v8/management/config (patch & section put)
+    mgmt.patch_config(&json!({ "requests": { "proxy-url": "http://127.0.0.1:7899" } }))
+        .await
+        .unwrap();
+    mgmt.put_config_section("routing/strategy", &json!("round-robin"))
+        .await
+        .unwrap();
+    let (cfg_after, _) = mgmt.get_config().await.unwrap();
+    assert_eq!(cfg_after["requests"]["proxy-url"], "http://127.0.0.1:7899");
+    assert_eq!(cfg_after["routing"]["strategy"], "round-robin");
+
+    // 4. Dynamic project key creation & hot-sync to access.api-keys
+    let project_key = manager.ensure_project_key("proj-stage1-test").await.unwrap();
+    assert!(project_key.starts_with("sk-ap-project-"));
+    let (cfg_with_project, _) = mgmt.get_config().await.unwrap();
+    let keys_after_project: Vec<&str> = cfg_with_project["access"]["api-keys"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(keys_after_project.contains(&project_key.as_str()));
+
+    // 5. Plugin engine endpoint probe
+    let plugins_resp = mgmt.list_plugins().await.unwrap();
+    assert!(plugins_resp.status.is_success());
+    assert_eq!(plugins_resp.plugin_support, Some(true));
+
+    // 6. Restart preserves fixed port and all persistent client keys
+    let restarted = manager.restart().await.unwrap();
+    assert!(restarted.running);
+    assert_eq!(restarted.port, Some(test_port));
+    let keys_after_restart = manager.client_keys().await.unwrap();
+    assert_eq!(keys_before.agents, keys_after_restart.agents);
+    assert_eq!(
+        keys_after_restart.project_key("proj-stage1-test"),
+        Some(project_key.as_str())
+    );
+
+    // 7. Graceful shutdown releases the port cleanly
+    manager.stop().await.unwrap();
+    let stopped = manager.status().await;
+    assert_eq!(stopped.state, "stopped");
+    assert!(!stopped.running);
+    std::net::TcpListener::bind(("127.0.0.1", test_port))
+        .expect("port must be released cleanly after graceful stop");
+
+    println!("Resident CPA v8.1.29 fixed-port, ETag hot-write, plugins probe, and graceful shutdown passed");
 }

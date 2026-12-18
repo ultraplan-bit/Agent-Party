@@ -5,10 +5,25 @@ pub(super) fn start(app: &tauri::App) {
     // 自动更新：开关打开时后台定时检查并下载新版本（装不装由用户确认）
     crate::app_update::spawn_background_loop(app.handle().clone());
 
-    // 异常退出恢复 + 代理状态自动恢复
+    // 异常退出恢复 + 内置 CPA 自动释放与常驻内核启动 + 代理状态自动恢复
     let app_handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         let state = app_handle.state::<AppState>();
+
+        // 1. 首次启动或 AP 升级时静默解压随包内置的 CPA 内核，随后拉起单常驻 CPA 守护内核。
+        match crate::cpa::install::ensure_bundled_core_installed_async().await {
+            Ok(core_status) if core_status.installed => {
+                if let Err(error) = state.resident_cpa.ensure_started().await {
+                    log::warn!("启动常驻 CPA 内核失败: {error}");
+                }
+            }
+            Ok(_) => {
+                log::info!("未找到内置 CPA 内核包，跳过自动拉起常驻 CPA（开发模式可运行 pnpm cpa:prepare）");
+            }
+            Err(error) => {
+                log::warn!("释放内置 CPA 内核失败: {error}");
+            }
+        }
 
         initialize_common_config_snippets(&state);
 

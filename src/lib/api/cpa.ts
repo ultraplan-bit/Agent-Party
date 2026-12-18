@@ -2,10 +2,33 @@ import { invoke } from "@tauri-apps/api/core";
 
 export interface CpaCoreStatus {
   installed: boolean;
+  bundled: boolean;
   version: string;
   path: string | null;
   platformSupported: boolean;
   target?: string;
+}
+
+export interface ResidentCpaStatus {
+  state: "stopped" | "starting" | "running" | "error";
+  running: boolean;
+  version: string | null;
+  host: string | null;
+  port: number | null;
+  configuredHost: string;
+  configuredPort: number;
+  pid: number | null;
+  pluginSupport: boolean;
+  pluginsEnabled: boolean;
+  startedAt: string | null;
+  restartCount: number;
+  lastError: string | null;
+  dataDir: string;
+}
+
+export interface CpaServerConfig {
+  listenAddress: string;
+  listenPort: number;
 }
 
 export interface CpaKernelDiagnostics {
@@ -69,9 +92,20 @@ export interface UniversalGatewayConfig {
 
 export const cpaApi = {
   status: (): Promise<CpaCoreStatus> => invoke("get_cpa_core_status"),
-  install: (): Promise<CpaCoreStatus> => invoke("install_cpa_core"),
-  uninstall: (): Promise<CpaCoreStatus> => invoke("uninstall_cpa_core"),
   reinstall: (): Promise<CpaCoreStatus> => invoke("reinstall_cpa_core"),
+
+  residentStatus: (): Promise<ResidentCpaStatus> =>
+    invoke("get_cpa_resident_status"),
+  restartResident: (): Promise<ResidentCpaStatus> =>
+    invoke("restart_cpa_resident"),
+  residentLogs: (maxLines = 250): Promise<string> =>
+    invoke("get_cpa_resident_logs", { maxLines }),
+  getResidentServerConfig: (): Promise<CpaServerConfig> =>
+    invoke("get_cpa_resident_server_config"),
+  setResidentServerConfig: (
+    config: CpaServerConfig,
+  ): Promise<ResidentCpaStatus> =>
+    invoke("set_cpa_resident_server_config", { config }),
 
   diagnostics: (): Promise<CpaDiagnosticsSnapshot> =>
     invoke("get_cpa_diagnostics"),
@@ -114,6 +148,10 @@ export const cpaApi = {
 };
 
 export const cpaCoreQueryKey = ["cpa-core-status"] as const;
+export const cpaResidentQueryKey = ["cpa-resident-status"] as const;
+export const cpaResidentServerConfigQueryKey = [
+  "cpa-resident-server-config",
+] as const;
 export const cpaDiagnosticsQueryKey = ["cpa-diagnostics"] as const;
 export const cpaRoutingPolicyQueryKey = (appType: string) =>
   ["cpa-routing-policy", appType] as const;
