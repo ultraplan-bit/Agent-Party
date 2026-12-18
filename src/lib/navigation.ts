@@ -26,6 +26,7 @@ export type GlobalPage =
   | "providerLibrary"
   | "usage"
   | "auth"
+  | "cpaPlugins"
   | "mcp"
   | "skills"
   | "skillsDiscovery"
@@ -66,6 +67,7 @@ const GLOBAL_PAGES: GlobalPage[] = [
   "providerLibrary",
   "usage",
   "auth",
+  "cpaPlugins",
   "mcp",
   "skills",
   "skillsDiscovery",

@@ -4731,7 +4731,8 @@
     "needsAttention": "需要處理",
     "back": "返回",
     "plugins": "外掛",
-    "providerLibrary": "供應商庫"
+    "providerLibrary": "供應商庫",
+    "cpaPlugins": "CPA 插件"
   },
   "appsPage": {
     "showInSidebar": "在側欄顯示 {{name}}",
@@ -6106,6 +6107,208 @@
       "excludedModels": "排除模型（逗号分隔，支持通配符 *）",
       "proxyUrlPlaceholder": "socks5://127.0.0.1:1080 或 direct",
       "requestRetryPlaceholder": "继承全局"
+    }
+  },
+  "cpaAuth": {
+    "title": "账号与凭证中心",
+    "description": "通过常驻 CLIProxyAPI（CPA）内核统一管理订阅账号 OAuth 授权、Vertex 服务账号导入、凭据健康与额度查询。所有原始 Token 均留在 CPA 本机加密目录中。",
+    "residentNotRunning": "常驻 CPA 内核当前未运行，请先启动或重启内核后再管理授权与凭据。",
+    "refreshed": "凭据列表已刷新",
+    "providers": {
+      "builtinTitle": "内置平台授权",
+      "builtinHint": "点击卡片发起 CPA 原生 OAuth 登录或服务账号导入",
+      "pluginTitle": "CPA 插件扩展渠道",
+      "pluginEmpty": "暂无已启用的 OAuth 插件渠道。可前往「CPA 插件」商店安装并启用扩展插件，启用后将自动显示在此处。",
+      "managePlugins": "管理 CPA 插件",
+      "browserFlow": "浏览器回调登录",
+      "deviceFlow": "设备码登录",
+      "jsonImport": "导入服务账号 JSON"
+    },
+    "oauth": {
+      "loginTitle": "登录 {{provider}}",
+      "reloginTitle": "定向重新登录 {{provider}}",
+      "siwcTitle": "绑定 Codex SIWC 凭据",
+      "description": "在浏览器中完成授权后将自动保存凭据至常驻 CPA 内核。",
+      "reloginDescription": "定向恢复凭据 {{account}}，必须登录同一账号以免覆盖其他凭据。",
+      "siwcDescription": "在浏览器中授权后，将地址栏中的完整回调 URL 粘贴到下方以完成 Codex SIWC 绑定。",
+      "starting": "正在向常驻 CPA 发起授权会话…",
+      "authUrlLabel": "授权链接",
+      "openBrowser": "打开浏览器",
+      "linkCopied": "授权链接已复制",
+      "deviceCodeLabel": "设备验证码",
+      "waitingCallback": "等待授权完成中…",
+      "manualCallbackTitle": "手动提交回调 URL / 授权码",
+      "manualCallbackHint": "若浏览器无法自动跳回本机，或你在独立浏览器/远程环境完成了授权，可将跳转后的完整回调 URL 粘贴到此处提交。",
+      "siwcCallbackHint": "请粘贴浏览器地址栏中以 http://127.0.0.1:1455/auth/callback 开头的完整 URL（含 state、code、client_id）。",
+      "manualCallbackPlaceholder": "粘贴完整回调 URL（如 http://127.0.0.1:.../callback?code=...&state=...）",
+      "submitCallback": "提交回调",
+      "callbackSubmitted": "回调已提交，正在完成凭据交换…",
+      "callbackFailed": "提交回调失败",
+      "startFailed": "发起 OAuth 授权失败",
+      "failed": "授权失败",
+      "expired": "授权会话已过期，请重试",
+      "success": "授权成功，凭据已保存到常驻 CPA 内核",
+      "siwcSuccess": "Codex SIWC 绑定成功",
+      "showAdvanced": "高级选项（登录代理 / 验活）",
+      "hideAdvanced": "收起高级选项",
+      "sessionProxyLabel": "本次登录专用代理（可选）",
+      "verifyAfterLogin": "登录完成后执行 1-token 推理验活",
+      "restartWithOptions": "使用以上选项重新发起登录",
+      "codeCopied": "验证码已复制"
+    },
+    "vertex": {
+      "title": "导入 Vertex AI 服务账号",
+      "description": "选择 Google Cloud Vertex 服务账号 JSON 文件，上传并托管至常驻 CPA 内核。",
+      "fileLabel": "服务账号 JSON 文件",
+      "filePlaceholder": "选择本地 .json 文件路径",
+      "locationLabel": "默认区域（Location）",
+      "locationHint": "例如 us-central1、europe-west4 或 global",
+      "importButton": "导入凭据",
+      "importSuccess": "Vertex 服务账号 {{project}} 已导入",
+      "importFailed": "导入 Vertex 服务账号失败",
+      "browse": "浏览"
+    },
+    "credentials": {
+      "title": "已管理凭据",
+      "searchPlaceholder": "搜索邮箱、账号、平台或备注…",
+      "empty": "当前尚无已授权的 CPA 凭据，点击上方平台卡片即可添加。",
+      "noMatches": "没有匹配的凭据。"
+    },
+    "status": {
+      "active": "正常",
+      "disabled": "已禁用",
+      "coolingDown": "冷却中",
+      "needsRelogin": "需重新登录",
+      "quotaBlocked": "额度受限",
+      "retryAfter": "预计 {{time}} 恢复"
+    },
+    "stats": {
+      "requests": "成功 {{success}} · 失败 {{failed}}"
+    },
+    "codex": {
+      "recoveryStage": "恢复阶段",
+      "renewalState": "续期状态"
+    },
+    "quota": {
+      "title": "额度状态",
+      "refresh": "查询额度",
+      "refreshAll": "刷新全部额度",
+      "refreshedAll": "已刷新 {{succeeded}}/{{total}} 个凭据的额度",
+      "clickToQuery": "点击右侧「查询额度」经 CPA 代理获取最新额度（不暴露原始 Token）。",
+      "noWindows": "该凭据未返回额度窗口数据。",
+      "failed": "查询额度失败"
+    },
+    "actions": {
+      "toggleEnabled": "启用或禁用凭据",
+      "relogin": "定向重登",
+      "bindSiwc": "绑定 SIWC",
+      "rebindSiwc": "重绑 SIWC",
+      "verify": "1-token 验活",
+      "verifySuccess": "凭据推理验活通过",
+      "verifyFailed": "凭据验活失败",
+      "resetCooldown": "重置冷却",
+      "cooldownResetSuccess": "冷却状态已重置",
+      "releaseAffinity": "释放亲和",
+      "affinityReleased": "已释放 {{count}} 条会话亲和绑定",
+      "settings": "路由设置",
+      "models": "可用模型",
+      "deleted": "凭据已删除"
+    },
+    "settings": {
+      "title": "凭据路由与调度设置",
+      "prefix": "模型前缀（prefix）",
+      "prefixHint": "客户端请求 <prefix>/<model> 时定向命中该凭据并自动剥离前缀",
+      "note": "备注",
+      "notePlaceholder": "如：主账号 / 团队订阅",
+      "priority": "优先级",
+      "weight": "权重",
+      "requestRetry": "重试次数",
+      "inheritGlobal": "留空继承全局",
+      "proxyUrl": "专属代理地址",
+      "excludedModels": "排除模型（每行或逗号分隔）",
+      "excludedModelsPlaceholder": "例如：claude-opus-4-1",
+      "modelAliases": "模型别名映射",
+      "addAlias": "添加别名",
+      "noAliases": "暂未配置模型别名。",
+      "upstreamModel": "上游模型名",
+      "publicAlias": "对外别名",
+      "invalidNumber": "请输入有效的整数",
+      "invalidWeight": "权重必须为正整数",
+      "saved": "凭据设置已保存并热生效",
+      "saveFailed": "保存凭据设置失败"
+    },
+    "models": {
+      "title": "凭据可用模型",
+      "searchPlaceholder": "过滤模型 ID…",
+      "empty": "当前凭据暂无注册的可用模型。"
+    },
+    "delete": {
+      "title": "删除凭据",
+      "message": "确定删除凭据「{{name}}」吗？这会从常驻 CPA 内核中移除该凭据文件，且无法撤销。"
+    }
+  },
+  "cpaPlugins": {
+    "title": "CPA 内核插件",
+    "description": "管理常驻 CLIProxyAPI（CPA）内核的动态扩展插件（用于新增 OAuth 渠道、额度查询或自定义协议路由），与各 Agent 自身的插件系统相互独立。",
+    "tabs": {
+      "installed": "已安装",
+      "store": "插件商店"
+    },
+    "importLocal": "本地导入",
+    "localImportSuccess": "本地插件 {{id}} 已安装",
+    "localImportFailed": "导入本地插件失败",
+    "unsupportedEngine": "当前 CPA 内核构建未启用动态插件引擎（X-CPA-SUPPORT-PLUGIN 为 false），无法加载动态插件。",
+    "restartRequiredHint": "新安装或更新的插件需要重启常驻 CPA 内核后生效。",
+    "installedEmpty": "暂未安装任何 CPA 内核插件，可从插件商店一键安装或本地导入。",
+    "browseStore": "浏览插件商店",
+    "toggleEnabled": "启用或禁用插件",
+    "enabledToast": "插件已启用",
+    "disabledToast": "插件已禁用",
+    "deletedToast": "插件 {{id}} 已卸载",
+    "configure": "配置",
+    "uninstall": "卸载",
+    "status": {
+      "active": "运行中",
+      "disabled": "已禁用",
+      "fused": "已熔断",
+      "pendingRestart": "待重启加载"
+    },
+    "config": {
+      "title": "配置插件：{{name}}",
+      "description": "修改 /v8/management/config/plugins/configs/{{id}} 并热保存至常驻 CPA。",
+      "formMode": "表单视图",
+      "jsonMode": "JSON 视图",
+      "invalidJsonObject": "插件配置必须是有效的 JSON 对象",
+      "saved": "插件配置已保存",
+      "saveFailed": "保存插件配置失败"
+    },
+    "routes": {
+      "title": "插件扩展路由：{{name}}",
+      "description": "自动附带 X-CPA-Plugin-Generation 与 X-CPA-Plugin-SHA256 安全头调用插件路由。",
+      "button": "扩展路由 ({{count}})",
+      "invoke": "调用"
+    },
+    "delete": {
+      "title": "卸载 CPA 插件",
+      "message": "确定卸载插件「{{name}}」吗？将同时移除本地插件文件及其配置。"
+    },
+    "store": {
+      "searchPlaceholder": "搜索插件名称、作者或标签…",
+      "refreshCatalog": "刷新商店",
+      "refreshed": "插件商店列表已刷新",
+      "empty": "暂无符合条件的插件。",
+      "installed": "已安装",
+      "updateAvailable": "有更新",
+      "install": "安装",
+      "update": "更新",
+      "reinstall": "重装",
+      "installSuccess": "插件 {{name}} 安装成功",
+      "installFailed": "安装插件失败",
+      "filter": {
+        "all": "全部",
+        "installed": "已安装",
+        "updates": "可更新"
+      }
     }
   }
 }

@@ -1,18 +1,17 @@
 import { lazy } from "react";
-import { useTranslation } from "react-i18next";
-import { KeyRound } from "lucide-react";
 import type { AppId } from "@/lib/api";
 import type { View } from "@/lib/navigation";
 import { sharedFeatureAppOf } from "@/lib/navigation";
 import type { AppNavigation } from "@/hooks/useAppNavigation";
-import { AppPageHeader } from "@/components/shell/AppPageHeader";
-import { RefreshAllQuotaButton } from "@/components/settings/auth/RefreshAllQuotaButton";
-import { Badge } from "@/components/ui/badge";
-import { HelpTip } from "@/components/ui/help-tip";
 
-const AuthCenterPanel = lazy(() =>
-  import("@/components/settings/AuthCenterPanel").then((m) => ({
-    default: m.AuthCenterPanel,
+const CpaAuthCenterPage = lazy(() =>
+  import("@/components/cpa-auth/CpaAuthCenterPage").then((m) => ({
+    default: m.CpaAuthCenterPage,
+  })),
+);
+const CpaPluginsPage = lazy(() =>
+  import("@/components/cpa-plugins/CpaPluginsPage").then((m) => ({
+    default: m.CpaPluginsPage,
   })),
 );
 const AppsPage = lazy(() =>
@@ -50,6 +49,7 @@ export function GlobalPage({
     AppNavigation,
     | "usageAppFilter"
     | "openSettings"
+    | "openPageFromNav"
     | "setMcpManagementBusy"
     | "setSkillsNavigationBusy"
     | "promptsApp"
@@ -57,11 +57,11 @@ export function GlobalPage({
     | "setPromptNavigationBusy"
   >;
 }) {
-  const { t } = useTranslation();
   const sharedFeatureApp = sharedFeatureAppOf(activeApp);
   const {
     usageAppFilter,
     openSettings,
+    openPageFromNav,
     setMcpManagementBusy,
     setSkillsNavigationBusy,
     promptsApp,
@@ -80,34 +80,17 @@ export function GlobalPage({
       );
     case "auth":
       return (
-        <>
-          <AppPageHeader
-            icon={<KeyRound className="h-5 w-5" strokeWidth={1.5} />}
-            title={t("nav.auth")}
-            titleExtra={
-              <>
-                <HelpTip title={t("authCenter.helpTitle")}>
-                  {t("settings.authCenter.description")}
-                </HelpTip>
-                <Badge
-                  variant="outline"
-                  className="ms-1 h-5 px-1.5 text-badge font-medium"
-                >
-                  {t("settings.authCenter.beta", { defaultValue: "Beta" })}
-                </Badge>
-              </>
-            }
-            actions={<RefreshAllQuotaButton />}
-          />
-          <div
-            id="main-content"
-            className="min-h-0 flex-1 overflow-y-auto scroll-stable"
-          >
-            <div className="px-6 pb-10 pt-4">
-              <AuthCenterPanel showIntro={false} />
-            </div>
-          </div>
-        </>
+        <CpaAuthCenterPage
+          onOpenPlugins={() => openPageFromNav("cpaPlugins")}
+          onOpenRoutingSettings={() => openSettings("routing")}
+        />
+      );
+    case "cpaPlugins":
+      return (
+        <CpaPluginsPage
+          onOpenAuth={() => openPageFromNav("auth")}
+          onOpenRoutingSettings={() => openSettings("routing")}
+        />
       );
     case "mcp":
       return (
