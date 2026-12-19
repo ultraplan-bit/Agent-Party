@@ -17,7 +17,6 @@ import { cn } from "@/lib/utils";
 import type { ProviderAuth, ProviderProtocol, UnifiedProvider } from "@/types";
 import { generateUUID } from "@/utils/uuid";
 import {
-  MANAGED_AUTH_PROVIDERS,
   PROTOCOL_LABELS,
   PROTOCOL_SELECT_OPTIONS,
   computeCompatibilityBadges,
@@ -153,25 +152,17 @@ export function UnifiedProviderForm({
     return candidates.length > 1 ? candidates.slice(1) : [];
   }, [provider, initialPaste, resolvedInitialPreset]);
 
-  const initialAuth: ProviderAuth =
-    provider?.connection.auth ??
-    (resolvedInitialPreset?.authType === "managed_account"
-      ? {
-          type: "managed_account",
-          authProvider:
-            resolvedInitialPreset.managedAuthProvider ?? "codex_oauth",
-        }
-      : {
-          type: "static_key",
-          secret:
-            initialPaste?.apiKey ??
-            resolvedInitialPreset?.defaultSecretPlaceholder ??
-            "",
-          authScheme:
-            initialPaste?.authScheme ??
-            resolvedInitialPreset?.authScheme ??
-            "bearer",
-        });
+  const initialAuth: ProviderAuth = provider?.connection.auth ?? {
+    type: "static_key",
+    secret:
+      initialPaste?.apiKey ??
+      resolvedInitialPreset?.defaultSecretPlaceholder ??
+      "",
+    authScheme:
+      initialPaste?.authScheme ??
+      resolvedInitialPreset?.authScheme ??
+      "bearer",
+  };
 
   const initialBaseUrl = useMemo(() => {
     if (provider) return provider.connection.baseUrl ?? "";
@@ -208,14 +199,6 @@ export function UnifiedProviderForm({
   );
   const [secret, setSecret] = useState<string>(
     initialAuth.type === "static_key" ? initialAuth.secret : "",
-  );
-  const [managedProvider, setManagedProvider] = useState<string>(
-    initialAuth.type === "managed_account"
-      ? initialAuth.authProvider
-      : (resolvedInitialPreset?.managedAuthProvider ?? "codex_oauth"),
-  );
-  const [managedAccountId, setManagedAccountId] = useState<string>(
-    initialAuth.type === "managed_account" ? (initialAuth.accountId ?? "") : "",
   );
   const [baseUrl, setBaseUrl] = useState(initialBaseUrl);
   const [isFullUrl, setIsFullUrl] = useState(
@@ -315,9 +298,7 @@ export function UnifiedProviderForm({
     setProtocol(nextProtocol);
     setAuthType(nextPreset.authType);
     setAuthScheme(nextAuthScheme);
-    if (nextPreset.authType === "managed_account") {
-      setManagedProvider(nextPreset.managedAuthProvider ?? "codex_oauth");
-    } else if (!secret.trim() && nextPreset.defaultSecretPlaceholder) {
+    if (!secret.trim() && nextPreset.defaultSecretPlaceholder) {
       setSecret(nextPreset.defaultSecretPlaceholder);
     }
     setBaseUrl(resolvedUrl);
@@ -435,12 +416,6 @@ export function UnifiedProviderForm({
       auth.type === "static_key" ? (auth.authScheme ?? "bearer") : "bearer",
     );
     setSecret(auth.type === "static_key" ? auth.secret : "");
-    setManagedProvider(
-      auth.type === "managed_account" ? auth.authProvider : "codex_oauth",
-    );
-    setManagedAccountId(
-      auth.type === "managed_account" ? (auth.accountId ?? "") : "",
-    );
     setBaseUrl(provider.connection.baseUrl ?? "");
     setIsFullUrl(provider.connection.isFullUrl ?? false);
     setUrls(Object.keys(provider.endpoints ?? {}));
@@ -460,15 +435,7 @@ export function UnifiedProviderForm({
           authScheme:
             protocol === "gemini" ? "google_api_key" : authScheme || "bearer",
         }
-      : authType === "managed_account"
-        ? {
-            type: "managed_account",
-            authProvider: managedProvider,
-            ...(managedAccountId.trim()
-              ? { accountId: managedAccountId.trim() }
-              : {}),
-          }
-        : { type: "native_login" };
+      : { type: "native_login" };
 
   const liveCompatBadges = useMemo(
     () =>
@@ -951,11 +918,6 @@ export function UnifiedProviderForm({
                 defaultValue: "静态 API Key / Token",
               })}
             </option>
-            <option value="managed_account">
-              {t("providerLibrary.authManagedAccount", {
-                defaultValue: "托管 OAuth 账号",
-              })}
-            </option>
             {authType === "native_login" && (
               <option value="native_login">
                 {t("providerLibrary.authNativeLogin", {
@@ -980,41 +942,6 @@ export function UnifiedProviderForm({
               <option value="api_key">API Key (ANTHROPIC_API_KEY)</option>
             </select>
           </label>
-        )}
-
-        {authType === "managed_account" && (
-          <>
-            <label className="space-y-1.5 text-caption font-medium">
-              <span>
-                {t("providerLibrary.managedAuthProvider", {
-                  defaultValue: "托管账号来源",
-                })}
-              </span>
-              <select
-                className={`${fieldClass} h-control`}
-                value={managedProvider}
-                onChange={(e) => setManagedProvider(e.target.value)}
-              >
-                {MANAGED_AUTH_PROVIDERS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1.5 text-caption font-medium">
-              <span>
-                {t("providerLibrary.managedAccountId", {
-                  defaultValue: "指定账号 ID（留空跟随默认账号）",
-                })}
-              </span>
-              <Input
-                value={managedAccountId}
-                onChange={(e) => setManagedAccountId(e.target.value)}
-                placeholder=""
-              />
-            </label>
-          </>
         )}
 
         {authType === "static_key" && (

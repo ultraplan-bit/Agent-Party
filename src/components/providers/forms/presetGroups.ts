@@ -63,6 +63,8 @@ export function presetGroup(preset: AnyPreset): PresetGroup {
 
 /** 第三方平台仅保留旧配置兼容，不再提供内置添加选项。 */
 export function isSelectablePreset(preset: AnyPreset): boolean {
+  const fields = preset as PresetFields;
+  if (fields.requiresOAuth || fields.providerType) return false;
   return presetGroup(preset) !== "thirdparty";
 }
 

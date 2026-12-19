@@ -161,7 +161,7 @@ describe("useAddProviderMutation", () => {
     expect(persistedProvider).toEqual(seedProvider);
   });
 
-  it("adds a managed Codex account as a separate official card", async () => {
+  it("adds an official Codex card without AP-managed account metadata", async () => {
     const { wrapper } = createWrapper();
     const { result } = renderHook(() => useAddProviderMutation("codex"), {
       wrapper,
@@ -173,12 +173,7 @@ describe("useAddProviderMutation", () => {
         settingsConfig: { auth: {}, config: "" },
         category: "official",
         meta: {
-          providerType: "codex_oauth",
-          authBinding: {
-            source: "managed_account",
-            authProvider: "codex_oauth",
-            accountId: "acct-managed",
-          },
+          billingMultiplier: "1.0",
         },
       }),
     );
@@ -188,14 +183,7 @@ describe("useAddProviderMutation", () => {
       expect.objectContaining({
         id: "generated-uuid",
         category: "official",
-        meta: {
-          providerType: "codex_oauth",
-          authBinding: {
-            source: "managed_account",
-            authProvider: "codex_oauth",
-            accountId: "acct-managed",
-          },
-        },
+        meta: { billingMultiplier: "1.0" },
       }),
       "codex",
       undefined,
@@ -204,11 +192,7 @@ describe("useAddProviderMutation", () => {
     expect(persistedProvider).toEqual(
       expect.objectContaining({
         id: "generated-uuid",
-        meta: expect.objectContaining({
-          authBinding: expect.objectContaining({
-            accountId: "acct-managed",
-          }),
-        }),
+        meta: { billingMultiplier: "1.0" },
       }),
     );
   });

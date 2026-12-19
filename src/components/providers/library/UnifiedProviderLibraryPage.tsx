@@ -47,8 +47,7 @@ type LibraryFilter =
   | "openai_responses"
   | "openai_chat"
   | "gemini"
-  | "cloud"
-  | "managed";
+  | "cloud";
 
 interface CreateDraft {
   preset: UnifiedProviderPreset | null;
@@ -354,11 +353,6 @@ export function UnifiedProviderLibraryPage() {
       ),
     [providers],
   );
-  const hasManagedProviders = useMemo(
-    () => providers.some((p) => p.connection.auth.type === "managed_account"),
-    [providers],
-  );
-
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return providers.filter((item) => {
@@ -366,8 +360,6 @@ export function UnifiedProviderLibraryPage() {
         if (!["bedrock", "vertex", "azure"].includes(item.protocol)) {
           return false;
         }
-      } else if (filter === "managed") {
-        if (item.connection.auth.type !== "managed_account") return false;
       } else if (filter !== "all" && item.protocol !== filter) {
         return false;
       }
@@ -427,14 +419,6 @@ export function UnifiedProviderLibraryPage() {
           [
             "cloud",
             t("providerPreset.group.cloud", { defaultValue: "云服务商" }),
-          ],
-        ] as Array<[LibraryFilter, string]>)
-      : []),
-    ...(hasManagedProviders
-      ? ([
-          [
-            "managed",
-            t("providerLibrary.groupManaged", { defaultValue: "托管账号" }),
           ],
         ] as Array<[LibraryFilter, string]>)
       : []),

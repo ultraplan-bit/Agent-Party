@@ -27,8 +27,7 @@ export function extractReusableCredentials(
   if (
     provider.category === "official" ||
     provider.category === "omo" ||
-    provider.category === "omo-slim" ||
-    provider.meta?.authBinding?.source === "managed_account"
+    provider.category === "omo-slim"
   ) {
     return null;
   }

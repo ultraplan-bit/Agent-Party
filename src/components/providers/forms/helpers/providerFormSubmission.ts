@@ -313,10 +313,6 @@ export function buildProviderFormPayload(
   if ("providerType" in nextMeta) {
     delete nextMeta.providerType;
   }
-  if ("authBinding" in nextMeta) {
-    delete nextMeta.authBinding;
-  }
-
   if (supportsBillingMultiplier) {
     if (billingMultiplier.trim())
       nextMeta.billingMultiplier = billingMultiplier.trim();

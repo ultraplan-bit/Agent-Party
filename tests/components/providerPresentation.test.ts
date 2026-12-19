@@ -264,17 +264,7 @@ describe("buildSwitchSections — route", () => {
     expect(item(fallback.sections, "backup").tone).toBeUndefined();
   });
 
-  it("allows managed Codex OAuth into failover while explaining why native-login cards cannot join", () => {
-    const managed = provider("managed", {
-      settingsConfig: { auth: {}, config: "" },
-      meta: {
-        authBinding: {
-          source: "managed_account",
-          authProvider: "codex_oauth",
-          accountId: "acct",
-        },
-      },
-    });
+  it("explains why native-login cards cannot join failover", () => {
     const nativeLogin = provider("codex-official", {
       category: "official",
       settingsConfig: { auth: {}, config: "" },
@@ -286,12 +276,9 @@ describe("buildSwitchSections — route", () => {
       routeId: "relay",
       failoverOn: true,
       queue: ["relay"],
-      providers: [relay, backup, managed, nativeLogin],
+      providers: [relay, backup, nativeLogin],
     });
 
-    expect(item(sections, "managed").dim).not.toBe(true);
-    button(sections, "managed", "queueAdd").onClick();
-    expect(input.actions.queueAdd).toHaveBeenCalledWith(managed);
     expect(item(sections, "codex-official").dim).toBe(true);
     expect(button(sections, "codex-official", "blocked").disabledReason).toBe(
       "providerCard.reason.noFailover",

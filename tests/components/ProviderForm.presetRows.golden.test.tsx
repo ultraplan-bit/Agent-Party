@@ -22,7 +22,7 @@
  * - Claude「云服务商」：AWS Bedrock（包含地区模板与云端 API Key）；
  * - Claude「上下文窗口类键」：Kimi For Coding（同时带 CLAUDE_CODE_MAX_CONTEXT_TOKENS
  *   和 CLAUDE_CODE_AUTO_COMPACT_WINDOW）；
- * - Claude / Codex「账号登录」：对应客户端的官方预设。
+ * - Claude「账号登录」：官方客户端预设；Codex：仍支持的 API Key 供应商预设。
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -132,7 +132,7 @@ const CLAUDE_CASES: GoldenCase[] = [
 ];
 
 const CODEX_CASES: GoldenCase[] = [
-  { preset: "OpenAI Official", fillApiKey: false },
+  { preset: "Kimi For Coding", fillApiKey: true },
 ];
 
 const API_KEY_INPUT_ID: Record<GoldenAppId, string> = {

@@ -66,7 +66,10 @@ export function CpaOAuthLoginDialog({
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   const activeStateRef = useRef<string | null>(null);
+  const startRequestIdRef = useRef(0);
   const mountedRef = useRef(true);
+  const targetRef = useRef(target);
+  targetRef.current = target;
   const tRef = useRef(t);
   tRef.current = t;
   const onSuccessRef = useRef(onSuccess);
@@ -76,6 +79,7 @@ export function CpaOAuthLoginDialog({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      startRequestIdRef.current += 1;
     };
   }, []);
 
@@ -95,7 +99,15 @@ export function CpaOAuthLoginDialog({
       currentTarget: CpaOAuthDialogTarget,
       opts?: { proxyUrl?: string; verify?: boolean },
     ) => {
+      const requestId = ++startRequestIdRef.current;
       await cancelPendingSession();
+      if (
+        !mountedRef.current ||
+        requestId !== startRequestIdRef.current ||
+        targetRef.current !== currentTarget
+      ) {
+        return;
+      }
       setPhase("starting");
       setSession(null);
       setErrorMessage(null);
@@ -114,7 +126,11 @@ export function CpaOAuthLoginDialog({
                 proxyUrl: opts?.proxyUrl,
                 verify: opts?.verify,
               });
-        if (!mountedRef.current) {
+        if (
+          !mountedRef.current ||
+          requestId !== startRequestIdRef.current ||
+          targetRef.current !== currentTarget
+        ) {
           if (res.state) {
             void cpaManagementApi.cancelOAuthSession(res.state).catch(() => {});
           }
@@ -133,7 +149,13 @@ export function CpaOAuthLoginDialog({
           }
         }
       } catch (err) {
-        if (!mountedRef.current) return;
+        if (
+          !mountedRef.current ||
+          requestId !== startRequestIdRef.current ||
+          targetRef.current !== currentTarget
+        ) {
+          return;
+        }
         setPhase("error");
         setErrorMessage(
           extractErrorMessage(err) || tRef.current("cpaAuth.oauth.startFailed"),
@@ -146,6 +168,7 @@ export function CpaOAuthLoginDialog({
   // Auto-start immediately whenever a new target opens.
   useEffect(() => {
     if (!target) {
+      startRequestIdRef.current += 1;
       void cancelPendingSession();
       setPhase("idle");
       setSession(null);
@@ -206,6 +229,7 @@ export function CpaOAuthLoginDialog({
   }, [phase, session?.state, queryClient, target?.mode]);
 
   const handleClose = useCallback(() => {
+    startRequestIdRef.current += 1;
     void cancelPendingSession();
     onClose();
   }, [cancelPendingSession, onClose]);

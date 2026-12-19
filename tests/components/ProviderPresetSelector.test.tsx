@@ -21,15 +21,12 @@ import {
   PRESET_GROUP_ORDER,
   domainBody,
   groupPresetRows,
+  isSelectablePreset,
   presetGroup,
   presetVersionLayout,
   sectionPresetRows,
 } from "@/components/providers/forms/presetGroups";
 import { providerPresets } from "@/config/claudeProviderPresets";
-import {
-  dshAccountPreset,
-  DSH_ACCOUNT_PRESET_ID,
-} from "@/config/dshProviderPresets";
 import { codexProviderPresets } from "@/config/codexProviderPresets";
 import { workbuddyOfficialPreset } from "@/config/workbuddyProviderPresets";
 import {
@@ -192,6 +189,20 @@ describe("preset helpers", () => {
     ]);
   });
 
+  it("hides presets that depended on AP-managed OAuth credentials", () => {
+    const providerTypePreset = entries.find((entry) => entry.id === "copilot")!;
+    const requiresOAuthPreset = preset(
+      "Subscription OAuth",
+      "third_party",
+      "https://oauth.example.com",
+      { requiresOAuth: true },
+    );
+
+    expect(isSelectablePreset(providerTypePreset.preset)).toBe(false);
+    expect(isSelectablePreset(requiresOAuthPreset)).toBe(false);
+    expect(isSelectablePreset(entries.find((entry) => entry.id === "huoshan")!.preset)).toBe(true);
+  });
+
   it("sorts only by name, with Chinese names placed by pinyin initial", () => {
     expect(
       getVisiblePresetEntries(entries, { query: "", t }).map(
@@ -200,7 +211,6 @@ describe("preset helpers", () => {
     ).toEqual([
       "alpha",
       "bedrock",
-      "copilot",
       "huoshan",
       "ollama-local",
       "zhipu",
@@ -340,7 +350,7 @@ describe("preset families", () => {
         (section) => [section.group, section.items.map(({ row }) => row.key)],
       );
     expect(sections("")).toEqual([
-      ["login", ["alpha", "copilot"]],
+      ["login", ["alpha"]],
       ["vendor", ["huoshan", "family:kimi", "zhipu"]],
       ["cloud", ["bedrock"]],
       ["local", ["ollama-local"]],
@@ -485,7 +495,7 @@ describe("ProviderPresetSelector", () => {
         within(picker).getByRole("button", {
           name: /providerPreset.group.all/,
         }),
-      ).toHaveTextContent("6");
+      ).toHaveTextContent("5");
       const search = within(picker).getByRole("textbox", {
         name: "providerPreset.searchAriaLabel",
       });
@@ -533,7 +543,7 @@ describe("ProviderPresetSelector", () => {
       within(login)
         .getAllByRole("button")
         .map((button) => button.getAttribute("aria-label")),
-    ).toEqual(["GitHub Copilot", "preset.alpha"]);
+    ).toEqual(["preset.alpha"]);
     expect(
       within(
         within(host).getByRole("region", {
@@ -551,37 +561,6 @@ describe("ProviderPresetSelector", () => {
       screen.getByRole("button", { name: "providerPreset.change" }),
     );
     expect(await screen.findByTestId("host")).toBeInTheDocument();
-  });
-
-  it("shows the DeepSeek account subtitle for the DSH official preset", async () => {
-    const onPresetChange = vi.fn();
-    render(
-      <TwoSteps
-        appId="dsh"
-        onPresetChange={onPresetChange}
-        presetEntries={[
-          { id: DSH_ACCOUNT_PRESET_ID, preset: dshAccountPreset },
-        ]}
-      />,
-    );
-    const host = await screen.findByTestId("host");
-    expect(
-      within(host).getByText("providerPreset.loginWith.deepseek"),
-    ).toBeInTheDocument();
-    expect(
-      within(host).queryByText("providerPreset.loginWith.claude"),
-    ).not.toBeInTheDocument();
-    for (const locale of [zh, zhTW, en, ja, tr]) {
-      expect(
-        (locale.providerPreset.loginWith as Record<string, string>).deepseek,
-      ).toContain("DeepSeek");
-    }
-    await userEvent
-      .setup()
-      .click(
-        within(host).getByRole("button", { name: "dsh.account.presetName" }),
-      );
-    expect(onPresetChange).toHaveBeenCalledWith(DSH_ACCOUNT_PRESET_ID);
   });
 
   it("shows the WorkBuddy account subtitle for the WorkBuddy official preset", async () => {
@@ -616,11 +595,12 @@ describe("ProviderPresetSelector", () => {
     await user.click(
       within(host).getByRole("button", { name: /providerPreset.group.login/ }),
     );
-    expect(within(host).getByText("GitHub Copilot")).toBeInTheDocument();
+    expect(within(host).queryByText("GitHub Copilot")).not.toBeInTheDocument();
+    expect(within(host).getByText("preset.alpha")).toBeInTheDocument();
     expect(within(host).queryByText("Gamma")).not.toBeInTheDocument();
     expect(
-      within(host).getByText("providerPreset.loginWith.github"),
-    ).toBeInTheDocument();
+      within(host).queryByText("providerPreset.loginWith.github"),
+    ).not.toBeInTheDocument();
 
     const search = within(host).getByRole("textbox", {
       name: "providerPreset.searchAriaLabel",

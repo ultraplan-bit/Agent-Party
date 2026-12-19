@@ -45,7 +45,6 @@ export interface ClaudeDesktopProviderFormProps {
   };
   showButtons?: boolean;
   inlineEdit?: { detailsOpen: boolean; showDetails: () => void };
-  onManageAuthAccounts?: (target: string) => void;
 }
 
 export type RouteRow = {

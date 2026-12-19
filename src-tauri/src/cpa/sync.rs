@@ -16,6 +16,10 @@ use crate::provider::{CpaPoolConfig, ProviderAuth, ProviderProtocol, UnifiedProv
 
 pub const AP_GROUP_NAME_PREFIX: &str = "ap:";
 
+// Serialize the complete read/compile/write pass. Locking only the CPA config write allows an
+// older database snapshot to finish after a newer sync and restore removed provider groups.
+static CPA_PROVIDER_SYNC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CpaSyncSummary {
@@ -420,6 +424,7 @@ pub async fn sync_providers_to_cpa(
     db: &Database,
     resident: &ResidentCpaManager,
 ) -> Result<CpaSyncSummary, String> {
+    let _sync_guard = CPA_PROVIDER_SYNC_LOCK.lock().await;
     let Ok(management) = resident.management_client().await else {
         return Ok(CpaSyncSummary::default());
     };
@@ -452,6 +457,23 @@ mod tests {
     use super::*;
     use crate::provider::{CpaModelAlias, UnifiedConnection};
     use std::collections::HashMap;
+
+    #[tokio::test]
+    async fn provider_sync_waits_for_the_whole_sync_lock_before_starting() {
+        let guard = CPA_PROVIDER_SYNC_LOCK.lock().await;
+        let db = Database::memory().unwrap();
+        let resident = ResidentCpaManager::new();
+        let task = tokio::spawn(async move { sync_providers_to_cpa(&db, &resident).await });
+
+        tokio::task::yield_now().await;
+        assert!(
+            !task.is_finished(),
+            "sync must wait before reading the database or checking the resident daemon"
+        );
+
+        drop(guard);
+        assert!(task.await.unwrap().is_ok());
+    }
 
     fn sample_provider(id: &str, protocol: ProviderProtocol, base_url: &str) -> UnifiedProvider {
         UnifiedProvider {

@@ -11,7 +11,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestQueryClient } from "../utils/testQueryClient";
 import { AddProviderDialog } from "@/components/providers/AddProviderDialog";
 import type { ProviderFormValues } from "@/components/providers/forms/ProviderForm";
-import { codexProviderPresets } from "@/config/codexProviderPresets";
 import { providersApi } from "@/lib/api";
 import type { ProviderEditorView } from "@/lib/api/providers";
 import { usePresetStep } from "@/components/providers/forms/presetStep";
@@ -49,12 +48,10 @@ vi.mock("@/components/providers/forms/ProviderForm", () => ({
   ProviderForm: ({
     onSubmit,
     onSubmitReadyChange,
-    onManageAuthAccounts,
     onEditorBaseChange,
   }: {
     onSubmit: (values: ProviderFormValues) => void;
     onSubmitReadyChange?: (isReady: boolean) => void;
-    onManageAuthAccounts?: (target: "codex_oauth") => void;
     onEditorBaseChange?: (
       base: Record<string, unknown> | null,
       draft?: Record<string, unknown>,
@@ -76,6 +73,7 @@ vi.mock("@/components/providers/forms/ProviderForm", () => ({
     }, [onEditorBaseChange]);
     return (
       <form
+        data-testid="provider-form"
         id="provider-form"
         onSubmit={(event) => {
           event.preventDefault();
@@ -90,20 +88,9 @@ vi.mock("@/components/providers/forms/ProviderForm", () => ({
               presetStep.host,
             )
           : null}
-        <button
-          type="button"
-          onClick={() => onManageAuthAccounts?.("codex_oauth")}
-        >
-          manage-auth
-        </button>
       </form>
     );
   },
-}));
-
-vi.mock("@/components/providers/AuthSettingsPanel", () => ({
-  AuthSettingsPanel: ({ target }: { target: string | null }) =>
-    target ? <div data-testid="auth-settings-panel">{target}</div> : null,
 }));
 
 function render(ui: ReactElement) {
@@ -219,13 +206,9 @@ describe("AddProviderDialog", () => {
     rerender(<AddProviderDialog open={false} {...props} />);
     rerender(<AddProviderDialog open {...props} />);
     await act(async () => resolvers[0]({ settings: {}, inactive: [] }));
-    expect(
-      screen.queryByRole("button", { name: "manage-auth" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("provider-form")).not.toBeInTheDocument();
     await act(async () => resolvers[1]({ settings: {}, inactive: [] }));
-    expect(
-      screen.getByRole("button", { name: "manage-auth" }),
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("provider-form")).toBeInTheDocument();
   });
 
   it("creates migrated connections without projecting global configuration", async () => {
@@ -265,7 +248,7 @@ describe("AddProviderDialog", () => {
     );
 
     // Claude 的表单要等 live 底读回来才渲染。
-    await screen.findByRole("button", { name: "manage-auth" });
+    await screen.findByTestId("provider-form");
     fireEvent.click(
       await screen.findByRole("button", {
         name: "provider.saveAndEnable",
@@ -304,7 +287,7 @@ describe("AddProviderDialog", () => {
       />,
     );
 
-    await screen.findByRole("button", { name: "manage-auth" });
+    await screen.findByTestId("provider-form");
     fireEvent.click(
       await screen.findByRole("button", {
         name: "provider.saveAndEnable",
@@ -346,7 +329,7 @@ describe("AddProviderDialog", () => {
         />,
       );
 
-      await screen.findByRole("button", { name: "manage-auth" });
+      await screen.findByTestId("provider-form");
       fireEvent.click(
         await screen.findByRole("button", { name: "provider.saveAndEnable" }),
       );
@@ -378,68 +361,13 @@ describe("AddProviderDialog", () => {
       />,
     );
 
-    await screen.findByRole("button", { name: "manage-auth" });
+    await screen.findByTestId("provider-form");
     fireEvent.click(
       await screen.findByRole("button", { name: "provider.saveAndEnable" }),
     );
 
     await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
     expect(handleSubmit.mock.calls[0][0].editorSave).toBeUndefined();
-  });
-
-  it("submits the optional managed account from the Codex Official preset", async () => {
-    const handleSubmit = vi.fn().mockResolvedValue(undefined);
-    const officialPresetIndex = codexProviderPresets.findIndex(
-      (preset) =>
-        preset.category === "official" && preset.providerType === "codex_oauth",
-    );
-    expect(officialPresetIndex).toBeGreaterThanOrEqual(0);
-
-    mockFormValues = {
-      name: "OpenAI Official",
-      websiteUrl: "https://chatgpt.com/codex",
-      settingsConfig: JSON.stringify({ auth: {}, config: "" }),
-      presetId: `codex-${officialPresetIndex}`,
-      presetCategory: "official",
-      meta: {
-        providerType: "codex_oauth",
-        authBinding: {
-          source: "managed_account",
-          authProvider: "codex_oauth",
-          accountId: "acct-managed",
-        },
-      },
-    };
-
-    render(
-      <AddProviderDialog
-        open
-        onOpenChange={vi.fn()}
-        appId="codex"
-        onSubmit={handleSubmit}
-      />,
-    );
-
-    fireEvent.click(
-      await screen.findByRole("button", { name: "provider.saveAndEnable" }),
-    );
-
-    await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
-    expect(handleSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        category: "official",
-        meta: expect.objectContaining({
-          authBinding: {
-            source: "managed_account",
-            authProvider: "codex_oauth",
-            accountId: "acct-managed",
-          },
-        }),
-      }),
-    );
-    expect(handleSubmit.mock.calls[0][0]).not.toHaveProperty(
-      "ensureCodexOfficialSeed",
-    );
   });
 
   it("新建 Grok Build 自定义供应商时不补默认 Grok 图标", async () => {

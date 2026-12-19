@@ -29,11 +29,9 @@ pub async fn restart_cpa_resident(
     state: tauri::State<'_, AppState>,
 ) -> Result<ResidentCpaStatus, String> {
     let status = state.resident_cpa.restart().await?;
-    if let Err(error) =
-        crate::cpa::sync::sync_providers_to_cpa(&state.db, &state.resident_cpa).await
-    {
-        log::warn!("重启常驻 CPA 后同步供应商池失败: {error}");
-    }
+    crate::cpa::sync::sync_providers_to_cpa(&state.db, &state.resident_cpa)
+        .await
+        .map_err(|error| format!("CPA 已重启，但供应商池同步失败（{error}）"))?;
     Ok(status)
 }
 
@@ -73,20 +71,27 @@ pub async fn set_cpa_resident_server_config(
         .await
         .map_err(|e| format!("保存常驻 CPA 监听配置失败: {e}"))??;
     let status = state.resident_cpa.reconfigure_and_restart(saved).await?;
+    let mut follow_up_errors = Vec::new();
     if let Err(error) =
         crate::cpa::sync::sync_providers_to_cpa(&state.db, &state.resident_cpa).await
     {
-        log::warn!("切换 CPA 监听端口后同步供应商池失败: {error}");
+        follow_up_errors.push(format!("供应商池同步失败（{error}）"));
     }
     if let Err(error) = crate::mode::controller::resync_routes(state.inner()).await {
-        log::warn!("切换 CPA 监听端口后刷新 Agent 客户端配置失败: {error}");
+        follow_up_errors.push(format!("Agent 客户端配置刷新失败（{error}）"));
+    }
+    if !follow_up_errors.is_empty() {
+        return Err(format!(
+            "CPA 监听设置已保存且内核已重启，但后续同步未全部完成（{}）",
+            follow_up_errors.join("，")
+        ));
     }
     Ok(status)
 }
 
 /// 统一安全管理代理：限定转发至当前本机常驻 CPA 回环地址，白名单限定 `/v8/management/*` 与
 /// `/v0/management/quota/*`，在 Rust 层注入 `Authorization: Bearer <management_key>`（永不向前端泄露），
-/// 并对 `/v8/management/config*` 写操作自动走互斥锁 + `ETag`/`If-Match` 冲突重试。
+/// 并对 `/v8/management/config*` 写操作自动走互斥锁 + `ETag`/`If-Match` 保护，冲突返回前端处理。
 #[tauri::command]
 pub async fn cpa_management_request(
     state: tauri::State<'_, AppState>,

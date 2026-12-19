@@ -23,7 +23,6 @@ vi.mock("@/components/providers/useProviderConnectionMode", () => ({
   useProviderConnectionMode: () => connectionMode,
 }));
 let mockFormReady = true;
-let mockCodexManagedAccountSelected = false;
 let submitReadyCallbacks: Array<(isReady: boolean) => void> = [];
 
 vi.mock("@/lib/api", () => ({
@@ -62,7 +61,6 @@ vi.mock("@/components/providers/forms/ProviderForm", () => ({
     initialData,
     onSubmit,
     onSubmitReadyChange,
-    onManageAuthAccounts,
     isProxyTakeover,
   }: {
     initialData: {
@@ -84,7 +82,6 @@ vi.mock("@/components/providers/forms/ProviderForm", () => ({
       iconColor?: string;
     }) => void;
     onSubmitReadyChange?: (isReady: boolean) => void;
-    onManageAuthAccounts?: (target: "codex_oauth") => void;
     isProxyTakeover?: boolean;
     appId?: string;
   }) => {
@@ -111,17 +108,7 @@ vi.mock("@/components/providers/forms/ProviderForm", () => ({
             websiteUrl: initialData.websiteUrl ?? "",
             notes: initialData.notes,
             settingsConfig: JSON.stringify(initialData.settingsConfig ?? {}),
-            meta: mockCodexManagedAccountSelected
-              ? {
-                  ...(initialData.meta ?? {}),
-                  providerType: "codex_oauth",
-                  authBinding: {
-                    source: "managed_account",
-                    authProvider: "codex_oauth",
-                    accountId: "acct-managed",
-                  },
-                }
-              : initialData.meta,
+            meta: initialData.meta,
             icon: initialData.icon,
             iconColor: initialData.iconColor,
           });
@@ -138,20 +125,9 @@ vi.mock("@/components/providers/forms/ProviderForm", () => ({
         <output data-testid="is-proxy-takeover">
           {isProxyTakeover ? "true" : "false"}
         </output>
-        <button
-          type="button"
-          onClick={() => onManageAuthAccounts?.("codex_oauth")}
-        >
-          manage-auth
-        </button>
       </form>
     );
   },
-}));
-
-vi.mock("@/components/providers/AuthSettingsPanel", () => ({
-  AuthSettingsPanel: ({ target }: { target: string | null }) =>
-    target ? <div data-testid="auth-settings-panel">{target}</div> : null,
 }));
 
 import { EditProviderDialog } from "@/components/providers/EditProviderDialog";
@@ -164,7 +140,6 @@ describe("EditProviderDialog", () => {
     connectionMode.connectionsOnly = false;
     connectionMode.pending = false;
     mockFormReady = true;
-    mockCodexManagedAccountSelected = false;
     submitReadyCallbacks = [];
     apiMocks.getCurrent.mockReset();
     apiMocks.getEditorView.mockReset();
@@ -520,7 +495,7 @@ describe("EditProviderDialog", () => {
   });
 
   it.each([undefined, "openai_responses"] as const)(
-    "passes stored Copilot metadata to the edit projection (%s)",
+    "preserves legacy Copilot metadata while editing (%s)",
     async (format) => {
       const provider: Provider = {
         id: "copilot-card",
@@ -535,11 +510,6 @@ describe("EditProviderDialog", () => {
           providerType: "github_copilot",
           apiFormat: format ?? "openai_chat",
           ...(format ? { codexCopilotApiFormat: format } : {}),
-          authBinding: {
-            source: "managed_account",
-            authProvider: "github_copilot",
-            accountId: "copilot-account",
-          },
         },
       };
       const handleSubmit = vi.fn().mockResolvedValue(undefined);
@@ -745,8 +715,7 @@ describe("EditProviderDialog", () => {
     );
   });
 
-  it("keeps the fixed Codex provider ID when an account is bound", async () => {
-    mockCodexManagedAccountSelected = true;
+  it("keeps the fixed Codex provider ID when editing the official card", async () => {
     apiMocks.getCurrent.mockResolvedValue(null);
     const onSubmit = vi.fn();
     const provider: Provider = {
@@ -773,11 +742,7 @@ describe("EditProviderDialog", () => {
     const submitted = onSubmit.mock.calls[0][0];
     expect(submitted.originalId).toBe("codex-official");
     expect(submitted.provider.id).toBe("codex-official");
-    expect(submitted.provider.meta?.authBinding).toEqual({
-      source: "managed_account",
-      authProvider: "codex_oauth",
-      accountId: "acct-managed",
-    });
+    expect(submitted.provider.meta).toBeUndefined();
   });
 
   it("编辑 Pi 供应商时保留通用元数据", async () => {

@@ -38,9 +38,6 @@ export interface ClaudeFormFieldsProps {
   selectedGitHubAccountId?: string | null;
   /** GitHub 账号选择回调（多账号支持） */
   onGitHubAccountSelect?: (accountId: string | null) => void;
-  /** 打开托管账号管理入口 */
-  onManageAuthAccounts?: (target: string) => void;
-
   // Codex OAuth (ChatGPT Plus/Pro)
   isCodexOauthPreset?: boolean;
   isCodexOauthAuthenticated?: boolean;

@@ -34,7 +34,6 @@ const GROUP_LABELS: Record<CatalogCategory, { key: string; fallback: string }> =
     cloud: { key: "providerPreset.group.cloud", fallback: "云服务商" },
     local: { key: "providerPreset.group.local", fallback: "本地推理" },
     gateway: { key: "providerLibrary.groupGateway", fallback: "自建网关" },
-    managed: { key: "providerLibrary.groupManaged", fallback: "托管账号" },
   };
 
 const GROUP_HINTS: Record<
@@ -57,10 +56,6 @@ const GROUP_HINTS: Record<
   gateway: {
     key: "providerLibrary.groupHintGateway",
     fallback: "NewAPI、自建中转或聚合网关，支持在同一处切换协议端点。",
-  },
-  managed: {
-    key: "providerLibrary.groupHintManaged",
-    fallback: "绑定「账号中心」托管 OAuth 账号，经 CPA 路由跨 Agent 复用。",
   },
 };
 
@@ -241,11 +236,7 @@ export function UnifiedPresetCatalog({
         }
         name={unifiedPresetRowName(row, t)}
         detail={rowSubtitle(row, hits, t)}
-        protocolBadge={
-          first.authType === "managed_account"
-            ? "OAuth"
-            : PROTOCOL_LABELS[first.protocol]
-        }
+        protocolBadge={PROTOCOL_LABELS[first.protocol]}
         multiProtocol={hasMultiProtocol}
         onClick={() => onPickPreset(target)}
       />

@@ -14,7 +14,6 @@ import {
   emptyKimiConfig,
   kimiConfigSchema,
   kimiProviderPresets,
-  KIMI_ACCOUNT_PRESET_ID,
   KIMI_PROVIDER_TYPES,
   type KimiProviderConfig,
 } from "@/config/kimiProviderPresets";
@@ -41,15 +40,12 @@ export function KimiProviderForm({
   showButtons = true,
   onSubmittingChange,
   onSubmitReadyChange,
-  onAccountLoginChange,
-  onManageAuthAccounts,
 }: ProviderFormProps) {
   const { t } = useTranslation();
   const draft = useKimiProviderDraft({
     providerId,
     initialData,
     onSubmitReadyChange,
-    onAccountLoginChange,
   });
   const {
     config,
@@ -70,8 +66,6 @@ export function KimiProviderForm({
     error,
     setError,
     isEdit,
-    isAccountLogin,
-    showAccountLogin,
     duplicate,
     preset,
     form,
@@ -97,7 +91,6 @@ export function KimiProviderForm({
       category={category}
       onPresetChange={(id) => {
         setPresetId(id);
-        if (id === KIMI_ACCOUNT_PRESET_ID) return;
         const preset =
           id === "custom" ? undefined : kimiProviderPresets[Number(id)];
         setCategory(preset?.category ?? "custom");
@@ -120,33 +113,6 @@ export function KimiProviderForm({
       }}
     />
   );
-  if (isAccountLogin) {
-    return (
-      <Form {...form}>
-        <form
-          id="provider-form"
-          className="space-y-6"
-          onSubmit={(event) => event.preventDefault()}
-        >
-          {presetSelector}
-          {showAccountLogin && (
-            <div className="space-y-3">
-              <p className="text-body text-fg-2">
-                {t("kimi.oauth.description")}
-              </p>
-              <Button
-                type="button"
-                variant="neutral"
-                onClick={() => onManageAuthAccounts?.("kimi_oauth")}
-              >
-                {t("kimi.oauth.manageAccounts")}
-              </Button>
-            </div>
-          )}
-        </form>
-      </Form>
-    );
-  }
   return (
     <Form {...form}>
       <form

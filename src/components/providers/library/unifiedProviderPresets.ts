@@ -30,15 +30,13 @@ export type UnifiedPresetGroup =
   | "vendor"
   | "cloud"
   | "local"
-  | "gateway"
-  | "managed";
+  | "gateway";
 
 export const UNIFIED_PRESET_GROUP_ORDER: readonly UnifiedPresetGroup[] = [
   "vendor",
   "cloud",
   "local",
   "gateway",
-  "managed",
 ];
 
 export interface UnifiedPresetProtocolOption {
@@ -61,7 +59,6 @@ export interface UnifiedProviderPreset {
   protocol: ProviderProtocol;
   authType: ProviderAuth["type"];
   authScheme?: "bearer" | "api_key" | "google_api_key";
-  managedAuthProvider?: string;
   baseUrl: string;
   defaultModel?: string;
   defaultSecretPlaceholder?: string;
@@ -230,7 +227,7 @@ function mapClaudePresetGroup(
 ): UnifiedPresetGroup | null {
   if (preset.hidden) return null;
   if (preset.category === "official") return null;
-  if (preset.requiresOAuth || preset.providerType) return "managed";
+  if (preset.requiresOAuth || preset.providerType) return null;
   switch (preset.category) {
     case "cn_official":
       return "vendor";
@@ -280,8 +277,7 @@ function buildUnifiedProviderPresets(): UnifiedProviderPreset[] {
 
     const env = readEnv(preset);
     const protocol = mapClaudePresetProtocol(preset, env);
-    const authType: ProviderAuth["type"] =
-      group === "managed" ? "managed_account" : "static_key";
+    const authType: ProviderAuth["type"] = "static_key";
     const authScheme: "bearer" | "api_key" | "google_api_key" =
       protocol === "gemini"
         ? "google_api_key"
@@ -334,15 +330,13 @@ function buildUnifiedProviderPresets(): UnifiedProviderPreset[] {
       name: preset.name,
       nameKey: preset.nameKey,
       group,
-      category:
-        group === "managed" ? "official" : (preset.category ?? "third_party"),
+      category: preset.category ?? "third_party",
       family: preset.family,
       planKey: preset.planKey,
       regionKey: preset.regionKey,
       protocol,
       authType,
       authScheme,
-      managedAuthProvider: preset.providerType,
       baseUrl,
       defaultModel,
       defaultSecretPlaceholder,

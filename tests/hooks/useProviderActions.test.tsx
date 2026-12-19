@@ -516,21 +516,13 @@ describe("useProviderActions", () => {
     expect(toastErrorMock).toHaveBeenCalledTimes(1);
   });
 
-  it("allows a managed Codex Official card during takeover", async () => {
+  it("allows a Codex Official card during takeover", async () => {
     switchProviderMutateAsync.mockResolvedValueOnce(undefined);
     const { wrapper } = createWrapper();
     const provider = createProvider({
       id: "generated-uuid",
       category: "official",
       settingsConfig: { auth: {}, config: "" },
-      meta: {
-        providerType: "codex_oauth",
-        authBinding: {
-          source: "managed_account",
-          authProvider: "codex_oauth",
-          accountId: "acct-managed",
-        },
-      },
     });
     const { result } = renderHook(() => useProviderActions("codex", true), {
       wrapper,

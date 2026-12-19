@@ -47,6 +47,8 @@ export function CpaCredentialSettingsDialog({
     Boolean(credential),
   );
   const patchFields = usePatchCpaCredentialFields();
+  const canEdit = Boolean(credential) && details.isSuccess;
+  const fieldsDisabled = !canEdit || patchFields.isPending;
 
   const [prefix, setPrefix] = useState("");
   const [priority, setPriority] = useState("");
@@ -186,6 +188,22 @@ export function CpaCredentialSettingsDialog({
               <span>{t("common.loading")}</span>
             </div>
           )}
+          {details.isError && (
+            <div role="alert" className="space-y-2 text-caption text-danger-text">
+              <p className="m-0">
+                {extractErrorMessage(details.error) ||
+                  t("cpaAuth.settings.loadFailed")}
+              </p>
+              <Button
+                type="button"
+                size="compact"
+                variant="neutral"
+                onClick={() => void details.refetch()}
+              >
+                {t("common.retry")}
+              </Button>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
@@ -195,6 +213,7 @@ export function CpaCredentialSettingsDialog({
               <Input
                 value={prefix}
                 onChange={(e) => setPrefix(e.target.value)}
+                disabled={fieldsDisabled}
                 placeholder="e.g. work"
                 className="h-8 font-mono text-xs"
               />
@@ -210,6 +229,7 @@ export function CpaCredentialSettingsDialog({
               <Input
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
+                disabled={fieldsDisabled}
                 placeholder={t("cpaAuth.settings.notePlaceholder")}
                 className="h-8 text-xs"
               />
@@ -223,6 +243,7 @@ export function CpaCredentialSettingsDialog({
                 type="number"
                 value={priority}
                 onChange={(e) => setPriority(e.target.value)}
+                disabled={fieldsDisabled}
                 placeholder="0"
                 className="h-8 font-mono text-xs"
               />
@@ -237,6 +258,7 @@ export function CpaCredentialSettingsDialog({
                 min={1}
                 value={weight}
                 onChange={(e) => setWeight(e.target.value)}
+                disabled={fieldsDisabled}
                 placeholder="1"
                 className="h-8 font-mono text-xs"
               />
@@ -251,6 +273,7 @@ export function CpaCredentialSettingsDialog({
                 min={0}
                 value={requestRetry}
                 onChange={(e) => setRequestRetry(e.target.value)}
+                disabled={fieldsDisabled}
                 placeholder={t("cpaAuth.settings.inheritGlobal")}
                 className="h-8 font-mono text-xs"
               />
@@ -263,6 +286,7 @@ export function CpaCredentialSettingsDialog({
               <Input
                 value={proxyUrl}
                 onChange={(e) => setProxyUrl(e.target.value)}
+                disabled={fieldsDisabled}
                 placeholder="http://127.0.0.1:7890"
                 className="h-8 font-mono text-xs"
               />
@@ -276,6 +300,7 @@ export function CpaCredentialSettingsDialog({
             <Textarea
               value={excludedModelsText}
               onChange={(e) => setExcludedModelsText(e.target.value)}
+              disabled={fieldsDisabled}
               placeholder={t("cpaAuth.settings.excludedModelsPlaceholder")}
               rows={2}
               className="font-mono text-xs"
@@ -291,6 +316,7 @@ export function CpaCredentialSettingsDialog({
                 variant="neutral"
                 size="compact"
                 type="button"
+                disabled={fieldsDisabled}
                 onClick={() =>
                   setAliases((prev) => [
                     ...prev,
@@ -323,6 +349,7 @@ export function CpaCredentialSettingsDialog({
                           ),
                         )
                       }
+                      disabled={fieldsDisabled}
                       placeholder={t("cpaAuth.settings.upstreamModel")}
                       className="h-7 min-w-[140px] flex-1 font-mono text-xs"
                     />
@@ -338,12 +365,14 @@ export function CpaCredentialSettingsDialog({
                           ),
                         )
                       }
+                      disabled={fieldsDisabled}
                       placeholder={t("cpaAuth.settings.publicAlias")}
                       className="h-7 min-w-[140px] flex-1 font-mono text-xs"
                     />
                     <label className="flex items-center gap-1 text-[11px] text-fg-2">
                       <Checkbox
                         checked={row.forceMapping}
+                        disabled={fieldsDisabled}
                         onCheckedChange={(c) =>
                           setAliases((prev) =>
                             prev.map((item, i) =>
@@ -359,6 +388,7 @@ export function CpaCredentialSettingsDialog({
                     <label className="flex items-center gap-1 text-[11px] text-fg-2">
                       <Checkbox
                         checked={row.fork}
+                        disabled={fieldsDisabled}
                         onCheckedChange={(c) =>
                           setAliases((prev) =>
                             prev.map((item, i) =>
@@ -373,6 +403,7 @@ export function CpaCredentialSettingsDialog({
                       variant="ghost"
                       size="icon-compact"
                       type="button"
+                      disabled={fieldsDisabled}
                       aria-label={t("common.delete")}
                       onClick={() =>
                         setAliases((prev) => prev.filter((_, i) => i !== idx))
@@ -399,7 +430,7 @@ export function CpaCredentialSettingsDialog({
           <Button
             variant="solid"
             size="regular"
-            disabled={patchFields.isPending}
+            disabled={fieldsDisabled}
             onClick={() => void handleSave()}
           >
             {patchFields.isPending && (

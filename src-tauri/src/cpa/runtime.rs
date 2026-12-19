@@ -162,7 +162,8 @@ impl CpaManagementClient {
     /// Unified secure proxy entry point for frontend calls to CPA `/v8/management/*` and
     /// `/v0/management/quota/*`. Injects `Authorization: Bearer <management_key>` in Rust,
     /// strips forbidden caller headers, and serializes `/v8/management/config*` writes with
-    /// automatic `ETag` / `If-Match` optimistic concurrency retries.
+    /// `ETag` / `If-Match` protection. Conflicts are returned to the caller because generic
+    /// request bodies cannot safely be replayed after another management client changes config.
     pub async fn proxy_request(
         &self,
         method_raw: &str,
@@ -223,41 +224,12 @@ impl CpaManagementClient {
 
         let resp = if is_config_write {
             let _guard = self.config_write_lock.lock().await;
-            if let Some(explicit_etag) = caller_if_match.as_deref() {
-                self.request_json(
-                    method,
-                    &normalized,
-                    body,
-                    Some(explicit_etag),
-                    &extra_refs,
-                )
+            let etag = match caller_if_match.as_deref() {
+                Some(explicit_etag) => Some(explicit_etag.to_string()),
+                None => self.get_config().await?.1,
+            };
+            self.request_json(method, &normalized, body, etag.as_deref(), &extra_refs)
                 .await?
-            } else {
-                let mut last_resp = None;
-                for attempt in 0..ETAG_MAX_ATTEMPTS {
-                    let (_, etag) = self.get_config().await?;
-                    let r = self
-                        .request_json(
-                            method.clone(),
-                            &normalized,
-                            body,
-                            etag.as_deref(),
-                            &extra_refs,
-                        )
-                        .await?;
-                    if matches!(
-                        r.status,
-                        reqwest::StatusCode::CONFLICT | reqwest::StatusCode::PRECONDITION_FAILED
-                    ) && attempt + 1 < ETAG_MAX_ATTEMPTS
-                    {
-                        last_resp = Some(r);
-                        continue;
-                    }
-                    last_resp = Some(r);
-                    break;
-                }
-                last_resp.ok_or_else(|| "CPA management config write failed".to_string())?
-            }
         } else {
             self.request_json(
                 method,
@@ -491,26 +463,14 @@ impl CpaManagementClient {
         }
         let endpoint = format!("/v8/management/config/{trimmed}");
         let _guard = self.config_write_lock.lock().await;
-        for attempt in 0..ETAG_MAX_ATTEMPTS {
-            let (_, etag) = self.get_config().await?;
-            let resp = self.put_json(&endpoint, value, etag.as_deref()).await?;
-            if resp.status.is_success() {
-                return Ok(resp.body);
-            }
-            if matches!(
-                resp.status,
-                reqwest::StatusCode::CONFLICT | reqwest::StatusCode::PRECONDITION_FAILED
-            ) && attempt + 1 < ETAG_MAX_ATTEMPTS
-            {
-                continue;
-            }
-            return Err(format!(
-                "CPA rejected config section update ({trimmed}, HTTP {})",
-                resp.status.as_u16()
-            ));
+        let (_, etag) = self.get_config().await?;
+        let resp = self.put_json(&endpoint, value, etag.as_deref()).await?;
+        if resp.status.is_success() {
+            return Ok(resp.body);
         }
         Err(format!(
-            "CPA config section update conflicted after retries ({trimmed})"
+            "CPA rejected config section update ({trimmed}, HTTP {})",
+            resp.status.as_u16()
         ))
     }
 
@@ -878,6 +838,51 @@ fn build_vertex_multipart_body(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::{
+        extract::State,
+        http::{header::ETAG, HeaderMap, StatusCode},
+        routing::{get, put},
+        Json, Router,
+    };
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    #[derive(Default)]
+    struct ConfigConflictState {
+        reads: AtomicUsize,
+        writes: AtomicUsize,
+        saw_if_match: AtomicBool,
+        last_body: std::sync::Mutex<Option<Value>>,
+    }
+
+    async fn mock_config_read(
+        State(state): State<Arc<ConfigConflictState>>,
+    ) -> ([(axum::http::HeaderName, &'static str); 1], Json<Value>) {
+        state.reads.fetch_add(1, Ordering::SeqCst);
+        (
+            [(ETAG, "v1")],
+            Json(json!({ "plugins": { "configs": { "test-plugin": { "mode": "old" } } } })),
+        )
+    }
+
+    async fn mock_plugin_config_write(
+        State(state): State<Arc<ConfigConflictState>>,
+        headers: HeaderMap,
+        Json(body): Json<Value>,
+    ) -> (StatusCode, Json<Value>) {
+        state.writes.fetch_add(1, Ordering::SeqCst);
+        state.saw_if_match.store(
+            headers
+                .get("if-match")
+                .and_then(|value| value.to_str().ok())
+                == Some("v1"),
+            Ordering::SeqCst,
+        );
+        *state.last_body.lock().unwrap() = Some(body);
+        (
+            StatusCode::PRECONDITION_FAILED,
+            Json(json!({ "error": "config changed" })),
+        )
+    }
 
     #[test]
     fn scrubs_secrets_from_runtime_logs() {
@@ -928,6 +933,44 @@ mod tests {
                 "expected rejection for {bad:?}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn generic_config_proxy_returns_etag_conflict_without_replaying_request_body() {
+        let state = Arc::new(ConfigConflictState::default());
+        let app = Router::new()
+            .route("/v8/management/config", get(mock_config_read))
+            .route(
+                "/v8/management/config/plugins/configs/:plugin",
+                put(mock_plugin_config_write),
+            )
+            .with_state(state.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let client = CpaManagementClient::new(
+            build_local_http_client().unwrap(),
+            origin,
+            "test-management-key".into(),
+        );
+        let body = json!({ "mode": "new" });
+        let response = client
+            .proxy_request(
+                "PUT",
+                "/v8/management/config/plugins/configs/test-plugin",
+                Some(&body),
+                None,
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status, StatusCode::PRECONDITION_FAILED.as_u16());
+        assert_eq!(state.reads.load(Ordering::SeqCst), 1);
+        assert_eq!(state.writes.load(Ordering::SeqCst), 1);
+        assert!(state.saw_if_match.load(Ordering::SeqCst));
+        assert_eq!(*state.last_body.lock().unwrap(), Some(body));
+        server.abort();
     }
 
     #[test]

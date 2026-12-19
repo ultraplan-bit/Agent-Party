@@ -27,9 +27,17 @@ describe("CpaAuthCenterPage", () => {
     path: string;
     body: unknown;
   }> = [];
+  let credentialDetailsGate: Promise<Record<string, unknown>> | null = null;
+  let onCredentialDetailsRequest: (() => void) | null = null;
+  let oauthStartGate: Promise<void> | null = null;
+  let onOAuthStartRequest: (() => void) | null = null;
 
   beforeEach(() => {
     managementCalls.length = 0;
+    credentialDetailsGate = null;
+    onCredentialDetailsRequest = null;
+    oauthStartGate = null;
+    onOAuthStartRequest = null;
     server.use(
       http.post("http://tauri.local/cpa_management_request", async ({ request }) => {
         const req = (await request.json()) as {
@@ -98,6 +106,8 @@ describe("CpaAuthCenterPage", () => {
           req.method === "POST" &&
           req.path.startsWith("/v8/management/oauth/auth-url")
         ) {
+          onOAuthStartRequest?.();
+          if (oauthStartGate) await oauthStartGate;
           return HttpResponse.json({
             status: 200,
             headers: {},
@@ -132,10 +142,14 @@ describe("CpaAuthCenterPage", () => {
           req.method === "GET" &&
           req.path.startsWith("/v8/management/credentials/download")
         ) {
+          onCredentialDetailsRequest?.();
+          const details = credentialDetailsGate
+            ? await credentialDetailsGate
+            : { prefix: "team", weight: 2, priority: 5 };
           return HttpResponse.json({
             status: 200,
             headers: {},
-            body: { prefix: "team", weight: 2, priority: 5 },
+            body: details,
           });
         }
 
@@ -161,6 +175,7 @@ describe("CpaAuthCenterPage", () => {
     expect(await screen.findByText("Qwen OAuth")).toBeInTheDocument();
     expect(screen.getByText("Claude")).toBeInTheDocument();
     expect(screen.getByText("Vertex AI")).toBeInTheDocument();
+    expect(screen.queryByText("Google Ultra")).not.toBeInTheDocument();
 
     // Existing Codex credential with lifecycle indicators
     expect(await screen.findByText("alice@example.com")).toBeInTheDocument();
@@ -215,5 +230,73 @@ describe("CpaAuthCenterPage", () => {
         ),
       ).toBe(true);
     });
+  });
+
+  it("keeps credential settings unsaveable until the detail request succeeds", async () => {
+    const user = userEvent.setup();
+    let releaseDetails!: (details: Record<string, unknown>) => void;
+    credentialDetailsGate = new Promise((resolve) => {
+      releaseDetails = resolve;
+    });
+    const detailsRequested = new Promise<void>((resolve) => {
+      onCredentialDetailsRequest = resolve;
+    });
+
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <CpaAuthCenterPage />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByText("alice@example.com");
+    await user.click(
+      screen.getByRole("button", { name: "cpaAuth.actions.settings" }),
+    );
+    await detailsRequested;
+
+    const saveButton = screen.getByRole("button", { name: "common.save" });
+    expect(saveButton).toBeDisabled();
+
+    releaseDetails({ prefix: "preserved", weight: 2, priority: 5 });
+    await waitFor(() => expect(saveButton).toBeEnabled());
+  });
+
+  it("cancels an OAuth session when its start response arrives after closing", async () => {
+    const user = userEvent.setup();
+    let releaseStart!: () => void;
+    oauthStartGate = new Promise((resolve) => {
+      releaseStart = resolve;
+    });
+    const startRequested = new Promise<void>((resolve) => {
+      onOAuthStartRequest = resolve;
+    });
+
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <CpaAuthCenterPage />
+      </QueryClientProvider>,
+    );
+
+    await user.click(await screen.findByText("Qwen OAuth"));
+    await startRequested;
+    await user.click(screen.getByRole("button", { name: "common.cancel" }));
+
+    releaseStart();
+    await waitFor(() => {
+      expect(
+        managementCalls.some(
+          (call) =>
+            call.method === "DELETE" &&
+            call.path === "/v8/management/oauth/session?state=st-123",
+        ),
+      ).toBe(true);
+    });
+    expect(
+      managementCalls.some(
+        (call) =>
+          call.method === "GET" &&
+          call.path.startsWith("/v8/management/oauth/status"),
+      ),
+    ).toBe(false);
   });
 });

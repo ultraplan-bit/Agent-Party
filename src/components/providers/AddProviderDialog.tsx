@@ -143,11 +143,6 @@ export function AddProviderDialog({
   const [isFormSubmitting, setIsFormSubmitting] = useState(false);
   // 表单用了聚合的简化布局：页头应用名后标「聚合模式」
   const [stackLayout, setStackLayout] = useState(false);
-  const [accountLogin, setAccountLogin] = useState(false);
-
-  useEffect(() => {
-    setAccountLogin(false);
-  }, [appId, open]);
 
   // Claude：预设的关键字段套在当前 live 上显示（去掉当前供应商的关键字段），保存时
   // 其余部分的改动写进 live，这份底也用来三方比较。
@@ -494,7 +489,7 @@ export function AddProviderDialog({
   }, [open, waitingForClaudeBase, appId]);
 
   const footer =
-    step === "form" && !accountLogin ? (
+    step === "form" ? (
       <>
         <Button
           type="button"
@@ -557,7 +552,6 @@ export function AddProviderDialog({
       onCancel={closeDialog}
       onSubmittingChange={setIsFormSubmitting}
       onSubmitReadyChange={handleSubmitReadyChange}
-      onAccountLoginChange={setAccountLogin}
       showButtons={false}
       inlineValidation={inline}
       connectionsOnly={connectionsOnly}
@@ -574,7 +568,7 @@ export function AddProviderDialog({
     <FullScreenPanel
       isOpen={open}
       inline={inline}
-      trackUnsavedChanges={step === "form" && !accountLogin}
+      trackUnsavedChanges={step === "form"}
       title={t("provider.addNewProvider")}
       subtitle={
         stackLayout

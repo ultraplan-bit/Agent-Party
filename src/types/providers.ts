@@ -107,14 +107,6 @@ export interface UsageResult {
   error?: string;
 }
 
-export type AuthBindingSource = "provider_config" | "managed_account";
-
-export interface AuthBinding {
-  source: AuthBindingSource;
-  authProvider?: string;
-  accountId?: string;
-}
-
 export interface ClaudeDesktopModelRoute {
   model: string;
   labelOverride?: string;
@@ -198,8 +190,6 @@ export interface ProviderMeta {
   // Managed Codex Copilot uses this instead of apiFormat. Missing/unknown means auto.
   // Keep the raw string so selections from newer versions survive an edit/save.
   codexCopilotApiFormat?: string;
-  // 通用认证绑定
-  authBinding?: AuthBinding;
   // Claude 认证字段名
   apiKeyField?: ClaudeApiKeyField;
   // 是否将 base_url 视为完整 API 端点（代理直接使用此 URL，不拼接路径）
@@ -318,11 +308,6 @@ export type ProviderAuth =
       secret: string;
       authScheme?: string;
       secretEnvVar?: string;
-    }
-  | {
-      type: "managed_account";
-      authProvider: string;
-      accountId?: string;
     }
   | {
       type: "native_login";

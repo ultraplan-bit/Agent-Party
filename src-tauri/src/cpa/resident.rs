@@ -87,6 +87,11 @@ impl CpaServerConfig {
                 "CPA listen address must be a valid IP address (such as 127.0.0.1, ::1, or 0.0.0.0)"
                     .to_string()
             })?;
+            if !ip.is_loopback() && !ip.is_unspecified() {
+                return Err(
+                    "CPA listen address must be loopback or a wildcard address (127.0.0.1, ::1, 0.0.0.0, or ::); concrete non-loopback addresses are unsupported because management access is local-only".into(),
+                );
+            }
             ip.to_string()
         };
         if self.listen_port < 1024 {
@@ -1091,14 +1096,20 @@ fn remove_runtime_meta(root_dir: &Path) {
     let _ = fs::remove_file(root_dir.join(RUNTIME_META_FILE));
 }
 
-fn ensure_object<'a>(parent: &'a mut Map<String, Value>, key: &str) -> &'a mut Map<String, Value> {
-    let entry = parent
-        .entry(key.to_string())
-        .or_insert_with(|| Value::Object(Map::new()));
-    if !entry.is_object() {
-        *entry = Value::Object(Map::new());
+fn ensure_object<'a>(
+    parent: &'a mut Map<String, Value>,
+    key: &str,
+) -> Result<&'a mut Map<String, Value>, String> {
+    if !parent.contains_key(key) {
+        parent.insert(key.to_string(), Value::Object(Map::new()));
     }
-    entry.as_object_mut().expect("object just ensured")
+    match parent.get_mut(key) {
+        Some(Value::Object(value)) => Ok(value),
+        Some(_) => Err(format!(
+            "Resident CPA config field '{key}' must be a mapping; existing config was preserved"
+        )),
+        None => unreachable!("config field was inserted or already existed"),
+    }
 }
 
 /// Prepare `~/.agent-party/cpa/config.yaml` for the resident daemon.
@@ -1156,7 +1167,7 @@ pub(super) fn prepare_resident_config(
 
     // server
     {
-        let server = ensure_object(root_map, "server");
+        let server = ensure_object(root_map, "server")?;
         let existing_id = server
             .get("server-id")
             .and_then(Value::as_str)
@@ -1170,9 +1181,9 @@ pub(super) fn prepare_resident_config(
         server.insert("host".into(), json!(server_config.listen_address));
         server.insert("port".into(), json!(server_config.listen_port));
         server.insert("shutdown-timeout".into(), json!(5));
-        let discovery = ensure_object(server, "discovery");
+        let discovery = ensure_object(server, "discovery")?;
         discovery.insert("enabled".into(), json!(false));
-        let kv = ensure_object(server, "kv-store");
+        let kv = ensure_object(server, "kv-store")?;
         kv.insert("disabled".into(), json!(false));
         kv.insert(
             "path".into(),
@@ -1182,7 +1193,7 @@ pub(super) fn prepare_resident_config(
 
     // management (always loopback-only even when data-plane host is 0.0.0.0)
     {
-        let management = ensure_object(root_map, "management");
+        let management = ensure_object(root_map, "management")?;
         management.insert("allow-remote".into(), json!(false));
         management.insert("secret-key".into(), json!(management_key));
         management.insert("disable-control-panel".into(), json!(true));
@@ -1191,13 +1202,13 @@ pub(super) fn prepare_resident_config(
 
     // access
     {
-        let access = ensure_object(root_map, "access");
+        let access = ensure_object(root_map, "access")?;
         access.insert("api-keys".into(), json!(access_api_keys));
     }
 
     // requests
     {
-        let requests = ensure_object(root_map, "requests");
+        let requests = ensure_object(root_map, "requests")?;
         requests.insert(
             "proxy-url".into(),
             json!(proxy_url.unwrap_or("").trim().to_string()),
@@ -1206,7 +1217,7 @@ pub(super) fn prepare_resident_config(
 
     // oauth
     {
-        let oauth = ensure_object(root_map, "oauth");
+        let oauth = ensure_object(root_map, "oauth")?;
         oauth.insert(
             "auth-dir".into(),
             json!(auth_dir.to_string_lossy().into_owned()),
@@ -1215,23 +1226,23 @@ pub(super) fn prepare_resident_config(
 
     // observability
     {
-        let observability = ensure_object(root_map, "observability");
-        let logs = ensure_object(observability, "logs");
+        let observability = ensure_object(root_map, "observability")?;
+        let logs = ensure_object(observability, "logs")?;
         logs.entry("debug").or_insert_with(|| json!(false));
         logs.insert("logging-to-file".into(), json!(false));
         logs.entry("request-log").or_insert_with(|| json!(false));
-        let usage = ensure_object(observability, "usage");
+        let usage = ensure_object(observability, "usage")?;
         usage.insert("usage-statistics-enabled".into(), json!(true));
         usage
             .entry("redis-usage-queue-retention-seconds")
             .or_insert_with(|| json!(300));
-        let pprof = ensure_object(observability, "pprof");
+        let pprof = ensure_object(observability, "pprof")?;
         pprof.insert("enable".into(), json!(false));
     }
 
     // plugins
     {
-        let plugins = ensure_object(root_map, "plugins");
+        let plugins = ensure_object(root_map, "plugins")?;
         plugins.insert("enabled".into(), json!(true));
         plugins.insert(
             "dir".into(),
@@ -1661,6 +1672,14 @@ mod tests {
         }
         .validated()
         .is_err());
+
+        let concrete_address_error = CpaServerConfig {
+            listen_address: "192.168.1.10".into(),
+            listen_port: 8317,
+        }
+        .validated()
+        .unwrap_err();
+        assert!(concrete_address_error.contains("concrete non-loopback addresses are unsupported"));
     }
 
     #[test]
@@ -1858,6 +1877,30 @@ mod tests {
             fs::read_to_string(&cfg_path).unwrap(),
             ":\n  - [unterminated"
         );
+    }
+
+    #[test]
+    fn prepare_resident_config_rejects_non_mapping_sections_without_overwriting() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("cpa");
+        fs::create_dir_all(&root).unwrap();
+        let cfg_path = root.join("config.yaml");
+
+        for config in ["plugins: preserve-this\n", "server:\n  discovery: false\n"] {
+            fs::write(&cfg_path, config).unwrap();
+            let err = prepare_resident_config(
+                &root,
+                &CpaServerConfig::default(),
+                &["sk-ap-claude-123456789012".into()],
+                "management-key",
+                None,
+            )
+            .unwrap_err();
+
+            assert!(err.contains("must be a mapping"), "unexpected error: {err}");
+            assert!(err.contains("preserved"), "unexpected error: {err}");
+            assert_eq!(fs::read_to_string(&cfg_path).unwrap(), config);
+        }
     }
 
     #[tokio::test]

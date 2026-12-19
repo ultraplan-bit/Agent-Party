@@ -16,7 +16,6 @@ import {
   emptyKimiConfig,
   kimiConfigSchema,
   kimiProviderPresets,
-  KIMI_ACCOUNT_PRESET_ID,
   type KimiProviderConfig,
 } from "@/config/kimiProviderPresets";
 import { kimiPresetModelSources } from "@/config/presetModelMetadata";
@@ -37,10 +36,9 @@ export function useKimiProviderDraft({
   providerId,
   initialData,
   onSubmitReadyChange,
-  onAccountLoginChange,
 }: Pick<
   ProviderFormProps,
-  "providerId" | "initialData" | "onSubmitReadyChange" | "onAccountLoginChange"
+  "providerId" | "initialData" | "onSubmitReadyChange"
 >) {
   const { t } = useTranslation();
   const [config, setConfig] = useState<KimiProviderConfig>(() =>
@@ -62,12 +60,6 @@ export function useKimiProviderDraft({
   const { data: existing } = useProvidersQuery("kimi");
   const isEdit = Boolean(initialData);
   const step = usePresetStep();
-  const isAccountLogin = !isEdit && presetId === KIMI_ACCOUNT_PRESET_ID;
-  const showAccountLogin = isAccountLogin && (!step || step.step === "form");
-  useEffect(() => {
-    onAccountLoginChange?.(showAccountLogin);
-    return () => onAccountLoginChange?.(false);
-  }, [showAccountLogin, onAccountLoginChange]);
   const duplicate =
     !isEdit &&
     Object.prototype.hasOwnProperty.call(
@@ -98,8 +90,7 @@ export function useKimiProviderDraft({
         model.max_context_size > 0,
     );
   const ready = Boolean(
-    !isAccountLogin &&
-      !textError &&
+    !textError &&
       name.trim() &&
       keyValid &&
       !duplicate &&
@@ -313,8 +304,6 @@ export function useKimiProviderDraft({
     existing,
     isEdit,
     step,
-    isAccountLogin,
-    showAccountLogin,
     duplicate,
     keyValid,
     preset,

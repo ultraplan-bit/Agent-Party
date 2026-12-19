@@ -594,13 +594,26 @@ pub async fn reinstall_cpa_core(state: tauri::State<'_, AppState>) -> Result<Cor
         None => download_artifact(artifact).await?,
     };
 
+    let resident_was_running = state.resident_cpa.is_running().await;
     // Stop the resident daemon so Windows does not hold an open executable lock during swap.
     let _ = state.resident_cpa.stop().await;
 
     let directory = core_dir();
-    tokio::task::spawn_blocking(move || reinstall_archive(&bytes, &directory, artifact))
-        .await
-        .map_err(|e| format!("Repair CPA core: {e}"))??;
+    let install_result =
+        tokio::task::spawn_blocking(move || reinstall_archive(&bytes, &directory, artifact))
+            .await
+            .map_err(|e| format!("Repair CPA core: {e}"))
+            .and_then(|result| result.map_err(|error| format!("Repair CPA core: {error}")));
+    if let Err(error) = install_result {
+        if resident_was_running {
+            if let Err(restart_error) = state.resident_cpa.ensure_started().await {
+                return Err(format!(
+                    "{error}; previous resident CPA restart failed: {restart_error}"
+                ));
+            }
+        }
+        return Err(error);
+    }
 
     // Restart the resident daemon on the freshly verified binary.
     if let Err(error) = state.resident_cpa.ensure_started().await {

@@ -26,16 +26,6 @@ export const PROTOCOL_SELECT_OPTIONS: {
   { value: "mistral", label: "Mistral" },
 ];
 
-export const MANAGED_AUTH_PROVIDERS = [
-  { value: "claude_official", label: "Claude Official" },
-  { value: "codex_oauth", label: "Codex / ChatGPT OAuth" },
-  { value: "github_copilot", label: "GitHub Copilot" },
-  { value: "xai_oauth", label: "xAI OAuth" },
-  { value: "kimi_oauth", label: "Kimi OAuth" },
-  { value: "agy_oauth", label: "Antigravity OAuth" },
-  { value: "workbuddy_account", label: "WorkBuddy Account" },
-];
-
 export function computeCompatibilityBadges(input: {
   protocol: ProviderProtocol;
   auth: ProviderAuth;
@@ -55,11 +45,7 @@ export function computeCompatibilityBadges(input: {
   if (
     ["anthropic", "openai_chat", "openai_responses", "gemini"].includes(
       protocol,
-    ) ||
-    (auth.type === "managed_account" &&
-      ["codex_oauth", "github_copilot", "xai_oauth"].includes(
-        auth.authProvider,
-      ))
+    )
   ) {
     badges.push("CPA 路由 / 项目聚合");
   }
@@ -107,12 +93,6 @@ export function formatAuthBadge(
     if (auth.authScheme === "api_key") return "API Key";
     if (auth.authScheme === "google_api_key") return "Gemini Key";
     return "Auth Token";
-  }
-  if (auth.type === "managed_account") {
-    const label =
-      MANAGED_AUTH_PROVIDERS.find((p) => p.value === auth.authProvider)
-        ?.label ?? auth.authProvider;
-    return `OAuth · ${label}`;
   }
   return t("providerLibrary.authNativeLogin", { defaultValue: "原生登录" });
 }

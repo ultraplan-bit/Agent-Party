@@ -1,7 +1,5 @@
 import {
   kimiProviderPresets,
-  kimiAccountPreset,
-  KIMI_ACCOUNT_PRESET_ID,
   type KimiProviderConfig,
 } from "@/config/kimiProviderPresets";
 // 新加的行先用这个窗口占位（max_context_size 必填），选中模型后换成查到的值。
@@ -34,7 +32,6 @@ export const PROVIDER_TYPE_LABELS: Record<
 };
 
 export const PRESETS = [
-  { id: KIMI_ACCOUNT_PRESET_ID, preset: kimiAccountPreset },
   ...kimiProviderPresets.map((preset, index) => ({
     id: String(index),
     preset,

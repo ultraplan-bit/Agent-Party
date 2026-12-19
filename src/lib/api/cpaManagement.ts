@@ -30,7 +30,6 @@ export const CPA_BUILTIN_OAUTH_PROVIDERS: readonly CpaBuiltinOAuthProvider[] = [
   { id: "kimi-ai", label: "Kimi AI (.ai)", flowHint: "device" },
   { id: "devin", label: "Devin", flowHint: "browser" },
   { id: "meta", label: "Meta AI", flowHint: "browser" },
-  { id: "google-ultra", label: "Google Ultra", flowHint: "browser" },
 ];
 
 export interface CpaCredentialRefreshError {

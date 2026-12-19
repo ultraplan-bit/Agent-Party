@@ -88,24 +88,90 @@ exports[`ProviderForm 预设新增行金标 > claude > Kimi For Coding 1`] = `
 }
 `;
 
-exports[`ProviderForm 预设新增行金标 > codex > OpenAI Official 1`] = `
+exports[`ProviderForm 预设新增行金标 > codex > Kimi For Coding 1`] = `
 {
-  "apiKeyLocations": [],
+  "apiKeyLocations": [
+    "settingsConfig.auth.OPENAI_API_KEY",
+  ],
   "row": {
-    "icon": "openai",
-    "iconColor": "#00A67E",
+    "icon": "kimi",
+    "iconColor": "#6366F1",
     "meta": {
+      "apiFormat": "openai_responses",
       "endpointAutoSelect": true,
     },
-    "name": "OpenAI Official",
+    "name": "Kimi For Coding",
     "notes": "",
-    "presetCategory": "official",
+    "presetCategory": "cn_official",
     "presetId": "codex-<index>",
     "settingsConfig": {
-      "auth": {},
-      "config": "",
+      "auth": {
+        "OPENAI_API_KEY": "sk-golden-test",
+      },
+      "config": "model_provider = "custom"
+model = "kimi-for-coding"
+model_reasoning_effort = "high"
+
+[model_providers.custom]
+name = "kimi_coding"
+base_url = "https://api.kimi.com/coding/v1"
+wire_api = "responses"
+requires_openai_auth = true",
+      "modelCatalog": {
+        "models": [
+          {
+            "contextWindow": 1048576,
+            "defaultReasoningLevel": "high",
+            "displayName": "Kimi For Coding (K2.8 Preview)",
+            "inputModalities": [
+              "text",
+              "image",
+            ],
+            "model": "kimi-for-coding",
+            "reasoningLevels": [
+              "low",
+              "high",
+              "max",
+            ],
+            "supportsParallelToolCalls": true,
+          },
+          {
+            "contextWindow": 262144,
+            "displayName": "Kimi For Coding HighSpeed",
+            "model": "kimi-for-coding-highspeed",
+            "reasoningLevels": [
+              "high",
+            ],
+            "supportsParallelToolCalls": true,
+          },
+          {
+            "contextWindow": 1048576,
+            "defaultReasoningLevel": "high",
+            "displayName": "Kimi K3",
+            "model": "k3",
+            "reasoningLevels": [
+              "low",
+              "high",
+              "max",
+            ],
+            "supportsParallelToolCalls": true,
+          },
+          {
+            "contextWindow": 262144,
+            "defaultReasoningLevel": "high",
+            "displayName": "Kimi K3 256K",
+            "model": "k3-256k",
+            "reasoningLevels": [
+              "low",
+              "high",
+              "max",
+            ],
+            "supportsParallelToolCalls": true,
+          },
+        ],
+      },
     },
-    "websiteUrl": "https://chatgpt.com/codex",
+    "websiteUrl": "https://www.kimi.com/code/",
   },
 }
 `;
