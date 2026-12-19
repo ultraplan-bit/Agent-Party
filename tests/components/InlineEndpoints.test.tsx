@@ -141,6 +141,16 @@ describe("Inline endpoint drafts", () => {
     expect(screen.getByText("profiles.editor.endpointHint")).toBeVisible();
     expect(writes()).toHaveLength(0);
   });
+
+  it("hides the duplicate check-address button when expanded", () => {
+    render(<Draft />);
+    expect(button("profiles.editor.checkAddress")).toBeVisible();
+    fireEvent.click(button(/endpointTest.title/));
+    expect(
+      screen.queryByRole("button", { name: "profiles.editor.checkAddress" }),
+    ).toBeNull();
+    expect(button("endpointTest.testSpeed")).toBeVisible();
+  });
 });
 
 function Editor({

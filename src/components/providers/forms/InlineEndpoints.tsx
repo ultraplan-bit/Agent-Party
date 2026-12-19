@@ -159,20 +159,24 @@ export function InlineEndpoints({
           />
           {t("endpointTest.title")} ({entries.length})
         </Button>
-        <span role="status">{resultLabel(active)}</span>
-        <Button
-          type="button"
-          size="compact"
-          variant="outline"
-          disabled={!!pending || !url.trim()}
-          onClick={() => void test("single")}
-        >
-          {t(
-            pending === "single"
-              ? "endpointTest.testing"
-              : "profiles.editor.checkAddress",
-          )}
-        </Button>
+        {!expanded && (
+          <>
+            <span role="status">{resultLabel(active)}</span>
+            <Button
+              type="button"
+              size="compact"
+              variant="outline"
+              disabled={!!pending || !url.trim()}
+              onClick={() => void test("single")}
+            >
+              {t(
+                pending === "single"
+                  ? "endpointTest.testing"
+                  : "profiles.editor.checkAddress",
+              )}
+            </Button>
+          </>
+        )}
       </div>
       {(expanded || results.has(active) || pending) && (
         <p className="text-xs text-fg-2">{t("profiles.editor.endpointHint")}</p>

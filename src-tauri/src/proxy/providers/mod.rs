@@ -23,9 +23,11 @@ pub const CHATGPT_CODEX_BASE_URL: &str = "https://chatgpt.com/backend-api/codex"
 // 公开导出
 pub use adapter::ProviderAdapter;
 pub use auth::{AuthInfo, AuthStrategy};
-pub use claude::ClaudeAdapter;
-pub use codex::CodexAdapter;
-pub use codex::{is_codex_official_provider, resolve_codex_catalog_tool_profile};
+pub use claude::{get_claude_api_format, ClaudeAdapter};
+pub use codex::{
+    codex_provider_uses_anthropic, is_codex_official_provider, resolve_codex_catalog_tool_profile,
+    CodexAdapter,
+};
 pub use gemini::GeminiAdapter;
 
 /// 供应商类型枚举

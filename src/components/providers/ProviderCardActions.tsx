@@ -84,6 +84,7 @@ interface ProviderCardActionsProps {
   onDelete: () => void;
   onDuplicate?: () => void;
   onTest?: () => void;
+  onTestModel?: () => void;
   isTesting?: boolean;
   onConfigureUsage?: () => void;
   onOpenTerminal?: () => void;
@@ -106,6 +107,7 @@ export function ProviderCardActions({
   onDelete,
   onDuplicate,
   onTest,
+  onTestModel,
   isTesting,
   onConfigureUsage,
   onOpenTerminal,
@@ -235,12 +237,17 @@ export function ProviderCardActions({
               {t("provider.connectivityCheck")}
             </DropdownMenuItem>
           )}
+          {onTestModel && (
+            <DropdownMenuItem onSelect={onTestModel}>
+              {t("provider.modelConnectivityTest")}
+            </DropdownMenuItem>
+          )}
           {onConfigureUsage && (
             <DropdownMenuItem onSelect={onConfigureUsage}>
               {t("provider.configureUsage")}
             </DropdownMenuItem>
           )}
-          {(onDuplicate || onTest || onConfigureUsage) && (
+          {(onDuplicate || onTest || onTestModel || onConfigureUsage) && (
             <DropdownMenuSeparator />
           )}
           <DropdownMenuItem

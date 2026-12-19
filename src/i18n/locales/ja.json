@@ -169,6 +169,7 @@
   },
   "provider": {
     "connectivityCheck": "接続チェック",
+    "modelConnectivityTest": "モデルをテスト",
     "tabProvider": "プロバイダー",
     "tabUniversal": "統一プロバイダー",
     "noProviders": "まだプロバイダーがありません",
@@ -6112,6 +6113,43 @@
         "all": "All",
         "installed": "Installed",
         "updates": "Updates"
+      }
+    }
+  },
+  "modelTest": {
+    "title": "モデル接続テスト",
+    "dialogTitle": "{{name}} · モデルをテスト",
+    "dialogDescription": "実際のストリーミングリクエストを送信し、API キー・モデル名・ゲートウェイ通過を確認します。",
+    "modelLabel": "テストモデル",
+    "presetLabel": "リクエストプリセット",
+    "promptLabel": "テスト内容",
+    "realRequestHint": "実際のリクエストを送信します（少量のトークンを消費）。フェイルオーバーやサーキットブレーカーには影響しません。",
+    "baseUrlRequired": "モデルをテストする前にリクエスト URL を入力してください。",
+    "apiKeyRequired": "モデルをテストする前に API キーを入力してください。",
+    "modelRequired": "テストするモデル名を入力してください。",
+    "runTest": "モデルをテスト",
+    "testing": "テスト中…",
+    "success": "モデル接続成功",
+    "failed": "モデルテスト失敗",
+    "requestFailed": "モデルテストリクエストに失敗しました",
+    "ttfb": "初回応答 {{ms}} ms",
+    "totalTime": "合計 {{ms}} ms",
+    "presets": {
+      "standard": {
+        "label": "標準（プロバイダー設定に従う）",
+        "description": "プロバイダーのプロトコル、カスタム User-Agent、リクエスト上書きで最小ストリーミングリクエストを送信します。"
+      },
+      "claudeCode": {
+        "label": "Claude Code CLI プリセット",
+        "description": "claude-cli の User-Agent、anthropic-beta / x-app ヘッダー、Claude Code システムプロンプトを付与します。"
+      },
+      "codexCli": {
+        "label": "Codex CLI プリセット",
+        "description": "codex_cli_rs の User-Agent、originator ヘッダー、標準 instructions を付与します。"
+      },
+      "geminiCli": {
+        "label": "Gemini CLI プリセット",
+        "description": "GeminiCLI の User-Agent を付与して標準ストリーミングリクエストを送信します。"
       }
     }
   }

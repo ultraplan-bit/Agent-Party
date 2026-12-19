@@ -5,6 +5,9 @@
 
 use crate::app_config::AppType;
 use crate::error::AppError;
+use crate::services::model_connectivity::{
+    ModelConnectivityService, ModelConnectivityTestRequest, ModelConnectivityTestResult,
+};
 use crate::services::stream_check::{StreamCheckConfig, StreamCheckResult, StreamCheckService};
 use crate::store::AppState;
 use tauri::State;
@@ -24,6 +27,40 @@ pub async fn stream_check_provider(
 
     StreamCheckService::check_with_retry(&app_type, provider, &StreamCheckConfig::default(), None)
         .await
+}
+
+/// 真实模型连通性测试（直接使用请求参数，适用于未保存的编辑草稿或自定义测试）
+#[tauri::command]
+pub async fn test_model_connectivity(
+    request: ModelConnectivityTestRequest,
+) -> Result<ModelConnectivityTestResult, AppError> {
+    ModelConnectivityService::run_test(request).await
+}
+
+/// 真实模型连通性测试（针对已保存的供应商，允许覆盖测试模型、请求预设与测试内容）
+#[tauri::command]
+pub async fn test_provider_model_connectivity(
+    state: State<'_, AppState>,
+    app_type: String,
+    provider_id: String,
+    model: Option<String>,
+    preset: Option<String>,
+    prompt: Option<String>,
+) -> Result<ModelConnectivityTestResult, AppError> {
+    let app_type: AppType = app_type.parse()?;
+    let providers = state.db.get_provider_rows(&app_type)?;
+    let provider = providers
+        .get(&provider_id)?
+        .ok_or_else(|| AppError::Message(format!("供应商 {provider_id} 不存在")))?;
+
+    let req = ModelConnectivityService::resolve_provider_request(
+        &app_type,
+        provider,
+        model,
+        preset,
+        prompt,
+    )?;
+    ModelConnectivityService::run_test(req).await
 }
 
 #[cfg(test)]

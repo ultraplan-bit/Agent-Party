@@ -169,6 +169,7 @@
   },
   "provider": {
     "connectivityCheck": "연결 확인",
+    "modelConnectivityTest": "모델 테스트",
     "tabProvider": "공급자",
     "tabUniversal": "범용 공급자",
     "noProviders": "아직 공급자가 없습니다.",
@@ -6112,6 +6113,43 @@
         "all": "All",
         "installed": "Installed",
         "updates": "Updates"
+      }
+    }
+  },
+  "modelTest": {
+    "title": "모델 연결 테스트",
+    "dialogTitle": "{{name}} · 모델 테스트",
+    "dialogDescription": "실제 스트리밍 요청을 보내 API 키, 모델 이름 및 업스트림 게이트웨이 허용 여부를 확인합니다.",
+    "modelLabel": "테스트 모델",
+    "presetLabel": "요청 프리셋",
+    "promptLabel": "테스트 내용",
+    "realRequestHint": "실제 요청을 보냅니다(최소 토큰 사용). 장애 조치나 서킷 브레이커에는 영향을 주지 않습니다.",
+    "baseUrlRequired": "모델을 테스트하기 전에 요청 URL을 입력하세요.",
+    "apiKeyRequired": "모델을 테스트하기 전에 API 키를 입력하세요.",
+    "modelRequired": "테스트할 모델 이름을 입력하세요.",
+    "runTest": "모델 테스트",
+    "testing": "테스트 중…",
+    "success": "모델 연결 성공",
+    "failed": "모델 테스트 실패",
+    "requestFailed": "모델 테스트 요청에 실패했습니다",
+    "ttfb": "첫 응답 {{ms}} ms",
+    "totalTime": "총 {{ms}} ms",
+    "presets": {
+      "standard": {
+        "label": "표준 (공급자 설정 따름)",
+        "description": "공급자 프로토콜과 사용자 지정 User-Agent / 요청 재정의로 최소 스트리밍 요청을 보냅니다."
+      },
+      "claudeCode": {
+        "label": "Claude Code CLI 프리셋",
+        "description": "claude-cli User-Agent, anthropic-beta / x-app 헤더 및 Claude Code 시스템 프롬프트를 포함합니다."
+      },
+      "codexCli": {
+        "label": "Codex CLI 프리셋",
+        "description": "codex_cli_rs User-Agent, originator 헤더 및 기본 instructions를 포함합니다."
+      },
+      "geminiCli": {
+        "label": "Gemini CLI 프리셋",
+        "description": "GeminiCLI User-Agent와 함께 표준 스트리밍 요청을 보냅니다."
       }
     }
   }

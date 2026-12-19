@@ -169,6 +169,7 @@
   },
   "provider": {
     "connectivityCheck": "Bağlantı kontrolü",
+    "modelConnectivityTest": "Modeli test et",
     "tabProvider": "Sağlayıcı",
     "tabUniversal": "Evrensel",
     "noProviders": "Henüz sağlayıcı yok",
@@ -6112,6 +6113,43 @@
         "all": "All",
         "installed": "Installed",
         "updates": "Updates"
+      }
+    }
+  },
+  "modelTest": {
+    "title": "Model bağlantısını test et",
+    "dialogTitle": "{{name}} · Modeli test et",
+    "dialogDescription": "API anahtarını, model adını ve üst ağ geçidi erişimini doğrulamak için gerçek bir akış isteği gönderir.",
+    "modelLabel": "Test modeli",
+    "presetLabel": "İstek ön ayarı",
+    "promptLabel": "Test içeriği",
+    "realRequestHint": "Gerçek bir istek gönderir (çok az token kullanır). Yük devretme veya devre kesiciyi etkilemez.",
+    "baseUrlRequired": "Modeli test etmeden önce bir istek URL adresi girin.",
+    "apiKeyRequired": "Modeli test etmeden önce bir API anahtarı girin.",
+    "modelRequired": "Test edilecek model adını girin.",
+    "runTest": "Modeli test et",
+    "testing": "Test ediliyor…",
+    "success": "Modele erişildi",
+    "failed": "Model testi başarısız",
+    "requestFailed": "Model testi isteği başarısız oldu",
+    "ttfb": "İlk yanıt {{ms}} ms",
+    "totalTime": "Toplam {{ms}} ms",
+    "presets": {
+      "standard": {
+        "label": "Standart (sağlayıcı ayarlarını izle)",
+        "description": "Sağlayıcı protokolü, özel User-Agent ve istek geçersiz kılmalarıyla en küçük akış isteğini gönderir."
+      },
+      "claudeCode": {
+        "label": "Claude Code CLI ön ayarı",
+        "description": "Kısıtlı ağ geçitleri için claude-cli User-Agent, anthropic-beta / x-app üstbilgileri ve Claude Code sistem istemini ekler."
+      },
+      "codexCli": {
+        "label": "Codex CLI ön ayarı",
+        "description": "Codex kısıtlı ağ geçitleri için codex_cli_rs User-Agent, originator üstbilgisi ve standart instructions ekler."
+      },
+      "geminiCli": {
+        "label": "Gemini CLI ön ayarı",
+        "description": "GeminiCLI User-Agent ile standart akış isteği gönderir."
       }
     }
   }
