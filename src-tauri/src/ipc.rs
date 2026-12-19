@@ -273,8 +273,10 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::rebuild_codex_usage,
         commands::get_session_usage_last_sync,
         commands::fetch_exchange_rates,
-        // Stream health check
+        // Stream health check & model connectivity test
         commands::stream_check_provider,
+        commands::test_model_connectivity,
+        commands::test_provider_model_connectivity,
         // Session manager
         commands::list_sessions,
         commands::sync_session_index,

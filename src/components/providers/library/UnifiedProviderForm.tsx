@@ -10,6 +10,8 @@ import { useTranslation } from "react-i18next";
 import { ProviderIcon } from "@/components/ProviderIcon";
 import ApiKeyInput from "@/components/providers/forms/ApiKeyInput";
 import { InlineEndpoints } from "@/components/providers/forms/InlineEndpoints";
+import { InlineModelConnectivityTest } from "@/components/providers/ModelConnectivityTest";
+import { normalizeModelTestProtocol } from "@/utils/modelConnectivity";
 import { Button } from "@/components/ui/button";
 import { Input, fieldClass } from "@/components/ui/input";
 import type { EndpointChanges } from "@/lib/api/providers";
@@ -1041,6 +1043,30 @@ export function UnifiedProviderForm({
             onUrlsChange={setUrls}
             onAutoSelectChange={setAutoSelect}
           />
+          {(() => {
+            const testProtocol = normalizeModelTestProtocol(protocol);
+            if (!testProtocol) return null;
+            return (
+              <InlineModelConnectivityTest
+                target={{
+                  protocol: testProtocol,
+                  baseUrl,
+                  apiKey: secret,
+                  authScheme:
+                    testProtocol === "anthropic"
+                      ? authScheme
+                      : testProtocol === "gemini"
+                        ? secret.startsWith("ya29.")
+                          ? "bearer"
+                          : "google_api_key"
+                        : "bearer",
+                  isFullUrl,
+                  defaultModel,
+                }}
+                scopeKey={`unified:${provider?.id ?? "new"}:${protocol}`}
+              />
+            );
+          })()}
 
           {/* CPA Routing Pool fields (one-way hot-synced to resident CPA /config/api-keys) */}
           {["anthropic", "openai_responses", "openai_chat", "gemini", "vertex"].includes(

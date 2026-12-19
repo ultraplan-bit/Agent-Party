@@ -169,6 +169,7 @@
   },
   "provider": {
     "connectivityCheck": "Connectivity check",
+    "modelConnectivityTest": "Test model",
     "tabProvider": "Provider",
     "tabUniversal": "Universal",
     "noProviders": "No providers yet",
@@ -6112,6 +6113,43 @@
         "all": "All",
         "installed": "Installed",
         "updates": "Updates"
+      }
+    }
+  },
+  "modelTest": {
+    "title": "Test model connectivity",
+    "dialogTitle": "{{name}} · Test model",
+    "dialogDescription": "Send a real streaming request to verify the API key, model name, and upstream gateway access.",
+    "modelLabel": "Test model",
+    "presetLabel": "Request preset",
+    "promptLabel": "Test prompt",
+    "realRequestHint": "Sends a real request (uses minimal tokens). Does not affect failover or circuit breakers.",
+    "baseUrlRequired": "Enter a request URL before testing a model.",
+    "apiKeyRequired": "Enter an API key before testing a model.",
+    "modelRequired": "Enter a model name to test.",
+    "runTest": "Test model",
+    "testing": "Testing…",
+    "success": "Model reachable",
+    "failed": "Model test failed",
+    "requestFailed": "Model test request failed",
+    "ttfb": "TTFB {{ms}} ms",
+    "totalTime": "Total {{ms}} ms",
+    "presets": {
+      "standard": {
+        "label": "Standard (follow provider config)",
+        "description": "Sends a minimal streaming request using the provider protocol, custom User-Agent, and request overrides."
+      },
+      "claudeCode": {
+        "label": "Claude Code CLI preset",
+        "description": "Includes claude-cli User-Agent, anthropic-beta / x-app headers, and Claude Code system prompt for restricted gateways."
+      },
+      "codexCli": {
+        "label": "Codex CLI preset",
+        "description": "Includes codex_cli_rs User-Agent, originator header, and standard instructions for Codex-restricted gateways."
+      },
+      "geminiCli": {
+        "label": "Gemini CLI preset",
+        "description": "Sends a standard streaming request with the GeminiCLI User-Agent."
       }
     }
   }

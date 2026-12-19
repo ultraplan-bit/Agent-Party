@@ -169,6 +169,7 @@
   },
   "provider": {
     "connectivityCheck": "Проверка доступности",
+    "modelConnectivityTest": "Проверить модель",
     "tabProvider": "Провайдер",
     "tabUniversal": "Универсальный",
     "noProviders": "Провайдеров пока нет",
@@ -6110,6 +6111,43 @@
         "all": "All",
         "installed": "Installed",
         "updates": "Updates"
+      }
+    }
+  },
+  "modelTest": {
+    "title": "Проверка доступности модели",
+    "dialogTitle": "{{name}} · Проверка модели",
+    "dialogDescription": "Отправляет реальный потоковый запрос для проверки API-ключа, имени модели и допуска шлюза.",
+    "modelLabel": "Модель для теста",
+    "presetLabel": "Пресет запроса",
+    "promptLabel": "Текст теста",
+    "realRequestHint": "Отправляет реальный запрос (минимум токенов). Не влияет на переключение при сбое и circuit breaker.",
+    "baseUrlRequired": "Сначала укажите URL запроса.",
+    "apiKeyRequired": "Сначала укажите API-ключ.",
+    "modelRequired": "Укажите имя модели для проверки.",
+    "runTest": "Проверить модель",
+    "testing": "Проверка…",
+    "success": "Модель доступна",
+    "failed": "Проверка модели не удалась",
+    "requestFailed": "Ошибка запроса проверки модели",
+    "ttfb": "TTFB {{ms}} мс",
+    "totalTime": "Всего {{ms}} мс",
+    "presets": {
+      "standard": {
+        "label": "Стандартный (по настройкам провайдера)",
+        "description": "Отправляет минимальный потоковый запрос с протоколом провайдера, пользовательским User-Agent и переопределениями."
+      },
+      "claudeCode": {
+        "label": "Пресет Claude Code CLI",
+        "description": "Добавляет User-Agent claude-cli, заголовки anthropic-beta / x-app и системный промпт Claude Code."
+      },
+      "codexCli": {
+        "label": "Пресет Codex CLI",
+        "description": "Добавляет User-Agent codex_cli_rs, заголовок originator и стандартные instructions."
+      },
+      "geminiCli": {
+        "label": "Пресет Gemini CLI",
+        "description": "Отправляет стандартный потоковый запрос с User-Agent GeminiCLI."
       }
     }
   }

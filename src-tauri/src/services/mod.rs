@@ -11,6 +11,7 @@ pub mod ip_diagnostics;
 pub mod mcp;
 pub(crate) mod mcp_catalog;
 pub mod mcp_connectivity;
+pub mod model_connectivity;
 pub mod model_fetch;
 pub mod model_pricing;
 pub mod omo;

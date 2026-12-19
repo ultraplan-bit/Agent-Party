@@ -1,5 +1,14 @@
 import { ProviderAgentFields } from "./ProviderAgentFields";
 import { InlineEndpoints } from "./InlineEndpoints";
+import {
+  InlineModelConnectivityTest,
+  type ModelConnectivityDraftTarget,
+} from "../ModelConnectivityTest";
+import {
+  parseBodyOverrideJson,
+  parseHeaderOverrideJson,
+} from "@/lib/requestOverrides";
+import { normalizeModelTestProtocol } from "@/utils/modelConnectivity";
 import { useClaudeProviderEditor } from "./hooks/useClaudeProviderEditor";
 import {
   useProviderPresetEntries,
@@ -334,6 +343,85 @@ function ProviderFormFull({
     (appId === "claude" || appId === "codex") &&
     !isCodexOfficialProvider;
 
+  const modelTestTarget: ModelConnectivityDraftTarget | null = (() => {
+    if (!shouldShowSpeedTest || isCodexOfficialProvider) return null;
+    const parsedHeaders = parseHeaderOverrideJson(
+      metadata.localProxyHeadersOverride,
+    ).headers;
+    const parsedBody = parseBodyOverrideJson(
+      metadata.localProxyBodyOverride,
+    ).value;
+    if (appId === "claude") {
+      const protocol =
+        normalizeModelTestProtocol(metadata.localApiFormat) ?? "anthropic";
+      const defaultModel =
+        claudeEditor.claudeModel ||
+        claudeEditor.defaultSonnetModel ||
+        claudeEditor.defaultOpusModel ||
+        claudeEditor.defaultHaikuModel ||
+        claudeEditor.defaultFableModel ||
+        shownClaudeStackRows[0]?.model ||
+        "";
+      return {
+        protocol,
+        baseUrl,
+        apiKey: claudeEditor.apiKey,
+        authScheme:
+          protocol === "anthropic"
+            ? localApiKeyField === "ANTHROPIC_API_KEY"
+              ? "api_key"
+              : "bearer"
+            : protocol === "gemini"
+              ? "google_api_key"
+              : "bearer",
+        isFullUrl: metadata.localIsFullUrl,
+        defaultModel,
+        customUserAgent: metadata.customUserAgent,
+        extraHeaders: parsedHeaders,
+        extraBody: parsedBody,
+      };
+    }
+    if (appId === "codex") {
+      const protocol =
+        localCodexApiFormat === "anthropic"
+          ? "anthropic"
+          : localCodexApiFormat === "openai_chat"
+            ? "openai_chat"
+            : "openai_responses";
+      return {
+        protocol,
+        baseUrl: codexBaseUrl,
+        apiKey: codexEditor.codexApiKey,
+        authScheme:
+          protocol === "anthropic" &&
+          codexEditor.localCodexAnthropicAuthField === "ANTHROPIC_API_KEY"
+            ? "api_key"
+            : "bearer",
+        isFullUrl: metadata.localIsFullUrl,
+        defaultModel: codexEditor.codexModel,
+        defaultPreset:
+          protocol === "anthropic" && codexEditor.localCodexImpersonateClaudeCode
+            ? "claude_code"
+            : "standard",
+        customUserAgent: metadata.customUserAgent,
+        extraHeaders: parsedHeaders,
+        extraBody: parsedBody,
+      };
+    }
+    if (appId === "gemini" || appId === "agy") {
+      return {
+        protocol: "gemini",
+        baseUrl: geminiEditor.geminiBaseUrl || "https://generativelanguage.googleapis.com",
+        apiKey: geminiEditor.geminiApiKey,
+        authScheme: geminiEditor.geminiApiKey.startsWith("ya29.")
+          ? "bearer"
+          : "google_api_key",
+        defaultModel: geminiEditor.geminiModel,
+      };
+    }
+    return null;
+  })();
+
   const performSubmit = async (
     values: ProviderFormData,
     overridesResult: LocalProxyRequestOverridesBuildResult,
@@ -529,6 +617,12 @@ function ProviderFormFull({
               onUrlsChange={metadata.setDraftCustomEndpoints}
               autoSelect={metadata.endpointAutoSelect}
               onAutoSelectChange={metadata.setEndpointAutoSelect}
+            />
+          )}
+          {modelTestTarget && (
+            <InlineModelConnectivityTest
+              target={modelTestTarget}
+              scopeKey={`${appId}:${providerId ?? "new"}:${selectedPresetId ?? "edit"}`}
             />
           )}
           {(!inlineEdit || inlineEdit.detailsOpen) && (

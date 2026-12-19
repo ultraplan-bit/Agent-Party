@@ -169,6 +169,7 @@
   },
   "provider": {
     "connectivityCheck": "Verbindungsprüfung",
+    "modelConnectivityTest": "Modell testen",
     "tabProvider": "Anbieter",
     "tabUniversal": "Universal",
     "noProviders": "Noch keine Anbieter",
@@ -6112,6 +6113,43 @@
         "all": "All",
         "installed": "Installed",
         "updates": "Updates"
+      }
+    }
+  },
+  "modelTest": {
+    "title": "Modellverbindung testen",
+    "dialogTitle": "{{name}} · Modell testen",
+    "dialogDescription": "Sendet eine echte Streaming-Anfrage, um API-Schlüssel, Modellnamen und Gateway-Zugriff zu prüfen.",
+    "modelLabel": "Testmodell",
+    "presetLabel": "Anfrage-Vorlage",
+    "promptLabel": "Testinhalt",
+    "realRequestHint": "Sendet eine echte Anfrage (minimaler Token-Verbrauch). Beeinflusst weder Failover noch Circuit Breaker.",
+    "baseUrlRequired": "Gib zuerst eine Anfrage-URL ein.",
+    "apiKeyRequired": "Gib zuerst einen API-Schlüssel ein.",
+    "modelRequired": "Gib einen Modellnamen zum Testen ein.",
+    "runTest": "Modell testen",
+    "testing": "Teste…",
+    "success": "Modell erreichbar",
+    "failed": "Modelltest fehlgeschlagen",
+    "requestFailed": "Modelltest-Anfrage fehlgeschlagen",
+    "ttfb": "TTFB {{ms}} ms",
+    "totalTime": "Gesamt {{ms}} ms",
+    "presets": {
+      "standard": {
+        "label": "Standard (Anbieterkonfiguration)",
+        "description": "Sendet eine minimale Streaming-Anfrage mit Anbieterprotokoll, benutzerdefiniertem User-Agent und Anfrage-Überschreibungen."
+      },
+      "claudeCode": {
+        "label": "Claude Code CLI Vorlage",
+        "description": "Fügt claude-cli User-Agent, anthropic-beta / x-app Header und Claude Code System-Prompt hinzu."
+      },
+      "codexCli": {
+        "label": "Codex CLI Vorlage",
+        "description": "Fügt codex_cli_rs User-Agent, originator Header und Standard-Instructions hinzu."
+      },
+      "geminiCli": {
+        "label": "Gemini CLI Vorlage",
+        "description": "Sendet eine Standard-Streaming-Anfrage mit dem GeminiCLI User-Agent."
       }
     }
   }

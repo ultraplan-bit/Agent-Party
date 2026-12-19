@@ -169,6 +169,7 @@
   },
   "provider": {
     "connectivityCheck": "檢測連通",
+    "modelConnectivityTest": "測試模型",
     "tabProvider": "供應商",
     "tabUniversal": "通用供應商",
     "noProviders": "還沒有供應商",
@@ -6112,6 +6113,43 @@
         "all": "全部",
         "installed": "已安装",
         "updates": "可更新"
+      }
+    }
+  },
+  "modelTest": {
+    "title": "測試模型連通性",
+    "dialogTitle": "{{name}} · 測試模型",
+    "dialogDescription": "發送一次真實串流模型請求，驗證 API Key、模型名稱與上游閘道放行情況。",
+    "modelLabel": "測試模型",
+    "presetLabel": "請求預設",
+    "promptLabel": "測試內容",
+    "realRequestHint": "會發送一次真實請求（消耗極少量 token），不會觸發故障轉移熔斷器。",
+    "baseUrlRequired": "請先填寫請求網址後再測試模型。",
+    "apiKeyRequired": "請先填寫 API Key 後再測試模型。",
+    "modelRequired": "請先填寫要測試的模型名稱。",
+    "runTest": "測試模型",
+    "testing": "測試中…",
+    "success": "模型連通正常",
+    "failed": "模型測試失敗",
+    "requestFailed": "模型測試請求失敗",
+    "ttfb": "首字 {{ms}} ms",
+    "totalTime": "總計 {{ms}} ms",
+    "presets": {
+      "standard": {
+        "label": "標準（跟隨供應商設定）",
+        "description": "依供應商協定與已設定的自訂 User-Agent / 請求覆寫發送最小串流請求。"
+      },
+      "claudeCode": {
+        "label": "Claude Code CLI 預設",
+        "description": "附帶 claude-cli User-Agent、anthropic-beta / x-app 標頭與 Claude Code 系統提示，適用於限 Coding Plan 的上游。"
+      },
+      "codexCli": {
+        "label": "Codex CLI 預設",
+        "description": "附帶 codex_cli_rs User-Agent、originator 標頭與標準 instructions，適用於限制 Codex 用戶端的上游。"
+      },
+      "geminiCli": {
+        "label": "Gemini CLI 預設",
+        "description": "附帶 GeminiCLI User-Agent 發送標準串流請求。"
       }
     }
   }

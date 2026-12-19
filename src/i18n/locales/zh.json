@@ -169,6 +169,7 @@
   },
   "provider": {
     "connectivityCheck": "检测连通",
+    "modelConnectivityTest": "测试模型",
     "tabProvider": "供应商",
     "tabUniversal": "统一供应商",
     "noProviders": "还没有供应商",
@@ -6112,6 +6113,43 @@
         "all": "全部",
         "installed": "已安装",
         "updates": "可更新"
+      }
+    }
+  },
+  "modelTest": {
+    "title": "测试模型连通性",
+    "dialogTitle": "{{name}} · 测试模型",
+    "dialogDescription": "发送一次真实流式模型请求，验证 API Key、模型名称及上游网关放行情况。",
+    "modelLabel": "测试模型",
+    "presetLabel": "请求预设",
+    "promptLabel": "测试内容",
+    "realRequestHint": "会发送一次真实请求（消耗极少量 token），不会触发故障转移熔断器。",
+    "baseUrlRequired": "请先填写请求地址后再测试模型。",
+    "apiKeyRequired": "请先填写 API Key 后再测试模型。",
+    "modelRequired": "请先填写要测试的模型名称。",
+    "runTest": "测试模型",
+    "testing": "测试中…",
+    "success": "模型连通正常",
+    "failed": "模型测试失败",
+    "requestFailed": "模型测试请求失败",
+    "ttfb": "首字 {{ms}} ms",
+    "totalTime": "总计 {{ms}} ms",
+    "presets": {
+      "standard": {
+        "label": "标准（跟随供应商配置）",
+        "description": "按供应商协议与已配置的自定义 User-Agent / 请求覆盖发送最小流式请求。"
+      },
+      "claudeCode": {
+        "label": "Claude Code CLI 预设",
+        "description": "附带 claude-cli User-Agent、anthropic-beta / x-app 请求头及 Claude Code 系统提示，用于绕过 Coding Plan 403 拦截。"
+      },
+      "codexCli": {
+        "label": "Codex CLI 预设",
+        "description": "附带 codex_cli_rs User-Agent、originator 请求头与标准 instructions，适配限制 Codex 客户端的上游。"
+      },
+      "geminiCli": {
+        "label": "Gemini CLI 预设",
+        "description": "附带 GeminiCLI User-Agent 发送标准流式请求。"
       }
     }
   }

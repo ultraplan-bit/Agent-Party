@@ -37,6 +37,7 @@ import {
   useHermesModelConfig,
 } from "@/hooks/useHermes";
 import { useStreamCheck } from "@/hooks/useStreamCheck";
+import { ModelConnectivityTestDialog } from "@/components/providers/ModelConnectivityTest";
 import { ProviderCard } from "@/components/providers/ProviderCard";
 import { ProviderEmptyState } from "@/components/providers/ProviderEmptyState";
 import { UnreadableEntriesNotice } from "@/components/common/UnreadableEntriesNotice";
@@ -128,6 +129,9 @@ export function ProviderList({
 }: ProviderListProps) {
   const { t } = useTranslation();
   const { checkProvider, isChecking } = useStreamCheck(appId);
+  const [modelTestProvider, setModelTestProvider] = useState<Provider | null>(
+    null,
+  );
   const { sortedProviders, sensors, handleDragEnd } = useDragSort(
     providers,
     appId,
@@ -575,6 +579,7 @@ export function ProviderList({
           : onOpenTerminal
       }
       onTest={handleTest}
+      onTestModel={setModelTestProvider}
       isTesting={isChecking(provider.id)}
     />
   );
@@ -716,6 +721,14 @@ export function ProviderList({
           ))}
         </DndContext>
       )}
+      <ModelConnectivityTestDialog
+        open={Boolean(modelTestProvider)}
+        onOpenChange={(open) => {
+          if (!open) setModelTestProvider(null);
+        }}
+        appId={appId}
+        provider={modelTestProvider}
+      />
     </div>
   );
 }
@@ -732,6 +745,7 @@ interface SortableProviderCardProps {
   onOpenWebsite: (url: string) => void;
   onOpenTerminal?: (provider: Provider) => void;
   onTest?: (provider: Provider) => void;
+  onTestModel?: (provider: Provider) => void;
   isTesting: boolean;
 }
 
