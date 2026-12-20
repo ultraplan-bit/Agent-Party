@@ -14,6 +14,7 @@ import { InlineModelConnectivityTest } from "@/components/providers/ModelConnect
 import { normalizeModelTestProtocol } from "@/utils/modelConnectivity";
 import { Button } from "@/components/ui/button";
 import { Input, fieldClass } from "@/components/ui/input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { EndpointChanges } from "@/lib/api/providers";
 import { cn } from "@/lib/utils";
 import type { ProviderAuth, ProviderProtocol, UnifiedProvider } from "@/types";
@@ -118,6 +119,7 @@ export function UnifiedProviderForm({
   onBackToCatalog,
   onSave,
   footerExtra,
+  footerOverride,
 }: {
   provider: UnifiedProvider | null;
   initialPreset?: UnifiedProviderPreset | null;
@@ -130,6 +132,8 @@ export function UnifiedProviderForm({
     endpointChanges?: EndpointChanges,
   ) => Promise<void> | void;
   footerExtra?: React.ReactNode;
+  /** 替换底部操作栏内容（例如原地展开的删除确认条），避免确认条跳到表单顶部导致页面跳动 */
+  footerOverride?: React.ReactNode;
 }) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -161,9 +165,7 @@ export function UnifiedProviderForm({
       resolvedInitialPreset?.defaultSecretPlaceholder ??
       "",
     authScheme:
-      initialPaste?.authScheme ??
-      resolvedInitialPreset?.authScheme ??
-      "bearer",
+      initialPaste?.authScheme ?? resolvedInitialPreset?.authScheme ?? "bearer",
   };
 
   const initialBaseUrl = useMemo(() => {
@@ -839,46 +841,58 @@ export function UnifiedProviderForm({
           </select>
         </label>
 
-        <label className="space-y-1.5 text-caption font-medium">
-          <span>
-            {t("providerLibrary.authType", { defaultValue: "认证方式" })}
-          </span>
-          <select
-            className={`${fieldClass} h-control`}
-            value={authType}
-            onChange={(e) =>
-              setAuthType(e.target.value as ProviderAuth["type"])
-            }
-          >
-            <option value="static_key">
-              {t("providerLibrary.authStaticKey", {
-                defaultValue: "静态 API Key / Token",
-              })}
-            </option>
-            {authType === "native_login" && (
+        {authType === "native_login" && (
+          <label className="space-y-1.5 text-caption font-medium">
+            <span>
+              {t("providerLibrary.authType", { defaultValue: "认证方式" })}
+            </span>
+            <select
+              className={`${fieldClass} h-control`}
+              value={authType}
+              onChange={(e) =>
+                setAuthType(e.target.value as ProviderAuth["type"])
+              }
+            >
+              <option value="static_key">
+                {t("providerLibrary.authStaticKey", {
+                  defaultValue: "静态 API Key / Token",
+                })}
+              </option>
               <option value="native_login">
                 {t("providerLibrary.authNativeLogin", {
                   defaultValue: "官方客户端原生登录",
                 })}
               </option>
-            )}
-          </select>
-        </label>
-
-        {authType === "static_key" && protocol === "anthropic" && (
-          <label className="space-y-1.5 text-caption font-medium">
-            <span>
-              {t("profiles.editor.projectAuth", { defaultValue: "认证字段" })}
-            </span>
-            <select
-              className={`${fieldClass} h-control`}
-              value={authScheme}
-              onChange={(e) => setAuthScheme(e.target.value)}
-            >
-              <option value="bearer">Auth Token (ANTHROPIC_AUTH_TOKEN)</option>
-              <option value="api_key">API Key (ANTHROPIC_API_KEY)</option>
             </select>
           </label>
+        )}
+
+        {authType === "static_key" && protocol === "anthropic" && (
+          <div className="space-y-1.5 text-caption font-medium sm:col-span-2">
+            <div>
+              {t("providerLibrary.authHeaderScheme", {
+                defaultValue: "密钥传递方式",
+              })}
+            </div>
+            <SegmentedControl
+              size="sm"
+              aria-label={t("providerLibrary.authHeaderScheme", {
+                defaultValue: "密钥传递方式",
+              })}
+              value={authScheme === "api_key" ? "api_key" : "bearer"}
+              onValueChange={(next) => setAuthScheme(next)}
+              items={[
+                {
+                  value: "bearer",
+                  label: "Auth Token (ANTHROPIC_AUTH_TOKEN)",
+                },
+                {
+                  value: "api_key",
+                  label: "API Key (ANTHROPIC_API_KEY)",
+                },
+              ]}
+            />
+          </div>
         )}
 
         {authType === "static_key" && (
@@ -1036,35 +1050,43 @@ export function UnifiedProviderForm({
         </p>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-        <div className="flex items-center gap-2">{footerExtra}</div>
-        <div className="ms-auto flex items-center gap-2">
-          {isEdit ? (
-            <Button
-              type="button"
-              variant="quiet"
-              disabled={isSaving}
-              onClick={handleResetEdit}
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              {t("common.reset", { defaultValue: "重置" })}
-            </Button>
-          ) : (
-            onCancel && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isSaving}
-                onClick={onCancel}
-              >
-                {t("common.cancel")}
+      <div className="sticky bottom-0 z-10 -mx-5 -mb-5 rounded-b-panel border-t border-border/80 bg-surface/95 px-5 py-3 backdrop-blur-md">
+        {footerOverride ? (
+          footerOverride
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">{footerExtra}</div>
+            <div className="ms-auto flex items-center gap-2">
+              {isEdit ? (
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="compact"
+                  disabled={isSaving}
+                  onClick={handleResetEdit}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t("common.reset", { defaultValue: "重置" })}
+                </Button>
+              ) : (
+                onCancel && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="compact"
+                    disabled={isSaving}
+                    onClick={onCancel}
+                  >
+                    {t("common.cancel")}
+                  </Button>
+                )
+              )}
+              <Button type="submit" size="compact" disabled={isSaving}>
+                {isSaving ? t("common.saving") : t("common.save")}
               </Button>
-            )
-          )}
-          <Button type="submit" disabled={isSaving}>
-            {isSaving ? t("common.saving") : t("common.save")}
-          </Button>
-        </div>
+            </div>
+          </div>
+        )}
       </div>
     </form>
   );

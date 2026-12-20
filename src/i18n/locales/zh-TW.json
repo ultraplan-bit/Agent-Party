@@ -5996,7 +5996,8 @@
       "coolingForceEnable": "强制启用故障冷却",
       "coolingInherit": "继承全局冷却设置",
       "coolingPolicy": "故障冷却策略（disable-cooling）"
-    }
+    },
+    "authHeaderScheme": "金鑰傳遞方式"
   },
   "cpaAuth": {
     "title": "账号与凭证中心",

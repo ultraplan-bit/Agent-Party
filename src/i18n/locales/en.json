@@ -6066,7 +6066,8 @@
       "created": "CPA channel created",
       "deleted": "CPA channel deleted",
       "selectPrompt": "Select a CPA channel on the left to inspect or edit"
-    }
+    },
+    "authHeaderScheme": "Auth Header"
   },
   "cpaAuth": {
     "title": "Accounts & Credentials",

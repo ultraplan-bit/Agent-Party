@@ -6066,7 +6066,8 @@
       "created": "已创建 CPA 渠道",
       "deleted": "已删除 CPA 渠道",
       "selectPrompt": "从左侧选择一个 CPA 渠道查看或编辑"
-    }
+    },
+    "authHeaderScheme": "密钥传递方式"
   },
   "cpaAuth": {
     "title": "账号与凭证中心",

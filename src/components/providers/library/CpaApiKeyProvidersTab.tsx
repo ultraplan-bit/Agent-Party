@@ -105,7 +105,9 @@ function isStandardBucket(bucket: string): bucket is CpaApiKeyBucket {
   return (CPA_API_KEY_BUCKETS as readonly string[]).includes(bucket);
 }
 
-function groupSelectionKey(group: Pick<CpaApiKeyGroup, "bucket" | "index" | "name">): string {
+function groupSelectionKey(
+  group: Pick<CpaApiKeyGroup, "bucket" | "index" | "name">,
+): string {
   return `${group.bucket}::${group.index}::${group.name ?? ""}`;
 }
 
@@ -171,7 +173,9 @@ function bucketToAuthScheme(
   }
 }
 
-function buildImportDraftFromCpaGroup(group: CpaApiKeyGroup): ParsedUnifiedPaste {
+function buildImportDraftFromCpaGroup(
+  group: CpaApiKeyGroup,
+): ParsedUnifiedPaste {
   const protocol = bucketToUnifiedProtocol(group.bucket);
   const authScheme = bucketToAuthScheme(group.bucket);
   const firstKey = group.keys.find((k) => k.apiKey.trim())?.apiKey.trim();
@@ -281,7 +285,10 @@ function CpaApManagedGroupDetail({
         <div className="flex flex-wrap items-start justify-between gap-3 rounded-panel border border-action-border/60 bg-action-soft/35 p-4">
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <Lock className="h-4 w-4 shrink-0 text-action-text" aria-hidden="true" />
+              <Lock
+                className="h-4 w-4 shrink-0 text-action-text"
+                aria-hidden="true"
+              />
               <h2 className="truncate text-base font-semibold text-fg-1">
                 {localProvider?.name ?? group.name ?? group.bucket}
               </h2>
@@ -297,8 +304,7 @@ function CpaApManagedGroupDetail({
             <p className="text-caption leading-relaxed text-fg-2">
               {t("providerLibrary.cpaTab.apManagedHint", {
                 groupName: group.name ?? "",
-                defaultValue:
-                  `该分组（${group.name ?? ""}）由 Agent Party 本地供应商库单向热同步生成。请前往「我的供应商」修改，保存后会自动同步至 CPA。`,
+                defaultValue: `该分组（${group.name ?? ""}）由 Agent Party 本地供应商库单向热同步生成。请前往「我的供应商」修改，保存后会自动同步至 CPA。`,
               })}
             </p>
           </div>
@@ -332,7 +338,10 @@ function CpaApManagedGroupDetail({
             <div>
               <div className="text-caption text-fg-3">Base URL</div>
               <div className="mt-0.5 break-all font-mono text-body text-fg-1">
-                {group.baseUrl || t("providerLibrary.cpaTab.officialDefaultUrl", { defaultValue: "默认官方地址" })}
+                {group.baseUrl ||
+                  t("providerLibrary.cpaTab.officialDefaultUrl", {
+                    defaultValue: "默认官方地址",
+                  })}
               </div>
             </div>
             <div>
@@ -394,7 +403,10 @@ function CpaApManagedGroupDetail({
                         </Badge>
                       )}
                       {entry.proxyUrl && (
-                        <Badge variant="outline" className="font-mono text-badge">
+                        <Badge
+                          variant="outline"
+                          className="font-mono text-badge"
+                        >
                           {entry.proxyUrl}
                         </Badge>
                       )}
@@ -437,7 +449,11 @@ function CpaApManagedGroupDetail({
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {group.models.map((m, idx) => (
-                  <Badge key={idx} variant="outline" className="font-mono text-badge">
+                  <Badge
+                    key={idx}
+                    variant="outline"
+                    className="font-mono text-badge"
+                  >
                     {m.alias && m.alias !== m.name
                       ? `${m.name} → ${m.alias}${m.forceMapping ? " (force)" : ""}`
                       : m.name}
@@ -457,7 +473,11 @@ function CpaApManagedGroupDetail({
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {group.excludedModels.map((model) => (
-                  <Badge key={model} variant="secondary" className="font-mono text-badge">
+                  <Badge
+                    key={model}
+                    variant="secondary"
+                    className="font-mono text-badge"
+                  >
                     {model}
                   </Badge>
                 ))}
@@ -475,10 +495,7 @@ function CpaApManagedGroupDetail({
               </div>
               <div className="space-y-1">
                 {headerEntries.map(([k, v]) => (
-                  <div
-                    key={k}
-                    className="font-mono text-caption text-fg-2"
-                  >
+                  <div key={k} className="font-mono text-caption text-fg-2">
                     <span className="text-fg-1">{k}</span>: {v}
                   </div>
                 ))}
@@ -536,7 +553,9 @@ function CpaApiKeyGroupForm({
     coolingToSelect(group?.disableCooling),
   );
   const [proxyUrl, setProxyUrl] = useState(group?.proxyUrl ?? "");
-  const [keys, setKeys] = useState<KeyRowDraft[]>(() => buildInitialKeys(group));
+  const [keys, setKeys] = useState<KeyRowDraft[]>(() =>
+    buildInitialKeys(group),
+  );
   const [models, setModels] = useState<ModelRowDraft[]>(() =>
     buildInitialModels(group),
   );
@@ -550,7 +569,8 @@ function CpaApiKeyGroupForm({
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const isOpenAiCompat = bucket === "openai-compatibility";
-  const requiresBaseUrl = bucket === "codex" || bucket === "openai-compatibility";
+  const requiresBaseUrl =
+    bucket === "codex" || bucket === "openai-compatibility";
   const extraFieldCount = Object.keys(group?.extra ?? {}).length;
 
   useEffect(() => {
@@ -669,8 +689,7 @@ function CpaApiKeyGroupForm({
       .map((row) => ({
         name: row.name.trim(),
         alias: row.alias.trim() || null,
-        forceMapping:
-          !isOpenAiCompat && row.forceMapping ? true : null,
+        forceMapping: !isOpenAiCompat && row.forceMapping ? true : null,
         extra: row.extra,
       }))
       .filter((row) => row.name.length > 0);
@@ -729,10 +748,13 @@ function CpaApiKeyGroupForm({
         </div>
 
         {/* Summary Header */}
-        <div className="flex flex-wrap items-start justify-between gap-3 rounded-panel border border-border bg-surface p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3 rounded-panel border border-black/[0.07] bg-surface p-4 shadow-v7-card dark:border-white/[0.08]">
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <KeyRound className="h-4 w-4 shrink-0 text-fg-2" aria-hidden="true" />
+              <KeyRound
+                className="h-4 w-4 shrink-0 text-fg-2"
+                aria-hidden="true"
+              />
               <h2 className="truncate text-base font-semibold text-fg-1">
                 {isEdit
                   ? group?.name ||
@@ -814,57 +836,20 @@ function CpaApiKeyGroupForm({
           </div>
         </div>
 
-        {/* Inline delete confirmation */}
-        {isEdit && group && confirmingDelete && onDelete && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-border bg-subtle px-4 py-3 text-xs"
-          >
-            <p className="min-w-0 flex-1 text-danger-text">
-              {t("providerLibrary.cpaTab.confirmDeleteMessage", {
-                name:
-                  group.name ||
-                  t("providerLibrary.cpaTab.unnamedGroup", {
-                    index: group.index + 1,
-                    defaultValue: `未命名渠道 #${group.index + 1}`,
-                  }),
-                defaultValue: `确认从当前 CPA 中删除渠道「${group.name || `#${group.index + 1}`}」？删除后将立即生效。`,
-              })}
-            </p>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Button
-                type="button"
-                size="compact"
-                variant="outline"
-                disabled={isDeleting}
-                onClick={() => setConfirmingDelete(false)}
-              >
-                {t("common.cancel")}
-              </Button>
-              <Button
-                type="button"
-                size="compact"
-                variant="destructive"
-                disabled={isDeleting}
-                onClick={() => void onDelete(group)}
-              >
-                {t("common.delete")}
-              </Button>
-            </div>
-          </div>
-        )}
-
         {/* Structured Edit Form */}
         <form
           onSubmit={handleSubmit}
-          className="space-y-5 rounded-panel border border-border bg-surface p-5"
+          className="space-y-5 rounded-panel border border-black/[0.07] bg-surface p-5 shadow-v7-card dark:border-white/[0.08]"
         >
           {validationError && (
             <div
               role="alert"
               className="flex items-start gap-2 rounded-control border border-danger-border bg-danger-soft px-3 py-2 text-caption text-danger-text"
             >
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <AlertTriangle
+                className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                aria-hidden="true"
+              />
               <span>{validationError}</span>
             </div>
           )}
@@ -983,7 +968,9 @@ function CpaApiKeyGroupForm({
                 }
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("providerLibrary.cpaTab.addKey", { defaultValue: "添加 Key" })}
+                {t("providerLibrary.cpaTab.addKey", {
+                  defaultValue: "添加 Key",
+                })}
               </Button>
             </div>
 
@@ -1052,9 +1039,12 @@ function CpaApiKeyGroupForm({
                           ),
                         )
                       }
-                      placeholder={t("providerLibrary.cpaTab.weightPlaceholder", {
-                        defaultValue: "权重",
-                      })}
+                      placeholder={t(
+                        "providerLibrary.cpaTab.weightPlaceholder",
+                        {
+                          defaultValue: "权重",
+                        },
+                      )}
                       className="w-24"
                     />
 
@@ -1067,10 +1057,15 @@ function CpaApiKeyGroupForm({
                           defaultValue: "移除 Key",
                         })}
                         onClick={() =>
-                          setKeys((prev) => prev.filter((item) => item.id !== row.id))
+                          setKeys((prev) =>
+                            prev.filter((item) => item.id !== row.id),
+                          )
                         }
                       >
-                        <Trash2 className="h-3.5 w-3.5 text-fg-3" aria-hidden="true" />
+                        <Trash2
+                          className="h-3.5 w-3.5 text-fg-3"
+                          aria-hidden="true"
+                        />
                       </Button>
                     )}
                   </div>
@@ -1088,10 +1083,13 @@ function CpaApiKeyGroupForm({
                           ),
                         )
                       }
-                      placeholder={t("providerLibrary.cpaTab.keyProxyPlaceholder", {
-                        defaultValue:
-                          "该 Key 专用代理 URL（可选，如 socks5://127.0.0.1:1080）",
-                      })}
+                      placeholder={t(
+                        "providerLibrary.cpaTab.keyProxyPlaceholder",
+                        {
+                          defaultValue:
+                            "该 Key 专用代理 URL（可选，如 socks5://127.0.0.1:1080）",
+                        },
+                      )}
                       className="font-mono text-caption"
                     />
                   )}
@@ -1267,13 +1265,18 @@ function CpaApiKeyGroupForm({
                       onChange={(e) =>
                         setModels((prev) =>
                           prev.map((m) =>
-                            m.id === row.id ? { ...m, name: e.target.value } : m,
+                            m.id === row.id
+                              ? { ...m, name: e.target.value }
+                              : m,
                           ),
                         )
                       }
-                      placeholder={t("providerLibrary.cpaTab.modelNamePlaceholder", {
-                        defaultValue: "上游模型名（name）",
-                      })}
+                      placeholder={t(
+                        "providerLibrary.cpaTab.modelNamePlaceholder",
+                        {
+                          defaultValue: "上游模型名（name）",
+                        },
+                      )}
                       className="min-w-[160px] flex-1 font-mono"
                     />
                     <Input
@@ -1282,13 +1285,18 @@ function CpaApiKeyGroupForm({
                       onChange={(e) =>
                         setModels((prev) =>
                           prev.map((m) =>
-                            m.id === row.id ? { ...m, alias: e.target.value } : m,
+                            m.id === row.id
+                              ? { ...m, alias: e.target.value }
+                              : m,
                           ),
                         )
                       }
-                      placeholder={t("providerLibrary.cpaTab.modelAliasPlaceholder", {
-                        defaultValue: "客户端别名（alias，可选）",
-                      })}
+                      placeholder={t(
+                        "providerLibrary.cpaTab.modelAliasPlaceholder",
+                        {
+                          defaultValue: "客户端别名（alias，可选）",
+                        },
+                      )}
                       className="min-w-[160px] flex-1 font-mono"
                     />
                     {!isOpenAiCompat && (
@@ -1319,7 +1327,10 @@ function CpaApiKeyGroupForm({
                         setModels((prev) => prev.filter((m) => m.id !== row.id))
                       }
                     >
-                      <Trash2 className="h-3.5 w-3.5 text-fg-3" aria-hidden="true" />
+                      <Trash2
+                        className="h-3.5 w-3.5 text-fg-3"
+                        aria-hidden="true"
+                      />
                     </Button>
                   </div>
                 ))}
@@ -1393,7 +1404,9 @@ function CpaApiKeyGroupForm({
                       onChange={(e) =>
                         setHeaders((prev) =>
                           prev.map((h) =>
-                            h.id === row.id ? { ...h, value: e.target.value } : h,
+                            h.id === row.id
+                              ? { ...h, value: e.target.value }
+                              : h,
                           ),
                         )
                       }
@@ -1408,10 +1421,15 @@ function CpaApiKeyGroupForm({
                         defaultValue: "移除 Header",
                       })}
                       onClick={() =>
-                        setHeaders((prev) => prev.filter((h) => h.id !== row.id))
+                        setHeaders((prev) =>
+                          prev.filter((h) => h.id !== row.id),
+                        )
                       }
                     >
-                      <Trash2 className="h-3.5 w-3.5 text-fg-3" aria-hidden="true" />
+                      <Trash2
+                        className="h-3.5 w-3.5 text-fg-3"
+                        aria-hidden="true"
+                      />
                     </Button>
                   </div>
                 ))}
@@ -1419,47 +1437,95 @@ function CpaApiKeyGroupForm({
             )}
           </div>
 
-          {/* Footer actions */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-            <div>
-              {isEdit && !confirmingDelete && onDelete && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="text-danger-text hover:bg-danger-soft hover:text-danger-text"
-                  disabled={isSaving || isDeleting}
-                  onClick={() => setConfirmingDelete(true)}
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  {t("common.delete")}
-                </Button>
-              )}
-              {!isEdit && onCancelCreate && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={isSaving}
-                  onClick={onCancelCreate}
-                >
-                  {t("common.cancel")}
-                </Button>
-              )}
-            </div>
-
-            <Button type="submit" size="sm" disabled={isSaving || isDeleting}>
-              {isSaving ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <Save className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              {isEdit
-                ? t("common.save", { defaultValue: "保存" })
-                : t("providerLibrary.cpaTab.createAction", {
-                    defaultValue: "创建 CPA 渠道",
+          {/* Sticky footer actions with in-place delete confirmation */}
+          <div className="sticky bottom-0 z-10 -mx-5 -mb-5 rounded-b-panel border-t border-border/80 bg-surface/95 px-5 py-3 backdrop-blur-md">
+            {isEdit && group && confirmingDelete && onDelete ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-danger/30 bg-danger-soft/70 px-3 py-2 text-xs"
+              >
+                <p className="min-w-0 flex-1 font-medium text-danger-text">
+                  {t("providerLibrary.cpaTab.confirmDeleteMessage", {
+                    name:
+                      group.name ||
+                      t("providerLibrary.cpaTab.unnamedGroup", {
+                        index: group.index + 1,
+                        defaultValue: `未命名渠道 #${group.index + 1}`,
+                      }),
+                    defaultValue: `确认从当前 CPA 中删除渠道「${group.name || `#${group.index + 1}`}」？删除后将立即生效。`,
                   })}
-            </Button>
+                </p>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="compact"
+                    variant="outline"
+                    disabled={isDeleting}
+                    onClick={() => setConfirmingDelete(false)}
+                  >
+                    {t("common.cancel")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="compact"
+                    variant="destructive"
+                    disabled={isDeleting}
+                    onClick={() => void onDelete(group)}
+                  >
+                    {t("common.delete")}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  {isEdit && onDelete && (
+                    <Button
+                      type="button"
+                      size="compact"
+                      variant="ghost"
+                      className="text-danger-text hover:bg-danger-soft hover:text-danger-text"
+                      disabled={isSaving || isDeleting}
+                      onClick={() => setConfirmingDelete(true)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      {t("common.delete")}
+                    </Button>
+                  )}
+                  {!isEdit && onCancelCreate && (
+                    <Button
+                      type="button"
+                      size="compact"
+                      variant="outline"
+                      disabled={isSaving}
+                      onClick={onCancelCreate}
+                    >
+                      {t("common.cancel")}
+                    </Button>
+                  )}
+                </div>
+
+                <Button
+                  type="submit"
+                  size="compact"
+                  disabled={isSaving || isDeleting}
+                >
+                  {isSaving ? (
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {isEdit
+                    ? t("common.save", { defaultValue: "保存" })
+                    : t("providerLibrary.cpaTab.createAction", {
+                        defaultValue: "创建 CPA 渠道",
+                      })}
+                </Button>
+              </div>
+            )}
           </div>
         </form>
       </div>
@@ -1628,11 +1694,17 @@ export function CpaApiKeyProvidersTab({
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-subtle/35 px-6 py-2.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-caption">
           {isRemote ? (
-            <Cloud className="h-4 w-4 shrink-0 text-action-text" aria-hidden="true" />
+            <Cloud
+              className="h-4 w-4 shrink-0 text-action-text"
+              aria-hidden="true"
+            />
           ) : (
             <Laptop className="h-4 w-4 shrink-0 text-fg-2" aria-hidden="true" />
           )}
-          <Badge variant={isRemote ? "default" : "secondary"} className="text-badge">
+          <Badge
+            variant={isRemote ? "default" : "secondary"}
+            className="text-badge"
+          >
             {isRemote
               ? t("providerLibrary.cpaTab.remoteTarget", {
                   defaultValue: "远程 CPA",
@@ -1931,9 +2003,15 @@ export function CpaApiKeyProvidersTab({
                           >
                             <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-border bg-surface text-fg-2">
                               {group.managedByAp ? (
-                                <Lock className="h-4 w-4 text-action-text" aria-hidden="true" />
+                                <Lock
+                                  className="h-4 w-4 text-action-text"
+                                  aria-hidden="true"
+                                />
                               ) : (
-                                <KeyRound className="h-4 w-4" aria-hidden="true" />
+                                <KeyRound
+                                  className="h-4 w-4"
+                                  aria-hidden="true"
+                                />
                               )}
                             </div>
                             <div className="min-w-0 flex-1 space-y-1">
@@ -1944,7 +2022,8 @@ export function CpaApiKeyProvidersTab({
                               </div>
                               <div className="flex flex-wrap items-center gap-1">
                                 <span className="rounded-full border border-border bg-surface px-1.5 py-0.5 text-[10px] leading-none text-fg-2">
-                                  {BUCKET_SHORT_LABELS[group.bucket] ?? group.bucket}
+                                  {BUCKET_SHORT_LABELS[group.bucket] ??
+                                    group.bucket}
                                 </span>
                                 {group.disabled && (
                                   <span className="rounded-full border border-border bg-subtle px-1.5 py-0.5 text-[10px] leading-none text-fg-3">
@@ -1955,9 +2034,12 @@ export function CpaApiKeyProvidersTab({
                                 )}
                                 {group.managedByAp && (
                                   <span className="rounded-full bg-action-soft px-1.5 py-0.5 text-[10px] leading-none text-action-text">
-                                    {t("providerLibrary.cpaTab.apManagedShort", {
-                                      defaultValue: "AP 托管",
-                                    })}
+                                    {t(
+                                      "providerLibrary.cpaTab.apManagedShort",
+                                      {
+                                        defaultValue: "AP 托管",
+                                      },
+                                    )}
                                   </span>
                                 )}
                                 <span className="rounded-full border border-border px-1.5 py-0.5 text-[10px] leading-none text-fg-3">

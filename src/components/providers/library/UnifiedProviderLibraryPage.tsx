@@ -273,7 +273,7 @@ function ProviderDetailWorkspace({
         </div>
 
         {/* Summary header */}
-        <div className="space-y-3 rounded-panel border border-border bg-surface p-4">
+        <div className="space-y-3 rounded-panel border border-black/[0.07] bg-surface p-4 shadow-v7-card dark:border-white/[0.08]">
           <div className="flex flex-wrap items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-border bg-subtle">
               <ProviderIcon
@@ -309,7 +309,10 @@ function ProviderDetailWorkspace({
                 onClick={() => void onCopyToCpa(provider)}
               >
                 {copyingToCpa ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  <Loader2
+                    className="h-3.5 w-3.5 animate-spin"
+                    aria-hidden="true"
+                  />
                 ) : (
                   <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
@@ -359,104 +362,109 @@ function ProviderDetailWorkspace({
           </div>
         </div>
 
-        {/* Inline delete confirmation strip (zero modal dialog) */}
-        {confirmingDelete && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-border bg-subtle px-4 py-3 text-xs"
-          >
-            {refsQuery.isPending ? (
-              <span className="text-fg-2">{t("common.loading")}</span>
-            ) : blocked ? (
-              <div className="min-w-0 flex-1 space-y-1 text-warning-text">
-                <p className="font-medium">
-                  {t("providerLibrary.inUseCannotDelete", {
-                    defaultValue:
-                      "该供应商正在被以下位置使用，请先解除引用后再删除：",
-                  })}
-                </p>
-                <p>{formattedRefs}</p>
-              </div>
-            ) : (
-              <p className="min-w-0 flex-1 text-danger-text">
-                {t("confirm.deleteProviderMessage", { name: provider.name })}
-              </p>
-            )}
-            <div className="flex shrink-0 items-center gap-1.5">
-              {blocked && detachableApps.length > 0 && (
-                <Button
-                  type="button"
-                  size="compact"
-                  variant="outline"
-                  disabled={detachMutation.isPending || isDeleting}
-                  onClick={() =>
-                    detachMutation.mutate({
-                      providerId: provider.id,
-                      appTypes: detachableApps,
-                    })
-                  }
-                >
-                  {detachMutation.isPending ? (
-                    <Loader2
-                      className="h-3.5 w-3.5 animate-spin"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  {t("providerLibrary.detachRuntimeReferences", {
-                    defaultValue: "解除运行态引用",
-                  })}
-                </Button>
-              )}
-              <Button
-                type="button"
-                size="compact"
-                variant="outline"
-                disabled={isDeleting || detachMutation.isPending}
-                onClick={() => setConfirmingDelete(false)}
-              >
-                {t("common.cancel")}
-              </Button>
-              <Button
-                type="button"
-                size="compact"
-                variant="destructive"
-                disabled={
-                  isDeleting ||
-                  detachMutation.isPending ||
-                  refsQuery.isPending ||
-                  blocked
-                }
-                onClick={() => onDelete(provider.id)}
-              >
-                {t("common.delete")}
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {/* Inline edit form */}
-        <div className="rounded-panel border border-border bg-surface p-5">
+        {/* Inline edit form + in-place sticky footer delete confirmation */}
+        <div className="rounded-panel border border-black/[0.07] bg-surface p-5 shadow-v7-card dark:border-white/[0.08]">
           <UnifiedProviderForm
             key={provider.id}
             provider={provider}
             isSaving={isSaving}
             onSave={onSave}
             footerExtra={
-              !confirmingDelete ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="text-danger-text hover:bg-danger-soft hover:text-danger-text"
-                  disabled={isDeleting || isSaving}
-                  onClick={() => setConfirmingDelete(true)}
+              <Button
+                type="button"
+                size="compact"
+                variant="ghost"
+                className="text-danger-text hover:bg-danger-soft hover:text-danger-text"
+                disabled={isDeleting || isSaving}
+                onClick={() => setConfirmingDelete(true)}
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("common.delete")}
+              </Button>
+            }
+            footerOverride={
+              confirmingDelete ? (
+                <div
+                  role="alert"
+                  className={cn(
+                    "flex flex-wrap items-center justify-between gap-3 rounded-[8px] border px-3 py-2 text-xs",
+                    blocked
+                      ? "border-warning/35 bg-warning-soft/80"
+                      : "border-danger/30 bg-danger-soft/70",
+                  )}
                 >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  {t("common.delete")}
-                </Button>
-              ) : null
+                  {refsQuery.isPending ? (
+                    <span className="text-fg-2">{t("common.loading")}</span>
+                  ) : blocked ? (
+                    <div className="min-w-0 flex-1 space-y-0.5 text-warning-text">
+                      <p className="font-medium">
+                        {t("providerLibrary.inUseCannotDelete", {
+                          defaultValue:
+                            "该供应商正在被以下位置使用，请先解除引用后再删除：",
+                        })}
+                      </p>
+                      <p className="truncate">{formattedRefs}</p>
+                    </div>
+                  ) : (
+                    <p className="min-w-0 flex-1 font-medium text-danger-text">
+                      {t("confirm.deleteProviderMessage", {
+                        name: provider.name,
+                      })}
+                    </p>
+                  )}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {blocked && detachableApps.length > 0 && (
+                      <Button
+                        type="button"
+                        size="compact"
+                        variant="outline"
+                        disabled={detachMutation.isPending || isDeleting}
+                        onClick={() =>
+                          detachMutation.mutate({
+                            providerId: provider.id,
+                            appTypes: detachableApps,
+                          })
+                        }
+                      >
+                        {detachMutation.isPending ? (
+                          <Loader2
+                            className="h-3.5 w-3.5 animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        {t("providerLibrary.detachRuntimeReferences", {
+                          defaultValue: "解除运行态引用",
+                        })}
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      size="compact"
+                      variant="outline"
+                      disabled={isDeleting || detachMutation.isPending}
+                      onClick={() => setConfirmingDelete(false)}
+                    >
+                      {t("common.cancel")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="compact"
+                      variant="destructive"
+                      disabled={
+                        isDeleting ||
+                        detachMutation.isPending ||
+                        refsQuery.isPending ||
+                        blocked
+                      }
+                      onClick={() => onDelete(provider.id)}
+                    >
+                      {t("common.delete")}
+                    </Button>
+                  </div>
+                </div>
+              ) : undefined
             }
           />
         </div>

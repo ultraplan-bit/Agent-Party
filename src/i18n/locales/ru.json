@@ -5994,7 +5994,8 @@
       "coolingForceEnable": "Force enable failure cooldown",
       "coolingInherit": "Inherit global cooldown policy",
       "coolingPolicy": "Failure cooldown policy (disable-cooling)"
-    }
+    },
+    "authHeaderScheme": "Формат заголовка авторизации"
   },
   "cpaAuth": {
     "title": "Accounts & Credentials",
