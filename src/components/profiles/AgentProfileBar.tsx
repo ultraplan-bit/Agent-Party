@@ -2,6 +2,7 @@ import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Layers, Plus, Upload, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import type { AppId } from "@/lib/api/types";
 import type { Provider } from "@/types";
 import {
@@ -157,156 +158,160 @@ export function AgentProfileBar({
 
   return (
     <>
-      <div
-        role="region"
-        aria-label={t("profiles.context.title")}
-        className={cn(
-          "mx-6 mt-1.5 flex min-h-9 shrink-0 flex-wrap items-center gap-2 rounded-[9px] border px-2.5 py-1 text-body transition-colors duration-150",
-          isStaleDraft
-            ? "border-warning/35 bg-warning-soft/75"
-            : isEditingDraft
-              ? "border-action-border bg-action-soft/65"
-              : "border-border/55 bg-subtle/45 dark:border-white/[0.06]",
-        )}
-      >
-        <span className="flex items-center gap-1.5 text-caption font-medium text-fg-2">
-          <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-          {t("profiles.title")}
-        </span>
-        {scope !== "claude-desktop" && (
-          <SegmentedControl
-            size="sm"
-            aria-label={t("profiles.scope.label")}
-            value={target}
-            onValueChange={onTargetChange}
-            items={[
-              {
-                value: "global",
-                label: t("profiles.scope.global"),
-                disabled: selectionDisabled,
-              },
-              {
-                value: "project",
-                label: t("profiles.scope.project"),
-                disabled: selectionDisabled,
-              },
-            ]}
-          />
-        )}
-        {target === "project" && scope !== "claude-desktop" && (
-          <ProjectPicker
-            projects={projects}
-            selected={selectedProject}
-            onSelect={onSelectProject}
-            onAdd={onAddProject}
-            beforeProjectChange={onBeforeProfileChange}
-            adding={projectAdding}
-            disabled={selectionDisabled}
-          />
-        )}
-        <div className="flex min-w-0 items-center gap-2 text-caption text-fg-2">
-          <span className="shrink-0">{t("profiles.context.editingLabel")}</span>
-          <ProfilePicker
-            profiles={profiles}
-            providers={providers}
-            selected={selectedProfile}
-            scope={scope}
-            target={target}
-            disabled={selectionDisabled}
-            onSelect={onSelectProfile}
-          />
-        </div>
-        <span
-          role="status"
-          title={statusDetail}
+      <div className={cn(WORKSPACE_CONTAINER_CLASS, "shrink-0 pt-2")}>
+        <div
+          role="region"
+          aria-label={t("profiles.context.title")}
           className={cn(
-            "inline-flex items-center gap-1.5 text-caption",
+            "flex min-h-9 flex-wrap items-center gap-2 rounded-[9px] border px-2.5 py-1 text-body transition-colors duration-150",
             isStaleDraft
-              ? "font-medium text-warning-text"
+              ? "border-warning/35 bg-warning-soft/75"
               : isEditingDraft
-                ? "font-medium text-action-text"
-                : "text-fg-2",
+                ? "border-action-border bg-action-soft/65"
+                : "border-border/55 bg-subtle/45 dark:border-white/[0.06]",
           )}
         >
-          <span
-            aria-hidden="true"
-            className={cn(
-              "h-1.5 w-1.5 shrink-0 rounded-full",
-              isStaleDraft
-                ? "bg-warning"
-                : isEditingDraft
-                  ? "bg-action"
-                  : "bg-success",
-            )}
-          />
-          {status}
-        </span>
-        <div className="ms-auto flex flex-wrap items-center gap-1">
-          {selectedProfile && (
-            <ProfileActionsMenu
-              profile={selectedProfile}
-              scope={scope}
-              disabled={selectionDisabled}
-              beforeProfileChange={onBeforeProfileChange}
-              onCopied={onProfileCopied}
-              onDeleted={onProfileDeleted}
+          <span className="flex items-center gap-1.5 text-caption font-medium text-fg-2">
+            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+            {t("profiles.title")}
+          </span>
+          {scope !== "claude-desktop" && (
+            <SegmentedControl
+              size="sm"
+              aria-label={t("profiles.scope.label")}
+              value={target}
+              onValueChange={onTargetChange}
+              items={[
+                {
+                  value: "global",
+                  label: t("profiles.scope.global"),
+                  disabled: selectionDisabled,
+                },
+                {
+                  value: "project",
+                  label: t("profiles.scope.project"),
+                  disabled: selectionDisabled,
+                },
+              ]}
             />
           )}
-          <Button
-            ref={createButtonRef}
-            type="button"
-            variant={isEditingDraft ? "quiet" : "outline"}
-            size="compact"
-            disabled={selectionDisabled}
-            onClick={() =>
-              onBeforeProfileChange(() =>
-                onCreateProfile({ scope, target, projectPath }),
-              )
-            }
+          {target === "project" && scope !== "claude-desktop" && (
+            <ProjectPicker
+              projects={projects}
+              selected={selectedProject}
+              onSelect={onSelectProject}
+              onAdd={onAddProject}
+              beforeProjectChange={onBeforeProfileChange}
+              adding={projectAdding}
+              disabled={selectionDisabled}
+            />
+          )}
+          <div className="flex min-w-0 items-center gap-2 text-caption text-fg-2">
+            <span className="shrink-0">
+              {t("profiles.context.editingLabel")}
+            </span>
+            <ProfilePicker
+              profiles={profiles}
+              providers={providers}
+              selected={selectedProfile}
+              scope={scope}
+              target={target}
+              disabled={selectionDisabled}
+              onSelect={onSelectProfile}
+            />
+          </div>
+          <span
+            role="status"
+            title={statusDetail}
+            className={cn(
+              "inline-flex items-center gap-1.5 text-caption",
+              isStaleDraft
+                ? "font-medium text-warning-text"
+                : isEditingDraft
+                  ? "font-medium text-action-text"
+                  : "text-fg-2",
+            )}
           >
-            <Plus className="h-3.5 w-3.5" />
-            {t("profiles.createFromCurrent")}
-          </Button>
-          {showDeploymentAction && selectedProfile && (
+            <span
+              aria-hidden="true"
+              className={cn(
+                "h-1.5 w-1.5 shrink-0 rounded-full",
+                isStaleDraft
+                  ? "bg-warning"
+                  : isEditingDraft
+                    ? "bg-action"
+                    : "bg-success",
+              )}
+            />
+            {status}
+          </span>
+          <div className="ms-auto flex flex-wrap items-center gap-1">
+            {selectedProfile && (
+              <ProfileActionsMenu
+                profile={selectedProfile}
+                scope={scope}
+                disabled={selectionDisabled}
+                beforeProfileChange={onBeforeProfileChange}
+                onCopied={onProfileCopied}
+                onDeleted={onProfileDeleted}
+              />
+            )}
             <Button
-              type="submit"
-              form="profile-editor-form"
-              variant="solid"
+              ref={createButtonRef}
+              type="button"
+              variant={isEditingDraft ? "quiet" : "outline"}
               size="compact"
-              disabled={
-                selectionDisabled ||
-                deploymentDisabled ||
-                (target === "project" && !projectPath)
+              disabled={selectionDisabled}
+              onClick={() =>
+                onBeforeProfileChange(() =>
+                  onCreateProfile({ scope, target, projectPath }),
+                )
               }
             >
-              <Upload className="h-3.5 w-3.5" />
-              {deploymentLabel}
+              <Plus className="h-3.5 w-3.5" />
+              {t("profiles.createFromCurrent")}
             </Button>
+            {showDeploymentAction && selectedProfile && (
+              <Button
+                type="submit"
+                form="profile-editor-form"
+                variant="solid"
+                size="compact"
+                disabled={
+                  selectionDisabled ||
+                  deploymentDisabled ||
+                  (target === "project" && !projectPath)
+                }
+              >
+                <Upload className="h-3.5 w-3.5" />
+                {deploymentLabel}
+              </Button>
+            )}
+            {selectedProfile && (
+              <Button
+                type="button"
+                variant="quiet"
+                size="icon-compact"
+                disabled={selectionDisabled}
+                title={t("profiles.context.backToLive")}
+                aria-label={t("profiles.context.backToLive")}
+                onClick={() => onSelectProfile(null)}
+              >
+                <X className="h-3.5 w-3.5" />
+              </Button>
+            )}
+          </div>
+          {target === "project" && !projectPath && (
+            <span className="w-full text-xs text-warning-text" role="status">
+              {t("profiles.projects.empty")}
+            </span>
           )}
-          {selectedProfile && (
-            <Button
-              type="button"
-              variant="quiet"
-              size="icon-compact"
-              disabled={selectionDisabled}
-              title={t("profiles.context.backToLive")}
-              aria-label={t("profiles.context.backToLive")}
-              onClick={() => onSelectProfile(null)}
-            >
-              <X className="h-3.5 w-3.5" />
-            </Button>
+          {target === "project" && selectedProject?.available === false && (
+            <span className="w-full text-xs text-warning-text" role="status">
+              {t("profiles.projects.unavailable")}
+            </span>
           )}
         </div>
-        {target === "project" && !projectPath && (
-          <span className="w-full text-xs text-warning-text" role="status">
-            {t("profiles.projects.empty")}
-          </span>
-        )}
-        {target === "project" && selectedProject?.available === false && (
-          <span className="w-full text-xs text-warning-text" role="status">
-            {t("profiles.projects.unavailable")}
-          </span>
-        )}
       </div>
     </>
   );

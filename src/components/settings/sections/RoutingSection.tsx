@@ -16,10 +16,7 @@ import type { AppId } from "@/lib/api";
 import { proxyApi } from "@/lib/api/proxy";
 import { providersQueryOptions } from "@/lib/query";
 import { useVisibleAppIds } from "@/components/mcp/useVisibleAppIds";
-import {
-  useProxyClientHost,
-  useSetProxyClientHost,
-} from "@/lib/query/proxy";
+import { useProxyClientHost, useSetProxyClientHost } from "@/lib/query/proxy";
 import {
   useCpaFullConfig,
   useCpaResidentStatus,
@@ -49,7 +46,6 @@ import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
 import { MODE_TONE } from "@/components/providers/mode/ModeTabs";
 import {
   SettingsBlock,
-  SettingsBody,
   SettingsCard,
   SettingsRow,
   SettingsSwitchRow,
@@ -57,6 +53,7 @@ import {
 import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { ROUTE_MODE_APP_IDS } from "@/config/appSpecs";
 
 type RoutingTab = "gateway" | "visual" | "logs" | "config";
@@ -181,9 +178,7 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
       Boolean(routingConfig.cooldown?.["save-cooldown-status"]),
     );
     setTransientCooldownSeconds(
-      String(
-        routingConfig.cooldown?.["transient-error-cooldown-seconds"] ?? 0,
-      ),
+      String(routingConfig.cooldown?.["transient-error-cooldown-seconds"] ?? 0),
     );
   }, [routingConfig, routingDirty]);
 
@@ -231,8 +226,7 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
   });
   const usingCount = usingApps.length;
 
-  const activeHost =
-    resident?.host ?? resident?.configuredHost ?? "127.0.0.1";
+  const activeHost = resident?.host ?? resident?.configuredHost ?? "127.0.0.1";
   const activePort = resident?.port ?? resident?.configuredPort ?? 8317;
   const gatewayHost = clientHost.trim() || defaultClientHost(activeHost);
   const gatewayAuthority = gatewayHost.includes(":")
@@ -365,7 +359,7 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="shrink-0 px-6">
+      <div className={cn(WORKSPACE_CONTAINER_CLASS, "shrink-0 pb-1 pt-2")}>
         <PageTabs
           aria-label={t("settings.sections.routing", {
             defaultValue: "本地路由",
@@ -435,7 +429,7 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
       ) : activeTab === "logs" ? (
         <div
           id="main-content"
-          className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 pb-5 pt-4"
+          className="flex min-h-0 flex-1 flex-col overflow-hidden pb-5 pt-4"
         >
           <CpaLogsPanel
             active
@@ -446,7 +440,7 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
       ) : activeTab === "config" ? (
         <div
           id="main-content"
-          className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 pb-5 pt-4"
+          className="flex min-h-0 flex-1 flex-col overflow-hidden pb-5 pt-4"
         >
           <CpaAdvancedConfigPanel residentRunning={residentRunning} />
         </div>
@@ -455,7 +449,9 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
           id="main-content"
           className="min-h-0 flex-1 overflow-y-auto scroll-stable"
         >
-          <SettingsBody>
+          <div
+            className={cn(WORKSPACE_CONTAINER_CLASS, "space-y-7 pb-10 pt-4")}
+          >
             <CpaCoreSection onOpenLogs={() => setActiveTab("logs")} />
 
             {/* External Tools & CPA Client Access Keys (Local + Remote) */}
@@ -523,17 +519,11 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
                             aria-invalid={clientHostError ? true : undefined}
                             className="w-[240px]"
                           />
-                          <span
-                            className={cn(
-                              "block text-caption",
-                              clientHostError
-                                ? "text-danger-text"
-                                : "text-fg-3",
-                            )}
-                          >
-                            {clientHostError ??
-                              t("routingSettings.clientHostHint")}
-                          </span>
+                          {clientHostError && (
+                            <span className="block text-caption text-danger-text">
+                              {clientHostError}
+                            </span>
+                          )}
                         </label>
                         <Button
                           variant="neutral"
@@ -561,7 +551,9 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
 
             {/* CPA Native Routing & Cooldown Strategy */}
             <SettingsBlock
-              title={t("cpaPolicy.routingTitle", { defaultValue: "CPA 路由策略" })}
+              title={t("cpaPolicy.routingTitle", {
+                defaultValue: "CPA 路由策略",
+              })}
               actions={
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Button
@@ -627,6 +619,15 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
               <SettingsCard>
                 <SettingsRow
                   label={t("cpaPolicy.strategy", { defaultValue: "调度策略" })}
+                  help={{
+                    title: t("cpaPolicy.strategy", {
+                      defaultValue: "调度策略",
+                    }),
+                    body: t("cpaPolicy.strategyHint", {
+                      defaultValue:
+                        "主备优先按队列顺序兜底；轮询均衡在队列内同优先级供应商/账号间均匀分配请求。",
+                    }),
+                  }}
                   control={
                     <SegmentedControl
                       size="sm"
@@ -669,10 +670,15 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
                   label={t("cpaPolicy.sessionAffinity", {
                     defaultValue: "会话亲和（Session Affinity）",
                   })}
-                  description={t("cpaPolicy.sessionAffinityHint", {
-                    defaultValue:
-                      "同一会话尽量固定到同一上游凭据以复用 Prompt Cache，故障时自动切换",
-                  })}
+                  help={{
+                    title: t("cpaPolicy.sessionAffinity", {
+                      defaultValue: "会话亲和（Session Affinity）",
+                    }),
+                    body: t("cpaPolicy.sessionAffinityHint", {
+                      defaultValue:
+                        "同一会话尽量固定到同一上游凭据以复用 Prompt Cache，故障时自动切换",
+                    }),
+                  }}
                   checked={sessionAffinity}
                   disabled={!residentRunning}
                   onCheckedChange={(checked) => {
@@ -705,10 +711,16 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
                         defaultValue:
                           "子代理共享会话亲和（session-affinity-subagents）",
                       })}
-                      description={t("cpaPolicy.sessionAffinitySubagentsHint", {
-                        defaultValue:
-                          "开启后子代理请求继承父会话的亲和凭据，进一步提升缓存命中率",
-                      })}
+                      help={{
+                        title: t("cpaPolicy.sessionAffinitySubagents", {
+                          defaultValue:
+                            "子代理共享会话亲和（session-affinity-subagents）",
+                        }),
+                        body: t("cpaPolicy.sessionAffinitySubagentsHint", {
+                          defaultValue:
+                            "开启后子代理请求继承父会话的亲和凭据，进一步提升缓存命中率",
+                        }),
+                      }}
                       checked={sessionAffinitySubagents}
                       disabled={!residentRunning}
                       onCheckedChange={(checked) => {
@@ -723,10 +735,15 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
                   label={t("cpaPolicy.forceModelPrefix", {
                     defaultValue: "严格匹配模型前缀（force-model-prefix）",
                   })}
-                  description={t("cpaPolicy.forceModelPrefixHint", {
-                    defaultValue:
-                      "开启后，不带 prefix/ 前缀的请求只路由给未配置前缀的凭据",
-                  })}
+                  help={{
+                    title: t("cpaPolicy.forceModelPrefix", {
+                      defaultValue: "严格匹配模型前缀（force-model-prefix）",
+                    }),
+                    body: t("cpaPolicy.forceModelPrefixHint", {
+                      defaultValue:
+                        "开启后，不带 prefix/ 前缀的请求只路由给未配置前缀的凭据",
+                    }),
+                  }}
                   checked={forceModelPrefix}
                   disabled={!residentRunning}
                   onCheckedChange={(checked) => {
@@ -736,7 +753,18 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
                 />
 
                 <SettingsRow
-                  label={t("cpaPolicy.retryTitle", { defaultValue: "重试与冷却" })}
+                  label={t("cpaPolicy.retryTitle", {
+                    defaultValue: "重试与冷却",
+                  })}
+                  help={{
+                    title: t("cpaPolicy.retryTitle", {
+                      defaultValue: "重试与冷却",
+                    }),
+                    body: t("cpaPolicy.maxRetryIntervalHint", {
+                      defaultValue:
+                        "凭据短暂冷却时最多等待秒数，范围 0-300，填 0 表示不等待直接切换。",
+                    }),
+                  }}
                   control={
                     <div className="flex flex-wrap items-center gap-3">
                       <label className="flex items-center gap-1.5 text-caption text-fg-2">
@@ -816,9 +844,14 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
                   label={t("cpaPolicy.saveCooldownStatus", {
                     defaultValue: "持久化冷却状态（save-cooldown-status）",
                   })}
-                  description={t("cpaPolicy.saveCooldownStatusHint", {
-                    defaultValue: "重启 CPA 后保留尚未到期的凭据冷却窗口",
-                  })}
+                  help={{
+                    title: t("cpaPolicy.saveCooldownStatus", {
+                      defaultValue: "持久化冷却状态（save-cooldown-status）",
+                    }),
+                    body: t("cpaPolicy.saveCooldownStatusHint", {
+                      defaultValue: "重启 CPA 后保留尚未到期的凭据冷却窗口",
+                    }),
+                  }}
                   checked={saveCooldownStatus}
                   disabled={!residentRunning}
                   onCheckedChange={(checked) => {
@@ -831,10 +864,15 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
                   label={t("cpaPolicy.transientErrorCooldown", {
                     defaultValue: "瞬时错误冷却时长 (秒)",
                   })}
-                  description={t("cpaPolicy.transientErrorCooldownHint", {
-                    defaultValue:
-                      "5xx/超时等瞬时故障触发的冷却秒数（0 为使用 CPA 默认策略）",
-                  })}
+                  help={{
+                    title: t("cpaPolicy.transientErrorCooldown", {
+                      defaultValue: "瞬时错误冷却时长 (秒)",
+                    }),
+                    body: t("cpaPolicy.transientErrorCooldownHint", {
+                      defaultValue:
+                        "5xx/超时等瞬时故障触发的冷却秒数（0 为使用 CPA 默认策略）",
+                    }),
+                  }}
                   control={
                     <Input
                       type="number"
@@ -879,10 +917,15 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
                   label={t("cpaStreaming.keepaliveSeconds", {
                     defaultValue: "SSE 心跳间隔 (keepalive-seconds)",
                   })}
-                  description={t("cpaStreaming.keepaliveSecondsHint", {
-                    defaultValue:
-                      "长思考/慢首字期间定期发送心跳防止反代断流（0 为禁用）",
-                  })}
+                  help={{
+                    title: t("cpaStreaming.keepaliveSeconds", {
+                      defaultValue: "SSE 心跳间隔 (keepalive-seconds)",
+                    }),
+                    body: t("cpaStreaming.keepaliveSecondsHint", {
+                      defaultValue:
+                        "长思考/慢首字期间定期发送心跳防止反代断流（0 为禁用）",
+                    }),
+                  }}
                   control={
                     <Input
                       type="number"
@@ -902,10 +945,15 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
                   label={t("cpaStreaming.bootstrapRetries", {
                     defaultValue: "首包前自动重试次数 (bootstrap-retries)",
                   })}
-                  description={t("cpaStreaming.bootstrapRetriesHint", {
-                    defaultValue:
-                      "在向客户端输出第一个 SSE chunk 前发生上游错误时的重试次数",
-                  })}
+                  help={{
+                    title: t("cpaStreaming.bootstrapRetries", {
+                      defaultValue: "首包前自动重试次数 (bootstrap-retries)",
+                    }),
+                    body: t("cpaStreaming.bootstrapRetriesHint", {
+                      defaultValue:
+                        "在向客户端输出第一个 SSE chunk 前发生上游错误时的重试次数",
+                    }),
+                  }}
                   control={
                     <Input
                       type="number"
@@ -978,7 +1026,7 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
                 </Button>
               )}
             </SettingsBlock>
-          </SettingsBody>
+          </div>
         </div>
       )}
 

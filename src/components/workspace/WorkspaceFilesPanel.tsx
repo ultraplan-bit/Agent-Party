@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { HoverTip } from "@/components/ui/hover-tip";
+import { cn } from "@/lib/utils";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { workspaceApi } from "@/lib/api/workspace";
 import WorkspaceFileEditor from "./WorkspaceFileEditor";
 import DailyMemoryPanel from "./DailyMemoryPanel";
@@ -84,77 +86,79 @@ const WorkspaceFilesPanel: React.FC = () => {
   };
 
   return (
-    <div className="px-6 pt-4 pb-8">
-      <HoverTip content={t("workspace.openDirectory")}>
-        <p
-          className="text-sm text-fg-2 mb-6 cursor-pointer hover:text-fg-1 transition-colors inline-flex items-center gap-1"
-          onClick={() => workspaceApi.openDirectory("workspace")}
-        >
-          ~/.openclaw/workspace/
-          <FolderOpen className="w-3.5 h-3.5" />
-        </p>
-      </HoverTip>
+    <div className="min-h-0 flex-1 overflow-y-auto scroll-stable">
+      <div className={cn(WORKSPACE_CONTAINER_CLASS, "pb-8 pt-4")}>
+        <HoverTip content={t("workspace.openDirectory")}>
+          <p
+            className="text-sm text-fg-2 mb-6 cursor-pointer hover:text-fg-1 transition-colors inline-flex items-center gap-1"
+            onClick={() => workspaceApi.openDirectory("workspace")}
+          >
+            ~/.openclaw/workspace/
+            <FolderOpen className="w-3.5 h-3.5" />
+          </p>
+        </HoverTip>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {WORKSPACE_FILES.map((file) => {
-          const Icon = file.icon;
-          const exists = fileExists[file.filename];
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {WORKSPACE_FILES.map((file) => {
+            const Icon = file.icon;
+            const exists = fileExists[file.filename];
 
-          return (
-            <button
-              key={file.filename}
-              onClick={() => setEditingFile(file.filename)}
-              className="flex items-start gap-3 p-4 rounded-xl border border-border bg-surface hover:bg-subtle transition-colors text-left group"
-            >
-              <div className="mt-0.5 text-fg-2 group-hover:text-fg-1 transition-colors">
-                <Icon className="w-5 h-5" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="font-medium text-sm text-fg-1">
-                    {file.filename}
-                  </span>
-                  {exists ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-success-text flex-shrink-0" />
-                  ) : (
-                    <Circle className="w-3.5 h-3.5 text-fg-3 flex-shrink-0" />
-                  )}
+            return (
+              <button
+                key={file.filename}
+                onClick={() => setEditingFile(file.filename)}
+                className="flex items-start gap-3 p-4 rounded-xl border border-border bg-surface hover:bg-subtle transition-colors text-left group"
+              >
+                <div className="mt-0.5 text-fg-2 group-hover:text-fg-1 transition-colors">
+                  <Icon className="w-5 h-5" />
                 </div>
-                <p className="text-xs text-fg-2 mt-0.5">{t(file.descKey)}</p>
-              </div>
-            </button>
-          );
-        })}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-sm text-fg-1">
+                      {file.filename}
+                    </span>
+                    {exists ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-success-text flex-shrink-0" />
+                    ) : (
+                      <Circle className="w-3.5 h-3.5 text-fg-3 flex-shrink-0" />
+                    )}
+                  </div>
+                  <p className="text-xs text-fg-2 mt-0.5">{t(file.descKey)}</p>
+                </div>
+              </button>
+            );
+          })}
 
-        {/* Daily Memory — inline with workspace files */}
-        <button
-          onClick={() => setShowDailyMemory(true)}
-          className="flex items-start gap-3 p-4 rounded-xl border border-border bg-surface hover:bg-subtle transition-colors text-left group"
-        >
-          <div className="mt-0.5 text-fg-2 group-hover:text-fg-1 transition-colors">
-            <Calendar className="w-5 h-5" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <span className="font-medium text-sm text-fg-1">
-              {t("workspace.dailyMemory.cardTitle")}
-            </span>
-          </div>
-          <div className="mt-0.5 text-fg-2 group-hover:text-fg-1 transition-colors">
-            <ChevronRight className="w-4 h-4" />
-          </div>
-        </button>
+          {/* Daily Memory — inline with workspace files */}
+          <button
+            onClick={() => setShowDailyMemory(true)}
+            className="flex items-start gap-3 p-4 rounded-xl border border-border bg-surface hover:bg-subtle transition-colors text-left group"
+          >
+            <div className="mt-0.5 text-fg-2 group-hover:text-fg-1 transition-colors">
+              <Calendar className="w-5 h-5" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <span className="font-medium text-sm text-fg-1">
+                {t("workspace.dailyMemory.cardTitle")}
+              </span>
+            </div>
+            <div className="mt-0.5 text-fg-2 group-hover:text-fg-1 transition-colors">
+              <ChevronRight className="w-4 h-4" />
+            </div>
+          </button>
+        </div>
+
+        <WorkspaceFileEditor
+          filename={editingFile ?? ""}
+          isOpen={!!editingFile}
+          onClose={handleEditorClose}
+        />
+
+        <DailyMemoryPanel
+          isOpen={showDailyMemory}
+          onClose={() => setShowDailyMemory(false)}
+        />
       </div>
-
-      <WorkspaceFileEditor
-        filename={editingFile ?? ""}
-        isOpen={!!editingFile}
-        onClose={handleEditorClose}
-      />
-
-      <DailyMemoryPanel
-        isOpen={showDailyMemory}
-        onClose={() => setShowDailyMemory(false)}
-      />
     </div>
   );
 };

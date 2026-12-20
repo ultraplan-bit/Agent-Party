@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Save } from "lucide-react";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { useOpenClawEnv, useSaveOpenClawEnv } from "@/hooks/useOpenClaw";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { Button } from "@/components/ui/button";
@@ -68,14 +70,19 @@ const EnvPanel: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="px-6 pt-4 pb-8 flex items-center justify-center min-h-[200px]">
+      <div
+        className={cn(
+          WORKSPACE_CONTAINER_CLASS,
+          "flex min-h-[200px] items-center justify-center pb-8 pt-4",
+        )}
+      >
         <div className="text-sm text-fg-2">{t("common.loading")}</div>
       </div>
     );
   }
 
   return (
-    <div className="px-6 pt-4 pb-8">
+    <div className={cn(WORKSPACE_CONTAINER_CLASS, "pb-8 pt-4")}>
       <p className="text-xs text-fg-2 mb-4">
         {t("openclaw.env.editorHint", {
           defaultValue:

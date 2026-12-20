@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { HelpTip } from "@/components/ui/help-tip";
 import { PageTabs } from "@/components/ui/page-tabs";
 import type {
   CpaPayloadConfig,
@@ -623,12 +624,23 @@ export function CpaPayloadRulesEditor({
               {/* Models matchers */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-medium text-fg-3">
-                    {t("cpaPayload.modelsMatch", {
-                      defaultValue:
-                        "匹配模型、协议与高级条件（支持通配符 *、from-protocol / headers / match / exist）",
-                    })}
-                  </span>
+                  <div className="flex items-center gap-1 text-[11px] font-medium text-fg-3">
+                    <span>
+                      {t("cpaPayload.modelsMatchShort", {
+                        defaultValue: "匹配模型与协议",
+                      })}
+                    </span>
+                    <HelpTip
+                      title={t("cpaPayload.modelsMatchShort", {
+                        defaultValue: "匹配模型与协议",
+                      })}
+                    >
+                      {t("cpaPayload.modelsMatch", {
+                        defaultValue:
+                          "匹配模型、协议与高级条件（支持通配符 *、from-protocol / headers / match / exist）",
+                      })}
+                    </HelpTip>
+                  </div>
                   <Button
                     variant="ghost"
                     size="compact"

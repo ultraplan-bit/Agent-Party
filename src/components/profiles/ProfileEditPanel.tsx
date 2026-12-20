@@ -136,17 +136,19 @@ export function ProfileEditPanel({
   );
   if (workspaceView) {
     return (
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-8 pt-4">
-        {message}
-        {failed && (
-          <Button
-            onClick={() => {
-              void Promise.all(required.map((query) => query.refetch()));
-            }}
-          >
-            {t("common.retry")}
-          </Button>
-        )}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-[1120px] px-6 pb-8 pt-4">
+          {message}
+          {failed && (
+            <Button
+              onClick={() => {
+                void Promise.all(required.map((query) => query.refetch()));
+              }}
+            >
+              {t("common.retry")}
+            </Button>
+          )}
+        </div>
       </div>
     );
   }
@@ -156,7 +158,7 @@ export function ProfileEditPanel({
       title={t("profiles.editor.title")}
       subtitle={t("profiles.editor.description")}
       onClose={onClose}
-      contentClassName="mx-auto max-w-3xl"
+      contentClassName="mx-auto max-w-[1120px]"
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
@@ -548,7 +550,9 @@ function ProfileEditForm({
         subtitle={profile.name}
         onClose={requestClose}
         contentClassName={
-          addingProvider ? "mx-auto h-full max-w-6xl p-0" : "mx-auto max-w-6xl"
+          addingProvider
+            ? "mx-auto h-full max-w-[1120px] p-0"
+            : "mx-auto max-w-[1120px]"
         }
         footer={
           addingProvider ? null : workspaceView ? (

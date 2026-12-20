@@ -219,7 +219,7 @@ export function McpPanelToolbar({
       )}
 
       {showList && batchMode && (
-        <div className="flex shrink-0 flex-wrap items-center gap-3 border-y border-border bg-subtle px-6 py-3">
+        <div className="mx-6 mb-2 flex shrink-0 flex-wrap items-center gap-3 rounded-control border border-border bg-subtle px-4 py-2.5">
           <label className="flex cursor-pointer items-center gap-2 text-caption">
             <Checkbox
               aria-label={t("resourceUsage.selectAll")}

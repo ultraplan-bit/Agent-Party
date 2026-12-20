@@ -2,6 +2,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { extractErrorMessage } from "@/utils/errorUtils";
+import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import type { SkillsPanelState } from "./useSkillsPanelState";
 import type { SkillWriteActions } from "./useSkillWriteActions";
 import type { SkillTransferActions } from "./useSkillTransferActions";
@@ -158,7 +160,10 @@ export function InstalledSkillsList({
   return (
     <div
       data-testid="skills-list"
-      className="min-h-0 overflow-y-auto scroll-stable rounded-panel border border-border bg-surface"
+      className={cn(
+        "min-h-0 overflow-y-auto scroll-stable",
+        SURFACE_CARD_CLASS,
+      )}
     >
       <div>
         {batchMode && (

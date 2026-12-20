@@ -18,6 +18,7 @@ import { shortenHomePath } from "@/components/sessions/utils";
 import type { HermesMemoryKind } from "@/types";
 import { fieldClass } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import {
   hermesMemoryDrafts,
   isHermesMemoryDirty,
@@ -287,7 +288,12 @@ const HermesMemoryPanel: React.FC<HermesMemoryPanelProps> = ({
   // 草稿也各存一份，切过去再切回来不会丢掉还没保存的修改；有未保存修改的那份
   // 页签上带一个小圆点。
   return (
-    <div className="flex min-h-full flex-col gap-3 px-6 pb-2 pt-3">
+    <div
+      className={cn(
+        WORKSPACE_CONTAINER_CLASS,
+        "flex min-h-full flex-col gap-3 pb-4 pt-3",
+      )}
+    >
       <PageTabs
         size="sm"
         aria-label={t("hermes.memory.fileTabs")}

@@ -5,6 +5,8 @@ import type { StartupAttachFailure } from "@/types/proxy";
 import type { ProviderWorkspace } from "@/hooks/useProviderWorkspace";
 import type { AppNavigation } from "@/hooks/useAppNavigation";
 import { appHas } from "@/config/appSpecs";
+import { cn } from "@/lib/utils";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { ProviderList } from "@/components/providers/ProviderList";
 import { SwitchModePanel } from "@/components/providers/mode/SwitchModePanel";
 import { ProviderToolbarActions } from "@/components/providers/ProviderToolbarActions";
@@ -112,15 +114,20 @@ export function ProviderWorkspaceList({
 
   return (
     <>
-      <div className="flex min-h-12 shrink-0 items-center justify-end gap-2 px-6 pt-3">
+      <div
+        className={cn(
+          WORKSPACE_CONTAINER_CLASS,
+          "flex min-h-12 shrink-0 items-center justify-end gap-2 pt-3",
+        )}
+      >
         {toolbarActions}
       </div>
       <div
         ref={providerScrollContainerRef}
         id="main-content"
-        className="min-h-0 flex-1 overflow-y-auto scroll-stable overflow-x-hidden px-6 pb-12 pt-4"
+        className="min-h-0 flex-1 overflow-y-auto scroll-stable overflow-x-hidden pb-12 pt-4"
       >
-        <div className="space-y-4">
+        <div className={cn(WORKSPACE_CONTAINER_CLASS, "space-y-4")}>
           <ProviderList
             {...listCallbacks}
             providers={providers}

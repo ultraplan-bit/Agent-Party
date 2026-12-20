@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus, Puzzle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS, WORKSPACE_FRAME_CLASS } from "@/lib/layout";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
@@ -414,7 +415,12 @@ function PluginsForApp({
             })}
           />
         ) : (
-          <div className="flex min-h-0 flex-col overflow-hidden rounded-panel border border-border bg-surface">
+          <div
+            className={cn(
+              "flex min-h-0 flex-col overflow-hidden",
+              SURFACE_CARD_CLASS,
+            )}
+          >
             <div
               ref={listScrollRef}
               data-testid={`plugins-${view}`}
@@ -494,7 +500,12 @@ function PluginsForApp({
       );
     }
     return (
-      <div className="mt-3 flex min-h-0 flex-col overflow-hidden rounded-panel border border-border bg-surface">
+      <div
+        className={cn(
+          "mt-3 flex min-h-0 flex-col overflow-hidden",
+          SURFACE_CARD_CLASS,
+        )}
+      >
         <div
           ref={listScrollRef}
           data-testid="plugins-marketplaces"
@@ -565,7 +576,7 @@ function PluginsForApp({
       )}
       <div
         id={embedded ? undefined : "main-content"}
-        className="flex min-h-0 flex-1 flex-col"
+        className={cn(WORKSPACE_FRAME_CLASS, "flex min-h-0 flex-1 flex-col")}
       >
         <div className="shrink-0 px-6 pt-1">
           <PluginsPageTabs

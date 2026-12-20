@@ -26,6 +26,7 @@ import { HoverTip } from "@/components/ui/hover-tip";
 import type { AppId } from "@/lib/api";
 import { SearchField } from "@/components/ui/search-field";
 import { cn } from "@/lib/utils";
+import { WORKSPACE_FRAME_CLASS } from "@/lib/layout";
 import { renderSegs } from "./promptUtils";
 
 export const promptMenuContentClass =
@@ -171,62 +172,66 @@ export function PromptPageFrame({
         />
       )}
 
-      {!embedded && (
-        <div className="px-6 pt-2 text-caption text-fg-2">
-          {t("prompts.library.title")} · {count}
-        </div>
-      )}
-      {topTabs ? <div className="shrink-0 px-6 pt-1">{topTabs}</div> : null}
-      {!hideToolbar && (
-        <div
-          className={cn(
-            "flex min-h-14 shrink-0 flex-wrap items-center gap-3 px-6 py-2",
-            embedded ? "pt-3" : "mt-0.5",
-          )}
-        >
-          {!embedded &&
-            !libraryOnly &&
-            (apps.includes(app) ? (
-              <PromptAppPicker
-                app={app}
-                apps={apps}
-                disabled={appSwitchDisabled}
-                onAppChange={onAppChange}
-              />
-            ) : (
-              <span className="text-body text-fg-2">
-                {t("common.noAvailableAgents")}
+      <div
+        className={cn(WORKSPACE_FRAME_CLASS, "flex min-h-0 flex-1 flex-col")}
+      >
+        {!embedded && (
+          <div className="px-6 pt-2 text-caption text-fg-2">
+            {t("prompts.library.title")} · {count}
+          </div>
+        )}
+        {topTabs ? <div className="shrink-0 px-6 pt-1">{topTabs}</div> : null}
+        {!hideToolbar && (
+          <div
+            className={cn(
+              "flex min-h-14 shrink-0 flex-wrap items-center gap-3 px-6 py-2",
+              embedded ? "pt-3" : "mt-0.5",
+            )}
+          >
+            {!embedded &&
+              !libraryOnly &&
+              (apps.includes(app) ? (
+                <PromptAppPicker
+                  app={app}
+                  apps={apps}
+                  disabled={appSwitchDisabled}
+                  onAppChange={onAppChange}
+                />
+              ) : (
+                <span className="text-body text-fg-2">
+                  {t("common.noAvailableAgents")}
+                </span>
+              ))}
+            {segments}
+            {target ? (
+              <span
+                title={`${target.label} ${target.path}${target.meta ?? ""}`}
+                className="min-w-0 shrink truncate text-caption text-fg-2"
+              >
+                {target.label}{" "}
+                <code className="font-mono text-caption text-fg-1">
+                  {target.path}
+                </code>
+                {target.meta}
               </span>
-            ))}
-          {segments}
-          {target ? (
-            <span
-              title={`${target.label} ${target.path}${target.meta ?? ""}`}
-              className="min-w-0 shrink truncate text-caption text-fg-2"
-            >
-              {target.label}{" "}
-              <code className="font-mono text-caption text-fg-1">
-                {target.path}
-              </code>
-              {target.meta}
-            </span>
-          ) : null}
-          <div className="flex-1" />
-          {search ? <PromptSearch {...search} /> : null}
-          {toolbarExtra}
-          {embedded ? actionsBlock : null}
-        </div>
-      )}
+            ) : null}
+            <div className="flex-1" />
+            {search ? <PromptSearch {...search} /> : null}
+            {toolbarExtra}
+            {embedded ? actionsBlock : null}
+          </div>
+        )}
 
-      {notices ? (
-        <div role="status" className="flex shrink-0 flex-col gap-2 px-6 pb-3">
-          {notices}
-        </div>
-      ) : (
-        <div role="status" className="sr-only" />
-      )}
+        {notices ? (
+          <div role="status" className="flex shrink-0 flex-col gap-2 px-6 pb-3">
+            {notices}
+          </div>
+        ) : (
+          <div role="status" className="sr-only" />
+        )}
 
-      <div className="flex min-h-0 flex-1 flex-col px-6 pb-5">{children}</div>
+        <div className="flex min-h-0 flex-1 flex-col px-6 pb-5">{children}</div>
+      </div>
     </>
   );
 }

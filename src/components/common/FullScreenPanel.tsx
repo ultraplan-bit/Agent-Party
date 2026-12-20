@@ -235,8 +235,10 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
             </div>
           </div>
           {footer && (
-            <div className="flex min-h-14 shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border bg-surface px-6 py-2">
-              {footer}
+            <div className="shrink-0 border-t border-border bg-surface">
+              <div className="mx-auto flex min-h-14 w-full max-w-[1120px] flex-wrap items-center justify-end gap-2 px-6 py-2">
+                {footer}
+              </div>
             </div>
           )}
           <div

@@ -10,6 +10,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { HelpTip } from "@/components/ui/help-tip";
 import {
   Select,
   SelectContent,
@@ -224,15 +225,17 @@ export function S3SyncFields({
 
         {/* Endpoint (optional) */}
         <div className="flex items-center gap-4">
-          <label
-            htmlFor="s3-endpoint"
-            className="w-40 text-xs font-medium text-fg-1 shrink-0"
-          >
-            {t("settings.s3Sync.endpoint")}
-            <span className="block text-badge font-normal text-fg-2">
+          <div className="flex w-40 shrink-0 items-center gap-1">
+            <label
+              htmlFor="s3-endpoint"
+              className="text-xs font-medium text-fg-1"
+            >
+              {t("settings.s3Sync.endpoint")}
+            </label>
+            <HelpTip title={t("settings.s3Sync.endpoint")}>
               {t("settings.s3Sync.endpointHint")}
-            </span>
-          </label>
+            </HelpTip>
+          </div>
           <Input
             id="s3-endpoint"
             value={s3Endpoint}
@@ -297,45 +300,45 @@ export function S3SyncFields({
         </div>
 
         {/* Auto Sync toggle */}
-        <div className="flex items-start gap-4">
-          <label className="w-40 text-xs font-medium text-fg-1 shrink-0">
-            {t("settings.s3Sync.autoSync")}
-            <span className="block text-badge font-normal text-fg-2">
+        <div className="flex items-center gap-4">
+          <div className="flex w-40 shrink-0 items-center gap-1">
+            <label className="text-xs font-medium text-fg-1">
+              {t("settings.s3Sync.autoSync")}
+            </label>
+            <HelpTip title={t("settings.s3Sync.autoSync")}>
               {t("settings.s3Sync.autoSyncHint")}
-            </span>
-          </label>
-          <div className="pt-1">
-            <Switch
-              checked={s3AutoSync}
-              onCheckedChange={(checked) => {
-                setS3AutoSync(checked);
-                markS3Dirty();
-              }}
-              aria-label={t("settings.s3Sync.autoSync")}
-              disabled={isS3Loading}
-            />
+            </HelpTip>
           </div>
+          <Switch
+            checked={s3AutoSync}
+            onCheckedChange={(checked) => {
+              setS3AutoSync(checked);
+              markS3Dirty();
+            }}
+            aria-label={t("settings.s3Sync.autoSync")}
+            disabled={isS3Loading}
+          />
         </div>
 
         {/* Enabled toggle */}
-        <div className="flex items-start gap-4">
-          <label className="w-40 text-xs font-medium text-fg-1 shrink-0">
-            {t("settings.s3Sync.enabled")}
-            <span className="block text-badge font-normal text-fg-2">
+        <div className="flex items-center gap-4">
+          <div className="flex w-40 shrink-0 items-center gap-1">
+            <label className="text-xs font-medium text-fg-1">
+              {t("settings.s3Sync.enabled")}
+            </label>
+            <HelpTip title={t("settings.s3Sync.enabled")}>
               {t("settings.s3Sync.enabledHint")}
-            </span>
-          </label>
-          <div className="pt-1">
-            <Switch
-              checked={s3Enabled}
-              onCheckedChange={(checked) => {
-                setS3Enabled(checked);
-                markS3Dirty();
-              }}
-              aria-label={t("settings.s3Sync.enabled")}
-              disabled={isS3Loading}
-            />
+            </HelpTip>
           </div>
+          <Switch
+            checked={s3Enabled}
+            onCheckedChange={(checked) => {
+              setS3Enabled(checked);
+              markS3Dirty();
+            }}
+            aria-label={t("settings.s3Sync.enabled")}
+            disabled={isS3Loading}
+          />
         </div>
       </div>
 

@@ -9,6 +9,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import type { Provider } from "@/types";
 import type { AppMode, StartupAttachFailure } from "@/types/proxy";
 import { proxyApi } from "@/lib/api/proxy";
@@ -449,73 +450,75 @@ export function SwitchModePanel({
       <div
         ref={scrollRef}
         id="main-content"
-        className="min-h-0 flex-1 overflow-y-auto scroll-stable overflow-x-hidden px-6 pb-12 pt-3"
+        className="min-h-0 flex-1 overflow-y-auto scroll-stable overflow-x-hidden pb-12 pt-3"
       >
-        {notices.length > 0 && (
-          <div role="status" className="mb-3 flex flex-col gap-2">
-            {notices}
-          </div>
-        )}
+        <div className={WORKSPACE_CONTAINER_CLASS}>
+          {notices.length > 0 && (
+            <div role="status" className="mb-3 flex flex-col gap-2">
+              {notices}
+            </div>
+          )}
 
-        {isGatewayMode ? (
-          <CpaGatewayRoutePanel
-            app={app}
-            routeId={routeId}
-            legacyRouteProviderName={
-              routeId && routeId !== CPA_MANAGED_ROUTE_ID
-                ? (providers[routeId]?.name ?? routeId)
-                : null
-            }
-            onSwitchToCpaManaged={() => enterLocalProxy(CPA_MANAGED_ROUTE_ID)}
-            onOpenRoutingSettings={onOpenRoutingSettings}
-          />
-        ) : (
-          <>
-            {isProxy && (
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-panel border border-border bg-surface px-4 py-3">
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <Route
-                      className="h-4 w-4 shrink-0 text-route-text"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                    <h2 className="m-0 text-body font-semibold text-fg-1">
-                      {t("mode.localProxy.routeTitle")}
-                    </h2>
-                    <span className="font-mono text-caption text-fg-2">
-                      {cpaEndpoint}
-                    </span>
-                  </div>
-                  <p className="m-0 text-caption text-fg-2">
-                    {t("mode.localProxy.routeDesc")}
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  variant="quiet"
-                  size="compact"
-                  onClick={onOpenRoutingSettings}
-                  aria-label={t("mode.routeSettings")}
-                >
-                  <Settings2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  {t("mode.routeSettings")}
-                </Button>
-              </div>
-            )}
-
-            <ProviderList
-              {...listCallbacks}
-              providers={providers}
-              currentProviderId={currentProviderId}
-              appId={app}
-              isLoading={isLoading}
-              onSwitch={(provider) => void onSwitch(provider)}
-              switchMode={switchMode}
-              searchSlot={searchSlot}
+          {isGatewayMode ? (
+            <CpaGatewayRoutePanel
+              app={app}
+              routeId={routeId}
+              legacyRouteProviderName={
+                routeId && routeId !== CPA_MANAGED_ROUTE_ID
+                  ? (providers[routeId]?.name ?? routeId)
+                  : null
+              }
+              onSwitchToCpaManaged={() => enterLocalProxy(CPA_MANAGED_ROUTE_ID)}
+              onOpenRoutingSettings={onOpenRoutingSettings}
             />
-          </>
-        )}
+          ) : (
+            <>
+              {isProxy && (
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-panel border border-black/[0.07] bg-surface px-4 py-3 shadow-v7-card dark:border-white/[0.08]">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <Route
+                        className="h-4 w-4 shrink-0 text-route-text"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                      <h2 className="m-0 text-body font-semibold text-fg-1">
+                        {t("mode.localProxy.routeTitle")}
+                      </h2>
+                      <span className="font-mono text-caption text-fg-2">
+                        {cpaEndpoint}
+                      </span>
+                    </div>
+                    <p className="m-0 text-caption text-fg-2">
+                      {t("mode.localProxy.routeDesc")}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    size="compact"
+                    onClick={onOpenRoutingSettings}
+                    aria-label={t("mode.routeSettings")}
+                  >
+                    <Settings2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    {t("mode.routeSettings")}
+                  </Button>
+                </div>
+              )}
+
+              <ProviderList
+                {...listCallbacks}
+                providers={providers}
+                currentProviderId={currentProviderId}
+                appId={app}
+                isLoading={isLoading}
+                onSwitch={(provider) => void onSwitch(provider)}
+                switchMode={switchMode}
+                searchSlot={searchSlot}
+              />
+            </>
+          )}
+        </div>
       </div>
 
       <ModeDialog

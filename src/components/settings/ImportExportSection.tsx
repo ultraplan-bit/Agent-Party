@@ -44,11 +44,10 @@ export function ImportExportSection({
 
   return (
     <section className="space-y-4">
-      <header className="space-y-2">
+      <header>
         <h3 className="text-base font-semibold text-fg-1">
           {t("settings.importExport")}
         </h3>
-        <p className="text-sm text-fg-2">{t("settings.importExportHint")}</p>
       </header>
 
       <div className="space-y-4 rounded-lg border border-border bg-subtle p-6">

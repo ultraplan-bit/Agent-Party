@@ -2,6 +2,8 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { PageTabs } from "@/components/ui/page-tabs";
 import { ManagedProfileNotice } from "@/components/resources/ManagedProfileNotice";
+import { cn } from "@/lib/utils";
+import { WORKSPACE_FRAME_CLASS } from "@/lib/layout";
 import { UnifiedMcpPanelProps } from "./panel/mcpPanelState";
 import { useMcpPanelState } from "./panel/useMcpPanelState";
 import { useMcpPanelActions } from "./panel/useMcpPanelActions";
@@ -28,15 +30,21 @@ const UnifiedMcpPanel: React.FC<UnifiedMcpPanelProps> = ({
     onInteractionBlockedChange,
   });
   const actions = useMcpPanelActions(state);
-  const { view, setView, navigationBlocked, isLoading, isError, serverEntries } =
-    state;
+  const {
+    view,
+    setView,
+    navigationBlocked,
+    isLoading,
+    isError,
+    serverEntries,
+  } = state;
   const loadOk = !isLoading && !isError;
   return (
     <>
       {!agentApp && <McpPanelHeader state={state} actions={actions} />}
       <div
         id={agentApp ? undefined : "main-content"}
-        className="flex min-h-0 flex-1 flex-col"
+        className={cn(WORKSPACE_FRAME_CLASS, "flex min-h-0 flex-1 flex-col")}
       >
         {agentApp && (
           <ManagedProfileNotice

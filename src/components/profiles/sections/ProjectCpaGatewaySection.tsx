@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { HelpTip } from "@/components/ui/help-tip";
 import { Input, fieldClass } from "@/components/ui/input";
 import {
   hasClaudeOneMMarker,
@@ -270,7 +271,7 @@ export function ProjectCpaGatewaySection({
     <div className="space-y-4">
       {/* Active CPA Gateway Banner */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-route/35 bg-surface px-4 py-3.5">
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             {isRemote ? (
               <Cloud
@@ -294,6 +295,22 @@ export function ProjectCpaGatewaySection({
                     defaultValue: "本地常驻 CPA 网关路由",
                   })}
             </h3>
+            <HelpTip
+              title={
+                isRemote
+                  ? t("cpaGateway.remoteTitle", {
+                      defaultValue: "远程 CPA 网关路由",
+                    })
+                  : t("cpaGateway.localTitle", {
+                      defaultValue: "本地常驻 CPA 网关路由",
+                    })
+              }
+            >
+              {t("cpaGateway.projectSubtitle", {
+                defaultValue:
+                  "该项目不绑定本地直连供应商库，请求由当前 CPA 网关统一路由到已启用的 CPA 渠道与 OAuth 账号池。",
+              })}
+            </HelpTip>
             <Badge
               variant={residentRunning ? "outline" : "destructive"}
               className="text-badge"
@@ -310,12 +327,6 @@ export function ProjectCpaGatewaySection({
               {targetAddressLabel}
             </span>
           </div>
-          <p className="m-0 text-caption text-fg-2">
-            {t("cpaGateway.projectSubtitle", {
-              defaultValue:
-                "该项目不绑定本地直连供应商库，请求由当前 CPA 网关统一路由到已启用的 CPA 渠道与 OAuth 账号池。",
-            })}
-          </p>
         </div>
         <Button
           type="button"
@@ -341,20 +352,25 @@ export function ProjectCpaGatewaySection({
 
       {/* Model & Channel Prefix Card */}
       <div className="space-y-4 rounded-panel border border-border bg-surface p-5">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="space-y-0.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1">
             <h3 className="m-0 text-body font-semibold text-fg-1">
               {t("cpaGateway.modelSectionTitle", {
                 app: "Claude Code",
                 defaultValue: "Claude Code 模型与渠道前缀",
               })}
             </h3>
-            <p className="m-0 text-caption text-fg-2">
+            <HelpTip
+              title={t("cpaGateway.modelSectionTitle", {
+                app: "Claude Code",
+                defaultValue: "Claude Code 模型与渠道前缀",
+              })}
+            >
               {t("cpaGateway.modelSectionDesc", {
                 defaultValue:
                   "直接选择当前 CPA 提供的模型（支持 prefix/ 定向命中指定渠道）；留空则使用客户端默认模型，交由 CPA 自动调度。",
               })}
-            </p>
+            </HelpTip>
           </div>
           {residentRunning && (
             <Badge variant="secondary" className="text-badge">

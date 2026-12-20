@@ -22,6 +22,7 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { HelpTip } from "@/components/ui/help-tip";
 import { Input, fieldClass } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -931,14 +932,18 @@ function CpaApiKeyGroupForm({
           {/* Multi-Key Editor */}
           <div className="space-y-2.5 border-t border-border pt-4">
             <div className="flex items-center justify-between gap-2">
-              <div>
-                <div className="text-caption font-medium text-fg-1">
+              <div className="flex items-center gap-1 text-caption font-medium text-fg-1">
+                <span>
                   {t("providerLibrary.cpaTab.keysSection", {
                     defaultValue: "API Keys 池",
                   })}{" "}
                   <span className="text-danger-text">*</span>
-                </div>
-                <p className="text-[11px] text-fg-3">
+                </span>
+                <HelpTip
+                  title={t("providerLibrary.cpaTab.keysSection", {
+                    defaultValue: "API Keys 池",
+                  })}
+                >
                   {isOpenAiCompat
                     ? t("providerLibrary.cpaTab.keysHintOpenAi", {
                         defaultValue:
@@ -948,7 +953,7 @@ function CpaApiKeyGroupForm({
                         defaultValue:
                           "同一分组可配置多条 API Key 及权重，由 CPA 按路由策略均衡调度。",
                       })}
-                </p>
+                </HelpTip>
               </div>
               <Button
                 type="button"
@@ -1216,18 +1221,22 @@ function CpaApiKeyGroupForm({
           {/* Models mapping */}
           <div className="space-y-2.5 border-t border-border pt-4">
             <div className="flex items-center justify-between gap-2">
-              <div>
-                <div className="text-caption font-medium text-fg-1">
+              <div className="flex items-center gap-1 text-caption font-medium text-fg-1">
+                <span>
                   {t("providerLibrary.cpaTab.modelsSection", {
                     defaultValue: "模型白名单与别名映射",
                   })}
-                </div>
-                <p className="text-[11px] text-fg-3">
+                </span>
+                <HelpTip
+                  title={t("providerLibrary.cpaTab.modelsSection", {
+                    defaultValue: "模型白名单与别名映射",
+                  })}
+                >
                   {t("providerLibrary.cpaTab.modelsHint", {
                     defaultValue:
                       "留空时使用 CPA 内置模型目录；配置别名可将客户端模型名改写为上游模型名。",
                   })}
-                </p>
+                </HelpTip>
               </div>
               <Button
                 type="button"

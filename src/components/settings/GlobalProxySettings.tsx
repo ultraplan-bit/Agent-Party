@@ -150,9 +150,6 @@ export function GlobalProxySettings() {
 
   return (
     <div className="space-y-3">
-      {/* 描述 */}
-      <p className="text-sm text-fg-2">{t("settings.globalProxy.hint")}</p>
-
       {/* 代理地址输入框和按钮 */}
       <div className="flex gap-2">
         <Input

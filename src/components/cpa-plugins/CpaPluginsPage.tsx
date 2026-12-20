@@ -19,6 +19,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { HelpTip } from "@/components/ui/help-tip";
+import { cn } from "@/lib/utils";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type { CpaPluginEntry, CpaPluginMenu } from "@/lib/api/cpaManagement";
 import { useCpaResidentStatus, useRestartCpaResident } from "@/lib/query/cpa";
@@ -95,9 +97,7 @@ export function CpaPluginsPage({
       });
       if (typeof selected !== "string" || !selected.trim()) return;
       const res = await installLocal.mutateAsync(selected);
-      toast.success(
-        t("cpaPlugins.localImportSuccess", { id: res.id }),
-      );
+      toast.success(t("cpaPlugins.localImportSuccess", { id: res.id }));
       if (res.restartRequired) {
         setRestartNeeded(true);
       }
@@ -123,9 +123,7 @@ export function CpaPluginsPage({
     if (!deletingPlugin) return;
     try {
       await deletePlugin.mutateAsync(deletingPlugin.id);
-      toast.success(
-        t("cpaPlugins.deletedToast", { id: deletingPlugin.id }),
-      );
+      toast.success(t("cpaPlugins.deletedToast", { id: deletingPlugin.id }));
       setDeletingPlugin(null);
     } catch (err) {
       toast.error(extractErrorMessage(err) || t("common.error"));
@@ -193,36 +191,41 @@ export function CpaPluginsPage({
         }
       />
 
-      <div className="border-b border-border px-6">
-        <PageTabs
-          aria-label={t("cpaPlugins.title")}
-          value={tab}
-          onValueChange={setTab}
-          items={[
-            {
-              value: "installed",
-              label: (
-                <span className="inline-flex items-center gap-1.5">
-                  <span>{t("cpaPlugins.tabs.installed")}</span>
-                  <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
-                    {installedPlugins.length}
-                  </Badge>
-                </span>
-              ),
-            },
-            {
-              value: "store",
-              label: t("cpaPlugins.tabs.store"),
-            },
-          ]}
-        />
+      <div className="shrink-0 border-b border-border">
+        <div className={cn(WORKSPACE_CONTAINER_CLASS, "pb-2 pt-1")}>
+          <PageTabs
+            aria-label={t("cpaPlugins.title")}
+            value={tab}
+            onValueChange={setTab}
+            items={[
+              {
+                value: "installed",
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>{t("cpaPlugins.tabs.installed")}</span>
+                    <Badge
+                      variant="secondary"
+                      className="h-4 px-1.5 text-[10px]"
+                    >
+                      {installedPlugins.length}
+                    </Badge>
+                  </span>
+                ),
+              },
+              {
+                value: "store",
+                label: t("cpaPlugins.tabs.store"),
+              },
+            ]}
+          />
+        </div>
       </div>
 
       <div
         id="main-content"
         className="min-h-0 flex-1 overflow-y-auto scroll-stable"
       >
-        <div className="mx-auto max-w-5xl space-y-4 px-6 pb-10 pt-4">
+        <div className={cn(WORKSPACE_CONTAINER_CLASS, "space-y-4 pb-10 pt-4")}>
           {!residentRunning && (
             <div
               role="alert"
@@ -352,17 +355,26 @@ export function CpaPluginsPage({
                                     : t("cpaPlugins.status.disabled")}
                             </Badge>
                             {plugin.supports_oauth && (
-                              <Badge variant="secondary" className="text-[10px]">
+                              <Badge
+                                variant="secondary"
+                                className="text-[10px]"
+                              >
                                 OAuth
                               </Badge>
                             )}
                             {plugin.supports_quota && (
-                              <Badge variant="secondary" className="text-[10px]">
+                              <Badge
+                                variant="secondary"
+                                className="text-[10px]"
+                              >
                                 Quota
                               </Badge>
                             )}
                             {drawerTabCount > 0 && (
-                              <Badge variant="secondary" className="text-[10px]">
+                              <Badge
+                                variant="secondary"
+                                className="text-[10px]"
+                              >
                                 {t("cpaPlugins.drawerTabsBadge", {
                                   count: drawerTabCount,
                                 })}

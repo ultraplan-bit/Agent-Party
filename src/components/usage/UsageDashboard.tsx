@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
+import { SURFACE_CARD_CLASS, WIDE_CONTAINER_CLASS } from "@/lib/layout";
 import { ChartColumn, Loader2, RefreshCw, Settings2 } from "lucide-react";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { AppGlyph, APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
@@ -448,7 +449,12 @@ export function UsageDashboard({
 
   // 范围栏：决定下面所有数据的四个条件放一组、左对齐；时间排第一，图表和指标都跟着它
   const filterRow = (
-    <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 px-6 py-2">
+    <div
+      className={cn(
+        WIDE_CONTAINER_CLASS,
+        "flex min-h-12 shrink-0 flex-wrap items-center gap-2 py-2",
+      )}
+    >
       <UsageDateRangePicker
         selection={range}
         triggerLabel={rangeLabel}
@@ -562,7 +568,10 @@ export function UsageDashboard({
   const detailPanel = (
     <section
       aria-label={t("usage.tabs.label")}
-      className="flex shrink-0 flex-col overflow-hidden rounded-panel border border-border bg-surface"
+      className={cn(
+        "flex shrink-0 flex-col overflow-hidden",
+        SURFACE_CARD_CLASS,
+      )}
     >
       <PageTabs<UsageTab>
         aria-label={t("usage.tabs.label")}
@@ -632,7 +641,7 @@ export function UsageDashboard({
 
   // 概览面板：指标条和图表是同一块面，点指标换图表画的指标
   const overviewPanel = (
-    <section className="shrink-0 overflow-hidden rounded-panel border border-border bg-surface">
+    <section className={cn("shrink-0 overflow-hidden", SURFACE_CARD_CLASS)}>
       <UsageHero
         range={range}
         appType={scopedAppType}
@@ -701,10 +710,14 @@ export function UsageDashboard({
   ) : (
     <div
       id="main-content"
-      className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto scroll-stable px-6 pb-6 pt-1"
+      className="min-h-0 flex-1 overflow-y-auto scroll-stable"
     >
-      {overviewPanel}
-      {detailPanel}
+      <div
+        className={cn(WIDE_CONTAINER_CLASS, "flex flex-col gap-6 pb-8 pt-1")}
+      >
+        {overviewPanel}
+        {detailPanel}
+      </div>
     </div>
   );
 

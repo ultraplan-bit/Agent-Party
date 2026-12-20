@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { PageTabs } from "@/components/ui/page-tabs";
 import { ManagedProfileNotice } from "@/components/resources/ManagedProfileNotice";
 import { cn } from "@/lib/utils";
+import { WORKSPACE_FRAME_CLASS } from "@/lib/layout";
 import { SkillsPage } from "./SkillsPage";
 import { SkillsView, UnifiedSkillsPanelProps } from "./panel/types";
 import { useSkillsPanelState } from "./panel/useSkillsPanelState";
@@ -98,7 +99,7 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
       )}
       <div
         id={agentApp ? undefined : "main-content"}
-        className="flex min-h-0 flex-1 flex-col"
+        className={cn(WORKSPACE_FRAME_CLASS, "flex min-h-0 flex-1 flex-col")}
       >
         {agentApp && (
           <ManagedProfileNotice

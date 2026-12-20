@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import { HelpTip } from "@/components/ui/help-tip";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   cpaApi,
@@ -33,6 +34,7 @@ import { useCpaFullConfig, usePatchCpaConfig } from "@/lib/query/cpa";
 import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { SettingsCard, SettingsRow } from "./SettingsLayout";
 
 export interface CpaLogsPanelProps {
@@ -380,9 +382,14 @@ export function CpaLogsPanel({
   };
 
   return (
-    <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-3">
-      {/* Sub-navigation + redaction hint */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+    <div
+      className={cn(
+        WORKSPACE_CONTAINER_CLASS,
+        "flex min-h-0 flex-1 flex-col gap-3",
+      )}
+    >
+      {/* Sub-navigation + redaction help */}
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
         <SegmentedControl
           size="sm"
           aria-label={t("cpaLogs.title", {
@@ -428,12 +435,14 @@ export function CpaLogsPanel({
             },
           ]}
         />
-        <span className="text-caption text-fg-3">
+        <HelpTip
+          title={t("cpaLogs.title", { defaultValue: "CPA 日志与故障诊断中心" })}
+        >
           {t("cpaCore.logsRedactedHint", {
             defaultValue:
               "所有日志内容均在 Rust 层自动脱敏，不会暴露令牌或密钥。",
           })}
-        </span>
+        </HelpTip>
       </div>
 
       {/* TAB 1: LIVE LOGS */}
@@ -780,13 +789,18 @@ export function CpaLogsPanel({
       {/* TAB 3: LOG SETTINGS */}
       {tab === "settings" && (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="max-w-[760px] space-y-4">
+          <div className="w-full space-y-4">
             <SettingsCard>
               <SettingsRow
                 label={t("cpaLogs.settings.debug", {
                   defaultValue: "Debug 详细日志",
                 })}
-                description="observability.logs.debug"
+                help={{
+                  title: t("cpaLogs.settings.debug", {
+                    defaultValue: "Debug 详细日志",
+                  }),
+                  body: "observability.logs.debug",
+                }}
                 control={
                   <Switch
                     checked={debugEnabled}
@@ -806,10 +820,15 @@ export function CpaLogsPanel({
                 label={t("cpaLogs.settings.requestLog", {
                   defaultValue: "记录请求详细日志（request-log）",
                 })}
-                description={t("cpaLogs.settings.requestLogHint", {
-                  defaultValue:
-                    "开启后支持按 request_id 查询单次请求上下文（会增加磁盘占用）",
-                })}
+                help={{
+                  title: t("cpaLogs.settings.requestLog", {
+                    defaultValue: "记录请求详细日志（request-log）",
+                  }),
+                  body: t("cpaLogs.settings.requestLogHint", {
+                    defaultValue:
+                      "开启后支持按 request_id 查询单次请求上下文（会增加磁盘占用）",
+                  }),
+                }}
                 control={
                   <Switch
                     checked={requestLogEnabled}
@@ -829,10 +848,15 @@ export function CpaLogsPanel({
                 label={t("cpaLogs.settings.loggingToFile", {
                   defaultValue: "写入 CPA 内部日志文件（logging-to-file）",
                 })}
-                description={t("cpaLogs.settings.loggingToFileHint", {
-                  defaultValue:
-                    "开启后可通过 /v8/management/observability/logs 读取与清空日志",
-                })}
+                help={{
+                  title: t("cpaLogs.settings.loggingToFile", {
+                    defaultValue: "写入 CPA 内部日志文件（logging-to-file）",
+                  }),
+                  body: t("cpaLogs.settings.loggingToFileHint", {
+                    defaultValue:
+                      "开启后可通过 /v8/management/observability/logs 读取与清空日志",
+                  }),
+                }}
                 control={
                   <Switch
                     checked={loggingToFile}

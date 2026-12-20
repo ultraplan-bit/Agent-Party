@@ -23,6 +23,8 @@ import type { VisibleApps } from "@/types";
 import { DEFAULT_VISIBLE_APPS, orderAppIds } from "@/config/appConfig";
 import { useSettings } from "@/hooks/useSettings";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { HelpTip } from "@/components/ui/help-tip";
@@ -293,7 +295,7 @@ export function AppsPage() {
         id="main-content"
         className="min-h-0 flex-1 overflow-y-auto scroll-stable"
       >
-        <div className="mx-auto w-full max-w-[920px] space-y-6 px-6 pb-10 pt-5">
+        <div className={cn(WORKSPACE_CONTAINER_CLASS, "space-y-6 pb-10 pt-5")}>
           {sections.map((section) => {
             const showInstalledHeader = section.key !== "notInstalled";
             return (

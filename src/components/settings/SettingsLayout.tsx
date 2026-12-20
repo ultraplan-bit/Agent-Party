@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Switch } from "@/components/ui/switch";
 import { HelpTip } from "@/components/ui/help-tip";
 import { cn } from "@/lib/utils";
+import { SETTINGS_CONTAINER_CLASS, SURFACE_CARD_CLASS } from "@/lib/layout";
 
 /**
  * 设置页的版式（v7）：分节标题 15/600 → 带边框的卡片 → 一行一项，左边名称、右边控件。
@@ -52,7 +53,8 @@ export function SettingsCard({
   return (
     <div
       className={cn(
-        "divide-y divide-border/80 overflow-hidden rounded-panel border border-black/[0.07] bg-surface shadow-v7-card dark:border-white/[0.08]",
+        "divide-y divide-border/80 overflow-hidden",
+        SURFACE_CARD_CLASS,
         className,
       )}
     >
@@ -141,10 +143,10 @@ export function SettingsSwitchRow({
   );
 }
 
-/** 设置页正文：最大宽度 760，左右 24 的内边距，分节间距 28。 */
+/** 设置页正文：最大宽度 780，左右 24 的内边距，分节间距 28。 */
 export function SettingsBody({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-[760px] space-y-7 px-6 pb-10 pt-6">
+    <div className={cn(SETTINGS_CONTAINER_CLASS, "space-y-7 pb-10 pt-6")}>
       {children}
     </div>
   );

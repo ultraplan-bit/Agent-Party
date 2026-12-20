@@ -107,7 +107,7 @@ export function ProfileCreateForm({
   return (
     <form
       aria-labelledby={titleId}
-      className="w-full min-w-0 max-w-3xl space-y-5"
+      className="w-full min-w-0 max-w-[780px] space-y-5"
       onSubmit={(event) => {
         event.preventDefault();
         submit();

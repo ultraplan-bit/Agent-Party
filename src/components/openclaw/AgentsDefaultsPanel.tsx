@@ -2,6 +2,8 @@ import React, { useState, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Save, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import {
   useOpenClawAgentsDefaults,
   useSaveOpenClawAgentsDefaults,
@@ -182,7 +184,12 @@ const AgentsDefaultsPanel: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="px-6 pt-4 pb-8 flex items-center justify-center min-h-[200px]">
+      <div
+        className={cn(
+          WORKSPACE_CONTAINER_CLASS,
+          "flex min-h-[200px] items-center justify-center pb-8 pt-4",
+        )}
+      >
         <div className="text-sm text-fg-2">{t("common.loading")}</div>
       </div>
     );
@@ -196,7 +203,7 @@ const AgentsDefaultsPanel: React.FC = () => {
     typeof agentsData.timeoutSeconds !== "number";
 
   return (
-    <div className="px-6 pt-4 pb-8">
+    <div className={cn(WORKSPACE_CONTAINER_CLASS, "pb-8 pt-4")}>
       <p className="text-sm text-fg-2 mb-6">
         {t("openclaw.agents.description")}
       </p>

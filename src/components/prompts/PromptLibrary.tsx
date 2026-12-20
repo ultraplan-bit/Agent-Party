@@ -2,6 +2,8 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Compass, Download, FileText, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import type { Prompt } from "@/lib/api";
 import { matchesSelectedTags } from "@/components/resources/ResourceTagFilterBar";
 import PromptListItem from "./PromptListItem";
@@ -104,7 +106,10 @@ export function PromptLibrary({
   return (
     <ul
       aria-label={listLabel}
-      className="m-0 min-h-0 shrink list-none overflow-y-auto scroll-stable rounded-panel border border-border bg-surface p-0"
+      className={cn(
+        "m-0 min-h-0 shrink list-none overflow-y-auto scroll-stable p-0",
+        SURFACE_CARD_CLASS,
+      )}
     >
       {filtered.map(([id, prompt], index) => {
         const summary =

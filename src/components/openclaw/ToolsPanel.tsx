@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus, Trash2, Save, TriangleAlert } from "lucide-react";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { useOpenClawTools, useSaveOpenClawTools } from "@/hooks/useOpenClaw";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { Button } from "@/components/ui/button";
@@ -122,7 +124,7 @@ const ToolsPanel: React.FC = () => {
   }
 
   return (
-    <div className="px-6 pt-4 pb-8">
+    <div className={cn(WORKSPACE_CONTAINER_CLASS, "pb-8 pt-4")}>
       {unsupportedProfile && (
         <Alert className="mb-6 border-transparent bg-warning-soft">
           <TriangleAlert className="h-4 w-4" />

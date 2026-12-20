@@ -14,11 +14,13 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Badge } from "@/components/ui/badge";
+import { HelpTip } from "@/components/ui/help-tip";
 import { useCpaFullConfig, usePutCpaFullConfig } from "@/lib/query/cpa";
 import { useUnsavedChangesTracker } from "@/lib/unsavedChanges";
 import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 
 export interface CpaAdvancedConfigPanelProps {
   residentRunning: boolean;
@@ -212,15 +214,20 @@ export function CpaAdvancedConfigPanel({
 
   if (!residentRunning) {
     return (
-      <div className="mx-auto flex w-full max-w-6xl flex-1 items-center justify-center rounded-panel border border-dashed border-border bg-surface p-8 text-body text-fg-2">
-        {t("cpaAuth.residentNotRunning", { defaultValue: "CPA 未运行" })}
+      <div className={cn(WORKSPACE_CONTAINER_CLASS, "flex flex-1")}>
+        <div className="flex flex-1 items-center justify-center rounded-panel border border-dashed border-border bg-surface p-8 text-body text-fg-2">
+          {t("cpaAuth.residentNotRunning", { defaultValue: "CPA 未运行" })}
+        </div>
       </div>
     );
   }
 
   return (
     <div
-      className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-3"
+      className={cn(
+        WORKSPACE_CONTAINER_CLASS,
+        "flex min-h-0 flex-1 flex-col gap-3",
+      )}
       {...unsavedHandlers}
     >
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
@@ -245,12 +252,16 @@ export function CpaAdvancedConfigPanel({
               {t("cpaConfigEditor.modified", { defaultValue: "已修改" })}
             </Badge>
           )}
-          <span className="hidden text-caption text-fg-3 lg:inline">
+          <HelpTip
+            title={t("cpaConfigEditor.title", {
+              defaultValue: "CPA 高级配置预览与编辑（JSON / YAML）",
+            })}
+          >
             {t("cpaConfigEditor.description", {
               defaultValue:
                 "直接查看并编辑 /v8/management/config 完整配置，写入前将展示 Diff 对比并携带 ETag 并发校验。",
             })}
-          </span>
+          </HelpTip>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { cn } from "@/lib/utils";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import {
   Activity,
-  AlertTriangle,
   Fingerprint,
   Globe,
   Image as ImageIcon,
@@ -32,6 +33,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
+import { HelpTip } from "@/components/ui/help-tip";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   SettingsBlock,
@@ -189,7 +191,9 @@ export function CpaVisualConfigPanel({
     },
     {
       id: "plugins",
-      label: t("cpaVisualConfig.nav.plugins", { defaultValue: "插件与商店鉴权" }),
+      label: t("cpaVisualConfig.nav.plugins", {
+        defaultValue: "插件与商店鉴权",
+      }),
       icon: Puzzle,
     },
     {
@@ -213,8 +217,10 @@ export function CpaVisualConfigPanel({
 
   if (!residentRunning) {
     return (
-      <div className="mx-auto flex w-full max-w-5xl flex-1 items-center justify-center rounded-panel border border-dashed border-border bg-surface p-8 text-body text-fg-2">
-        {t("cpaAuth.residentNotRunning", { defaultValue: "CPA 未运行" })}
+      <div className={cn(WORKSPACE_CONTAINER_CLASS, "flex flex-1 pb-5 pt-4")}>
+        <div className="flex flex-1 items-center justify-center rounded-panel border border-dashed border-border bg-surface p-8 text-body text-fg-2">
+          {t("cpaAuth.residentNotRunning", { defaultValue: "CPA 未运行" })}
+        </div>
       </div>
     );
   }
@@ -225,8 +231,13 @@ export function CpaVisualConfigPanel({
       {...unsavedHandlers}
     >
       {/* Sticky Quick Jump & Action Toolbar */}
-      <div className="shrink-0 border-b border-border bg-surface/90 px-6 py-2.5 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-[920px] flex-wrap items-center justify-between gap-2">
+      <div className="shrink-0 border-b border-border bg-surface/90 py-2.5 backdrop-blur-sm">
+        <div
+          className={cn(
+            WORKSPACE_CONTAINER_CLASS,
+            "flex flex-wrap items-center justify-between gap-2",
+          )}
+        >
           <div className="flex flex-wrap items-center gap-1">
             {quickJumpItems.map((item) => {
               const Icon = item.icon;
@@ -283,7 +294,9 @@ export function CpaVisualConfigPanel({
               variant="solid"
               size="compact"
               type="button"
-              disabled={!isDirty || hasValidationErrors || patchConfig.isPending}
+              disabled={
+                !isDirty || hasValidationErrors || patchConfig.isPending
+              }
               onClick={() => void handleSave()}
             >
               {patchConfig.isPending ? (
@@ -298,8 +311,8 @@ export function CpaVisualConfigPanel({
       </div>
 
       {/* Scrollable Sections Body */}
-      <div className="min-h-0 flex-1 overflow-y-auto scroll-stable px-6 py-5">
-        <div className="mx-auto max-w-[920px] space-y-6 pb-8">
+      <div className="min-h-0 flex-1 overflow-y-auto scroll-stable py-5">
+        <div className={cn(WORKSPACE_CONTAINER_CLASS, "space-y-6 pb-8")}>
           {/* 1. Network & Requests */}
           <div
             ref={(el) => {
@@ -316,10 +329,15 @@ export function CpaVisualConfigPanel({
                   label={t("cpaVisualConfig.proxyUrl", {
                     defaultValue: "CPA 全局上游代理（requests.proxy-url）",
                   })}
-                  description={t("cpaVisualConfig.proxyUrlHint", {
-                    defaultValue:
-                      "支持 http:// / https:// / socks5:// 代理，留空表示直连。单凭据或单分组配置的 proxy-url 会优先覆盖此项。",
-                  })}
+                  help={{
+                    title: t("cpaVisualConfig.proxyUrl", {
+                      defaultValue: "CPA 全局上游代理（requests.proxy-url）",
+                    }),
+                    body: t("cpaVisualConfig.proxyUrlHint", {
+                      defaultValue:
+                        "支持 http:// / https:// / socks5:// 代理，留空表示直连。单凭据或单分组配置的 proxy-url 会优先覆盖此项。",
+                    }),
+                  }}
                   control={
                     <div className="flex items-center gap-1.5">
                       <Input
@@ -345,12 +363,19 @@ export function CpaVisualConfigPanel({
                 />
                 <SettingsSwitchRow
                   label={t("cpaAdvanced.passthroughHeaders", {
-                    defaultValue: "透传上游响应头（requests.passthrough-headers）",
-                  })}
-                  description={t("cpaVisualConfig.passthroughHeadersHint", {
                     defaultValue:
-                      "将上游模型服务返回的非敏感响应头直接透传给下游客户端。",
+                      "透传上游响应头（requests.passthrough-headers）",
                   })}
+                  help={{
+                    title: t("cpaAdvanced.passthroughHeaders", {
+                      defaultValue:
+                        "透传上游响应头（requests.passthrough-headers）",
+                    }),
+                    body: t("cpaVisualConfig.passthroughHeadersHint", {
+                      defaultValue:
+                        "将上游模型服务返回的非敏感响应头直接透传给下游客户端。",
+                    }),
+                  }}
                   checked={draft.passthroughHeaders}
                   onCheckedChange={(v) => updateField("passthroughHeaders", v)}
                 />
@@ -374,10 +399,16 @@ export function CpaVisualConfigPanel({
                   label={t("cpaVisualConfig.commercialMode", {
                     defaultValue: "商业 / 高并发模式（server.commercial-mode）",
                   })}
-                  description={t("cpaVisualConfig.commercialModeHint", {
-                    defaultValue:
-                      "关闭高开销非必要请求中间件以降低高并发场景下的内存占用（修改后通常需重启 CPA 生效）。",
-                  })}
+                  help={{
+                    title: t("cpaVisualConfig.commercialMode", {
+                      defaultValue:
+                        "商业 / 高并发模式（server.commercial-mode）",
+                    }),
+                    body: t("cpaVisualConfig.commercialModeHint", {
+                      defaultValue:
+                        "关闭高开销非必要请求中间件以降低高并发场景下的内存占用（修改后通常需重启 CPA 生效）。",
+                    }),
+                  }}
                   checked={draft.commercialMode}
                   onCheckedChange={(v) => updateField("commercialMode", v)}
                 />
@@ -385,10 +416,15 @@ export function CpaVisualConfigPanel({
                   label={t("cpaVisualConfig.tlsEnable", {
                     defaultValue: "启用 HTTPS / TLS（server.tls.enable）",
                   })}
-                  description={t("cpaVisualConfig.tlsEnableHint", {
-                    defaultValue:
-                      "为 CPA 监听端口启用 TLS 加密；需同步填写有效证书与私钥路径并重启 CPA。",
-                  })}
+                  help={{
+                    title: t("cpaVisualConfig.tlsEnable", {
+                      defaultValue: "启用 HTTPS / TLS（server.tls.enable）",
+                    }),
+                    body: t("cpaVisualConfig.tlsEnableHint", {
+                      defaultValue:
+                        "为 CPA 监听端口启用 TLS 加密；需同步填写有效证书与私钥路径并重启 CPA。",
+                    }),
+                  }}
                   checked={draft.tlsEnable}
                   onCheckedChange={(v) => updateField("tlsEnable", v)}
                 />
@@ -437,25 +473,44 @@ export function CpaVisualConfigPanel({
             }}
           >
             <SettingsBlock
-              title={t("cpaVisualConfig.sections.management", {
-                defaultValue: "远程管理与控制面板（management）",
-              })}
-            >
-              <SettingsCard>
-                {!isRemoteMode && (
-                  <div className="flex items-start gap-2 bg-subtle/50 px-4 py-2.5 text-caption text-fg-2">
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
-                    <span>
-                      {t("cpaVisualConfig.localManagementLocked", {
+              title={
+                <span className="inline-flex items-center gap-2">
+                  <span>
+                    {t("cpaVisualConfig.sections.management", {
+                      defaultValue: "远程管理与控制面板（management）",
+                    })}
+                  </span>
+                  {!isRemoteMode && (
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] font-normal"
+                    >
+                      {t("cpaVisualConfig.localReadOnlyBadge", {
+                        defaultValue: "本地只读",
+                      })}
+                    </Badge>
+                  )}
+                </span>
+              }
+              help={
+                !isRemoteMode
+                  ? {
+                      title: t("cpaVisualConfig.sections.management", {
+                        defaultValue: "远程管理与控制面板（management）",
+                      }),
+                      body: t("cpaVisualConfig.localManagementLocked", {
                         defaultValue:
                           "本地内置 CPA 的管理接口与随机管理密钥由 Agent Party 自动托管（仅监听回环地址），此处为只读状态；连接远程 CPA v8 时可完整编辑。",
-                      })}
-                    </span>
-                  </div>
-                )}
+                      }),
+                    }
+                  : undefined
+              }
+            >
+              <SettingsCard>
                 <SettingsSwitchRow
                   label={t("cpaVisualConfig.rmAllowRemote", {
-                    defaultValue: "允许远程访问管理接口（management.allow-remote）",
+                    defaultValue:
+                      "允许远程访问管理接口（management.allow-remote）",
                   })}
                   checked={draft.rmAllowRemote}
                   disabled={!isRemoteMode}
@@ -488,10 +543,16 @@ export function CpaVisualConfigPanel({
                     defaultValue:
                       "控制面板仓库地址（management.panel-github-repository）",
                   })}
-                  description={t("cpaVisualConfig.rmPanelRepoHint", {
-                    defaultValue:
-                      "如设置为 https://github.com/cpamp-hq/cpamp 可直接使用 CPAMP Panel Lite。",
-                  })}
+                  help={{
+                    title: t("cpaVisualConfig.rmPanelRepo", {
+                      defaultValue:
+                        "控制面板仓库地址（management.panel-github-repository）",
+                    }),
+                    body: t("cpaVisualConfig.rmPanelRepoHint", {
+                      defaultValue:
+                        "如设置为 https://github.com/cpamp-hq/cpamp 可直接使用 CPAMP Panel Lite。",
+                    }),
+                  }}
                   control={
                     <Input
                       value={draft.rmPanelRepo}
@@ -509,16 +570,19 @@ export function CpaVisualConfigPanel({
                     label={t("cpaVisualConfig.rmSecretKey", {
                       defaultValue: "远程管理密钥（management.secret-key）",
                     })}
-                    description={
-                      draft.rmSecretKeyConfigured
+                    help={{
+                      title: t("cpaVisualConfig.rmSecretKey", {
+                        defaultValue: "远程管理密钥（management.secret-key）",
+                      }),
+                      body: draft.rmSecretKeyConfigured
                         ? t("cpaVisualConfig.rmSecretKeyConfigured", {
                             defaultValue:
                               "当前已配置管理密钥。替换后请同步更新「路由与网关」中的远程管理密钥。",
                           })
                         : t("cpaVisualConfig.rmSecretKeyUnset", {
                             defaultValue: "当前未配置远程管理密钥。",
-                          })
-                    }
+                          }),
+                    }}
                     control={
                       <div className="flex flex-col items-end gap-2">
                         <SegmentedControl
@@ -609,10 +673,16 @@ export function CpaVisualConfigPanel({
                     defaultValue:
                       "启用 CPA 用量统计（observability.usage.usage-statistics-enabled）",
                   })}
-                  description={t("cpaVisualConfig.usageStatsEnabledHint", {
-                    defaultValue:
-                      "记录请求 token 与耗时统计，本地模式需保持开启以驱动本机 SQLite 用量报表。",
-                  })}
+                  help={{
+                    title: t("cpaVisualConfig.usageStatsEnabled", {
+                      defaultValue:
+                        "启用 CPA 用量统计（observability.usage.usage-statistics-enabled）",
+                    }),
+                    body: t("cpaVisualConfig.usageStatsEnabledHint", {
+                      defaultValue:
+                        "记录请求 token 与耗时统计，本地模式需保持开启以驱动本机 SQLite 用量报表。",
+                    }),
+                  }}
                   checked={draft.usageStatisticsEnabled}
                   onCheckedChange={(v) =>
                     updateField("usageStatisticsEnabled", v)
@@ -623,10 +693,16 @@ export function CpaVisualConfigPanel({
                     defaultValue:
                       "用量队列保留时长（redis-usage-queue-retention-seconds，秒）",
                   })}
-                  description={t("cpaVisualConfig.redisRetentionHint", {
-                    defaultValue:
-                      "CPA 内存/Redis 用量事件队列保留窗口，默认 300 秒（0 使用默认值）。",
-                  })}
+                  help={{
+                    title: t("cpaVisualConfig.redisRetention", {
+                      defaultValue:
+                        "用量队列保留时长（redis-usage-queue-retention-seconds，秒）",
+                    }),
+                    body: t("cpaVisualConfig.redisRetentionHint", {
+                      defaultValue:
+                        "CPA 内存/Redis 用量事件队列保留窗口，默认 300 秒（0 使用默认值）。",
+                    }),
+                  }}
                   control={
                     <div className="space-y-1 text-end">
                       <Input
@@ -655,17 +731,24 @@ export function CpaVisualConfigPanel({
                     defaultValue:
                       "启用 Go pprof 性能分析（observability.pprof.enable）",
                   })}
-                  description={t("cpaVisualConfig.pprofEnableHint", {
-                    defaultValue:
-                      "仅在排查内存/CPU 热点时开启，避免向公网暴露 pprof 地址。",
-                  })}
+                  help={{
+                    title: t("cpaVisualConfig.pprofEnable", {
+                      defaultValue:
+                        "启用 Go pprof 性能分析（observability.pprof.enable）",
+                    }),
+                    body: t("cpaVisualConfig.pprofEnableHint", {
+                      defaultValue:
+                        "仅在排查内存/CPU 热点时开启，避免向公网暴露 pprof 地址。",
+                    }),
+                  }}
                   checked={draft.pprofEnable}
                   onCheckedChange={(v) => updateField("pprofEnable", v)}
                 />
                 {draft.pprofEnable && (
                   <SettingsRow
                     label={t("cpaVisualConfig.pprofAddr", {
-                      defaultValue: "pprof 监听地址（observability.pprof.addr）",
+                      defaultValue:
+                        "pprof 监听地址（observability.pprof.addr）",
                     })}
                     control={
                       <Input
@@ -691,7 +774,8 @@ export function CpaVisualConfigPanel({
           >
             <SettingsBlock
               title={t("cpaVisualConfig.sections.oauth", {
-                defaultValue: "OAuth 认证、并发与额度回退（oauth & quota-exceeded）",
+                defaultValue:
+                  "OAuth 认证、并发与额度回退（oauth & quota-exceeded）",
               })}
             >
               <SettingsCard>
@@ -699,11 +783,18 @@ export function CpaVisualConfigPanel({
                   label={t("cpaVisualConfig.authDir", {
                     defaultValue: "OAuth 凭据存储目录（oauth.auth-dir）",
                   })}
-                  description={
+                  help={
                     !isRemoteMode
-                      ? t("cpaVisualConfig.managedLocalDir", {
-                          defaultValue: "本地内置模式下由 Agent Party 自动托管目录路径",
-                        })
+                      ? {
+                          title: t("cpaVisualConfig.authDir", {
+                            defaultValue:
+                              "OAuth 凭据存储目录（oauth.auth-dir）",
+                          }),
+                          body: t("cpaVisualConfig.managedLocalDir", {
+                            defaultValue:
+                              "本地内置模式下由 Agent Party 自动托管目录路径",
+                          }),
+                        }
                       : undefined
                   }
                   control={
@@ -721,10 +812,16 @@ export function CpaVisualConfigPanel({
                     defaultValue:
                       "OAuth 自动刷新并发 Worker 数（oauth.auth-auto-refresh-workers）",
                   })}
-                  description={t("cpaVisualConfig.authAutoRefreshWorkersHint", {
-                    defaultValue:
-                      "多账号池场景下控制后台并发刷新 OAuth Token 的协程数（0 使用默认）。",
-                  })}
+                  help={{
+                    title: t("cpaVisualConfig.authAutoRefreshWorkers", {
+                      defaultValue:
+                        "OAuth 自动刷新并发 Worker 数（oauth.auth-auto-refresh-workers）",
+                    }),
+                    body: t("cpaVisualConfig.authAutoRefreshWorkersHint", {
+                      defaultValue:
+                        "多账号池场景下控制后台并发刷新 OAuth Token 的协程数（0 使用默认）。",
+                    }),
+                  }}
                   control={
                     <div className="space-y-1 text-end">
                       <Input
@@ -860,19 +957,24 @@ export function CpaVisualConfigPanel({
                 {/* Plugin Store Auth Rules Editor (from CPAMP) */}
                 <div className="space-y-2.5 border-t border-border px-4 py-3">
                   <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-caption font-medium text-fg-1">
+                    <div className="flex items-center gap-1 text-caption font-medium text-fg-1">
+                      <span>
                         {t("cpaVisualConfig.pluginStoreAuth", {
                           defaultValue:
                             "插件商店私有源鉴权规则（plugins.store-auth）",
                         })}
-                      </div>
-                      <p className="text-[11px] text-fg-3">
+                      </span>
+                      <HelpTip
+                        title={t("cpaVisualConfig.pluginStoreAuth", {
+                          defaultValue:
+                            "插件商店私有源鉴权规则（plugins.store-auth）",
+                        })}
+                      >
                         {t("cpaVisualConfig.pluginStoreAuthHint", {
                           defaultValue:
                             "为私有插件源或 GitHub Release 产物配置按域名/前缀匹配的环境变量凭据规则。",
                         })}
-                      </p>
+                      </HelpTip>
                     </div>
                     <Button
                       variant="neutral"
@@ -956,10 +1058,16 @@ export function CpaVisualConfigPanel({
                     defaultValue:
                       "图像生成策略（multimedia.disable-image-generation）",
                   })}
-                  description={t("cpaVisualConfig.disableImageGenerationHint", {
-                    defaultValue:
-                      "支持 4 种模式：允许（false）、完全禁用（true）、仅禁用对话内生图（chat）、透传原始请求（passthrough）。",
-                  })}
+                  help={{
+                    title: t("cpaVisualConfig.disableImageGeneration", {
+                      defaultValue:
+                        "图像生成策略（multimedia.disable-image-generation）",
+                    }),
+                    body: t("cpaVisualConfig.disableImageGenerationHint", {
+                      defaultValue:
+                        "支持 4 种模式：允许（false）、完全禁用（true）、仅禁用对话内生图（chat）、透传原始请求（passthrough）。",
+                    }),
+                  }}
                   control={
                     <SegmentedControl
                       size="sm"
@@ -1066,10 +1174,16 @@ export function CpaVisualConfigPanel({
                     defaultValue:
                       "稳定设备指纹配置（header-defaults.stabilize-device-profile）",
                   })}
-                  description={t("cpaVisualConfig.claudeStabilizeDeviceHint", {
-                    defaultValue:
-                      "固定 Claude 客户端设备指纹参数，避免频繁波动触发风控。",
-                  })}
+                  help={{
+                    title: t("cpaVisualConfig.claudeStabilizeDevice", {
+                      defaultValue:
+                        "稳定设备指纹配置（header-defaults.stabilize-device-profile）",
+                    }),
+                    body: t("cpaVisualConfig.claudeStabilizeDeviceHint", {
+                      defaultValue:
+                        "固定 Claude 客户端设备指纹参数，避免频繁波动触发风控。",
+                    }),
+                  }}
                   checked={draft.claudeStabilizeDeviceProfile}
                   onCheckedChange={(v) =>
                     updateField("claudeStabilizeDeviceProfile", v)
@@ -1222,7 +1336,10 @@ function PluginStoreAuthRuleCard({
   onChange: (next: PluginStoreAuthRuleDraft) => void;
   onDelete: () => void;
 }) {
-  const toggleApplyTo = (scope: CpaPluginStoreAuthApplyTo, checked: boolean) => {
+  const toggleApplyTo = (
+    scope: CpaPluginStoreAuthApplyTo,
+    checked: boolean,
+  ) => {
     const next = checked
       ? Array.from(new Set([...rule.applyTo, scope]))
       : rule.applyTo.filter((item) => item !== scope);

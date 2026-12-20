@@ -17,6 +17,7 @@ import { ResourceTagEditor } from "@/components/resources/ResourceTagFilterBar";
 import { mcpPresets } from "@/config/mcpPresets";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { summaryOf } from "../mcpDraft";
 import { failKey } from "./mcpPanelState";
 import type { McpPanelState } from "./useMcpPanelState";
@@ -173,7 +174,10 @@ export function McpServerList({
       ) : (
         <div
           data-testid="mcp-resources"
-          className="min-h-0 overflow-y-auto scroll-stable rounded-panel border border-border bg-surface"
+          className={cn(
+            "min-h-0 overflow-y-auto scroll-stable",
+            SURFACE_CARD_CLASS,
+          )}
         >
           {filteredServerEntries.length === 0 ? (
             <div className="flex flex-col items-center gap-3 px-6 py-8 text-center">

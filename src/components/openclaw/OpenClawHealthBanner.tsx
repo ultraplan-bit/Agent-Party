@@ -2,6 +2,8 @@ import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { TriangleAlert } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { cn } from "@/lib/utils";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import type { OpenClawHealthWarning } from "@/types";
 
 interface OpenClawHealthBannerProps {
@@ -63,7 +65,7 @@ const OpenClawHealthBanner: React.FC<OpenClawHealthBannerProps> = ({
   }
 
   return (
-    <div className="px-6 pt-4">
+    <div className={cn(WORKSPACE_CONTAINER_CLASS, "shrink-0 pt-3")}>
       <Alert className="border-transparent bg-warning-soft">
         <TriangleAlert className="h-4 w-4" />
         <AlertTitle>

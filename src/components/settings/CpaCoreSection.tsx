@@ -483,10 +483,13 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
         {/* Connection Mode Switcher */}
         <SettingsRow
           label={t("cpaCore.mode.label", { defaultValue: "CPA 运行模式" })}
-          description={t("cpaCore.mode.description", {
-            defaultValue:
-              "使用本机内置常驻 CPA，或连接远程部署的 CPA v8 / CPAMP 实例。",
-          })}
+          help={{
+            title: t("cpaCore.mode.label", { defaultValue: "CPA 运行模式" }),
+            body: t("cpaCore.mode.description", {
+              defaultValue:
+                "使用本机内置常驻 CPA，或连接远程部署的 CPA v8 / CPAMP 实例。",
+            }),
+          }}
           control={
             <SegmentedControl
               size="sm"
@@ -530,7 +533,10 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
           status.data?.platformSupported !== false && (
             <SettingsRow
               label={t("cpaCore.listenAddressLabel")}
-              description={t("cpaCore.listenAddressHint")}
+              help={{
+                title: t("cpaCore.listenAddressLabel"),
+                body: t("cpaCore.listenAddressHint"),
+              }}
               control={
                 <div className="flex flex-wrap items-center gap-2">
                   <Input

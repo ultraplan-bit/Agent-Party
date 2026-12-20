@@ -17,6 +17,8 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS, WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { useTranslation } from "react-i18next";
 import {
   Dialog,
@@ -243,10 +245,10 @@ export function SettingsPage({
               title={t("settings.advanced.globalProxy.title")}
               help={{
                 title: t("settings.advanced.globalProxy.title"),
-                body: t("settings.advanced.globalProxy.description"),
+                body: t("settings.globalProxy.hint"),
               }}
             >
-              <div className="rounded-panel border border-border bg-surface p-5">
+              <div className={cn(SURFACE_CARD_CLASS, "p-5")}>
                 <GlobalProxySettings />
               </div>
             </SettingsBlock>
@@ -298,10 +300,10 @@ export function SettingsPage({
               title={t("settings.advanced.data.title")}
               help={{
                 title: t("settings.advanced.data.title"),
-                body: t("settings.advanced.data.description"),
+                body: t("settings.importExportHint"),
               }}
             >
-              <div className="rounded-panel border border-border bg-surface p-5">
+              <div className={cn(SURFACE_CARD_CLASS, "p-5")}>
                 <ImportExportSection
                   status={importStatus}
                   selectedFile={selectedFile}
@@ -322,7 +324,7 @@ export function SettingsPage({
                 body: t("settings.advanced.backup.description"),
               }}
             >
-              <div className="rounded-panel border border-border bg-surface p-5">
+              <div className={cn(SURFACE_CARD_CLASS, "p-5")}>
                 <BackupListSection
                   backupIntervalHours={settings.backupIntervalHours}
                   backupRetainCount={settings.backupRetainCount}
@@ -338,7 +340,7 @@ export function SettingsPage({
                 body: t("settings.advanced.cloudSync.description"),
               }}
             >
-              <div className="rounded-panel border border-border bg-surface p-5">
+              <div className={cn(SURFACE_CARD_CLASS, "p-5")}>
                 <WebdavSyncSection
                   config={settings.webdavSync}
                   s3Config={settings.s3Sync}
@@ -364,7 +366,7 @@ export function SettingsPage({
                 </Button>
               }
             >
-              <div className="rounded-panel border border-border bg-surface p-5">
+              <div className={cn(SURFACE_CARD_CLASS, "p-5")}>
                 <LogConfigPanel />
               </div>
             </SettingsBlock>
@@ -397,10 +399,10 @@ export function SettingsPage({
       ) : section === "routing" ? (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {directorySyncError && (
-            <div className="shrink-0 px-6 pt-4">
+            <div className={cn(WORKSPACE_CONTAINER_CLASS, "shrink-0 pt-4")}>
               <div
                 role="alert"
-                className="mx-auto max-w-[760px] rounded-panel border border-border p-4"
+                className="rounded-panel border border-border p-4"
               >
                 <p>{t("settings.directorySyncFailed")}</p>
                 <p className="whitespace-pre-wrap break-all text-sm">

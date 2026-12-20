@@ -22,6 +22,8 @@ import {
 } from "@/lib/navigation";
 import { appHas } from "@/config/appSpecs";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
@@ -490,13 +492,15 @@ export function AgentPage({
         {renderAppPageHeader()}
         <div
           id="main-content"
-          className="min-h-0 flex-1 overflow-y-auto scroll-stable px-6 py-5"
+          className="min-h-0 flex-1 overflow-y-auto scroll-stable"
         >
-          <ProfileCreateForm
-            {...creating}
-            onClose={cancelCreation}
-            onCreated={selectCreatedProfile}
-          />
+          <div className={cn(WORKSPACE_CONTAINER_CLASS, "py-5")}>
+            <ProfileCreateForm
+              {...creating}
+              onClose={cancelCreation}
+              onCreated={selectCreatedProfile}
+            />
+          </div>
         </div>
       </>
     );
@@ -529,7 +533,7 @@ export function AgentPage({
       ? (currentView as AppPage)
       : "providers";
     return (
-      <div className="shrink-0 px-6 pb-1 pt-2">
+      <div className={cn(WORKSPACE_CONTAINER_CLASS, "shrink-0 pb-1 pt-2")}>
         <PageTabs<AppPage>
           aria-label={APP_DISPLAY_NAME[activeApp]}
           idPrefix="agent-configuration"
@@ -610,10 +614,12 @@ export function AgentPage({
           onClose={() => selectProfileDraft(null)}
         />
       ) : (
-        <div className="m-6 rounded-panel border border-dashed border-border px-6 py-10 text-center">
-          <p className="mx-auto max-w-xl text-sm text-fg-2">
-            {t("profiles.context.projectProfileRequired")}
-          </p>
+        <div className={cn(WORKSPACE_CONTAINER_CLASS, "py-6")}>
+          <div className="rounded-panel border border-dashed border-border px-6 py-10 text-center">
+            <p className="mx-auto max-w-xl text-sm text-fg-2">
+              {t("profiles.context.projectProfileRequired")}
+            </p>
+          </div>
         </div>
       )}
     </div>
@@ -626,13 +632,13 @@ export function AgentPage({
       !profileContextReady
     ) {
       return (
-        <div
-          id="main-content"
-          className="min-h-0 flex-1 overflow-y-auto px-6 py-4"
-        >
+        <div id="main-content" className="min-h-0 flex-1 overflow-y-auto">
           <div
             role={profilesQuery.isError ? "alert" : "status"}
-            className="flex items-center gap-3 text-sm text-fg-2"
+            className={cn(
+              WORKSPACE_CONTAINER_CLASS,
+              "flex items-center gap-3 py-4 text-sm text-fg-2",
+            )}
           >
             {t(
               profilesQuery.isError ? "profiles.loadFailed" : "common.loading",
@@ -716,11 +722,6 @@ export function AgentPage({
             aria-labelledby="agent-configuration-agentPlugins"
             className="flex min-h-0 flex-1 flex-col"
           >
-            {hasProfiles && (
-              <p className="mx-6 mt-4 rounded-control bg-subtle px-3 py-2 text-caption text-fg-2">
-                {t("agentWorkspace.globalOnlyHint")}
-              </p>
-            )}
             <PluginsPage
               key={activeApp}
               embedded
@@ -735,7 +736,7 @@ export function AgentPage({
         return (
           <>
             {/* 二级页签：小一号、不画整行底线，挂在一级页签下面 */}
-            <div className="shrink-0 px-6 pt-1">
+            <div className={cn(WORKSPACE_CONTAINER_CLASS, "shrink-0 pt-1")}>
               <PageTabs
                 size="sm"
                 aria-label={t("appPage.openclawConfig")}
@@ -820,20 +821,36 @@ export function AgentPage({
         projectAdding={projectMutation.isPending}
       />
       {!hasProfiles && (
-        <p
-          className="mx-6 mt-2 text-caption text-fg-2"
-          title={t("agentWorkspace.globalConfigHint")}
-        >
-          {t("agentWorkspace.globalConfig")}
-        </p>
+        <div className={cn(WORKSPACE_CONTAINER_CLASS, "shrink-0 pt-2")}>
+          <p
+            className="text-caption text-fg-2"
+            title={t("agentWorkspace.globalConfigHint")}
+          >
+            {t("agentWorkspace.globalConfig")}
+          </p>
+        </div>
       )}
       {renderAppSegments()}
+      {hasProfiles &&
+        (currentView === "agentPlugins" || currentView === "agentSettings") && (
+          <div className={cn(WORKSPACE_CONTAINER_CLASS, "shrink-0 pt-3")}>
+            <p className="rounded-control bg-subtle px-3 py-2 text-caption text-fg-2">
+              {t("agentWorkspace.globalOnlyHint")}
+            </p>
+          </div>
+        )}
       {isOpenClawView && openclawHealthWarnings.length > 0 && (
         <OpenClawHealthBanner warnings={openclawHealthWarnings} />
       )}
       <Suspense
         fallback={
-          <div role="status" className="px-6 py-4 text-caption text-fg-3">
+          <div
+            role="status"
+            className={cn(
+              WORKSPACE_CONTAINER_CLASS,
+              "py-4 text-caption text-fg-3",
+            )}
+          >
             {t("common.loading")}
           </div>
         }

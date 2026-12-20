@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { MatrixSearch } from "@/components/mcp/AppMatrix";
 import { CHECKBOX_CLASS } from "@/components/mcp/formBits";
 import { describeRepoFailures } from "./repoFailures";
@@ -84,7 +85,9 @@ export function SkillsPage({
     initialQuery,
   });
   const busy = installing.size > 0;
-  useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* 页签行在外层（UnifiedSkillsPanel），这里只把右侧控件交出去 */}
@@ -127,10 +130,7 @@ export function SkillsPage({
               }
             >
               <RefreshCw
-                className={cn(
-                  "h-4 w-4",
-                  fetchingSkillsSh && "animate-spin",
-                )}
+                className={cn("h-4 w-4", fetchingSkillsSh && "animate-spin")}
                 strokeWidth={2}
               />
               {t("common.refresh")}
@@ -209,7 +209,12 @@ export function SkillsPage({
       )}
 
       <div className="flex min-h-0 flex-1 flex-col px-6 pb-5 pt-3">
-        <div className="flex min-h-0 flex-col overflow-hidden rounded-panel border border-border bg-surface">
+        <div
+          className={cn(
+            "flex min-h-0 flex-col overflow-hidden",
+            SURFACE_CARD_CLASS,
+          )}
+        >
           {/* 表头和「已安装」对齐：左边筛选，右边装到哪些应用（对应已安装的应用列） */}
           <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border bg-subtle px-2">
             <SegmentedControl<SkillsPageSource>
@@ -255,15 +260,17 @@ export function SkillsPage({
               </>
             )}
             <div className="flex-1" />
-            {!libraryOnly && <InstallToPopover
-              label={installToLabel}
-              fullLabel={t("skillsPage.installTo.button", {
-                apps: names(installTargets),
-              })}
-              visibleAppIds={visibleAppIds}
-              targets={installTargets}
-              onChange={onInstallTargetsChange}
-            />}
+            {!libraryOnly && (
+              <InstallToPopover
+                label={installToLabel}
+                fullLabel={t("skillsPage.installTo.button", {
+                  apps: names(installTargets),
+                })}
+                visibleAppIds={visibleAppIds}
+                targets={installTargets}
+                onChange={onInstallTargetsChange}
+              />
+            )}
           </div>
           <div
             ref={listScrollRef}

@@ -12,6 +12,7 @@ import {
   useSlidingIndicator,
 } from "@/components/ui/sliding-indicator";
 import { cn } from "@/lib/utils";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 
 export type ConnectionMode = "direct" | "proxy";
 
@@ -84,7 +85,12 @@ export function ModeTabs({
     mode === "proxy" && proxyLabel ? proxyLabel : t(`mode.names.${mode}`);
 
   return (
-    <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-3 px-6 pt-3">
+    <div
+      className={cn(
+        WORKSPACE_CONTAINER_CLASS,
+        "flex min-h-12 shrink-0 flex-wrap items-center gap-3 pt-3",
+      )}
+    >
       <div
         ref={indicator.ref}
         role="group"

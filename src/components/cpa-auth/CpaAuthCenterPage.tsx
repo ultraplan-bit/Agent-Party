@@ -20,6 +20,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { HelpTip } from "@/components/ui/help-tip";
+import { cn } from "@/lib/utils";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import {
   CPA_BUILTIN_OAUTH_PROVIDERS,
   type CpaCredential,
@@ -75,27 +77,26 @@ function OpenBrowserToggle() {
   const { t } = useTranslation();
   const openBrowser = useAuthOpenBrowser();
   const titleId = useId();
-  const descriptionId = useId();
+  const title = t("authCenter.openBrowser.title", {
+    defaultValue: "登录时自动打开浏览器",
+  });
   return (
     <div className="flex shrink-0 items-center gap-4 rounded-panel border border-border bg-surface px-4 py-3">
-      <div className="min-w-0 flex-1 space-y-0.5">
+      <div className="flex min-w-0 flex-1 items-center gap-1">
         <p id={titleId} className="m-0 text-body font-medium text-fg-1">
-          {t("authCenter.openBrowser.title", {
-            defaultValue: "登录时自动打开浏览器",
-          })}
+          {title}
         </p>
-        <p id={descriptionId} className="m-0 text-caption text-fg-2">
+        <HelpTip title={title}>
           {t("authCenter.openBrowser.description", {
             defaultValue:
               "关掉后只复制登录链接，由你自己选浏览器打开，适合用独立的浏览器环境管理多个账号。",
           })}
-        </p>
+        </HelpTip>
       </div>
       <Switch
         checked={openBrowser}
         onCheckedChange={writeAuthOpenBrowser}
         aria-labelledby={titleId}
-        aria-describedby={descriptionId}
       />
     </div>
   );
@@ -282,59 +283,66 @@ export function CpaAuthCenterPage({
         }
       />
 
-      <div className="border-b border-border px-6">
-        <PageTabs
-          aria-label={t("cpaAuth.title")}
-          value={tab}
-          onValueChange={(v) => setTab(v as AuthCenterTab)}
-          items={[
-            {
-              value: "accounts",
-              label: (
-                <span className="inline-flex items-center gap-1.5">
-                  <KeyRound className="h-3.5 w-3.5" />
-                  <span>{t("cpaAuth.tabs.accounts")}</span>
-                  <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
-                    {credentials.length}
-                  </Badge>
-                </span>
-              ),
-            },
-            {
-              value: "model-rules",
-              label: (
-                <span className="inline-flex items-center gap-1.5">
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  <span>{t("cpaAuth.tabs.modelRules")}</span>
-                </span>
-              ),
-            },
-            {
-              value: "inspection",
-              label: (
-                <span className="inline-flex items-center gap-1.5">
-                  <ShieldAlert className="h-3.5 w-3.5" />
-                  <span>{t("cpaAuth.tabs.inspection")}</span>
-                  {anomalyCount > 0 && (
+      <div className="shrink-0 border-b border-border">
+        <div className={cn(WORKSPACE_CONTAINER_CLASS, "pb-2 pt-1")}>
+          <PageTabs
+            aria-label={t("cpaAuth.title")}
+            value={tab}
+            onValueChange={(v) => setTab(v as AuthCenterTab)}
+            items={[
+              {
+                value: "accounts",
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <KeyRound className="h-3.5 w-3.5" />
+                    <span>{t("cpaAuth.tabs.accounts")}</span>
                     <Badge
-                      variant="outline"
-                      className="h-4 border-danger/40 bg-danger/10 px-1.5 text-[10px] text-danger-text"
+                      variant="secondary"
+                      className="h-4 px-1.5 text-[10px]"
                     >
-                      {anomalyCount}
+                      {credentials.length}
                     </Badge>
-                  )}
-                </span>
-              ),
-            },
-          ]}
-        />
+                  </span>
+                ),
+              },
+              {
+                value: "model-rules",
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    <span>{t("cpaAuth.tabs.modelRules")}</span>
+                  </span>
+                ),
+              },
+              {
+                value: "inspection",
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <ShieldAlert className="h-3.5 w-3.5" />
+                    <span>{t("cpaAuth.tabs.inspection")}</span>
+                    {anomalyCount > 0 && (
+                      <Badge
+                        variant="outline"
+                        className="h-4 border-danger/40 bg-danger/10 px-1.5 text-[10px] text-danger-text"
+                      >
+                        {anomalyCount}
+                      </Badge>
+                    )}
+                  </span>
+                ),
+              },
+            ]}
+          />
+        </div>
       </div>
 
       <div
         id="main-content"
         className="min-h-0 flex-1 overflow-y-auto scroll-stable"
       >
-        <div className="mx-auto max-w-5xl space-y-5 px-6 pb-10 pt-4">
+        <div
+          className={cn(WORKSPACE_CONTAINER_CLASS, "space-y-5 pb-10 pt-4")}
+        >
           {!residentRunning && (
             <div
               role="alert"
@@ -378,13 +386,13 @@ export function CpaAuthCenterPage({
 
               {/* Built-in CPA OAuth Providers + Vertex / Auth JSON Import */}
               <section className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1">
                   <h2 className="m-0 text-strong font-semibold text-fg-1">
                     {t("cpaAuth.providers.builtinTitle")}
                   </h2>
-                  <span className="text-caption text-fg-3">
+                  <HelpTip title={t("cpaAuth.providers.builtinTitle")}>
                     {t("cpaAuth.providers.builtinHint")}
-                  </span>
+                  </HelpTip>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">

@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import { HelpTip } from "@/components/ui/help-tip";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
@@ -363,24 +364,26 @@ export function CpaAccessKeysPanel({
     return (
       <div className="space-y-3 border-t border-border px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-1.5 text-body font-medium text-fg-1">
-              <KeyRound className="h-4 w-4 text-fg-2" />
-              <span>
-                {t("cpaAccessKeys.remoteTitle", {
-                  defaultValue: "远程 CPA 客户端访问密钥（access.api-keys）",
-                })}
-              </span>
-              <Badge variant="secondary" className="text-[10px]">
-                {liveAccessKeys.length}
-              </Badge>
-            </div>
-            <p className="text-caption text-fg-2">
+          <div className="flex items-center gap-1.5 text-body font-medium text-fg-1">
+            <KeyRound className="h-4 w-4 text-fg-2" />
+            <span>
+              {t("cpaAccessKeys.remoteTitle", {
+                defaultValue: "远程 CPA 客户端访问密钥（access.api-keys）",
+              })}
+            </span>
+            <Badge variant="secondary" className="text-[10px]">
+              {liveAccessKeys.length}
+            </Badge>
+            <HelpTip
+              title={t("cpaAccessKeys.remoteTitle", {
+                defaultValue: "远程 CPA 客户端访问密钥（access.api-keys）",
+              })}
+            >
               {t("cpaAccessKeys.remoteHint", {
                 defaultValue:
                   "直接读写远程 CPA /v8/management/config/access/api-keys（带 ETag 并发校验），用于控制允许接入推理端口的客户端密钥。",
               })}
-            </p>
+            </HelpTip>
           </div>
           <Button
             variant="ghost"
@@ -658,26 +661,28 @@ export function CpaAccessKeysPanel({
   return (
     <div className="space-y-3 border-t border-border px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div className="flex items-center gap-1.5 text-body font-medium text-fg-1">
-            <KeyRound className="h-4 w-4 text-fg-2" />
-            <span>
-              {t("universalGateway.apiKeys", {
-                defaultValue: "外部工具 API Keys",
-              })}
-            </span>
-            {externalKeys.length > 0 && (
-              <Badge variant="secondary" className="text-[10px]">
-                {externalKeys.length}
-              </Badge>
-            )}
-          </div>
-          <p className="text-caption text-fg-2">
+        <div className="flex items-center gap-1.5 text-body font-medium text-fg-1">
+          <KeyRound className="h-4 w-4 text-fg-2" />
+          <span>
+            {t("universalGateway.apiKeys", {
+              defaultValue: "外部工具 API Keys",
+            })}
+          </span>
+          {externalKeys.length > 0 && (
+            <Badge variant="secondary" className="text-[10px]">
+              {externalKeys.length}
+            </Badge>
+          )}
+          <HelpTip
+            title={t("universalGateway.apiKeys", {
+              defaultValue: "外部工具 API Keys",
+            })}
+          >
             {t("universalGateway.apiKeysHint", {
               defaultValue:
                 "持久化保存于 ~/.agent-party/cpa/client-keys.json，支持自定义或随机密钥、轮换与独立用量归因，热同步至 CPA access.api-keys。",
             })}
-          </p>
+          </HelpTip>
         </div>
       </div>
 

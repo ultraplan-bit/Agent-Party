@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { HelpTip } from "@/components/ui/help-tip";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -270,44 +271,48 @@ export function BackupListSection({
         </div>
       </div>
 
-      <div className="space-y-2">
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <div className="flex items-center gap-1">
             <Label className="text-sm">
               {t("settings.backupManager.maxTotalLabel", {
                 defaultValue: "Backup Size Limit",
               })}
             </Label>
-            <Select
-              value={maxTotalValue}
-              onValueChange={(v) =>
-                onSettingsChange({ backupMaxTotalMb: Number(v) })
-              }
+            <HelpTip
+              title={t("settings.backupManager.maxTotalLabel", {
+                defaultValue: "Backup Size Limit",
+              })}
             >
-              <SelectTrigger className="h-9">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="0">
-                  {t("settings.backupManager.maxTotalUnlimited", {
-                    defaultValue: "No limit",
-                  })}
-                </SelectItem>
-                {MAX_TOTAL_GB_OPTIONS.map((gb) => (
-                  <SelectItem key={gb} value={String(gb * 1024)}>
-                    {`${gb} GB`}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              {t("settings.backupManager.maxTotalHint", {
+                defaultValue:
+                  "Off by default. When set, the oldest backups are deleted once the backups folder grows past this size. The newest backup and any backup used by a restore are always kept, so the folder can stay above the limit when a single backup is larger. Applies at the next backup or the daily maintenance run.",
+              })}
+            </HelpTip>
           </div>
+          <Select
+            value={maxTotalValue}
+            onValueChange={(v) =>
+              onSettingsChange({ backupMaxTotalMb: Number(v) })
+            }
+          >
+            <SelectTrigger className="h-9">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="0">
+                {t("settings.backupManager.maxTotalUnlimited", {
+                  defaultValue: "No limit",
+                })}
+              </SelectItem>
+              {MAX_TOTAL_GB_OPTIONS.map((gb) => (
+                <SelectItem key={gb} value={String(gb * 1024)}>
+                  {`${gb} GB`}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
-        <p className="text-xs text-fg-2">
-          {t("settings.backupManager.maxTotalHint", {
-            defaultValue:
-              "Off by default. When set, the oldest backups are deleted once the backups folder grows past this size. The newest backup and any backup used by a restore are always kept, so the folder can stay above the limit when a single backup is larger. Applies at the next backup or the daily maintenance run.",
-          })}
-        </p>
       </div>
 
       {/* Backup list */}

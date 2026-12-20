@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
+import { HelpTip } from "@/components/ui/help-tip";
 import {
   CPA_BUILTIN_OAUTH_PROVIDERS,
   cpaManagementApi,
@@ -297,18 +298,22 @@ export function CpaChannelModelRulesSection({
       {/* OAuth Model Aliases */}
       <div className="rounded-panel border border-border bg-surface p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
+          <div className="flex items-center gap-1">
             <h3 className="m-0 text-body font-semibold text-fg-1">
               {t("cpaAuth.channelRules.aliasesTitle", {
                 defaultValue: "渠道模型别名映射（oauth.model-alias）",
               })}
             </h3>
-            <p className="m-0 text-caption text-fg-3">
+            <HelpTip
+              title={t("cpaAuth.channelRules.aliasesTitle", {
+                defaultValue: "渠道模型别名映射（oauth.model-alias）",
+              })}
+            >
               {t("cpaAuth.channelRules.aliasesHint", {
                 defaultValue:
                   "将上游真实模型映射为对外别名；勾选 fork 保留原名，勾选 force-mapping 强制覆盖。",
               })}
-            </p>
+            </HelpTip>
           </div>
           <div className="flex items-center gap-2">
             <Button
@@ -443,18 +448,22 @@ export function CpaChannelModelRulesSection({
       {/* OAuth Excluded Models */}
       <div className="rounded-panel border border-border bg-surface p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
+          <div className="flex items-center gap-1">
             <h3 className="m-0 text-body font-semibold text-fg-1">
               {t("cpaAuth.channelRules.excludedTitle", {
                 defaultValue: "渠道模型排除规则（oauth.excluded-models）",
               })}
             </h3>
-            <p className="m-0 text-caption text-fg-3">
+            <HelpTip
+              title={t("cpaAuth.channelRules.excludedTitle", {
+                defaultValue: "渠道模型排除规则（oauth.excluded-models）",
+              })}
+            >
               {t("cpaAuth.channelRules.excludedHint", {
                 defaultValue:
                   "匹配列表中的模型名或通配符（如 *-mini*）不会调度到此渠道的 OAuth 凭据。",
               })}
-            </p>
+            </HelpTip>
           </div>
           {dirtyExcluded && (
             <Button

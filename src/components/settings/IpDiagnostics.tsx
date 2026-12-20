@@ -26,12 +26,26 @@ export function IpDiagnostics() {
   const url = route === "saved" ? (savedUrl ?? "") : customUrl;
 
   return (
-    <SettingsBlock title={t(key("title"))}>
+    <SettingsBlock
+      title={t(key("title"))}
+      help={{
+        title: t(key("title")),
+        body: (
+          <div className="space-y-1.5">
+            <p>{t(key("scope"))}</p>
+            <p>{t(key("privacy"))}</p>
+          </div>
+        ),
+      }}
+    >
       <div className="space-y-4 rounded-panel border border-border bg-surface p-5">
-        <p className="text-sm text-fg-2">{t(key("scope"))}</p>
         <SettingsRow
           className="p-0"
           label={t(key("route"))}
+          help={{
+            title: t(key("route")),
+            body: t(key(url.trim() ? "explicitRoute" : "systemRoute")),
+          }}
           htmlFor="ip-diagnostics-route"
           control={
             <Select value={route} onValueChange={setRoute}>
@@ -55,9 +69,6 @@ export function IpDiagnostics() {
             onChange={(event) => setCustomUrl(event.target.value)}
           />
         )}
-        <p className="text-sm text-fg-2">
-          {t(key(url.trim() ? "explicitRoute" : "systemRoute"))}
-        </p>
         {isError && route === "saved" && (
           <p role="alert">{t(key("settingsError"))}</p>
         )}
@@ -126,7 +137,6 @@ function DiagnosticRun({ url, disabled }: { url: string; disabled: boolean }) {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-fg-2">{label("privacy")}</p>
       <Button onClick={() => void run()} disabled={disabled || busy}>
         {busy && (
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

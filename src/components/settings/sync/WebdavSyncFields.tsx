@@ -10,6 +10,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { HelpTip } from "@/components/ui/help-tip";
 import {
   Select,
   SelectContent,
@@ -178,21 +179,21 @@ export function WebdavSyncFields({
           />
         </div>
 
-        <div className="flex items-start gap-4">
-          <label className="w-40 text-xs font-medium text-fg-1 shrink-0">
-            {t("settings.webdavSync.autoSync")}
-            <span className="block text-badge font-normal text-fg-2">
+        <div className="flex items-center gap-4">
+          <div className="flex w-40 shrink-0 items-center gap-1">
+            <label className="text-xs font-medium text-fg-1">
+              {t("settings.webdavSync.autoSync")}
+            </label>
+            <HelpTip title={t("settings.webdavSync.autoSync")}>
               {t("settings.webdavSync.autoSyncHint")}
-            </span>
-          </label>
-          <div className="pt-1">
-            <Switch
-              checked={form.autoSync}
-              onCheckedChange={handleAutoSyncChange}
-              aria-label={t("settings.webdavSync.autoSync")}
-              disabled={isLoading}
-            />
+            </HelpTip>
           </div>
+          <Switch
+            checked={form.autoSync}
+            onCheckedChange={handleAutoSyncChange}
+            aria-label={t("settings.webdavSync.autoSync")}
+            disabled={isLoading}
+          />
         </div>
       </div>
 
