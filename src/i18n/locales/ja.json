@@ -5908,6 +5908,8 @@
       "weight": "Weight",
       "requestRetry": "Per-provider retry rounds (optional)",
       "disableCooling": "Disable failure cooldown for this provider",
+      "models": "Exposed models & aliases (comma-separated, supports upstream=alias; leave blank for auto-detection)",
+      "modelsPlaceholder": "deepseek-v4-pro, glm-4.7=sonnet",
       "excludedModels": "Excluded models (comma-separated, supports * wildcards)",
       "proxyUrlPlaceholder": "socks5://127.0.0.1:1080 or direct",
       "requestRetryPlaceholder": "Inherit global"

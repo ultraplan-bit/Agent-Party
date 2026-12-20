@@ -248,6 +248,16 @@ export function UnifiedProviderForm({
       ? String(provider.connection.cpaPool.weight)
       : "",
   );
+  const [cpaModels, setCpaModels] = useState(
+    (provider?.connection.cpaPool?.models ?? [])
+      .filter((m) => m.name.trim().length > 0)
+      .map((m) =>
+        m.alias && m.alias.trim() && m.alias.trim() !== m.name.trim()
+          ? `${m.name.trim()}=${m.alias.trim()}`
+          : m.name.trim(),
+      )
+      .join(", "),
+  );
   const [cpaExcludedModels, setCpaExcludedModels] = useState(
     (provider?.connection.cpaPool?.excludedModels ?? []).join(", "),
   );
@@ -488,6 +498,22 @@ export function UnifiedProviderForm({
       cpaRequestRetry.trim() !== "" && Number.isFinite(Number(cpaRequestRetry))
         ? Math.trunc(Number(cpaRequestRetry))
         : undefined;
+    const parsedModels = cpaModels
+      .split(/[\n,]/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((entry) => {
+        const eqIdx = entry.indexOf("=");
+        if (eqIdx > 0) {
+          const upstream = entry.slice(0, eqIdx).trim();
+          const alias = entry.slice(eqIdx + 1).trim();
+          return upstream
+            ? { name: upstream, ...(alias ? { alias } : {}) }
+            : null;
+        }
+        return { name: entry };
+      })
+      .filter((item): item is { name: string; alias?: string } => item !== null);
     const excludedModels = cpaExcludedModels
       .split(/[\n,]/)
       .map((s) => s.trim())
@@ -503,9 +529,7 @@ export function UnifiedProviderForm({
           ...(cpaPrefix.trim() ? { prefix: cpaPrefix.trim() } : {}),
           ...(parsedPriority !== undefined ? { priority: parsedPriority } : {}),
           ...(parsedWeight !== undefined ? { weight: parsedWeight } : {}),
-          ...(provider?.connection.cpaPool?.models?.length
-            ? { models: provider.connection.cpaPool.models }
-            : {}),
+          ...(parsedModels.length > 0 ? { models: parsedModels } : {}),
           ...(excludedModels.length > 0 ? { excludedModels } : {}),
           ...(cpaDisableCooling ? { disableCooling: true } : {}),
           ...(parsedRetry !== undefined ? { requestRetry: parsedRetry } : {}),
@@ -1177,6 +1201,21 @@ export function UnifiedProviderForm({
                         defaultValue: "禁用此供应商故障冷却",
                       })}
                     </span>
+                  </label>
+                  <label className="space-y-1 text-caption font-medium text-fg-2 sm:col-span-2">
+                    <span>
+                      {t("providerLibrary.cpaPool.models", {
+                        defaultValue:
+                          "暴露模型与别名（逗号分隔，支持 上游模型=别名，留空按协议与默认模型自动识别）",
+                      })}
+                    </span>
+                    <Input
+                      value={cpaModels}
+                      onChange={(e) => setCpaModels(e.target.value)}
+                      placeholder={t("providerLibrary.cpaPool.modelsPlaceholder", {
+                        defaultValue: "deepseek-v4-pro, glm-4.7=sonnet",
+                      })}
+                    />
                   </label>
                   <label className="space-y-1 text-caption font-medium text-fg-2 sm:col-span-2">
                     <span>

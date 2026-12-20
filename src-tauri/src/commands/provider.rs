@@ -66,15 +66,24 @@ pub async fn add_provider(
 ) -> Result<bool, String> {
     let app_type = AppType::from_str(&app)?;
     let add_to_live = addToLive.unwrap_or(true);
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app_handle
+    let handle_for_task = app_handle.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let state = handle_for_task
             .try_state::<AppState>()
             .ok_or_else(|| "应用状态不可用".to_string())?;
         ProviderService::add_from_editor(state.inner(), app_type, provider, add_to_live, editorSave)
             .map_err(|e| e.to_string())
     })
     .await
-    .map_err(|e| format!("供应商添加任务执行失败: {e}"))?
+    .map_err(|e| format!("供应商添加任务执行失败: {e}"))??;
+    if let Some(state) = app_handle.try_state::<AppState>() {
+        if let Err(error) =
+            crate::cpa::sync::sync_providers_to_cpa(&state.db, &state.resident_cpa).await
+        {
+            log::warn!("新增供应商后热同步到常驻 CPA 失败: {error}");
+        }
+    }
+    Ok(result)
 }
 
 #[tauri::command]
@@ -87,8 +96,9 @@ pub async fn update_provider(
     #[allow(non_snake_case)] endpointChanges: Option<EndpointChanges>,
 ) -> Result<bool, String> {
     let app_type = AppType::from_str(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app_handle
+    let handle_for_task = app_handle.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let state = handle_for_task
             .try_state::<AppState>()
             .ok_or_else(|| "应用状态不可用".to_string())?;
         ProviderService::update_from_editor_with_endpoints(
@@ -102,7 +112,15 @@ pub async fn update_provider(
         .map_err(|e| e.to_string())
     })
     .await
-    .map_err(|e| format!("供应商更新任务执行失败: {e}"))?
+    .map_err(|e| format!("供应商更新任务执行失败: {e}"))??;
+    if let Some(state) = app_handle.try_state::<AppState>() {
+        if let Err(error) =
+            crate::cpa::sync::sync_providers_to_cpa(&state.db, &state.resident_cpa).await
+        {
+            log::warn!("更新供应商后热同步到常驻 CPA 失败: {error}");
+        }
+    }
+    Ok(result)
 }
 
 /// 供应商编辑器底部 JSON 的显示内容：切到这个供应商之后配置文件会是什么样。
@@ -149,12 +167,18 @@ pub async fn delete_provider(
     id: String,
 ) -> Result<bool, String> {
     let app_type = AppType::from_str(&app)?;
-    let state = state.inner().clone();
-    Ok(tauri::async_runtime::spawn_blocking(move || {
-        ProviderService::delete(&state, app_type, &id).map(|_| true)
+    let state_clone = state.inner().clone();
+    let deleted = tauri::async_runtime::spawn_blocking(move || {
+        ProviderService::delete(&state_clone, app_type, &id).map(|_| true)
     })
     .await
-    .map_err(|e| format!("供应商删除任务失败: {e}"))??)
+    .map_err(|e| format!("供应商删除任务失败: {e}"))??;
+    if let Err(error) =
+        crate::cpa::sync::sync_providers_to_cpa(&state.db, &state.resident_cpa).await
+    {
+        log::warn!("删除供应商后热同步到常驻 CPA 失败: {error}");
+    }
+    Ok(deleted)
 }
 
 #[tauri::command]

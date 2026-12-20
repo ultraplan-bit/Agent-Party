@@ -49,6 +49,7 @@ impl MockUpstream {
         let app = Router::new()
             .route("/:target/v1/messages", post(handle_claude_messages))
             .route("/:target/v1/responses", post(handle_codex_responses))
+            .route("/:target/v1/chat/completions", post(handle_openai_chat))
             .with_state(state.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
@@ -134,6 +135,33 @@ async fn handle_codex_responses(
             .into_response();
     }
     Json(response_obj).into_response()
+}
+
+async fn handle_openai_chat(
+    State(state): State<Arc<MockUpstreamState>>,
+    RoutePath(target): RoutePath<String>,
+    _headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
+    let model = body["model"].as_str().unwrap_or_default().to_string();
+    state
+        .calls
+        .lock()
+        .unwrap()
+        .push((target.clone(), model.clone(), body));
+    Json(json!({
+        "id": "chatcmpl_cpa_e2e",
+        "object": "chat.completion",
+        "created": 1,
+        "model": model,
+        "choices": [{
+            "index": 0,
+            "message": { "role": "assistant", "content": format!("ok-{target}") },
+            "finish_reason": "stop"
+        }],
+        "usage": { "prompt_tokens": 11, "completion_tokens": 7, "total_tokens": 18 }
+    }))
+    .into_response()
 }
 
 fn find_or_extract_cpa_binary(temp_dir: &std::path::Path) -> Option<PathBuf> {
@@ -492,6 +520,142 @@ async fn resident_cpa_oauth_session_lifecycle_plugins_and_vertex_multipart() {
     assert!(
         vertex_err.contains("400") || vertex_err.to_lowercase().contains("service account") || vertex_err.to_lowercase().contains("project"),
         "unexpected vertex error: {vertex_err}"
+    );
+
+    resident.stop().await.expect("stop resident CPA cleanly");
+}
+
+#[tokio::test]
+#[serial_test::serial]
+async fn resident_cpa_routes_custom_model_deepseek_v4_pro_on_boot_without_cpa_pool_opt_in() {
+    let _home = crate::test_support::TempUserHome::new();
+    let temp = tempfile::tempdir().unwrap();
+    let Some(binary) = find_or_extract_cpa_binary(temp.path()) else {
+        eprintln!("Skipping real CPA E2E test: bundled CLIProxyAPI v8.1.29 binary not found");
+        return;
+    };
+
+    let upstream = MockUpstream::start().await;
+    let port = pick_ephemeral_port();
+    let root = temp.path().join("cpa-route-data");
+    let db = Arc::new(Database::memory().unwrap());
+
+    // Seed two providers WITHOUT `cpa_pool` opt-in:
+    // 1. Anthropic-compatible relay serving custom model `deepseek-v4-pro` (Project primary)
+    // 2. OpenAI-Chat relay serving custom model `glm-4.7` (Project aggregated member)
+    let mut ds_provider = build_pool_provider(
+        "p-deepseek",
+        "DeepSeek Relay",
+        ProviderProtocol::Anthropic,
+        format!("{}/deepseek-up", upstream.origin),
+        "",
+        "deepseek-v4-pro",
+    );
+    ds_provider.connection.cpa_pool = None;
+    ds_provider.connection.default_model = Some("deepseek-v4-pro".into());
+    db.save_unified_provider(&ds_provider, None).unwrap();
+
+    let mut glm_provider = build_pool_provider(
+        "p-glm",
+        "GLM Relay",
+        ProviderProtocol::OpenAiChat,
+        format!("{}/glm-up/v1", upstream.origin),
+        "",
+        "glm-4.7",
+    );
+    glm_provider.connection.cpa_pool = None;
+    glm_provider.connection.default_model = Some("glm-4.7".into());
+    db.save_unified_provider(&glm_provider, None).unwrap();
+
+    let mut payload = crate::services::profile::ProfilePayload::default();
+    payload.claude_project_connection = crate::services::profile::ClaudeProjectConnection::Proxy;
+    payload.providers.claude = Some("p-deepseek".into());
+    payload.claude_project_proxy_members = Some(vec!["p-deepseek".into(), "p-glm".into()]);
+    payload.models.claude = Some("deepseek-v4-pro".into());
+    db.save_profile(&crate::database::Profile {
+        id: "proj-cpa-agg".into(),
+        name: "Aggregated CPA Project".into(),
+        target: crate::database::ProfileTarget::Project,
+        payload: serde_json::to_string(&payload).unwrap(),
+        sort_order: None,
+        created_at: None,
+        updated_at: None,
+    })
+    .unwrap();
+
+    // Start resident CPA with DB attached: config.yaml is pre-seeded before spawn so
+    // custom models and project access keys are immediately routable on ready with zero startup watcher race.
+    let resident = ResidentCpaManager::with_root_db_and_config(
+        root,
+        Some(binary),
+        Some(db.clone()),
+        CpaServerConfig {
+            listen_address: "127.0.0.1".into(),
+            listen_port: port,
+        },
+    );
+    let project_key = resident.ensure_project_key("proj-cpa-agg").await.unwrap();
+    let status = resident.ensure_started().await.expect("start resident CPA");
+    assert!(status.running);
+    let http = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap();
+    let cpa_origin = format!("http://127.0.0.1:{port}");
+
+    // 1. Immediately send `deepseek-v4-pro` to `/v1/messages` (no extra sync or sleep needed)
+    let ds_resp = http
+        .post(format!("{cpa_origin}/v1/messages"))
+        .bearer_auth(&project_key)
+        .header("anthropic-version", "2023-06-01")
+        .json(&json!({
+            "model": "deepseek-v4-pro",
+            "max_tokens": 32,
+            "messages": [{ "role": "user", "content": "ping" }]
+        }))
+        .send()
+        .await
+        .expect("deepseek-v4-pro request to resident CPA");
+    assert_eq!(
+        ds_resp.status(),
+        200,
+        "deepseek-v4-pro body: {:?}",
+        ds_resp.text().await
+    );
+
+    // 2. Also send `glm-4.7` (aggregated OpenAI-Chat member) to `/v1/messages`
+    let glm_resp = http
+        .post(format!("{cpa_origin}/v1/messages"))
+        .bearer_auth(&project_key)
+        .header("anthropic-version", "2023-06-01")
+        .json(&json!({
+            "model": "glm-4.7",
+            "max_tokens": 32,
+            "messages": [{ "role": "user", "content": "ping" }]
+        }))
+        .send()
+        .await
+        .expect("glm-4.7 request to resident CPA");
+    assert_eq!(
+        glm_resp.status(),
+        200,
+        "glm-4.7 body: {:?}",
+        glm_resp.text().await
+    );
+
+    let calls = upstream.state.calls.lock().unwrap().clone();
+    assert!(
+        calls
+            .iter()
+            .any(|(target, model, _)| target == "deepseek-up" && model == "deepseek-v4-pro"),
+        "expected deepseek-v4-pro upstream call: {calls:?}"
+    );
+    assert!(
+        calls
+            .iter()
+            .any(|(target, model, _)| target == "glm-up" && model == "glm-4.7"),
+        "expected glm-4.7 upstream call: {calls:?}"
     );
 
     resident.stop().await.expect("stop resident CPA cleanly");

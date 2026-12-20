@@ -282,11 +282,15 @@ pub async fn update_profile(
     scope: Option<String>,
 ) -> Result<ProfileDto, String> {
     let scope = scope.map(|s| ProfileScope::parse(&s)).transpose()?;
-    profile_mutation(&state, move |state| {
+    let updated = profile_mutation(&state, move |state| {
         ProfileService::update(state, &id, name, resnapshot.unwrap_or(false), scope)
             .and_then(ProfileDto::try_from)
     })
-    .await
+    .await?;
+    if let Err(error) = state.proxy_service.sync_providers_to_cpa().await {
+        log::warn!("更新配置方案后热同步 CPA 供应商池失败: {error}");
+    }
+    Ok(updated)
 }
 
 /// 登记一个项目目录，之后项目方案可以部署到它。
@@ -319,11 +323,15 @@ pub async fn update_profile_config(
     name: Option<String>,
 ) -> Result<ProfileDto, String> {
     let scope = ProfileScope::parse(&scope)?;
-    profile_mutation(&state, move |state| {
+    let updated = profile_mutation(&state, move |state| {
         ProfileService::update_config(state, &id, scope, config, name)
             .and_then(ProfileDto::try_from)
     })
-    .await
+    .await?;
+    if let Err(error) = state.proxy_service.sync_providers_to_cpa().await {
+        log::warn!("保存配置方案后热同步 CPA 供应商池失败: {error}");
+    }
+    Ok(updated)
 }
 
 #[tauri::command]
@@ -336,7 +344,11 @@ pub async fn delete_profile(
     profile_mutation(&state, move |state| {
         ProfileService::delete(state, &id, scope)
     })
-    .await
+    .await?;
+    if let Err(error) = state.proxy_service.sync_providers_to_cpa().await {
+        log::warn!("删除配置方案后热同步 CPA 供应商池失败: {error}");
+    }
+    Ok(())
 }
 
 /// 将全局方案应用到当前 Agent。
@@ -349,12 +361,16 @@ pub async fn apply_profile(
     scope: String,
 ) -> Result<Vec<String>, String> {
     let scope = ProfileScope::parse(&scope)?;
-    profile_mutation(&state, move |state| {
+    let warnings = profile_mutation(&state, move |state| {
         let warnings = ProfileService::apply(state, &id, scope)?;
         emit_profile_apply_events(&app, state, &id, scope);
         Ok::<_, AppError>(warnings)
     })
-    .await
+    .await?;
+    if let Err(error) = state.proxy_service.sync_providers_to_cpa().await {
+        log::warn!("应用配置方案后热同步 CPA 供应商池失败: {error}");
+    }
+    Ok(warnings)
 }
 
 /// Read only the available Claude connection evidence; never return credentials.
@@ -397,7 +413,7 @@ pub async fn deploy_profile_to_project(
     allow_missing_connection: Option<bool>,
 ) -> Result<ProjectDeployResult, String> {
     let scope = ProfileScope::parse(&scope)?;
-    profile_mutation(&state, move |state| {
+    let result = profile_mutation(&state, move |state| {
         let result = if allow_missing_connection.unwrap_or(false) {
             ProjectProfileService::deploy_with_connection_choice(
                 state,
@@ -412,7 +428,25 @@ pub async fn deploy_profile_to_project(
         };
         result.map_err(|err| err.to_string())
     })
-    .await
+    .await?;
+
+    if let ProjectDeployResult::Applied {
+        connection: Some(ref conn),
+        ..
+    } = result
+    {
+        if conn.is_proxy() {
+            if !state.proxy_service.is_running().await {
+                if let Err(error) = state.proxy_service.start().await {
+                    log::warn!("部署项目 CPA 路由/聚合方案后启动常驻 CPA 失败: {error}");
+                }
+            } else if let Err(error) = state.proxy_service.sync_providers_to_cpa().await {
+                log::warn!("部署项目 CPA 路由/聚合方案后热同步供应商池失败: {error}");
+            }
+        }
+    }
+
+    Ok(result)
 }
 
 #[cfg(test)]

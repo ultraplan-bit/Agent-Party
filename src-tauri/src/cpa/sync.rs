@@ -5,16 +5,369 @@
 //! User-managed groups (without `"ap:"`), OAuth credentials, routing policies,
 //! plugin configs, and all other `config.yaml` sections are preserved untouched.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use super::resident::ResidentCpaManager;
-use crate::database::Database;
-use crate::provider::{CpaPoolConfig, ProviderAuth, ProviderProtocol, UnifiedProvider};
+use crate::app_config::AppType;
+use crate::database::{Database, ProfileTarget};
+use crate::provider::adapter::compile_for_app;
+use crate::provider::{
+    CpaPoolConfig, ProviderAppBinding, ProviderAuth, ProviderProtocol, UnifiedProvider,
+};
+use crate::proxy::model_mapper::strip_one_m_suffix_for_upstream;
+use crate::services::profile::{ClaudeProjectConnection, ProfilePayload};
 
 pub const AP_GROUP_NAME_PREFIX: &str = "ap:";
+
+const CLAUDE_MODEL_ENV_KEYS: &[&str] = &[
+    "ANTHROPIC_MODEL",
+    "ANTHROPIC_SMALL_FAST_MODEL",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL",
+    "CLAUDE_CODE_SUBAGENT_MODEL",
+];
+
+// Built-in model IDs registered automatically by bundled CLIProxyAPI v8.1.29 when
+// `api-keys.<bucket>[].models` is omitted. If a provider declares any model outside this
+// built-in catalog (e.g. `deepseek-v4-pro`, `claude-sonnet-4-5`, `gpt-5-codex`) or remaps
+// a client tier alias, we must emit an explicit `models` list so CPA does not reject the
+// request with `400 unknown provider for model ...`.
+const CPA_BUILTIN_CLAUDE_MODELS: &[&str] = &[
+    "claude-3-5-haiku-20241022",
+    "claude-3-7-sonnet-20250219",
+    "claude-sonnet-4-20250514",
+    "claude-opus-4-20250514",
+    "claude-opus-4-1-20250805",
+    "claude-sonnet-4-5-20250929",
+    "claude-haiku-4-5-20251001",
+    "claude-opus-4-5-20251101",
+    "claude-sonnet-4-6",
+    "claude-opus-4-6",
+    "claude-opus-4-7",
+    "claude-opus-4-8",
+    "claude-sonnet-5",
+    "claude-opus-5",
+    "claude-fable-5",
+    "claude-fable-5-1",
+    "claude-fable-5-2",
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5",
+    "claude-opus-5-5",
+];
+
+const CPA_BUILTIN_CODEX_MODELS: &[&str] = &[
+    "codex-auto-review",
+    "gpt-5.6-luna",
+    "gpt-5.6-sol",
+    "gpt-5.6-terra",
+    "gpt-6-astra",
+    "gpt-6-chat-thinking",
+    "gpt-6-luna",
+    "gpt-6-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-terra",
+    "gpt-6.2-astra",
+    "gpt-6.2-sol",
+    "gpt-6.3-astra",
+    "gpt-image-1.5",
+    "gpt-image-2",
+    "gpt-image-2.5",
+    "gpt-image-2.5-flare",
+    "gpt-image-2.5-sunburst",
+    "gpt-image-2.6",
+    "gpt-image-2.6-flare",
+    "gpt-image-2.6-sunburst",
+];
+
+const CPA_BUILTIN_GEMINI_MODELS: &[&str] = &[
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.5-pro",
+    "gemini-3-flash-preview",
+    "gemini-3-pro-image-preview",
+    "gemini-3-pro-preview",
+    "gemini-3.1-flash-image-preview",
+    "gemini-3.1-flash-lite-preview",
+    "gemini-3.1-pro-preview",
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.8-flash",
+    "gemini-4-argon",
+    "gemini-nano-banana-3",
+    "gemini-omni-1.2-flash",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct InferredModel {
+    pub name: String,
+    pub alias: Option<String>,
+    pub force_mapping: bool,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct CpaSyncContext {
+    /// Providers that must be synced even when `cpa_pool.enabled` is false
+    /// (active global route targets and Project Profile CPA proxy/aggregation members).
+    pub required_provider_ids: HashSet<String>,
+    /// Models and tier aliases inferred from per-Agent bindings, active Claude routing
+    /// contracts, and Project/Global profiles.
+    pub inferred_models: HashMap<String, Vec<InferredModel>>,
+}
+
+fn is_builtin_cpa_model(bucket: &str, model: &str) -> bool {
+    match bucket {
+        "claude" => CPA_BUILTIN_CLAUDE_MODELS.contains(&model),
+        "codex" => CPA_BUILTIN_CODEX_MODELS.contains(&model),
+        "gemini" | "vertex" => CPA_BUILTIN_GEMINI_MODELS.contains(&model),
+        _ => false,
+    }
+}
+
+fn normalize_model_name(raw: &str) -> Option<String> {
+    let cleaned = strip_one_m_suffix_for_upstream(raw).trim().to_string();
+    if cleaned.is_empty() {
+        None
+    } else {
+        Some(cleaned)
+    }
+}
+
+fn push_inferred_literal(list: &mut Vec<InferredModel>, raw: &str) {
+    if let Some(name) = normalize_model_name(raw) {
+        list.push(InferredModel {
+            name,
+            alias: None,
+            force_mapping: false,
+        });
+    }
+}
+
+fn extract_claude_env_models(env: &Map<String, Value>, list: &mut Vec<InferredModel>) {
+    for key in CLAUDE_MODEL_ENV_KEYS {
+        if let Some(value) = env.get(*key).and_then(Value::as_str) {
+            push_inferred_literal(list, value);
+        }
+    }
+}
+
+fn extract_binding_models(binding: &ProviderAppBinding, list: &mut Vec<InferredModel>) {
+    match binding.app_type.as_str() {
+        "claude" => {
+            if let Some(env) = binding.app_config.get("env").and_then(Value::as_object) {
+                extract_claude_env_models(env, list);
+            }
+            if let Some(model) = binding.app_config.get("model").and_then(Value::as_str) {
+                push_inferred_literal(list, model);
+            }
+        }
+        "codex" => {
+            if let Some(toml_str) = binding.app_config.get("config").and_then(Value::as_str) {
+                for model in
+                    crate::codex_config::codex_published_models(&binding.app_config, toml_str)
+                {
+                    push_inferred_literal(list, &model);
+                }
+            }
+        }
+        "gemini" => {
+            if let Some(model) = binding
+                .app_config
+                .pointer("/env/GEMINI_MODEL")
+                .or_else(|| binding.app_config.pointer("/config/model/name"))
+                .and_then(Value::as_str)
+            {
+                push_inferred_literal(list, model);
+            }
+        }
+        "grokbuild" => {
+            if let Some(toml_str) = binding.app_config.get("config").and_then(Value::as_str) {
+                if let Some(cfg) = crate::grok_config::extract_model_config(toml_str) {
+                    push_inferred_literal(list, &cfg.model);
+                }
+            }
+        }
+        "claude-desktop" => {
+            for (route_id, route) in &binding.app_meta.claude_desktop_model_routes {
+                let Some(upstream) = normalize_model_name(&route.model) else {
+                    continue;
+                };
+                let alias = normalize_model_name(route_id);
+                let force_mapping = alias.as_deref().is_some_and(|a| a != upstream);
+                list.push(InferredModel {
+                    name: upstream,
+                    alias,
+                    force_mapping,
+                });
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_profile_claude_models(payload: &ProfilePayload, list: &mut Vec<InferredModel>) {
+    if let Some(model) = payload.models.claude.as_deref() {
+        push_inferred_literal(list, model);
+    }
+    if let Some(settings) = payload.model_settings.claude.as_ref() {
+        for key in CLAUDE_MODEL_ENV_KEYS {
+            if let Some(value) = settings.get(*key) {
+                push_inferred_literal(list, value);
+            }
+        }
+    }
+}
+
+/// Gather active routing targets, Project Profile CPA aggregation members, and inferred
+/// models/aliases from SQLite and device mode state.
+pub(crate) fn collect_sync_context(
+    db: &Database,
+    providers: &[UnifiedProvider],
+) -> CpaSyncContext {
+    let mut ctx = CpaSyncContext::default();
+    let mut active_claude_route: Option<String> = None;
+
+    // 1. Active global CPA routing mode targets across all route-mode apps.
+    for app in AppType::ALL.iter().filter(|app| app.spec().route_mode) {
+        let mode = crate::mode::current::mode_state(app);
+        if !mode.is_proxy() {
+            continue;
+        }
+        let Some(route_id) = mode
+            .proxy_route
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            continue;
+        };
+        ctx.required_provider_ids.insert(route_id.to_string());
+        if *app == AppType::Claude {
+            active_claude_route = Some(route_id.to_string());
+            if let Ok(Some(profile_id)) = db.get_applied_profile_id(app.as_str()) {
+                if let Ok(Some(profile)) = db.get_profile(&profile_id) {
+                    if let Ok(payload) = serde_json::from_str::<ProfilePayload>(&profile.payload) {
+                        if payload
+                            .providers
+                            .claude
+                            .as_deref()
+                            .is_none_or(|id| id == route_id)
+                        {
+                            collect_profile_claude_models(
+                                &payload,
+                                ctx.inferred_models
+                                    .entry(route_id.to_string())
+                                    .or_default(),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Project profiles configured for local CPA routing / aggregation.
+    if let Ok(profiles) = db.get_all_profiles() {
+        for profile in profiles {
+            if profile.target != ProfileTarget::Project {
+                continue;
+            }
+            let Ok(payload) = serde_json::from_str::<ProfilePayload>(&profile.payload) else {
+                continue;
+            };
+            if payload.claude_project_connection != ClaudeProjectConnection::Proxy {
+                continue;
+            }
+            let primary_id = payload
+                .providers
+                .claude
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .or_else(|| {
+                    payload
+                        .claude_project_proxy_members
+                        .as_ref()
+                        .and_then(|members| {
+                            members
+                                .iter()
+                                .map(|s| s.trim())
+                                .find(|s| !s.is_empty())
+                                .map(str::to_string)
+                        })
+                });
+            if let Some(ref primary) = primary_id {
+                ctx.required_provider_ids.insert(primary.clone());
+                collect_profile_claude_models(
+                    &payload,
+                    ctx.inferred_models.entry(primary.clone()).or_default(),
+                );
+            }
+            if let Some(members) = payload.claude_project_proxy_members.as_ref() {
+                for member in members {
+                    let trimmed = member.trim();
+                    if !trimmed.is_empty() {
+                        ctx.required_provider_ids.insert(trimmed.to_string());
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Per-Agent bindings & active Claude routing tier aliases for candidate providers.
+    for provider in providers {
+        let pool_enabled = provider
+            .connection
+            .cpa_pool
+            .as_ref()
+            .is_some_and(|p| p.enabled);
+        let required = ctx.required_provider_ids.contains(&provider.id);
+        if !pool_enabled && !required {
+            continue;
+        }
+        let models = ctx.inferred_models.entry(provider.id.clone()).or_default();
+        if let Some(default_model) = provider.connection.default_model.as_deref() {
+            push_inferred_literal(models, default_model);
+        }
+        let bindings = db
+            .get_all_provider_bindings(&provider.id)
+            .unwrap_or_default();
+        let mut claude_binding: Option<&ProviderAppBinding> = None;
+        for binding in &bindings {
+            if binding.app_type == "claude" {
+                claude_binding = Some(binding);
+            }
+            extract_binding_models(binding, models);
+        }
+
+        // When this provider is the active global Claude route target, Claude Code's
+        // settings.json receives stable tier aliases (e.g. `claude-sonnet-5`) via
+        // `proxy_model_fields`. Register those aliases in CPA so requests to either the
+        // tier alias or the literal upstream model resolve to the configured upstream model.
+        if active_claude_route.as_deref() == Some(provider.id.as_str()) {
+            let compiled = compile_for_app(provider, &AppType::Claude, claude_binding);
+            if let Some(env) = compiled.settings_config.get("env").and_then(Value::as_object) {
+                for (upstream, alias) in crate::live::project::claude::proxy_tier_mappings(env) {
+                    push_inferred_literal(models, &upstream);
+                    let force_mapping = upstream != alias;
+                    models.push(InferredModel {
+                        name: upstream,
+                        alias: Some(alias),
+                        force_mapping,
+                    });
+                }
+            }
+        }
+    }
+
+    ctx
+}
 
 // Serialize the complete read/compile/write pass. Locking only the CPA config write allows an
 // older database snapshot to finish after a newer sync and restore removed provider groups.
@@ -148,12 +501,47 @@ fn resolve_static_secret(auth: &ProviderAuth) -> Option<String> {
     }
 }
 
+fn push_model_entry(
+    models: &mut Vec<Value>,
+    seen_client_names: &mut HashSet<String>,
+    bucket: &str,
+    name: &str,
+    alias: Option<&str>,
+    force_mapping: bool,
+) {
+    let trimmed_name = name.trim();
+    if trimmed_name.is_empty() {
+        return;
+    }
+    let trimmed_alias = alias.map(str::trim).filter(|a| !a.is_empty());
+    let effective_client = trimmed_alias.unwrap_or(trimmed_name);
+    if !seen_client_names.insert(effective_client.to_string()) {
+        return;
+    }
+    let mut obj = Map::new();
+    obj.insert("name".into(), Value::String(trimmed_name.to_string()));
+    if let Some(a) = trimmed_alias {
+        obj.insert("alias".into(), Value::String(a.to_string()));
+    } else if bucket == "openai-compatibility" {
+        obj.insert("alias".into(), Value::String(trimmed_name.to_string()));
+    }
+    if force_mapping
+        && bucket != "openai-compatibility"
+        && trimmed_alias.is_some_and(|a| a != trimmed_name)
+    {
+        obj.insert("force-mapping".into(), json!(true));
+    }
+    models.push(Value::Object(obj));
+}
+
 fn build_group_entry(
     provider: &UnifiedProvider,
     pool: &CpaPoolConfig,
     bucket: &str,
     base_url: Option<String>,
     api_key: String,
+    inferred: &[InferredModel],
+    required_by_route_or_profile: bool,
 ) -> Value {
     let mut group = Map::new();
     group.insert(
@@ -222,38 +610,64 @@ fn build_group_entry(
     }
 
     // Models
-    let mut models: Vec<Value> = pool
-        .models
-        .iter()
-        .filter(|m| !m.name.trim().is_empty())
-        .map(|m| {
-            let mut obj = Map::new();
-            obj.insert("name".into(), Value::String(m.name.trim().to_string()));
-            if let Some(alias) = m
-                .alias
-                .as_deref()
-                .map(str::trim)
-                .filter(|a| !a.is_empty())
-            {
-                obj.insert("alias".into(), Value::String(alias.to_string()));
+    let mut models: Vec<Value> = Vec::new();
+    let mut seen_client_names: HashSet<String> = HashSet::new();
+    for m in &pool.models {
+        push_model_entry(
+            &mut models,
+            &mut seen_client_names,
+            bucket,
+            &m.name,
+            m.alias.as_deref(),
+            false,
+        );
+    }
+
+    let has_explicit_models = !models.is_empty();
+    let mut fallback_inferred = Vec::new();
+    let effective_inferred: &[InferredModel] = if inferred.is_empty() {
+        if let Some(default_model) = provider.connection.default_model.as_deref() {
+            push_inferred_literal(&mut fallback_inferred, default_model);
+        }
+        &fallback_inferred
+    } else {
+        inferred
+    };
+
+    if has_explicit_models {
+        if required_by_route_or_profile {
+            for m in effective_inferred {
+                push_model_entry(
+                    &mut models,
+                    &mut seen_client_names,
+                    bucket,
+                    &m.name,
+                    m.alias.as_deref(),
+                    m.force_mapping,
+                );
             }
-            Value::Object(obj)
-        })
-        .collect();
-    if models.is_empty() && bucket == "openai-compatibility" {
-        if let Some(default_model) = provider
-            .connection
-            .default_model
-            .as_deref()
-            .map(str::trim)
-            .filter(|m| !m.is_empty())
-        {
-            models.push(json!({
-                "name": default_model,
-                "alias": default_model,
-            }));
+        }
+    } else if !effective_inferred.is_empty() {
+        let needs_explicit_models = bucket == "openai-compatibility"
+            || effective_inferred.iter().any(|m| {
+                m.force_mapping
+                    || m.alias.as_deref().is_some_and(|a| a != m.name)
+                    || !is_builtin_cpa_model(bucket, &m.name)
+            });
+        if needs_explicit_models {
+            for m in effective_inferred {
+                push_model_entry(
+                    &mut models,
+                    &mut seen_client_names,
+                    bucket,
+                    &m.name,
+                    m.alias.as_deref(),
+                    m.force_mapping,
+                );
+            }
         }
     }
+
     if !models.is_empty() {
         group.insert("models".into(), Value::Array(models));
     }
@@ -293,16 +707,40 @@ pub async fn compile_ap_api_keys(
     listen_address: &str,
     listen_port: u16,
 ) -> (BTreeMap<String, Vec<Value>>, CpaSyncSummary) {
+    compile_ap_api_keys_with_context(
+        providers,
+        &CpaSyncContext::default(),
+        listen_address,
+        listen_port,
+    )
+    .await
+}
+
+pub(crate) async fn compile_ap_api_keys_with_context(
+    providers: &[UnifiedProvider],
+    ctx: &CpaSyncContext,
+    listen_address: &str,
+    listen_port: u16,
+) -> (BTreeMap<String, Vec<Value>>, CpaSyncSummary) {
     let mut buckets: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     let mut summary = CpaSyncSummary::default();
+    let default_pool = CpaPoolConfig::default();
 
     for provider in providers {
-        let Some(pool) = provider.connection.cpa_pool.as_ref() else {
-            continue;
-        };
-        if !pool.enabled {
+        let explicitly_enabled = provider
+            .connection
+            .cpa_pool
+            .as_ref()
+            .is_some_and(|pool| pool.enabled);
+        let required = ctx.required_provider_ids.contains(&provider.id);
+        if !explicitly_enabled && !required {
             continue;
         }
+        let pool = provider
+            .connection
+            .cpa_pool
+            .as_ref()
+            .unwrap_or(&default_pool);
         let Some(bucket) = cpa_bucket_for_protocol(provider.protocol) else {
             summary.skipped.push(CpaSyncSkipped {
                 provider_id: provider.id.clone(),
@@ -361,12 +799,41 @@ pub async fn compile_ap_api_keys(
             }
         }
 
-        let entry = build_group_entry(provider, pool, bucket, base_url, api_key);
+        let inferred = ctx
+            .inferred_models
+            .get(&provider.id)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let entry = build_group_entry(
+            provider,
+            pool,
+            bucket,
+            base_url,
+            api_key,
+            inferred,
+            required,
+        );
         buckets.entry(bucket.to_string()).or_default().push(entry);
         summary.synced_count += 1;
     }
 
     (buckets, summary)
+}
+
+/// Load unified providers, active routing targets, and Project Profile CPA aggregation members
+/// from SQLite and compile them into CPA v8 `api-keys` buckets.
+pub(crate) async fn compile_db_api_keys(
+    db: &Database,
+    listen_address: &str,
+    listen_port: u16,
+) -> Result<(BTreeMap<String, Vec<Value>>, CpaSyncSummary), String> {
+    let providers: Vec<UnifiedProvider> = db
+        .get_all_unified_providers()
+        .map_err(|e| format!("Load unified providers for CPA sync: {e}"))?
+        .into_values()
+        .collect();
+    let ctx = collect_sync_context(db, &providers);
+    Ok(compile_ap_api_keys_with_context(&providers, &ctx, listen_address, listen_port).await)
 }
 
 /// Merge compiled `"ap:*"` groups into an existing CPA `api-keys` object while strictly
@@ -429,14 +896,8 @@ pub async fn sync_providers_to_cpa(
         return Ok(CpaSyncSummary::default());
     };
     let server_cfg = resident.server_config().await;
-    let providers: Vec<UnifiedProvider> = db
-        .get_all_unified_providers()
-        .map_err(|e| format!("Load unified providers for CPA sync: {e}"))?
-        .into_values()
-        .collect();
-
     let (ap_buckets, summary) =
-        compile_ap_api_keys(&providers, &server_cfg.listen_address, server_cfg.listen_port).await;
+        compile_db_api_keys(db, &server_cfg.listen_address, server_cfg.listen_port).await?;
 
     management
         .update_config_with_etag(|config| {
@@ -568,5 +1029,142 @@ mod tests {
         assert_eq!(merged_claude[0]["name"], "manual-claude");
         assert_eq!(merged_claude[1]["name"], "ap:p1");
         assert_eq!(merged["xai"][0]["name"], "manual-xai");
+    }
+
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn syncs_active_global_route_provider_with_custom_model_and_tier_aliases_without_cpa_pool_opt_in(
+    ) {
+        let _home = crate::test_support::TempUserHome::new();
+        let db = Database::memory().unwrap();
+        let claude_provider = crate::provider::Provider::with_id(
+            "p-deepseek".into(),
+            "DeepSeek Relay".into(),
+            json!({
+                "env": {
+                    "ANTHROPIC_BASE_URL": "https://relay.deepseek.test/anthropic",
+                    "ANTHROPIC_AUTH_TOKEN": "sk-deepseek-secret-12345",
+                    "ANTHROPIC_MODEL": "deepseek-v4-pro"
+                }
+            }),
+            None,
+        );
+        db.save_provider(&AppType::Claude, &claude_provider).unwrap();
+        crate::mode::state::update(&crate::live::engine::DeviceStore::for_device(), |live| {
+            live.apps.insert(
+                AppType::Claude.as_str().to_string(),
+                crate::mode::state::AppLiveState {
+                    mode: Some(crate::mode::state::Mode::Proxy),
+                    attached: true,
+                    proxy_route: Some("p-deepseek".into()),
+                    ..Default::default()
+                },
+            );
+        })
+        .unwrap();
+
+        let (buckets, summary) = compile_db_api_keys(&db, "127.0.0.1", 8317).await.unwrap();
+        assert_eq!(summary.synced_count, 1);
+        assert!(summary.skipped.is_empty(), "{:?}", summary.skipped);
+
+        let entry = &buckets["claude"][0];
+        assert_eq!(entry["name"], "ap:p-deepseek");
+        assert_eq!(entry["base-url"], "https://relay.deepseek.test/anthropic");
+        let models = entry["models"].as_array().expect("explicit models emitted");
+        assert!(
+            models.iter().any(|m| m["name"] == "deepseek-v4-pro" && m.get("alias").is_none()),
+            "expected literal deepseek-v4-pro in models: {models:?}"
+        );
+        assert!(
+            models.iter().any(|m| {
+                m["name"] == "deepseek-v4-pro"
+                    && m["alias"] == "claude-sonnet-5"
+                    && m["force-mapping"] == true
+            }),
+            "expected claude-sonnet-5 -> deepseek-v4-pro tier alias in models: {models:?}"
+        );
+    }
+
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn syncs_project_profile_aggregated_members_without_cpa_pool_opt_in() {
+        let _home = crate::test_support::TempUserHome::new();
+        let db = Database::memory().unwrap();
+
+        let mut p_deepseek = sample_provider(
+            "p-deepseek",
+            ProviderProtocol::Anthropic,
+            "https://deepseek.relay.test/anthropic",
+        );
+        p_deepseek.connection.cpa_pool = None;
+        p_deepseek.connection.default_model = None;
+        db.save_unified_provider(&p_deepseek, None).unwrap();
+
+        let mut p_claude = sample_provider(
+            "p-claude",
+            ProviderProtocol::Anthropic,
+            "https://claude.relay.test",
+        );
+        p_claude.connection.cpa_pool = None;
+        p_claude.connection.default_model = None;
+        db.save_unified_provider(&p_claude, None).unwrap();
+
+        let mut payload = ProfilePayload::default();
+        payload.claude_project_connection = ClaudeProjectConnection::Proxy;
+        payload.providers.claude = Some("p-deepseek".into());
+        payload.claude_project_proxy_members =
+            Some(vec!["p-deepseek".into(), "p-claude".into()]);
+        payload.models.claude = Some("deepseek-v4-pro".into());
+        let profile = crate::database::Profile {
+            id: "proj-1".into(),
+            name: "Project CPA".into(),
+            target: ProfileTarget::Project,
+            payload: serde_json::to_string(&payload).unwrap(),
+            sort_order: None,
+            created_at: None,
+            updated_at: None,
+        };
+        db.save_profile(&profile).unwrap();
+
+        let (buckets, summary) = compile_db_api_keys(&db, "127.0.0.1", 8317).await.unwrap();
+        assert_eq!(summary.synced_count, 2);
+        let claude_entries = buckets["claude"].as_slice();
+        let ds_entry = claude_entries
+            .iter()
+            .find(|e| e["name"] == "ap:p-deepseek")
+            .expect("primary project proxy member synced");
+        assert!(
+            ds_entry["models"]
+                .as_array()
+                .is_some_and(|arr| arr.iter().any(|m| m["name"] == "deepseek-v4-pro")),
+            "expected project model deepseek-v4-pro on primary member: {ds_entry:?}"
+        );
+
+        let claude_entry = claude_entries
+            .iter()
+            .find(|e| e["name"] == "ap:p-claude")
+            .expect("secondary project proxy member synced");
+        assert!(
+            claude_entry.get("models").is_none(),
+            "secondary native claude provider should preserve CPA built-in catalog: {claude_entry:?}"
+        );
+    }
+
+    #[test]
+    fn per_app_provider_save_preserves_existing_cpa_pool_config() {
+        let db = Database::memory().unwrap();
+        let unified = sample_provider("p-keep", ProviderProtocol::Anthropic, "https://keep.test");
+        db.save_unified_provider(&unified, None).unwrap();
+
+        let mut compiled = db
+            .get_provider_by_id("p-keep", &AppType::Claude)
+            .unwrap()
+            .unwrap();
+        compiled.name = "Renamed in Claude Tab".into();
+        db.save_provider(&AppType::Claude, &compiled).unwrap();
+
+        let reloaded = db.get_unified_provider("p-keep").unwrap().unwrap();
+        assert_eq!(reloaded.name, "Renamed in Claude Tab");
+        assert_eq!(reloaded.connection.cpa_pool, unified.connection.cpa_pool);
     }
 }

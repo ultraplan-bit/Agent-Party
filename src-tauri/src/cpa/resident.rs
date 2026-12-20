@@ -453,10 +453,19 @@ impl ResidentCpaManager {
         binary_override: Option<PathBuf>,
         server_config: CpaServerConfig,
     ) -> Self {
+        Self::with_root_db_and_config(root_dir, binary_override, None, server_config)
+    }
+
+    pub fn with_root_db_and_config(
+        root_dir: PathBuf,
+        binary_override: Option<PathBuf>,
+        db: Option<Arc<Database>>,
+        server_config: CpaServerConfig,
+    ) -> Self {
         Self {
             root_dir: Some(root_dir),
             binary_override,
-            db: None,
+            db,
             server_config: Arc::new(RwLock::new(server_config)),
             lifecycle_lock: Mutex::new(()),
             client_keys_lock: Mutex::new(()),
@@ -867,7 +876,7 @@ impl ResidentCpaManager {
             }
         };
 
-        let spawned = match spawn_and_verify(&binary, &root_dir, &cfg).await {
+        let spawned = match spawn_and_verify(&binary, &root_dir, &cfg, self.db.as_deref()).await {
             Ok(spawned) => spawned,
             Err(error) => {
                 let mut st = self.state.write().await;
@@ -1117,12 +1126,31 @@ fn ensure_object<'a>(
 /// `routing`, `server.server-id`, etc.) while applying the configured listen address/port,
 /// persistent client `access.api-keys`, fresh management secret, auth/plugin dirs, and proxy URL.
 /// Refuses to overwrite a corrupt/unparseable `config.yaml`.
+#[cfg(test)]
 pub(super) fn prepare_resident_config(
     root_dir: &Path,
     server_config: &CpaServerConfig,
     access_api_keys: &[String],
     management_key: &str,
     proxy_url: Option<&str>,
+) -> Result<PathBuf, String> {
+    prepare_resident_config_with_api_keys(
+        root_dir,
+        server_config,
+        access_api_keys,
+        management_key,
+        proxy_url,
+        None,
+    )
+}
+
+pub(super) fn prepare_resident_config_with_api_keys(
+    root_dir: &Path,
+    server_config: &CpaServerConfig,
+    access_api_keys: &[String],
+    management_key: &str,
+    proxy_url: Option<&str>,
+    ap_api_keys: Option<&BTreeMap<String, Vec<Value>>>,
 ) -> Result<PathBuf, String> {
     let server_config = server_config.clone().validated()?;
     ensure_regular_dir(root_dir)?;
@@ -1250,6 +1278,17 @@ pub(super) fn prepare_resident_config(
         );
     }
 
+    // Pre-seed Agent Party managed `api-keys` before spawning CPA so initial boot loads
+    // all active providers synchronously without waiting for fsnotify watcher startup.
+    if let Some(ap_buckets) = ap_api_keys {
+        let merged = super::sync::merge_api_keys_section(root_map.get("api-keys"), ap_buckets);
+        if merged.as_object().is_some_and(|m| !m.is_empty()) {
+            root_map.insert("api-keys".into(), merged);
+        } else {
+            root_map.remove("api-keys");
+        }
+    }
+
     let encoded = yaml(&doc)?;
     write_private_file_atomic(root_dir, &config_path, encoded.as_bytes(), "config")?;
     Ok(config_path)
@@ -1350,6 +1389,7 @@ async fn spawn_and_verify(
     binary: &Path,
     root_dir: &Path,
     server_config: &CpaServerConfig,
+    db: Option<&Database>,
 ) -> Result<SpawnedResident, String> {
     let server_config = server_config.clone().validated()?;
     let binary = binary
@@ -1362,6 +1402,22 @@ async fn spawn_and_verify(
     let listener = ensure_port_available(root_dir, &server_config).await?;
     let management_key = generate_secret_key();
     let proxy_url = crate::proxy::http_client::get_current_proxy_url();
+    let ap_api_keys = match db {
+        Some(db_ref) => match super::sync::compile_db_api_keys(
+            db_ref,
+            &server_config.listen_address,
+            server_config.listen_port,
+        )
+        .await
+        {
+            Ok((buckets, _)) => Some(buckets),
+            Err(error) => {
+                log::warn!("启动常驻 CPA 前预编译供应商池失败，将在启动后重试: {error}");
+                None
+            }
+        },
+        None => None,
+    };
 
     let root_for_cfg = root_dir.to_path_buf();
     let cfg_for_write = server_config.clone();
@@ -1375,12 +1431,13 @@ async fn spawn_and_verify(
             .map(str::to_string)
             .or_else(|| active_keys.first().cloned())
             .ok_or_else(|| "CPA client access keys are empty".to_string())?;
-        let path = prepare_resident_config(
+        let path = prepare_resident_config_with_api_keys(
             &root_for_cfg,
             &cfg_for_write,
             &active_keys,
             &mk_for_cfg,
             proxy_for_cfg.as_deref(),
+            ap_api_keys.as_ref(),
         )?;
         Ok::<_, String>((path, primary_key))
     })
@@ -1597,7 +1654,7 @@ async fn supervise_resident(
         }
 
         let current_cfg = server_config.read().await.clone();
-        match spawn_and_verify(&binary, &root_dir, &current_cfg).await {
+        match spawn_and_verify(&binary, &root_dir, &current_cfg, db.as_deref()).await {
             Ok(spawned) => {
                 log::info!(
                     "Resident CPA v{} restarted at {}:{}",

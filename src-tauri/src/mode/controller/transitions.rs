@@ -125,6 +125,9 @@ pub async fn exit(state: &AppState, app: &AppType) -> Result<(), String> {
     if let Err(error) = state.proxy_service.clear_provider_health_for_app(app).await {
         log::warn!("清除 {} 健康状态失败: {error}", app.as_str());
     }
+    if let Err(error) = state.proxy_service.sync_providers_to_cpa().await {
+        log::warn!("退出 CPA 路由模式后同步供应商池失败: {error}");
+    }
     Ok(())
 }
 
@@ -207,6 +210,9 @@ pub async fn exit_all(state: &AppState) -> Result<(), String> {
     }
     if let Err(error) = state.db.clear_all_provider_health().await {
         log::warn!("重置健康状态失败: {error}");
+    }
+    if let Err(error) = state.proxy_service.sync_providers_to_cpa().await {
+        log::warn!("全部退出 CPA 路由模式后同步供应商池失败: {error}");
     }
     if errors.is_empty() {
         Ok(())
