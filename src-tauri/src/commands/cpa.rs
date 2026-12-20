@@ -2,13 +2,15 @@
 
 use std::{collections::HashMap, fs, path::PathBuf};
 
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::cpa::{
+    api_keys::{CpaApiKeyGroupTarget, CpaApiKeysSnapshot, SaveCpaApiKeyGroupInput},
     plugins::{install_local_plugin, LocalPluginInstallResult},
     resident::{
-        load_server_config, save_server_config, CpaServerConfig, ExternalClientKey,
-        ResidentCpaStatus,
+        load_server_config, save_server_config, test_remote_connection, CpaRemoteTestResult,
+        CpaServerConfig, ExternalClientKey, ResidentCpaStatus,
     },
     runtime::ManagementProxyResponse,
     sync::CpaSyncSummary,
@@ -16,6 +18,31 @@ use crate::cpa::{
 use crate::store::AppState;
 
 const MAX_VERTEX_JSON_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_CREDENTIAL_JSON_BYTES: usize = 2 * 1024 * 1024;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CpaCredentialFailureSample {
+    pub request_id: String,
+    pub model: String,
+    pub status_code: u16,
+    pub latency_ms: i64,
+    pub error_message: Option<String>,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CpaCredentialDiagnostics {
+    pub provider_id: String,
+    pub total_requests: u64,
+    pub failed_requests: u64,
+    pub failure_rate: f64,
+    pub avg_latency_ms: Option<f64>,
+    pub p95_latency_ms: Option<i64>,
+    pub last_request_at: Option<i64>,
+    pub recent_failures: Vec<CpaCredentialFailureSample>,
+}
 
 #[tauri::command]
 pub async fn get_cpa_resident_status(
@@ -106,12 +133,176 @@ pub async fn cpa_management_request(
         .await
 }
 
+/// 测试远程 CPA v8 管理端点连通性（探测 `/v8/management/config`、版本与 `X-CPA-SUPPORT-PLUGIN`）。
+#[tauri::command]
+pub async fn test_cpa_remote_connection(
+    management_url: String,
+    management_key: String,
+) -> Result<CpaRemoteTestResult, String> {
+    test_remote_connection(&management_url, &management_key).await
+}
+
 /// 单向热同步统一供应商库中已启用进入 CPA 池的 API Key 供应商至 CPA `/v8/management/config/api-keys`。
+/// 手动点击同步时在远程模式下也会执行（仅同步 `ap:` 前缀组）。
 #[tauri::command]
 pub async fn sync_cpa_provider_pool(
     state: tauri::State<'_, AppState>,
 ) -> Result<CpaSyncSummary, String> {
-    crate::cpa::sync::sync_providers_to_cpa(&state.db, &state.resident_cpa).await
+    crate::cpa::sync::sync_providers_to_cpa_force(&state.db, &state.resident_cpa).await
+}
+
+/// 读取当前所连本地/远程 CPA 的全部 `api-keys` 上游分组（含 `ap:` 托管组与 CPA 自建组）。
+#[tauri::command]
+pub async fn list_cpa_api_key_groups(
+    state: tauri::State<'_, AppState>,
+) -> Result<CpaApiKeysSnapshot, String> {
+    crate::cpa::api_keys::list_cpa_api_key_groups(&state.resident_cpa).await
+}
+
+/// 新建或修改一条非 `ap:` 前缀的 CPA 自建 `api-keys` 分组（带 ETag 与同步锁保护）。
+#[tauri::command]
+pub async fn save_cpa_api_key_group(
+    state: tauri::State<'_, AppState>,
+    input: SaveCpaApiKeyGroupInput,
+) -> Result<CpaApiKeysSnapshot, String> {
+    crate::cpa::api_keys::save_cpa_api_key_group(&state.resident_cpa, input).await
+}
+
+/// 删除一条非 `ap:` 前缀的 CPA 自建 `api-keys` 分组（带 ETag 与同步锁保护）。
+#[tauri::command]
+pub async fn delete_cpa_api_key_group(
+    state: tauri::State<'_, AppState>,
+    target: CpaApiKeyGroupTarget,
+) -> Result<CpaApiKeysSnapshot, String> {
+    crate::cpa::api_keys::delete_cpa_api_key_group(&state.resident_cpa, target).await
+}
+
+/// 上传单个 Auth JSON 凭据至 CPA `POST /v8/management/credentials`（multipart `file`）。
+#[tauri::command]
+pub async fn cpa_upload_credential(
+    state: tauri::State<'_, AppState>,
+    file_name: String,
+    content: String,
+) -> Result<Value, String> {
+    let trimmed = content.trim();
+    if trimmed.is_empty() {
+        return Err("凭据 JSON 内容不能为空".into());
+    }
+    if trimmed.len() > MAX_CREDENTIAL_JSON_BYTES {
+        return Err("凭据 JSON 内容过大（上限 2 MiB）".into());
+    }
+    let parsed: Value =
+        serde_json::from_str(trimmed).map_err(|e| format!("凭据内容不是有效 JSON: {e}"))?;
+    if !parsed.is_object() {
+        return Err("单条凭据 JSON 必须是对象".into());
+    }
+    let client = state.resident_cpa.management_client().await?;
+    client
+        .upload_credential_multipart(&file_name, trimmed.as_bytes())
+        .await
+}
+
+/// 从本地 SQLite `proxy_request_logs` 按 `provider_id = cpa:<provider>:<auth_index>` 查询单凭据诊断近况。
+#[tauri::command]
+pub async fn get_cpa_credential_diagnostics(
+    state: tauri::State<'_, AppState>,
+    provider_id: String,
+    limit: Option<usize>,
+) -> Result<CpaCredentialDiagnostics, String> {
+    let pid = provider_id.trim().to_string();
+    if pid.is_empty() {
+        return Err("provider_id 不能为空".into());
+    }
+    let sample_limit = limit.unwrap_or(20).clamp(1, 100) as i64;
+    let db = state.db.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let conn = db
+            .conn
+            .lock()
+            .map_err(|_| "无法访问用量数据库".to_string())?;
+        let (total_requests, failed_requests, avg_latency_ms, last_request_at): (
+            i64,
+            i64,
+            Option<f64>,
+            Option<i64>,
+        ) = conn
+            .query_row(
+                "SELECT
+                    COUNT(*),
+                    COALESCE(SUM(CASE WHEN status_code >= 400 OR error_message IS NOT NULL THEN 1 ELSE 0 END), 0),
+                    AVG(CASE WHEN latency_ms > 0 THEN latency_ms END),
+                    MAX(created_at)
+                 FROM proxy_request_logs
+                 WHERE provider_id = ?1",
+                rusqlite::params![&pid],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .map_err(|e| format!("查询凭据诊断统计失败: {e}"))?;
+
+        let mut lat_stmt = conn
+            .prepare(
+                "SELECT latency_ms FROM proxy_request_logs
+                 WHERE provider_id = ?1 AND latency_ms > 0
+                 ORDER BY latency_ms ASC",
+            )
+            .map_err(|e| format!("查询凭据延迟分布失败: {e}"))?;
+        let latencies: Vec<i64> = lat_stmt
+            .query_map(rusqlite::params![&pid], |row| row.get(0))
+            .map_err(|e| format!("读取凭据延迟分布失败: {e}"))?
+            .filter_map(Result::ok)
+            .collect();
+        let p95_latency_ms = if latencies.is_empty() {
+            None
+        } else {
+            let idx = ((latencies.len() as f64) * 0.95).ceil() as usize;
+            Some(latencies[idx.saturating_sub(1).min(latencies.len() - 1)])
+        };
+
+        let mut fail_stmt = conn
+            .prepare(
+                "SELECT request_id, model, status_code, latency_ms, error_message, created_at
+                 FROM proxy_request_logs
+                 WHERE provider_id = ?1 AND (status_code >= 400 OR error_message IS NOT NULL)
+                 ORDER BY created_at DESC
+                 LIMIT ?2",
+            )
+            .map_err(|e| format!("查询凭据最近失败记录失败: {e}"))?;
+        let recent_failures: Vec<CpaCredentialFailureSample> = fail_stmt
+            .query_map(rusqlite::params![&pid, sample_limit], |row| {
+                Ok(CpaCredentialFailureSample {
+                    request_id: row.get(0)?,
+                    model: row.get(1)?,
+                    status_code: row.get::<_, i64>(2)?.clamp(0, u16::MAX as i64) as u16,
+                    latency_ms: row.get(3)?,
+                    error_message: row.get(4)?,
+                    created_at: row.get(5)?,
+                })
+            })
+            .map_err(|e| format!("读取凭据失败样本失败: {e}"))?
+            .filter_map(Result::ok)
+            .collect();
+
+        let total_u64 = total_requests.max(0) as u64;
+        let failed_u64 = failed_requests.max(0) as u64;
+        let failure_rate = if total_u64 > 0 {
+            (failed_u64 as f64) / (total_u64 as f64)
+        } else {
+            0.0
+        };
+
+        Ok::<_, String>(CpaCredentialDiagnostics {
+            provider_id: pid,
+            total_requests: total_u64,
+            failed_requests: failed_u64,
+            failure_rate,
+            avg_latency_ms,
+            p95_latency_ms,
+            last_request_at,
+            recent_failures,
+        })
+    })
+    .await
+    .map_err(|e| format!("凭据诊断查询任务失败: {e}"))?
 }
 
 /// 列出 `~/.agent-party/cpa/client-keys.json` 中的外部第三方工具 API Keys。

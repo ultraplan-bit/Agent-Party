@@ -34,6 +34,8 @@ copilot-api
 CODEBUDDY.md
 mainWindow.js
 /.pnpm-store/
-# Bundled CPA core release archives staged at build time
+# Bundled CPA core release archives and build-time manifests staged at build time
 /src-tauri/resources/cpa-core/*.zip
 /src-tauri/resources/cpa-core/*.tar.gz
+/src-tauri/resources/cpa-core/bundled-checksums.json
+/src-tauri/wix/cpa-core.generated.wxs

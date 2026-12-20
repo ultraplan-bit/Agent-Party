@@ -1,14 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   cpaApi,
+  cpaApiKeyGroupsQueryKey,
   cpaCoreQueryKey,
+  cpaCredentialDiagnosticsQueryKey,
   cpaCredentialsQueryKey,
   cpaExternalKeysQueryKey,
+  cpaFullConfigQueryKey,
   cpaResidentQueryKey,
   cpaResidentServerConfigQueryKey,
   cpaRoutingConfigQueryKey,
+  type CpaApiKeyGroupTarget,
   type CpaRoutingConfig,
   type CpaServerConfig,
+  type SaveCpaApiKeyGroupInput,
 } from "@/lib/api/cpa";
 
 export function useCpaCoreStatus(enabled = true) {
@@ -39,6 +44,7 @@ export function useRestartCpaResident() {
       client.setQueryData(cpaResidentQueryKey, data);
       void client.invalidateQueries({ queryKey: cpaRoutingConfigQueryKey });
       void client.invalidateQueries({ queryKey: cpaCredentialsQueryKey });
+      void client.invalidateQueries({ queryKey: cpaApiKeyGroupsQueryKey });
     },
   });
 }
@@ -57,14 +63,123 @@ export function useSetCpaResidentServerConfig() {
   return useMutation({
     mutationFn: (config: CpaServerConfig) =>
       cpaApi.setResidentServerConfig(config),
-    onSuccess: (status, config) => {
+    onSuccess: (status) => {
       client.setQueryData(cpaResidentQueryKey, status);
-      client.setQueryData(cpaResidentServerConfigQueryKey, {
-        listenAddress: status.configuredHost || config.listenAddress,
-        listenPort: status.configuredPort || config.listenPort,
+      void client.invalidateQueries({
+        queryKey: cpaResidentServerConfigQueryKey,
       });
       void client.invalidateQueries({ queryKey: cpaRoutingConfigQueryKey });
+      void client.invalidateQueries({ queryKey: cpaFullConfigQueryKey });
+      void client.invalidateQueries({ queryKey: cpaCredentialsQueryKey });
+      void client.invalidateQueries({ queryKey: cpaApiKeyGroupsQueryKey });
     },
+  });
+}
+
+export function useTestCpaRemoteConnection() {
+  return useMutation({
+    mutationFn: ({
+      managementUrl,
+      managementKey,
+    }: {
+      managementUrl: string;
+      managementKey: string;
+    }) => cpaApi.testRemoteConnection(managementUrl, managementKey),
+  });
+}
+
+export function useSyncCpaProviderPool() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => cpaApi.syncProviderPool(),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: cpaApiKeyGroupsQueryKey });
+      void client.invalidateQueries({ queryKey: cpaFullConfigQueryKey });
+    },
+  });
+}
+
+export function useCpaApiKeyGroups(enabled = true) {
+  return useQuery({
+    queryKey: cpaApiKeyGroupsQueryKey,
+    queryFn: cpaApi.listApiKeyGroups,
+    enabled,
+    retry: false,
+  });
+}
+
+export function useSaveCpaApiKeyGroup() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SaveCpaApiKeyGroupInput) =>
+      cpaApi.saveApiKeyGroup(input),
+    onSuccess: (snapshot) => {
+      client.setQueryData(cpaApiKeyGroupsQueryKey, snapshot);
+      void client.invalidateQueries({ queryKey: cpaFullConfigQueryKey });
+    },
+  });
+}
+
+export function useDeleteCpaApiKeyGroup() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (target: CpaApiKeyGroupTarget) =>
+      cpaApi.deleteApiKeyGroup(target),
+    onSuccess: (snapshot) => {
+      client.setQueryData(cpaApiKeyGroupsQueryKey, snapshot);
+      void client.invalidateQueries({ queryKey: cpaFullConfigQueryKey });
+    },
+  });
+}
+
+export function useCpaFullConfig(enabled = true) {
+  return useQuery({
+    queryKey: cpaFullConfigQueryKey,
+    queryFn: cpaApi.getFullConfig,
+    enabled,
+    retry: false,
+  });
+}
+
+export function usePatchCpaConfig() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: Record<string, unknown>) => cpaApi.patchConfig(patch),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: cpaFullConfigQueryKey });
+      void client.invalidateQueries({ queryKey: cpaRoutingConfigQueryKey });
+      void client.invalidateQueries({ queryKey: cpaApiKeyGroupsQueryKey });
+    },
+  });
+}
+
+export function usePutCpaFullConfig() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      config,
+      etag,
+    }: {
+      config: Record<string, unknown>;
+      etag?: string | null;
+    }) => cpaApi.putFullConfig(config, etag),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: cpaFullConfigQueryKey });
+      void client.invalidateQueries({ queryKey: cpaRoutingConfigQueryKey });
+      void client.invalidateQueries({ queryKey: cpaApiKeyGroupsQueryKey });
+    },
+  });
+}
+
+export function useCpaCredentialDiagnostics(
+  providerId: string | null,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: cpaCredentialDiagnosticsQueryKey(providerId ?? ""),
+    queryFn: () => cpaApi.getCredentialDiagnostics(providerId ?? "", 25),
+    enabled: enabled && Boolean(providerId),
+    retry: false,
   });
 }
 

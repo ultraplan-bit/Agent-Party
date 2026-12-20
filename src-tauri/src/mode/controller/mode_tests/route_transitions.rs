@@ -394,6 +394,7 @@ async fn a_new_proxy_address_reaches_every_app_even_if_one_fails() {
         .set_server_config_only(crate::cpa::resident::CpaServerConfig {
             listen_address: "127.0.0.1".into(),
             listen_port: 18317,
+            ..Default::default()
         })
         .await
         .unwrap();

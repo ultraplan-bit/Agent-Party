@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
   FileJson,
+  FileUp,
   Gauge,
   KeyRound,
   Loader2,
@@ -10,20 +11,29 @@ import {
   Puzzle,
   RefreshCw,
   Settings,
+  ShieldAlert,
+  SlidersHorizontal,
 } from "lucide-react";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
+import { PageTabs } from "@/components/ui/page-tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { HelpTip } from "@/components/ui/help-tip";
-import { CPA_BUILTIN_OAUTH_PROVIDERS } from "@/lib/api/cpaManagement";
+import {
+  CPA_BUILTIN_OAUTH_PROVIDERS,
+  type CpaCredential,
+} from "@/lib/api/cpaManagement";
 import { useCpaResidentStatus, useRestartCpaResident } from "@/lib/query/cpa";
 import {
   useCpaCredentialsList,
   useRefreshAllCpaQuotas,
   useRefreshCpaCredentials,
 } from "@/lib/query/cpaAuth";
-import { useCpaPluginsList } from "@/lib/query/cpaPlugins";
+import {
+  useCpaPluginManifests,
+  useCpaPluginsList,
+} from "@/lib/query/cpaPlugins";
 import {
   useAuthOpenBrowser,
   writeAuthOpenBrowser,
@@ -35,12 +45,23 @@ import {
   CpaOAuthLoginDialog,
   type CpaOAuthDialogTarget,
 } from "./CpaOAuthLoginDialog";
-import { CpaVertexImportDialog } from "./CpaVertexImportDialog";
+import {
+  CpaAuthImportDrawer,
+  type CpaAuthImportTab,
+} from "./CpaAuthImportDrawer";
+import { CpaChannelModelRulesSection } from "./CpaChannelModelRulesSection";
+import { CpaCredentialDetailDrawer } from "./CpaCredentialDetailDrawer";
+import {
+  CpaHealthInspectionTab,
+  classifyCredentialAnomaly,
+} from "./CpaHealthInspectionTab";
 
 interface CpaAuthCenterPageProps {
   onOpenPlugins?: () => void;
   onOpenRoutingSettings?: () => void;
 }
+
+type AuthCenterTab = "accounts" | "model-rules" | "inspection";
 
 interface PluginOAuthEntry {
   key: string;
@@ -88,24 +109,46 @@ export function CpaAuthCenterPage({
   const resident = useCpaResidentStatus();
   const restartResident = useRestartCpaResident();
   const residentRunning = resident.data?.running === true;
+  const canRestart = resident.data?.capabilities?.restart !== false;
 
   const credentialsQuery = useCpaCredentialsList(residentRunning);
   const pluginsQuery = useCpaPluginsList(residentRunning);
+  const installedPlugins = pluginsQuery.data?.plugins ?? [];
+  const manifestsQuery = useCpaPluginManifests(
+    installedPlugins,
+    residentRunning,
+  );
   const refreshCredentials = useRefreshCpaCredentials();
   const refreshAllQuotas = useRefreshAllCpaQuotas();
 
+  const [tab, setTab] = useState<AuthCenterTab>("accounts");
+  const [privacyMask, setPrivacyMask] = useState(false);
   const [oauthTarget, setOauthTarget] = useState<CpaOAuthDialogTarget | null>(
     null,
   );
-  const [vertexOpen, setVertexOpen] = useState(false);
+  const [importDrawerTab, setImportDrawerTab] =
+    useState<CpaAuthImportTab | null>(null);
+  const [selectedCredentialName, setSelectedCredentialName] = useState<
+    string | null
+  >(null);
 
   const credentials = credentialsQuery.data ?? [];
 
+  const selectedCredential = useMemo<CpaCredential | null>(() => {
+    if (!selectedCredentialName) return null;
+    return credentials.find((c) => c.name === selectedCredentialName) ?? null;
+  }, [credentials, selectedCredentialName]);
+
+  const anomalyCount = useMemo(
+    () =>
+      credentials.filter((c) => classifyCredentialAnomaly(c) !== null).length,
+    [credentials],
+  );
+
   // Dynamically discover OAuth providers exposed by enabled CPA plugins.
   const pluginOAuthProviders = useMemo<PluginOAuthEntry[]>(() => {
-    const plugins = pluginsQuery.data?.plugins ?? [];
     const entries: PluginOAuthEntry[] = [];
-    for (const plugin of plugins) {
+    for (const plugin of installedPlugins) {
       if (!plugin.effective_enabled || !plugin.supports_oauth) continue;
       const pluginName = plugin.metadata?.name || plugin.id;
       if (
@@ -143,7 +186,7 @@ export function CpaAuthCenterPage({
       }
     }
     return entries;
-  }, [pluginsQuery.data?.plugins]);
+  }, [installedPlugins]);
 
   const handleRefreshAll = async () => {
     try {
@@ -181,7 +224,16 @@ export function CpaAuthCenterPage({
           </HelpTip>
         }
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="neutral"
+              size="regular"
+              disabled={!residentRunning}
+              onClick={() => setImportDrawerTab("json")}
+            >
+              <FileUp className="h-3.5 w-3.5" />
+              {t("cpaAuth.importJson.button", { defaultValue: "导入 JSON" })}
+            </Button>
             {onOpenPlugins && (
               <Button
                 variant="neutral"
@@ -230,6 +282,54 @@ export function CpaAuthCenterPage({
         }
       />
 
+      <div className="border-b border-border px-6">
+        <PageTabs
+          aria-label={t("cpaAuth.title")}
+          value={tab}
+          onValueChange={(v) => setTab(v as AuthCenterTab)}
+          items={[
+            {
+              value: "accounts",
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  <KeyRound className="h-3.5 w-3.5" />
+                  <span>{t("cpaAuth.tabs.accounts")}</span>
+                  <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                    {credentials.length}
+                  </Badge>
+                </span>
+              ),
+            },
+            {
+              value: "model-rules",
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>{t("cpaAuth.tabs.modelRules")}</span>
+                </span>
+              ),
+            },
+            {
+              value: "inspection",
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                  <span>{t("cpaAuth.tabs.inspection")}</span>
+                  {anomalyCount > 0 && (
+                    <Badge
+                      variant="outline"
+                      className="h-4 border-danger/40 bg-danger/10 px-1.5 text-[10px] text-danger-text"
+                    >
+                      {anomalyCount}
+                    </Badge>
+                  )}
+                </span>
+              ),
+            },
+          ]}
+        />
+      </div>
+
       <div
         id="main-content"
         className="min-h-0 flex-1 overflow-y-auto scroll-stable"
@@ -245,17 +345,19 @@ export function CpaAuthCenterPage({
                 <span>{t("cpaAuth.residentNotRunning")}</span>
               </div>
               <div className="flex items-center gap-2">
-                <Button
-                  variant="solid"
-                  size="compact"
-                  disabled={restartResident.isPending}
-                  onClick={() => void restartResident.mutateAsync()}
-                >
-                  {restartResident.isPending && (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  )}
-                  {t("cpaCore.restartResident")}
-                </Button>
+                {canRestart && (
+                  <Button
+                    variant="solid"
+                    size="compact"
+                    disabled={restartResident.isPending}
+                    onClick={() => void restartResident.mutateAsync()}
+                  >
+                    {restartResident.isPending && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    )}
+                    {t("cpaCore.restartResident")}
+                  </Button>
+                )}
                 {onOpenRoutingSettings && (
                   <Button
                     variant="neutral"
@@ -270,144 +372,197 @@ export function CpaAuthCenterPage({
             </div>
           )}
 
-          <OpenBrowserToggle />
+          {tab === "accounts" && (
+            <>
+              <OpenBrowserToggle />
 
-          {/* Built-in CPA OAuth Providers + Vertex Import */}
-          <section className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="m-0 text-strong font-semibold text-fg-1">
-                {t("cpaAuth.providers.builtinTitle")}
-              </h2>
-              <span className="text-caption text-fg-3">
-                {t("cpaAuth.providers.builtinHint")}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-              {CPA_BUILTIN_OAUTH_PROVIDERS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  disabled={!residentRunning}
-                  onClick={() =>
-                    setOauthTarget({
-                      provider: p.id,
-                      providerLabel: p.label,
-                      mode: "oauth",
-                    })
-                  }
-                  className="flex items-center justify-between gap-2 rounded-panel border border-border bg-surface px-3.5 py-2.5 text-start transition-colors hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <div className="min-w-0">
-                    <div className="truncate text-body font-medium text-fg-1">
-                      {p.label}
-                    </div>
-                    <div className="text-[11px] text-fg-3">
-                      {p.flowHint === "device"
-                        ? t("cpaAuth.providers.deviceFlow")
-                        : t("cpaAuth.providers.browserFlow")}
-                    </div>
-                  </div>
-                  <LogIn className="h-4 w-4 shrink-0 text-fg-3" />
-                </button>
-              ))}
-
-              <button
-                type="button"
-                disabled={!residentRunning}
-                onClick={() => setVertexOpen(true)}
-                className="flex items-center justify-between gap-2 rounded-panel border border-border bg-surface px-3.5 py-2.5 text-start transition-colors hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <div className="min-w-0">
-                  <div className="truncate text-body font-medium text-fg-1">
-                    Vertex AI
-                  </div>
-                  <div className="text-[11px] text-fg-3">
-                    {t("cpaAuth.providers.jsonImport")}
-                  </div>
+              {/* Built-in CPA OAuth Providers + Vertex / Auth JSON Import */}
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="m-0 text-strong font-semibold text-fg-1">
+                    {t("cpaAuth.providers.builtinTitle")}
+                  </h2>
+                  <span className="text-caption text-fg-3">
+                    {t("cpaAuth.providers.builtinHint")}
+                  </span>
                 </div>
-                <FileJson className="h-4 w-4 shrink-0 text-fg-3" />
-              </button>
-            </div>
-          </section>
 
-          {/* Dynamically Discovered Plugin OAuth Providers */}
-          <section className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <h2 className="m-0 text-strong font-semibold text-fg-1">
-                  {t("cpaAuth.providers.pluginTitle")}
-                </h2>
-                {pluginOAuthProviders.length > 0 && (
-                  <Badge variant="secondary" className="tabular-nums">
-                    {pluginOAuthProviders.length}
-                  </Badge>
-                )}
-              </div>
-              {onOpenPlugins && (
-                <Button
-                  variant="ghost"
-                  size="compact"
-                  onClick={onOpenPlugins}
-                >
-                  <Puzzle className="h-3.5 w-3.5" />
-                  {t("cpaAuth.providers.managePlugins")}
-                </Button>
-              )}
-            </div>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+                  {CPA_BUILTIN_OAUTH_PROVIDERS.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      disabled={!residentRunning}
+                      onClick={() =>
+                        setOauthTarget({
+                          provider: p.id,
+                          providerLabel: p.label,
+                          mode: "oauth",
+                        })
+                      }
+                      className="flex items-center justify-between gap-2 rounded-panel border border-border bg-surface px-3.5 py-2.5 text-start transition-colors hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-body font-medium text-fg-1">
+                          {p.label}
+                        </div>
+                        <div className="text-[11px] text-fg-3">
+                          {p.flowHint === "device"
+                            ? t("cpaAuth.providers.deviceFlow")
+                            : t("cpaAuth.providers.browserFlow")}
+                        </div>
+                      </div>
+                      <LogIn className="h-4 w-4 shrink-0 text-fg-3" />
+                    </button>
+                  ))}
 
-            {pluginOAuthProviders.length === 0 ? (
-              <div className="rounded-panel border border-dashed border-border bg-surface px-4 py-3 text-caption text-fg-3">
-                {t("cpaAuth.providers.pluginEmpty")}
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-                {pluginOAuthProviders.map((item) => (
                   <button
-                    key={item.key}
                     type="button"
                     disabled={!residentRunning}
-                    onClick={() =>
-                      setOauthTarget({
-                        provider: item.providerId,
-                        providerLabel: item.label,
-                        mode: "oauth",
-                      })
-                    }
+                    onClick={() => setImportDrawerTab("vertex")}
                     className="flex items-center justify-between gap-2 rounded-panel border border-border bg-surface px-3.5 py-2.5 text-start transition-colors hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <div className="min-w-0">
                       <div className="truncate text-body font-medium text-fg-1">
-                        {item.label}
+                        Vertex AI
                       </div>
-                      <div className="truncate text-[11px] text-fg-3">
-                        {item.pluginName}
+                      <div className="text-[11px] text-fg-3">
+                        {t("cpaAuth.providers.jsonImport")}
                       </div>
                     </div>
-                    <LogIn className="h-4 w-4 shrink-0 text-fg-3" />
+                    <FileJson className="h-4 w-4 shrink-0 text-fg-3" />
                   </button>
-                ))}
-              </div>
-            )}
-          </section>
 
-          {/* Managed Credentials List */}
-          <CpaCredentialsList
-            credentials={credentials}
-            isLoading={residentRunning && credentialsQuery.isPending}
-            onStartOAuth={setOauthTarget}
-          />
+                  <button
+                    type="button"
+                    disabled={!residentRunning}
+                    onClick={() => setImportDrawerTab("json")}
+                    className="flex items-center justify-between gap-2 rounded-panel border border-border bg-surface px-3.5 py-2.5 text-start transition-colors hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-body font-medium text-fg-1">
+                        Auth / Session / Sub2API
+                      </div>
+                      <div className="text-[11px] text-fg-3">
+                        {t("cpaAuth.importJson.cardSubtitle")}
+                      </div>
+                    </div>
+                    <FileUp className="h-4 w-4 shrink-0 text-fg-3" />
+                  </button>
+                </div>
+              </section>
+
+              {/* Dynamically Discovered Plugin OAuth Providers */}
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h2 className="m-0 text-strong font-semibold text-fg-1">
+                      {t("cpaAuth.providers.pluginTitle")}
+                    </h2>
+                    {pluginOAuthProviders.length > 0 && (
+                      <Badge variant="secondary" className="tabular-nums">
+                        {pluginOAuthProviders.length}
+                      </Badge>
+                    )}
+                  </div>
+                  {onOpenPlugins && (
+                    <Button
+                      variant="ghost"
+                      size="compact"
+                      onClick={onOpenPlugins}
+                    >
+                      <Puzzle className="h-3.5 w-3.5" />
+                      {t("cpaAuth.providers.managePlugins")}
+                    </Button>
+                  )}
+                </div>
+
+                {pluginOAuthProviders.length === 0 ? (
+                  <div className="rounded-panel border border-dashed border-border bg-surface px-4 py-3 text-caption text-fg-3">
+                    {t("cpaAuth.providers.pluginEmpty")}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+                    {pluginOAuthProviders.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        disabled={!residentRunning}
+                        onClick={() =>
+                          setOauthTarget({
+                            provider: item.providerId,
+                            providerLabel: item.label,
+                            mode: "oauth",
+                          })
+                        }
+                        className="flex items-center justify-between gap-2 rounded-panel border border-border bg-surface px-3.5 py-2.5 text-start transition-colors hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-body font-medium text-fg-1">
+                            {item.label}
+                          </div>
+                          <div className="truncate text-[11px] text-fg-3">
+                            {item.pluginName}
+                          </div>
+                        </div>
+                        <LogIn className="h-4 w-4 shrink-0 text-fg-3" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* Managed Credentials List */}
+              <CpaCredentialsList
+                credentials={credentials}
+                isLoading={residentRunning && credentialsQuery.isPending}
+                privacyMask={privacyMask}
+                onTogglePrivacyMask={() => setPrivacyMask((v) => !v)}
+                onStartOAuth={setOauthTarget}
+                onSelectCredential={(cred) =>
+                  setSelectedCredentialName(cred.name)
+                }
+              />
+            </>
+          )}
+
+          {tab === "model-rules" && (
+            <CpaChannelModelRulesSection
+              credentials={credentials}
+              residentRunning={residentRunning}
+            />
+          )}
+
+          {tab === "inspection" && (
+            <CpaHealthInspectionTab
+              credentials={credentials}
+              privacyMask={privacyMask}
+              onStartOAuth={setOauthTarget}
+              onInspectCredential={(cred) =>
+                setSelectedCredentialName(cred.name)
+              }
+            />
+          )}
         </div>
       </div>
+
+      <CpaCredentialDetailDrawer
+        credential={selectedCredential}
+        privacyMask={privacyMask}
+        plugins={installedPlugins}
+        manifests={manifestsQuery.data ?? {}}
+        onClose={() => setSelectedCredentialName(null)}
+        onStartOAuth={setOauthTarget}
+      />
 
       <CpaOAuthLoginDialog
         target={oauthTarget}
         onClose={() => setOauthTarget(null)}
       />
 
-      <CpaVertexImportDialog
-        isOpen={vertexOpen}
-        onClose={() => setVertexOpen(false)}
+      <CpaAuthImportDrawer
+        activeTab={importDrawerTab}
+        onClose={() => setImportDrawerTab(null)}
       />
     </>
   );

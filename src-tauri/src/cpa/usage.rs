@@ -10,7 +10,7 @@
 use serde_json::Value;
 
 use super::resident::{ClientKeyAttribution, ClientKeyStore};
-use super::runtime::CpaManagementClient;
+use super::runtime::{scrub_log_secrets, CpaManagementClient};
 use crate::database::Database;
 use crate::proxy::usage::{
     calculator::CostCalculator,
@@ -47,6 +47,51 @@ fn as_u32(value: Option<&Value>) -> u32 {
 
 fn as_u64(value: Option<&Value>) -> u64 {
     value.and_then(|v| v.as_u64()).unwrap_or(0)
+}
+
+fn non_empty_str<'a>(value: Option<&'a Value>) -> Option<&'a str> {
+    value
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
+
+fn extract_failure_message(record: &Value) -> String {
+    let fail_code = non_empty_str(record.pointer("/fail/code"));
+    let detail = non_empty_str(record.pointer("/fail/reason"))
+        .or_else(|| non_empty_str(record.pointer("/fail/message")))
+        .or_else(|| non_empty_str(record.pointer("/fail/error/message")))
+        .or_else(|| non_empty_str(record.pointer("/fail/error")))
+        .or_else(|| non_empty_str(record.pointer("/error/message")))
+        .or_else(|| non_empty_str(record.get("error")))
+        .or_else(|| non_empty_str(record.get("error_message")));
+
+    let raw = match (fail_code, detail) {
+        (Some(code), Some(msg)) if !msg.to_ascii_lowercase().contains(&code.to_ascii_lowercase()) => {
+            format!("[{code}] {msg}")
+        }
+        (_, Some(msg)) => msg.to_string(),
+        (Some(code), None) => code.to_string(),
+        (None, None) => return "CPA request failed".to_string(),
+    };
+
+    let sanitized = scrub_log_secrets(&raw);
+    let compact: String = sanitized
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>()
+        .trim()
+        .to_string();
+    if compact.is_empty() {
+        return "CPA request failed".to_string();
+    }
+    const MAX_LEN: usize = 512;
+    if compact.chars().count() > MAX_LEN {
+        let truncated: String = compact.chars().take(MAX_LEN).collect();
+        format!("{truncated}…")
+    } else {
+        compact
+    }
 }
 
 fn extract_token_usage(record: &Value, app_type: &str) -> TokenUsage {
@@ -252,7 +297,7 @@ fn parse_record(
             latency_ms,
             first_token_ms: (ttft_ms > 0).then_some(ttft_ms),
             status_code,
-            error_message: failed.then(|| "CPA request failed".to_string()),
+            error_message: failed.then(|| extract_failure_message(&record)),
             session_id,
             provider_type: Some(provider_name),
             is_streaming: stream,
@@ -515,5 +560,66 @@ mod tests {
         for secret in ["secret111", "secret222", "secret333", "secret444", "secret555"] {
             assert!(!raw_dump.contains(secret));
         }
+    }
+
+    #[test]
+    fn extracts_sanitized_failure_reason_from_usage_record() {
+        let db = Database::memory().unwrap();
+        let store = test_key_store();
+        let records = vec![
+            json!({
+                "execution_id": "exec-fail-detail",
+                "timestamp": "2026-12-18T11:00:00Z",
+                "provider": "claude",
+                "auth_index": "idx-claude-1",
+                "model": "claude-sonnet-4-5",
+                "api_key": "sk-ap-claude-secret111",
+                "latency_ms": 42,
+                "failed": true,
+                "fail": {
+                    "status_code": 429,
+                    "code": "rate_limit_exceeded",
+                    "reason": "Quota exceeded for Bearer secret_bearer_token_999999 with key sk-ant-api03-abcdef1234567890"
+                }
+            }),
+            json!({
+                "execution_id": "exec-fail-fallback",
+                "timestamp": "2026-12-18T11:00:01Z",
+                "provider": "codex",
+                "auth_index": "idx-codex-2",
+                "model": "gpt-5",
+                "api_key": "sk-ap-codex-secret222",
+                "latency_ms": 15,
+                "failed": true,
+                "fail": { "status_code": 502 }
+            }),
+        ];
+
+        assert_eq!(ingest_usage_records(&db, &store, records).unwrap(), 2);
+
+        let conn = db.conn.lock().unwrap();
+        let (provider_id, err_msg): (String, Option<String>) = conn
+            .query_row(
+                "SELECT provider_id, error_message FROM proxy_request_logs WHERE request_id = 'cpa:claude:exec-fail-detail'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(provider_id, "cpa:claude:idx-claude-1");
+        let msg = err_msg.expect("error message stored");
+        assert!(msg.contains("[rate_limit_exceeded]"), "msg: {msg}");
+        assert!(msg.contains("Quota exceeded"), "msg: {msg}");
+        assert!(!msg.contains("secret_bearer_token_999999"), "msg: {msg}");
+        assert!(!msg.contains("abcdef1234567890"), "msg: {msg}");
+        assert!(msg.contains("[REDACTED]"), "msg: {msg}");
+
+        let fallback_msg: Option<String> = conn
+            .query_row(
+                "SELECT error_message FROM proxy_request_logs WHERE request_id = 'cpa:codex:exec-fail-fallback'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(fallback_msg.as_deref(), Some("CPA request failed"));
     }
 }

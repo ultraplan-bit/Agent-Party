@@ -17,7 +17,9 @@ const DOWNLOAD_LIMIT: usize = 64 * 1024 * 1024;
 const EXECUTABLE_LIMIT: u64 = 128 * 1024 * 1024;
 const LICENSE_LIMIT: u64 = 32 * 1024;
 const MANIFEST_LIMIT: u64 = 4 * 1024;
+const BUNDLED_CHECKSUMS_LIMIT: u64 = 16 * 1024;
 const MANIFEST_FILE: &str = ".core-manifest.json";
+const BUNDLED_CHECKSUMS_FILE: &str = "bundled-checksums.json";
 /// Windows release ZIPs package `LICENSE` with CRLF line endings.
 const LICENSE_DIGEST_WINDOWS: &str =
     "93df585e5fa07ead6d47a3ab2dbdf0255782a39fe830022c0274a70394223cc8";
@@ -150,6 +152,43 @@ struct CoreManifest {
     executable_sha256: String,
     license_sha256: String,
     installed_at: String,
+}
+
+/// Digests for macOS `.app`-bundled CPA tarballs whose `cli-proxy-api` Mach-O binary was
+/// re-signed with the app's Apple Developer ID & Hardened Runtime entitlements prior to
+/// notarization. This file lives inside `Contents/Resources/cpa-core/` and is sealed by
+/// the `.app` bundle's own Apple code signature.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BundledChecksumEntry {
+    asset_name: String,
+    archive_sha256: String,
+    executable_sha256: String,
+    license_sha256: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BundledChecksums {
+    version: String,
+    entries: Vec<BundledChecksumEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ExpectedDigests {
+    archive: String,
+    executable: Option<String>,
+    license: String,
+}
+
+impl ExpectedDigests {
+    fn from_artifact(artifact: &Artifact<'_>) -> Self {
+        Self {
+            archive: artifact.archive.to_string(),
+            executable: artifact.executable.map(str::to_string),
+            license: artifact.license.to_string(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -346,10 +385,89 @@ fn is_sha256_hex(value: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
+/// Read signed-bundle digests from `<resource_dir>/cpa-core/bundled-checksums.json` on macOS.
+/// Only macOS `.app` bundles re-sign the bundled `cli-proxy-api` binary for Apple notarization;
+/// Windows, Linux, and online downloads always use the hardcoded upstream digests.
+fn read_macos_bundled_digests(
+    resource_dir: Option<&Path>,
+    artifact: &Artifact<'_>,
+) -> Result<Option<ExpectedDigests>, String> {
+    if !artifact.target.starts_with("macos-") {
+        return Ok(None);
+    }
+    let Some(res_dir) = resource_dir else {
+        return Ok(None);
+    };
+    let checksums_path = res_dir.join("cpa-core").join(BUNDLED_CHECKSUMS_FILE);
+    match fs::symlink_metadata(&checksums_path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("Inspect bundled CPA checksums: {error}")),
+        Ok(_) => {}
+    }
+
+    let bytes = read_regular_file(&checksums_path, BUNDLED_CHECKSUMS_LIMIT)?;
+    let parsed: BundledChecksums = serde_json::from_slice(&bytes)
+        .map_err(|_| "Bundled CPA checksums manifest is invalid".to_string())?;
+    if parsed.version != CORE_VERSION {
+        return Err("Bundled CPA checksums version does not match the pinned release".into());
+    }
+    let Some(entry) = parsed
+        .entries
+        .into_iter()
+        .find(|item| item.asset_name == artifact.asset_name)
+    else {
+        return Err("Bundled CPA checksums manifest is missing the current platform entry".into());
+    };
+    if !is_sha256_hex(&entry.archive_sha256)
+        || !is_sha256_hex(&entry.executable_sha256)
+        || entry.license_sha256 != artifact.license
+    {
+        return Err("Bundled CPA checksums manifest contains invalid digests".into());
+    }
+
+    Ok(Some(ExpectedDigests {
+        archive: entry.archive_sha256,
+        executable: Some(entry.executable_sha256),
+        license: artifact.license.to_string(),
+    }))
+}
+
+fn expected_digests_for_resource_dir(
+    resource_dir: Option<&Path>,
+    artifact: &Artifact<'_>,
+) -> Result<ExpectedDigests, String> {
+    if let Some(digests) = read_macos_bundled_digests(resource_dir, artifact)? {
+        return Ok(digests);
+    }
+    Ok(ExpectedDigests::from_artifact(artifact))
+}
+
+fn digests_for_archive_path(
+    archive_path: &Path,
+    resource_dir: Option<&Path>,
+    artifact: &Artifact<'_>,
+) -> Result<ExpectedDigests, String> {
+    if let Some(res_dir) = resource_dir {
+        if archive_path == res_dir.join("cpa-core").join(artifact.asset_name) {
+            return expected_digests_for_resource_dir(Some(res_dir), artifact);
+        }
+    }
+    Ok(ExpectedDigests::from_artifact(artifact))
+}
+
 /// Returns `Ok(true)` if `directory` holds a checksum-verified installation of `CORE_VERSION`.
 /// Returns `Ok(false)` if missing or if an older release version is present (eligible for auto-upgrade).
 /// Returns `Err` if files for the current version are tampered or paths are invalid.
+#[cfg(test)]
 fn verified_at(directory: &Path, artifact: &Artifact<'_>) -> Result<bool, String> {
+    verified_at_with_digests(directory, artifact, &ExpectedDigests::from_artifact(artifact))
+}
+
+fn verified_at_with_digests(
+    directory: &Path,
+    artifact: &Artifact<'_>,
+    expected: &ExpectedDigests,
+) -> Result<bool, String> {
     if !regular_directory(directory)? {
         return Ok(false);
     }
@@ -361,8 +479,7 @@ fn verified_at(directory: &Path, artifact: &Artifact<'_>) -> Result<bool, String
     }
     if manifest.target != artifact.target
         || manifest.asset_name != artifact.asset_name
-        || manifest.archive_sha256 != artifact.archive
-        || manifest.license_sha256 != artifact.license
+        || manifest.license_sha256 != expected.license
         || !is_sha256_hex(&manifest.executable_sha256)
     {
         return Err(
@@ -370,7 +487,30 @@ fn verified_at(directory: &Path, artifact: &Artifact<'_>) -> Result<bool, String
                 .into(),
         );
     }
-    let expected_exe = match artifact.executable {
+    if manifest.archive_sha256 != expected.archive {
+        // On macOS, smoothly upgrade an intact upstream-unsigned install of the same
+        // CORE_VERSION when a notarized `.app` bundle provides a signed archive.
+        let is_intact_upstream_install = artifact.target.starts_with("macos-")
+            && manifest.archive_sha256 == artifact.archive
+            && artifact
+                .executable
+                .is_some_and(|exe| manifest.executable_sha256 == exe)
+            && check_payload(
+                &directory.join(artifact.executable_name),
+                &manifest.executable_sha256,
+                EXECUTABLE_LIMIT,
+            )
+            .is_ok()
+            && check_payload(&directory.join("LICENSE"), artifact.license, LICENSE_LIMIT).is_ok();
+        if is_intact_upstream_install {
+            return Ok(false);
+        }
+        return Err(
+            "CPA installation manifest does not match the pinned release; existing data was preserved"
+                .into(),
+        );
+    }
+    let expected_exe = match expected.executable.as_deref() {
         Some(pinned) => {
             if manifest.executable_sha256 != pinned {
                 return Err(
@@ -387,7 +527,7 @@ fn verified_at(directory: &Path, artifact: &Artifact<'_>) -> Result<bool, String
         expected_exe,
         EXECUTABLE_LIMIT,
     )?;
-    check_payload(&directory.join("LICENSE"), artifact.license, LICENSE_LIMIT)?;
+    check_payload(&directory.join("LICENSE"), &expected.license, LICENSE_LIMIT)?;
     Ok(true)
 }
 
@@ -401,7 +541,9 @@ pub fn installed_binary() -> Result<PathBuf, String> {
             return Err("CPA core is not installed. Repair it in Settings → Local routing".into());
         }
     }
-    if !verified_at(&directory, artifact)? {
+    let resource_dir = stored_resource_dir();
+    let expected = expected_digests_for_resource_dir(resource_dir.as_deref(), artifact)?;
+    if !verified_at_with_digests(&directory, artifact, &expected)? {
         return Err("CPA core is not installed. Repair it in Settings → Local routing".into());
     }
     let exe_path = directory.join(artifact.executable_name);
@@ -443,7 +585,8 @@ fn status_with_resource_dir(resource_dir: Option<&Path>) -> Result<CoreStatus, S
             });
         }
     }
-    let installed = verified_at(&directory, artifact)?;
+    let expected = expected_digests_for_resource_dir(resource_dir, artifact)?;
+    let installed = verified_at_with_digests(&directory, artifact, &expected)?;
     Ok(CoreStatus {
         installed,
         bundled,
@@ -490,20 +633,31 @@ fn ensure_bundled_core_at(
             target: current_target_label(),
         });
     };
-    if matches!(verified_at(directory, artifact), Ok(true)) {
-        return status_with_resource_dir(resource_dir);
+    ensure_bundled_core_for_artifact(directory, resource_dir, artifact)?;
+    status_with_resource_dir(resource_dir)
+}
+
+fn ensure_bundled_core_for_artifact(
+    directory: &Path,
+    resource_dir: Option<&Path>,
+    artifact: &Artifact<'_>,
+) -> Result<(), String> {
+    let expected = expected_digests_for_resource_dir(resource_dir, artifact)?;
+    if matches!(verified_at_with_digests(directory, artifact, &expected), Ok(true)) {
+        return Ok(());
     }
     let Some(archive_path) = find_bundled_archive(resource_dir, artifact) else {
-        return status_with_resource_dir(resource_dir);
+        return Ok(());
     };
+    let archive_expected = digests_for_archive_path(&archive_path, resource_dir, artifact)?;
     let bytes = read_regular_file(&archive_path, DOWNLOAD_LIMIT as u64)?;
-    reinstall_archive(&bytes, directory, artifact)?;
+    reinstall_archive_with_digests(&bytes, directory, artifact, &archive_expected)?;
     log::info!(
         "CPA v{} core extracted from bundled archive ({})",
         CORE_VERSION,
         archive_path.display()
     );
-    status_with_resource_dir(resource_dir)
+    Ok(())
 }
 
 async fn download_artifact(artifact: &Artifact<'_>) -> Result<Vec<u8>, String> {
@@ -578,20 +732,24 @@ pub async fn reinstall_cpa_core(state: tauri::State<'_, AppState>) -> Result<Cor
         .ok_or("CPA bundled installation is not supported on this platform/architecture")?;
 
     let resource_dir = stored_resource_dir();
-    let bundled_bytes = {
+    let bundled_payload = {
         let resource_dir = resource_dir.clone();
-        tokio::task::spawn_blocking(move || -> Option<Vec<u8>> {
+        tokio::task::spawn_blocking(move || -> Option<(Vec<u8>, ExpectedDigests)> {
             let path = find_bundled_archive(resource_dir.as_deref(), artifact)?;
+            let expected = digests_for_archive_path(&path, resource_dir.as_deref(), artifact).ok()?;
             let bytes = read_regular_file(&path, DOWNLOAD_LIMIT as u64).ok()?;
-            (digest(&bytes) == artifact.archive).then_some(bytes)
+            (digest(&bytes) == expected.archive).then_some((bytes, expected))
         })
         .await
         .map_err(|e| format!("Inspect bundled CPA archive: {e}"))?
     };
 
-    let bytes = match bundled_bytes {
-        Some(bytes) => bytes,
-        None => download_artifact(artifact).await?,
+    let (bytes, expected) = match bundled_payload {
+        Some(payload) => payload,
+        None => (
+            download_artifact(artifact).await?,
+            ExpectedDigests::from_artifact(artifact),
+        ),
     };
 
     let resident_was_running = state.resident_cpa.is_running().await;
@@ -599,11 +757,12 @@ pub async fn reinstall_cpa_core(state: tauri::State<'_, AppState>) -> Result<Cor
     let _ = state.resident_cpa.stop().await;
 
     let directory = core_dir();
-    let install_result =
-        tokio::task::spawn_blocking(move || reinstall_archive(&bytes, &directory, artifact))
-            .await
-            .map_err(|e| format!("Repair CPA core: {e}"))
-            .and_then(|result| result.map_err(|error| format!("Repair CPA core: {error}")));
+    let install_result = tokio::task::spawn_blocking(move || {
+        reinstall_archive_with_digests(&bytes, &directory, artifact, &expected)
+    })
+    .await
+    .map_err(|e| format!("Repair CPA core: {e}"))
+    .and_then(|result| result.map_err(|error| format!("Repair CPA core: {error}")));
     if let Err(error) = install_result {
         if resident_was_running {
             if let Err(restart_error) = state.resident_cpa.ensure_started().await {
@@ -824,24 +983,46 @@ fn extract_targz_payloads(
 
 #[cfg(test)]
 fn install_archive(bytes: &[u8], directory: &Path, artifact: &Artifact<'_>) -> Result<(), String> {
-    install_archive_inner(bytes, directory, artifact, false)
+    install_archive_inner(
+        bytes,
+        directory,
+        artifact,
+        &ExpectedDigests::from_artifact(artifact),
+        false,
+    )
 }
 
+#[cfg(test)]
 fn reinstall_archive(
     bytes: &[u8],
     directory: &Path,
     artifact: &Artifact<'_>,
 ) -> Result<(), String> {
-    install_archive_inner(bytes, directory, artifact, true)
+    reinstall_archive_with_digests(
+        bytes,
+        directory,
+        artifact,
+        &ExpectedDigests::from_artifact(artifact),
+    )
+}
+
+fn reinstall_archive_with_digests(
+    bytes: &[u8],
+    directory: &Path,
+    artifact: &Artifact<'_>,
+    expected: &ExpectedDigests,
+) -> Result<(), String> {
+    install_archive_inner(bytes, directory, artifact, expected, true)
 }
 
 fn install_archive_inner(
     bytes: &[u8],
     directory: &Path,
     artifact: &Artifact<'_>,
+    expected: &ExpectedDigests,
     replace: bool,
 ) -> Result<(), String> {
-    if bytes.len() > DOWNLOAD_LIMIT || digest(bytes) != artifact.archive {
+    if bytes.len() > DOWNLOAD_LIMIT || digest(bytes) != expected.archive {
         return Err("CPA archive SHA256 mismatch; nothing was installed".into());
     }
     // Validate and extract payloads before creating any destination directory.
@@ -852,12 +1033,12 @@ fn install_archive_inner(
 
     let exe_digest = digest(&exe_bytes);
     let license_digest = digest(&license_bytes);
-    if let Some(expected_exe) = artifact.executable {
+    if let Some(expected_exe) = expected.executable.as_deref() {
         if exe_digest != expected_exe {
             return Err("CPA extracted file checksum mismatch; nothing was installed".into());
         }
     }
-    if license_digest != artifact.license {
+    if license_digest != expected.license {
         return Err("CPA extracted license checksum mismatch; nothing was installed".into());
     }
 
@@ -866,7 +1047,7 @@ fn install_archive_inner(
         fs::create_dir_all(parent).map_err(|e| format!("Create CPA install directory: {e}"))?;
     }
     if regular_directory(directory)? && !replace {
-        return verified_at(directory, artifact).and_then(|ok| {
+        return verified_at_with_digests(directory, artifact, expected).and_then(|ok| {
             if ok {
                 Ok(())
             } else {
@@ -894,7 +1075,7 @@ fn install_archive_inner(
         version: CORE_VERSION.to_string(),
         target: artifact.target.to_string(),
         asset_name: artifact.asset_name.to_string(),
-        archive_sha256: artifact.archive.to_string(),
+        archive_sha256: expected.archive.clone(),
         executable_sha256: exe_digest,
         license_sha256: license_digest,
         installed_at: chrono::Utc::now().to_rfc3339(),
@@ -1250,5 +1431,114 @@ mod tests {
                 assert_eq!(artifact.license, LICENSE_DIGEST_UNIX);
             }
         }
+    }
+
+    #[test]
+    fn macos_signed_bundle_checksums_verify_upgrade_and_enforce_boundaries() {
+        let temp = tempfile::tempdir().unwrap();
+        let target_dir = temp.path().join("cpa/core");
+        let res_dir = temp.path().join("App.app/Contents/Resources");
+        let res_cpa_dir = res_dir.join("cpa-core");
+        fs::create_dir_all(&res_cpa_dir).unwrap();
+
+        let unsigned_archive = targz_archive(&[
+            ("cli-proxy-api", b"unsigned-upstream-macho", b'0'),
+            ("LICENSE", b"license-lf", b'0'),
+        ]);
+        let signed_archive = targz_archive(&[
+            ("cli-proxy-api", b"apple-signed-macho", b'0'),
+            ("LICENSE", b"license-lf", b'0'),
+        ]);
+        let unsigned_archive_sha = digest(&unsigned_archive);
+        let unsigned_exe_sha = digest(b"unsigned-upstream-macho");
+        let signed_archive_sha = digest(&signed_archive);
+        let signed_exe_sha = digest(b"apple-signed-macho");
+        let license_sha = digest(b"license-lf");
+
+        let artifact = Artifact {
+            target: "macos-aarch64",
+            asset_name: "CLIProxyAPI_8.1.29_darwin_aarch64.tar.gz",
+            url: "https://example.invalid/cpa-darwin.tar.gz",
+            kind: ArchiveKind::TarGz,
+            executable_name: "cli-proxy-api",
+            archive: &unsigned_archive_sha,
+            executable: Some(&unsigned_exe_sha),
+            license: &license_sha,
+        };
+
+        // 1. Pre-install intact upstream unsigned binary.
+        install_archive(&unsigned_archive, &target_dir, &artifact).unwrap();
+        assert!(verified_at(&target_dir, &artifact).unwrap());
+
+        // 2. Stage signed tarball + bundled-checksums.json inside Contents/Resources/cpa-core/.
+        fs::write(res_cpa_dir.join(artifact.asset_name), &signed_archive).unwrap();
+        let checksums = BundledChecksums {
+            version: CORE_VERSION.to_string(),
+            entries: vec![BundledChecksumEntry {
+                asset_name: artifact.asset_name.to_string(),
+                archive_sha256: signed_archive_sha.clone(),
+                executable_sha256: signed_exe_sha.clone(),
+                license_sha256: license_sha.clone(),
+            }],
+        };
+        fs::write(
+            res_cpa_dir.join(BUNDLED_CHECKSUMS_FILE),
+            serde_json::to_vec_pretty(&checksums).unwrap(),
+        )
+        .unwrap();
+
+        // 3. Intact upstream install is eligible for automatic replacement by the signed bundle.
+        let signed_expected =
+            expected_digests_for_resource_dir(Some(&res_dir), &artifact).unwrap();
+        assert_eq!(signed_expected.archive, signed_archive_sha);
+        assert_eq!(
+            signed_expected.executable.as_deref(),
+            Some(signed_exe_sha.as_str())
+        );
+        assert!(!verified_at_with_digests(&target_dir, &artifact, &signed_expected).unwrap());
+
+        ensure_bundled_core_for_artifact(&target_dir, Some(&res_dir), &artifact).unwrap();
+        assert!(verified_at_with_digests(&target_dir, &artifact, &signed_expected).unwrap());
+        assert_eq!(
+            fs::read(target_dir.join("cli-proxy-api")).unwrap(),
+            b"apple-signed-macho"
+        );
+
+        // 4. Tampering with the installed signed binary still fails verification.
+        fs::write(target_dir.join("cli-proxy-api"), b"tampered").unwrap();
+        assert!(verified_at_with_digests(&target_dir, &artifact, &signed_expected).is_err());
+
+        // 5. External archive outside resource_dir never inherits bundled-checksums.json.
+        let external_path = temp.path().join("cache").join(artifact.asset_name);
+        let external_expected =
+            digests_for_archive_path(&external_path, Some(&res_dir), &artifact).unwrap();
+        assert_eq!(external_expected.archive, unsigned_archive_sha);
+
+        // 6. Non-macOS targets ignore bundled-checksums.json completely.
+        let linux_artifact = Artifact {
+            target: "linux-x86_64",
+            asset_name: artifact.asset_name,
+            ..artifact
+        };
+        assert!(read_macos_bundled_digests(Some(&res_dir), &linux_artifact)
+            .unwrap()
+            .is_none());
+
+        // 7. Mismatched LICENSE digest in bundled-checksums.json is rejected.
+        let bad_checksums = BundledChecksums {
+            version: CORE_VERSION.to_string(),
+            entries: vec![BundledChecksumEntry {
+                asset_name: artifact.asset_name.to_string(),
+                archive_sha256: signed_archive_sha,
+                executable_sha256: signed_exe_sha,
+                license_sha256: digest(b"forged-license"),
+            }],
+        };
+        fs::write(
+            res_cpa_dir.join(BUNDLED_CHECKSUMS_FILE),
+            serde_json::to_vec_pretty(&bad_checksums).unwrap(),
+        )
+        .unwrap();
+        assert!(read_macos_bundled_digests(Some(&res_dir), &artifact).is_err());
     }
 }

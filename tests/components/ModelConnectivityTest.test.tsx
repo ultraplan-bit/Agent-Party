@@ -158,10 +158,11 @@ describe("ModelConnectivityTestDialog", () => {
       },
     };
 
+    const onOpenChange = vi.fn();
     render(
       <ModelConnectivityTestDialog
         open
-        onOpenChange={vi.fn()}
+        onOpenChange={onOpenChange}
         appId="codex"
         provider={provider}
       />,
@@ -188,5 +189,11 @@ describe("ModelConnectivityTestDialog", () => {
       }),
     );
     expect(await screen.findByText("OK")).toBeVisible();
+
+    // Verify mouse-accessible close controls exist and dismiss the drawer
+    const closeButtons = screen.getAllByRole("button", { name: "common.close" });
+    expect(closeButtons.length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(closeButtons[0]);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });

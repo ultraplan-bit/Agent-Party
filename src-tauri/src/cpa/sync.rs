@@ -371,7 +371,7 @@ pub(crate) fn collect_sync_context(
 
 // Serialize the complete read/compile/write pass. Locking only the CPA config write allows an
 // older database snapshot to finish after a newer sync and restore removed provider groups.
-static CPA_PROVIDER_SYNC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub(crate) static CPA_PROVIDER_SYNC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -786,16 +786,21 @@ pub(crate) async fn compile_ap_api_keys_with_context(
             }
         };
         if let Some(url) = base_url.as_deref() {
-            if let Err(err) =
-                crate::proxy::upstream_guard::reject_self_forwarding(url, listen_address, listen_port)
-                    .await
-            {
-                summary.skipped.push(CpaSyncSkipped {
-                    provider_id: provider.id.clone(),
-                    provider_name: provider.name.clone(),
-                    reason: err.to_string(),
-                });
-                continue;
+            if listen_port > 0 {
+                if let Err(err) = crate::proxy::upstream_guard::reject_self_forwarding(
+                    url,
+                    listen_address,
+                    listen_port,
+                )
+                .await
+                {
+                    summary.skipped.push(CpaSyncSkipped {
+                        provider_id: provider.id.clone(),
+                        provider_name: provider.name.clone(),
+                        reason: err.to_string(),
+                    });
+                    continue;
+                }
             }
         }
 
@@ -885,9 +890,22 @@ pub fn merge_api_keys_section(
     Value::Object(merged)
 }
 
-/// One-way hot sync from Agent Party's unified provider library to the running resident CPA
-/// daemon's `/v8/management/config/api-keys`. No-op if resident CPA is not currently running.
+/// One-way hot sync from Agent Party's unified provider library to the running CPA
+/// daemon's `/v8/management/config/api-keys`.
+/// Automatically skipped in remote mode when `sync_provider_pool` is disabled.
 pub async fn sync_providers_to_cpa(
+    db: &Database,
+    resident: &ResidentCpaManager,
+) -> Result<CpaSyncSummary, String> {
+    if !resident.should_auto_sync_provider_pool().await {
+        return Ok(CpaSyncSummary::default());
+    }
+    sync_providers_to_cpa_force(db, resident).await
+}
+
+/// Explicit one-way hot sync of `"ap:*"` groups into CPA `/v8/management/config/api-keys`,
+/// used by manual user-triggered sync even in remote mode.
+pub async fn sync_providers_to_cpa_force(
     db: &Database,
     resident: &ResidentCpaManager,
 ) -> Result<CpaSyncSummary, String> {
@@ -896,8 +914,22 @@ pub async fn sync_providers_to_cpa(
         return Ok(CpaSyncSummary::default());
     };
     let server_cfg = resident.server_config().await;
-    let (ap_buckets, summary) =
-        compile_db_api_keys(db, &server_cfg.listen_address, server_cfg.listen_port).await?;
+    let (guard_host, guard_port) = if server_cfg.is_remote() {
+        let origin = server_cfg
+            .effective_remote_inference_url()
+            .unwrap_or_default();
+        if let Ok(parsed) = url::Url::parse(&origin) {
+            (
+                parsed.host_str().unwrap_or("").to_string(),
+                parsed.port_or_known_default().unwrap_or(0),
+            )
+        } else {
+            (String::new(), 0)
+        }
+    } else {
+        (server_cfg.listen_address.clone(), server_cfg.listen_port)
+    };
+    let (ap_buckets, summary) = compile_db_api_keys(db, &guard_host, guard_port).await?;
 
     management
         .update_config_with_etag(|config| {
@@ -1166,5 +1198,26 @@ mod tests {
         let reloaded = db.get_unified_provider("p-keep").unwrap().unwrap();
         assert_eq!(reloaded.name, "Renamed in Claude Tab");
         assert_eq!(reloaded.connection.cpa_pool, unified.connection.cpa_pool);
+    }
+
+    #[tokio::test]
+    async fn compiles_tristate_disable_cooling_accurately() {
+        let mut p_inherit = sample_provider("p-inh", ProviderProtocol::Anthropic, "https://a.test");
+        p_inherit.connection.cpa_pool.as_mut().unwrap().disable_cooling = None;
+
+        let mut p_force_on = sample_provider("p-on", ProviderProtocol::Anthropic, "https://b.test");
+        p_force_on.connection.cpa_pool.as_mut().unwrap().disable_cooling = Some(false);
+
+        let mut p_force_off = sample_provider("p-off", ProviderProtocol::Anthropic, "https://c.test");
+        p_force_off.connection.cpa_pool.as_mut().unwrap().disable_cooling = Some(true);
+
+        let (buckets, summary) =
+            compile_ap_api_keys(&[p_inherit, p_force_on, p_force_off], "127.0.0.1", 8317).await;
+        assert_eq!(summary.synced_count, 3);
+        let claude = &buckets["claude"];
+        let find = |name: &str| claude.iter().find(|e| e["name"] == name).unwrap();
+        assert!(find("ap:p-inh").get("disable-cooling").is_none());
+        assert_eq!(find("ap:p-on")["disable-cooling"], json!(false));
+        assert_eq!(find("ap:p-off")["disable-cooling"], json!(true));
     }
 }

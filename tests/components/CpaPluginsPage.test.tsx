@@ -120,7 +120,7 @@ describe("CpaPluginsPage", () => {
 
         if (
           req.method === "POST" &&
-          req.path === "/v8/management/plugins/store/new-oauth/install"
+          req.path.startsWith("/v8/management/plugins/store/new-oauth/install")
         ) {
           return HttpResponse.json({
             status: 200,
@@ -200,7 +200,7 @@ describe("CpaPluginsPage", () => {
         managementCalls.some(
           (c) =>
             c.method === "POST" &&
-            c.path === "/v8/management/plugins/store/new-oauth/install",
+            c.path.startsWith("/v8/management/plugins/store/new-oauth/install"),
         ),
       ).toBe(true);
     });

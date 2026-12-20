@@ -40,7 +40,39 @@
     "listenPortAria": "CPA 수신 포트",
     "applyListenConfig": "적용 후 재시작",
     "listenConfigSaved": "CPA 수신 설정이 저장되고 코어가 재시작되었습니다.",
-    "invalidPort": "포트는 1024에서 65535 사이의 정수여야 합니다."
+    "invalidPort": "포트는 1024에서 65535 사이의 정수여야 합니다.",
+    "mode": {
+      "description": "Run the bundled local resident CPA daemon or connect to a remote CPA v8 / CPAMP instance.",
+      "label": "CPA Connection Mode",
+      "local": "Local Built-in",
+      "localBadge": "Local",
+      "remote": "Remote CPA v8",
+      "remoteBadge": "Remote"
+    },
+    "remote": {
+      "clientApiKey": "Local Agent Client API Key (clientApiKey)",
+      "clientApiKeyPlaceholder": "Leave blank to auto-detect from remote CPA access.api-keys",
+      "connected": "Connected to Remote CPA {{version}}",
+      "connecting": "Connecting to remote CPA...",
+      "disconnected": "Remote CPA connection error",
+      "drainUsageQueue": "Drain remote CPA usage queue into local SQLite",
+      "drainUsageQueueWarning": "Off by default: CPA usage queue is destructive on read. Keep off if remote CPAMP or another client is already collecting usage.",
+      "idle": "Remote CPA disconnected",
+      "inferenceUrl": "Inference URL (leave empty to reuse management URL)",
+      "managementKey": "Management Key (managementKey)*",
+      "managementUrl": "Remote Management URL (managementUrl)*",
+      "managementUrlPlaceholder": "https://cpa.example.com:8317 or reverse proxy prefix",
+      "manualSyncPool": "Sync ap: provider groups now",
+      "missingCredentials": "Management URL and management key are required",
+      "poolSynced": "Synced {{count}} ap: provider group(s) to CPA",
+      "saveAndConnect": "Save & Connect Remote CPA",
+      "savedAndConnected": "Switched to remote CPA mode and connected",
+      "syncProviderPool": "Auto-sync local provider pool to remote CPA (ap: groups only)",
+      "syncProviderPoolHint": "Off by default to protect remote team configs; only ap: prefixed groups are ever managed.",
+      "testConnection": "Test connection",
+      "testResultSummary": "Connected · CPA {{version}} · {{plugin}}",
+      "testSuccess": "Connected to remote CPA {{version}}"
+    }
   },
   "app": {
     "title": "Agent Party",
@@ -94,7 +126,8 @@
     "collapse": "접기",
     "more": "더 보기",
     "retry": "다시 시도",
-    "required": "필수"
+    "required": "필수",
+    "expand": "Expand"
   },
   "guidedPermissions": {
     "sandbox_mode": "파일 접근 범위",
@@ -4974,7 +5007,12 @@
     "exitAllTitle": "모든 앱을 직접 연결로 되돌리시겠습니까?",
     "exitAllMessage": "로컬 프록시 모드인 모든 앱에 직접 연결 설정을 복원한 후 프록시 서비스를 중지합니다. 기본 경로, 대기열 및 통합 목록은 유지됩니다.",
     "exitAllConfirm": "모두 직접 연결로 되돌리기",
-    "failoverHelp": "각 Agent의 시간 제한과 재시도를 설정합니다. 대기열은 각 Agent 페이지의 로컬 프록시에서 관리합니다."
+    "failoverHelp": "각 Agent의 시간 제한과 재시도를 설정합니다. 대기열은 각 Agent 페이지의 로컬 프록시에서 관리합니다.",
+    "tabs": {
+      "gateway": "라우팅 및 게이트웨이",
+      "logs": "로그 및 진단",
+      "config": "고급 설정 (JSON/YAML)"
+    }
   },
   "quota": {
     "tierShort": "{{label}} {{value}}%",
@@ -5762,7 +5800,14 @@
     "forceModelPrefixHint": "When enabled, unprefixed model requests only route to credentials without a prefix.",
     "retryTitle": "Retry & Cooldown",
     "requestRetry": "Retry rounds",
-    "disableCooling": "Disable global failure cooldown"
+    "disableCooling": "Disable global failure cooldown",
+    "maxRetryCredentials": "Max retry credentials",
+    "saveCooldownStatus": "Persist cooldown status (save-cooldown-status)",
+    "saveCooldownStatusHint": "Keep active credential cooldown windows across CPA restarts",
+    "sessionAffinitySubagents": "Share session affinity with subagents (session-affinity-subagents)",
+    "sessionAffinitySubagentsHint": "Subagent requests inherit parent session affinity to maximize prompt cache reuse",
+    "transientErrorCooldown": "Transient error cooldown (seconds)",
+    "transientErrorCooldownHint": "Cooldown duration for 5xx/timeout errors (0 uses CPA default)"
   },
   "cpaHealth": {
     "degradedTitle": "CPA에서 {{count}}개의 자격 증명이 쿨다운 또는 오류 상태입니다",
@@ -5912,7 +5957,11 @@
       "modelsPlaceholder": "deepseek-v4-pro, glm-4.7=sonnet",
       "excludedModels": "Excluded models (comma-separated, supports * wildcards)",
       "proxyUrlPlaceholder": "socks5://127.0.0.1:1080 or direct",
-      "requestRetryPlaceholder": "Inherit global"
+      "requestRetryPlaceholder": "Inherit global",
+      "coolingForceDisable": "Force disable failure cooldown",
+      "coolingForceEnable": "Force enable failure cooldown",
+      "coolingInherit": "Inherit global cooldown policy",
+      "coolingPolicy": "Failure cooldown policy (disable-cooling)"
     }
   },
   "cpaAuth": {
@@ -5978,7 +6027,8 @@
       "title": "Managed Credentials",
       "searchPlaceholder": "Search email, account, provider, or note…",
       "empty": "No CPA credentials yet. Choose a provider above to sign in.",
-      "noMatches": "No matching credentials found."
+      "noMatches": "No matching credentials found.",
+      "allChannels": "All channels"
     },
     "status": {
       "active": "Active",
@@ -6018,31 +6068,29 @@
       "affinityReleased": "Released {{count}} session affinity binding(s)",
       "settings": "Routing Settings",
       "models": "Models",
-      "deleted": "Credential deleted"
+      "deleted": "Credential deleted",
+      "details": "Details",
+      "disable": "Disable",
+      "enable": "Enable"
     },
     "settings": {
-      "title": "Credential Routing Settings",
       "prefix": "Model Prefix",
-      "prefixHint": "Route <prefix>/<model> requests to this credential and strip the prefix automatically",
       "note": "Note",
-      "notePlaceholder": "e.g. Primary / Team plan",
       "priority": "Priority",
       "weight": "Weight",
       "requestRetry": "Request Retry",
       "inheritGlobal": "Empty inherits global",
       "proxyUrl": "Credential Proxy URL",
       "excludedModels": "Excluded Models (one per line or comma-separated)",
-      "excludedModelsPlaceholder": "e.g. claude-opus-4-1",
       "modelAliases": "Model Aliases",
       "addAlias": "Add Alias",
-      "noAliases": "No model aliases configured.",
       "upstreamModel": "Upstream model",
       "publicAlias": "Public alias",
       "invalidNumber": "Please enter a valid integer",
       "invalidWeight": "Weight must be a positive integer",
-      "loadFailed": "Failed to load credential settings",
       "saved": "Credential settings saved",
-      "saveFailed": "Failed to save credential settings"
+      "saveFailed": "Failed to save credential settings",
+      "disableCooling": "Per-credential cooling policy (disable_cooling)"
     },
     "models": {
       "title": "Available Models",
@@ -6052,6 +6100,115 @@
     "delete": {
       "title": "Delete Credential",
       "message": "Delete credential \"{{name}}\"? This permanently removes the credential file from the resident CPA core."
+    },
+    "batch": {
+      "clearSelection": "Clear selection",
+      "delete": "Delete selected",
+      "disable": "Disable selected",
+      "enable": "Enable selected",
+      "resetCooldown": "Clear cooldown",
+      "verify": "Verify selected"
+    },
+    "channelRules": {
+      "addExcludedPlaceholder": "Model name or wildcard (comma separated), press Enter",
+      "aliasesHint": "Map upstream models to public aliases; fork keeps original name, force-mapping overrides.",
+      "aliasesSaved": "Channel model aliases saved",
+      "aliasesTitle": "Channel Model Aliases (oauth.model-alias)",
+      "candidateModels": "Aggregated {{count}} candidate models for this channel (click to exclude)",
+      "excludedHint": "Models or wildcards listed here will not route to OAuth credentials in this channel.",
+      "excludedSaved": "Channel excluded models saved",
+      "excludedTitle": "Channel Excluded Models (oauth.excluded-models)",
+      "noAliases": "No model alias rules for this channel",
+      "noExcluded": "No excluded models for this channel",
+      "searchPlaceholder": "Search rules or model names..."
+    },
+    "drawer": {
+      "adviceAuth": "Recent 401/403 authentication errors detected. Try re-logging in or verifying account permissions.",
+      "adviceHighFailure": "High recent failure rate detected. Run verification or disable temporarily.",
+      "adviceRateLimit": "Recent 429 rate-limit errors detected. Check the Quota tab or wait for cooldown reset.",
+      "aliasAddedToast": "Added channel alias: {{model}} -> {{alias}}",
+      "alreadyExcluded": "Excluded",
+      "checkGrants": "Check credits",
+      "claudeResetHint": "Click Check credits to inspect available Claude Quota Reset Grants via CPA proxy.",
+      "claudeResetTitle": "Claude Quota Reset Grants",
+      "codexResetHint": "Click Check credits to load available Codex Reset Credits ordered by FEFO (earliest expiry first).",
+      "codexResetTitle": "Codex Reset Credits (FEFO)",
+      "confirmClaudeRedeemMessage": "Consume Claude reset grant ({{grantId}}) to immediately reset rate limits? Protected by an idempotent request_id.",
+      "confirmClaudeRedeemTitle": "Confirm Claude Quota Reset",
+      "confirmCodexRedeemMessage": "Consume Codex Reset Credit ({{creditId}}) to reset rate limits? Protected by an idempotent redeem_request_id.",
+      "confirmCodexRedeemTitle": "Confirm Codex Reset Credit",
+      "confirmRedeem": "Confirm redeem",
+      "diagnosticsTitle": "Local Usage Diagnostics (SQLite)",
+      "errorSectionTitle": "Error details",
+      "expiresAt": "Expires:",
+      "failureRate": "Failure rate",
+      "fefoRecommended": "FEFO Recommended",
+      "metaLastRefresh": "Last refresh",
+      "metaNextRefresh": "Next refresh",
+      "metaOrgType": "Organization type",
+      "metaProjectId": "Project ID",
+      "metaRateTier": "Rate-limit tier",
+      "metaStats": "Requests",
+      "metaStatus": "Status",
+      "metaTokenExpires": "Access token expires",
+      "modelCooldowns": "Per-model cooldowns ({{count}})",
+      "modelExcludedToast": "Added {{model}} to {{channel}} excluded models",
+      "noClaudeGrants": "No Claude quota reset grants available",
+      "noCodexCredits": "No Codex reset credits available",
+      "noDiagnostics": "No diagnostic data",
+      "noRecentFailures": "No recent failure logs",
+      "openAppealUrl": "Open appeal link",
+      "p95Latency": "P95 latency",
+      "pendingIdempotent": "Pending idempotent request detected ({{id}}...). Retrying will reuse the same request ID.",
+      "pluginQuotaResetSuccess": "Plugin quota reset triggered",
+      "quickActions": "Quick actions",
+      "quickAlias": "+ Alias",
+      "quickExclude": "Exclude",
+      "quotaUnsupported": "Quota lookup is not supported for this channel.",
+      "recentFailures": "Recent failures ({{count}})",
+      "redeemButton": "Redeem",
+      "redeemReturned": "Redeem returned: {{outcome}}",
+      "redeemSuccess": "Quota reset completed ({{outcome}}) and cooldown cleared",
+      "resetAtLabel": "Resets at:",
+      "resetPluginQuota": "Reset plugin quota",
+      "resetsLeft": "{{count}} left",
+      "runtimeOnlyUnsupported": "Runtime-only credentials cannot persist field overrides.",
+      "tabs": {
+        "config": "Config",
+        "diagnostics": "Diagnostics",
+        "models": "Models",
+        "overview": "Overview",
+        "plugins": "Plugins",
+        "quota": "Quota"
+      },
+      "tosAppealHint": "TOS appeal link is available for this account.",
+      "totalRequests": "Total calls"
+    },
+    "importJson": {
+      "allFailed": "All credential imports failed",
+      "button": "Import JSON",
+      "cardSubtitle": "Batch JSON import",
+      "chooseFiles": "Choose JSON files (multi-select)",
+      "clearFiles": "Clear selected files",
+      "description": "Supports CPA native Auth JSON, Codex/Claude CLI Session JSON, and Sub2API OAuth batch exports.",
+      "importButton": "Import ({{count}})",
+      "pasteLabel": "Or paste JSON content (single object / array / Sub2API export)",
+      "previewTitle": "Parsed {{count}} credentials ready to import",
+      "resultTitle": "Import results",
+      "summaryToast": "Imported {{ok}} / {{total}} credentials",
+      "title": "Import Auth JSON / Session / Sub2API"
+    },
+    "inspection": {
+      "allHealthy": "All enabled accounts are healthy",
+      "allHealthyHint": "Accounts with repeated auth errors, sign-in required, TOS blocks, or abnormal cooldowns appear here. Accounts are never silently deleted.",
+      "batchDisable": "Disable all",
+      "batchVerify": "Verify all",
+      "summary": "{{count}} accounts need attention (no silent deletion)."
+    },
+    "tabs": {
+      "accounts": "Accounts",
+      "inspection": "Health Inspection",
+      "modelRules": "Channel Model Rules"
     }
   },
   "cpaPlugins": {
@@ -6115,8 +6272,19 @@
         "all": "All",
         "installed": "Installed",
         "updates": "Updates"
-      }
-    }
+      },
+      "addSource": "Add source",
+      "authHeaderPlaceholder": "Auth header (default Authorization)",
+      "authTokenPlaceholder": "Private source token (optional)",
+      "noCustomSources": "No custom store sources configured (using CPA built-in default sources).",
+      "platformMismatch": "May not match current OS/arch",
+      "saveSources": "Save & Refresh Store",
+      "sourceNamePlaceholder": "Source name (optional)",
+      "sourcesButton": "Sources ({{count}})",
+      "sourcesDialogDescription": "Configure third-party or private plugin store URLs with optional authentication headers.",
+      "sourcesDialogTitle": "Custom Plugin Store Sources (plugins.store.sources)"
+    },
+    "drawerTabsBadge": "UI Drawer +{{count}}"
   },
   "modelTest": {
     "title": "모델 연결 테스트",
@@ -6154,5 +6322,83 @@
         "description": "GeminiCLI User-Agent와 함께 표준 스트리밍 요청을 보냅니다."
       }
     }
+  },
+  "cpaAdvanced": {
+    "agSignatureBypassStrict": "Antigravity signature bypass strict (signature-bypass-strict)",
+    "agSignatureCache": "Antigravity signature cache (signature-cache-enabled)",
+    "antigravityCredits": "Antigravity credits fallback (antigravity-credits)",
+    "claudeHeaderUa": "Claude device fingerprint / User-Agent override",
+    "claudeHeaderUaPlaceholder": "Leave empty for CPA default fingerprint",
+    "codexBetaFeatures": "Codex beta-features header",
+    "codexBetaFeaturesPlaceholder": "e.g. feature-a,feature-b",
+    "codexIdentityConfuse": "Codex identity confuse (oauth.providers.codex.identity-confuse)",
+    "disableClaudeCloak": "Disable Claude Cloak mode (disable-claude-cloak-mode)",
+    "disableImageGeneration": "Disable image generation (multimedia.disable-image-generation)",
+    "passthroughHeaders": "Passthrough upstream headers (passthrough-headers)",
+    "quotaSwitchPreviewModel": "Fallback to preview model on quota exceeded",
+    "quotaSwitchProject": "Switch project on quota exceeded",
+    "title": "Advanced Behavior & Payload Rules"
+  },
+  "cpaConfigEditor": {
+    "backToEdit": "Back to editor",
+    "confirmSave": "Apply to CPA",
+    "description": "Inspect and edit /v8/management/config with Diff preview and ETag concurrency protection.",
+    "diffSummary": "{{count}} line(s) changed",
+    "modified": "Modified",
+    "openButton": "Advanced Config (JSON/YAML)",
+    "previewDiff": "Preview Diff",
+    "reviewAndSave": "Review Diff & Save",
+    "saved": "CPA advanced configuration saved",
+    "title": "CPA Advanced Config Preview & Editor (JSON / YAML)"
+  },
+  "cpaLogs": {
+    "clear": "Clear",
+    "cleared": "CPA logs cleared",
+    "filterPlaceholder": "Filter log lines by keyword (e.g. 429 / error / model)",
+    "lookupRequest": "Lookup ID",
+    "noErrorFiles": "No failed request log files",
+    "previewEmpty": "No preview content",
+    "requestIdPlaceholder": "Enter request_id / execution_id to inspect a single request",
+    "selectFileHint": "Select an error log file on the left or lookup by request_id",
+    "settings": {
+      "debug": "Verbose debug logging",
+      "errorLogsMaxFiles": "Max error log files retained",
+      "loggingToFile": "Write CPA internal log file (logging-to-file)",
+      "loggingToFileHint": "Enables reading and clearing logs via /v8/management/observability/logs",
+      "maxTotalSizeMb": "Max total log size (MB, 0 = unlimited)",
+      "requestLog": "Record per-request logs (request-log)",
+      "requestLogHint": "Allows inspecting individual requests by request_id (increases disk usage)"
+    },
+    "tabs": {
+      "errors": "Failed Request Logs",
+      "live": "Live Logs",
+      "settings": "Log Settings"
+    },
+    "title": "CPA Logs & Failure Diagnostics Center",
+    "levelFilter": "로그 레벨 필터",
+    "autoRefresh": "자동 새로고침",
+    "autoRefreshOn": "추적 중",
+    "toggleWrap": "줄 바꿈 전환",
+    "scrollToBottom": "맨 아래로 이동"
+  },
+  "cpaPayload": {
+    "addModel": "Add matcher",
+    "addParam": "Add parameter",
+    "addRule": "Add rule",
+    "empty": "No payload rules in this section yet. Click Add rule to create one.",
+    "filterPaths": "JSON paths to remove (comma separated)",
+    "modelsMatch": "Model & protocol matchers (supports * wildcards)",
+    "rawParams": "JSON path and Raw JSON value",
+    "saved": "Payload rewrite and filter rules saved",
+    "title": "Payload Rewrite & Filter Rules",
+    "typedParams": "JSON path, value type, and value"
+  },
+  "cpaStreaming": {
+    "bootstrapRetries": "Bootstrap retries (bootstrap-retries)",
+    "bootstrapRetriesHint": "Retries on upstream errors before the first SSE chunk is sent",
+    "keepaliveSeconds": "SSE keepalive interval (keepalive-seconds)",
+    "keepaliveSecondsHint": "Send periodic keepalive comments during long thinking periods (0 disables)",
+    "nonstreamKeepalive": "Non-stream keepalive interval (seconds)",
+    "title": "Streaming Keepalive"
   }
 }

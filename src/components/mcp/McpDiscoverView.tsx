@@ -24,13 +24,14 @@ import {
 } from "@/config/mcpCatalog";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { SearchField } from "@/components/ui/search-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
@@ -456,20 +457,20 @@ export function McpDiscoverView({
         )}
       </div>
 
-      <Dialog
+      <Sheet
         open={customDialogOpen}
         onOpenChange={(open) => {
           if (!loadingRepo) setCustomDialogOpen(open);
         }}
       >
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{t("mcpPage.discover.customDialogTitle")}</DialogTitle>
-            <DialogDescription>
+        <SheetContent width={560} closeLabel={t("common.close")}>
+          <SheetHeader>
+            <SheetTitle>{t("mcpPage.discover.customDialogTitle")}</SheetTitle>
+            <SheetDescription>
               {t("mcpPage.discover.customDialogDescription")}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2 px-6 py-2">
+            </SheetDescription>
+          </SheetHeader>
+          <SheetBody className="flex flex-col gap-2.5">
             <label
               htmlFor="mcp-catalog-repo"
               className="block text-caption font-medium"
@@ -522,17 +523,17 @@ export function McpDiscoverView({
                 setCustomJsonDraft(event.target.value);
                 setCustomError("");
               }}
-              rows={12}
+              rows={16}
               spellCheck={false}
-              className="w-full rounded-control border border-border bg-subtle p-3 font-mono text-caption text-fg-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="min-h-[240px] flex-1 w-full rounded-control border border-border bg-subtle p-3 font-mono text-caption text-fg-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             {customError && (
               <p role="alert" className="m-0 text-caption text-danger-text">
                 {customError}
               </p>
             )}
-          </div>
-          <DialogFooter>
+          </SheetBody>
+          <SheetFooter>
             <Button
               type="button"
               variant="quiet"
@@ -549,9 +550,9 @@ export function McpDiscoverView({
             >
               {t("common.save")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

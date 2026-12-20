@@ -10,30 +10,50 @@ pub(super) fn start(app: &tauri::App) {
     tauri::async_runtime::spawn(async move {
         let state = app_handle.state::<AppState>();
 
-        // 1. 首次启动或 AP 升级时静默解压随包内置的 CPA 内核，随后拉起单常驻 CPA 守护内核并单向热同步供应商池。
-        match crate::cpa::install::ensure_bundled_core_installed_async().await {
-            Ok(core_status) if core_status.installed => {
-                match state.resident_cpa.ensure_started().await {
-                    Ok(_) => {
-                        if let Err(error) = crate::cpa::sync::sync_providers_to_cpa(
-                            &state.db,
-                            &state.resident_cpa,
-                        )
-                        .await
-                        {
-                            log::warn!("启动后同步供应商池到常驻 CPA 失败: {error}");
-                        }
-                    }
-                    Err(error) => {
-                        log::warn!("启动常驻 CPA 内核失败: {error}");
+        // 1. 本地模式：首次启动或 AP 升级时静默解压随包内置的 CPA 内核，随后拉起单常驻 CPA 守护内核并单向热同步供应商池。
+        //    远程模式：不拉起本地二进制，直接连接远程 CPA v8，仅在 syncProviderPool 开启时同步 ap: 前缀组。
+        let cpa_cfg = state.resident_cpa.server_config().await;
+        if cpa_cfg.is_remote() {
+            match state.resident_cpa.ensure_started().await {
+                Ok(_) => {
+                    if let Err(error) = crate::cpa::sync::sync_providers_to_cpa(
+                        &state.db,
+                        &state.resident_cpa,
+                    )
+                    .await
+                    {
+                        log::warn!("启动后同步供应商池到远程 CPA 失败: {error}");
                     }
                 }
+                Err(error) => {
+                    log::warn!("连接远程 CPA 失败: {error}");
+                }
             }
-            Ok(_) => {
-                log::info!("未找到内置 CPA 内核包，跳过自动拉起常驻 CPA（开发模式可运行 pnpm cpa:prepare）");
-            }
-            Err(error) => {
-                log::warn!("释放内置 CPA 内核失败: {error}");
+        } else {
+            match crate::cpa::install::ensure_bundled_core_installed_async().await {
+                Ok(core_status) if core_status.installed => {
+                    match state.resident_cpa.ensure_started().await {
+                        Ok(_) => {
+                            if let Err(error) = crate::cpa::sync::sync_providers_to_cpa(
+                                &state.db,
+                                &state.resident_cpa,
+                            )
+                            .await
+                            {
+                                log::warn!("启动后同步供应商池到常驻 CPA 失败: {error}");
+                            }
+                        }
+                        Err(error) => {
+                            log::warn!("启动常驻 CPA 内核失败: {error}");
+                        }
+                    }
+                }
+                Ok(_) => {
+                    log::info!("未找到内置 CPA 内核包，跳过自动拉起常驻 CPA（开发模式可运行 pnpm cpa:prepare）");
+                }
+                Err(error) => {
+                    log::warn!("释放内置 CPA 内核失败: {error}");
+                }
             }
         }
 

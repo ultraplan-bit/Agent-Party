@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import type { UnifiedProvider } from "@/types";
 import { UnifiedPresetCatalog } from "./UnifiedPresetCatalog";
 import { UnifiedProviderForm } from "./UnifiedProviderForm";
+import { CpaApiKeyProvidersTab } from "./CpaApiKeyProvidersTab";
 import {
   PROTOCOL_LABELS,
   formatAuthBadge,
@@ -40,7 +41,7 @@ import {
 } from "./unifiedProviderPresets";
 import type { ParsedUnifiedPaste } from "./unifiedSmartPaste";
 
-type LibraryTab = "library" | "catalog";
+type LibraryTab = "library" | "cpa" | "catalog";
 type LibraryFilter =
   | "all"
   | "anthropic"
@@ -336,6 +337,7 @@ export function UnifiedProviderLibraryPage() {
   // Create flow state inside the "catalog" tab
   const [createDraft, setCreateDraft] = useState<CreateDraft | null>(null);
   const [catalogPasteOpen, setCatalogPasteOpen] = useState(false);
+  const [cpaCreateSignal, setCpaCreateSignal] = useState(0);
 
   // Exclude built-in native-login official seeds from the Provider Library view.
   const providers = useMemo(
@@ -430,10 +432,23 @@ export function UnifiedProviderLibraryPage() {
         icon={<Plug className="h-5 w-5" strokeWidth={1.5} />}
         title={t("nav.providerLibrary", { defaultValue: "供应商库" })}
         actions={
-          <Button type="button" size="sm" onClick={() => openCatalog()}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            {t("providerLibrary.add", { defaultValue: "新建供应商" })}
-          </Button>
+          tab === "cpa" ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setCpaCreateSignal((n) => n + 1)}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t("providerLibrary.cpaTab.newChannel", {
+                defaultValue: "新建 CPA 渠道",
+              })}
+            </Button>
+          ) : (
+            <Button type="button" size="sm" onClick={() => openCatalog()}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t("providerLibrary.add", { defaultValue: "新建供应商" })}
+            </Button>
+          )
         }
       />
 
@@ -464,6 +479,12 @@ export function UnifiedProviderLibraryPage() {
                     }),
               },
               {
+                value: "cpa",
+                label: t("providerLibrary.tabCpa", {
+                  defaultValue: "CPA 渠道",
+                }),
+              },
+              {
                 value: "catalog",
                 label: t("providerLibrary.tabCatalog", {
                   defaultValue: "预设目录",
@@ -473,7 +494,22 @@ export function UnifiedProviderLibraryPage() {
           />
         </div>
 
-        {tab === "catalog" ? (
+        {tab === "cpa" ? (
+          <CpaApiKeyProvidersTab
+            localProvidersById={query.data ?? {}}
+            createSignal={cpaCreateSignal}
+            onJumpToLocalProvider={(providerId) => {
+              setFilter("all");
+              setSearch("");
+              setSelectedId(providerId);
+              setMobileDetailOpen(true);
+              setTab("library");
+            }}
+            onImportToLocalLibrary={(draft) => {
+              openCreateFromPaste(draft);
+            }}
+          />
+        ) : tab === "catalog" ? (
           createDraft ? (
             <div className="min-h-0 flex-1 overflow-y-auto scroll-stable px-6 pb-10 pt-4">
               <div className="mx-auto max-w-3xl">

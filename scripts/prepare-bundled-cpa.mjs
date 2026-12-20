@@ -215,6 +215,59 @@ async function ensureCachedArchive(target, cacheDir) {
   return cachedPath;
 }
 
+const WINDOWS_WIX_GUIDS = {
+  "windows-x86_64": "E7B48E24-8F43-4F2A-A39C-7145B2A9A101",
+  "windows-aarch64": "E7B48E24-8F43-4F2A-A39C-7145B2A9A102",
+};
+
+function xmlEscape(input) {
+  return String(input)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+}
+
+function writeWindowsWixFragment(target, archivePath) {
+  const guid = WINDOWS_WIX_GUIDS[target];
+  if (!guid) return;
+  const assetName = ARTIFACTS[target].assetName;
+  const wixOutPath = path.join(
+    REPO_ROOT,
+    "src-tauri",
+    "wix",
+    "cpa-core.generated.wxs",
+  );
+  const content = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">',
+    "  <Fragment>",
+    '    <DirectoryRef Id="INSTALLDIR">',
+    '      <Directory Id="CpaCoreDir" Name="cpa-core">',
+    `        <Component Id="CpaCoreArchive" Guid="${guid}" Win64="yes">`,
+    `          <File Id="CpaCoreArchiveFile" Source="${xmlEscape(archivePath)}" Name="${xmlEscape(assetName)}" KeyPath="no" Checksum="yes" />`,
+    '          <RemoveFolder Id="RemoveCpaCoreDir" Directory="CpaCoreDir" On="uninstall" />',
+    '          <RegistryValue Root="HKCU" Key="Software\\agentparty\\Agent Party" Name="CpaCoreArchive" Type="integer" Value="1" KeyPath="yes" />',
+    "        </Component>",
+    "      </Directory>",
+    "    </DirectoryRef>",
+    '    <ComponentGroup Id="CpaCoreGroup">',
+    '      <ComponentRef Id="CpaCoreArchive" />',
+    "    </ComponentGroup>",
+    "  </Fragment>",
+    "</Wix>",
+    "",
+  ].join("\n");
+  fs.mkdirSync(path.dirname(wixOutPath), { recursive: true });
+  const existing = fs.existsSync(wixOutPath)
+    ? fs.readFileSync(wixOutPath, "utf8")
+    : null;
+  if (existing !== content) {
+    fs.writeFileSync(wixOutPath, content, "utf8");
+  }
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const targets = resolveTargets(opts.target);
@@ -237,8 +290,9 @@ async function main() {
   if (!opts.keepOther) {
     for (const entry of fs.readdirSync(opts.outputDir)) {
       if (
-        (entry.endsWith(".zip") || entry.endsWith(".tar.gz")) &&
-        !keepNames.has(entry)
+        entry === "bundled-checksums.json" ||
+        ((entry.endsWith(".zip") || entry.endsWith(".tar.gz")) &&
+          !keepNames.has(entry))
       ) {
         fs.unlinkSync(path.join(opts.outputDir, entry));
       }
@@ -257,6 +311,17 @@ async function main() {
     fs.copyFileSync(cached, tmpDest);
     fs.renameSync(tmpDest, dest);
     console.log(`[cpa] Staged ${dest}`);
+  }
+
+  if (
+    path.resolve(opts.outputDir) === path.resolve(DEFAULT_OUTPUT_DIR) &&
+    targets.length === 1 &&
+    Object.prototype.hasOwnProperty.call(WINDOWS_WIX_GUIDS, targets[0])
+  ) {
+    writeWindowsWixFragment(
+      targets[0],
+      path.join(opts.outputDir, ARTIFACTS[targets[0]].assetName),
+    );
   }
 }
 

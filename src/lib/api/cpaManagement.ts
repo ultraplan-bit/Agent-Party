@@ -25,12 +25,21 @@ export const CPA_BUILTIN_OAUTH_PROVIDERS: readonly CpaBuiltinOAuthProvider[] = [
   { id: "codex", label: "Codex (ChatGPT)", flowHint: "browser" },
   { id: "antigravity", label: "Antigravity", flowHint: "browser" },
   { id: "copilot", label: "GitHub Copilot", flowHint: "device" },
-  { id: "xai", label: "xAI (Grok)", flowHint: "device" },
+  { id: "xai", label: "xAI (Grok)", flowHint: "browser" },
   { id: "kimi", label: "Kimi (.com)", flowHint: "device" },
   { id: "kimi-ai", label: "Kimi AI (.ai)", flowHint: "device" },
   { id: "devin", label: "Devin", flowHint: "browser" },
-  { id: "meta", label: "Meta AI", flowHint: "browser" },
+  { id: "meta", label: "Meta AI", flowHint: "device" },
 ];
+
+const CPA_WEBUI_OAUTH_PROVIDERS = new Set([
+  "claude",
+  "anthropic",
+  "codex",
+  "antigravity",
+  "xai",
+  "devin",
+]);
 
 export interface CpaCredentialRefreshError {
   code?: string;
@@ -113,6 +122,8 @@ export interface CpaCredentialDetails {
   weight?: number;
   note?: string;
   request_retry?: number;
+  disable_cooling?: boolean | null;
+  "disable-cooling"?: boolean | null;
   excluded_models?: string[];
   model_aliases?: CpaCredentialModelAlias[];
   email?: string;
@@ -131,6 +142,7 @@ export interface CpaCredentialFieldPatch {
   weight?: number | null;
   note?: string | null;
   request_retry?: number | null;
+  disable_cooling?: boolean | null;
   excluded_models?: string[] | null;
   model_aliases?: CpaCredentialModelAlias[] | null;
 }
@@ -203,6 +215,32 @@ export interface CpaPluginManagementRoute {
   path: string;
 }
 
+export interface CpaPluginMenu {
+  path: string;
+  menu: string;
+  description?: string;
+}
+
+export interface CpaPluginExtensionDrawerTab {
+  id: string;
+  target: "account-detail";
+  providers: string[];
+  label: string | Record<string, string>;
+  entry: string;
+  order?: number;
+}
+
+export interface CpaPluginExtensionManifest {
+  schemaVersion: 1;
+  ui?: {
+    nativeKit?: boolean;
+    shell?: "full-bleed" | "contained";
+  };
+  locales?: Record<string, { name?: string; description?: string }>;
+  providers?: Record<string, unknown>;
+  drawerTabs?: CpaPluginExtensionDrawerTab[];
+}
+
 export interface CpaPluginMetadata {
   name?: string;
   version?: string;
@@ -231,6 +269,7 @@ export interface CpaPluginEntry {
   quota_provider?: string;
   logo?: string;
   config_fields?: CpaPluginConfigField[];
+  menus?: CpaPluginMenu[];
   management_routes?: CpaPluginManagementRoute[];
   metadata?: CpaPluginMetadata | null;
 }
@@ -388,22 +427,25 @@ export const cpaManagementApi = {
   async startOAuthLogin(
     options: CpaOAuthStartOptions,
   ): Promise<CpaOAuthStartResponse> {
-    const body: Record<string, unknown> = {
-      provider: options.provider,
-    };
-    if (options.name) body.name = options.name;
-    if (options.authIndex) body.auth_index = options.authIndex;
-    if (options.proxyUrl?.trim()) body.proxy_url = options.proxyUrl.trim();
-    if (options.verify) body.verify = true;
+    const normalizedProvider = options.provider.trim();
+    const lower = normalizedProvider.toLowerCase();
+    const v8Provider = lower === "anthropic" ? "claude" : normalizedProvider;
+    const params = new URLSearchParams({ provider: v8Provider });
+    if (CPA_WEBUI_OAUTH_PROVIDERS.has(lower)) {
+      params.set("is_webui", "true");
+    }
+    if (options.name) params.set("name", options.name);
+    if (options.authIndex) params.set("auth_index", options.authIndex);
+    if (options.proxyUrl?.trim()) params.set("proxy_url", options.proxyUrl.trim());
+    if (options.verify) params.set("verify", "true");
     if (options.verifyModel?.trim()) {
-      body.verify_model = options.verifyModel.trim();
+      params.set("verify_model", options.verifyModel.trim());
     }
 
     const resp = assertOk(
       await cpaApi.managementRequest<CpaOAuthStartResponse>(
-        "POST",
-        `/v8/management/oauth/auth-url?provider=${encodeURIComponent(options.provider)}`,
-        body,
+        "GET",
+        `/v8/management/oauth/auth-url?${params.toString()}`,
       ),
       "Failed to start OAuth login",
     );
@@ -626,6 +668,90 @@ export const cpaManagementApi = {
     return resp.body ?? {};
   },
 
+  // ─── Channel-Level OAuth Model Rules ─────────────────────────
+
+  async getOAuthModelAliases(): Promise<
+    Record<string, CpaCredentialModelAlias[]>
+  > {
+    const resp = await cpaApi.managementRequest<
+      Record<string, CpaCredentialModelAlias[]>
+    >("GET", "/v8/management/config/oauth/model-alias");
+    if (resp.status === 404) return {};
+    assertOk(resp, "Failed to read channel model aliases");
+    return resp.body && typeof resp.body === "object" && !Array.isArray(resp.body)
+      ? resp.body
+      : {};
+  },
+
+  async saveOAuthModelAliases(
+    channel: string,
+    aliases: CpaCredentialModelAlias[],
+  ): Promise<void> {
+    const ch = channel.trim().toLowerCase();
+    if (!ch) throw new Error("Channel is required");
+    const encoded = encodeURIComponent(ch);
+    if (aliases.length === 0) {
+      const resp = await cpaApi.managementRequest(
+        "DELETE",
+        `/v8/management/config/oauth/model-alias/${encoded}`,
+      );
+      if (resp.status !== 404) {
+        assertOk(resp, "Failed to clear channel model aliases");
+      }
+      return;
+    }
+    assertOk(
+      await cpaApi.managementRequest(
+        "PUT",
+        `/v8/management/config/oauth/model-alias/${encoded}`,
+        aliases,
+      ),
+      "Failed to save channel model aliases",
+    );
+  },
+
+  async getOAuthExcludedModels(): Promise<Record<string, string[]>> {
+    const resp = await cpaApi.managementRequest<Record<string, string[]>>(
+      "GET",
+      "/v8/management/config/oauth/excluded-models",
+    );
+    if (resp.status === 404) return {};
+    assertOk(resp, "Failed to read channel excluded models");
+    return resp.body && typeof resp.body === "object" && !Array.isArray(resp.body)
+      ? resp.body
+      : {};
+  },
+
+  async saveOAuthExcludedModels(
+    channel: string,
+    models: string[],
+  ): Promise<void> {
+    const ch = channel.trim().toLowerCase();
+    if (!ch) throw new Error("Channel is required");
+    const encoded = encodeURIComponent(ch);
+    const cleaned = Array.from(
+      new Set(models.map((m) => m.trim()).filter(Boolean)),
+    );
+    if (cleaned.length === 0) {
+      const resp = await cpaApi.managementRequest(
+        "DELETE",
+        `/v8/management/config/oauth/excluded-models/${encoded}`,
+      );
+      if (resp.status !== 404) {
+        assertOk(resp, "Failed to clear channel excluded models");
+      }
+      return;
+    }
+    assertOk(
+      await cpaApi.managementRequest(
+        "PUT",
+        `/v8/management/config/oauth/excluded-models/${encoded}`,
+        cleaned,
+      ),
+      "Failed to save channel excluded models",
+    );
+  },
+
   // ─── Authenticated API Call & Plugin Quota Proxy ─────────────
 
   async apiCall(request: CpaApiCallRequest): Promise<CpaApiCallResponse> {
@@ -701,17 +827,91 @@ export const cpaManagementApi = {
   async installPluginFromStore(
     pluginId: string,
     version?: string,
+    sourceId?: string,
   ): Promise<CpaPluginInstallResponse> {
     const body = version?.trim() ? { version: version.trim() } : {};
+    const qs = new URLSearchParams();
+    if (sourceId?.trim()) qs.set("source", sourceId.trim());
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
     const resp = assertOk(
       await cpaApi.managementRequest<CpaPluginInstallResponse>(
         "POST",
-        `/v8/management/plugins/store/${encodeURIComponent(pluginId)}/install`,
+        `/v8/management/plugins/store/${encodeURIComponent(pluginId)}/install${suffix}`,
         body,
       ),
       "Failed to install plugin from store",
     );
     return resp.body;
+  },
+
+  async fetchPluginExtensionManifest(
+    plugin: Pick<
+      CpaPluginEntry,
+      "id" | "runtime_generation" | "artifact_sha256"
+    >,
+  ): Promise<CpaPluginExtensionManifest | null> {
+    if (plugin.runtime_generation == null) return null;
+    try {
+      const resp = await cpaManagementApi.invokePluginRoute<unknown>(
+        plugin,
+        "GET",
+        `cpamp-ext/${encodeURIComponent(plugin.id)}/manifest`,
+      );
+      if (resp.status < 200 || resp.status >= 300) return null;
+      const body = resp.body;
+      if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+      const rec = body as Record<string, unknown>;
+      if (rec.schemaVersion !== 1) return null;
+      const rawTabs = Array.isArray(rec.drawerTabs) ? rec.drawerTabs : [];
+      const drawerTabs: CpaPluginExtensionDrawerTab[] = [];
+      for (const item of rawTabs) {
+        if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+        const tab = item as Record<string, unknown>;
+        if (
+          typeof tab.id === "string" &&
+          tab.id.trim() &&
+          tab.target === "account-detail" &&
+          typeof tab.entry === "string" &&
+          tab.entry.trim()
+        ) {
+          drawerTabs.push({
+            id: tab.id.trim(),
+            target: "account-detail",
+            providers: Array.isArray(tab.providers)
+              ? tab.providers
+                  .filter((p): p is string => typeof p === "string")
+                  .map((p) => p.trim().toLowerCase())
+                  .filter(Boolean)
+              : [],
+            label:
+              typeof tab.label === "string" ||
+              (tab.label && typeof tab.label === "object")
+                ? (tab.label as string | Record<string, string>)
+                : tab.id.trim(),
+            entry: tab.entry.trim(),
+            order: typeof tab.order === "number" ? tab.order : 0,
+          });
+        }
+      }
+      return {
+        schemaVersion: 1,
+        ui:
+          rec.ui && typeof rec.ui === "object"
+            ? (rec.ui as CpaPluginExtensionManifest["ui"])
+            : undefined,
+        locales:
+          rec.locales && typeof rec.locales === "object"
+            ? (rec.locales as CpaPluginExtensionManifest["locales"])
+            : undefined,
+        providers:
+          rec.providers && typeof rec.providers === "object"
+            ? (rec.providers as Record<string, unknown>)
+            : undefined,
+        ...(drawerTabs.length > 0 ? { drawerTabs } : {}),
+      };
+    } catch {
+      return null;
+    }
   },
 
   async deletePlugin(pluginId: string): Promise<void> {

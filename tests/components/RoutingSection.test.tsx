@@ -65,6 +65,9 @@ vi.mock("@/lib/query/cpa", () => ({
       cooldown: { "disable-cooling": false },
     },
   }),
+  useCpaFullConfig: () => ({ data: { config: {}, etag: null } }),
+  usePatchCpaConfig: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  usePutCpaFullConfig: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useUpdateCpaRoutingConfig: () => ({
     mutateAsync: state.updateRouting,
     isPending: false,
@@ -76,6 +79,23 @@ vi.mock("@/lib/query/cpa", () => ({
   }),
   useDeleteCpaExternalKey: () => ({ mutate: vi.fn(), isPending: false }),
   useToggleCpaExternalKey: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock("@/lib/api/cpa", () => ({
+  cpaApi: {
+    fetchObservabilityLogs: vi.fn().mockResolvedValue({
+      lines: [
+        "2026-12-20 INFO gateway started",
+        "2026-12-20 ERROR upstream returned 429",
+      ],
+      lineCount: 2,
+      latestTimestamp: 0,
+    }),
+    residentLogs: vi.fn().mockResolvedValue(""),
+    clearObservabilityLogs: vi.fn().mockResolvedValue(undefined),
+    listErrorLogFiles: vi.fn().mockResolvedValue([]),
+    getErrorLogContent: vi.fn().mockResolvedValue(""),
+    getRequestLogById: vi.fn().mockResolvedValue(""),
+  },
 }));
 vi.mock("@/hooks/useProxyStatus", () => ({
   useProxyStatus: () => ({
@@ -147,4 +167,33 @@ describe("RoutingSection unified CPA routing & gateway settings", () => {
       expect(screen.getByText(`http://${host}:8317/v1`)).toBeInTheDocument();
     },
   );
+
+  it("switches inline to logs & diagnostics and advanced config tabs without opening dialogs", async () => {
+    render(<RoutingSection onOpenApp={vi.fn()} />);
+
+    // Switch to Logs tab
+    fireEvent.click(screen.getByRole("tab", { name: "日志与诊断" }));
+    expect(
+      await screen.findByText("2026-12-20 ERROR upstream returned 429"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("2026-12-20 INFO gateway started"),
+    ).toBeInTheDocument();
+
+    // Filter by ERROR level
+    fireEvent.click(screen.getByRole("button", { name: /ERROR/ }));
+    expect(
+      screen.getByText("2026-12-20 ERROR upstream returned 429"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("2026-12-20 INFO gateway started"),
+    ).not.toBeInTheDocument();
+
+    // Switch to Advanced Config tab
+    fireEvent.click(screen.getByRole("tab", { name: "高级配置 (JSON/YAML)" }));
+    expect(
+      screen.getByRole("button", { name: "对比变更并保存" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 });

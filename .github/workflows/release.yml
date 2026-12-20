@@ -540,6 +540,7 @@ jobs:
           fi
           echo "✅ Signing identity: $IDENTITY"
           echo "APPLE_SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          echo "APPLE_KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
 
           # Cleanup certificate file
           rm -f "$CERT_PATH"
@@ -567,6 +568,81 @@ jobs:
       - name: Prepare bundled CPA core (macOS universal)
         shell: bash
         run: node scripts/prepare-bundled-cpa.mjs --target macos-universal
+
+      # Apple notarization inspects nested archives inside .app/Contents/Resources/.
+      # Upstream CLIProxyAPI darwin tarballs contain unsigned Mach-O binaries; sign both
+      # architectures with Hardened Runtime + disable-library-validation (for CPA plugins),
+      # re-pack as POSIX ustar tar.gz, and record their digests in bundled-checksums.json
+      # (which is sealed by the .app bundle's own Apple code signature).
+      - name: Sign bundled CPA core binaries (macOS)
+        shell: bash
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ env.APPLE_SIGNING_IDENTITY }}
+          APPLE_KEYCHAIN_PATH: ${{ env.APPLE_KEYCHAIN_PATH }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          cpa_dir="src-tauri/resources/cpa-core"
+          entitlements=".github/entitlements/cli-proxy-api.plist"
+          core_version="$(node -e 'import("./scripts/prepare-bundled-cpa.mjs").then(m => console.log(m.CORE_VERSION))')"
+          entries_file="$RUNNER_TEMP/cpa-signed-entries.tsv"
+          : > "$entries_file"
+
+          for arch in aarch64 amd64; do
+            archive_name="CLIProxyAPI_${core_version}_darwin_${arch}.tar.gz"
+            archive_path="$cpa_dir/$archive_name"
+            test -s "$archive_path"
+
+            work_dir="$(mktemp -d "$RUNNER_TEMP/cpa-sign-${arch}.XXXXXX")"
+            tar -xzf "$archive_path" -C "$work_dir"
+            core_binary="$work_dir/cli-proxy-api"
+            license_file="$work_dir/LICENSE"
+            test -s "$core_binary"
+            test -s "$license_file"
+
+            codesign --force --options runtime --timestamp \
+              --entitlements "$entitlements" \
+              --sign "$APPLE_SIGNING_IDENTITY" \
+              --keychain "$APPLE_KEYCHAIN_PATH" \
+              "$core_binary"
+            codesign --verify --strict --verbose=2 "$core_binary"
+
+            signed_team_id="$(codesign -dv "$core_binary" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+            if [ "$signed_team_id" != "$APPLE_TEAM_ID" ]; then
+              echo "❌ Unexpected TeamIdentifier on $core_binary: '$signed_team_id' (expected '$APPLE_TEAM_ID')" >&2
+              exit 1
+            fi
+            signed_entitlements="$(codesign -d --entitlements :- "$core_binary" 2>&1)"
+            grep -q '<key>com.apple.security.cs.disable-library-validation</key>' <<< "$signed_entitlements"
+
+            exe_sha="$(shasum -a 256 "$core_binary" | awk '{print $1}')"
+            license_sha="$(shasum -a 256 "$license_file" | awk '{print $1}')"
+
+            signed_archive="$RUNNER_TEMP/$archive_name"
+            (cd "$work_dir" && COPYFILE_DISABLE=1 tar --format ustar -czf "$signed_archive" cli-proxy-api LICENSE)
+            mv "$signed_archive" "$archive_path"
+            archive_sha="$(shasum -a 256 "$archive_path" | awk '{print $1}')"
+
+            printf '%s\t%s\t%s\t%s\n' "$archive_name" "$archive_sha" "$exe_sha" "$license_sha" >> "$entries_file"
+            rm -rf "$work_dir"
+            echo "✅ Signed and repacked $archive_name (archive=${archive_sha:0:12}… exe=${exe_sha:0:12}…)"
+          done
+
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const [version, tsvPath, outPath] = process.argv.slice(1);
+            const entries = fs.readFileSync(tsvPath, "utf8")
+              .trim()
+              .split(/\r?\n/)
+              .filter(Boolean)
+              .map((line) => {
+                const [assetName, archiveSha256, executableSha256, licenseSha256] = line.split("\t");
+                return { assetName, archiveSha256, executableSha256, licenseSha256 };
+              });
+            fs.writeFileSync(outPath, JSON.stringify({ version, entries }, null, 2) + "\n");
+          ' "$core_version" "$entries_file" "$cpa_dir/bundled-checksums.json"
+          rm -f "$entries_file"
+          cat "$cpa_dir/bundled-checksums.json"
 
       # 只打 .app（连同 updater 的 .app.tar.gz 和 .sig）：发布用的 DMG 在下面由 create-dmg 制作，
       # Tauri 自己的 DMG 从来不上传。失败只重试这一步，不会重编。

@@ -103,7 +103,7 @@ describe("CpaAuthCenterPage", () => {
         }
 
         if (
-          req.method === "POST" &&
+          req.method === "GET" &&
           req.path.startsWith("/v8/management/oauth/auth-url")
         ) {
           onOAuthStartRequest?.();
@@ -177,11 +177,12 @@ describe("CpaAuthCenterPage", () => {
     expect(screen.getByText("Vertex AI")).toBeInTheDocument();
     expect(screen.queryByText("Google Ultra")).not.toBeInTheDocument();
 
-    // Existing Codex credential with lifecycle indicators
-    expect(await screen.findByText("alice@example.com")).toBeInTheDocument();
-    expect(screen.getByText(/SIWC: valid/)).toBeInTheDocument();
+    // Existing Codex credential summary card -> open detail drawer for SIWC & verify
+    const credLabel = await screen.findByText("alice@example.com");
+    await user.click(credLabel);
+    expect(await screen.findByText(/SIWC: valid/)).toBeInTheDocument();
 
-    // Trigger 1-token verify
+    // Trigger 1-token verify inside drawer
     await user.click(screen.getByRole("button", { name: "cpaAuth.actions.verify" }));
     await waitFor(() => {
       expect(
@@ -192,6 +193,9 @@ describe("CpaAuthCenterPage", () => {
         ),
       ).toBe(true);
     });
+
+    // Close drawer before starting OAuth flow
+    await user.click(screen.getByRole("button", { name: "common.close" }));
 
     // Start plugin OAuth flow, submit manual callback, and cancel on close
     await user.click(screen.getByText("Qwen OAuth"));
@@ -248,9 +252,9 @@ describe("CpaAuthCenterPage", () => {
       </QueryClientProvider>,
     );
 
-    await screen.findByText("alice@example.com");
+    await user.click(await screen.findByText("alice@example.com"));
     await user.click(
-      screen.getByRole("button", { name: "cpaAuth.actions.settings" }),
+      await screen.findByRole("tab", { name: "cpaAuth.drawer.tabs.config" }),
     );
     await detailsRequested;
 

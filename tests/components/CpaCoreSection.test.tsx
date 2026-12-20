@@ -13,7 +13,15 @@ const mocks = vi.hoisted(() => ({
   residentLogs: vi.fn(),
   getResidentServerConfig: vi.fn(),
   setResidentServerConfig: vi.fn(),
+  testRemoteConnection: vi.fn(),
   syncProviderPool: vi.fn(),
+  fetchObservabilityLogs: vi.fn(),
+  clearObservabilityLogs: vi.fn(),
+  listErrorLogFiles: vi.fn(),
+  getErrorLogContent: vi.fn(),
+  getRequestLogById: vi.fn(),
+  getFullConfig: vi.fn(),
+  patchConfig: vi.fn(),
 }));
 vi.mock("@/lib/api/cpa", () => ({
   cpaApi: mocks,
@@ -21,8 +29,13 @@ vi.mock("@/lib/api/cpa", () => ({
   cpaResidentQueryKey: ["cpa-resident-status"],
   cpaResidentServerConfigQueryKey: ["cpa-resident-server-config"],
   cpaRoutingConfigQueryKey: ["cpa-routing-config"],
+  cpaFullConfigQueryKey: ["cpa-full-config"],
   cpaExternalKeysQueryKey: ["cpa-external-keys"],
   cpaCredentialsQueryKey: ["cpa-credentials"],
+  cpaCredentialDiagnosticsQueryKey: (id: string) => [
+    "cpa-credential-diagnostics",
+    id,
+  ],
 }));
 
 const installedCore: CpaCoreStatus = {
@@ -34,9 +47,21 @@ const installedCore: CpaCoreStatus = {
   target: "windows-x86_64",
 };
 
+const localCapabilities = {
+  restart: true,
+  repair: true,
+  localPluginInstall: true,
+  listenConfig: true,
+  externalKeys: true,
+  localLogFile: true,
+};
+
 const runningResident: ResidentCpaStatus = {
   state: "running",
   running: true,
+  mode: "local",
+  remoteUrl: null,
+  capabilities: localCapabilities,
   version: "8.1.29",
   host: "127.0.0.1",
   port: 8317,
@@ -59,16 +84,30 @@ function show() {
   );
 }
 
-describe("CPA resident core status, listen config & logs", () => {
+describe("CPA resident core status, listen config, remote mode & logs", () => {
   beforeEach(() => {
     mocks.status.mockReset().mockResolvedValue(installedCore);
     mocks.reinstall.mockReset().mockResolvedValue(installedCore);
     mocks.residentStatus.mockReset().mockResolvedValue(runningResident);
     mocks.restartResident.mockReset().mockResolvedValue(runningResident);
     mocks.residentLogs.mockReset().mockResolvedValue("resident line 1\nline 2");
-    mocks.getResidentServerConfig
+    mocks.fetchObservabilityLogs.mockReset().mockResolvedValue({
+      lines: [],
+      lineCount: 0,
+      latestTimestamp: 0,
+    });
+    mocks.listErrorLogFiles.mockReset().mockResolvedValue([]);
+    mocks.getFullConfig
       .mockReset()
-      .mockResolvedValue({ listenAddress: "127.0.0.1", listenPort: 8317 });
+      .mockResolvedValue({ config: {}, etag: null });
+    mocks.patchConfig.mockReset().mockResolvedValue(undefined);
+    mocks.getResidentServerConfig.mockReset().mockResolvedValue({
+      mode: "local",
+      listenAddress: "127.0.0.1",
+      listenPort: 8317,
+      syncProviderPool: false,
+      drainUsageQueue: false,
+    });
     mocks.setResidentServerConfig.mockReset().mockResolvedValue({
       ...runningResident,
       host: "0.0.0.0",
@@ -76,13 +115,20 @@ describe("CPA resident core status, listen config & logs", () => {
       configuredHost: "0.0.0.0",
       configuredPort: 18317,
     });
+    mocks.testRemoteConnection.mockReset().mockResolvedValue({
+      ok: true,
+      version: "8.1.29",
+      pluginSupport: true,
+      pluginsEnabled: true,
+      message: null,
+    });
     mocks.syncProviderPool.mockReset().mockResolvedValue({
       syncedCount: 0,
       skipped: [],
     });
   });
 
-  it("shows resident daemon status, host:port, plugin engine state, and opens sanitized resident logs", async () => {
+  it("shows resident daemon status, host:port, plugin engine state, and opens sanitized logs", async () => {
     show();
     expect(
       await screen.findByText("cpaCore.residentRunning"),
@@ -95,7 +141,7 @@ describe("CPA resident core status, listen config & logs", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "cpaCore.viewLogs" }));
     expect(await screen.findByText(/resident line 1/)).toBeInTheDocument();
-    expect(mocks.residentLogs).toHaveBeenCalledWith(250);
+    expect(mocks.residentLogs).toHaveBeenCalledWith(300);
   });
 
   it("updates listen address and port and restarts the resident CPA daemon", async () => {
@@ -109,10 +155,13 @@ describe("CPA resident core status, listen config & logs", () => {
       screen.getByRole("button", { name: "cpaCore.applyListenConfig" }),
     );
     await waitFor(() =>
-      expect(mocks.setResidentServerConfig).toHaveBeenCalledWith({
-        listenAddress: "0.0.0.0",
-        listenPort: 18317,
-      }),
+      expect(mocks.setResidentServerConfig).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mode: "local",
+          listenAddress: "0.0.0.0",
+          listenPort: 18317,
+        }),
+      ),
     );
   });
 
@@ -128,6 +177,42 @@ describe("CPA resident core status, listen config & logs", () => {
     const repairBtn = screen.getByRole("button", { name: "cpaCore.repair" });
     fireEvent.click(repairBtn);
     await waitFor(() => expect(mocks.reinstall).toHaveBeenCalledTimes(1));
+  });
+
+  it("hides local-only controls when connected in remote mode", async () => {
+    mocks.residentStatus.mockResolvedValue({
+      ...runningResident,
+      mode: "remote",
+      remoteUrl: "https://cpa.remote.test",
+      pid: null,
+      capabilities: {
+        restart: false,
+        repair: false,
+        localPluginInstall: false,
+        listenConfig: false,
+        externalKeys: false,
+        localLogFile: false,
+      },
+    });
+    mocks.getResidentServerConfig.mockResolvedValue({
+      mode: "remote",
+      listenAddress: "127.0.0.1",
+      listenPort: 8317,
+      remoteManagementUrl: "https://cpa.remote.test",
+      remoteManagementKey: "secret",
+      syncProviderPool: false,
+      drainUsageQueue: false,
+    });
+    show();
+    expect(
+      await screen.findByText("https://cpa.remote.test"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "cpaCore.restartResident" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "cpaCore.repair" }),
+    ).not.toBeInTheDocument();
   });
 
   it("surfaces errors when platform is unsupported or status read fails", async () => {

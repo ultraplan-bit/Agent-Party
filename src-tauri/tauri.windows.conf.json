@@ -18,5 +18,13 @@
         "center": true
       }
     ]
+  },
+  "bundle": {
+    "windows": {
+      "wix": {
+        "fragmentPaths": ["wix/cpa-core.generated.wxs"],
+        "componentGroupRefs": ["CpaCoreGroup"]
+      }
+    }
   }
 }

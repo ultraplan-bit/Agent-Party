@@ -10,8 +10,8 @@ use std::{
 };
 
 use crate::sync_utils::MutexExt;
+use crate::tool_runtime::managed_child::ManagedChild;
 use futures::{future::AbortHandle, future::Abortable, stream, StreamExt};
-use process_wrap::tokio::{KillOnDrop, TokioChildWrapper, TokioCommandWrap};
 use rmcp::{
     model::{ClientInfo, Implementation},
     transport::{
@@ -166,21 +166,11 @@ async fn connect(
             if let Some(cwd) = spec.cwd.as_deref().filter(|s| !s.is_empty()) {
                 command.current_dir(cwd);
             }
-            let mut command = TokioCommandWrap::from(command);
-            command.wrap(KillOnDrop);
             // Kill the entire process tree, including children of npx/uvx.
-            #[cfg(unix)]
-            command.wrap(process_wrap::tokio::ProcessGroup::leader());
-            #[cfg(windows)]
-            {
-                let mut flags = process_wrap::tokio::CreationFlags(Default::default());
-                flags.0 .0 = 0x08000000; // CREATE_NO_WINDOW
-                command.wrap(flags).wrap(process_wrap::tokio::JobObject);
-            }
-            let mut process = ProbeProcess(Some(command.spawn()?));
+            let mut process = ProbeProcess(Some(ManagedChild::spawn_background(command)?));
             let child = process.0.as_mut().unwrap().inner_mut();
-            let stdout = child.stdout().take().ok_or("Missing MCP stdout")?;
-            let stdin = child.stdin().take().ok_or("Missing MCP stdin")?;
+            let stdout = child.stdout.take().ok_or("Missing MCP stdout")?;
+            let stdin = child.stdin.take().ok_or("Missing MCP stdin")?;
             let result = handshake(AsyncRwTransport::new_client(stdout, stdin)).await;
             drop(process);
             result
@@ -246,14 +236,14 @@ fn apply_login_shell_path(command: &mut Command, login_path: Option<&str>, inher
 
 /// Always terminate the process group/job, even after a successful handshake.
 /// A launcher can exit cleanly while its server child is still running.
-struct ProbeProcess(Option<Box<dyn TokioChildWrapper>>);
+struct ProbeProcess(Option<ManagedChild>);
 
 impl Drop for ProbeProcess {
     fn drop(&mut self) {
         if let Some(mut child) = self.0.take() {
             let _ = child.start_kill();
             tokio::spawn(async move {
-                let _ = Box::into_pin(child.wait()).await;
+                let _ = child.wait().await;
             });
         }
     }
