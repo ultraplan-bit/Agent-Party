@@ -146,17 +146,14 @@ impl ProjectProfileService {
             .get(&app)
             .expect("validated profile app");
         let is_proxy_connection = connection::is_proxy(&payload, &app);
-        let (managed_connection_provider, proxy_members) = if connection::is_direct(&payload, &app)
-        {
+        let managed_connection_provider = if connection::is_direct(&payload, &app) {
             connection::ensure_untracked(&project_root)?;
-            (Some(connection::provider(state, profile_id, &payload)?), Vec::new())
+            Some(connection::provider(state, profile_id, &payload)?)
         } else if is_proxy_connection {
             connection::ensure_untracked(&project_root)?;
-            let (synthetic, members) =
-                connection::proxy_connection_provider(state, profile_id, &payload)?;
-            (Some(synthetic), members)
+            Some(connection::proxy_connection_provider(state, profile_id)?)
         } else {
-            (None, Vec::new())
+            None
         };
         let direct_native = if connection::is_direct(&payload, &app) {
             managed_connection_provider
@@ -170,23 +167,23 @@ impl ProjectProfileService {
             .as_deref()
             .or_else(|| payload.native_config.get(&app).and_then(Option::as_deref));
         let mut desired_model = if is_proxy_connection {
-            Some(connection::model_for_proxy(&payload, &proxy_members)?)
+            Some(connection::model_for_proxy(&payload))
         } else if let Some(provider) = &managed_connection_provider {
             Some(Some(connection::model(&payload, provider)?))
         } else {
             desired_project_model(state, &payload, &app, &mut warnings)?
         };
-        let mut desired_model_settings = desired_project_model_settings(
-            state,
-            &payload,
-            &app,
-            &mut warnings,
-            if is_proxy_connection {
-                proxy_members.first()
-            } else {
-                managed_connection_provider.as_ref()
-            },
-        )?;
+        let mut desired_model_settings = if is_proxy_connection {
+            Some(payload.model_settings.claude.clone().unwrap_or_default())
+        } else {
+            desired_project_model_settings(
+                state,
+                &payload,
+                &app,
+                &mut warnings,
+                managed_connection_provider.as_ref(),
+            )?
+        };
         if app == AppType::Claude
             && managed_connection_provider.is_none()
             && !manifest.claude_connection_hashes.is_empty()

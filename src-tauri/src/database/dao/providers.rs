@@ -578,7 +578,7 @@ impl Database {
             }
         }
 
-        // 3. 检查所有全局方案与项目方案（含项目 CPA 聚合成员）
+        // 3. 检查所有全局方案与项目方案
         for profile in self.get_all_profiles()? {
             let Ok(payload) =
                 serde_json::from_str::<crate::services::profile::ProfilePayload>(&profile.payload)
@@ -597,17 +597,6 @@ impl Database {
                         label: profile.name.clone(),
                     });
                 }
-            }
-            if payload
-                .claude_project_proxy_members
-                .as_ref()
-                .is_some_and(|members| members.iter().any(|id| id == provider_id))
-            {
-                refs.push(ProviderReference {
-                    kind: "project_proxy_member".into(),
-                    scope: "claude".into(),
-                    label: profile.name.clone(),
-                });
             }
         }
 

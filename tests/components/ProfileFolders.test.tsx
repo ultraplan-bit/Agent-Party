@@ -230,9 +230,6 @@ beforeEach(() => {
                 ...(scope === "claude" && item.target === "project"
                   ? {
                       claudeProjectConnection: config.claudeProjectConnection,
-                      claudeProjectProxyMembers: [
-                        ...(config.claudeProjectProxyMembers ?? []),
-                      ],
                     }
                   : {}),
                 providers: {
@@ -1558,7 +1555,7 @@ describe("direct profile configuration editing", () => {
           screen.queryByRole("button", { name: "项目独立直连" }),
         ).toBeNull();
         expect(
-          screen.queryByRole("button", { name: "项目本地路由 / 聚合" }),
+          screen.queryByRole("button", { name: "项目 CPA 路由" }),
         ).toBeNull();
         return;
       }
@@ -2214,7 +2211,6 @@ describe("direct profile configuration editing", () => {
         name: "Project A edited",
         config: {
           claudeProjectConnection: "inherit",
-          claudeProjectProxyMembers: [],
           providerId: "provider-b",
           model: "private-model",
           modelSettings: {

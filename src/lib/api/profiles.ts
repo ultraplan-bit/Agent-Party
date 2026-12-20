@@ -27,10 +27,8 @@ export interface PerApp<T> {
  * 必须包含资源列表（可为空）和指令选择（空字符串表示不启用指令）。
  */
 export interface ProfilePayload {
-  /** Claude project connection mode: inherit global, direct static key, or project-scoped CPA proxy/aggregation. */
+  /** Claude project connection mode: inherit global, direct static key, or project-scoped CPA gateway routing. */
   claudeProjectConnection?: ClaudeProjectConnection;
-  /** Unified provider IDs aggregated under CPA when claudeProjectConnection === "proxy". */
-  claudeProjectProxyMembers?: string[] | null;
   providers: PerApp<string | null>;
   models?: PerApp<string | null>;
   /** Agent-native model settings independent of the selected provider. */
@@ -60,7 +58,6 @@ export interface ProfileResourceNames {
 export interface ProfileConfig {
   /** Only Claude Code can override its connection when deployed to a project. */
   claudeProjectConnection?: ClaudeProjectConnection;
-  claudeProjectProxyMembers?: string[] | null;
   providerId: string | null;
   model: string;
   modelSettings: Record<string, string>;

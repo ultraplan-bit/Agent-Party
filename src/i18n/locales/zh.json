@@ -3381,7 +3381,7 @@
       "projectProviderCopy": "项目副本",
       "projectProviderTemplate": "从全局供应商复制",
       "projectConnectionInheritHint": "连接由全局管理。模型、权限和行为沿用项目设置。",
-      "projectConnectionDirectHint": "直接引用统一供应商库。项目直连仅支持 Anthropic 协议的静态 API Key 或 Token，不经过本地路由；如需其他协议、托管账号或项目级聚合，请切换到「项目本地路由 / 聚合」。",
+      "projectConnectionDirectHint": "直接引用本地直连供应商库。项目直连仅支持 Anthropic 协议的静态 API Key 或 Token，不经过 CPA 网关；如需使用 CPA 渠道、OAuth 账号池或协议转换，请切换到「项目 CPA 路由」。",
       "projectConnectionCredentialsHint": "地址和密钥会写入 .claude/settings.local.json，并自动加入 Git 忽略列表。若 Git 已跟踪该文件，则无法部署直连。恢复全局后重新应用，只会移除托管的连接字段。请重启 Claude 会话。",
       "projectConnectionProviderRequired": "请选择或新建项目供应商。",
       "projectConnectionProviderPlaceholder": "请选择项目供应商",
@@ -3439,11 +3439,8 @@
       "agentPreferenceError": "以下是 Agent 全局偏好（{{fields}}）。请在 Agent 设置中调整，并从此方案的原生设置中移除。",
       "behaviorScopeHint": "此处设置会随方案切换的权限与行为。稳定的 Agent 偏好请到 Agent 设置中管理。",
       "advancedNativeConfig": "高级原生设置",
-      "projectConnectionProxy": "项目本地路由 / 聚合",
-      "projectConnectionProxyHint": "通过本机 CPA 网关路由请求，支持全部协议转换、托管 OAuth 账号以及项目级多供应商聚合；仅向 .claude/settings.local.json 写入本地网关地址与占位令牌，真实上游密钥不落盘项目目录。",
-      "projectProxyPrimaryProvider": "主路由供应商",
-      "projectProxyMembers": "项目级聚合供应商（多选启用 CPA 聚合）",
-      "projectProxyMembersCount": "已选 {{count}} 个"
+      "projectConnectionProxy": "项目 CPA 路由",
+      "projectConnectionProxyHint": "通过当前 CPA 网关（本地或远程）路由请求，不依赖本地直连供应商库；支持全部协议转换、CPA API Key 渠道与 OAuth 账号池。仅向 .claude/settings.local.json 写入网关地址、项目专属密钥与所选模型，真实上游密钥不落盘项目目录。"
     },
     "connection": {
       "section": "API 接入",
@@ -3467,7 +3464,7 @@
         "login": "Claude 登录",
         "routing": "本地路由"
       },
-      "appliedProxy": "项目本地路由 / 聚合配置已写入"
+      "appliedProxy": "项目 CPA 路由配置已写入"
     },
     "target": {
       "global": "全局方案",

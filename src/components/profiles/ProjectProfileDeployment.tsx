@@ -111,7 +111,7 @@ export function useProjectProfileDeployment(
             : connection?.status === "configured" &&
                 connection.mode === "proxy"
               ? t("profiles.connection.appliedProxy", {
-                  defaultValue: "项目本地路由 / 聚合配置已写入",
+                  defaultValue: "项目 CPA 路由配置已写入",
                 })
               : connection?.status === "configured" &&
                   connection.mode === "direct"

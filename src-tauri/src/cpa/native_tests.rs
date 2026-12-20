@@ -542,9 +542,9 @@ async fn resident_cpa_routes_custom_model_deepseek_v4_pro_on_boot_without_cpa_po
     let root = temp.path().join("cpa-route-data");
     let db = Arc::new(Database::memory().unwrap());
 
-    // Seed two providers WITHOUT `cpa_pool` opt-in:
-    // 1. Anthropic-compatible relay serving custom model `deepseek-v4-pro` (Project primary)
-    // 2. OpenAI-Chat relay serving custom model `glm-4.7` (Project aggregated member)
+    // Seed two CPA-pool providers:
+    // 1. Anthropic-compatible relay serving custom model `deepseek-v4-pro`
+    // 2. OpenAI-Chat relay serving custom model `glm-4.7`
     let mut ds_provider = build_pool_provider(
         "p-deepseek",
         "DeepSeek Relay",
@@ -553,7 +553,6 @@ async fn resident_cpa_routes_custom_model_deepseek_v4_pro_on_boot_without_cpa_po
         "",
         "deepseek-v4-pro",
     );
-    ds_provider.connection.cpa_pool = None;
     ds_provider.connection.default_model = Some("deepseek-v4-pro".into());
     db.save_unified_provider(&ds_provider, None).unwrap();
 
@@ -565,14 +564,11 @@ async fn resident_cpa_routes_custom_model_deepseek_v4_pro_on_boot_without_cpa_po
         "",
         "glm-4.7",
     );
-    glm_provider.connection.cpa_pool = None;
     glm_provider.connection.default_model = Some("glm-4.7".into());
     db.save_unified_provider(&glm_provider, None).unwrap();
 
     let mut payload = crate::services::profile::ProfilePayload::default();
     payload.claude_project_connection = crate::services::profile::ClaudeProjectConnection::Proxy;
-    payload.providers.claude = Some("p-deepseek".into());
-    payload.claude_project_proxy_members = Some(vec!["p-deepseek".into(), "p-glm".into()]);
     payload.models.claude = Some("deepseek-v4-pro".into());
     db.save_profile(&crate::database::Profile {
         id: "proj-cpa-agg".into(),

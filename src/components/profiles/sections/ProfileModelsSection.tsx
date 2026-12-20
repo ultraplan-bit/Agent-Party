@@ -1,5 +1,6 @@
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
 import { ProfileProviderManagement } from "../ProfileProviderManagement";
+import { ProjectCpaGatewaySection } from "./ProjectCpaGatewaySection";
 import { ChevronDown, Pencil, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -88,24 +89,6 @@ export function ProfileModelsSection({
   const configured = connectionStatus.data?.status === "configured";
 
   const providerList = Object.values(providers);
-  const proxyMembers = config.claudeProjectProxyMembers ?? [];
-  const toggleProxyMember = (memberId: string, checked: boolean) => {
-    setConfig((current) => {
-      const existing = current.claudeProjectProxyMembers ?? [];
-      const next = checked
-        ? [...new Set([...existing, memberId])]
-        : existing.filter((item) => item !== memberId);
-      const nextProviderId =
-        current.providerId && (next.includes(current.providerId) || next.length === 0)
-          ? current.providerId
-          : (next[0] ?? current.providerId);
-      return {
-        ...current,
-        providerId: nextProviderId,
-        claudeProjectProxyMembers: next,
-      };
-    });
-  };
 
   return (
     <div hidden={hidden} className="space-y-6">
@@ -127,7 +110,7 @@ export function ProfileModelsSection({
                 <span className="ms-2 inline-flex items-center rounded-control bg-subtle px-2 py-1 text-xs font-medium text-fg-2">
                   {projectProxy
                     ? t("profiles.editor.projectConnectionProxy", {
-                        defaultValue: "项目本地路由 / 聚合 (CPA)",
+                        defaultValue: "项目 CPA 路由",
                       })
                     : projectDirect
                       ? t("profiles.editor.projectConnectionDirect")
@@ -159,7 +142,7 @@ export function ProfileModelsSection({
                       [
                         "proxy",
                         t("profiles.editor.projectConnectionProxy", {
-                          defaultValue: "项目本地路由 / 聚合",
+                          defaultValue: "项目 CPA 路由",
                         }),
                       ],
                     ] as const
@@ -183,7 +166,7 @@ export function ProfileModelsSection({
                 {projectProxy
                   ? t("profiles.editor.projectConnectionProxyHint", {
                       defaultValue:
-                        "通过本机 CPA 网关路由请求，支持全部协议转换、托管 OAuth 账号以及项目级多供应商聚合；仅向 .claude/settings.local.json 写入本地网关地址与占位令牌，真实上游密钥不落盘项目目录。",
+                        "通过当前 CPA 网关（本地或远程）路由请求，不依赖本地直连供应商库；支持全部协议转换、CPA API Key 渠道与 OAuth 账号池。仅向 .claude/settings.local.json 写入网关地址、项目专属密钥与所选模型，真实上游密钥不落盘项目目录。",
                     })
                   : projectDirect
                     ? t("profiles.editor.projectConnectionDirectHint")
@@ -258,163 +241,115 @@ export function ProfileModelsSection({
             )}
           </div>
         )}
-        <div className="space-y-2 text-sm sm:col-span-2">
-          <label htmlFor={`${id}-provider`}>
-            {projectProxy
-              ? t("profiles.editor.projectProxyPrimaryProvider", {
-                  defaultValue: "主路由供应商",
-                })
-              : project && !projectManaged
+        {!projectProxy && (
+          <div className="space-y-2 text-sm sm:col-span-2">
+            <label htmlFor={`${id}-provider`}>
+              {project && !projectManaged
                 ? t("profiles.editor.projectModelProvider")
                 : t("profiles.editor.provider")}
-          </label>
-          <div className="flex flex-wrap items-start gap-2">
-            <select
-              id={`${id}-provider`}
-              ref={providerSelect}
-              disabled={editing}
-              className={`${selectClass} min-w-0 flex-1 basis-full sm:basis-40`}
-              value={config.providerId ?? ""}
-              aria-invalid={missingProjectProvider || undefined}
-              aria-describedby={
-                missingProjectProvider ? `${id}-provider-error` : undefined
-              }
-              onChange={(event) => {
-                const providerId = event.target.value || null;
-                const selected = providers[providerId ?? ""];
-                setConfig((current) => {
-                  const next = applyProviderModelDefaults(
-                    { ...current, providerId },
-                    selected,
-                    scope,
+            </label>
+            <div className="flex flex-wrap items-start gap-2">
+              <select
+                id={`${id}-provider`}
+                ref={providerSelect}
+                disabled={editing}
+                className={`${selectClass} min-w-0 flex-1 basis-full sm:basis-40`}
+                value={config.providerId ?? ""}
+                aria-invalid={missingProjectProvider || undefined}
+                aria-describedby={
+                  missingProjectProvider ? `${id}-provider-error` : undefined
+                }
+                onChange={(event) => {
+                  const providerId = event.target.value || null;
+                  const selected = providers[providerId ?? ""];
+                  setConfig((current) =>
+                    applyProviderModelDefaults(
+                      { ...current, providerId },
+                      selected,
+                      scope,
+                    ),
                   );
-                  if (projectProxy && providerId) {
-                    const existing = current.claudeProjectProxyMembers ?? [];
-                    next.claudeProjectProxyMembers = existing.includes(providerId)
-                      ? existing
-                      : [providerId, ...existing];
-                  }
-                  return next;
-                });
-              }}
-            >
-              <option value="">
-                {t(
-                  projectManaged
-                    ? "profiles.editor.projectConnectionProviderPlaceholder"
-                    : "profiles.editor.inheritProvider",
+                }}
+              >
+                <option value="">
+                  {t(
+                    projectManaged
+                      ? "profiles.editor.projectConnectionProviderPlaceholder"
+                      : "profiles.editor.inheritProvider",
+                  )}
+                </option>
+                {config.providerId && !providers[config.providerId] && (
+                  <option value={config.providerId}>
+                    {t("profiles.editor.missing", { id: config.providerId })}
+                  </option>
                 )}
-              </option>
-              {config.providerId && !providers[config.providerId] && (
-                <option value={config.providerId}>
-                  {t("profiles.editor.missing", { id: config.providerId })}
-                </option>
+                {providerList.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+              {provider && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 shrink-0"
+                  disabled={editing}
+                  onClick={() => onEditProvider(provider)}
+                >
+                  <Pencil className="h-4 w-4" aria-hidden="true" />
+                  {t("provider.editProvider")}
+                </Button>
               )}
-              {providerList.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-            {provider && (
               <Button
                 type="button"
                 variant="outline"
                 className="h-10 shrink-0"
                 disabled={editing}
-                onClick={() => onEditProvider(provider)}
+                onClick={onAddProvider}
               >
-                <Pencil className="h-4 w-4" aria-hidden="true" />
-                {t("provider.editProvider")}
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {t("profiles.editor.newProvider")}
               </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10 shrink-0"
-              disabled={editing}
-              onClick={onAddProvider}
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              {t("profiles.editor.newProvider")}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-10 shrink-0"
-              disabled={editing}
-              aria-expanded={!editing && providerSearch !== null}
-              onClick={() =>
-                onProviderSearch(providerSearch === null ? "" : null)
-              }
-            >
-              {t("profiles.editor.manageProviders")}
-              <ChevronDown
-                aria-hidden="true"
-                className={
-                  !editing && providerSearch !== null
-                    ? "h-4 w-4 rotate-180"
-                    : "h-4 w-4"
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-10 shrink-0"
+                disabled={editing}
+                aria-expanded={!editing && providerSearch !== null}
+                onClick={() =>
+                  onProviderSearch(providerSearch === null ? "" : null)
                 }
-              />
-            </Button>
-          </div>
-          {projectProxy && providerList.length > 0 && !editing && (
-            <div className="space-y-2 rounded-control border border-border bg-subtle p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-fg-1">
-                  {t("profiles.editor.projectProxyMembers", {
-                    defaultValue: "项目级聚合供应商（多选启用 CPA 聚合）",
-                  })}
-                </span>
-                <span className="text-xs text-fg-2">
-                  {t("profiles.editor.projectProxyMembersCount", {
-                    count: proxyMembers.length,
-                    defaultValue: "已选 {{count}} 个",
-                  })}
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {providerList.map((item) => {
-                  const checked =
-                    proxyMembers.includes(item.id) ||
-                    (proxyMembers.length === 0 && config.providerId === item.id);
-                  return (
-                    <label
-                      key={item.id}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-control border border-border bg-surface px-2.5 py-1 text-xs text-fg-1"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(e) =>
-                          toggleProxyMember(item.id, e.target.checked)
-                        }
-                      />
-                      <span>{item.name}</span>
-                    </label>
-                  );
-                })}
-              </div>
+              >
+                {t("profiles.editor.manageProviders")}
+                <ChevronDown
+                  aria-hidden="true"
+                  className={
+                    !editing && providerSearch !== null
+                      ? "h-4 w-4 rotate-180"
+                      : "h-4 w-4"
+                  }
+                />
+              </Button>
             </div>
-          )}
-          {providerEditor}
-          {providerUpdated && !editing && (
-            <p role="status" className="text-xs text-fg-2">
-              {t("notifications.updateSuccess")}
-            </p>
-          )}
-          {!editing && providerSearch !== null && !hidden && (
-            <ProfileProviderManagement
-              scope={scope}
-              providers={providers}
-              selectedId={config.providerId}
-              search={providerSearch}
-              onSearch={onProviderSearch}
-              onEdit={onEditProvider}
-            />
-          )}
-        </div>
+            {providerEditor}
+            {providerUpdated && !editing && (
+              <p role="status" className="text-xs text-fg-2">
+                {t("notifications.updateSuccess")}
+              </p>
+            )}
+            {!editing && providerSearch !== null && !hidden && (
+              <ProfileProviderManagement
+                scope={scope}
+                providers={providers}
+                selectedId={config.providerId}
+                search={providerSearch}
+                onSearch={onProviderSearch}
+                onEdit={onEditProvider}
+              />
+            )}
+          </div>
+        )}
         {missingProjectProvider && !editing && (
           <p
             id={`${id}-provider-error`}
@@ -434,14 +369,18 @@ export function ProfileModelsSection({
           </p>
         )}
       </div>
-      {scope !== "claude-desktop" && (
-        <ProfileModelFields
-          key={`${scope}:${provider?.id ?? "inherit"}`}
-          provider={provider}
-          scope={scope as Exclude<ProfileScope, "claude-desktop">}
-          config={config}
-          setConfig={setConfig}
-        />
+      {projectProxy ? (
+        <ProjectCpaGatewaySection config={config} setConfig={setConfig} />
+      ) : (
+        scope !== "claude-desktop" && (
+          <ProfileModelFields
+            key={`${scope}:${provider?.id ?? "inherit"}`}
+            provider={provider}
+            scope={scope as Exclude<ProfileScope, "claude-desktop">}
+            config={config}
+            setConfig={setConfig}
+          />
+        )
       )}
     </div>
   );

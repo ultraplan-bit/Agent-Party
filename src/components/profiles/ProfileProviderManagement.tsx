@@ -58,12 +58,7 @@ export function ProfileProviderManagement({
   );
   const reasonFor = (id: string) => {
     const names = profiles.data?.profiles
-      .filter(
-        (item) =>
-          item.payload.providers[scope] === id ||
-          (scope === "claude" &&
-            item.payload.claudeProjectProxyMembers?.includes(id)),
-      )
+      .filter((item) => item.payload.providers[scope] === id)
       .map((item) => item.name);
     if (names?.length)
       return t("profiles.editor.providerUsedByProfile", {

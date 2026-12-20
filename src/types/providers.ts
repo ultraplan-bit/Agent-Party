@@ -398,7 +398,6 @@ export interface ProviderReference {
     | "additive_live"
     | "global_profile"
     | "project_profile"
-    | "project_proxy_member"
     | string;
   scope: string;
   label: string;

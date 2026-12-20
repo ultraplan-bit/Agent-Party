@@ -287,6 +287,15 @@ fn routing(state: &AppState, url: &url::Url, device: &DeviceSettings) -> Inherit
     let Some(id) = app.proxy_route.as_deref() else {
         return unknown("unsupportedAuth");
     };
+    if crate::mode::cpa_gateway::is_cpa_managed_route(Some(id)) {
+        let mut result = InheritedConnection::new(
+            ConnectionStatus::Configured,
+            Some(ConnectionSource::Routing),
+            None,
+        );
+        result.provider_name = Some("CPA 网关".to_string());
+        return result;
+    }
     let Ok(Some(Ok(provider))) = state.db.read_provider(&AppType::Claude, id) else {
         return unknown("unsupportedAuth");
     };

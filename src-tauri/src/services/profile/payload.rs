@@ -141,7 +141,7 @@ pub(super) fn remember_resource_names<'a>(
 /// Claude Code 项目连接模式：
 /// - `Inherit`：继承全局连接；
 /// - `Direct`：项目独立直连（直接写入静态 Anthropic 连接）；
-/// - `Proxy`：项目本地路由 / 聚合（走 Agent Party CPA 本地网关，支持全协议转换、托管 OAuth 与多供应商聚合）。
+/// - `Proxy`：项目 CPA 网关路由（直接接入当前活跃的本地或远程 CPA 网关，不绑定本地直连供应商库）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ClaudeProjectConnection {
@@ -160,10 +160,6 @@ pub enum ClaudeProjectConnection {
 pub struct ProfilePayload {
     /// Only affects Claude Code project deployment, never global application.
     pub claude_project_connection: ClaudeProjectConnection,
-    /// Optional list of unified provider IDs aggregated under CPA when `claude_project_connection == Proxy`.
-    /// Empty or None routes solely to `providers.claude`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub claude_project_proxy_members: Option<Vec<String>>,
     /// Agent-native behavior excluding connection, typed model and library resource fields.
     pub native_config: PerApp<Option<String>>,
     /// 每 app 的当前供应商 id（统一供应商库 ID）
@@ -191,8 +187,6 @@ pub struct ProfilePayload {
 pub struct ProfileConfig {
     #[serde(default)]
     pub claude_project_connection: ClaudeProjectConnection,
-    #[serde(default)]
-    pub claude_project_proxy_members: Option<Vec<String>>,
     #[serde(default)]
     pub native_config: Option<String>,
     pub provider_id: Option<String>,
@@ -269,8 +263,6 @@ impl ProfilePayload {
     pub fn merge_scope_from(&mut self, other: &ProfilePayload, scope: ProfileScope) {
         if scope == ProfileScope::Claude {
             self.claude_project_connection = other.claude_project_connection;
-            self.claude_project_proxy_members
-                .clone_from(&other.claude_project_proxy_members);
         }
         for app in scope.apps() {
             if let (Some(dst), Some(src)) = (

@@ -279,9 +279,6 @@ function ProfileEditForm({
         ? {
             claudeProjectConnection:
               profile.payload.claudeProjectConnection ?? "inherit",
-            claudeProjectProxyMembers: [
-              ...(profile.payload.claudeProjectProxyMembers ?? []),
-            ],
           }
         : {}),
       model: profile.payload.models?.[scope] ?? defaults.model,
@@ -302,9 +299,6 @@ function ProfileEditForm({
     JSON.stringify({
       name: draftName,
       ...draftConfig,
-      claudeProjectProxyMembers: [
-        ...(draftConfig.claudeProjectProxyMembers ?? []),
-      ].sort(),
       mcpIds: [...draftConfig.mcpIds].sort(),
       skillIds: [...draftConfig.skillIds].sort(),
       modelSettings: Object.fromEntries(
@@ -343,12 +337,7 @@ function ProfileEditForm({
   const projectDirect = projectConnection === "direct";
   const projectProxy = projectConnection === "proxy";
   const provider = providers[config.providerId ?? ""];
-  const hasProxyMembers = (config.claudeProjectProxyMembers ?? []).some(
-    (memberId) => Boolean(providers[memberId]),
-  );
-  const missingProjectProvider =
-    (projectDirect && !provider) ||
-    (projectProxy && !provider && !hasProxyMembers);
+  const missingProjectProvider = projectDirect && !provider;
   const checkingConnection =
     connectionStatus.isPending && !connectionStatus.data;
   useEffect(() => {
@@ -427,6 +416,7 @@ function ProfileEditForm({
       const savedName = name.trim();
       const savedConfig = {
         ...config,
+        providerId: projectProxy ? null : config.providerId,
         model: config.model.trim(),
         modelSettings: Object.fromEntries(
           Object.entries(config.modelSettings).map(([key, value]) => [
@@ -445,13 +435,6 @@ function ProfileEditForm({
       syncDraft(savedName, {
         ...savedConfig,
         providerId: storedId === undefined ? savedConfig.providerId : storedId,
-        ...(project && scope === "claude"
-          ? {
-              claudeProjectProxyMembers: [
-                ...(saved?.payload?.claudeProjectProxyMembers ?? []),
-              ],
-            }
-          : {}),
       });
       if (apply && project && projectPath) {
         await deployment.deployToProject(profile.id, projectPath);
@@ -679,24 +662,13 @@ function ProfileEditForm({
                 scope={scope}
                 onClose={() => setAddingProvider(false)}
                 onAdded={(added) => {
-                  setConfig((current) => {
-                    const next = applyProviderModelDefaults(
+                  setConfig((current) =>
+                    applyProviderModelDefaults(
                       { ...current, providerId: added.id },
                       added,
                       scope,
-                    );
-                    if (
-                      project &&
-                      scope === "claude" &&
-                      current.claudeProjectConnection === "proxy"
-                    ) {
-                      const existing = current.claudeProjectProxyMembers ?? [];
-                      next.claudeProjectProxyMembers = existing.includes(added.id)
-                        ? existing
-                        : [added.id, ...existing];
-                    }
-                    return next;
-                  });
+                    ),
+                  );
                   setAddingProvider(false);
                 }}
               />
@@ -909,24 +881,15 @@ function ProfileEditForm({
                       selectClass={selectClass}
                       onProjectConnectionChange={(mode) => {
                         setError("");
-                        setConfig((current) => {
-                          const next: ProfileConfig = {
-                            ...current,
-                            claudeProjectConnection: mode,
-                          };
-                          if (mode === "inherit") {
-                            next.claudeProjectProxyMembers = [];
-                          } else if (mode === "proxy" && current.providerId) {
-                            const existing =
-                              current.claudeProjectProxyMembers ?? [];
-                            next.claudeProjectProxyMembers = existing.includes(
-                              current.providerId,
-                            )
-                              ? existing
-                              : [current.providerId, ...existing];
-                          }
-                          return next;
-                        });
+                        if (mode === "proxy") {
+                          setProviderSearch(null);
+                          setEditingProvider(null);
+                        }
+                        setConfig((current) => ({
+                          ...current,
+                          claudeProjectConnection: mode,
+                          ...(mode === "proxy" ? { providerId: null } : {}),
+                        }));
                         if (mode === "inherit") {
                           void connectionStatus.refetch();
                         }
