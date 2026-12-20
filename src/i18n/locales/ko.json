@@ -5328,7 +5328,20 @@
         "sqlite": "Query and inspect local SQLite database files.",
         "supabase": "Manage Supabase projects, schemas, migrations, and SQL queries.",
         "notion": "Search, read, and update pages and databases in Notion workspaces.",
-        "linear": "Manage Linear issues, cycles, and project status over Streamable HTTP."
+        "linear": "Manage Linear issues, cycles, and project status over Streamable HTTP.",
+        "deepwiki": "공개 GitHub 저장소의 AI 위키 문서를 읽고 질문합니다.",
+        "chromeDevtools": "Chrome에서 DOM, 콘솔 로그, 네트워크 요청 및 성능 추적을 검사합니다.",
+        "firecrawl": "웹 페이지를 크롤링해 깔끔한 Markdown 또는 구조화 데이터로 추출합니다.",
+        "cloudflareDocs": "Cloudflare Workers, Pages, R2, Zero Trust 공식 문서를 검색합니다.",
+        "microsoftLearn": "Microsoft Learn 및 Azure 공식 기술 문서를 검색하고 가져옵니다.",
+        "sentry": "Sentry 이슈, 스택 트레이스, 릴리스 및 오류 추세를 원격으로 확인합니다.",
+        "vercel": "Vercel 프로젝트, 배포, 빌드 로그 및 환경 설정을 관리합니다.",
+        "coderabbit": "CodeRabbit PR 리뷰, 요약 및 코드 품질 피드백을 조회합니다.",
+        "neon": "Neon 서버리스 PostgreSQL 프로젝트, 브랜치 및 SQL 쿼리를 관리합니다.",
+        "huggingface": "HTTP를 통해 Hugging Face 모델, 데이터셋, Spaces 및 논문을 검색합니다.",
+        "atlassian": "Atlassian 공식 원격 MCP를 통해 Jira 이슈와 Confluence 페이지에 접근합니다.",
+        "stripe": "Stripe 고객, 결제, 구독 정보와 공식 문서를 원격으로 조회합니다.",
+        "figma": "Figma 프레임, 디자인 토큰 및 컴포넌트 사양을 직접 읽습니다."
       },
       "env": {
         "context7ApiKey": "Optional API key for higher Context7 rate limits.",
@@ -5338,8 +5351,18 @@
         "githubToken": "GitHub Personal Access Token with required repo scopes.",
         "postgresUrl": "PostgreSQL connection URI (e.g. postgresql://user:pass@host/db).",
         "supabaseToken": "Supabase personal access token.",
-        "notionToken": "Notion internal integration secret token."
-      }
+        "notionToken": "Notion internal integration secret token.",
+        "firecrawlApiKey": "firecrawl.dev에서 발급받은 Firecrawl API 키."
+      },
+      "sourceAria": "MCP 마켓 소스",
+      "sourceCurated": "추천 목록",
+      "sourceRegistry": "MCP Registry",
+      "registrySearchAria": "공식 MCP Registry 검색",
+      "registrySearchPlaceholder": "공식 MCP Registry 검색 또는 GitHub / PyPI URL 입력 후 Enter...",
+      "registrySearchSubmit": "검색",
+      "registryLoading": "공식 MCP Registry에서 불러오는 중...",
+      "registryError": "공식 MCP Registry에 연결할 수 없습니다. 네트워크 또는 프록시 설정을 확인하고 다시 시도하세요.",
+      "registryEmpty": "공식 MCP Registry에서 일치하는 서버를 찾지 못했습니다."
     }
   },
   "skillsPage": {
@@ -5472,7 +5495,9 @@
       "manageRepos": "저장소 관리",
       "allInstalled": "이 저장소의 모든 스킬이 설치되어 있습니다",
       "showAll": "모두 표시",
-      "onlyUninstalled": "미설치 항목만"
+      "onlyUninstalled": "미설치 항목만",
+      "skillsShFallbackTitle": "내장 인기 스킬 스냅샷을 표시 중입니다",
+      "skillsShFallbackBody": "실시간 skills.sh 인기 목록을 불러오지 못했습니다. 계속 설치하거나 Enter로 검색할 수 있습니다."
     },
     "repos": {
       "buttonAll": "출처: 전체",

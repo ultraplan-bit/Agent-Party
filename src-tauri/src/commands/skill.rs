@@ -300,6 +300,14 @@ pub async fn search_skills_sh(
         .map_err(|e| e.to_string())
 }
 
+/// 获取 skills.sh 热门与趋势目录（含 6 小时缓存与离线兜底）
+#[tauri::command]
+pub async fn get_popular_skills_sh(
+    force_refresh: Option<bool>,
+) -> Result<crate::services::skill::SkillsShPopularResult, String> {
+    Ok(SkillService::get_popular_skills_sh(force_refresh.unwrap_or(false)).await)
+}
+
 // ========== 仓库管理命令 ==========
 
 #[tauri::command]

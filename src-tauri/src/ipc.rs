@@ -98,6 +98,7 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         // Unified MCP management
         commands::get_mcp_servers,
         commands::scan_mcp_repo,
+        commands::search_mcp_registry,
         commands::get_unreadable_mcp_servers,
         commands::start_mcp_connectivity_checks,
         commands::cancel_mcp_connectivity_checks,
@@ -221,6 +222,7 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::open_agent_party_skills_dir,
         commands::open_skill_dir,
         commands::search_skills_sh,
+        commands::get_popular_skills_sh,
         // Skill repository management
         commands::get_skill_repos,
         commands::add_skill_repo,

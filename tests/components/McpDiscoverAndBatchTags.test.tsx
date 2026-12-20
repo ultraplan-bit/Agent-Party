@@ -339,4 +339,84 @@ describe("UnifiedMcpPanel Discover view and batch tag management", () => {
       "preset:github",
     );
   });
+
+  it("browses and searches the official MCP Registry and pre-fills McpFormModal on Install", async () => {
+    const searchSpy = vi.spyOn(mcpApi, "searchRegistry").mockImplementation(
+      async (query) => ({
+        query,
+        entries:
+          query === "sentry"
+            ? [
+                {
+                  id: "sentry-official",
+                  registryId: "io.github.getsentry/sentry-mcp",
+                  name: "Sentry Official",
+                  publisher: "getsentry",
+                  description: "Remote Sentry MCP server",
+                  transport: "http",
+                  server: { type: "http", url: "https://mcp.sentry.dev/mcp" },
+                  requiredHeaders: [
+                    {
+                      key: "Authorization",
+                      description: "Bearer token",
+                      secret: true,
+                      required: true,
+                    },
+                  ],
+                  homepage: "https://sentry.io",
+                },
+              ]
+            : [
+                {
+                  id: "rea",
+                  registryId: "io.github.morluto/rea",
+                  name: "REA",
+                  publisher: "morluto",
+                  description: "Reverse engineering MCP server",
+                  transport: "stdio",
+                  runtime: "npx",
+                  server: {
+                    type: "stdio",
+                    command: "npx",
+                    args: ["-y", "rea-agents"],
+                  },
+                },
+              ],
+      }),
+    );
+
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <UnifiedMcpPanel agentApp="claude" />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "mcpPage.viewDiscover" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "mcpPage.discover.sourceRegistry" }),
+    );
+
+    expect(await screen.findByTestId("mcp-discover-card-rea")).toBeInTheDocument();
+
+    const searchInput = screen.getByLabelText(
+      "mcpPage.discover.registrySearchAria",
+    );
+    fireEvent.change(searchInput, { target: { value: "sentry" } });
+    fireEvent.keyDown(searchInput, { key: "Enter" });
+
+    const sentryCard = await screen.findByTestId(
+      "mcp-discover-card-sentry-official",
+    );
+    expect(within(sentryCard).getByText("Authorization")).toBeInTheDocument();
+
+    fireEvent.click(
+      within(sentryCard).getByRole("button", {
+        name: "mcpPage.discover.install",
+      }),
+    );
+    expect(await screen.findByTestId("mcp-form-modal")).toHaveTextContent(
+      "preset:sentry-official",
+    );
+    searchSpy.mockRestore();
+  });
 });

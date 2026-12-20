@@ -9,9 +9,49 @@ export interface McpConnectivityResult {
   status: "connected" | "authRequired" | "failed";
 }
 
+export interface McpRegistryInput {
+  key: string;
+  description?: string;
+  secret: boolean;
+  required: boolean;
+  placeholder?: string;
+}
+
+export interface McpRegistryEntry {
+  id: string;
+  registryId: string;
+  name: string;
+  publisher?: string;
+  description?: string;
+  transport: "stdio" | "http" | "sse";
+  runtime?: string;
+  server: McpServer["server"];
+  requiredEnv?: McpRegistryInput[];
+  requiredHeaders?: McpRegistryInput[];
+  homepage?: string;
+  repoUrl?: string;
+}
+
+export interface McpRegistrySearchResult {
+  entries: McpRegistryEntry[];
+  query: string;
+}
+
 export const mcpApi = {
   async scanRepo(repo: SkillRepo): Promise<unknown> {
     return await invoke("scan_mcp_repo", { repo });
+  },
+
+  async searchRegistry(
+    query: string,
+    limit?: number,
+    forceRefresh = false,
+  ): Promise<McpRegistrySearchResult> {
+    return await invoke("search_mcp_registry", {
+      query,
+      limit,
+      forceRefresh,
+    });
   },
 
   async startConnectivityChecks(

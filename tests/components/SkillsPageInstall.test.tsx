@@ -9,6 +9,7 @@ import type {
   SkillRepo,
   SkillRepoFailure,
   SkillsShDiscoverableSkill,
+  SkillsShPopularResult,
   SkillsShSearchResult,
 } from "@/lib/api/skills";
 import type { AppId } from "@/lib/api/types";
@@ -18,10 +19,12 @@ const m = vi.hoisted(() => ({
   install: vi.fn(),
   addRepo: vi.fn(),
   refetchDiscoverable: vi.fn(),
+  refreshPopularSkillsSh: vi.fn(),
   discoverable: [] as DiscoverableSkill[],
   failures: [] as SkillRepoFailure[],
   installed: [] as InstalledSkill[],
   repos: [] as SkillRepo[],
+  popularSkillsSh: undefined as SkillsShPopularResult | undefined,
 }));
 
 // 同一个 query 返回同一个对象，否则 useEffect([skillsShResult]) 会无限 setState
@@ -93,6 +96,13 @@ vi.mock("@/hooks/useSkills", () => ({
       isLoading: false,
       isFetching: false,
     },
+  usePopularSkillsSh: () => ({
+    data: m.popularSkillsSh,
+    isLoading: false,
+    isFetching: false,
+    isError: false,
+  }),
+  useRefreshPopularSkillsSh: () => m.refreshPopularSkillsSh,
 }));
 
 const makeSkillsSh = (
@@ -165,10 +175,12 @@ describe("SkillsPage (Discover)", () => {
     }));
     m.addRepo.mockReset().mockResolvedValue(true);
     m.refetchDiscoverable.mockReset();
+    m.refreshPopularSkillsSh.mockReset();
     m.discoverable = [];
     m.failures = [];
     m.installed = [];
     m.repos = [];
+    m.popularSkillsSh = undefined;
     searchCache.clear();
   });
 
@@ -494,5 +506,66 @@ describe("SkillsPage (Discover)", () => {
         enabled: false,
       }),
     );
+  });
+
+  it("shows popular skills.sh entries by default and returns to them when search is cleared", async () => {
+    m.popularSkillsSh = {
+      fromFallback: false,
+      skills: [
+        makeSkillsSh({
+          key: "vercel-labs/skills/find-skills",
+          name: "find-skills",
+          directory: "find-skills",
+          repoOwner: "vercel-labs",
+          repoName: "skills",
+          installs: 4145965,
+        }),
+        makeSkillsSh({
+          key: "anthropics/skills/frontend-design",
+          name: "frontend-design",
+          directory: "frontend-design",
+          repoOwner: "anthropics",
+          repoName: "skills",
+          installs: 1059558,
+        }),
+      ],
+    };
+    setSearchResult("figma", 0, {
+      skills: [makeSkillsSh({ key: "f", name: "figma-use" })],
+      totalCount: 1,
+      query: "figma",
+    });
+
+    renderPage();
+    expect(screen.getByText("find-skills")).toBeInTheDocument();
+    expect(screen.getByText("frontend-design")).toBeInTheDocument();
+
+    const input = screen.getByRole("textbox", {
+      name: "skillsPage.discover.skillsShAria",
+    });
+    await userEvent.type(input, "figma{Enter}");
+    expect(await screen.findByText("figma-use")).toBeInTheDocument();
+    expect(screen.queryByText("find-skills")).not.toBeInTheDocument();
+
+    await userEvent.clear(input);
+    expect(await screen.findByText("find-skills")).toBeInTheDocument();
+  });
+
+  it("shows fallback notice and retries live popular fetch when skills.sh popular uses snapshot", async () => {
+    m.popularSkillsSh = {
+      fromFallback: true,
+      skills: [
+        makeSkillsSh({
+          key: "vercel-labs/skills/find-skills",
+          name: "find-skills",
+        }),
+      ],
+    };
+    renderPage();
+    expect(
+      screen.getByText("skillsPage.discover.skillsShFallbackTitle"),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "common.retry" }));
+    expect(m.refreshPopularSkillsSh).toHaveBeenCalledTimes(1);
   });
 });

@@ -5328,7 +5328,20 @@
         "sqlite": "Query and inspect local SQLite database files.",
         "supabase": "Manage Supabase projects, schemas, migrations, and SQL queries.",
         "notion": "Search, read, and update pages and databases in Notion workspaces.",
-        "linear": "Manage Linear issues, cycles, and project status over Streamable HTTP."
+        "linear": "Manage Linear issues, cycles, and project status over Streamable HTTP.",
+        "deepwiki": "KI-generierte Wiki-Dokumentation für öffentliche GitHub-Repositories lesen und abfragen.",
+        "chromeDevtools": "DOM, Konsolenlogs, Netzwerkanfragen und Performance-Traces in Chrome untersuchen.",
+        "firecrawl": "Webseiten crawlen und sauberes Markdown oder strukturierte Daten extrahieren.",
+        "cloudflareDocs": "Offizielle Dokumentation zu Cloudflare Workers, Pages, R2 und Zero Trust durchsuchen.",
+        "microsoftLearn": "Offizielle technische Dokumentation von Microsoft Learn und Azure durchsuchen.",
+        "sentry": "Sentry-Issues, Stacktraces, Releases und Fehlertrends remote prüfen.",
+        "vercel": "Vercel-Projekte, Deployments, Build-Logs und Umgebungsvariablen verwalten.",
+        "coderabbit": "CodeRabbit-Pull-Request-Reviews und Qualitätszusammenfassungen abfragen.",
+        "neon": "Neon Serverless-PostgreSQL-Projekte, Branches und SQL-Abfragen verwalten.",
+        "huggingface": "Hugging-Face-Modelle, Datensätze, Spaces und Papers per HTTP durchsuchen.",
+        "atlassian": "Über den offiziellen Remote-MCP-Server auf Jira-Issues und Confluence-Seiten zugreifen.",
+        "stripe": "Stripe-Kunden, Zahlungen, Abonnements und Dokumentation remote prüfen.",
+        "figma": "Figma-Frames, Design-Tokens und Komponentenspezifikationen direkt lesen."
       },
       "env": {
         "context7ApiKey": "Optional API key for higher Context7 rate limits.",
@@ -5338,8 +5351,18 @@
         "githubToken": "GitHub Personal Access Token with required repo scopes.",
         "postgresUrl": "PostgreSQL connection URI (e.g. postgresql://user:pass@host/db).",
         "supabaseToken": "Supabase personal access token.",
-        "notionToken": "Notion internal integration secret token."
-      }
+        "notionToken": "Notion internal integration secret token.",
+        "firecrawlApiKey": "Firecrawl-API-Schlüssel von firecrawl.dev."
+      },
+      "sourceAria": "MCP-Marktplatzquelle",
+      "sourceCurated": "Ausgewählt",
+      "sourceRegistry": "MCP Registry",
+      "registrySearchAria": "Offizielle MCP Registry durchsuchen",
+      "registrySearchPlaceholder": "Offizielle MCP Registry durchsuchen oder GitHub-/PyPI-URL einfügen, Enter drücken...",
+      "registrySearchSubmit": "Suchen",
+      "registryLoading": "Wird aus der offiziellen MCP Registry geladen...",
+      "registryError": "Die offizielle MCP Registry konnte nicht erreicht werden. Prüfe Netzwerk oder Proxy und versuche es erneut.",
+      "registryEmpty": "Keine passenden Server in der offiziellen MCP Registry gefunden."
     }
   },
   "skillsPage": {
@@ -5472,7 +5495,9 @@
       "manageRepos": "Repositories verwalten",
       "allInstalled": "Alle Skills in diesen Repositories sind installiert",
       "showAll": "Alle anzeigen",
-      "onlyUninstalled": "Nur nicht installierte"
+      "onlyUninstalled": "Nur nicht installierte",
+      "skillsShFallbackTitle": "Integrierter Beliebtheits-Snapshot wird angezeigt",
+      "skillsShFallbackBody": "Live-Rankings von skills.sh sind vorübergehend nicht erreichbar. Installation und Suche mit Enter funktionieren weiterhin."
     },
     "repos": {
       "buttonAll": "Quelle: alle",

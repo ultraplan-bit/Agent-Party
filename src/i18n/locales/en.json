@@ -5328,7 +5328,20 @@
         "sqlite": "Query and inspect local SQLite database files.",
         "supabase": "Manage Supabase projects, schemas, migrations, and SQL queries.",
         "notion": "Search, read, and update pages and databases in Notion workspaces.",
-        "linear": "Manage Linear issues, cycles, and project status over Streamable HTTP."
+        "linear": "Manage Linear issues, cycles, and project status over Streamable HTTP.",
+        "deepwiki": "Read AI-generated wiki docs and ask questions about public GitHub repositories.",
+        "chromeDevtools": "Inspect DOM, console logs, network requests, and performance traces in Chrome.",
+        "firecrawl": "Scrape, crawl, and extract clean Markdown or structured data from web pages.",
+        "cloudflareDocs": "Search official Cloudflare Workers, Pages, R2, and Zero Trust documentation.",
+        "microsoftLearn": "Search and fetch official Microsoft Learn and Azure technical documentation.",
+        "sentry": "Inspect Sentry issues, stack traces, releases, and error trends remotely.",
+        "vercel": "Manage Vercel projects, deployments, build logs, and environment settings.",
+        "coderabbit": "Query CodeRabbit pull request reviews, summaries, and code quality feedback.",
+        "neon": "Manage Neon serverless PostgreSQL projects, branches, and SQL queries.",
+        "huggingface": "Search Hugging Face models, datasets, Spaces, and papers over HTTP.",
+        "atlassian": "Access Jira issues and Confluence pages via Atlassian's remote MCP server.",
+        "stripe": "Inspect Stripe customers, payments, subscriptions, and documentation remotely.",
+        "figma": "Read Figma frames, design tokens, and component specs directly from Figma."
       },
       "env": {
         "context7ApiKey": "Optional API key for higher Context7 rate limits.",
@@ -5338,8 +5351,18 @@
         "githubToken": "GitHub Personal Access Token with required repo scopes.",
         "postgresUrl": "PostgreSQL connection URI (e.g. postgresql://user:pass@host/db).",
         "supabaseToken": "Supabase personal access token.",
-        "notionToken": "Notion internal integration secret token."
-      }
+        "notionToken": "Notion internal integration secret token.",
+        "firecrawlApiKey": "Firecrawl API key from firecrawl.dev."
+      },
+      "sourceAria": "MCP marketplace source",
+      "sourceCurated": "Curated",
+      "sourceRegistry": "MCP Registry",
+      "registrySearchAria": "Search official MCP Registry",
+      "registrySearchPlaceholder": "Search official MCP Registry or paste a GitHub / PyPI URL, press Enter...",
+      "registrySearchSubmit": "Search",
+      "registryLoading": "Loading from official MCP Registry...",
+      "registryError": "Could not reach the official MCP Registry. Check your network or proxy and try again.",
+      "registryEmpty": "No matching servers found in the official MCP Registry."
     }
   },
   "skillsPage": {
@@ -5472,7 +5495,9 @@
       "manageRepos": "Manage repositories",
       "allInstalled": "Every Skill in these repositories is installed",
       "showAll": "Show all",
-      "onlyUninstalled": "Not installed only"
+      "onlyUninstalled": "Not installed only",
+      "skillsShFallbackTitle": "Showing built-in popular skills snapshot",
+      "skillsShFallbackBody": "Live skills.sh rankings are temporarily unavailable. You can still install or press Enter to search."
     },
     "repos": {
       "buttonAll": "Source: all",

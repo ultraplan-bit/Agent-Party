@@ -5328,7 +5328,20 @@
         "sqlite": "Query and inspect local SQLite database files.",
         "supabase": "Manage Supabase projects, schemas, migrations, and SQL queries.",
         "notion": "Search, read, and update pages and databases in Notion workspaces.",
-        "linear": "Manage Linear issues, cycles, and project status over Streamable HTTP."
+        "linear": "Manage Linear issues, cycles, and project status over Streamable HTTP.",
+        "deepwiki": "公開 GitHub リポジトリの AI Wiki ドキュメントを閲覧・質問できます。",
+        "chromeDevtools": "Chrome の DOM、コンソールログ、ネットワーク、パフォーマンスを検査します。",
+        "firecrawl": "Web ページを取得し、きれいな Markdown や構造化データを抽出します。",
+        "cloudflareDocs": "Cloudflare Workers、Pages、R2、Zero Trust の公式ドキュメントを検索します。",
+        "microsoftLearn": "Microsoft Learn および Azure の公式技術ドキュメントを検索・取得します。",
+        "sentry": "Sentry のイシュー、スタックトレース、リリース、エラー傾向をリモートで確認します。",
+        "vercel": "Vercel のプロジェクト、デプロイ、ビルドログ、環境設定を管理します。",
+        "coderabbit": "CodeRabbit のプルリクエストレビューやコード品質サマリーを取得します。",
+        "neon": "Neon サーバーレス PostgreSQL のプロジェクト、ブランチ、SQL クエリを管理します。",
+        "huggingface": "Hugging Face のモデル、データセット、Spaces、論文を HTTP 経由で検索します。",
+        "atlassian": "Atlassian 公式リモート MCP 経由で Jira と Confluence にアクセスします。",
+        "stripe": "Stripe の顧客、決済、サブスクリプション、公式ドキュメントをリモートで確認します。",
+        "figma": "Figma のフレーム、デザイントークン、コンポーネント仕様を直接読み取ります。"
       },
       "env": {
         "context7ApiKey": "Optional API key for higher Context7 rate limits.",
@@ -5338,8 +5351,18 @@
         "githubToken": "GitHub Personal Access Token with required repo scopes.",
         "postgresUrl": "PostgreSQL connection URI (e.g. postgresql://user:pass@host/db).",
         "supabaseToken": "Supabase personal access token.",
-        "notionToken": "Notion internal integration secret token."
-      }
+        "notionToken": "Notion internal integration secret token.",
+        "firecrawlApiKey": "firecrawl.dev で発行した Firecrawl API キー。"
+      },
+      "sourceAria": "MCP マーケットソース",
+      "sourceCurated": "厳選リスト",
+      "sourceRegistry": "MCP Registry",
+      "registrySearchAria": "公式 MCP Registry を検索",
+      "registrySearchPlaceholder": "公式 MCP Registry を検索、または GitHub / PyPI URL を貼り付けて Enter...",
+      "registrySearchSubmit": "検索",
+      "registryLoading": "公式 MCP Registry から読み込み中...",
+      "registryError": "公式 MCP Registry に接続できませんでした。ネットワークやプロキシを確認して再試行してください。",
+      "registryEmpty": "公式 MCP Registry に一致するサーバーが見つかりませんでした。"
     }
   },
   "skillsPage": {
@@ -5472,7 +5495,9 @@
       "manageRepos": "リポジトリを管理",
       "allInstalled": "これらのリポジトリの Skill はすべてインストール済みです",
       "showAll": "すべて表示",
-      "onlyUninstalled": "未インストールのみ"
+      "onlyUninstalled": "未インストールのみ",
+      "skillsShFallbackTitle": "内蔵の人気スキル一覧を表示しています",
+      "skillsShFallbackBody": "skills.sh の最新ランキングを取得できませんでした。このままインストールするか、Enter で検索できます。"
     },
     "repos": {
       "buttonAll": "ソース：すべて",

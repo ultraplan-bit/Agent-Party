@@ -51,6 +51,18 @@ pub async fn scan_mcp_repo(
         .map_err(|error| error.to_string())
 }
 
+/// Search or browse the official MCP Registry (and resolve GitHub Python / PyPI MCP URLs).
+#[tauri::command]
+pub async fn search_mcp_registry(
+    query: String,
+    limit: Option<usize>,
+    force_refresh: Option<bool>,
+) -> Result<crate::services::mcp_registry::McpRegistrySearchResult, String> {
+    crate::services::mcp_registry::search_registry(&query, limit, force_refresh.unwrap_or(false))
+        .await
+        .map_err(|error| error.to_string())
+}
+
 /// 获取所有 MCP 服务器（统一结构）
 #[tauri::command]
 pub async fn get_mcp_servers(

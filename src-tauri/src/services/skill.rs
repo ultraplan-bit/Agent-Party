@@ -371,6 +371,14 @@ pub struct SkillsShSearchResult {
     pub query: String,
 }
 
+/// skills.sh 热门/趋势目录（返回给前端）
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillsShPopularResult {
+    pub skills: Vec<SkillsShDiscoverableSkill>,
+    pub from_fallback: bool,
+}
+
 /// skills.sh 可安装技能（返回给前端）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

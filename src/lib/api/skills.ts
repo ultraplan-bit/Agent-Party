@@ -185,6 +185,12 @@ export interface SkillsShSearchResult {
   query: string;
 }
 
+/** skills.sh 热门与趋势目录 */
+export interface SkillsShPopularResult {
+  skills: SkillsShDiscoverableSkill[];
+  fromFallback: boolean;
+}
+
 /** 仓库配置 */
 export interface SkillRepo {
   /**
@@ -326,6 +332,13 @@ export const skillsApi = {
     offset: number,
   ): Promise<SkillsShSearchResult> {
     return await invoke("search_skills_sh", { query, limit, offset });
+  },
+
+  /** 获取 skills.sh 热门与趋势列表 */
+  async getPopularSkillsSh(
+    forceRefresh = false,
+  ): Promise<SkillsShPopularResult> {
+    return await invoke("get_popular_skills_sh", { forceRefresh });
   },
 
   // ========== 仓库管理 ==========

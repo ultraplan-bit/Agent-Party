@@ -45,11 +45,16 @@ export function SkillDiscoveryEmpty({
   let body = "";
   let buttons: Array<{ label: string; onClick: () => void }> = [];
   if (isSkillsSh) {
-    if (skillsShQuery.length < 2) {
-      body = t("skillsPage.discover.skillsShHint");
-    } else if (skillsShError) {
+    if (skillsShError) {
       title = t("skills.skillssh.error");
       buttons = [{ label: t("common.retry"), onClick: retrySkillsSh }];
+    } else if (skillsShQuery.length < 2) {
+      if (normalizedQuery.length >= 2) {
+        title = t("skillsPage.noMatch", { query: query.trim() });
+        body = t("skillsPage.discover.skillsShHint");
+      } else {
+        body = t("skillsPage.discover.skillsShHint");
+      }
     } else {
       title = t("skillsPage.discover.skillsShNone", { query: skillsShQuery });
     }

@@ -8,7 +8,9 @@ import {
   useDiscoverableSkillsFailures,
   useInstallSkill,
   useInstalledSkills,
+  usePopularSkillsSh,
   useRefreshDiscoverableSkills,
+  useRefreshPopularSkillsSh,
   useSearchSkillsSh,
   useSkillRepos,
 } from "@/hooks/useSkills";
@@ -100,6 +102,23 @@ export function useSkillDiscovery({
   const isSkillsSh = effectiveSource === "skillssh";
   const enabledRepos = repos.filter((repo) => repo.enabled);
 
+  const {
+    data: popularSkillsShResult,
+    isLoading: loadingPopularSkillsSh,
+    isFetching: fetchingPopularSkillsSh,
+    isError: popularSkillsShError,
+  } = usePopularSkillsSh(isSkillsSh);
+  const refreshPopularSkillsSh = useRefreshPopularSkillsSh();
+
+  const handleQueryChange = (next: string) => {
+    setQuery(next);
+    if (!next.trim() && skillsShQuery !== "") {
+      setSkillsShQuery("");
+      setSkillsShOffset(0);
+      setAccumulated([]);
+    }
+  };
+
   const submitSkillsSh = () => {
     const trimmed = query.trim();
     if (trimmed.length < 2) return;
@@ -111,6 +130,10 @@ export function useSkillDiscovery({
 
   // 第一页失败时 query key 没变，光把 offset 设回 0 什么都不会发生，要显式重新请求
   const retrySkillsSh = () => {
+    if (skillsShQuery.length < 2) {
+      void refreshPopularSkillsSh();
+      return;
+    }
     setAccumulated([]);
     if (skillsShOffset === 0) {
       void refetchSkillsSh();
@@ -167,28 +190,35 @@ export function useSkillDiscovery({
     [discoverable],
   );
 
+  const isSkillsShSearching = skillsShQuery.length >= 2;
+  const popularSkillsSh = popularSkillsShResult?.skills ?? [];
+  const popularSkillsShFallback =
+    popularSkillsShResult?.fromFallback === true;
+
+  const toSkillsShRow = (item: SkillsShDiscoverableSkill): DiscoverRow => ({
+    key: item.key,
+    name: item.name,
+    directory: item.directory,
+    description: "",
+    repoOwner: item.repoOwner,
+    repoName: item.repoName,
+    installs: item.installs > 0 ? item.installs : undefined,
+    skill: {
+      key: item.key,
+      name: item.name,
+      description: "",
+      directory: item.directory,
+      repoOwner: item.repoOwner,
+      repoName: item.repoName,
+      repoBranch: item.repoBranch,
+      readmeUrl: item.readmeUrl,
+    },
+  });
+
   const skillsShRows: DiscoverRow[] = useMemo(
     () =>
-      accumulated.map((item) => ({
-        key: item.key,
-        name: item.name,
-        directory: item.directory,
-        description: "",
-        repoOwner: item.repoOwner,
-        repoName: item.repoName,
-        installs: item.installs,
-        skill: {
-          key: item.key,
-          name: item.name,
-          description: "",
-          directory: item.directory,
-          repoOwner: item.repoOwner,
-          repoName: item.repoName,
-          repoBranch: item.repoBranch,
-          readmeUrl: item.readmeUrl,
-        },
-      })),
-    [accumulated],
+      (isSkillsShSearching ? accumulated : popularSkillsSh).map(toSkillsShRow),
+    [accumulated, isSkillsShSearching, popularSkillsSh],
   );
 
   const statusOf = (row: DiscoverRow) => {
@@ -209,7 +239,13 @@ export function useSkillDiscovery({
 
   const normalizedQuery = query.trim().toLowerCase();
   const visibleRows = isSkillsSh
-    ? skillsShRows
+    ? isSkillsShSearching || !normalizedQuery
+      ? skillsShRows
+      : skillsShRows.filter((row) =>
+          [row.name, row.directory, `${row.repoOwner}/${row.repoName}`].some(
+            (value) => value?.toLowerCase().includes(normalizedQuery),
+          ),
+        )
     : repoRows.filter((row) => {
         if (
           statusFilter === "uninstalled" &&
@@ -309,11 +345,15 @@ export function useSkillDiscovery({
           });
 
   const loadingList = isSkillsSh
-    ? (loadingSkillsSh || fetchingSkillsSh) && accumulated.length === 0
+    ? isSkillsShSearching
+      ? (loadingSkillsSh || fetchingSkillsSh) && accumulated.length === 0
+      : (loadingPopularSkillsSh || fetchingPopularSkillsSh) &&
+        popularSkillsSh.length === 0
     : loadingDiscoverable || (fetchingDiscoverable && !discoverable?.length);
 
   const hasMoreSkillsSh =
     isSkillsSh &&
+    isSkillsShSearching &&
     skillsShResult &&
     accumulated.length < skillsShResult.totalCount;
   return {
@@ -321,7 +361,7 @@ export function useSkillDiscovery({
     i18n,
     setSource,
     query,
-    setQuery,
+    setQuery: handleQueryChange,
     statusFilter,
     setStatusFilter,
     skillsShQuery,
@@ -335,8 +375,12 @@ export function useSkillDiscovery({
     discoverErrorValue,
     repoFailures,
     repos,
-    fetchingSkillsSh,
-    skillsShError,
+    fetchingSkillsSh: isSkillsShSearching
+      ? fetchingSkillsSh
+      : fetchingPopularSkillsSh,
+    skillsShError: isSkillsShSearching ? skillsShError : popularSkillsShError,
+    popularSkillsShFallback,
+    refreshPopularSkillsSh,
     setRepoEnabled,
     effectiveSource,
     isSkillsSh,

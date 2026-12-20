@@ -1,10 +1,14 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
   Check,
   ExternalLink,
+  Globe,
   KeyRound,
+  Loader2,
   Plus,
+  RefreshCw,
   Settings2,
   ShieldCheck,
 } from "lucide-react";
@@ -18,6 +22,7 @@ import {
   MCP_CATALOG_ENTRIES,
   loadCustomMcpCatalog,
   parseCustomMcpCatalogJson,
+  registryEntryToCatalogEntry,
   saveCustomMcpCatalog,
   type McpCatalogCategory,
   type McpCatalogEntry,
@@ -42,6 +47,7 @@ import {
 } from "@/components/resources/ResourceTagFilterBar";
 import { cn } from "@/lib/utils";
 
+type DiscoverSource = "curated" | "registry";
 type CategoryFilter = "all" | McpCatalogCategory;
 type TransportFilter = "all" | "stdio" | "http" | "sse";
 
@@ -81,7 +87,11 @@ export function McpDiscoverView({
   onInstall,
 }: McpDiscoverViewProps) {
   const { t } = useTranslation();
+  const [source, setSource] = useState<DiscoverSource>("curated");
   const [search, setSearch] = useState("");
+  const [registryInput, setRegistryInput] = useState("");
+  const [registryQuery, setRegistryQuery] = useState("");
+  const forceRegistryRefreshRef = useRef(false);
   const [category, setCategory] = useState<CategoryFilter>("all");
   const [transport, setTransport] = useState<TransportFilter>("all");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
@@ -94,6 +104,25 @@ export function McpDiscoverView({
   const [repoUrl, setRepoUrl] = useState("");
   const [repoBranch, setRepoBranch] = useState("");
   const [loadingRepo, setLoadingRepo] = useState(false);
+
+  const isRegistry = source === "registry";
+
+  const registryResult = useQuery({
+    queryKey: ["mcp", "registry", registryQuery],
+    queryFn: () => {
+      const force = forceRegistryRefreshRef.current;
+      forceRegistryRefreshRef.current = false;
+      return mcpApi.searchRegistry(registryQuery, 60, force);
+    },
+    enabled: isRegistry,
+    staleTime: 5 * 60 * 1000,
+    placeholderData: keepPreviousData,
+  });
+
+  const registryEntries = useMemo<McpCatalogEntry[]>(
+    () => (registryResult.data?.entries ?? []).map(registryEntryToCatalogEntry),
+    [registryResult.data],
+  );
 
   const allEntries = useMemo<McpCatalogEntry[]>(() => {
     const byId = new Map<string, McpCatalogEntry>();
@@ -118,6 +147,12 @@ export function McpDiscoverView({
       : (entry.description ?? "");
 
   const filteredEntries = useMemo(() => {
+    if (isRegistry) {
+      return registryEntries.filter((entry) => {
+        if (transport !== "all" && entry.transport !== transport) return false;
+        return true;
+      });
+    }
     const query = search.trim().toLocaleLowerCase();
     return allEntries.filter((entry) => {
       if (category !== "all" && entry.category !== category) return false;
@@ -132,9 +167,41 @@ export function McpDiscoverView({
         entry.transport,
         ...entry.tags,
         ...(entry.requiredEnv?.map((env) => env.key) ?? []),
+        ...(entry.requiredHeaders?.map((header) => header.key) ?? []),
       ].some((value) => value.toLocaleLowerCase().includes(query));
     });
-  }, [activeTags, allEntries, category, search, t, transport]);
+  }, [
+    activeTags,
+    allEntries,
+    category,
+    isRegistry,
+    registryEntries,
+    search,
+    t,
+    transport,
+  ]);
+
+  const submitRegistrySearch = () => {
+    const next = registryInput.trim();
+    if (next === registryQuery) {
+      forceRegistryRefreshRef.current = true;
+      void registryResult.refetch();
+      return;
+    }
+    setRegistryQuery(next);
+  };
+
+  const handleRegistryInputChange = (value: string) => {
+    setRegistryInput(value);
+    if (!value.trim() && registryQuery !== "") {
+      setRegistryQuery("");
+    }
+  };
+
+  const refreshRegistry = () => {
+    forceRegistryRefreshRef.current = true;
+    void registryResult.refetch();
+  };
 
   const toggleTag = (tag: string) => {
     setSelectedTags((prev) =>
@@ -216,17 +283,58 @@ export function McpDiscoverView({
     );
   };
 
+  const registryLoading =
+    isRegistry &&
+    (registryResult.isLoading ||
+      (registryResult.isFetching && registryEntries.length === 0));
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-3 px-6 py-2">
+        <SegmentedControl<DiscoverSource>
+          size="sm"
+          aria-label={t("mcpPage.discover.sourceAria")}
+          value={source}
+          onValueChange={(next) => {
+            setSource(next);
+            setTransport("all");
+          }}
+          items={[
+            {
+              value: "curated",
+              label: t("mcpPage.discover.sourceCurated"),
+            },
+            {
+              value: "registry",
+              label: t("mcpPage.discover.sourceRegistry"),
+            },
+          ]}
+        />
         <div className="w-[300px] min-w-[180px] shrink">
-          <SearchField
-            value={search}
-            onValueChange={setSearch}
-            clearLabel={t("mcpPage.clearSearch")}
-            aria-label={t("mcpPage.discover.searchAria")}
-            placeholder={t("mcpPage.discover.searchPlaceholder")}
-          />
+          {isRegistry ? (
+            <SearchField
+              value={registryInput}
+              onValueChange={handleRegistryInputChange}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  submitRegistrySearch();
+                }
+              }}
+              busy={registryResult.isFetching}
+              clearLabel={t("mcpPage.clearSearch")}
+              aria-label={t("mcpPage.discover.registrySearchAria")}
+              placeholder={t("mcpPage.discover.registrySearchPlaceholder")}
+            />
+          ) : (
+            <SearchField
+              value={search}
+              onValueChange={setSearch}
+              clearLabel={t("mcpPage.clearSearch")}
+              aria-label={t("mcpPage.discover.searchAria")}
+              placeholder={t("mcpPage.discover.searchPlaceholder")}
+            />
+          )}
         </div>
         <SegmentedControl<TransportFilter>
           size="sm"
@@ -244,46 +352,78 @@ export function McpDiscoverView({
           {t("mcpPage.discover.count", { count: filteredEntries.length })}
         </span>
         <div className="ms-auto flex items-center gap-2">
-          <Button
-            type="button"
-            variant="quiet"
-            size="compact"
-            onClick={openCustomDialog}
-          >
-            <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
-            {t("mcpPage.discover.customSource")}
-            {customEntries.length > 0 ? ` (${customEntries.length})` : ""}
-          </Button>
+          {isRegistry ? (
+            <>
+              <Button
+                type="button"
+                variant="neutral"
+                size="compact"
+                disabled={registryResult.isFetching}
+                onClick={submitRegistrySearch}
+              >
+                {t("mcpPage.discover.registrySearchSubmit")}
+              </Button>
+              <Button
+                type="button"
+                variant="quiet"
+                size="compact"
+                disabled={registryResult.isFetching}
+                onClick={refreshRegistry}
+              >
+                <RefreshCw
+                  className={cn(
+                    "h-3.5 w-3.5",
+                    registryResult.isFetching && "animate-spin",
+                  )}
+                  aria-hidden="true"
+                />
+                {t("common.refresh")}
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="button"
+              variant="quiet"
+              size="compact"
+              onClick={openCustomDialog}
+            >
+              <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("mcpPage.discover.customSource")}
+              {customEntries.length > 0 ? ` (${customEntries.length})` : ""}
+            </Button>
+          )}
         </div>
       </div>
 
-      <div
-        role="group"
-        aria-label={t("mcpPage.discover.categoryAria")}
-        className="flex shrink-0 flex-wrap items-center gap-1.5 px-6 pb-2"
-      >
-        {CATEGORIES.map((item) => {
-          const active = category === item;
-          return (
-            <button
-              key={item}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setCategory(item)}
-              className={cn(
-                "inline-flex h-7 items-center rounded-full border px-3 text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                active
-                  ? "border-action-border bg-action-soft font-medium text-action-text"
-                  : "border-border bg-surface text-fg-2 hover:bg-subtle hover:text-fg-1",
-              )}
-            >
-              {t(`mcpPage.discover.categories.${item}`)}
-            </button>
-          );
-        })}
-      </div>
+      {!isRegistry && (
+        <div
+          role="group"
+          aria-label={t("mcpPage.discover.categoryAria")}
+          className="flex shrink-0 flex-wrap items-center gap-1.5 px-6 pb-2"
+        >
+          {CATEGORIES.map((item) => {
+            const active = category === item;
+            return (
+              <button
+                key={item}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setCategory(item)}
+                className={cn(
+                  "inline-flex h-7 items-center rounded-full border px-3 text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  active
+                    ? "border-action-border bg-action-soft font-medium text-action-text"
+                    : "border-border bg-surface text-fg-2 hover:bg-subtle hover:text-fg-1",
+                )}
+              >
+                {t(`mcpPage.discover.categories.${item}`)}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-      {tagOptions.length > 0 && (
+      {!isRegistry && tagOptions.length > 0 && (
         <ResourceTagFilterBar
           tags={tagOptions}
           selectedTags={activeTags}
@@ -293,20 +433,47 @@ export function McpDiscoverView({
       )}
 
       <div className="flex min-h-0 flex-1 flex-col px-6 pb-5">
-        {filteredEntries.length === 0 ? (
+        {registryLoading ? (
+          <div className="flex items-center justify-center gap-2 rounded-panel border border-border bg-surface px-6 py-12 text-body text-fg-2">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            <span>{t("mcpPage.discover.registryLoading")}</span>
+          </div>
+        ) : isRegistry && registryResult.isError && filteredEntries.length === 0 ? (
           <div className="flex flex-col items-center gap-3 rounded-panel border border-border bg-surface px-6 py-10 text-center">
             <span className="text-body text-fg-2">
-              {t("mcpPage.discover.empty")}
+              {t("mcpPage.discover.registryError")}
+            </span>
+            <Button
+              type="button"
+              variant="neutral"
+              size="compact"
+              onClick={refreshRegistry}
+            >
+              {t("common.retry")}
+            </Button>
+          </div>
+        ) : filteredEntries.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 rounded-panel border border-border bg-surface px-6 py-10 text-center">
+            <span className="text-body text-fg-2">
+              {isRegistry
+                ? t("mcpPage.discover.registryEmpty")
+                : t("mcpPage.discover.empty")}
             </span>
             <Button
               type="button"
               variant="neutral"
               size="compact"
               onClick={() => {
-                setSearch("");
-                setCategory("all");
-                setTransport("all");
-                setSelectedTags([]);
+                if (isRegistry) {
+                  setRegistryInput("");
+                  setRegistryQuery("");
+                  setTransport("all");
+                } else {
+                  setSearch("");
+                  setCategory("all");
+                  setTransport("all");
+                  setSelectedTags([]);
+                }
               }}
             >
               {t("skillsPage.clearFilters")}
@@ -322,9 +489,13 @@ export function McpDiscoverView({
                 const installed = Boolean(existingServers[entry.id]);
                 const description = resolveDescription(entry);
                 const repoLink = entry.repoUrl || entry.docs || entry.homepage;
+                const requiredInputs = [
+                  ...(entry.requiredEnv ?? []),
+                  ...(entry.requiredHeaders ?? []),
+                ];
                 return (
                   <li
-                    key={entry.id}
+                    key={entry.registryId ?? entry.id}
                     data-testid={`mcp-discover-card-${entry.id}`}
                     className="flex flex-col justify-between gap-3 rounded-panel border border-border bg-surface p-4 transition-colors hover:border-border-strong"
                   >
@@ -341,6 +512,12 @@ export function McpDiscoverView({
                                 className="h-3.5 w-3.5 shrink-0 text-action-text"
                               />
                             )}
+                            {entry.fromRegistry && (
+                              <Globe
+                                aria-label={t("mcpPage.discover.sourceRegistry")}
+                                className="h-3.5 w-3.5 shrink-0 text-fg-3"
+                              />
+                            )}
                             {entry.custom && (
                               <span className="rounded-full bg-subtle px-1.5 py-0.5 text-badge text-fg-2">
                                 {t("mcpPage.discover.customBadge")}
@@ -350,8 +527,8 @@ export function McpDiscoverView({
                               {entry.transport}
                             </span>
                           </div>
-                          <span className="font-mono text-caption text-fg-3">
-                            {entry.id}
+                          <span className="block truncate font-mono text-caption text-fg-3">
+                            {entry.registryId ?? entry.id}
                           </span>
                         </div>
                         {installed && (
@@ -368,7 +545,7 @@ export function McpDiscoverView({
                         </p>
                       )}
 
-                      {entry.tags.length > 0 && (
+                      {!isRegistry && entry.tags.length > 0 && (
                         <ResourceTagBadges
                           tags={entry.tags}
                           activeTags={activeTags}
@@ -376,7 +553,7 @@ export function McpDiscoverView({
                         />
                       )}
 
-                      {entry.requiredEnv && entry.requiredEnv.length > 0 ? (
+                      {requiredInputs.length > 0 ? (
                         <div className="rounded-control border border-border bg-subtle/70 px-2.5 py-2 text-caption">
                           <div className="mb-1 flex items-center gap-1 font-medium text-fg-2">
                             <KeyRound
@@ -388,7 +565,7 @@ export function McpDiscoverView({
                             </span>
                           </div>
                           <ul className="m-0 list-none space-y-1 p-0">
-                            {entry.requiredEnv.map((env) => (
+                            {requiredInputs.map((env) => (
                               <li
                                 key={env.key}
                                 className="flex flex-wrap items-baseline gap-1.5"

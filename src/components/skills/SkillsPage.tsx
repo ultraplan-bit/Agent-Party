@@ -54,6 +54,8 @@ export function SkillsPage({
     repos,
     fetchingSkillsSh,
     skillsShError,
+    popularSkillsShFallback,
+    refreshPopularSkillsSh,
     setRepoEnabled,
     effectiveSource,
     isSkillsSh,
@@ -111,7 +113,29 @@ export function SkillsPage({
                 : ""
             }
           />
-          {!isSkillsSh && (
+          {isSkillsSh ? (
+            <Button
+              type="button"
+              variant="quiet"
+              size="regular"
+              className="shrink-0"
+              disabled={fetchingSkillsSh}
+              onClick={
+                skillsShQuery.length >= 2
+                  ? retrySkillsSh
+                  : () => void refreshPopularSkillsSh()
+              }
+            >
+              <RefreshCw
+                className={cn(
+                  "h-4 w-4",
+                  fetchingSkillsSh && "animate-spin",
+                )}
+                strokeWidth={2}
+              />
+              {t("common.refresh")}
+            </Button>
+          ) : (
             <Button
               type="button"
               variant="quiet"
@@ -132,6 +156,31 @@ export function SkillsPage({
           )}
         </div>,
       )}
+
+      {isSkillsSh &&
+        skillsShQuery.length < 2 &&
+        popularSkillsShFallback &&
+        visibleRows.length > 0 && (
+          <div className="px-6 pt-3">
+            <Notice
+              tone="neutral"
+              title={t("skillsPage.discover.skillsShFallbackTitle")}
+              actions={
+                <Button
+                  type="button"
+                  variant="neutral"
+                  size="compact"
+                  disabled={fetchingSkillsSh}
+                  onClick={() => void refreshPopularSkillsSh()}
+                >
+                  {t("common.retry")}
+                </Button>
+              }
+            >
+              {t("skillsPage.discover.skillsShFallbackBody")}
+            </Notice>
+          </div>
+        )}
 
       {/* 部分仓库没读到：列表照常显示读到的，横幅如实说哪些没读到。全部没读到时由空状态说明。 */}
       {!isSkillsSh && repoFailures.length > 0 && repoRows.length > 0 && (

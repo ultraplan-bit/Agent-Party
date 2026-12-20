@@ -660,6 +660,37 @@ export function useSearchSkillsSh(
   });
 }
 
+let popularSkillsShForceNext = false;
+
+/**
+ * 获取 skills.sh 热门与趋势目录（进入 skills.sh 市场时默认展示）
+ */
+export function usePopularSkillsSh(enabled: boolean) {
+  return useQuery({
+    queryKey: ["skills", "skillssh", "popular"],
+    queryFn: () => {
+      const force = popularSkillsShForceNext;
+      popularSkillsShForceNext = false;
+      return skillsApi.getPopularSkillsSh(force);
+    },
+    enabled,
+    staleTime: 15 * 60 * 1000,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** 强制刷新 skills.sh 热门与趋势列表（绕过后端 6 小时缓存） */
+export function useRefreshPopularSkillsSh() {
+  const queryClient = useQueryClient();
+  return useCallback(async () => {
+    popularSkillsShForceNext = true;
+    await queryClient.refetchQueries({
+      queryKey: ["skills", "skillssh", "popular"],
+      exact: true,
+    });
+  }, [queryClient]);
+}
+
 // ========== 辅助类型 ==========
 
 export type {

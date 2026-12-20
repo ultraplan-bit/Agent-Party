@@ -1,5 +1,6 @@
 import { isWindows } from "@/lib/platform";
 import type { McpServerSpec } from "@/types";
+import type { McpRegistryEntry } from "@/lib/api/mcp";
 import { normalizeSpec, recognizePaste } from "@/components/mcp/mcpDraft";
 
 export type McpCatalogCategory = "search" | "dev" | "data" | "productivity";
@@ -24,11 +25,15 @@ export interface McpCatalogEntry {
   transport: "stdio" | "http" | "sse";
   server: McpServerSpec;
   requiredEnv?: McpEnvRequirement[];
+  requiredHeaders?: McpEnvRequirement[];
+  publisher?: string;
+  registryId?: string;
   homepage?: string;
   docs?: string;
   repoUrl?: string;
   verified?: boolean;
   custom?: boolean;
+  fromRegistry?: boolean;
 }
 
 const CUSTOM_MCP_CATALOG_STORAGE_KEY = "agent-party:custom-mcp-catalog:v1";
@@ -349,9 +354,289 @@ export const MCP_CATALOG_ENTRIES: readonly McpCatalogEntry[] = [
     repoUrl: "https://linear.app/docs/mcp",
     verified: true,
   },
+  {
+    id: "deepwiki",
+    name: "DeepWiki",
+    category: "search",
+    descriptionKey: "mcpPage.discover.items.deepwiki",
+    description:
+      "Read AI-generated wiki docs and ask questions about public GitHub repositories.",
+    tags: ["docs", "github", "remote", "http"],
+    transport: "http",
+    server: {
+      type: "http",
+      url: "https://mcp.deepwiki.com/mcp",
+    },
+    homepage: "https://deepwiki.com",
+    docs: "https://deepwiki.com",
+    repoUrl: "https://deepwiki.com",
+    verified: true,
+  },
+  {
+    id: "chrome-devtools",
+    name: "Chrome DevTools",
+    category: "dev",
+    descriptionKey: "mcpPage.discover.items.chromeDevtools",
+    description:
+      "Inspect DOM, console logs, network requests, and performance traces in Chrome.",
+    tags: ["browser", "debugging", "stdio"],
+    transport: "stdio",
+    server: createNpxSpec("chrome-devtools-mcp@latest"),
+    homepage: "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+    docs: "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+    repoUrl: "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+    verified: true,
+  },
+  {
+    id: "firecrawl",
+    name: "Firecrawl",
+    category: "search",
+    descriptionKey: "mcpPage.discover.items.firecrawl",
+    description:
+      "Scrape, crawl, and extract clean Markdown or structured data from web pages.",
+    tags: ["web", "scraping", "stdio"],
+    transport: "stdio",
+    server: createNpxSpec("firecrawl-mcp"),
+    requiredEnv: [
+      {
+        key: "FIRECRAWL_API_KEY",
+        descriptionKey: "mcpPage.discover.env.firecrawlApiKey",
+        description: "Firecrawl API key from firecrawl.dev.",
+        secret: true,
+      },
+    ],
+    homepage: "https://firecrawl.dev",
+    docs: "https://github.com/firecrawl/firecrawl-mcp-server",
+    repoUrl: "https://github.com/firecrawl/firecrawl-mcp-server",
+    verified: true,
+  },
+  {
+    id: "cloudflare-docs",
+    name: "Cloudflare Docs",
+    category: "search",
+    descriptionKey: "mcpPage.discover.items.cloudflareDocs",
+    description:
+      "Search official Cloudflare Workers, Pages, R2, and Zero Trust documentation.",
+    tags: ["docs", "cloud", "remote", "http"],
+    transport: "http",
+    server: {
+      type: "http",
+      url: "https://docs.mcp.cloudflare.com/mcp",
+    },
+    homepage: "https://developers.cloudflare.com",
+    docs: "https://developers.cloudflare.com/agents/model-context-protocol/",
+    repoUrl: "https://github.com/cloudflare/mcp-server-cloudflare",
+    verified: true,
+  },
+  {
+    id: "microsoft-learn",
+    name: "Microsoft Learn",
+    category: "search",
+    descriptionKey: "mcpPage.discover.items.microsoftLearn",
+    description:
+      "Search and fetch official Microsoft Learn and Azure technical documentation.",
+    tags: ["docs", "azure", "remote", "http"],
+    transport: "http",
+    server: {
+      type: "http",
+      url: "https://learn.microsoft.com/api/mcp",
+    },
+    homepage: "https://learn.microsoft.com",
+    docs: "https://learn.microsoft.com/training/support/mcp",
+    repoUrl: "https://github.com/MicrosoftDocs/mcp",
+    verified: true,
+  },
+  {
+    id: "sentry",
+    name: "Sentry",
+    category: "dev",
+    descriptionKey: "mcpPage.discover.items.sentry",
+    description:
+      "Inspect Sentry issues, stack traces, releases, and error trends remotely.",
+    tags: ["monitoring", "errors", "remote", "http"],
+    transport: "http",
+    server: {
+      type: "http",
+      url: "https://mcp.sentry.dev/mcp",
+    },
+    homepage: "https://sentry.io",
+    docs: "https://docs.sentry.io/product/sentry-mcp/",
+    repoUrl: "https://github.com/getsentry/sentry-mcp",
+    verified: true,
+  },
+  {
+    id: "vercel",
+    name: "Vercel",
+    category: "dev",
+    descriptionKey: "mcpPage.discover.items.vercel",
+    description:
+      "Manage Vercel projects, deployments, build logs, and environment settings.",
+    tags: ["deploy", "cloud", "remote", "http"],
+    transport: "http",
+    server: {
+      type: "http",
+      url: "https://mcp.vercel.com",
+    },
+    homepage: "https://vercel.com",
+    docs: "https://vercel.com/docs/mcp/vercel-mcp",
+    repoUrl: "https://vercel.com/docs/mcp/vercel-mcp",
+    verified: true,
+  },
+  {
+    id: "coderabbit",
+    name: "CodeRabbit",
+    category: "dev",
+    descriptionKey: "mcpPage.discover.items.coderabbit",
+    description:
+      "Query CodeRabbit pull request reviews, summaries, and code quality feedback.",
+    tags: ["review", "git", "remote", "http"],
+    transport: "http",
+    server: {
+      type: "http",
+      url: "https://mcp.coderabbit.ai/",
+    },
+    homepage: "https://coderabbit.ai",
+    docs: "https://docs.coderabbit.ai/api/mcp",
+    repoUrl: "https://docs.coderabbit.ai/api/mcp",
+    verified: true,
+  },
+  {
+    id: "neon",
+    name: "Neon",
+    category: "data",
+    descriptionKey: "mcpPage.discover.items.neon",
+    description:
+      "Manage Neon serverless PostgreSQL projects, branches, and SQL queries.",
+    tags: ["database", "postgres", "remote", "http"],
+    transport: "http",
+    server: {
+      type: "http",
+      url: "https://mcp.neon.tech/mcp",
+    },
+    homepage: "https://neon.com",
+    docs: "https://neon.com/docs/ai/neon-mcp-server",
+    repoUrl: "https://github.com/neondatabase/mcp-server-neon",
+    verified: true,
+  },
+  {
+    id: "huggingface",
+    name: "Hugging Face",
+    category: "data",
+    descriptionKey: "mcpPage.discover.items.huggingface",
+    description:
+      "Search Hugging Face models, datasets, Spaces, and papers over HTTP.",
+    tags: ["ai", "models", "remote", "http"],
+    transport: "http",
+    server: {
+      type: "http",
+      url: "https://huggingface.co/mcp",
+    },
+    homepage: "https://huggingface.co",
+    docs: "https://huggingface.co/settings/mcp",
+    repoUrl: "https://huggingface.co/settings/mcp",
+    verified: true,
+  },
+  {
+    id: "atlassian",
+    name: "Atlassian",
+    category: "productivity",
+    descriptionKey: "mcpPage.discover.items.atlassian",
+    description:
+      "Access Jira issues and Confluence pages via Atlassian's remote MCP server.",
+    tags: ["jira", "confluence", "remote", "http"],
+    transport: "http",
+    server: {
+      type: "http",
+      url: "https://mcp.atlassian.com/v1/mcp",
+    },
+    homepage: "https://www.atlassian.com",
+    docs: "https://www.atlassian.com/platform/remote-mcp-server",
+    repoUrl: "https://www.atlassian.com/platform/remote-mcp-server",
+    verified: true,
+  },
+  {
+    id: "stripe",
+    name: "Stripe",
+    category: "productivity",
+    descriptionKey: "mcpPage.discover.items.stripe",
+    description:
+      "Inspect Stripe customers, payments, subscriptions, and documentation remotely.",
+    tags: ["payments", "billing", "remote", "http"],
+    transport: "http",
+    server: {
+      type: "http",
+      url: "https://mcp.stripe.com",
+    },
+    homepage: "https://stripe.com",
+    docs: "https://docs.stripe.com/mcp",
+    repoUrl: "https://github.com/stripe/agent-toolkit",
+    verified: true,
+  },
+  {
+    id: "figma",
+    name: "Figma",
+    category: "productivity",
+    descriptionKey: "mcpPage.discover.items.figma",
+    description:
+      "Read Figma frames, design tokens, and component specs directly from Figma.",
+    tags: ["design", "ui", "remote", "http"],
+    transport: "http",
+    server: {
+      type: "http",
+      url: "https://mcp.figma.com/mcp",
+    },
+    homepage: "https://www.figma.com",
+    docs: "https://developers.figma.com/docs/figma-mcp-server/remote-server-installation/",
+    repoUrl: "https://developers.figma.com/docs/figma-mcp-server/remote-server-installation/",
+    verified: true,
+  },
 ];
 
-/** Builds a form-ready McpServerSpec, pre-seeding required stdio env keys when absent. */
+/** Converts an entry from the official MCP Registry API into a discoverable catalog entry. */
+export function registryEntryToCatalogEntry(
+  item: McpRegistryEntry,
+): McpCatalogEntry {
+  const tags: string[] = [item.transport];
+  if (item.runtime) {
+    tags.push(item.runtime);
+  }
+  if (item.publisher && !tags.includes(item.publisher)) {
+    tags.push(item.publisher);
+  }
+  return {
+    id: item.id,
+    name: item.name,
+    category: "dev",
+    description: item.description,
+    tags,
+    transport: item.transport,
+    server: item.server,
+    requiredEnv: item.requiredEnv?.length
+      ? item.requiredEnv.map((env) => ({
+          key: env.key,
+          description: env.description,
+          secret: env.secret,
+          placeholder: env.placeholder,
+        }))
+      : undefined,
+    requiredHeaders: item.requiredHeaders?.length
+      ? item.requiredHeaders.map((header) => ({
+          key: header.key,
+          description: header.description,
+          secret: header.secret,
+          placeholder: header.placeholder,
+        }))
+      : undefined,
+    publisher: item.publisher,
+    registryId: item.registryId,
+    homepage: item.homepage,
+    docs: item.homepage,
+    repoUrl: item.repoUrl ?? item.homepage,
+    fromRegistry: true,
+  };
+}
+
+/** Builds a form-ready McpServerSpec, pre-seeding required stdio env keys or HTTP headers when absent. */
 export function buildCatalogServerSpec(entry: McpCatalogEntry): McpServerSpec {
   const spec: McpServerSpec = {
     ...entry.server,
@@ -359,8 +644,17 @@ export function buildCatalogServerSpec(entry: McpCatalogEntry): McpServerSpec {
     ...(entry.server.env ? { env: { ...entry.server.env } } : {}),
     ...(entry.server.headers ? { headers: { ...entry.server.headers } } : {}),
   };
+  const transport = spec.type ?? (spec.url && !spec.command ? "http" : "stdio");
   if (
-    (spec.type ?? "stdio") === "stdio" &&
+    transport === "stdio" &&
+    isWindows() &&
+    spec.command === "npx"
+  ) {
+    spec.command = "cmd";
+    spec.args = ["/c", "npx", ...(spec.args ?? [])];
+  }
+  if (
+    transport === "stdio" &&
     entry.requiredEnv &&
     entry.requiredEnv.length > 0
   ) {
@@ -371,6 +665,19 @@ export function buildCatalogServerSpec(entry: McpCatalogEntry): McpServerSpec {
       }
     }
     spec.env = env;
+  }
+  if (
+    transport !== "stdio" &&
+    entry.requiredHeaders &&
+    entry.requiredHeaders.length > 0
+  ) {
+    const headers = { ...(spec.headers ?? {}) };
+    for (const req of entry.requiredHeaders) {
+      if (!(req.key in headers)) {
+        headers[req.key] = req.placeholder ?? "";
+      }
+    }
+    spec.headers = headers;
   }
   return spec;
 }

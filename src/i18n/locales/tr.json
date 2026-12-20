@@ -5257,7 +5257,20 @@
         "sqlite": "Query and inspect local SQLite database files.",
         "supabase": "Manage Supabase projects, schemas, migrations, and SQL queries.",
         "notion": "Search, read, and update pages and databases in Notion workspaces.",
-        "linear": "Manage Linear issues, cycles, and project status over Streamable HTTP."
+        "linear": "Manage Linear issues, cycles, and project status over Streamable HTTP.",
+        "deepwiki": "Herkese açık GitHub depolarının AI wiki belgelerini okuyun ve soru sorun.",
+        "chromeDevtools": "Chrome'da DOM, konsol günlükleri, ağ istekleri ve performans izlerini inceleyin.",
+        "firecrawl": "Web sayfalarını tarayıp temiz Markdown veya yapılandırılmış veri çıkarın.",
+        "cloudflareDocs": "Resmi Cloudflare Workers, Pages, R2 ve Zero Trust belgelerinde arayın.",
+        "microsoftLearn": "Resmi Microsoft Learn ve Azure teknik belgelerini arayın ve getirin.",
+        "sentry": "Sentry sorunlarını, yığın izlerini, sürümleri ve hata eğilimlerini uzaktan inceleyin.",
+        "vercel": "Vercel projelerini, dağıtımları, derleme günlüklerini ve ortam ayarlarını yönetin.",
+        "coderabbit": "CodeRabbit pull request incelemelerini ve kod kalitesi özetlerini sorgulayın.",
+        "neon": "Neon sunucusuz PostgreSQL projelerini, dallarını ve SQL sorgularını yönetin.",
+        "huggingface": "HTTP üzerinden Hugging Face modellerini, veri kümelerini, Spaces ve makaleleri arayın.",
+        "atlassian": "Atlassian'ın resmi uzak MCP sunucusuyla Jira ve Confluence'a erişin.",
+        "stripe": "Stripe müşterilerini, ödemeleri, abonelikleri ve belgeleri uzaktan inceleyin.",
+        "figma": "Figma çerçevelerini, tasarım belirteçlerini ve bileşen özelliklerini doğrudan okuyun."
       },
       "env": {
         "context7ApiKey": "Optional API key for higher Context7 rate limits.",
@@ -5267,8 +5280,18 @@
         "githubToken": "GitHub Personal Access Token with required repo scopes.",
         "postgresUrl": "PostgreSQL connection URI (e.g. postgresql://user:pass@host/db).",
         "supabaseToken": "Supabase personal access token.",
-        "notionToken": "Notion internal integration secret token."
-      }
+        "notionToken": "Notion internal integration secret token.",
+        "firecrawlApiKey": "firecrawl.dev adresinden alınan Firecrawl API anahtarı."
+      },
+      "sourceAria": "MCP pazar kaynağı",
+      "sourceCurated": "Seçilmiş",
+      "sourceRegistry": "MCP Registry",
+      "registrySearchAria": "Resmi MCP Registry içinde ara",
+      "registrySearchPlaceholder": "Resmi MCP Registry'de arayın veya GitHub / PyPI URL'si yapıştırıp Enter'a basın...",
+      "registrySearchSubmit": "Ara",
+      "registryLoading": "Resmi MCP Registry'den yükleniyor...",
+      "registryError": "Resmi MCP Registry'ye ulaşılamadı. Ağ veya proxy ayarlarını kontrol edip tekrar deneyin.",
+      "registryEmpty": "Resmi MCP Registry içinde eşleşen sunucu bulunamadı."
     }
   },
   "skillsPage": {
@@ -5401,7 +5424,9 @@
       "manageRepos": "Depoları yönet",
       "allInstalled": "Bu depolardaki her Beceri yüklenir",
       "showAll": "Tümünü göster",
-      "onlyUninstalled": "Yalnızca yüklü değil"
+      "onlyUninstalled": "Yalnızca yüklü değil",
+      "skillsShFallbackTitle": "Yerleşik popüler beceri listesi gösteriliyor",
+      "skillsShFallbackBody": "Canlı skills.sh sıralamasına şu an ulaşılamıyor. Yine de kurulum yapabilir veya Enter ile arayabilirsiniz."
     },
     "repos": {
       "buttonAll": "Kaynak: hepsi",

@@ -5328,7 +5328,20 @@
         "sqlite": "查询与检查本地 SQLite 数据库文件。",
         "supabase": "管理 Supabase 项目、表结构、迁移与 SQL 查询。",
         "notion": "检索、读取与更新 Notion 工作区页面和数据库。",
-        "linear": "通过 Streamable HTTP 管理 Linear Issue 与项目进度。"
+        "linear": "通过 Streamable HTTP 管理 Linear Issue 与项目进度。",
+        "deepwiki": "读取公开 GitHub 仓库的 AI 维基文档并进行问答。",
+        "chromeDevtools": "在 Chrome 中检查 DOM、控制台日志、网络请求和性能追踪。",
+        "firecrawl": "抓取网页并提取干净的 Markdown 或结构化数据。",
+        "cloudflareDocs": "检索 Cloudflare Workers、Pages、R2 与 Zero Trust 官方文档。",
+        "microsoftLearn": "检索和读取 Microsoft Learn 与 Azure 官方技术文档。",
+        "sentry": "远程查看 Sentry 问题、调用栈、发布版本与错误趋势。",
+        "vercel": "管理 Vercel 项目、部署状态、构建日志与环境变量。",
+        "coderabbit": "查询 CodeRabbit 的 Pull Request 评审意见与代码质量摘要。",
+        "neon": "管理 Neon 无服务器 PostgreSQL 项目、分支与 SQL 查询。",
+        "huggingface": "通过远程 HTTP 检索 Hugging Face 模型、数据集、Spaces 与论文。",
+        "atlassian": "通过 Atlassian 官方远程 MCP 访问 Jira 议题与 Confluence 页面。",
+        "stripe": "远程查看 Stripe 客户、支付、订阅信息及官方文档。",
+        "figma": "直接读取 Figma 画板、设计 Token 与组件规范。"
       },
       "env": {
         "context7ApiKey": "可选 API 密钥，用于提升 Context7 请求配额。",
@@ -5338,8 +5351,18 @@
         "githubToken": "具备所需仓库权限的 GitHub 个人访问令牌。",
         "postgresUrl": "PostgreSQL 连接串（如 postgresql://user:pass@host/db）。",
         "supabaseToken": "Supabase 个人访问令牌。",
-        "notionToken": "Notion 内部集成密钥。"
-      }
+        "notionToken": "Notion 内部集成密钥。",
+        "firecrawlApiKey": "从 firecrawl.dev 获取的 Firecrawl API 密钥。"
+      },
+      "sourceAria": "MCP 市场来源",
+      "sourceCurated": "精选清单",
+      "sourceRegistry": "MCP Registry",
+      "registrySearchAria": "搜索官方 MCP Registry",
+      "registrySearchPlaceholder": "搜索官方 MCP Registry，或粘贴 GitHub / PyPI 地址，回车查询...",
+      "registrySearchSubmit": "搜索",
+      "registryLoading": "正在从官方 MCP Registry 加载...",
+      "registryError": "无法连接到官方 MCP Registry，请检查网络或代理设置后重试。",
+      "registryEmpty": "官方 MCP Registry 中没有匹配的服务器。"
     }
   },
   "skillsPage": {
@@ -5472,7 +5495,9 @@
       "manageRepos": "管理仓库",
       "allInstalled": "这些仓库里的 Skill 都已安装",
       "showAll": "显示全部",
-      "onlyUninstalled": "只看未安装"
+      "onlyUninstalled": "只看未安装",
+      "skillsShFallbackTitle": "已展示内置热门 Skill 快照",
+      "skillsShFallbackBody": "暂时无法实时拉取 skills.sh 热门榜，仍可正常安装或按回车进行全站搜索。"
     },
     "repos": {
       "buttonAll": "来源：全部",

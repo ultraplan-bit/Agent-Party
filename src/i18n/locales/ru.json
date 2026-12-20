@@ -5326,7 +5326,20 @@
         "sqlite": "Query and inspect local SQLite database files.",
         "supabase": "Manage Supabase projects, schemas, migrations, and SQL queries.",
         "notion": "Search, read, and update pages and databases in Notion workspaces.",
-        "linear": "Manage Linear issues, cycles, and project status over Streamable HTTP."
+        "linear": "Manage Linear issues, cycles, and project status over Streamable HTTP.",
+        "deepwiki": "Чтение AI-вики по публичным репозиториям GitHub и ответы на вопросы.",
+        "chromeDevtools": "Инспекция DOM, логов консоли, сетевых запросов и производительности в Chrome.",
+        "firecrawl": "Парсинг веб-страниц и извлечение чистого Markdown или структурированных данных.",
+        "cloudflareDocs": "Поиск по официальной документации Cloudflare Workers, Pages, R2 и Zero Trust.",
+        "microsoftLearn": "Поиск и чтение официальной технической документации Microsoft Learn и Azure.",
+        "sentry": "Удалённый просмотр проблем Sentry, стектрейсов, релизов и трендов ошибок.",
+        "vercel": "Управление проектами, деплоями, логами сборки и переменными окружения Vercel.",
+        "coderabbit": "Получение ревью Pull Request и сводок качества кода из CodeRabbit.",
+        "neon": "Управление serverless-проектами PostgreSQL, ветками и SQL-запросами в Neon.",
+        "huggingface": "Поиск моделей, датасетов, Spaces и статей Hugging Face по HTTP.",
+        "atlassian": "Доступ к задачам Jira и страницам Confluence через официальный удалённый MCP.",
+        "stripe": "Удалённый просмотр клиентов, платежей, подписок и документации Stripe.",
+        "figma": "Чтение фреймов, дизайн-токенов и спецификаций компонентов напрямую из Figma."
       },
       "env": {
         "context7ApiKey": "Optional API key for higher Context7 rate limits.",
@@ -5336,8 +5349,18 @@
         "githubToken": "GitHub Personal Access Token with required repo scopes.",
         "postgresUrl": "PostgreSQL connection URI (e.g. postgresql://user:pass@host/db).",
         "supabaseToken": "Supabase personal access token.",
-        "notionToken": "Notion internal integration secret token."
-      }
+        "notionToken": "Notion internal integration secret token.",
+        "firecrawlApiKey": "API-ключ Firecrawl с сайта firecrawl.dev."
+      },
+      "sourceAria": "Источник каталога MCP",
+      "sourceCurated": "Подборка",
+      "sourceRegistry": "MCP Registry",
+      "registrySearchAria": "Поиск в официальном MCP Registry",
+      "registrySearchPlaceholder": "Поиск в официальном MCP Registry или вставьте URL GitHub / PyPI и нажмите Enter...",
+      "registrySearchSubmit": "Найти",
+      "registryLoading": "Загрузка из официального MCP Registry...",
+      "registryError": "Не удалось подключиться к официальному MCP Registry. Проверьте сеть или прокси и повторите попытку.",
+      "registryEmpty": "В официальном MCP Registry нет подходящих серверов."
     }
   },
   "skillsPage": {
@@ -5470,7 +5493,9 @@
       "manageRepos": "Управление репозиториями",
       "allInstalled": "Все навыки из этих репозиториев установлены",
       "showAll": "Показать все",
-      "onlyUninstalled": "Только неустановленные"
+      "onlyUninstalled": "Только неустановленные",
+      "skillsShFallbackTitle": "Показан встроенный список популярных навыков",
+      "skillsShFallbackBody": "Не удалось загрузить актуальный рейтинг skills.sh. Установка и поиск по Enter по-прежнему доступны."
     },
     "repos": {
       "buttonAll": "Источник: все",

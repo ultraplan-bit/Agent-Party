@@ -5328,7 +5328,20 @@
         "sqlite": "查詢與檢查本機 SQLite 資料庫檔案。",
         "supabase": "管理 Supabase 專案、資料表結構、遷移與 SQL 查詢。",
         "notion": "檢索、讀取與更新 Notion 工作區頁面和資料庫。",
-        "linear": "透過 Streamable HTTP 管理 Linear Issue 與專案進度。"
+        "linear": "透過 Streamable HTTP 管理 Linear Issue 與專案進度。",
+        "deepwiki": "閱讀公開 GitHub 儲存庫的 AI 維基文件並進行問答。",
+        "chromeDevtools": "在 Chrome 中檢查 DOM、主控台紀錄、網路請求與效能追蹤。",
+        "firecrawl": "擷取網頁並轉換為乾淨的 Markdown 或結構化資料。",
+        "cloudflareDocs": "檢索 Cloudflare Workers、Pages、R2 與 Zero Trust 官方文件。",
+        "microsoftLearn": "檢索與閱讀 Microsoft Learn 與 Azure 官方技術文件。",
+        "sentry": "遠端檢視 Sentry 問題、堆疊追蹤、發佈版本與錯誤趨勢。",
+        "vercel": "管理 Vercel 專案、部署狀態、建置紀錄與環境變數。",
+        "coderabbit": "查詢 CodeRabbit 的 Pull Request 審查意見與程式碼品質摘要。",
+        "neon": "管理 Neon 無伺服器 PostgreSQL 專案、分支與 SQL 查詢。",
+        "huggingface": "透過遠端 HTTP 檢索 Hugging Face 模型、資料集、Spaces 與論文。",
+        "atlassian": "透過 Atlassian 官方遠端 MCP 存取 Jira 議題與 Confluence 頁面。",
+        "stripe": "遠端檢視 Stripe 客戶、付款、訂閱資訊與官方文件。",
+        "figma": "直接讀取 Figma 畫板、設計 Token 與元件規格。"
       },
       "env": {
         "context7ApiKey": "選填 API 金鑰，用於提升 Context7 請求配額。",
@@ -5338,8 +5351,18 @@
         "githubToken": "具備所需倉庫權限的 GitHub 個人存取權杖。",
         "postgresUrl": "PostgreSQL 連線字串（如 postgresql://user:pass@host/db）。",
         "supabaseToken": "Supabase 個人存取權杖。",
-        "notionToken": "Notion 內部整合密鑰。"
-      }
+        "notionToken": "Notion 內部整合密鑰。",
+        "firecrawlApiKey": "從 firecrawl.dev 取得的 Firecrawl API 金鑰。"
+      },
+      "sourceAria": "MCP 市場來源",
+      "sourceCurated": "精選清單",
+      "sourceRegistry": "MCP Registry",
+      "registrySearchAria": "搜尋官方 MCP Registry",
+      "registrySearchPlaceholder": "搜尋官方 MCP Registry，或貼上 GitHub / PyPI 位址，按 Enter 查詢...",
+      "registrySearchSubmit": "搜尋",
+      "registryLoading": "正在從官方 MCP Registry 載入...",
+      "registryError": "無法連線到官方 MCP Registry，請檢查網路或代理設定後重試。",
+      "registryEmpty": "官方 MCP Registry 中沒有符合的伺服器。"
     }
   },
   "skillsPage": {
@@ -5472,7 +5495,9 @@
       "manageRepos": "管理倉庫",
       "allInstalled": "這些倉庫裡的 Skill 都已安裝",
       "showAll": "顯示全部",
-      "onlyUninstalled": "只看未安裝"
+      "onlyUninstalled": "只看未安裝",
+      "skillsShFallbackTitle": "已顯示內建熱門 Skill 快照",
+      "skillsShFallbackBody": "暫時無法即時取得 skills.sh 熱門榜，仍可正常安裝或按 Enter 進行全站搜尋。"
     },
     "repos": {
       "buttonAll": "來源：全部",
