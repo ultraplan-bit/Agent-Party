@@ -3302,7 +3302,7 @@
       "newProjectProvider": "Yeni proje sağlayıcısı",
       "projectProviderHint": "Bu bağlantı yalnızca bu proje profiline aittir. Profili kaydedip projeye uygulayın. Genel sağlayıcılar değişmez.",
       "useProjectProvider": "Bu bağlantıyı kullan",
-      "checkAddress": "Adresi denetle",
+      "backupEndpoints": "Yedek adresler",
       "endpointHint": "Yalnızca yanıt süresi ölçülür. Anahtar ve model doğrulanmaz.",
       "fastestEndpoint": "Testten sonra en hızlı adresi kullan",
       "projectAuth": "Kimlik doğrulama yöntemi",

@@ -45,9 +45,15 @@ beforeEach(() => {
   });
 });
 
-function Draft({ project = true }: { project?: boolean }) {
+function Draft({
+  project = true,
+  initialUrls = [spare],
+}: {
+  project?: boolean;
+  initialUrls?: string[];
+}) {
   const [url, setUrl] = useState(primary);
-  const [urls, setUrls] = useState([spare]);
+  const [urls, setUrls] = useState(initialUrls);
   const [auto, setAuto] = useState(true);
   return (
     <InlineEndpoints
@@ -80,7 +86,7 @@ const writes = () =>
 describe("Inline endpoint drafts", () => {
   it("edits a project copy, validates additions and selects the fastest reachable address without saving", async () => {
     render(<Draft />);
-    fireEvent.click(button(/endpointTest.title/));
+    fireEvent.click(button("profiles.editor.backupEndpoints (1)"));
     enter("ftp://invalid.example");
     expect(screen.getByRole("alert")).toHaveTextContent(
       "endpointTest.onlyHttps",
@@ -104,6 +110,7 @@ describe("Inline endpoint drafts", () => {
       urls: [spare, next, primary],
       timeoutSecs: 8,
     });
+    expect(screen.getByText("profiles.editor.endpointHint")).toBeVisible();
     fireEvent.click(button("common.delete " + next));
     expect(screen.queryByRole("radio", { name: next })).toBeNull();
     expect(screen.getByRole("radio", { name: spare })).toBeChecked();
@@ -117,7 +124,7 @@ describe("Inline endpoint drafts", () => {
       finish = resolve;
     });
     const { rerender } = render(<Draft />);
-    fireEvent.click(button(/endpointTest.title/));
+    fireEvent.click(button(/profiles.editor.backupEndpoints/));
     invoke.mockReturnValueOnce(delayed);
     fireEvent.click(button("endpointTest.testSpeed"));
     rerender(<Draft project={false} />);
@@ -129,36 +136,40 @@ describe("Inline endpoint drafts", () => {
     expect(screen.queryByText(/2 ms/)).toBeNull();
   });
 
-  it("checks only the selected URL and shows the HTTP status without sending credentials", async () => {
-    render(<Draft />);
-    invoke.mockResolvedValueOnce([{ url: primary, latency: 77, status: 401 }]);
-    fireEvent.click(button("profiles.editor.checkAddress"));
-    expect(await screen.findByText(/77 ms.*HTTP 401/)).toBeVisible();
-    expect(invoke).toHaveBeenCalledWith("test_api_endpoints", {
-      urls: [primary],
-      timeoutSecs: 8,
-    });
-    expect(screen.getByText("profiles.editor.endpointHint")).toBeVisible();
-    expect(writes()).toHaveLength(0);
-  });
-
-  it("hides the duplicate check-address button when expanded", () => {
-    render(<Draft />);
-    expect(button("profiles.editor.checkAddress")).toBeVisible();
-    fireEvent.click(button(/endpointTest.title/));
+  it("omits single-address speed tests and only exposes batch speed testing when backup endpoints exist", () => {
+    render(<Draft initialUrls={[]} />);
     expect(
       screen.queryByRole("button", { name: "profiles.editor.checkAddress" }),
     ).toBeNull();
+    const toggle = button("profiles.editor.backupEndpoints");
+    expect(toggle).toBeVisible();
+    fireEvent.click(toggle);
+    expect(
+      screen.queryByRole("button", { name: "endpointTest.testSpeed" }),
+    ).toBeNull();
+    expect(screen.queryByText("profiles.editor.endpointHint")).toBeNull();
+    expect(
+      screen.queryByLabelText("profiles.editor.fastestEndpoint"),
+    ).toBeNull();
+
+    enter(spare);
+    expect(button("profiles.editor.backupEndpoints (1)")).toBeVisible();
     expect(button("endpointTest.testSpeed")).toBeVisible();
+    expect(screen.getByText("profiles.editor.endpointHint")).toBeVisible();
+    expect(
+      screen.getByLabelText("profiles.editor.fastestEndpoint"),
+    ).toBeVisible();
   });
 });
 
 function Editor({
   appId,
   inline = true,
+  withSpare = true,
 }: {
   appId: "claude" | "codex";
   inline?: boolean;
+  withSpare?: boolean;
 }) {
   const provider: Provider = {
     id: "relay",
@@ -177,7 +188,9 @@ function Editor({
             config:
               'model_provider = "custom"\n[model_providers.custom]\nname = "Relay"\nbase_url = "https://relay.example/v1"\nwire_api = "responses"',
           },
-    meta: { custom_endpoints: { [spare]: { url: spare, addedAt: 1 } } },
+    meta: withSpare
+      ? { custom_endpoints: { [spare]: { url: spare, addedAt: 1 } } }
+      : {},
   };
   const update = useUpdateProviderMutation(appId, { notify: false });
   const [open, setOpen] = useState(true);
@@ -197,10 +210,23 @@ function Editor({
 }
 
 describe.each(["claude", "codex"] as const)("%s connection editor", (appId) => {
+  it("hides empty backup endpoints in compact inline view until details are opened", async () => {
+    renderWithQueryClient(<Editor appId={appId} withSpare={false} />);
+    await screen.findByDisplayValue(primary);
+    expect(
+      screen.queryByRole("button", { name: /profiles.editor.backupEndpoints/ }),
+    ).toBeNull();
+    expect(button("modelTest.title")).toBeVisible();
+    fireEvent.click(button("profiles.editor.providerDetails"));
+    expect(button("profiles.editor.backupEndpoints")).toBeVisible();
+  });
+
   it("sends only endpoint deltas with the provider save", async () => {
     renderWithQueryClient(<Editor appId={appId} />);
     fireEvent.click(
-      await screen.findByRole("button", { name: /endpointTest.title/ }),
+      await screen.findByRole("button", {
+        name: "profiles.editor.backupEndpoints (1)",
+      }),
     );
     expect(screen.getByRole("radio", { name: spare })).toBeVisible();
     fireEvent.click(button("common.delete " + spare));
@@ -225,7 +251,7 @@ describe.each(["claude", "codex"] as const)("%s connection editor", (appId) => {
     renderWithQueryClient(<Editor appId={appId} inline={false} />);
     await screen.findByDisplayValue(primary);
     expect(
-      screen.queryByRole("button", { name: "profiles.editor.checkAddress" }),
+      screen.queryByRole("button", { name: /profiles.editor.backupEndpoints/ }),
     ).toBeNull();
     fireEvent.click(button("common.save"));
     await waitFor(() => expect(writes()).toHaveLength(1));
@@ -238,12 +264,14 @@ describe.each(["claude", "codex"] as const)("%s connection editor", (appId) => {
   it("never writes endpoint changes on cancel", async () => {
     renderWithQueryClient(<Editor appId={appId} />);
     fireEvent.click(
-      await screen.findByRole("button", { name: /endpointTest.title/ }),
+      await screen.findByRole("button", {
+        name: "profiles.editor.backupEndpoints (1)",
+      }),
     );
     enter(next);
     fireEvent.click(button("common.cancel"));
     expect(
-      screen.queryByRole("button", { name: /endpointTest.title/ }),
+      screen.queryByRole("button", { name: /profiles.editor.backupEndpoints/ }),
     ).toBeNull();
     expect(writes()).toHaveLength(0);
   });

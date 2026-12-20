@@ -3373,7 +3373,7 @@
       "newProjectProvider": "Neuer Projektanbieter",
       "projectProviderHint": "Diese Verbindung gilt nur für dieses Projektprofil. Speichern Sie das Profil und wenden Sie es auf das Projekt an. Globale Anbieter bleiben unverändert.",
       "useProjectProvider": "Diese Verbindung verwenden",
-      "checkAddress": "Adresse prüfen",
+      "backupEndpoints": "Ersatzadressen",
       "endpointHint": "Misst nur die Antwortzeit. Schlüssel und Modell werden nicht geprüft.",
       "fastestEndpoint": "Nach dem Test die schnellste Adresse verwenden",
       "projectAuth": "Authentifizierung",

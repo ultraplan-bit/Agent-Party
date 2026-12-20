@@ -3373,7 +3373,7 @@
       "newProjectProvider": "프로젝트 공급자 추가",
       "projectProviderHint": "이 프로젝트 프로필에서만 사용합니다. 프로필을 저장한 후 프로젝트에 적용하세요. 전역 공급자는 그대로 유지됩니다.",
       "useProjectProvider": "이 연결 사용",
-      "checkAddress": "주소 확인",
+      "backupEndpoints": "예비 주소",
       "endpointHint": "응답 시간만 측정합니다. 키와 모델은 검증하지 않습니다.",
       "fastestEndpoint": "속도 측정 후 가장 빠른 주소 사용",
       "projectAuth": "인증 방식",

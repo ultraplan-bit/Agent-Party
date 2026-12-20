@@ -3373,7 +3373,7 @@
       "newProjectProvider": "New project provider",
       "projectProviderHint": "This connection belongs to this project profile only. Save the profile, then apply it to the project. Global providers stay unchanged.",
       "useProjectProvider": "Use this connection",
-      "checkAddress": "Check address",
+      "backupEndpoints": "Backup addresses",
       "endpointHint": "Checks only response time. The test does not verify your key or model.",
       "fastestEndpoint": "Use the fastest address after testing",
       "projectAuth": "Authentication method",

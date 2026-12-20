@@ -3373,7 +3373,7 @@
       "newProjectProvider": "プロジェクト用プロバイダーを追加",
       "projectProviderHint": "このプロジェクト用プロファイルでのみ使用します。保存後にプロジェクトに適用してください。グローバルのプロバイダーは変わりません。",
       "useProjectProvider": "この接続を使用",
-      "checkAddress": "接続先を確認",
+      "backupEndpoints": "予備アドレス",
       "endpointHint": "応答速度のみを測定します。キーとモデルは検証しません。",
       "fastestEndpoint": "測定後に最も速い接続先を使用",
       "projectAuth": "認証方法",
