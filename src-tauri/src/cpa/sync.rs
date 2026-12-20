@@ -243,6 +243,7 @@ pub(crate) fn collect_sync_context(
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
+            .filter(|s| !crate::mode::cpa_gateway::is_cpa_managed_route(Some(s)))
         else {
             continue;
         };

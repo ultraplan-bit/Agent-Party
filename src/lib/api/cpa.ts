@@ -153,7 +153,10 @@ export type CpaApiKeyBucket =
   | "codex"
   | "openai-compatibility"
   | "gemini"
-  | "vertex";
+  | "vertex"
+  | "xai"
+  | "interactions"
+  | "meta";
 
 export const CPA_API_KEY_BUCKETS: readonly CpaApiKeyBucket[] = [
   "claude",
@@ -161,7 +164,24 @@ export const CPA_API_KEY_BUCKETS: readonly CpaApiKeyBucket[] = [
   "openai-compatibility",
   "gemini",
   "vertex",
+  "xai",
+  "interactions",
+  "meta",
 ] as const;
+
+export const CPA_MANAGED_ROUTE_ID = "__cpa_managed__";
+
+export interface CpaAvailableModel {
+  id: string;
+  ownedBy?: string | null;
+  modelType?: string | null;
+}
+
+export interface CpaAgentRouteConfig {
+  model?: string | null;
+  channelPrefix?: string | null;
+  envModels?: Record<string, string>;
+}
 
 export interface CpaApiKeyEntry {
   apiKey: string;
@@ -182,6 +202,7 @@ export interface CpaApiKeyGroup {
   index: number;
   managedByAp: boolean;
   apProviderId?: string | null;
+  disabled: boolean;
   name?: string | null;
   baseUrl?: string | null;
   prefix?: string | null;
@@ -209,6 +230,7 @@ export interface CpaApiKeyGroupTarget {
 
 export interface CpaApiKeyGroupInput {
   bucket: CpaApiKeyBucket;
+  disabled?: boolean;
   name?: string | null;
   baseUrl?: string | null;
   prefix?: string | null;
@@ -478,6 +500,20 @@ export const cpaApi = {
     target: CpaApiKeyGroupTarget,
   ): Promise<CpaApiKeysSnapshot> =>
     invoke("delete_cpa_api_key_group", { target }),
+  toggleApiKeyGroup: (
+    target: CpaApiKeyGroupTarget,
+    disabled: boolean,
+  ): Promise<CpaApiKeysSnapshot> =>
+    invoke("toggle_cpa_api_key_group", { target, disabled }),
+
+  listModels: (): Promise<CpaAvailableModel[]> => invoke("list_cpa_models"),
+  getAgentRouteConfig: (appType: string): Promise<CpaAgentRouteConfig> =>
+    invoke("get_cpa_agent_route_config", { appType }),
+  setAgentRouteConfig: (
+    appType: string,
+    config: CpaAgentRouteConfig,
+  ): Promise<CpaAgentRouteConfig> =>
+    invoke("set_cpa_agent_route_config", { appType, config }),
 
   listExternalKeys: (): Promise<ExternalClientKey[]> =>
     invoke("list_cpa_external_keys"),
@@ -547,6 +583,9 @@ export const cpaResidentServerConfigQueryKey = [
 export const cpaRoutingConfigQueryKey = ["cpa-routing-config"] as const;
 export const cpaFullConfigQueryKey = ["cpa-full-config"] as const;
 export const cpaApiKeyGroupsQueryKey = ["cpa-api-key-groups"] as const;
+export const cpaModelsQueryKey = ["cpa-models"] as const;
+export const cpaAgentRouteConfigQueryKey = (appType: string) =>
+  ["cpa-agent-route-config", appType] as const;
 export const cpaExternalKeysQueryKey = ["cpa-external-keys"] as const;
 export const cpaCredentialsQueryKey = ["cpa-credentials"] as const;
 export const cpaCredentialDiagnosticsQueryKey = (providerId: string) =>

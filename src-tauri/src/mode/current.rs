@@ -84,6 +84,9 @@ fn proxy_route_id(db: &Database, app: &AppType) -> Result<Option<String>, AppErr
     let Some(route) = mode.proxy_route else {
         return Ok(None);
     };
+    if super::cpa_gateway::is_cpa_managed_route(Some(&route)) {
+        return Ok(None);
+    }
     if db.provider_exists(&route, app)? {
         return Ok(Some(route));
     }

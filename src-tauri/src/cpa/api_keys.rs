@@ -14,6 +14,10 @@ use serde_json::{json, Map, Value};
 use super::resident::ResidentCpaManager;
 use super::sync::{AP_GROUP_NAME_PREFIX, CPA_PROVIDER_SYNC_LOCK};
 
+/// Wildcard rule written into CPA v8 native `api-keys.<bucket>[].excluded-models`
+/// to disable a channel (matching `cpamp` / CLIProxyAPI v8 semantics).
+pub const DISABLE_ALL_MODELS_RULE: &str = "*";
+
 /// Canonical CPA v8 `api-keys` protocol buckets editable in Agent Party.
 pub const CPA_API_KEY_BUCKETS: &[&str] = &[
     "claude",
@@ -21,10 +25,17 @@ pub const CPA_API_KEY_BUCKETS: &[&str] = &[
     "openai-compatibility",
     "gemini",
     "vertex",
+    "xai",
+    "interactions",
+    "meta",
 ];
 
 fn is_valid_bucket(bucket: &str) -> bool {
     CPA_API_KEY_BUCKETS.contains(&bucket)
+}
+
+fn is_openai_compat_bucket(bucket: &str) -> bool {
+    bucket == "openai-compatibility"
 }
 
 fn is_ap_managed_name(name: &str) -> bool {
@@ -86,6 +97,8 @@ pub struct CpaApiKeyGroup {
     pub managed_by_ap: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ap_provider_id: Option<String>,
+    #[serde(default)]
+    pub disabled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -133,6 +146,8 @@ pub struct CpaApiKeyGroupTarget {
 #[serde(rename_all = "camelCase")]
 pub struct CpaApiKeyGroupInput {
     pub bucket: String,
+    #[serde(default)]
+    pub disabled: bool,
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
@@ -290,7 +305,7 @@ fn parse_group_object(bucket: &str, index: usize, value: &Value) -> Option<CpaAp
         .map(|arr| arr.iter().filter_map(parse_model_entry).collect())
         .unwrap_or_default();
 
-    let excluded_models = obj
+    let raw_excluded_models: Vec<String> = obj
         .get("excluded-models")
         .and_then(Value::as_array)
         .map(|arr| {
@@ -299,6 +314,23 @@ fn parse_group_object(bucket: &str, index: usize, value: &Value) -> Option<CpaAp
                 .collect()
         })
         .unwrap_or_default();
+
+    let explicit_disabled = obj
+        .get("disabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let has_disable_all_rule = raw_excluded_models
+        .iter()
+        .any(|m| m == DISABLE_ALL_MODELS_RULE);
+    let disabled = if is_openai_compat_bucket(bucket) {
+        explicit_disabled
+    } else {
+        has_disable_all_rule || explicit_disabled
+    };
+    let excluded_models: Vec<String> = raw_excluded_models
+        .into_iter()
+        .filter(|m| m != DISABLE_ALL_MODELS_RULE)
+        .collect();
 
     let keys = obj
         .get("keys")
@@ -311,6 +343,7 @@ fn parse_group_object(bucket: &str, index: usize, value: &Value) -> Option<CpaAp
         if !matches!(
             k.as_str(),
             "name"
+                | "disabled"
                 | "base-url"
                 | "prefix"
                 | "priority"
@@ -331,6 +364,7 @@ fn parse_group_object(bucket: &str, index: usize, value: &Value) -> Option<CpaAp
         index,
         managed_by_ap,
         ap_provider_id,
+        disabled,
         name,
         base_url,
         prefix,
@@ -413,7 +447,14 @@ fn compile_group_input(input: &CpaApiKeyGroupInput) -> Result<(String, Value), S
     let mut compiled_keys = Vec::new();
     for key_entry in &input.keys {
         let secret = key_entry.api_key.trim();
-        if secret.is_empty() {
+        if secret.is_empty() && !is_openai_compat_bucket(bucket) {
+            continue;
+        }
+        if secret.is_empty()
+            && key_entry.weight.is_none()
+            && non_empty_trimmed(key_entry.proxy_url.as_deref()).is_none()
+            && key_entry.extra.is_empty()
+        {
             continue;
         }
         let mut obj = key_entry.extra.clone();
@@ -424,20 +465,21 @@ fn compile_group_input(input: &CpaApiKeyGroupInput) -> Result<(String, Value), S
         if let Some(weight) = key_entry.weight.filter(|&w| w > 0) {
             obj.insert("weight".into(), json!(weight.min(1_000_000)));
         }
-        if bucket == "openai-compatibility" {
+        if is_openai_compat_bucket(bucket) {
             if let Some(proxy) = non_empty_trimmed(key_entry.proxy_url.as_deref()) {
                 obj.insert("proxy-url".into(), Value::String(proxy));
             }
         }
         compiled_keys.push(Value::Object(obj));
     }
-    if compiled_keys.is_empty() {
+    if compiled_keys.is_empty() && !is_openai_compat_bucket(bucket) {
         return Err("至少需要填写一条有效的 API Key".into());
     }
 
     let mut obj = input.extra.clone();
     for known in [
         "name",
+        "disabled",
         "base-url",
         "prefix",
         "priority",
@@ -450,6 +492,10 @@ fn compile_group_input(input: &CpaApiKeyGroupInput) -> Result<(String, Value), S
         "keys",
     ] {
         obj.remove(known);
+    }
+
+    if is_openai_compat_bucket(bucket) && input.disabled {
+        obj.insert("disabled".into(), Value::Bool(true));
     }
 
     if let Some(n) = name {
@@ -523,13 +569,17 @@ fn compile_group_input(input: &CpaApiKeyGroupInput) -> Result<(String, Value), S
     }
 
     let mut excluded_seen = HashSet::new();
-    let excluded: Vec<Value> = input
+    let mut excluded: Vec<Value> = input
         .excluded_models
         .iter()
         .filter_map(|s| non_empty_trimmed(Some(s.as_str())))
+        .filter(|s| s != DISABLE_ALL_MODELS_RULE)
         .filter(|s| excluded_seen.insert(s.clone()))
         .map(Value::String)
         .collect();
+    if !is_openai_compat_bucket(bucket) && input.disabled {
+        excluded.push(Value::String(DISABLE_ALL_MODELS_RULE.to_string()));
+    }
     if !excluded.is_empty() {
         obj.insert("excluded-models".into(), Value::Array(excluded));
     }
@@ -675,6 +725,66 @@ pub fn apply_delete_api_key_group(
     Ok(Value::Object(api_keys_map))
 }
 
+/// Pure transformation for enabling or disabling a CPA `api-keys` group in place.
+///
+/// - For `openai-compatibility`: sets `"disabled": true` when disabled, removes `"disabled"` when enabled.
+/// - For native buckets (`claude`, `codex`, `gemini`, `vertex`, `xai`, `interactions`, `meta`, ...):
+///   appends `"*"` to `"excluded-models"` when disabled, removes `"*"` when enabled while preserving
+///   all other excluded models and unknown fields (matching `cpamp` / CLIProxyAPI v8 semantics).
+pub fn apply_toggle_api_key_group(
+    existing_api_keys: Option<&Value>,
+    target: &CpaApiKeyGroupTarget,
+    disabled: bool,
+) -> Result<Value, String> {
+    let bucket = target.bucket.trim();
+    let mut api_keys_map = existing_api_keys
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+
+    let entries = api_keys_map
+        .get_mut(bucket)
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| format!("CPA 配置中不存在协议桶: {bucket}"))?;
+
+    let located = locate_target_index(entries, target)?;
+    ensure_not_ap_managed_entry(&entries[located])?;
+    let entry_obj = entries[located]
+        .as_object_mut()
+        .ok_or_else(|| "CPA 分组配置格式异常".to_string())?;
+
+    if is_openai_compat_bucket(bucket) {
+        if disabled {
+            entry_obj.insert("disabled".into(), Value::Bool(true));
+        } else {
+            entry_obj.remove("disabled");
+        }
+    } else {
+        entry_obj.remove("disabled");
+        let mut next_excluded: Vec<Value> = entry_obj
+            .get("excluded-models")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| non_empty_trimmed(v.as_str()))
+                    .filter(|s| s != DISABLE_ALL_MODELS_RULE)
+                    .map(Value::String)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if disabled {
+            next_excluded.push(Value::String(DISABLE_ALL_MODELS_RULE.to_string()));
+        }
+        if next_excluded.is_empty() {
+            entry_obj.remove("excluded-models");
+        } else {
+            entry_obj.insert("excluded-models".into(), Value::Array(next_excluded));
+        }
+    }
+
+    Ok(Value::Object(api_keys_map))
+}
+
 /// Read all `api-keys` provider groups from the active local/remote CPA instance.
 pub async fn list_cpa_api_key_groups(
     resident: &ResidentCpaManager,
@@ -754,6 +864,39 @@ pub async fn delete_cpa_api_key_group(
     Ok(CpaApiKeysSnapshot { groups, etag: None })
 }
 
+/// Enable or disable a CPA-native (non-`ap:`) `api-keys` group atomically with ETag protection
+/// and serialized with Agent Party's provider pool sync lock.
+pub async fn toggle_cpa_api_key_group(
+    resident: &ResidentCpaManager,
+    target: CpaApiKeyGroupTarget,
+    disabled: bool,
+) -> Result<CpaApiKeysSnapshot, String> {
+    let _sync_guard = CPA_PROVIDER_SYNC_LOCK.lock().await;
+    let management = resident.management_client().await?;
+
+    let updated_groups = std::sync::Mutex::new(Vec::new());
+    management
+        .update_config_with_etag(|config| {
+            let root = config
+                .as_object_mut()
+                .ok_or_else(|| "CPA config root is not a JSON object".to_string())?;
+            let next_api_keys =
+                apply_toggle_api_key_group(root.get("api-keys"), &target, disabled)?;
+            let parsed = parse_api_keys_groups(Some(&next_api_keys));
+            if let Ok(mut guard) = updated_groups.lock() {
+                *guard = parsed;
+            }
+            root.insert("api-keys".into(), next_api_keys);
+            Ok(())
+        })
+        .await?;
+
+    let groups = updated_groups
+        .into_inner()
+        .unwrap_or_else(|e| e.into_inner());
+    Ok(CpaApiKeysSnapshot { groups, etag: None })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -761,6 +904,7 @@ mod tests {
     fn sample_input(bucket: &str, name: Option<&str>) -> CpaApiKeyGroupInput {
         CpaApiKeyGroupInput {
             bucket: bucket.into(),
+            disabled: false,
             name: name.map(str::to_string),
             base_url: Some("https://relay.example.com/v1".into()),
             prefix: Some("team".into()),
@@ -983,5 +1127,108 @@ mod tests {
         )
         .expect("delete should succeed");
         assert!(after_delete.get("codex").is_none());
+    }
+
+    #[test]
+    fn parses_and_toggles_disabled_state_for_openai_compat_and_native_buckets() {
+        let existing = json!({
+            "claude": [
+                {
+                    "name": "relay-claude",
+                    "base-url": "https://claude.example.com",
+                    "excluded-models": ["claude-opus-4-6", "*"],
+                    "custom-keep": 42,
+                    "keys": [{ "api-key": "sk-claude" }]
+                }
+            ],
+            "openai-compatibility": [
+                {
+                    "name": "local-ollama",
+                    "base-url": "http://127.0.0.1:11434/v1",
+                    "disabled": true,
+                    "keys": []
+                }
+            ]
+        });
+
+        let parsed = parse_api_keys_groups(Some(&existing));
+        assert_eq!(parsed.len(), 2);
+
+        // Native claude bucket: `*` stripped from excluded_models and reflected as disabled = true
+        assert_eq!(parsed[0].bucket, "claude");
+        assert!(parsed[0].disabled);
+        assert_eq!(parsed[0].excluded_models, vec!["claude-opus-4-6"]);
+        assert!(!parsed[0].extra.contains_key("disabled"));
+
+        // openai-compatibility: disabled field parsed, keyless preserved
+        assert_eq!(parsed[1].bucket, "openai-compatibility");
+        assert!(parsed[1].disabled);
+        assert!(parsed[1].keys.is_empty());
+        assert!(!parsed[1].extra.contains_key("disabled"));
+
+        // Re-enable native claude bucket: removes `*`, keeps `claude-opus-4-6` and `custom-keep`
+        let claude_enabled = apply_toggle_api_key_group(
+            Some(&existing),
+            &CpaApiKeyGroupTarget {
+                bucket: "claude".into(),
+                index: 0,
+                original_name: Some("relay-claude".into()),
+            },
+            false,
+        )
+        .expect("re-enable claude group");
+        assert_eq!(
+            claude_enabled["claude"][0]["excluded-models"],
+            json!(["claude-opus-4-6"])
+        );
+        assert_eq!(claude_enabled["claude"][0]["custom-keep"], json!(42));
+        assert!(claude_enabled["claude"][0].get("disabled").is_none());
+
+        // Disable native claude bucket again: appends `*` back
+        let claude_disabled_again = apply_toggle_api_key_group(
+            Some(&claude_enabled),
+            &CpaApiKeyGroupTarget {
+                bucket: "claude".into(),
+                index: 0,
+                original_name: Some("relay-claude".into()),
+            },
+            true,
+        )
+        .expect("disable claude group");
+        assert_eq!(
+            claude_disabled_again["claude"][0]["excluded-models"],
+            json!(["claude-opus-4-6", "*"])
+        );
+
+        // Re-enable openai-compatibility bucket: removes `disabled` key
+        let openai_enabled = apply_toggle_api_key_group(
+            Some(&existing),
+            &CpaApiKeyGroupTarget {
+                bucket: "openai-compatibility".into(),
+                index: 0,
+                original_name: Some("local-ollama".into()),
+            },
+            false,
+        )
+        .expect("re-enable openai group");
+        assert!(openai_enabled["openai-compatibility"][0]
+            .get("disabled")
+            .is_none());
+
+        // Disable openai-compatibility bucket again: sets `disabled: true`
+        let openai_disabled_again = apply_toggle_api_key_group(
+            Some(&openai_enabled),
+            &CpaApiKeyGroupTarget {
+                bucket: "openai-compatibility".into(),
+                index: 0,
+                original_name: Some("local-ollama".into()),
+            },
+            true,
+        )
+        .expect("disable openai group");
+        assert_eq!(
+            openai_disabled_again["openai-compatibility"][0]["disabled"],
+            json!(true)
+        );
     }
 }

@@ -92,9 +92,17 @@ pub async fn set_route(
     provider_id: &str,
 ) -> Result<RouteSwitchResult, String> {
     require_proxy_app(app)?;
-    let target =
-        provider(state, app, provider_id)?.ok_or_else(|| format!("供应商不存在: {provider_id}"))?;
-    reject_unsupported_official(app, &target)?;
+    let target = if crate::mode::cpa_gateway::is_cpa_managed_route(Some(provider_id)) {
+        if *app == AppType::ClaudeDesktop {
+            return Err("Claude Desktop 需要选择配置了模型映射的供应商".to_string());
+        }
+        crate::mode::cpa_gateway::managed_provider(&state.db, app)?
+    } else {
+        let target = provider(state, app, provider_id)?
+            .ok_or_else(|| format!("供应商不存在: {provider_id}"))?;
+        reject_unsupported_official(app, &target)?;
+        target
+    };
     let _guard = lock_settled(state, app).await.map_err(|e| e.to_string())?;
     let mode = current::mode_state(app);
     if mode.is_proxy() {

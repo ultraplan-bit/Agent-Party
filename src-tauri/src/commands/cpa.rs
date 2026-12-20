@@ -9,11 +9,15 @@ use crate::cpa::{
     api_keys::{CpaApiKeyGroupTarget, CpaApiKeysSnapshot, SaveCpaApiKeyGroupInput},
     plugins::{install_local_plugin, LocalPluginInstallResult},
     resident::{
-        load_server_config, save_server_config, test_remote_connection, CpaRemoteTestResult,
-        CpaServerConfig, ExternalClientKey, ResidentCpaStatus,
+        load_server_config, save_server_config, test_remote_connection, CpaAvailableModel,
+        CpaRemoteTestResult, CpaServerConfig, ExternalClientKey, ResidentCpaStatus,
     },
     runtime::ManagementProxyResponse,
     sync::CpaSyncSummary,
+};
+use crate::mode::cpa_gateway::{
+    is_cpa_managed_route, load_cpa_agent_route_config, save_cpa_agent_route_config,
+    CpaAgentRouteConfig,
 };
 use crate::store::AppState;
 
@@ -175,6 +179,64 @@ pub async fn delete_cpa_api_key_group(
     target: CpaApiKeyGroupTarget,
 ) -> Result<CpaApiKeysSnapshot, String> {
     crate::cpa::api_keys::delete_cpa_api_key_group(&state.resident_cpa, target).await
+}
+
+/// 启用或禁用一条非 `ap:` 前缀的 CPA `api-keys` 分组（`openai-compatibility` 切换 `disabled`，原生桶切换 `excluded-models` 的 `"*"`）。
+#[tauri::command]
+pub async fn toggle_cpa_api_key_group(
+    state: tauri::State<'_, AppState>,
+    target: CpaApiKeyGroupTarget,
+    disabled: bool,
+) -> Result<CpaApiKeysSnapshot, String> {
+    crate::cpa::api_keys::toggle_cpa_api_key_group(&state.resident_cpa, target, disabled).await
+}
+
+/// 读取当前所连本地/远程 CPA 的实时 `/v1/models` 可用模型目录（含带 `prefix/` 的渠道模型）。
+#[tauri::command]
+pub async fn list_cpa_models(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<CpaAvailableModel>, String> {
+    state.resident_cpa.list_models().await
+}
+
+/// 读取指定 Agent 在 CPA 网关模式下的模型与渠道前缀偏好。
+#[tauri::command]
+pub async fn get_cpa_agent_route_config(
+    state: tauri::State<'_, AppState>,
+    app_type: String,
+) -> Result<CpaAgentRouteConfig, String> {
+    let app: crate::app_config::AppType = app_type
+        .parse()
+        .map_err(|e| format!("无效的应用类型: {e}"))?;
+    let db = state.db.clone();
+    tauri::async_runtime::spawn_blocking(move || load_cpa_agent_route_config(&db, &app))
+        .await
+        .map_err(|e| format!("读取 CPA 应用模型配置失败: {e}"))?
+}
+
+/// 保存指定 Agent 在 CPA 网关模式下的模型与渠道前缀偏好；若该应用正处于 CPA 网关模式则立即刷新客户端配置。
+#[tauri::command]
+pub async fn set_cpa_agent_route_config(
+    state: tauri::State<'_, AppState>,
+    app_type: String,
+    config: CpaAgentRouteConfig,
+) -> Result<CpaAgentRouteConfig, String> {
+    let app: crate::app_config::AppType = app_type
+        .parse()
+        .map_err(|e| format!("无效的应用类型: {e}"))?;
+    let db = state.db.clone();
+    let app_for_save = app.clone();
+    let saved = tauri::async_runtime::spawn_blocking(move || {
+        save_cpa_agent_route_config(&db, &app_for_save, config)
+    })
+    .await
+    .map_err(|e| format!("保存 CPA 应用模型配置失败: {e}"))??;
+
+    let mode = crate::mode::current::mode_state(&app);
+    if mode.is_proxy() && is_cpa_managed_route(mode.proxy_route.as_deref()) {
+        crate::mode::controller::resync_route(state.inner(), &app).await?;
+    }
+    Ok(saved)
 }
 
 /// 上传单个 Auth JSON 凭据至 CPA `POST /v8/management/credentials`（multipart `file`）。

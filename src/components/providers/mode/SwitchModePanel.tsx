@@ -12,9 +12,12 @@ import { toast } from "@/lib/toast";
 import type { Provider } from "@/types";
 import type { AppMode, StartupAttachFailure } from "@/types/proxy";
 import { proxyApi } from "@/lib/api/proxy";
+import { CPA_MANAGED_ROUTE_ID } from "@/lib/api/cpa";
 import { proxyKeys, useAppMode, useProxyStatusQuery } from "@/lib/query/proxy";
 import {
   useCpaCredentials,
+  useCpaResidentServerConfig,
+  useCpaResidentStatus,
   useResetCpaCredentialCooldown,
 } from "@/lib/query/cpa";
 import { useModeActions } from "@/hooks/useModeActions";
@@ -27,6 +30,7 @@ import { blockedFromRouting } from "@/components/providers/presentation";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { ModeTabs, type ConnectionMode } from "./ModeTabs";
 import { ModeDialog, type ModeDialogState } from "./ModeDialog";
+import { CpaGatewayRoutePanel } from "./CpaGatewayRoutePanel";
 import { useCodexPauseOfficialLogin } from "./CodexPauseOfficialLogin";
 import { useDesktopConfigMessages } from "./useDesktopConfigMessages";
 import { type AppIdWith } from "@/config/appSpecs";
@@ -101,7 +105,23 @@ export function SwitchModePanel({
   }, [app, active, onViewChange]);
 
   const { data: proxyStatus } = useProxyStatusQuery();
-  const serviceRunning = proxyStatus?.running ?? false;
+  const { data: residentStatus } = useCpaResidentStatus(true);
+  const { data: residentServerConfig } = useCpaResidentServerConfig(true);
+  const serviceRunning =
+    residentStatus?.running ?? proxyStatus?.running ?? false;
+  const isRemoteCpa = residentStatus?.mode === "remote";
+  const cpaEndpoint = isRemoteCpa
+    ? residentStatus?.remoteUrl ||
+      residentServerConfig?.remoteInferenceUrl ||
+      residentServerConfig?.remoteManagementUrl ||
+      t("providerLibrary.cpaTab.remoteUnconfigured", {
+        defaultValue: "远程 CPA",
+      })
+    : `http://${residentStatus?.host ?? residentStatus?.configuredHost ?? proxyStatus?.address ?? "127.0.0.1"}:${residentStatus?.port ?? residentStatus?.configuredPort ?? proxyStatus?.port ?? 8317}`;
+  const proxyTabLabel = isRemoteCpa
+    ? t("cpaGateway.tabRemote", { defaultValue: "远程 CPA" })
+    : t("cpaGateway.tabLocal", { defaultValue: "CPA 网关" });
+  const isGatewayMode = isProxy && app !== "claude-desktop";
   const { data: cpaCredentials = [] } = useCpaCredentials(
     serviceRunning && isProxy,
   );
@@ -163,7 +183,11 @@ export function SwitchModePanel({
   };
 
   const enterLocalProxy = async (pick: string) => {
-    await modeActions.enter("route", pick, providers[pick]?.name);
+    const label =
+      pick === CPA_MANAGED_ROUTE_ID
+        ? proxyTabLabel
+        : providers[pick]?.name;
+    await modeActions.enter("route", pick, label);
   };
 
   const eligibleIds = providerList
@@ -360,14 +384,15 @@ export function SwitchModePanel({
     <>
       <ModeTabs
         active={connectionMode}
+        proxyLabel={proxyTabLabel}
         supportsStack={false}
         supportsFailover={false}
         pending={modeActions.pending}
         onSelect={(next) =>
           setDialog(next === "proxy" ? { kind: "enter" } : { kind: "exit" })
         }
-        searchSlotRef={setSearchSlot}
-        actions={toolbarActions}
+        searchSlotRef={isGatewayMode ? undefined : setSearchSlot}
+        actions={isGatewayMode ? undefined : toolbarActions}
       />
       <div
         ref={scrollRef}
@@ -380,51 +405,65 @@ export function SwitchModePanel({
           </div>
         )}
 
-        {isProxy && (
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-panel border border-border bg-surface px-4 py-3">
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <div className="flex items-center gap-2">
-                <Route
-                  className="h-4 w-4 shrink-0 text-route-text"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-                <h2 className="m-0 text-body font-semibold text-fg-1">
-                  {t("mode.localProxy.routeTitle")}
-                </h2>
-                {proxyStatus?.port ? (
-                  <span className="font-mono text-caption text-fg-2">
-                    {proxyStatus.address}:{proxyStatus.port}
-                  </span>
-                ) : null}
+        {isGatewayMode ? (
+          <CpaGatewayRoutePanel
+            app={app}
+            routeId={routeId}
+            legacyRouteProviderName={
+              routeId && routeId !== CPA_MANAGED_ROUTE_ID
+                ? (providers[routeId]?.name ?? routeId)
+                : null
+            }
+            onSwitchToCpaManaged={() => enterLocalProxy(CPA_MANAGED_ROUTE_ID)}
+            onOpenRoutingSettings={onOpenRoutingSettings}
+          />
+        ) : (
+          <>
+            {isProxy && (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-panel border border-border bg-surface px-4 py-3">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <Route
+                      className="h-4 w-4 shrink-0 text-route-text"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                    <h2 className="m-0 text-body font-semibold text-fg-1">
+                      {t("mode.localProxy.routeTitle")}
+                    </h2>
+                    <span className="font-mono text-caption text-fg-2">
+                      {cpaEndpoint}
+                    </span>
+                  </div>
+                  <p className="m-0 text-caption text-fg-2">
+                    {t("mode.localProxy.routeDesc")}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="compact"
+                  onClick={onOpenRoutingSettings}
+                  aria-label={t("mode.routeSettings")}
+                >
+                  <Settings2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  {t("mode.routeSettings")}
+                </Button>
               </div>
-              <p className="m-0 text-caption text-fg-2">
-                {t("mode.localProxy.routeDesc")}
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="quiet"
-              size="compact"
-              onClick={onOpenRoutingSettings}
-              aria-label={t("mode.routeSettings")}
-            >
-              <Settings2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-              {t("mode.routeSettings")}
-            </Button>
-          </div>
-        )}
+            )}
 
-        <ProviderList
-          {...listCallbacks}
-          providers={providers}
-          currentProviderId={currentProviderId}
-          appId={app}
-          isLoading={isLoading}
-          onSwitch={(provider) => void onSwitch(provider)}
-          switchMode={switchMode}
-          searchSlot={searchSlot}
-        />
+            <ProviderList
+              {...listCallbacks}
+              providers={providers}
+              currentProviderId={currentProviderId}
+              appId={app}
+              isLoading={isLoading}
+              onSwitch={(provider) => void onSwitch(provider)}
+              switchMode={switchMode}
+              searchSlot={searchSlot}
+            />
+          </>
+        )}
       </div>
 
       <ModeDialog
@@ -432,6 +471,7 @@ export function SwitchModePanel({
         state={dialog}
         active={active}
         providers={providerList}
+        cpaTarget={{ isRemote: isRemoteCpa, endpoint: cpaEndpoint }}
         directId={directId}
         eligibleIds={eligibleIds}
         defaultPick={routeId ?? directId}

@@ -460,3 +460,78 @@ async fn saving_the_client_host_rewrites_routed_clients_and_retries_on_the_same_
     assert!(settings.contains("http://127.0.0.1:"), "{settings}");
     state.proxy_service.stop().await.unwrap();
 }
+
+/// 零本地直连供应商时也能直接切入 CPA 网关托管模式（`__cpa_managed__`），
+/// 按 `CpaAgentRouteConfig` 原样写入模型/前缀，并在退出时干净清理 CPA 凭据。
+#[tokio::test]
+#[serial]
+async fn cpa_managed_gateway_mode_works_without_any_local_providers() {
+    let _home = Home::new();
+    seed_settings(USER_SETTINGS);
+    let state = state_with(AppType::Claude, &[], "").await;
+
+    crate::mode::cpa_gateway::save_cpa_agent_route_config(
+        &state.db,
+        &AppType::Claude,
+        crate::mode::cpa_gateway::CpaAgentRouteConfig {
+            model: Some("team/claude-sonnet-4-6".into()),
+            channel_prefix: Some("team".into()),
+            env_models: std::collections::BTreeMap::from([(
+                "ANTHROPIC_DEFAULT_OPUS_MODEL".into(),
+                "team/claude-opus-4-6".into(),
+            )]),
+        },
+    )
+    .expect("save cpa agent route config");
+
+    enter_with_route(
+        &state,
+        &AppType::Claude,
+        Some(crate::mode::cpa_gateway::CPA_MANAGED_ROUTE_ID),
+    )
+    .await
+    .expect("enter cpa managed gateway without local providers");
+
+    assert_eq!(
+        mode(&AppType::Claude).proxy_route.as_deref(),
+        Some(crate::mode::cpa_gateway::CPA_MANAGED_ROUTE_ID)
+    );
+    let live = settings();
+    assert_eq!(live["env"]["ANTHROPIC_MODEL"], json!("team/claude-sonnet-4-6"));
+    assert_eq!(
+        live["env"]["ANTHROPIC_DEFAULT_OPUS_MODEL"],
+        json!("team/claude-opus-4-6")
+    );
+    assert!(live["env"]["ANTHROPIC_BASE_URL"]
+        .as_str()
+        .is_some_and(|v| v.starts_with("http://127.0.0.1:")));
+    assert!(live["env"]["ANTHROPIC_AUTH_TOKEN"]
+        .as_str()
+        .is_some_and(|v| v.starts_with("sk-ap-claude-")));
+
+    // Update CPA gateway model config and resync live file
+    crate::mode::cpa_gateway::save_cpa_agent_route_config(
+        &state.db,
+        &AppType::Claude,
+        crate::mode::cpa_gateway::CpaAgentRouteConfig {
+            model: Some("claude-sonnet-4-6".into()),
+            channel_prefix: None,
+            env_models: Default::default(),
+        },
+    )
+    .expect("update cpa agent route config");
+    resync_route(&state, &AppType::Claude)
+        .await
+        .expect("resync cpa managed route");
+    let updated = settings();
+    assert_eq!(updated["env"]["ANTHROPIC_MODEL"], json!("claude-sonnet-4-6"));
+    assert!(updated["env"].get("ANTHROPIC_DEFAULT_OPUS_MODEL").is_none());
+
+    // Exiting CPA gateway mode with no direct provider removes CPA keys cleanly
+    exit(&state, &AppType::Claude).await.expect("exit");
+    let after_exit = settings();
+    assert!(after_exit["env"].get("ANTHROPIC_BASE_URL").is_none());
+    assert!(after_exit["env"].get("ANTHROPIC_AUTH_TOKEN").is_none());
+    assert!(after_exit["env"].get("ANTHROPIC_MODEL").is_none());
+}
+

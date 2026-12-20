@@ -14,7 +14,6 @@ import {
   Puzzle,
   RefreshCw,
   RotateCw,
-  UploadCloud,
   Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,7 +22,6 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
-  cpaApi,
   type CpaConnectionMode,
   type CpaRemoteTestResult,
 } from "@/lib/api/cpa";
@@ -34,7 +32,6 @@ import {
   useReinstallCpaCore,
   useRestartCpaResident,
   useSetCpaResidentServerConfig,
-  useSyncCpaProviderPool,
   useTestCpaRemoteConnection,
 } from "@/lib/query/cpa";
 import { toast } from "@/lib/toast";
@@ -59,7 +56,6 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
   const restartResident = useRestartCpaResident();
   const saveServerConfig = useSetCpaResidentServerConfig();
   const testRemote = useTestCpaRemoteConnection();
-  const syncPool = useSyncCpaProviderPool();
 
   const [logsOpen, setLogsOpen] = useState(false);
 
@@ -70,7 +66,6 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
   const [remoteMgmtKey, setRemoteMgmtKey] = useState("");
   const [remoteInferUrl, setRemoteInferUrl] = useState("");
   const [remoteClientKey, setRemoteClientKey] = useState("");
-  const [syncProviderPool, setSyncProviderPool] = useState(false);
   const [drainUsageQueue, setDrainUsageQueue] = useState(false);
   const [showMgmtKey, setShowMgmtKey] = useState(false);
   const [showClientKey, setShowClientKey] = useState(false);
@@ -117,7 +112,6 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
       setRemoteMgmtKey(cfg.remoteManagementKey ?? "");
       setRemoteInferUrl(cfg.remoteInferenceUrl ?? "");
       setRemoteClientKey(cfg.remoteClientApiKey ?? "");
-      setSyncProviderPool(Boolean(cfg.syncProviderPool));
       setDrainUsageQueue(Boolean(cfg.drainUsageQueue));
     } else if (residentData) {
       setModeInput(residentData.mode ?? "local");
@@ -178,7 +172,7 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
           remoteManagementKey: remoteMgmtKey.trim() || null,
           remoteInferenceUrl: remoteInferUrl.trim() || null,
           remoteClientApiKey: remoteClientKey.trim() || null,
-          syncProviderPool,
+          syncProviderPool: false,
           drainUsageQueue,
         });
         setServerDirty(false);
@@ -206,7 +200,7 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
         remoteManagementKey: remoteMgmtKey.trim(),
         remoteInferenceUrl: remoteInferUrl.trim() || null,
         remoteClientApiKey: remoteClientKey.trim() || null,
-        syncProviderPool,
+        syncProviderPool: false,
         drainUsageQueue,
       });
       setServerDirty(false);
@@ -214,20 +208,6 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
       toast.success(
         t("cpaCore.remote.savedAndConnected", {
           defaultValue: "已切换至远程 CPA 模式并建立连接",
-        }),
-      );
-    } catch (err) {
-      toast.error(extractErrorMessage(err) || t("cpaCore.failed"));
-    }
-  };
-
-  const handleManualSyncPool = async () => {
-    try {
-      const summary = await syncPool.mutateAsync();
-      toast.success(
-        t("cpaCore.remote.poolSynced", {
-          count: summary.syncedCount,
-          defaultValue: `已同步 ${summary.syncedCount} 个 ap: 供应商组到 CPA`,
         }),
       );
     } catch (err) {
@@ -248,7 +228,6 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
   const handleRestartResident = async () => {
     try {
       await restartResident.mutateAsync();
-      await cpaApi.syncProviderPool();
       toast.success(t("cpaCore.residentRestarted"));
     } catch (err) {
       toast.error(extractErrorMessage(err) || t("cpaCore.failed"));
@@ -674,30 +653,6 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
               <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
                 <div>
                   <div className="text-caption font-medium text-fg-1">
-                    {t("cpaCore.remote.syncProviderPool", {
-                      defaultValue: "自动同步本地供应商池到远程 CPA（仅 ap: 前缀组）",
-                    })}
-                  </div>
-                  <div className="text-[11px] text-fg-3">
-                    {t("cpaCore.remote.syncProviderPoolHint", {
-                      defaultValue:
-                        "默认关闭以防覆盖远程团队配置；开启后仅维护 ap: 前缀组，或随时点击下方「立即同步」。",
-                    })}
-                  </div>
-                </div>
-                <Switch
-                  checked={syncProviderPool}
-                  disabled={busy}
-                  onCheckedChange={(v) => {
-                    setSyncProviderPool(v);
-                    setServerDirty(true);
-                  }}
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
-                <div>
-                  <div className="text-caption font-medium text-fg-1">
                     {t("cpaCore.remote.drainUsageQueue", {
                       defaultValue: "消费远程 CPA 用量队列到本机 SQLite",
                     })}
@@ -763,24 +718,6 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
                     defaultValue: "测试连接",
                   })}
                 </Button>
-                {isActiveRemote && residentRunning && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="regular"
-                    disabled={syncPool.isPending}
-                    onClick={() => void handleManualSyncPool()}
-                  >
-                    {syncPool.isPending ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <UploadCloud className="h-3.5 w-3.5" />
-                    )}
-                    {t("cpaCore.remote.manualSyncPool", {
-                      defaultValue: "手动同步 ap: 供应商组",
-                    })}
-                  </Button>
-                )}
               </div>
 
               <Button

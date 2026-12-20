@@ -499,6 +499,16 @@ pub struct ResidentCpaCapabilities {
     pub local_log_file: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CpaAvailableModel {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owned_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_type: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CpaRemoteTestResult {
@@ -885,6 +895,85 @@ impl ResidentCpaManager {
         let resolved = resolve_effective_remote_client_key(None, &probe.access_keys);
         register_active_remote_client_key(&resolved);
         Ok(resolved)
+    }
+
+    /// Fetch available models directly from the active local/remote CPA `/v1/models` endpoint.
+    pub async fn list_models(&self) -> Result<Vec<CpaAvailableModel>, String> {
+        let cfg = self.server_config.read().await.clone();
+        let origin = self.client_origin().await;
+        let client_key = self
+            .agent_key(&crate::app_config::AppType::Claude)
+            .await
+            .unwrap_or_default();
+        let http = if cfg.is_remote() {
+            build_remote_http_client()?
+        } else {
+            build_local_http_client()?
+        };
+        let url = format!("{}/v1/models", origin.trim_end_matches('/'));
+        let mut req = http.get(&url).timeout(Duration::from_secs(10));
+        if !client_key.trim().is_empty() {
+            req = req.bearer_auth(client_key.trim());
+        }
+        let resp = req
+            .send()
+            .await
+            .map_err(|err| format!("读取 CPA 模型列表失败（{url}）: {err}"))?;
+        let status = resp.status();
+        let body: Value = resp
+            .json()
+            .await
+            .map_err(|err| format!("解析 CPA 模型列表响应失败: {err}"))?;
+        if !status.is_success() {
+            let detail = body
+                .pointer("/error/message")
+                .or_else(|| body.get("error"))
+                .or_else(|| body.get("message"))
+                .and_then(Value::as_str)
+                .unwrap_or("CPA 拒绝了 /v1/models 请求");
+            return Err(format!("{detail} (HTTP {})", status.as_u16()));
+        }
+        let mut seen = HashSet::new();
+        let mut models = Vec::new();
+        let items = body
+            .get("data")
+            .and_then(Value::as_array)
+            .or_else(|| body.get("models").and_then(Value::as_array));
+        if let Some(arr) = items {
+            for item in arr {
+                let id = item
+                    .get("id")
+                    .or_else(|| item.get("name"))
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty());
+                let Some(id) = id else {
+                    continue;
+                };
+                if !seen.insert(id.to_string()) {
+                    continue;
+                }
+                let owned_by = item
+                    .get("owned_by")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                let model_type = item
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                models.push(CpaAvailableModel {
+                    id: id.to_string(),
+                    owned_by,
+                    model_type,
+                });
+            }
+        }
+        models.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(models)
     }
 
     /// Return the stable persistent CPA access key for a built-in Agent slot

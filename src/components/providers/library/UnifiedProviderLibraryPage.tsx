@@ -3,11 +3,13 @@ import {
   ChevronLeft,
   ClipboardPaste,
   Link2,
+  Loader2,
   Plug,
   Plus,
   Search,
   Sparkles,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ProviderIcon } from "@/components/ProviderIcon";
@@ -16,6 +18,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageTabs } from "@/components/ui/page-tabs";
+import type { CpaApiKeyBucket } from "@/lib/api/cpa";
+import { useCpaResidentStatus, useSaveCpaApiKeyGroup } from "@/lib/query/cpa";
+import { toast } from "@/lib/toast";
+import { extractErrorMessage } from "@/utils/errorUtils";
 import {
   useDeleteUnifiedProviderMutation,
   useProviderReferencesQuery,
@@ -126,12 +132,34 @@ function MasterProviderItem({
   );
 }
 
+function protocolToCpaBucket(
+  protocol: UnifiedProvider["protocol"],
+): CpaApiKeyBucket | null {
+  switch (protocol) {
+    case "anthropic":
+      return "claude";
+    case "openai_responses":
+      return "codex";
+    case "openai_chat":
+      return "openai-compatibility";
+    case "gemini":
+      return "gemini";
+    case "vertex":
+      return "vertex";
+    default:
+      return null;
+  }
+}
+
 function ProviderDetailWorkspace({
   provider,
   isSaving,
   isDeleting,
   onSave,
   onDelete,
+  onCopyToCpa,
+  copyingToCpa,
+  cpaRunning,
   onBackMobile,
 }: {
   provider: UnifiedProvider;
@@ -142,6 +170,9 @@ function ProviderDetailWorkspace({
     endpointChanges?: { add: string[]; remove: string[] },
   ) => Promise<void>;
   onDelete: (id: string) => void;
+  onCopyToCpa?: (provider: UnifiedProvider) => Promise<void>;
+  copyingToCpa?: boolean;
+  cpaRunning?: boolean;
   onBackMobile: () => void;
 }) {
   const { t } = useTranslation();
@@ -157,6 +188,12 @@ function ProviderDetailWorkspace({
   const blocked = refs.length > 0;
   const caps = providerCompatibilityBadges(provider);
   const authLabel = formatAuthBadge(provider.connection.auth, t);
+  const canCopyToCpa =
+    Boolean(onCopyToCpa) &&
+    Boolean(cpaRunning) &&
+    provider.connection.auth.type === "static_key" &&
+    Boolean(provider.connection.auth.secret.trim()) &&
+    protocolToCpaBucket(provider.protocol) !== null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scroll-stable px-5 pb-8 pt-4 lg:px-6">
@@ -202,6 +239,24 @@ function ProviderDetailWorkspace({
                 </p>
               )}
             </div>
+            {canCopyToCpa && onCopyToCpa && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={copyingToCpa}
+                onClick={() => void onCopyToCpa(provider)}
+              >
+                {copyingToCpa ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {t("providerLibrary.copyToCpa", {
+                  defaultValue: "复制到 CPA 渠道",
+                })}
+              </Button>
+            )}
           </div>
 
           {caps.length > 0 && (
@@ -327,6 +382,56 @@ export function UnifiedProviderLibraryPage() {
   const query = useUnifiedProvidersQuery();
   const saveMutation = useSaveUnifiedProviderMutation();
   const deleteMutation = useDeleteUnifiedProviderMutation();
+  const cpaResident = useCpaResidentStatus(true);
+  const saveCpaGroupMutation = useSaveCpaApiKeyGroup();
+
+  const handleCopyToCpa = async (provider: UnifiedProvider) => {
+    const bucket = protocolToCpaBucket(provider.protocol);
+    if (!bucket || provider.connection.auth.type !== "static_key") return;
+    const secret = provider.connection.auth.secret.trim();
+    if (!secret) return;
+    const rawName = provider.name.trim();
+    const safeName = rawName.toLowerCase().startsWith("ap:")
+      ? rawName.slice(3).trim() || "channel"
+      : rawName || undefined;
+    const defaultModel = provider.connection.defaultModel?.trim();
+    try {
+      await saveCpaGroupMutation.mutateAsync({
+        target: null,
+        group: {
+          bucket,
+          disabled: false,
+          name: safeName ?? null,
+          baseUrl: provider.connection.baseUrl.trim() || null,
+          proxyUrl:
+            bucket !== "openai-compatibility"
+              ? provider.connection.proxyUrl?.trim() || null
+              : null,
+          headers: provider.connection.headers ?? {},
+          models: defaultModel ? [{ name: defaultModel }] : [],
+          excludedModels: [],
+          keys: [
+            {
+              apiKey: secret,
+              proxyUrl:
+                bucket === "openai-compatibility"
+                  ? provider.connection.proxyUrl?.trim() || null
+                  : null,
+            },
+          ],
+        },
+      });
+      toast.success(
+        t("providerLibrary.copiedToCpa", {
+          name: safeName ?? provider.name,
+          defaultValue: `已复制「${safeName ?? provider.name}」到 CPA 渠道`,
+        }),
+      );
+      setTab("cpa");
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
+    }
+  };
 
   const [tab, setTab] = useState<LibraryTab>("library");
   const [search, setSearch] = useState("");
@@ -742,6 +847,9 @@ export function UnifiedProviderLibraryPage() {
                   provider={effectiveSelected}
                   isSaving={saveMutation.isPending}
                   isDeleting={deleteMutation.isPending}
+                  cpaRunning={cpaResident.data?.running === true}
+                  copyingToCpa={saveCpaGroupMutation.isPending}
+                  onCopyToCpa={handleCopyToCpa}
                   onBackMobile={() => setMobileDetailOpen(false)}
                   onSave={async (next, endpointChanges) => {
                     await saveMutation.mutateAsync({

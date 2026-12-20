@@ -37,6 +37,12 @@ async fn try_enter_with_route(
 ) -> Result<(), String> {
     require_proxy_app(app)?;
     let explicit = match route {
+        Some(id) if crate::mode::cpa_gateway::is_cpa_managed_route(Some(id)) => {
+            if *app == AppType::ClaudeDesktop {
+                return Err("Claude Desktop 需要选择配置了模型映射的供应商".to_string());
+            }
+            Some(crate::mode::cpa_gateway::managed_provider(&state.db, app)?)
+        }
         Some(id) => {
             let target = provider(state, app, id)?.ok_or_else(|| format!("供应商不存在: {id}"))?;
             reject_unsupported_official(app, &target)?;
@@ -66,13 +72,19 @@ pub(super) async fn enter_locked(
     };
     let route = match saved_route {
         Some(route) => route,
-        None => direct_provider(state, app)?.ok_or_else(|| {
-            format!(
-                "{} 没有当前供应商，无法进入 CPA 路由模式 (No current provider for {})",
-                app.as_str(),
-                app.as_str()
-            )
-        })?,
+        None => match direct_provider(state, app)? {
+            Some(direct) => direct,
+            None if *app != AppType::ClaudeDesktop => {
+                crate::mode::cpa_gateway::managed_provider(&state.db, app)?
+            }
+            None => {
+                return Err(format!(
+                    "{} 没有当前供应商，无法进入 CPA 路由模式 (No current provider for {})",
+                    app.as_str(),
+                    app.as_str()
+                ));
+            }
+        },
     };
     let live_now = LiveNow::of(state, app, &mode)?;
     let rewritten = write_proxy(
