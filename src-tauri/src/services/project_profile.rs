@@ -71,6 +71,12 @@ pub struct AppliedConnection {
     connection: readiness::InheritedConnection,
 }
 
+impl AppliedConnection {
+    pub(crate) fn is_proxy(&self) -> bool {
+        self.mode == "proxy"
+    }
+}
+
 /// The Profile a project directory last received for one Agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

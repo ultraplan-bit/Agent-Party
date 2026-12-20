@@ -1023,7 +1023,7 @@ impl Database {
             return Ok(());
         }
 
-        let (unified, binding) = decompose_for_app(app_type, provider);
+        let (mut unified, binding) = decompose_for_app(app_type, provider);
 
         let existing_unified: Option<(String, String)> = tx
             .query_row(
@@ -1036,6 +1036,16 @@ impl Database {
 
         if changes.is_some() && existing_unified.is_none() {
             return Err(AppError::InvalidInput("供应商不存在".into()));
+        }
+
+        // Per-app provider forms do not edit `cpa_pool`; preserve any existing CPA pool
+        // configuration stored on the unified provider row instead of overwriting it with None.
+        if unified.connection.cpa_pool.is_none() {
+            if let Some((stored_conn, _)) = existing_unified.as_ref() {
+                if let Ok(prev_conn) = serde_json::from_str::<UnifiedConnection>(stored_conn) {
+                    unified.connection.cpa_pool = prev_conn.cpa_pool;
+                }
+            }
         }
 
         let mut conn_json = serde_json::to_string(&unified.connection)

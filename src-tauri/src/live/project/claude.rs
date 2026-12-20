@@ -578,6 +578,40 @@ fn proxy_model_fields(env: &Map<String, Value>, route_name: &str) -> Vec<(&'stat
     fields
 }
 
+/// 路由模式下各档位对应的 `(上游模型, 客户端请求别名)` 列表（均已剥离 `[1m]` 标记）。
+/// 供 CPA 同步层为常驻 CPA 写入等价的模型别名映射，避免 `proxy_model_fields`
+/// 写出的档位别名（如 `claude-sonnet-5`）与上游自定义模型（如 `deepseek-v4-pro`）脱节。
+pub(crate) fn proxy_tier_mappings(env: &Map<String, Value>) -> Vec<(String, String)> {
+    let mut mappings = Vec::new();
+    for role in route_roles(env) {
+        let upstream = crate::proxy::model_mapper::strip_one_m_suffix_for_upstream(role.upstream)
+            .trim()
+            .to_string();
+        if upstream.is_empty() {
+            continue;
+        }
+        let alias = client_alias_for_upstream(role.tier.proxy_alias(), role.upstream)
+            .trim()
+            .to_string();
+        if !alias.is_empty() {
+            mappings.push((upstream, alias));
+        }
+    }
+    if let Some(subagent) = env_string(env, "CLAUDE_CODE_SUBAGENT_MODEL") {
+        let upstream = crate::proxy::model_mapper::strip_one_m_suffix_for_upstream(subagent)
+            .trim()
+            .to_string();
+        let client_model = client_model_for_subagent(subagent);
+        let alias = crate::proxy::model_mapper::strip_one_m_suffix_for_upstream(&client_model)
+            .trim()
+            .to_string();
+        if !upstream.is_empty() && !alias.is_empty() {
+            mappings.push((upstream, alias));
+        }
+    }
+    mappings
+}
+
 /// 上游是比代际别名更新的小版本（Opus / Sonnet 5.5、Fable 5.1 / 5.2）时，Claude Code
 /// 目录里对应的客户端 id。
 ///

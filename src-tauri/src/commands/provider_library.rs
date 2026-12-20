@@ -156,6 +156,11 @@ pub async fn set_provider_app_binding(
         state.db.save_provider_app_binding(&binding)
     })
     .await?;
+    if let Err(error) =
+        crate::cpa::sync::sync_providers_to_cpa(&state.db, &state.resident_cpa).await
+    {
+        log::warn!("更新供应商绑定后热同步到常驻 CPA 失败: {error}");
+    }
     let _ = app.emit("unified-providers-changed", &pid);
     Ok(())
 }
@@ -174,6 +179,11 @@ pub async fn delete_provider_app_binding(
         state.db.delete_provider_app_binding(&provider_id, &parsed)
     })
     .await?;
+    if let Err(error) =
+        crate::cpa::sync::sync_providers_to_cpa(&state.db, &state.resident_cpa).await
+    {
+        log::warn!("删除供应商绑定后热同步到常驻 CPA 失败: {error}");
+    }
     let _ = app.emit("unified-providers-changed", &pid);
     Ok(())
 }

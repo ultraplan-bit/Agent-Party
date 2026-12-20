@@ -5908,6 +5908,8 @@
       "weight": "权重（weight）",
       "requestRetry": "单供应商重试轮数（可选）",
       "disableCooling": "禁用此供应商故障冷却",
+      "models": "暴露模型與別名（逗號分隔，支援 上游模型=別名，留空按協議與預設模型自動識別）",
+      "modelsPlaceholder": "deepseek-v4-pro, glm-4.7=sonnet",
       "excludedModels": "排除模型（逗号分隔，支持通配符 *）",
       "proxyUrlPlaceholder": "socks5://127.0.0.1:1080 或 direct",
       "requestRetryPlaceholder": "继承全局"

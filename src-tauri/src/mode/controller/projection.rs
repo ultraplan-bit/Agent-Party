@@ -136,11 +136,6 @@ pub(super) async fn write_proxy(
     let client_api_key = state.proxy_service.agent_access_key(app).await?;
     let force = op_name == op::ATTACH;
 
-    // 同步统一供应商库到常驻 CPA 路由池（热生效，零重启）
-    if let Err(error) = state.proxy_service.sync_providers_to_cpa().await {
-        log::warn!("进入/刷新 CPA 路由模式时同步供应商池失败: {error}");
-    }
-
     let pending = |target: ModeState| PendingTarget {
         state: Some(target),
         ..PendingTarget::default()
@@ -266,6 +261,11 @@ pub(super) async fn write_proxy(
         }
         _ => return Err(format!("{} 不支持 CPA 路由模式", app.as_str())),
     };
+    // 在提交新模式与路由目标之后同步统一供应商库到常驻 CPA（热生效，零重启），
+    // 确保刚选中的路由供应商及其模型映射立即写入 CPA `api-keys`。
+    if let Err(error) = state.proxy_service.sync_providers_to_cpa().await {
+        log::warn!("进入/刷新 CPA 路由模式时同步供应商池失败: {error}");
+    }
     if !unchanged && op_name != op::ATTACH {
         mark_applied_profile_stale(state, app)?;
     }
