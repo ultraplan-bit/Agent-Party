@@ -560,7 +560,13 @@
       "trayStyleMenu": "菜单",
       "trayStyleHelp": "点托盘图标时弹出什么（Windows 上左键始终打开主界面，右键弹出所选样式）。面板：各应用在用的供应商、额度和用量，可以搜索、切换。菜单：系统原生菜单。切换后立即生效。",
       "minimizeToTrayHelp": "打开时，点关闭按钮只隐藏窗口，Agent Party 留在系统托盘里继续运行（轻量模式在托盘菜单里）；关闭时点关闭按钮直接退出。",
-      "terminalHelp": "点供应商卡片上的「打开终端」时用哪个终端。选的终端不可用时，改用系统默认终端。"
+      "terminalHelp": "点供应商卡片上的「打开终端」时用哪个终端。选的终端不可用时，改用系统默认终端。",
+      "accentColor": "强调色",
+      "accentBlue": "蓝色",
+      "accentGraphite": "石墨灰",
+      "accentOrange": "橙色",
+      "accentPurple": "紫色",
+      "accentGreen": "绿色"
     },
     "tabGeneral": "通用",
     "tabAuth": "认证",
@@ -6467,5 +6473,14 @@
     "keepaliveSecondsHint": "长思考/慢首字期间定期发送心跳防止反代断流（0 为禁用）",
     "nonstreamKeepalive": "非流式保活间隔 (nonstream-keepalive-interval，秒)",
     "title": "流式保活（Streaming）"
+  },
+  "commandPalette": {
+    "trigger": "快速跳转",
+    "placeholder": "搜索应用、页面、设置或主题…",
+    "empty": "没有匹配的结果",
+    "groupAgents": "应用",
+    "groupPages": "页面与资源库",
+    "groupSettings": "设置",
+    "groupAppearance": "外观"
   }
 }

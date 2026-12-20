@@ -66,7 +66,7 @@ const PopoverContent = React.forwardRef<
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          "z-[100] rounded-md border bg-popover text-popover-foreground shadow-md outline-none",
+          "macos-popover z-[100] rounded-[10px] text-fg-1 outline-none",
           OVERLAY_MOTION_CLASS,
           className,
         )}

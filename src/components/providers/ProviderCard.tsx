@@ -65,11 +65,17 @@ interface ProviderCardProps {
   dragHandleProps?: DragHandleProps;
 }
 
-/** 当前那张：模式色边框 + 淡底；共存式应用的默认那家同直连色。 */
+/** 当前那张：克制的柔和底色 + 细腻外描边 + 左侧 3px 圆角强调条。 */
 const TONE_CLASS: Record<CardTone, string> = {
-  direct: "border-direct-border bg-direct-soft",
-  route: "border-route-border bg-route-soft",
-  stack: "border-stack-border bg-stack-soft",
+  direct: "border-direct-border bg-direct-soft shadow-v7-card",
+  route: "border-route-border bg-route-soft shadow-v7-card",
+  stack: "border-stack-border bg-stack-soft shadow-v7-card",
+};
+
+const TONE_ACCENT_BAR: Record<CardTone, string> = {
+  direct: "bg-direct",
+  route: "bg-route",
+  stack: "bg-stack",
 };
 
 /** 判断是否为官方供应商（无自定义 base URL / API key，直连官方 API） */
@@ -246,13 +252,22 @@ export function ProviderCard({
   return (
     <div
       className={cn(
-        "group relative rounded-panel border transition-[border-color,box-shadow,background-color] duration-150",
+        "group relative overflow-hidden rounded-panel border transition-[border-color,box-shadow,background-color] duration-150",
         presentation.tone
           ? TONE_CLASS[presentation.tone]
-          : "border-border bg-surface hover:border-border-strong hover:shadow-v7-sm",
+          : "border-black/[0.07] bg-surface shadow-v7-card hover:border-black/[0.13] hover:shadow-v7-sm dark:border-white/[0.08] dark:hover:border-white/[0.14]",
         dragHandleProps?.isDragging && "cursor-grabbing shadow-v7-md",
       )}
     >
+      {presentation.tone && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute inset-y-2 start-0 w-[3px] rounded-e-full",
+            TONE_ACCENT_BAR[presentation.tone],
+          )}
+        />
+      )}
       <div className="flex min-h-card items-center gap-3 py-card-y pe-3 ps-2">
         {dragHandleProps ? (
           <button

@@ -6,8 +6,6 @@ import {
   ArrowLeft,
   BookOpen,
   ChartColumn,
-  ChevronsLeft,
-  ChevronsRight,
   Database,
   Globe,
   History,
@@ -15,9 +13,12 @@ import {
   KeyRound,
   Layers,
   LayoutGrid,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plug,
   Puzzle,
   Route,
+  Search,
   Server,
   Settings,
   SlidersHorizontal,
@@ -61,6 +62,8 @@ interface SidebarProps {
   onSelectPage: (page: GlobalPage | "settings") => void;
   onSelectSettingsSection: (section: SettingsSection) => void;
   onExitSettings: () => void;
+  /** 打开全局 ⌘K 命令面板 */
+  onOpenCommandPalette?: () => void;
   /** 打开了「启动时检查应用更新」并且查到了新版本 */
   appsUpdateAvailable?: boolean;
 }
@@ -85,7 +88,7 @@ export function Sidebar(props: SidebarProps) {
       ref={navRef}
       aria-label={t("nav.mainLabel")}
       className={cn(
-        "relative flex h-full shrink-0 flex-col overflow-hidden whitespace-nowrap border-e border-border bg-sidebar text-body text-fg-1",
+        "relative flex h-full shrink-0 flex-col overflow-hidden whitespace-nowrap border-e border-black/[0.07] bg-sidebar text-body text-fg-1 transition-opacity duration-150 dark:border-white/[0.07]",
       )}
       style={{ width: sidebarWidth(collapsed) }}
     >
@@ -96,12 +99,68 @@ export function Sidebar(props: SidebarProps) {
         {t("nav.skipToContent")}
       </a>
       <SidebarTopBar collapsed={collapsed} onToggle={toggle} />
+      {!inSettings && props.onOpenCommandPalette && (
+        <SidebarQuickSearch
+          collapsed={collapsed}
+          onOpen={props.onOpenCommandPalette}
+        />
+      )}
       {inSettings ? (
         <SettingsDirectory {...props} collapsed={collapsed} />
       ) : (
         <MainDirectory {...props} collapsed={collapsed} />
       )}
     </nav>
+  );
+}
+
+function SidebarQuickSearch({
+  collapsed,
+  onOpen,
+}: {
+  collapsed: boolean;
+  onOpen: () => void;
+}) {
+  const { t } = useTranslation();
+  const shortcut = isMac() ? "⌘K" : "Ctrl K";
+  const label = t("commandPalette.trigger");
+
+  if (collapsed) {
+    return (
+      <div className="mb-1.5 flex shrink-0 justify-center">
+        <HoverTip
+          content={`${label} (${shortcut})`}
+          side="right"
+          disableHoverableContent
+        >
+          <button
+            type="button"
+            onClick={onOpen}
+            aria-label={label}
+            className="flex h-8 w-12 items-center justify-center rounded-control text-fg-2 transition-colors hover:bg-subtle hover:text-fg-1 active:scale-[0.96]"
+          >
+            <Search className="h-4 w-4" strokeWidth={1.75} />
+          </button>
+        </HoverTip>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mb-1.5 shrink-0 px-2.5">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={label}
+        className="flex h-7 w-full items-center gap-2 rounded-[7px] border border-black/[0.06] bg-surface/75 px-2 text-caption text-fg-3 shadow-[0_0.5px_1px_rgba(0,0,0,0.03)] transition-colors hover:bg-surface hover:text-fg-2 dark:border-white/[0.07] dark:bg-white/[0.05] dark:hover:bg-white/[0.08]"
+      >
+        <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+        <span className="min-w-0 flex-1 truncate text-start">{label}</span>
+        <kbd className="rounded bg-subtle px-1 py-0.5 font-sans text-[10px] font-medium leading-none text-fg-3">
+          {shortcut}
+        </kbd>
+      </button>
+    </div>
   );
 }
 
@@ -115,7 +174,7 @@ function SidebarTopBar({
   const { t } = useTranslation();
   const tipSide = collapsed ? "right" : "left";
   const label = collapsed ? t("nav.expandSidebar") : t("nav.collapseSidebar");
-  const Icon = collapsed ? ChevronsRight : ChevronsLeft;
+  const Icon = collapsed ? PanelLeftOpen : PanelLeftClose;
   const toggleButton = (
     <HoverTip content={label} side={tipSide} disableHoverableContent>
       <button
@@ -123,25 +182,26 @@ function SidebarTopBar({
         onClick={onToggle}
         aria-label={label}
         style={NO_DRAG}
-        className="flex h-7 w-7 items-center justify-center rounded-control text-fg-2 transition-[background-color,color,scale] hover:bg-subtle hover:text-fg-1 active:scale-[0.96]"
+        className="flex h-7 w-7 items-center justify-center rounded-control text-fg-2 transition-[background-color,color,transform] hover:bg-subtle hover:text-fg-1 active:scale-[0.96]"
       >
-        <Icon className="h-4 w-4" strokeWidth={1.5} />
+        <Icon className="h-4 w-4" strokeWidth={1.6} />
       </button>
     </HoverTip>
   );
 
-  // macOS 展开：顶条只放红绿灯；下面一行贴近红绿灯放 logo + 名字，收起箭头放在这一行最右边
+  // macOS 展开：52px 顶栏与右侧 AppPageHeader 对齐，左侧让出红绿灯，右侧放原生侧栏收起按钮；下方清爽呈现品牌
   if (!collapsed && isMac()) {
     return (
       <>
         <div
-          className="h-11 shrink-0"
+          className="flex h-[52px] shrink-0 items-center justify-end pe-2.5 ps-[78px]"
           {...DRAG_REGION_ATTR}
           style={DRAG_REGION_STYLE as React.CSSProperties}
-        />
-        {/* 品牌区与导航之间不画分隔线：靠侧栏底色和留白分开，免得和右侧页头下边框近似平行却差 11px */}
+        >
+          {toggleButton}
+        </div>
         <div
-          className="-mt-[18px] mb-2 flex h-9 shrink-0 items-center gap-2 pe-2 ps-4"
+          className="mb-2 flex h-7 shrink-0 items-center gap-2 px-3.5"
           {...DRAG_REGION_ATTR}
           style={DRAG_REGION_STYLE as React.CSSProperties}
         >
@@ -149,28 +209,26 @@ function SidebarTopBar({
             src={agentpartyLogo}
             alt=""
             draggable={false}
-            className="pointer-events-none h-5 w-5 shrink-0"
+            className="pointer-events-none h-[18px] w-[18px] shrink-0"
           />
-          <span className="pointer-events-none me-auto min-w-0 truncate text-strong font-semibold text-fg-1">
+          <span className="pointer-events-none min-w-0 truncate text-strong font-semibold text-fg-1">
             Agent Party
           </span>
-          {toggleButton}
         </div>
       </>
     );
   }
 
-  // macOS 的红绿灯占着顶条左边约 70px：图标轨只有 72 宽，按钮挪到顶条下面一行
+  // macOS 收起：红绿灯占顶条，按钮居中排在红绿灯下方
   if (collapsed && isMac()) {
     return (
       <>
         <div
-          className="h-11 shrink-0"
+          className="h-10 shrink-0"
           {...DRAG_REGION_ATTR}
           style={DRAG_REGION_STYLE as React.CSSProperties}
         />
-        {/* 往上贴近红绿灯，和展开时品牌行同高（中心 y≈44） */}
-        <div className="-mt-4 flex h-8 shrink-0 items-center justify-center">
+        <div className="mb-1 flex h-8 shrink-0 items-center justify-center">
           {toggleButton}
         </div>
       </>
@@ -180,21 +238,19 @@ function SidebarTopBar({
   return (
     <div
       className={cn(
-        "flex h-11 shrink-0 items-center gap-0.5 px-2",
+        "flex h-[52px] shrink-0 items-center gap-0.5 px-2.5",
         collapsed ? "justify-center" : "justify-end",
       )}
       {...DRAG_REGION_ATTR}
       style={DRAG_REGION_STYLE as React.CSSProperties}
     >
       {!collapsed && !isMac() && (
-        // 左上角品牌（Windows / Linux）：图标 + 名字。macOS 左上角留给红绿灯，不放。
-        // 图片不接收指针事件，拖它也是在拖窗口
-        <span className="pointer-events-none me-auto flex min-w-0 items-center gap-2 ps-1.5">
+        <span className="pointer-events-none me-auto flex min-w-0 items-center gap-2 ps-1">
           <img
             src={agentpartyLogo}
             alt=""
             draggable={false}
-            className="h-[22px] w-[22px] shrink-0"
+            className="h-[20px] w-[20px] shrink-0"
           />
           <span className="truncate text-strong font-semibold text-fg-1">
             Agent Party
@@ -311,14 +367,19 @@ function MainDirectory({
       <div
         className={cn(
           "flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden pb-2 pt-0.5",
-          // 图标轨只有 72 宽，放不下滚动条
-          collapsed && "no-scrollbar",
+          // 图标轨放不下滚动条
+          collapsed ? "no-scrollbar" : "px-2",
         )}
       >
+        {!collapsed && apps.length > 0 && (
+          <div className="px-2 pb-1 pt-0.5 text-[11px] font-medium tracking-wide text-fg-3">
+            {t("nav.appsGroup")}
+          </div>
+        )}
         <div
           role="group"
           aria-label={t("nav.appsGroup")}
-          className="flex shrink-0 flex-col"
+          className="flex shrink-0 flex-col gap-0.5"
         >
           {apps.map((app) => (
             <AppNavItem
@@ -335,12 +396,14 @@ function MainDirectory({
 
       <div
         className={cn(
-          "h-px shrink-0 bg-border",
-          collapsed ? "mx-[18px] my-1.5" : "mx-4 mb-1.5 mt-0.5",
+          "h-px shrink-0 bg-border/80",
+          collapsed ? "mx-[18px] my-1.5" : "mx-3.5 mb-1.5 mt-0.5",
         )}
       />
 
-      <div className="flex shrink-0 flex-col">
+      <div
+        className={cn("flex shrink-0 flex-col gap-0.5", !collapsed && "px-2")}
+      >
         {globals.map((item) => (
           <NavItem
             key={item.page}
@@ -359,12 +422,18 @@ function MainDirectory({
       {/* 和上面那条分隔线同样缩进、上下各留 6px，选中的最后一项不会贴着线 */}
       <div
         className={cn(
-          "my-1.5 h-px shrink-0 bg-border",
-          collapsed ? "mx-[18px]" : "mx-4",
+          "my-1.5 h-px shrink-0 bg-border/80",
+          collapsed ? "mx-[18px]" : "mx-3.5",
         )}
       />
 
-      <div className="flex shrink-0 flex-col pb-2" data-agent-management-nav>
+      <div
+        className={cn(
+          "flex shrink-0 flex-col gap-0.5 pb-2",
+          !collapsed && "px-2",
+        )}
+        data-agent-management-nav
+      >
         <NavItem
           collapsed={collapsed}
           selected={view === "apps"}
@@ -477,7 +546,7 @@ function AppNavItem({
       onClick={onSelect}
       aria-current={selected ? "page" : undefined}
       className={cn(
-        "mx-2 flex h-nav-row w-[184px] shrink-0 items-center gap-2 rounded-control px-2 text-start transition-colors hover:bg-subtle",
+        "flex h-nav-row w-full shrink-0 items-center gap-2 rounded-[7px] px-2 text-start transition-colors hover:bg-subtle",
         selected && "bg-selected font-medium hover:bg-selected",
       )}
     >
@@ -638,9 +707,9 @@ function NavItem({
         aria-label={trailingLabel ? accessibleName : undefined}
         aria-current={selected ? "page" : undefined}
         className={cn(
-          "flex h-nav-row shrink-0 items-center gap-2 rounded-control px-2 text-start transition-colors hover:bg-subtle",
+          "flex h-nav-row shrink-0 items-center gap-2 rounded-[7px] px-2 text-start transition-colors hover:bg-subtle",
           // 底栏两项按各自文字分宽度：「Apps」这类短词不必占满一半，长词（Optionen、Настройки）才放得下
-          compact ? "min-w-0 flex-auto shrink" : "mx-2 w-[184px]",
+          compact ? "min-w-0 flex-auto shrink" : "w-full",
           selected && "bg-selected font-medium hover:bg-selected",
         )}
       >
@@ -722,24 +791,33 @@ function SettingsDirectory({
           onClick={onExitSettings}
         />
       ) : (
-        <button
-          type="button"
-          onClick={onExitSettings}
-          className="mx-2 flex h-nav-row w-[184px] shrink-0 items-center gap-2 rounded-control px-2 text-start text-fg-2 transition-colors hover:bg-subtle hover:text-fg-1"
-        >
-          <ArrowLeft className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-          {t("nav.back")}
-        </button>
+        <div className="px-2">
+          <button
+            type="button"
+            onClick={onExitSettings}
+            className="flex h-nav-row w-full shrink-0 items-center gap-2 rounded-[7px] px-2 text-start text-fg-2 transition-colors hover:bg-subtle hover:text-fg-1"
+          >
+            <ArrowLeft
+              className="h-4 w-4"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+            {t("nav.back")}
+          </button>
+        </div>
       )}
       {!collapsed && (
-        <div className="mt-3 px-4 pb-1 text-badge text-fg-3">
+        <div className="mt-3 px-4 pb-1 text-[11px] font-medium tracking-wide text-fg-3">
           {t("nav.settings")}
         </div>
       )}
       <div
         role="group"
         aria-label={t("nav.settings")}
-        className={cn("flex min-h-0 flex-1 flex-col", collapsed && "mt-2")}
+        className={cn(
+          "flex min-h-0 flex-1 flex-col gap-0.5",
+          collapsed ? "mt-2" : "px-2",
+        )}
       >
         {SETTINGS_ITEMS.map(({ section, icon }) => (
           <NavItem

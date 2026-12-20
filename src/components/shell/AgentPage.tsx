@@ -529,7 +529,7 @@ export function AgentPage({
       ? (currentView as AppPage)
       : "providers";
     return (
-      <div className="shrink-0 px-6 pt-2">
+      <div className="shrink-0 px-6 pb-1 pt-2">
         <PageTabs<AppPage>
           aria-label={APP_DISPLAY_NAME[activeApp]}
           idPrefix="agent-configuration"

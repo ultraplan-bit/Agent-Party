@@ -13,7 +13,9 @@ export const DialogPortalContainerContext = React.createContext<
   HTMLElement | undefined
 >(undefined);
 
-function DialogPortal(props: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Portal>) {
+function DialogPortal(
+  props: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Portal>,
+) {
   const container = React.useContext(DialogPortalContainerContext);
   return <DialogPrimitive.Portal container={container} {...props} />;
 }
@@ -38,11 +40,14 @@ const DialogOverlay = React.forwardRef<
     <DialogPrimitive.Overlay
       ref={ref}
       className={cn(
-        "fixed inset-0 bg-overlay data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+        "fixed inset-0 bg-overlay backdrop-blur-[2px] duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
         zIndexMap[zIndex],
         className,
       )}
-      style={{ ...style, ...(container ? { zIndex: 60, pointerEvents: "auto" } : {}) }}
+      style={{
+        ...style,
+        ...(container ? { zIndex: 60, pointerEvents: "auto" } : {}),
+      }}
       {...props}
     >
       <ModalDragStrip />
@@ -95,7 +100,7 @@ const DialogContent = React.forwardRef<
             // 1x 屏（非 Retina 外接显示器）上 WebKit 按半像素重采样，整个弹窗的文字和描边都发虚（#9238）
             // h-fit 下可滚动的正文要用 flex-auto + min-h-0，别用 flex-1：WebKit 会把 flex-basis: 0% 的正文按 0 高计入，
             // 弹窗被压扁（Chromium 内核的 WebView2 不会，所以只有 Windows 看着正常）
-            "fixed inset-0 m-auto flex h-fit flex-col w-full max-w-lg max-h-[90vh] border border-border bg-surface text-fg-1 shadow-v7-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 rounded-dialog",
+            "fixed inset-0 m-auto flex h-fit flex-col w-full max-w-lg max-h-[90vh] border border-black/[0.08] bg-surface text-fg-1 shadow-v7-lg duration-150 macos-ease-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 rounded-dialog dark:border-white/[0.11]",
             zIndexMap[zIndex],
             className,
           )}

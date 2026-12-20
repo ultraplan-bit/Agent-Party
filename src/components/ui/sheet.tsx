@@ -72,14 +72,14 @@ const SheetContent = React.forwardRef<
   ) => {
     return (
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-overlay data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0">
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-overlay backdrop-blur-[2px] duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0">
           <ModalDragStrip />
         </DialogPrimitive.Overlay>
         <SheetPanel
           ref={ref}
           style={{ width, ...style }}
           className={cn(
-            "fixed inset-y-0 end-0 z-50 flex max-w-[100vw] flex-col overflow-hidden rounded-s-dialog border-s border-border bg-surface text-fg-1 shadow-v7-lg outline-none duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:slide-out-to-right-4 data-[state=open]:slide-in-from-right-4",
+            "fixed inset-y-0 end-0 z-50 flex max-w-[100vw] flex-col overflow-hidden rounded-s-dialog border-s border-black/[0.08] bg-surface text-fg-1 shadow-v7-lg outline-none duration-200 macos-ease-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:slide-out-to-right-4 data-[state=open]:slide-in-from-right-4 dark:border-white/[0.11]",
             className,
           )}
           onInteractOutside={(event) => {
@@ -128,8 +128,11 @@ const SheetPageContent = React.forwardRef<
   }
 >(({ title, closeLabel, children, presentation = "page", ...props }, ref) => {
   const parentContainer = React.useContext(DialogPortalContainerContext);
-  const [portalContainer, setPortalContainer] = React.useState<HTMLDivElement | null>(null);
-  const returnFocus = React.useRef(document.activeElement as HTMLElement | null);
+  const [portalContainer, setPortalContainer] =
+    React.useState<HTMLDivElement | null>(null);
+  const returnFocus = React.useRef(
+    document.activeElement as HTMLElement | null,
+  );
   if (presentation === "dialog") {
     return (
       <DialogPrimitive.Portal container={parentContainer}>
@@ -145,55 +148,66 @@ const SheetPageContent = React.forwardRef<
           {...props}
         >
           <div className="flex shrink-0 items-center justify-between gap-4 border-b border-border px-6 py-4">
-            <DialogPrimitive.Title className="truncate text-section">{title}</DialogPrimitive.Title>
+            <DialogPrimitive.Title className="truncate text-section">
+              {title}
+            </DialogPrimitive.Title>
             <DialogPrimitive.Close asChild>
-              <Button variant="quiet" size="icon-compact" aria-label={closeLabel}>
+              <Button
+                variant="quiet"
+                size="icon-compact"
+                aria-label={closeLabel}
+              >
                 <X className="h-4 w-4" strokeWidth={1.5} />
               </Button>
             </DialogPrimitive.Close>
           </div>
-          <DialogPortalContainerContext.Provider value={portalContainer ?? undefined}>
+          <DialogPortalContainerContext.Provider
+            value={portalContainer ?? undefined}
+          >
             <UnsavedChangesScope>{children}</UnsavedChangesScope>
           </DialogPortalContainerContext.Provider>
-          <div ref={setPortalContainer} className="pointer-events-none fixed inset-0 z-[60]" />
+          <div
+            ref={setPortalContainer}
+            className="pointer-events-none fixed inset-0 z-[60]"
+          />
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     );
   }
   return (
-  <DialogPrimitive.Portal
-    container={document.getElementById("content-area") ?? undefined}
-  >
-    <DialogPrimitive.Content
-      ref={ref}
-      className="absolute inset-0 z-[60] flex flex-col bg-app text-fg-1 outline-none"
-      onInteractOutside={(event) => event.preventDefault()}
-      {...props}
+    <DialogPrimitive.Portal
+      container={document.getElementById("content-area") ?? undefined}
     >
-      <AppPageHeader
-        variant="app"
-        truncateTitle
-        title={
-          <DialogPrimitive.Title asChild>
-            <span {...DRAG_REGION_ATTR}>{title}</span>
-          </DialogPrimitive.Title>
-        }
-        leading={
-          <DialogPrimitive.Close asChild>
-            <Button
-              variant="quiet"
-              size="icon-compact"
-              className="h-8 w-8"
-              aria-label={closeLabel}
-            >
-              <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
-            </Button>
-          </DialogPrimitive.Close>
-        }
-      />
-      <UnsavedChangesScope>{children}</UnsavedChangesScope>
-    </DialogPrimitive.Content>
-  </DialogPrimitive.Portal>
+      <DialogPrimitive.Content
+        ref={ref}
+        className="absolute inset-0 z-[60] flex flex-col bg-app text-fg-1 outline-none"
+        onInteractOutside={(event) => event.preventDefault()}
+        {...props}
+      >
+        <AppPageHeader
+          variant="app"
+          truncateTitle
+          title={
+            <DialogPrimitive.Title asChild>
+              <span {...DRAG_REGION_ATTR}>{title}</span>
+            </DialogPrimitive.Title>
+          }
+          leading={
+            <DialogPrimitive.Close asChild>
+              <Button
+                variant="quiet"
+                size="icon-compact"
+                className="h-8 w-8"
+                aria-label={closeLabel}
+              >
+                <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
+              </Button>
+            </DialogPrimitive.Close>
+          }
+        />
+        <UnsavedChangesScope>{children}</UnsavedChangesScope>
+      </DialogPrimitive.Content>
+    </DialogPrimitive.Portal>
   );
 });
 SheetPageContent.displayName = "SheetPageContent";

@@ -153,14 +153,15 @@ export function AgentProfileBar({
       <div
         role="region"
         aria-label={t("profiles.context.title")}
-        className="mx-6 mt-3 flex min-h-12 shrink-0 flex-wrap items-center gap-2 rounded-panel border border-border bg-surface px-3 py-2 text-body"
+        className="mx-6 mt-1.5 flex min-h-9 shrink-0 flex-wrap items-center gap-2 rounded-[9px] border border-border/75 bg-subtle/60 px-2.5 py-1 text-body dark:border-white/[0.07]"
       >
         <span className="flex items-center gap-1.5 text-caption font-medium text-fg-2">
-          <Layers className="h-4 w-4" aria-hidden="true" />
+          <Layers className="h-3.5 w-3.5" aria-hidden="true" />
           {t("profiles.title")}
         </span>
         {scope !== "claude-desktop" && (
           <SegmentedControl
+            size="sm"
             aria-label={t("profiles.scope.label")}
             value={target}
             onValueChange={onTargetChange}

@@ -560,7 +560,13 @@
       "trayStyleMenu": "Menu",
       "trayStyleHelp": "What opens when you click the tray icon (on Windows, left-click always opens the main window and right-click opens the selected style). Panel: each app's in-use provider, quota and usage, with search and switching. Menu: the system's native menu. Takes effect right away.",
       "minimizeToTrayHelp": "When on, the close button only hides the window and Agent Party keeps running in the system tray (lightweight mode is in the tray menu). When off, the close button quits.",
-      "terminalHelp": "The terminal used by “Open terminal” on provider cards. If it isn't available, the system default terminal is used."
+      "terminalHelp": "The terminal used by “Open terminal” on provider cards. If it isn't available, the system default terminal is used.",
+      "accentColor": "Accent color",
+      "accentBlue": "Blue",
+      "accentGraphite": "Graphite",
+      "accentOrange": "Orange",
+      "accentPurple": "Purple",
+      "accentGreen": "Green"
     },
     "tabGeneral": "General",
     "tabAuth": "Auth",
@@ -6467,5 +6473,14 @@
     "keepaliveSecondsHint": "Send periodic keepalive comments during long thinking periods (0 disables)",
     "nonstreamKeepalive": "Non-stream keepalive interval (seconds)",
     "title": "Streaming Keepalive"
+  },
+  "commandPalette": {
+    "trigger": "Quick switch",
+    "placeholder": "Search apps, pages, settings, or theme…",
+    "empty": "No matching results",
+    "groupAgents": "Apps",
+    "groupPages": "Pages & Libraries",
+    "groupSettings": "Settings",
+    "groupAppearance": "Appearance"
   }
 }

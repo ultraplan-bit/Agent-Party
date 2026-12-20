@@ -1,17 +1,16 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { TabUnderline, useSlidingIndicator } from "./sliding-indicator";
+import { SegmentThumb, useSlidingIndicator } from "./sliding-indicator";
 
 /**
- * 下划线页签：页面级导航（换的是整块内容，例如用量页的「请求日志 / 供应商 / …」、
- * OpenClaw 的「供应商 / 工作区 / 配置」）。
- * 分段控件只留给模式和页内筛选，两者别混用。
+ * 页面级导航页签（macOS 风格滑动胶囊分段栏）：
+ * 取代传统的 Web 底边下划线，减少顶部横向线条堆叠，同时保留完整 tablist / 键盘方向键语义。
  */
 export interface PageTabItem<T extends string> {
   value: T;
   label: React.ReactNode;
   disabled?: boolean;
-  /** 在此页签前绘制视觉分隔线（不计入页签按钮宽度与下划线范围） */
+  /** 在此页签前绘制视觉分隔线（不计入页签按钮宽度与滑块范围） */
   dividerBefore?: boolean;
 }
 
@@ -27,8 +26,8 @@ export interface PageTabsProps<T extends string> {
   /** 与 tabpanel 关联时传入 */
   controls?: string;
   /**
-   * default：一级页签（36 高、13px）；sm：一级页签下面的二级页签（32 高、12px、
-   * 不画整行底线，只在选中项下面画线），两层叠在一起时层级才分得清。
+   * default：一级页签（macOS 浅灰轨道 + 浮起白底滑块）；
+   * sm：二级页签（更轻量的紧凑胶囊，无外轨背景）。
    */
   size?: "default" | "sm";
   orientation?: "horizontal" | "vertical";
@@ -59,7 +58,8 @@ export function PageTabs<T extends string>({
   const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     const index = enabled.findIndex((item) => item.value === value);
     let next = -1;
-    if (event.key === (vertical ? "ArrowDown" : "ArrowRight")) next = (index + 1) % enabled.length;
+    if (event.key === (vertical ? "ArrowDown" : "ArrowRight"))
+      next = (index + 1) % enabled.length;
     else if (event.key === (vertical ? "ArrowUp" : "ArrowLeft"))
       next = (index - 1 + enabled.length) % enabled.length;
     else if (event.key === "Home") next = 0;
@@ -74,11 +74,7 @@ export function PageTabs<T extends string>({
   return (
     <div
       className={cn(
-        vertical
-          ? "flex flex-col gap-1"
-          : small
-            ? "flex h-8 items-end gap-3"
-            : "flex h-9 items-end gap-4 border-b border-border",
+        vertical ? "flex flex-col gap-1" : "flex flex-wrap items-center gap-3",
         className,
       )}
     >
@@ -88,16 +84,18 @@ export function PageTabs<T extends string>({
         aria-label={rest["aria-label"]}
         aria-orientation={orientation}
         className={cn(
-          vertical ? "flex w-full flex-col gap-1" : "relative flex h-full items-end",
-          !vertical && (small ? "gap-3" : "gap-4"),
+          vertical
+            ? "flex w-full flex-col gap-1"
+            : small
+              ? "relative inline-flex items-center gap-1"
+              : "relative inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[9px] bg-subtle p-[3px] no-scrollbar",
         )}
       >
-        {/* 下划线单独一条，切换时滑过去；一级页签压住整行底线 */}
         {!vertical && (
-          <TabUnderline
+          <SegmentThumb
             rect={indicator.rect}
             animate={indicator.animate}
-            className={small ? undefined : "-bottom-px"}
+            className={small ? "rounded-[6px]" : "rounded-[6.5px]"}
           />
         )}
         {items.map((item) => {
@@ -108,8 +106,8 @@ export function PageTabs<T extends string>({
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "w-px shrink-0 bg-border",
-                    small ? "mb-2 h-3" : "mb-2.5 h-3.5",
+                    "mx-1 w-px shrink-0 bg-border-strong/60",
+                    small ? "h-3" : "h-3.5",
                   )}
                 />
               )}
@@ -127,15 +125,13 @@ export function PageTabs<T extends string>({
                 onClick={() => onValueChange(item.value)}
                 onKeyDown={onKeyDown}
                 className={cn(
-                  "whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-fg-3",
+                  "relative whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-fg-3",
                   vertical
                     ? "min-h-10 rounded-control px-3 py-2 text-start text-body"
-                    : "h-full border-b-2 px-0.5",
-                  vertical && selected && "bg-primary/10 text-primary",
-                  !vertical && (small
-                    ? "inline-flex items-center gap-1.5 text-caption"
-                    : "-mb-px text-body"),
-                  "border-transparent",
+                    : small
+                      ? "inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-caption"
+                      : "inline-flex h-7 items-center gap-1.5 rounded-[6.5px] px-3 text-body",
+                  vertical && selected && "bg-selected font-medium text-fg-1",
                   selected
                     ? "font-semibold text-fg-1"
                     : "font-medium text-fg-2 hover:text-fg-1",
@@ -150,7 +146,7 @@ export function PageTabs<T extends string>({
       {trailing && (
         <>
           <div className="flex-1" />
-          <div className="flex h-full items-center">{trailing}</div>
+          <div className="flex items-center">{trailing}</div>
         </>
       )}
     </div>

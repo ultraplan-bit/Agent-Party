@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useLayoutEffect,
   useState,
   type ReactNode,
@@ -51,6 +52,21 @@ export function AppPageHeader({
   className,
 }: AppPageHeaderProps) {
   const windowControls = useContext(WindowControlsContext);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const area = document.getElementById("content-area");
+    if (!area) return;
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      if (target instanceof HTMLElement) {
+        setScrolled(target.scrollTop > 4);
+      }
+    };
+    area.addEventListener("scroll", onScroll, true);
+    return () => area.removeEventListener("scroll", onScroll, true);
+  }, []);
+
   // 自绘窗口按钮启用时没有系统标题栏，页头必须同时提供拖动入口。
   const dragRegionAttr = windowControls
     ? { "data-tauri-drag-region": true }
@@ -58,7 +74,10 @@ export function AppPageHeader({
   return (
     <header
       className={cn(
-        "flex h-[52px] shrink-0 items-center gap-5 border-b border-border pe-4 ps-6",
+        "flex h-[52px] shrink-0 items-center gap-5 border-b bg-app/85 pe-4 ps-6 backdrop-blur-md transition-[border-color,box-shadow] duration-150",
+        scrolled
+          ? "border-border shadow-[0_1px_0_rgba(0,0,0,0.03)] dark:shadow-[0_1px_0_rgba(0,0,0,0.22)]"
+          : "border-transparent",
         className,
       )}
       {...dragRegionAttr}

@@ -63,12 +63,9 @@ export function useSlidingIndicator<T extends HTMLElement>(
   return { ref, rect, animate };
 }
 
-const MOTION =
-  "transition-[transform,width,height] duration-200 ease-out motion-reduce:transition-none";
-
 /** 滑块挪的是 left / top，不用 transform，理由见 SegmentThumb。 */
 const THUMB_MOTION =
-  "transition-[left,top,width,height] duration-200 ease-out motion-reduce:transition-none";
+  "transition-[left,top,width,height] duration-200 macos-ease-spring motion-reduce:transition-none";
 
 /**
  * 分段控件的白底凸起块，垫在选中项下面。按钮自己要 relative + 不画底色。
@@ -90,7 +87,7 @@ export function SegmentThumb({
     <span
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute bg-surface shadow-v7-sm",
+        "pointer-events-none absolute bg-surface ring-1 ring-black/[0.055] shadow-v7-sm dark:ring-white/[0.09]",
         animate && THUMB_MOTION,
         className,
       )}
@@ -100,30 +97,6 @@ export function SegmentThumb({
         width: rect.width,
         height: rect.height,
       }}
-    />
-  );
-}
-
-/** 页签的下划线：贴着容器底边，只滑横向位置和宽度。 */
-export function TabUnderline({
-  rect,
-  animate,
-  className,
-}: {
-  rect: IndicatorRect | null;
-  animate: boolean;
-  className?: string;
-}) {
-  if (!rect) return null;
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "pointer-events-none absolute bottom-0 left-0 h-0.5 rounded-full bg-fg-1",
-        animate && MOTION,
-        className,
-      )}
-      style={{ transform: `translateX(${rect.x}px)`, width: rect.width }}
     />
   );
 }

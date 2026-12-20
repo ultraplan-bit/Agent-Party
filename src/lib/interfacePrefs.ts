@@ -12,15 +12,27 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 
 export type Density = "comfortable" | "compact";
 
+export const ACCENT_COLORS = [
+  "blue",
+  "graphite",
+  "orange",
+  "purple",
+  "green",
+] as const;
+export type AccentColor = (typeof ACCENT_COLORS)[number];
+
 export const DENSITY_STORAGE_KEY = "agent-party-density";
 export const ZOOM_STORAGE_KEY = "agent-party-zoom";
+export const ACCENT_STORAGE_KEY = "agent-party-accent";
 export const DEFAULT_DENSITY: Density = "compact";
+export const DEFAULT_ACCENT: AccentColor = "blue";
 export const ZOOM_LEVELS = [0.9, 1, 1.1, 1.25] as const;
 export type ZoomLevel = (typeof ZOOM_LEVELS)[number];
 
 interface InterfacePrefs {
   density: Density;
   zoom: ZoomLevel;
+  accent: AccentColor;
 }
 
 function readDensity(): Density {
@@ -44,7 +56,23 @@ function readZoom(): ZoomLevel {
   return 1;
 }
 
-let prefs: InterfacePrefs = { density: readDensity(), zoom: readZoom() };
+function readAccent(): AccentColor {
+  try {
+    const saved = localStorage.getItem(ACCENT_STORAGE_KEY);
+    if (saved && (ACCENT_COLORS as readonly string[]).includes(saved)) {
+      return saved as AccentColor;
+    }
+  } catch {
+    // 读不到就用默认
+  }
+  return DEFAULT_ACCENT;
+}
+
+let prefs: InterfacePrefs = {
+  density: readDensity(),
+  zoom: readZoom(),
+  accent: readAccent(),
+};
 const listeners = new Set<() => void>();
 
 function emit(next: InterfacePrefs) {
@@ -84,6 +112,16 @@ export function setZoom(zoom: ZoomLevel) {
   emit({ ...prefs, zoom });
 }
 
+export function setAccentColor(accent: AccentColor) {
+  document.documentElement.dataset.accent = accent;
+  try {
+    localStorage.setItem(ACCENT_STORAGE_KEY, accent);
+  } catch {
+    // 记不住也不影响这次切换
+  }
+  emit({ ...prefs, accent });
+}
+
 /** 按 ZOOM_LEVELS 的档位放大 / 缩小一档，到头不动。 */
 export function stepZoom(direction: 1 | -1) {
   const index = ZOOM_LEVELS.indexOf(prefs.zoom);
@@ -91,9 +129,10 @@ export function stepZoom(direction: 1 | -1) {
   if (next !== undefined) setZoom(next);
 }
 
-/** 主窗口启动时调一次：把记住的密度和缩放用上。 */
+/** 主窗口启动时调一次：把记住的密度、强调色和缩放用上。 */
 export function initializeInterfacePrefs() {
   document.documentElement.dataset.density = prefs.density;
+  document.documentElement.dataset.accent = prefs.accent;
   if (prefs.zoom !== 1) applyZoom(prefs.zoom);
 }
 

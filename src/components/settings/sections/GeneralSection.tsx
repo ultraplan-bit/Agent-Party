@@ -14,13 +14,17 @@ import {
 import { Button } from "@/components/ui/button";
 import { isLinux, isMac } from "@/lib/platform";
 import {
+  ACCENT_COLORS,
+  setAccentColor,
   setDensity,
   setZoom,
   useInterfacePrefs,
   ZOOM_LEVELS,
+  type AccentColor,
   type Density,
   type ZoomLevel,
 } from "@/lib/interfacePrefs";
+import { cn } from "@/lib/utils";
 import { TerminalSelect } from "@/components/settings/TerminalSettings";
 import {
   SettingsBlock,
@@ -35,6 +39,15 @@ interface GeneralSectionProps {
   onOpenApps: () => void;
 }
 
+const ACCENT_SWATCH: Record<AccentColor, { color: string; labelKey: string }> =
+  {
+    blue: { color: "#007aff", labelKey: "settings.general.accentBlue" },
+    graphite: { color: "#636366", labelKey: "settings.general.accentGraphite" },
+    orange: { color: "#f97316", labelKey: "settings.general.accentOrange" },
+    purple: { color: "#7c3aed", labelKey: "settings.general.accentPurple" },
+    green: { color: "#16a34a", labelKey: "settings.general.accentGreen" },
+  };
+
 export function GeneralSection({
   settings,
   onAutoSave,
@@ -42,7 +55,7 @@ export function GeneralSection({
 }: GeneralSectionProps) {
   const { t } = useTranslation();
   const { theme, setTheme } = useTheme();
-  const { density, zoom } = useInterfacePrefs();
+  const { density, zoom, accent } = useInterfacePrefs();
 
   return (
     <>
@@ -99,6 +112,46 @@ export function GeneralSection({
                   },
                 ]}
               />
+            }
+          />
+          <SettingsRow
+            label={t("settings.general.accentColor")}
+            control={
+              <div
+                role="radiogroup"
+                aria-label={t("settings.general.accentColor")}
+                className="flex items-center gap-2"
+              >
+                {ACCENT_COLORS.map((item) => {
+                  const swatch = ACCENT_SWATCH[item];
+                  const selected = accent === item;
+                  const label = t(swatch.labelKey);
+                  return (
+                    <button
+                      key={item}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      aria-label={label}
+                      title={label}
+                      onClick={() => setAccentColor(item)}
+                      className={cn(
+                        "flex h-5 w-5 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95",
+                        selected &&
+                          "ring-2 ring-ring ring-offset-2 ring-offset-surface",
+                      )}
+                      style={{ backgroundColor: swatch.color }}
+                    >
+                      {selected && (
+                        <span
+                          aria-hidden="true"
+                          className="h-1.5 w-1.5 rounded-full bg-white shadow-sm"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             }
           />
           <SettingsRow

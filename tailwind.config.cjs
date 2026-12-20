@@ -160,7 +160,8 @@ module.exports = {
         sm: "0 1px 2px 0 rgb(0 0 0 / 0.05)",
         md: "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)",
         lg: "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
-        // v7：分段控件凸起、卡片悬停 / 菜单、弹层 / 对话框、抽屉
+        // v7 / macOS：卡片微阴影、分段控件凸起、卡片悬停 / 菜单、弹层 / 对话框、抽屉
+        "v7-card": "var(--shadow-card)",
         "v7-sm": "var(--shadow-sm)",
         "v7-md": "var(--shadow-md)",
         "v7-lg": "var(--shadow-lg)",
@@ -181,30 +182,56 @@ module.exports = {
       },
       // 字号、控件高度随界面密度变（src/index.css 的 --fs-* / --h-*，<html data-density>）
       fontSize: {
-        // v7 字体角色（AUTHORING.md「颜色与字体」）
+        // v7 字体角色（带 macOS SF Pro 光学字距）
         badge: [
           "var(--fs-badge)",
           { lineHeight: "var(--lh-badge)", fontWeight: "500" },
         ],
         caption: ["var(--fs-caption)", { lineHeight: "var(--lh-caption)" }],
-        body: ["var(--fs-body)", { lineHeight: "var(--lh-body)" }],
+        body: [
+          "var(--fs-body)",
+          { lineHeight: "var(--lh-body)", letterSpacing: "-0.004em" },
+        ],
         strong: [
           "var(--fs-strong)",
-          { lineHeight: "var(--lh-strong)", fontWeight: "500" },
+          {
+            lineHeight: "var(--lh-strong)",
+            fontWeight: "500",
+            letterSpacing: "-0.008em",
+          },
         ],
         section: [
           "var(--fs-section)",
-          { lineHeight: "var(--lh-section)", fontWeight: "600" },
+          {
+            lineHeight: "var(--lh-section)",
+            fontWeight: "600",
+            letterSpacing: "-0.012em",
+          },
         ],
         title: [
           "var(--fs-title)",
-          { lineHeight: "var(--lh-title)", fontWeight: "600" },
+          {
+            lineHeight: "var(--lh-title)",
+            fontWeight: "600",
+            letterSpacing: "-0.015em",
+          },
         ],
         page: [
           "var(--fs-page)",
-          { lineHeight: "var(--lh-page)", fontWeight: "600" },
+          {
+            lineHeight: "var(--lh-page)",
+            fontWeight: "600",
+            letterSpacing: "-0.018em",
+          },
         ],
-        metric: ["24px", { lineHeight: "32px", fontWeight: "600" }],
+        metric: [
+          "24px",
+          {
+            lineHeight: "32px",
+            fontWeight: "600",
+            letterSpacing: "-0.02em",
+          },
+        ],
         // 还没迁到字体角色的 text-xs 跟着辅助字放大，免得舒适密度下它比正文小两档
         xs: ["var(--fs-xs)", { lineHeight: "var(--lh-xs)" }],
       },

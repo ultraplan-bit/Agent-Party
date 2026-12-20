@@ -161,6 +161,10 @@ export function ThemeProvider({
   );
 }
 
+export function useOptionalTheme() {
+  return useContext(ThemeProviderContext);
+}
+
 export function useTheme() {
   const context = useContext(ThemeProviderContext);
   if (context === undefined) {

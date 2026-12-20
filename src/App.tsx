@@ -14,6 +14,7 @@ import { useAppWindowControls } from "@/hooks/useAppWindowControls";
 import { useAppNavigation } from "@/hooks/useAppNavigation";
 import { useProviderWorkspace } from "@/hooks/useProviderWorkspace";
 import { Sidebar } from "@/components/shell/Sidebar";
+import { CommandPalette } from "@/components/shell/CommandPalette";
 import {
   AgentPage,
   type OpenClawConfigTab,
@@ -100,6 +101,7 @@ function App() {
   const [openclawConfigTab, setOpenclawConfigTab] =
     useState<OpenClawConfigTab>("env");
   const [launchDashboardOpen, setLaunchDashboardOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const openHermesWebUI = useOpenHermesWebUI(() =>
     setLaunchDashboardOpen(true),
   );
@@ -175,6 +177,7 @@ function App() {
             setSettingsSection(section);
           }}
           onExitSettings={exitSettings}
+          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
           appsUpdateAvailable={startup.appsUpdateAvailable}
         />
         <main
@@ -194,13 +197,22 @@ function App() {
                   ? "app"
                   : currentView
             }
-            className="flex min-h-0 flex-1 flex-col"
+            className="macos-view-enter flex min-h-0 flex-1 flex-col"
           >
             <Suspense fallback={<PageLoading />}>{renderContent()}</Suspense>
           </div>
           <AutoUpdatePrompt />
         </main>
       </div>
+
+      <CommandPalette
+        open={commandPaletteOpen}
+        onOpenChange={setCommandPaletteOpen}
+        visibleApps={startup.sidebarVisibleApps}
+        onSelectApp={selectApp}
+        onSelectPage={openPageFromNav}
+        onOpenSettings={navigation.openSettings}
+      />
 
       <ProviderOverlays activeApp={activeApp} workspace={workspace} />
       <ConfirmDialog

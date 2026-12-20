@@ -26,8 +26,10 @@ export function SettingsBlock({
   return (
     <section id={id} className={cn("space-y-3", className)}>
       {(title || actions) && (
-        <div className="flex min-h-7 items-center gap-2">
-          {title && <h2 className="m-0 text-section text-fg-1">{title}</h2>}
+        <div className="flex min-h-6 items-center gap-2 px-1">
+          {title && (
+            <h2 className="m-0 text-body font-semibold text-fg-2">{title}</h2>
+          )}
           {help && <HelpTip title={help.title}>{help.body}</HelpTip>}
           {actions && (
             <div className="ms-auto flex items-center gap-2">{actions}</div>
@@ -50,7 +52,7 @@ export function SettingsCard({
   return (
     <div
       className={cn(
-        "divide-y divide-border overflow-hidden rounded-panel border border-border bg-surface",
+        "divide-y divide-border/80 overflow-hidden rounded-panel border border-black/[0.07] bg-surface shadow-v7-card dark:border-white/[0.08]",
         className,
       )}
     >
