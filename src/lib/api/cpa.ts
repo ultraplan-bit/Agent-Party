@@ -104,6 +104,44 @@ export interface CpaObservabilityLogsConfig {
 export interface CpaPayloadModelMatcher {
   name: string;
   protocol?: string;
+  "from-protocol"?: string;
+  headers?: Record<string, string>;
+  match?: Array<Record<string, unknown>>;
+  "not-match"?: Array<Record<string, unknown>>;
+  exist?: string[];
+  "not-exist"?: string[];
+}
+
+export type CpaDisableImageGenerationMode =
+  | "false"
+  | "true"
+  | "chat"
+  | "passthrough";
+
+export type CpaPluginStoreAuthType =
+  | "none"
+  | "bearer"
+  | "basic"
+  | "header"
+  | "github-token";
+
+export type CpaPluginStoreAuthApplyTo = "registry" | "metadata" | "artifact";
+
+export interface CpaPluginStoreAuthRule {
+  match: string;
+  "apply-to"?: CpaPluginStoreAuthApplyTo[];
+  type: CpaPluginStoreAuthType;
+  "token-env"?: string;
+  "username-env"?: string;
+  "password-env"?: string;
+  "header-name"?: string;
+  "header-value-env"?: string;
+  "allow-insecure"?: boolean;
+}
+
+export interface CpaAccessApiKeysSnapshot {
+  keys: string[];
+  etag: string | null;
 }
 
 export interface CpaPayloadRule {
@@ -519,8 +557,24 @@ export const cpaApi = {
 
   listExternalKeys: (): Promise<ExternalClientKey[]> =>
     invoke("list_cpa_external_keys"),
-  createExternalKey: (name: string): Promise<ExternalClientKey> =>
-    invoke("create_cpa_external_key", { name }),
+  createExternalKey: (
+    name: string,
+    key?: string | null,
+  ): Promise<ExternalClientKey> =>
+    invoke("create_cpa_external_key", {
+      name,
+      ...(key !== undefined ? { key } : {}),
+    }),
+  updateExternalKey: (
+    keyId: string,
+    name: string,
+    key?: string | null,
+  ): Promise<ExternalClientKey[]> =>
+    invoke("update_cpa_external_key", {
+      keyId,
+      name,
+      key: key ?? null,
+    }),
   deleteExternalKey: (keyId: string): Promise<ExternalClientKey[]> =>
     invoke("delete_cpa_external_key", { keyId }),
   toggleExternalKey: (
@@ -528,6 +582,53 @@ export const cpaApi = {
     enabled: boolean,
   ): Promise<ExternalClientKey[]> =>
     invoke("toggle_cpa_external_key", { keyId, enabled }),
+
+  /** Read CPA live `access.api-keys` list (works for both local and remote CPA v8). */
+  async listAccessApiKeys(): Promise<CpaAccessApiKeysSnapshot> {
+    const resp = await cpaApi.managementRequest<unknown>(
+      "GET",
+      "/v8/management/config/access/api-keys",
+    );
+    if (resp.status === 404) {
+      return { keys: [], etag: resp.headers.etag ?? null };
+    }
+    if (resp.status < 200 || resp.status >= 300) {
+      throw new Error(`CPA rejected access keys read (HTTP ${resp.status})`);
+    }
+    const keys = Array.isArray(resp.body)
+      ? resp.body
+          .filter((item): item is string => typeof item === "string")
+          .map((item) => item.trim())
+          .filter(Boolean)
+      : [];
+    return {
+      keys,
+      etag: resp.headers.etag ?? null,
+    };
+  },
+
+  /** Replace CPA `access.api-keys` list atomically with optional ETag concurrency check. */
+  async replaceAccessApiKeys(
+    keys: string[],
+    etag?: string | null,
+  ): Promise<void> {
+    const headers = etag ? { "If-Match": etag } : undefined;
+    const resp = await cpaApi.managementRequest(
+      "PUT",
+      "/v8/management/config/access/api-keys",
+      keys,
+      headers,
+    );
+    if (resp.status < 200 || resp.status >= 300) {
+      const detail =
+        resp.body &&
+        typeof resp.body === "object" &&
+        typeof (resp.body as Record<string, unknown>).error === "string"
+          ? String((resp.body as Record<string, unknown>).error)
+          : `CPA rejected access keys update (HTTP ${resp.status})`;
+      throw new Error(detail);
+    }
+  },
 
   /** Direct CPA v8 routing config read via unified management proxy. */
   async getRoutingConfig(): Promise<CpaRoutingConfig> {
@@ -575,6 +676,32 @@ export const cpaApi = {
       throw new Error(`CPA rejected cooldown reset (HTTP ${resp.status})`);
     }
   },
+
+  /** Reset all credential cooldowns in one operation. */
+  async resetAllCooldowns(): Promise<void> {
+    const resp = await cpaApi.managementRequest(
+      "POST",
+      "/v8/management/routing/cooldown/reset",
+      {},
+    );
+    if (resp.status < 200 || resp.status >= 300) {
+      throw new Error(`CPA rejected cooldown reset (HTTP ${resp.status})`);
+    }
+  },
+
+  /** Clear all sticky session-affinity bindings in CPA. */
+  async releaseAllSessionAffinity(): Promise<{ removed?: number }> {
+    const resp = await cpaApi.managementRequest<{ removed?: number }>(
+      "DELETE",
+      "/v8/management/routing/session-affinity",
+    );
+    if (resp.status < 200 || resp.status >= 300) {
+      throw new Error(
+        `CPA rejected session affinity reset (HTTP ${resp.status})`,
+      );
+    }
+    return resp.body ?? {};
+  },
 };
 
 export const cpaCoreQueryKey = ["cpa-core-status"] as const;
@@ -589,6 +716,7 @@ export const cpaModelsQueryKey = ["cpa-models"] as const;
 export const cpaAgentRouteConfigQueryKey = (appType: string) =>
   ["cpa-agent-route-config", appType] as const;
 export const cpaExternalKeysQueryKey = ["cpa-external-keys"] as const;
+export const cpaAccessApiKeysQueryKey = ["cpa-access-api-keys"] as const;
 export const cpaCredentialsQueryKey = ["cpa-credentials"] as const;
 export const cpaCredentialDiagnosticsQueryKey = (providerId: string) =>
   ["cpa-credential-diagnostics", providerId] as const;

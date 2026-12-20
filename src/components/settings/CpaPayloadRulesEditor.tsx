@@ -1,6 +1,14 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Loader2, Plus, Save, SlidersHorizontal, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Loader2,
+  Plus,
+  Save,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -30,14 +38,30 @@ type PayloadSectionKey =
 
 type ValueKind = "string" | "number" | "boolean" | "json";
 
-interface ParamEntryDraft {
+export interface ParamEntryDraft {
   path: string;
   kind: ValueKind;
   value: string;
 }
 
-interface RuleDraft {
-  models: Array<{ name: string; protocol: string }>;
+export interface HeaderEntryDraft {
+  name: string;
+  value: string;
+}
+
+export interface ModelMatcherDraft {
+  name: string;
+  protocol: string;
+  fromProtocol?: string;
+  headers?: HeaderEntryDraft[];
+  match?: ParamEntryDraft[];
+  notMatch?: ParamEntryDraft[];
+  exist?: string;
+  notExist?: string;
+}
+
+export interface RuleDraft {
+  models: ModelMatcherDraft[];
   params: ParamEntryDraft[];
   filterPaths: string;
 }
@@ -48,8 +72,10 @@ const PROTOCOLS = [
   "codex",
   "openai",
   "openai-response",
+  "responses",
   "gemini",
   "gemini-cli",
+  "interactions",
   "antigravity",
 ];
 
@@ -72,6 +98,62 @@ function inferValueKind(value: unknown): { kind: ValueKind; text: string } {
   return { kind: "json", text: JSON.stringify(value) };
 }
 
+function parseConditionDrafts(
+  raw?: Array<Record<string, unknown>>,
+): ParamEntryDraft[] {
+  if (!Array.isArray(raw)) return [];
+  const entries: ParamEntryDraft[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    for (const [path, val] of Object.entries(item)) {
+      const inferred = inferValueKind(val);
+      entries.push({ path, kind: inferred.kind, value: inferred.text });
+    }
+  }
+  return entries;
+}
+
+function parseModelMatcherDraft(m: CpaPayloadModelMatcher): ModelMatcherDraft {
+  const headers: HeaderEntryDraft[] =
+    m.headers && typeof m.headers === "object"
+      ? Object.entries(m.headers).map(([name, value]) => ({
+          name,
+          value: String(value ?? ""),
+        }))
+      : [];
+  return {
+    name: m.name ?? "",
+    protocol: m.protocol ?? "",
+    fromProtocol: m["from-protocol"] ?? "",
+    headers,
+    match: parseConditionDrafts(m.match),
+    notMatch: parseConditionDrafts(m["not-match"]),
+    exist: Array.isArray(m.exist) ? m.exist.join(", ") : "",
+    notExist: Array.isArray(m["not-exist"]) ? m["not-exist"].join(", ") : "",
+  };
+}
+
+function countAdvancedConditions(m: ModelMatcherDraft): number {
+  let count = 0;
+  if (m.fromProtocol?.trim()) count += 1;
+  count += (m.headers ?? []).filter((h) => h.name.trim()).length;
+  count += (m.match ?? []).filter((c) => c.path.trim()).length;
+  count += (m.notMatch ?? []).filter((c) => c.path.trim()).length;
+  if (m.exist?.trim()) {
+    count += m.exist
+      .split(/[\n,]/)
+      .map((s) => s.trim())
+      .filter(Boolean).length;
+  }
+  if (m.notExist?.trim()) {
+    count += m.notExist
+      .split(/[\n,]/)
+      .map((s) => s.trim())
+      .filter(Boolean).length;
+  }
+  return count;
+}
+
 function toDrafts(
   section: PayloadSectionKey,
   config?: CpaPayloadConfig,
@@ -79,20 +161,14 @@ function toDrafts(
   if (!config) return [];
   if (section === "filter") {
     return (config.filter ?? []).map((r) => ({
-      models: (r.models ?? []).map((m) => ({
-        name: m.name ?? "",
-        protocol: m.protocol ?? "",
-      })),
+      models: (r.models ?? []).map(parseModelMatcherDraft),
       params: [],
       filterPaths: (r.params ?? []).join(", "),
     }));
   }
   const rawList = config[section] ?? [];
   return rawList.map((r) => ({
-    models: (r.models ?? []).map((m) => ({
-      name: m.name ?? "",
-      protocol: m.protocol ?? "",
-    })),
+    models: (r.models ?? []).map(parseModelMatcherDraft),
     params: Object.entries(r.params ?? {}).map(([path, val]) => {
       if (section === "default-raw" || section === "override-raw") {
         return {
@@ -106,6 +182,141 @@ function toDrafts(
     }),
     filterPaths: "",
   }));
+}
+
+function parseTypedParamValue(
+  entry: ParamEntryDraft,
+  ruleLabel: string,
+): { ok: true; value: unknown } | { ok: false; error: string } {
+  const path = entry.path.trim();
+  if (entry.kind === "string") {
+    return { ok: true, value: entry.value };
+  }
+  if (entry.kind === "number") {
+    const n = Number(entry.value.trim());
+    if (!Number.isFinite(n)) {
+      return { ok: false, error: `${ruleLabel} 路径 "${path}" 不是有效数字` };
+    }
+    return { ok: true, value: n };
+  }
+  if (entry.kind === "boolean") {
+    const lower = entry.value.trim().toLowerCase();
+    if (lower !== "true" && lower !== "false") {
+      return {
+        ok: false,
+        error: `${ruleLabel} 路径 "${path}" 布尔值需为 true 或 false`,
+      };
+    }
+    return { ok: true, value: lower === "true" };
+  }
+  try {
+    return { ok: true, value: JSON.parse(entry.value) };
+  } catch {
+    return { ok: false, error: `${ruleLabel} 路径 "${path}" 的 JSON 值无效` };
+  }
+}
+
+function compileModelMatchers(
+  drafts: ModelMatcherDraft[],
+  ruleIdx: number,
+): { ok: true; models: CpaPayloadModelMatcher[] } | { ok: false; error: string } {
+  const ruleLabel = `规则 #${ruleIdx + 1}`;
+  const models: CpaPayloadModelMatcher[] = [];
+
+  for (const m of drafts) {
+    const name = m.name.trim();
+    if (!name) continue;
+    const matcher: CpaPayloadModelMatcher = { name };
+    if (m.protocol.trim()) matcher.protocol = m.protocol.trim();
+    if (m.fromProtocol?.trim()) matcher["from-protocol"] = m.fromProtocol.trim();
+
+    if (m.headers && m.headers.length > 0) {
+      const headers: Record<string, string> = {};
+      for (const h of m.headers) {
+        const key = h.name.trim();
+        if (key) headers[key] = h.value;
+      }
+      if (Object.keys(headers).length > 0) matcher.headers = headers;
+    }
+
+    if (m.match && m.match.length > 0) {
+      const conds: Array<Record<string, unknown>> = [];
+      for (const c of m.match) {
+        const path = c.path.trim();
+        if (!path) continue;
+        if (!isValidPayloadJsonPath(path)) {
+          return {
+            ok: false,
+            error: `${ruleLabel} match 条件包含非法 JSON 路径 "${path}"`,
+          };
+        }
+        const parsed = parseTypedParamValue(c, `${ruleLabel} match`);
+        if (!parsed.ok) return parsed;
+        conds.push({ [path]: parsed.value });
+      }
+      if (conds.length > 0) matcher.match = conds;
+    }
+
+    if (m.notMatch && m.notMatch.length > 0) {
+      const conds: Array<Record<string, unknown>> = [];
+      for (const c of m.notMatch) {
+        const path = c.path.trim();
+        if (!path) continue;
+        if (!isValidPayloadJsonPath(path)) {
+          return {
+            ok: false,
+            error: `${ruleLabel} not-match 条件包含非法 JSON 路径 "${path}"`,
+          };
+        }
+        const parsed = parseTypedParamValue(c, `${ruleLabel} not-match`);
+        if (!parsed.ok) return parsed;
+        conds.push({ [path]: parsed.value });
+      }
+      if (conds.length > 0) matcher["not-match"] = conds;
+    }
+
+    if (m.exist?.trim()) {
+      const paths = m.exist
+        .split(/[\n,]/)
+        .map((p) => p.trim())
+        .filter(Boolean);
+      for (const p of paths) {
+        if (!isValidPayloadJsonPath(p)) {
+          return {
+            ok: false,
+            error: `${ruleLabel} exist 包含非法 JSON 路径 "${p}"`,
+          };
+        }
+      }
+      if (paths.length > 0) matcher.exist = paths;
+    }
+
+    if (m.notExist?.trim()) {
+      const paths = m.notExist
+        .split(/[\n,]/)
+        .map((p) => p.trim())
+        .filter(Boolean);
+      for (const p of paths) {
+        if (!isValidPayloadJsonPath(p)) {
+          return {
+            ok: false,
+            error: `${ruleLabel} not-exist 包含非法 JSON 路径 "${p}"`,
+          };
+        }
+      }
+      if (paths.length > 0) matcher["not-exist"] = paths;
+    }
+
+    models.push(matcher);
+  }
+
+  if (models.length === 0) {
+    return {
+      ok: false,
+      error: `${ruleLabel} 至少需要一个模型匹配表达式`,
+    };
+  }
+  return { ok: true, models };
 }
 
 export function compilePayloadRulesSection(
@@ -124,18 +335,9 @@ export function compilePayloadRulesSection(
     const out: CpaPayloadFilterRule[] = [];
     for (let idx = 0; idx < drafts.length; idx += 1) {
       const rule = drafts[idx];
-      const models: CpaPayloadModelMatcher[] = rule.models
-        .map((m) => ({
-          name: m.name.trim(),
-          ...(m.protocol.trim() ? { protocol: m.protocol.trim() } : {}),
-        }))
-        .filter((m) => m.name.length > 0);
-      if (models.length === 0) {
-        return {
-          ok: false,
-          error: `规则 #${idx + 1} 至少需要一个模型匹配表达式`,
-        };
-      }
+      const compiledModels = compileModelMatchers(rule.models, idx);
+      if (!compiledModels.ok) return compiledModels;
+
       const paths = rule.filterPaths
         .split(/[\n,]/)
         .map((p) => p.trim())
@@ -154,7 +356,7 @@ export function compilePayloadRulesSection(
           };
         }
       }
-      out.push({ models, params: paths });
+      out.push({ models: compiledModels.models, params: paths });
     }
     return { ok: true, value: out };
   }
@@ -163,18 +365,9 @@ export function compilePayloadRulesSection(
   const out: Array<CpaPayloadRule | CpaPayloadRawRule> = [];
   for (let idx = 0; idx < drafts.length; idx += 1) {
     const rule = drafts[idx];
-    const models: CpaPayloadModelMatcher[] = rule.models
-      .map((m) => ({
-        name: m.name.trim(),
-        ...(m.protocol.trim() ? { protocol: m.protocol.trim() } : {}),
-      }))
-      .filter((m) => m.name.length > 0);
-    if (models.length === 0) {
-      return {
-        ok: false,
-        error: `规则 #${idx + 1} 至少需要一个模型匹配表达式`,
-      };
-    }
+    const compiledModels = compileModelMatchers(rule.models, idx);
+    if (!compiledModels.ok) return compiledModels;
+
     const params: Record<string, unknown> = {};
     for (const entry of rule.params) {
       const path = entry.path.trim();
@@ -197,36 +390,9 @@ export function compilePayloadRulesSection(
         }
         params[path] = rawText;
       } else {
-        if (entry.kind === "string") {
-          params[path] = entry.value;
-        } else if (entry.kind === "number") {
-          const n = Number(entry.value.trim());
-          if (!Number.isFinite(n)) {
-            return {
-              ok: false,
-              error: `规则 #${idx + 1} 路径 "${path}" 不是有效数字`,
-            };
-          }
-          params[path] = n;
-        } else if (entry.kind === "boolean") {
-          const lower = entry.value.trim().toLowerCase();
-          if (lower !== "true" && lower !== "false") {
-            return {
-              ok: false,
-              error: `规则 #${idx + 1} 路径 "${path}" 布尔值需为 true 或 false`,
-            };
-          }
-          params[path] = lower === "true";
-        } else {
-          try {
-            params[path] = JSON.parse(entry.value);
-          } catch {
-            return {
-              ok: false,
-              error: `规则 #${idx + 1} 路径 "${path}" 的 JSON 值无效`,
-            };
-          }
-        }
+        const parsed = parseTypedParamValue(entry, `规则 #${idx + 1}`);
+        if (!parsed.ok) return parsed;
+        params[path] = parsed.value;
       }
     }
     if (Object.keys(params).length === 0) {
@@ -235,7 +401,7 @@ export function compilePayloadRulesSection(
         error: `规则 #${idx + 1} 至少需要一条参数规则`,
       };
     }
-    out.push({ models, params } as CpaPayloadRule);
+    out.push({ models: compiledModels.models, params } as CpaPayloadRule);
   }
   return { ok: true, value: out as CpaPayloadRule[] };
 }
@@ -258,6 +424,9 @@ export function CpaPayloadRulesEditor({
     filter: [],
   });
   const [dirty, setDirty] = useState(false);
+  const [expandedMatchers, setExpandedMatchers] = useState<
+    Record<string, boolean>
+  >({});
 
   useEffect(() => {
     if (dirty) return;
@@ -280,6 +449,23 @@ export function CpaPayloadRulesEditor({
       [activeTab]: updater(prev[activeTab]),
     }));
     setDirty(true);
+  };
+
+  const updateMatcher = (
+    ruleIdx: number,
+    mIdx: number,
+    updater: (m: ModelMatcherDraft) => ModelMatcherDraft,
+  ) => {
+    updateCurrentRules((prev) =>
+      prev.map((r, i) =>
+        i === ruleIdx
+          ? {
+              ...r,
+              models: r.models.map((m, j) => (j === mIdx ? updater(m) : m)),
+            }
+          : r,
+      ),
+    );
   };
 
   const handleAddRule = () => {
@@ -435,11 +621,12 @@ export function CpaPayloadRulesEditor({
               </div>
 
               {/* Models matchers */}
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-medium text-fg-3">
                     {t("cpaPayload.modelsMatch", {
-                      defaultValue: "匹配模型与协议（支持通配符 *）",
+                      defaultValue:
+                        "匹配模型、协议与高级条件（支持通配符 *、from-protocol / headers / match / exist）",
                     })}
                   </span>
                   <Button
@@ -466,84 +653,364 @@ export function CpaPayloadRulesEditor({
                   </Button>
                 </div>
 
-                {rule.models.map((matcher, mIdx) => (
-                  <div key={mIdx} className="flex items-center gap-2">
-                    <Input
-                      value={matcher.name}
-                      disabled={disabled}
-                      onChange={(e) =>
-                        updateCurrentRules((prev) =>
-                          prev.map((r, i) =>
-                            i === ruleIdx
-                              ? {
-                                  ...r,
-                                  models: r.models.map((m, j) =>
-                                    j === mIdx
-                                      ? { ...m, name: e.target.value }
-                                      : m,
-                                  ),
-                                }
-                              : r,
-                          ),
-                        )
-                      }
-                      placeholder="claude-* / gpt-5* / *"
-                      className="h-7 flex-1 font-mono text-xs"
-                    />
-                    <select
-                      aria-label="Protocol"
-                      value={matcher.protocol}
-                      disabled={disabled}
-                      onChange={(e) =>
-                        updateCurrentRules((prev) =>
-                          prev.map((r, i) =>
-                            i === ruleIdx
-                              ? {
-                                  ...r,
-                                  models: r.models.map((m, j) =>
-                                    j === mIdx
-                                      ? { ...m, protocol: e.target.value }
-                                      : m,
-                                  ),
-                                }
-                              : r,
-                          ),
-                        )
-                      }
-                      className="h-7 rounded-control border border-border-strong bg-surface px-2 font-mono text-xs text-fg-1"
+                {rule.models.map((matcher, mIdx) => {
+                  const matcherKey = `${activeTab}:${ruleIdx}:${mIdx}`;
+                  const advCount = countAdvancedConditions(matcher);
+                  const advExpanded = Boolean(expandedMatchers[matcherKey]);
+
+                  return (
+                    <div
+                      key={mIdx}
+                      className="space-y-2 rounded-md border border-border/70 bg-surface/60 p-2"
                     >
-                      {PROTOCOLS.map((proto) => (
-                        <option key={proto || "any"} value={proto}>
-                          {proto || "任意协议"}
-                        </option>
-                      ))}
-                    </select>
-                    {rule.models.length > 1 && (
-                      <Button
-                        variant="ghost"
-                        size="icon-compact"
-                        type="button"
-                        disabled={disabled}
-                        onClick={() =>
-                          updateCurrentRules((prev) =>
-                            prev.map((r, i) =>
-                              i === ruleIdx
-                                ? {
-                                    ...r,
-                                    models: r.models.filter(
-                                      (_, j) => j !== mIdx,
-                                    ),
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Input
+                          value={matcher.name}
+                          disabled={disabled}
+                          onChange={(e) =>
+                            updateMatcher(ruleIdx, mIdx, (m) => ({
+                              ...m,
+                              name: e.target.value,
+                            }))
+                          }
+                          placeholder="claude-* / gpt-5* / *"
+                          className="h-7 min-w-[140px] flex-1 font-mono text-xs"
+                        />
+                        <select
+                          aria-label="Protocol"
+                          value={matcher.protocol}
+                          disabled={disabled}
+                          onChange={(e) =>
+                            updateMatcher(ruleIdx, mIdx, (m) => ({
+                              ...m,
+                              protocol: e.target.value,
+                            }))
+                          }
+                          className="h-7 rounded-control border border-border-strong bg-surface px-2 font-mono text-xs text-fg-1"
+                        >
+                          {PROTOCOLS.map((proto) => (
+                            <option key={proto || "any"} value={proto}>
+                              {proto || "任意协议"}
+                            </option>
+                          ))}
+                        </select>
+                        <Button
+                          variant="ghost"
+                          size="compact"
+                          type="button"
+                          className="h-7 px-2 text-[11px]"
+                          onClick={() =>
+                            setExpandedMatchers((prev) => ({
+                              ...prev,
+                              [matcherKey]: !advExpanded,
+                            }))
+                          }
+                        >
+                          {advExpanded ? (
+                            <ChevronDown className="h-3 w-3" />
+                          ) : (
+                            <ChevronRight className="h-3 w-3" />
+                          )}
+                          <span>
+                            {t("cpaPayload.advancedConditions", {
+                              defaultValue: "高级条件",
+                            })}
+                          </span>
+                          {advCount > 0 && (
+                            <Badge
+                              variant="secondary"
+                              className="ms-1 h-4 px-1 text-[10px]"
+                            >
+                              {advCount}
+                            </Badge>
+                          )}
+                        </Button>
+                        {rule.models.length > 1 && (
+                          <Button
+                            variant="ghost"
+                            size="icon-compact"
+                            type="button"
+                            disabled={disabled}
+                            onClick={() =>
+                              updateCurrentRules((prev) =>
+                                prev.map((r, i) =>
+                                  i === ruleIdx
+                                    ? {
+                                        ...r,
+                                        models: r.models.filter(
+                                          (_, j) => j !== mIdx,
+                                        ),
+                                      }
+                                    : r,
+                                ),
+                              )
+                            }
+                          >
+                            <Trash2 className="h-3 w-3 text-fg-3" />
+                          </Button>
+                        )}
+                      </div>
+
+                      {advExpanded && (
+                        <div className="space-y-2.5 border-t border-border/60 pt-2 text-[11px]">
+                          <div className="grid gap-2 sm:grid-cols-3">
+                            <label className="space-y-1 text-fg-3">
+                              <span>from-protocol</span>
+                              <select
+                                aria-label="From Protocol"
+                                value={matcher.fromProtocol ?? ""}
+                                disabled={disabled}
+                                onChange={(e) =>
+                                  updateMatcher(ruleIdx, mIdx, (m) => ({
+                                    ...m,
+                                    fromProtocol: e.target.value,
+                                  }))
+                                }
+                                className="h-7 w-full rounded-control border border-border-strong bg-surface px-2 font-mono text-xs text-fg-1"
+                              >
+                                {PROTOCOLS.map((proto) => (
+                                  <option key={proto || "any"} value={proto}>
+                                    {proto || "不限来源协议"}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="space-y-1 text-fg-3">
+                              <span>exist (必须存在路径，逗号分隔)</span>
+                              <Input
+                                value={matcher.exist ?? ""}
+                                disabled={disabled}
+                                onChange={(e) =>
+                                  updateMatcher(ruleIdx, mIdx, (m) => ({
+                                    ...m,
+                                    exist: e.target.value,
+                                  }))
+                                }
+                                placeholder="tools, thinking.type"
+                                className="h-7 font-mono text-xs"
+                              />
+                            </label>
+                            <label className="space-y-1 text-fg-3">
+                              <span>not-exist (不可存在路径，逗号分隔)</span>
+                              <Input
+                                value={matcher.notExist ?? ""}
+                                disabled={disabled}
+                                onChange={(e) =>
+                                  updateMatcher(ruleIdx, mIdx, (m) => ({
+                                    ...m,
+                                    notExist: e.target.value,
+                                  }))
+                                }
+                                placeholder="reasoning.effort"
+                                className="h-7 font-mono text-xs"
+                              />
+                            </label>
+                          </div>
+
+                          {/* Headers */}
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-fg-3">
+                              <span>headers (请求头匹配)</span>
+                              <Button
+                                variant="ghost"
+                                size="compact"
+                                type="button"
+                                className="h-5 px-1.5 text-[10px]"
+                                disabled={disabled}
+                                onClick={() =>
+                                  updateMatcher(ruleIdx, mIdx, (m) => ({
+                                    ...m,
+                                    headers: [
+                                      ...(m.headers ?? []),
+                                      { name: "", value: "" },
+                                    ],
+                                  }))
+                                }
+                              >
+                                <Plus className="h-3 w-3" />
+                                Header
+                              </Button>
+                            </div>
+                            {(matcher.headers ?? []).map((h, hIdx) => (
+                              <div
+                                key={hIdx}
+                                className="flex items-center gap-1.5"
+                              >
+                                <Input
+                                  value={h.name}
+                                  disabled={disabled}
+                                  onChange={(e) =>
+                                    updateMatcher(ruleIdx, mIdx, (m) => ({
+                                      ...m,
+                                      headers: (m.headers ?? []).map((x, k) =>
+                                        k === hIdx
+                                          ? { ...x, name: e.target.value }
+                                          : x,
+                                      ),
+                                    }))
                                   }
-                                : r,
-                            ),
-                          )
-                        }
-                      >
-                        <Trash2 className="h-3 w-3 text-fg-3" />
-                      </Button>
-                    )}
-                  </div>
-                ))}
+                                  placeholder="X-Client-Name"
+                                  className="h-7 flex-1 font-mono text-xs"
+                                />
+                                <Input
+                                  value={h.value}
+                                  disabled={disabled}
+                                  onChange={(e) =>
+                                    updateMatcher(ruleIdx, mIdx, (m) => ({
+                                      ...m,
+                                      headers: (m.headers ?? []).map((x, k) =>
+                                        k === hIdx
+                                          ? { ...x, value: e.target.value }
+                                          : x,
+                                      ),
+                                    }))
+                                  }
+                                  placeholder="claude-code*"
+                                  className="h-7 flex-1 font-mono text-xs"
+                                />
+                                <Button
+                                  variant="ghost"
+                                  size="icon-compact"
+                                  type="button"
+                                  disabled={disabled}
+                                  onClick={() =>
+                                    updateMatcher(ruleIdx, mIdx, (m) => ({
+                                      ...m,
+                                      headers: (m.headers ?? []).filter(
+                                        (_, k) => k !== hIdx,
+                                      ),
+                                    }))
+                                  }
+                                >
+                                  <Trash2 className="h-3 w-3 text-fg-3" />
+                                </Button>
+                              </div>
+                            ))}
+                          </div>
+
+                          {/* match & not-match conditions */}
+                          {(["match", "notMatch"] as const).map((field) => {
+                            const list = matcher[field] ?? [];
+                            const fieldLabel =
+                              field === "match"
+                                ? "match (字段值匹配)"
+                                : "not-match (字段值排除)";
+                            return (
+                              <div key={field} className="space-y-1">
+                                <div className="flex items-center justify-between text-fg-3">
+                                  <span>{fieldLabel}</span>
+                                  <Button
+                                    variant="ghost"
+                                    size="compact"
+                                    type="button"
+                                    className="h-5 px-1.5 text-[10px]"
+                                    disabled={disabled}
+                                    onClick={() =>
+                                      updateMatcher(ruleIdx, mIdx, (m) => ({
+                                        ...m,
+                                        [field]: [
+                                          ...(m[field] ?? []),
+                                          {
+                                            path: "",
+                                            kind: "string" as ValueKind,
+                                            value: "",
+                                          },
+                                        ],
+                                      }))
+                                    }
+                                  >
+                                    <Plus className="h-3 w-3" />
+                                    {field === "match" ? "match" : "not-match"}
+                                  </Button>
+                                </div>
+                                {list.map((cond, cIdx) => (
+                                  <div
+                                    key={cIdx}
+                                    className="flex flex-wrap items-center gap-1.5"
+                                  >
+                                    <Input
+                                      value={cond.path}
+                                      disabled={disabled}
+                                      onChange={(e) =>
+                                        updateMatcher(ruleIdx, mIdx, (m) => ({
+                                          ...m,
+                                          [field]: (m[field] ?? []).map((x, k) =>
+                                            k === cIdx
+                                              ? { ...x, path: e.target.value }
+                                              : x,
+                                          ),
+                                        }))
+                                      }
+                                      placeholder="stream"
+                                      className="h-7 min-w-[120px] flex-1 font-mono text-xs"
+                                    />
+                                    <select
+                                      aria-label={`${field} Value Type`}
+                                      value={cond.kind}
+                                      disabled={disabled}
+                                      onChange={(e) =>
+                                        updateMatcher(ruleIdx, mIdx, (m) => ({
+                                          ...m,
+                                          [field]: (m[field] ?? []).map((x, k) =>
+                                            k === cIdx
+                                              ? {
+                                                  ...x,
+                                                  kind: e.target
+                                                    .value as ValueKind,
+                                                }
+                                              : x,
+                                          ),
+                                        }))
+                                      }
+                                      className="h-7 rounded-control border border-border-strong bg-surface px-2 font-mono text-xs text-fg-1"
+                                    >
+                                      <option value="string">string</option>
+                                      <option value="number">number</option>
+                                      <option value="boolean">boolean</option>
+                                      <option value="json">json</option>
+                                    </select>
+                                    <Input
+                                      value={cond.value}
+                                      disabled={disabled}
+                                      onChange={(e) =>
+                                        updateMatcher(ruleIdx, mIdx, (m) => ({
+                                          ...m,
+                                          [field]: (m[field] ?? []).map((x, k) =>
+                                            k === cIdx
+                                              ? { ...x, value: e.target.value }
+                                              : x,
+                                          ),
+                                        }))
+                                      }
+                                      placeholder="true"
+                                      className="h-7 min-w-[120px] flex-1 font-mono text-xs"
+                                    />
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-compact"
+                                      type="button"
+                                      disabled={disabled}
+                                      onClick={() =>
+                                        updateMatcher(ruleIdx, mIdx, (m) => ({
+                                          ...m,
+                                          [field]: (m[field] ?? []).filter(
+                                            (_, k) => k !== cIdx,
+                                          ),
+                                        }))
+                                      }
+                                    >
+                                      <Trash2 className="h-3 w-3 text-fg-3" />
+                                    </Button>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Filter paths OR Params key/value entries */}

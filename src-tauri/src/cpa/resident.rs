@@ -421,6 +421,19 @@ impl ClientKeyStore {
         self.projects.get(profile_id).map(String::as_str)
     }
 
+    pub fn contains_key(&self, candidate: &str, ignore_external_id: Option<&str>) -> bool {
+        let trimmed = candidate.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        self.agents.values().any(|k| k.trim() == trimmed)
+            || self.projects.values().any(|k| k.trim() == trimmed)
+            || self.external.iter().any(|ext| {
+                ignore_external_id.map(|id| ext.id != id).unwrap_or(true)
+                    && ext.key.trim() == trimmed
+            })
+    }
+
     pub fn all_active_keys(&self) -> Vec<String> {
         let mut keys = Vec::new();
         let mut seen = HashSet::new();
@@ -627,6 +640,20 @@ impl Default for ResidentCpaManager {
     fn default() -> Self {
         Self::new()
     }
+}
+
+fn validate_client_api_key(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("API key must not be empty".into());
+    }
+    if trimmed.len() > 256 {
+        return Err("API key must be at most 256 characters".into());
+    }
+    if !trimmed.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err("API key may only contain printable ASCII characters without spaces".into());
+    }
+    Ok(trimmed.to_string())
 }
 
 impl ResidentCpaManager {
@@ -1009,8 +1036,13 @@ impl ResidentCpaManager {
         Ok(self.client_keys().await?.external)
     }
 
-    /// Create a new external third-party client API key and hot-sync CPA `access.api-keys`.
-    pub async fn create_external_key(&self, name: &str) -> Result<ExternalClientKey, String> {
+    /// Create a new external third-party client API key (auto-generated or custom)
+    /// and hot-sync CPA `access.api-keys`.
+    pub async fn create_external_key(
+        &self,
+        name: &str,
+        custom_key: Option<&str>,
+    ) -> Result<ExternalClientKey, String> {
         let trimmed = name.trim();
         if trimmed.is_empty() {
             return Err("External API key name must not be empty".into());
@@ -1018,16 +1050,29 @@ impl ResidentCpaManager {
         if trimmed.len() > 64 {
             return Err("External API key name must be at most 64 characters".into());
         }
+        let validated_custom = match custom_key.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(raw) => Some(validate_client_api_key(raw)?),
+            None => None,
+        };
         let _guard = self.client_keys_lock.lock().await;
         let root = self.data_dir();
         let label = trimmed.to_string();
         let (created, all_keys) = tokio::task::spawn_blocking(move || {
             let mut store = load_or_init_client_keys(&root)?;
+            let key = match validated_custom {
+                Some(k) => {
+                    if store.contains_key(&k, None) {
+                        return Err("API key already exists".into());
+                    }
+                    k
+                }
+                None => generate_client_slot_key("ext"),
+            };
             let id = uuid::Uuid::new_v4().simple().to_string();
             let entry = ExternalClientKey {
                 id,
                 name: label,
-                key: generate_client_slot_key("ext"),
+                key,
                 enabled: true,
                 created_at: chrono::Utc::now().to_rfc3339(),
             };
@@ -1044,6 +1089,61 @@ impl ResidentCpaManager {
                 .await?;
         }
         Ok(created)
+    }
+
+    /// Update an external third-party client API key's name and/or secret value,
+    /// then hot-sync CPA `access.api-keys`.
+    pub async fn update_external_key(
+        &self,
+        key_id: &str,
+        name: &str,
+        new_key: Option<&str>,
+    ) -> Result<Vec<ExternalClientKey>, String> {
+        let trimmed_id = key_id.trim();
+        if trimmed_id.is_empty() {
+            return Err("External API key ID must not be empty".into());
+        }
+        let trimmed_name = name.trim();
+        if trimmed_name.is_empty() {
+            return Err("External API key name must not be empty".into());
+        }
+        if trimmed_name.len() > 64 {
+            return Err("External API key name must be at most 64 characters".into());
+        }
+        let validated_key = match new_key.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(raw) => Some(validate_client_api_key(raw)?),
+            None => None,
+        };
+        let _guard = self.client_keys_lock.lock().await;
+        let root = self.data_dir();
+        let id = trimmed_id.to_string();
+        let label = trimmed_name.to_string();
+        let (updated, all_keys) = tokio::task::spawn_blocking(move || {
+            let mut store = load_or_init_client_keys(&root)?;
+            if let Some(ref candidate) = validated_key {
+                if store.contains_key(candidate, Some(&id)) {
+                    return Err("API key already exists".into());
+                }
+            }
+            let Some(entry) = store.external.iter_mut().find(|item| item.id == id) else {
+                return Err(format!("External API key not found: {id}"));
+            };
+            entry.name = label;
+            if let Some(candidate) = validated_key {
+                entry.key = candidate;
+            }
+            save_client_keys(&root, &store)?;
+            Ok::<_, String>((store.external.clone(), store.all_active_keys()))
+        })
+        .await
+        .map_err(|e| format!("Update CPA external key: {e}"))??;
+
+        if let Ok(client) = self.management_client().await {
+            client
+                .put_config_section("access/api-keys", &json!(all_keys))
+                .await?;
+        }
+        Ok(updated)
     }
 
     /// Delete an external third-party client API key and hot-sync CPA `access.api-keys`.
@@ -1718,20 +1818,22 @@ pub(super) fn prepare_resident_config_with_api_keys(
         );
     }
 
-    // observability
+    // observability (preserve user-customized log/usage/pprof toggles across restarts)
     {
         let observability = ensure_object(root_map, "observability")?;
         let logs = ensure_object(observability, "logs")?;
         logs.entry("debug").or_insert_with(|| json!(false));
-        logs.insert("logging-to-file".into(), json!(false));
+        logs.entry("logging-to-file").or_insert_with(|| json!(false));
         logs.entry("request-log").or_insert_with(|| json!(false));
         let usage = ensure_object(observability, "usage")?;
-        usage.insert("usage-statistics-enabled".into(), json!(true));
+        usage
+            .entry("usage-statistics-enabled")
+            .or_insert_with(|| json!(true));
         usage
             .entry("redis-usage-queue-retention-seconds")
             .or_insert_with(|| json!(300));
         let pprof = ensure_object(observability, "pprof")?;
-        pprof.insert("enable".into(), json!(false));
+        pprof.entry("enable").or_insert_with(|| json!(false));
     }
 
     // plugins
@@ -2901,5 +3003,82 @@ mod tests {
 
         manager.stop().await.unwrap();
         server.abort();
+    }
+
+    #[tokio::test]
+    async fn external_keys_support_custom_values_updates_and_duplicate_rejection() {
+        let temp = tempfile::tempdir().unwrap();
+        let manager = ResidentCpaManager::with_root_and_config(
+            temp.path().join("cpa"),
+            None,
+            CpaServerConfig::default(),
+        );
+
+        let custom = manager
+            .create_external_key("Cursor", Some("sk-custom-cursor-123"))
+            .await
+            .unwrap();
+        assert_eq!(custom.name, "Cursor");
+        assert_eq!(custom.key, "sk-custom-cursor-123");
+
+        // Reject duplicate key
+        let dup_err = manager
+            .create_external_key("Duplicate", Some("sk-custom-cursor-123"))
+            .await
+            .unwrap_err();
+        assert!(dup_err.contains("already exists"));
+
+        // Reject whitespace / invalid charset
+        let bad_err = manager
+            .create_external_key("Invalid", Some("sk-bad key with space"))
+            .await
+            .unwrap_err();
+        assert!(bad_err.contains("printable ASCII"));
+
+        // Auto-generate when key is None
+        let auto = manager.create_external_key("Cline", None).await.unwrap();
+        assert!(auto.key.starts_with("sk-ap-ext-"));
+
+        // Update name and rotate key
+        let updated = manager
+            .update_external_key(&custom.id, "Cursor Pro", Some("sk-rotated-cursor-456"))
+            .await
+            .unwrap();
+        let found = updated.iter().find(|k| k.id == custom.id).unwrap();
+        assert_eq!(found.name, "Cursor Pro");
+        assert_eq!(found.key, "sk-rotated-cursor-456");
+
+        // Duplicate key rejected on update
+        let dup_update_err = manager
+            .update_external_key(&custom.id, "Cursor Pro", Some(&auto.key))
+            .await
+            .unwrap_err();
+        assert!(dup_update_err.contains("already exists"));
+    }
+
+    #[test]
+    fn prepare_resident_config_preserves_user_observability_toggles() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("cpa");
+        let cfg = CpaServerConfig::default();
+        let keys = vec!["sk-ap-claude-aaaaaaaaaaaaaaaa".to_string()];
+
+        let cfg_path = prepare_resident_config(&root, &cfg, &keys, "mgmt-1", None).unwrap();
+        let mut doc: Value = serde_yaml::from_str(&fs::read_to_string(&cfg_path).unwrap()).unwrap();
+        doc["observability"]["logs"]["logging-to-file"] = json!(true);
+        doc["observability"]["pprof"]["enable"] = json!(true);
+        doc["observability"]["pprof"]["addr"] = json!("127.0.0.1:8316");
+        doc["observability"]["usage"]["usage-statistics-enabled"] = json!(false);
+        fs::write(&cfg_path, yaml(&doc).unwrap()).unwrap();
+
+        prepare_resident_config(&root, &cfg, &keys, "mgmt-2", None).unwrap();
+        let after: Value = serde_yaml::from_str(&fs::read_to_string(&cfg_path).unwrap()).unwrap();
+        assert_eq!(after["observability"]["logs"]["logging-to-file"], true);
+        assert_eq!(after["observability"]["pprof"]["enable"], true);
+        assert_eq!(after["observability"]["pprof"]["addr"], "127.0.0.1:8316");
+        assert_eq!(
+            after["observability"]["usage"]["usage-statistics-enabled"],
+            false
+        );
     }
 }

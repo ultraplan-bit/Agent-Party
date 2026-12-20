@@ -375,13 +375,31 @@ pub async fn list_cpa_external_keys(
     state.resident_cpa.list_external_keys().await
 }
 
-/// 创建新的外部第三方工具 API Key 并热同步到 CPA `access.api-keys`。
+/// 创建新的外部第三方工具 API Key（支持自定义值或自动生成）并热同步到 CPA `access.api-keys`。
 #[tauri::command]
 pub async fn create_cpa_external_key(
     state: tauri::State<'_, AppState>,
     name: String,
+    key: Option<String>,
 ) -> Result<ExternalClientKey, String> {
-    state.resident_cpa.create_external_key(&name).await
+    state
+        .resident_cpa
+        .create_external_key(&name, key.as_deref())
+        .await
+}
+
+/// 更新外部第三方工具 API Key（修改备注名称和/或轮换密钥值）并热同步到 CPA `access.api-keys`。
+#[tauri::command]
+pub async fn update_cpa_external_key(
+    state: tauri::State<'_, AppState>,
+    key_id: String,
+    name: String,
+    key: Option<String>,
+) -> Result<Vec<ExternalClientKey>, String> {
+    state
+        .resident_cpa
+        .update_external_key(&key_id, &name, key.as_deref())
+        .await
 }
 
 /// 删除外部第三方工具 API Key 并热同步到 CPA `access.api-keys`。

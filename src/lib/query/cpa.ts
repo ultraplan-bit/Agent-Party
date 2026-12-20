@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   cpaApi,
+  cpaAccessApiKeysQueryKey,
   cpaAgentRouteConfigQueryKey,
   cpaApiKeyGroupsQueryKey,
   cpaCoreQueryKey,
@@ -280,9 +281,36 @@ export function useCpaExternalKeys(enabled = true) {
 export function useCreateCpaExternalKey() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (name: string) => cpaApi.createExternalKey(name),
+    mutationFn: (
+      input: string | { name: string; key?: string | null },
+    ) =>
+      typeof input === "string"
+        ? cpaApi.createExternalKey(input)
+        : cpaApi.createExternalKey(input.name, input.key),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: cpaExternalKeysQueryKey });
+      void client.invalidateQueries({ queryKey: cpaAccessApiKeysQueryKey });
+      void client.invalidateQueries({ queryKey: cpaFullConfigQueryKey });
+    },
+  });
+}
+
+export function useUpdateCpaExternalKey() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      keyId,
+      name,
+      key,
+    }: {
+      keyId: string;
+      name: string;
+      key?: string | null;
+    }) => cpaApi.updateExternalKey(keyId, name, key),
+    onSuccess: (updated) => {
+      client.setQueryData(cpaExternalKeysQueryKey, updated);
+      void client.invalidateQueries({ queryKey: cpaAccessApiKeysQueryKey });
+      void client.invalidateQueries({ queryKey: cpaFullConfigQueryKey });
     },
   });
 }
@@ -293,6 +321,8 @@ export function useDeleteCpaExternalKey() {
     mutationFn: (keyId: string) => cpaApi.deleteExternalKey(keyId),
     onSuccess: (remaining) => {
       client.setQueryData(cpaExternalKeysQueryKey, remaining);
+      void client.invalidateQueries({ queryKey: cpaAccessApiKeysQueryKey });
+      void client.invalidateQueries({ queryKey: cpaFullConfigQueryKey });
     },
   });
 }
@@ -304,7 +334,51 @@ export function useToggleCpaExternalKey() {
       cpaApi.toggleExternalKey(keyId, enabled),
     onSuccess: (updated) => {
       client.setQueryData(cpaExternalKeysQueryKey, updated);
+      void client.invalidateQueries({ queryKey: cpaAccessApiKeysQueryKey });
+      void client.invalidateQueries({ queryKey: cpaFullConfigQueryKey });
     },
+  });
+}
+
+export function useCpaAccessApiKeys(enabled = true) {
+  return useQuery({
+    queryKey: cpaAccessApiKeysQueryKey,
+    queryFn: cpaApi.listAccessApiKeys,
+    enabled,
+    retry: false,
+  });
+}
+
+export function useReplaceCpaAccessApiKeys() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      keys,
+      etag,
+    }: {
+      keys: string[];
+      etag?: string | null;
+    }) => cpaApi.replaceAccessApiKeys(keys, etag),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: cpaAccessApiKeysQueryKey });
+      void client.invalidateQueries({ queryKey: cpaFullConfigQueryKey });
+    },
+  });
+}
+
+export function useResetAllCpaCooldowns() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => cpaApi.resetAllCooldowns(),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: cpaCredentialsQueryKey });
+    },
+  });
+}
+
+export function useReleaseAllCpaSessionAffinity() {
+  return useMutation({
+    mutationFn: () => cpaApi.releaseAllSessionAffinity(),
   });
 }
 

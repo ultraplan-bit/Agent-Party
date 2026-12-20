@@ -26,6 +26,7 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::set_cpa_agent_route_config,
         commands::list_cpa_external_keys,
         commands::create_cpa_external_key,
+        commands::update_cpa_external_key,
         commands::delete_cpa_external_key,
         commands::toggle_cpa_external_key,
         commands::get_providers,

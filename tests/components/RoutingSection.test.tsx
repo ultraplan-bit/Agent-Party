@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RoutingSection } from "@/components/settings/sections/RoutingSection";
 import type { AppMode } from "@/types/proxy";
@@ -28,7 +28,22 @@ const state = vi.hoisted(() => ({
     queryKey: ["providers", app],
   })),
   updateRouting: vi.fn(),
+  patchConfig: vi.fn(),
   createExternalKey: vi.fn(),
+  updateExternalKey: vi.fn(),
+  replaceAccessKeys: vi.fn(),
+  resetAllCooldowns: vi.fn(),
+  releaseAllAffinity: vi.fn(),
+  accessApiKeys: { keys: [] as string[], etag: '"etag-1"' as string | null },
+  serverConfig: {
+    mode: "local" as "local" | "remote",
+    listenAddress: "127.0.0.1",
+    listenPort: 8317,
+    remoteManagementUrl: null as string | null,
+    remoteManagementKey: null as string | null,
+    remoteInferenceUrl: null as string | null,
+    remoteClientApiKey: null as string | null,
+  },
   stopWithRestore: vi.fn(),
 }));
 
@@ -65,11 +80,26 @@ vi.mock("@/lib/query/cpa", () => ({
       cooldown: { "disable-cooling": false },
     },
   }),
-  useCpaFullConfig: () => ({ data: { config: {}, etag: null } }),
-  usePatchCpaConfig: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCpaFullConfig: () => ({
+    data: { config: {}, etag: null },
+    isFetching: false,
+    refetch: vi.fn(),
+  }),
+  usePatchCpaConfig: () => ({
+    mutateAsync: state.patchConfig,
+    isPending: false,
+  }),
   usePutCpaFullConfig: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useUpdateCpaRoutingConfig: () => ({
     mutateAsync: state.updateRouting,
+    isPending: false,
+  }),
+  useResetAllCpaCooldowns: () => ({
+    mutateAsync: state.resetAllCooldowns,
+    isPending: false,
+  }),
+  useReleaseAllCpaSessionAffinity: () => ({
+    mutateAsync: state.releaseAllAffinity,
     isPending: false,
   }),
   useCpaExternalKeys: () => ({ data: [] }),
@@ -77,10 +107,33 @@ vi.mock("@/lib/query/cpa", () => ({
     mutateAsync: state.createExternalKey,
     isPending: false,
   }),
-  useDeleteCpaExternalKey: () => ({ mutate: vi.fn(), isPending: false }),
+  useUpdateCpaExternalKey: () => ({
+    mutateAsync: state.updateExternalKey,
+    isPending: false,
+  }),
+  useDeleteCpaExternalKey: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
   useToggleCpaExternalKey: () => ({ mutate: vi.fn(), isPending: false }),
+  useCpaAccessApiKeys: () => ({
+    data: state.accessApiKeys,
+    isPending: false,
+    isFetching: false,
+    refetch: vi.fn(),
+  }),
+  useReplaceCpaAccessApiKeys: () => ({
+    mutateAsync: state.replaceAccessKeys,
+    isPending: false,
+  }),
+  useCpaResidentServerConfig: () => ({ data: state.serverConfig }),
+  useSetCpaResidentServerConfig: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
 }));
 vi.mock("@/lib/api/cpa", () => ({
+  CPA_MANAGED_ROUTE_ID: "__cpa_managed__",
   cpaApi: {
     fetchObservabilityLogs: vi.fn().mockResolvedValue({
       lines: [
@@ -113,6 +166,16 @@ describe("RoutingSection unified CPA routing & gateway settings", () => {
     state.modes = {};
     state.resident = {
       ...state.resident,
+      mode: "local",
+      remoteUrl: null,
+      capabilities: {
+        restart: true,
+        repair: true,
+        localPluginInstall: true,
+        listenConfig: true,
+        externalKeys: true,
+        localLogFile: true,
+      },
       host: "127.0.0.1",
       port: 8317,
       configuredHost: "127.0.0.1",
@@ -120,9 +183,15 @@ describe("RoutingSection unified CPA routing & gateway settings", () => {
       running: true,
     };
     state.clientHost = "";
+    state.accessApiKeys = { keys: [], etag: '"etag-1"' };
     state.providersQueryOptions.mockClear();
     state.updateRouting.mockReset().mockResolvedValue(undefined);
+    state.patchConfig.mockReset().mockResolvedValue(undefined);
     state.createExternalKey.mockReset();
+    state.updateExternalKey.mockReset();
+    state.replaceAccessKeys.mockReset().mockResolvedValue(undefined);
+    state.resetAllCooldowns.mockReset().mockResolvedValue(undefined);
+    state.releaseAllAffinity.mockReset().mockResolvedValue({ removed: 2 });
     state.stopWithRestore.mockReset();
   });
 
@@ -195,5 +264,68 @@ describe("RoutingSection unified CPA routing & gateway settings", () => {
       screen.getByRole("button", { name: "对比变更并保存" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("opens Visual Config tab and patches dirty CPA v8 fields", async () => {
+    render(<RoutingSection onOpenApp={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("tab", { name: "完整配置" }));
+    const proxyInput = screen.getByPlaceholderText("socks5://127.0.0.1:1080");
+    fireEvent.change(proxyInput, {
+      target: { value: "http://127.0.0.1:7890" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "仅禁对话" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+    await waitFor(() =>
+      expect(state.patchConfig).toHaveBeenCalledWith({
+        requests: { "proxy-url": "http://127.0.0.1:7890" },
+        multimedia: { "disable-image-generation": "chat" },
+      }),
+    );
+  });
+
+  it("manages remote CPA access.api-keys directly in remote mode", async () => {
+    state.resident = {
+      ...state.resident,
+      mode: "remote",
+      remoteUrl: "https://cpa.remote.example.com",
+      capabilities: {
+        restart: false,
+        repair: false,
+        localPluginInstall: false,
+        listenConfig: false,
+        externalKeys: false,
+        localLogFile: false,
+      },
+    };
+    state.accessApiKeys = { keys: ["sk-remote-existing-123456"], etag: '"e2"' };
+    state.serverConfig = {
+      ...state.serverConfig,
+      mode: "remote",
+      remoteManagementUrl: "https://cpa.remote.example.com",
+      remoteManagementKey: "mgmt-secret",
+      remoteClientApiKey: "sk-remote-existing-123456",
+    };
+
+    render(<RoutingSection onOpenApp={vi.fn()} />);
+
+    expect(
+      screen.getByText("远程 CPA 客户端访问密钥（access.api-keys）"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("当前本机使用")).toBeInTheDocument();
+
+    const keyInput = screen.getByPlaceholderText(
+      "输入自定义 API Key 或点击右侧随机生成",
+    );
+    fireEvent.change(keyInput, { target: { value: "sk-new-remote-key-99" } });
+    fireEvent.click(screen.getByRole("button", { name: "添加密钥" }));
+
+    await waitFor(() =>
+      expect(state.replaceAccessKeys).toHaveBeenCalledWith({
+        keys: ["sk-remote-existing-123456", "sk-new-remote-key-99"],
+        etag: '"e2"',
+      }),
+    );
   });
 });
