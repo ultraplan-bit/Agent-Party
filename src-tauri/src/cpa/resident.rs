@@ -16,7 +16,7 @@ use std::{
     time::Duration,
 };
 
-use process_wrap::tokio::TokioChildWrapper;
+use crate::tool_runtime::managed_child::ManagedChild;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use tokio::{
@@ -28,8 +28,8 @@ use tokio::{
 use super::{
     install, private_dir,
     runtime::{
-        build_local_http_client, read_sanitized_log_tail, rotate_log_if_needed, spawn_cpa_child,
-        yaml, CpaManagementClient,
+        build_local_http_client, build_remote_http_client, read_sanitized_log_tail,
+        rotate_log_if_needed, spawn_cpa_child, yaml, CpaManagementClient,
     },
     CORE_VERSION,
 };
@@ -55,52 +55,245 @@ pub const BUILTIN_CLIENT_SLOTS: &[&str] = &[
 const LOG_ROTATE_BYTES: u64 = 5 * 1024 * 1024;
 const READY_TIMEOUT: Duration = Duration::from_secs(20);
 const HEALTH_POLL_INTERVAL: Duration = Duration::from_secs(2);
+const REMOTE_HEALTH_POLL_INTERVAL: Duration = Duration::from_secs(30);
 const USAGE_POLL_INTERVAL: Duration = Duration::from_secs(5);
 const HEALTHY_BACKOFF_RESET: Duration = Duration::from_secs(60);
 const MAX_RESTART_BACKOFF: Duration = Duration::from_secs(30);
 const STOP_TIMEOUT: Duration = Duration::from_secs(8);
 
-/// Persistent listen address and port configuration for the resident CPA daemon.
+static ACTIVE_REMOTE_CLIENT_KEYS: std::sync::OnceLock<std::sync::RwLock<HashSet<String>>> =
+    std::sync::OnceLock::new();
+
+fn active_remote_client_keys() -> &'static std::sync::RwLock<HashSet<String>> {
+    ACTIVE_REMOTE_CLIENT_KEYS.get_or_init(|| std::sync::RwLock::new(HashSet::new()))
+}
+
+fn default_listen_host() -> String {
+    DEFAULT_LISTEN_HOST.to_string()
+}
+
+fn default_listen_port() -> u16 {
+    DEFAULT_LISTEN_PORT
+}
+
+/// Connection mode for the CPA engine managed by Agent Party.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CpaConnectionMode {
+    #[default]
+    Local,
+    Remote,
+}
+
+/// Persistent connection configuration for either the local resident CPA daemon
+/// or a remote CPA v8 instance.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CpaServerConfig {
+    #[serde(default)]
+    pub mode: CpaConnectionMode,
+    #[serde(default = "default_listen_host")]
     pub listen_address: String,
+    #[serde(default = "default_listen_port")]
     pub listen_port: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_management_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_management_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_inference_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_client_api_key: Option<String>,
+    #[serde(default)]
+    pub sync_provider_pool: bool,
+    #[serde(default)]
+    pub drain_usage_queue: bool,
 }
 
 impl Default for CpaServerConfig {
     fn default() -> Self {
         Self {
+            mode: CpaConnectionMode::Local,
             listen_address: DEFAULT_LISTEN_HOST.to_string(),
             listen_port: DEFAULT_LISTEN_PORT,
+            remote_management_url: None,
+            remote_management_key: None,
+            remote_inference_url: None,
+            remote_client_api_key: None,
+            sync_provider_pool: false,
+            drain_usage_queue: false,
         }
     }
 }
 
+fn normalize_remote_url(raw: &str, field_name: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(format!("{field_name} must not be empty"));
+    }
+    let parsed = url::Url::parse(trimmed)
+        .map_err(|_| format!("{field_name} must be a valid http(s) URL"))?;
+    if !matches!(parsed.scheme(), "http" | "https")
+        || parsed.host_str().is_none()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.query().is_some()
+        || parsed.fragment().is_some()
+    {
+        return Err(format!(
+            "{field_name} must be an HTTP(S) URL without embedded credentials, query, or fragment"
+        ));
+    }
+    let normalized = trimmed.trim_end_matches('/').to_string();
+    let normalized = normalized
+        .strip_suffix("/v8/management")
+        .unwrap_or(&normalized)
+        .trim_end_matches('/')
+        .to_string();
+    Ok(normalized)
+}
+
+fn normalize_optional_secret(raw: Option<String>) -> Option<String> {
+    raw.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+pub(crate) fn register_active_remote_client_key(key: &str) {
+    let trimmed = key.trim();
+    if trimmed.is_empty() || trimmed == crate::live::project::claude::PROXY_TOKEN_PLACEHOLDER {
+        return;
+    }
+    if let Ok(mut guard) = active_remote_client_keys().write() {
+        guard.insert(trimmed.to_string());
+    }
+}
+
+pub(crate) fn update_active_remote_client_key(cfg: &CpaServerConfig) {
+    if let Some(key) = cfg.remote_client_api_key.as_deref() {
+        register_active_remote_client_key(key);
+    }
+}
+
+pub(crate) fn is_active_remote_client_key(value: &str) -> bool {
+    let candidate = value.trim();
+    if candidate.is_empty() {
+        return false;
+    }
+    active_remote_client_keys()
+        .read()
+        .ok()
+        .map(|guard| guard.contains(candidate))
+        .unwrap_or(false)
+}
+
 impl CpaServerConfig {
     pub fn validated(self) -> Result<Self, String> {
-        let trimmed = self.listen_address.trim();
-        let normalized_host = if trimmed.eq_ignore_ascii_case("localhost") {
-            "127.0.0.1".to_string()
-        } else {
-            let ip = IpAddr::from_str(trimmed).map_err(|_| {
-                "CPA listen address must be a valid IP address (such as 127.0.0.1, ::1, or 0.0.0.0)"
-                    .to_string()
-            })?;
-            if !ip.is_loopback() && !ip.is_unspecified() {
-                return Err(
-                    "CPA listen address must be loopback or a wildcard address (127.0.0.1, ::1, 0.0.0.0, or ::); concrete non-loopback addresses are unsupported because management access is local-only".into(),
-                );
-            }
-            ip.to_string()
+        let remote_management_key = normalize_optional_secret(self.remote_management_key);
+        let remote_client_api_key = normalize_optional_secret(self.remote_client_api_key);
+        let remote_management_url = match self
+            .remote_management_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            Some(url) => Some(normalize_remote_url(url, "Remote CPA management URL")?),
+            None => None,
         };
-        if self.listen_port < 1024 {
-            return Err("CPA listen port must be between 1024 and 65535".into());
-        }
+        let remote_inference_url = match self
+            .remote_inference_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            Some(url) => Some(normalize_remote_url(url, "Remote CPA inference URL")?),
+            None => None,
+        };
+
+        let (normalized_host, normalized_port) = match self.mode {
+            CpaConnectionMode::Local => {
+                let trimmed = self.listen_address.trim();
+                let host = if trimmed.eq_ignore_ascii_case("localhost") {
+                    "127.0.0.1".to_string()
+                } else {
+                    let ip = IpAddr::from_str(trimmed).map_err(|_| {
+                        "CPA listen address must be a valid IP address (such as 127.0.0.1, ::1, or 0.0.0.0)"
+                            .to_string()
+                    })?;
+                    if !ip.is_loopback() && !ip.is_unspecified() {
+                        return Err(
+                            "CPA listen address must be loopback or a wildcard address (127.0.0.1, ::1, 0.0.0.0, or ::); concrete non-loopback addresses are unsupported because management access is local-only".into(),
+                        );
+                    }
+                    ip.to_string()
+                };
+                if self.listen_port < 1024 {
+                    return Err("CPA listen port must be between 1024 and 65535".into());
+                }
+                (host, self.listen_port)
+            }
+            CpaConnectionMode::Remote => {
+                if remote_management_url.is_none() {
+                    return Err("Remote CPA management URL is required in remote mode".into());
+                }
+                if remote_management_key.is_none() {
+                    return Err("Remote CPA management key is required in remote mode".into());
+                }
+                let host = if self.listen_address.trim().is_empty() {
+                    DEFAULT_LISTEN_HOST.to_string()
+                } else {
+                    self.listen_address.trim().to_string()
+                };
+                let port = if self.listen_port >= 1024 {
+                    self.listen_port
+                } else {
+                    DEFAULT_LISTEN_PORT
+                };
+                (host, port)
+            }
+        };
+
         Ok(Self {
+            mode: self.mode,
             listen_address: normalized_host,
-            listen_port: self.listen_port,
+            listen_port: normalized_port,
+            remote_management_url,
+            remote_management_key,
+            remote_inference_url,
+            remote_client_api_key,
+            sync_provider_pool: self.sync_provider_pool,
+            drain_usage_queue: self.drain_usage_queue,
         })
+    }
+
+    pub fn is_remote(&self) -> bool {
+        self.mode == CpaConnectionMode::Remote
+    }
+
+    pub fn effective_remote_inference_url(&self) -> Option<String> {
+        self.remote_inference_url
+            .clone()
+            .or_else(|| self.remote_management_url.clone())
+    }
+
+    pub fn capabilities(&self) -> ResidentCpaCapabilities {
+        if self.is_remote() {
+            ResidentCpaCapabilities {
+                restart: false,
+                repair: false,
+                local_plugin_install: false,
+                listen_config: false,
+                external_keys: false,
+                local_log_file: false,
+            }
+        } else {
+            ResidentCpaCapabilities {
+                restart: true,
+                repair: true,
+                local_plugin_install: true,
+                listen_config: true,
+                external_keys: true,
+                local_log_file: true,
+            }
+        }
     }
 
     pub fn bind_socket_addr(&self) -> Result<SocketAddr, String> {
@@ -295,12 +488,36 @@ struct RuntimeMeta {
     management_key: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResidentCpaCapabilities {
+    pub restart: bool,
+    pub repair: bool,
+    pub local_plugin_install: bool,
+    pub listen_config: bool,
+    pub external_keys: bool,
+    pub local_log_file: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CpaRemoteTestResult {
+    pub ok: bool,
+    pub version: Option<String>,
+    pub plugin_support: bool,
+    pub plugins_enabled: bool,
+    pub message: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResidentCpaStatus {
     /// `"stopped"` | `"starting"` | `"running"` | `"error"`
     pub state: String,
     pub running: bool,
+    pub mode: CpaConnectionMode,
+    pub remote_url: Option<String>,
+    pub capabilities: ResidentCpaCapabilities,
     pub version: Option<String>,
     pub host: Option<String>,
     pub port: Option<u16>,
@@ -350,6 +567,14 @@ impl ResidentState {
         ResidentCpaStatus {
             state: self.state.clone(),
             running: self.state == "running" && live.is_some(),
+            mode: server_config.mode,
+            remote_url: server_config.is_remote().then(|| {
+                server_config
+                    .effective_remote_inference_url()
+                    .or_else(|| server_config.remote_management_url.clone())
+                    .unwrap_or_default()
+            }),
+            capabilities: server_config.capabilities(),
             version: live.map(|s| s.version.clone()),
             host: live.map(|s| s.host.clone()),
             port: live.map(|s| s.port),
@@ -372,7 +597,7 @@ struct SupervisorHandle {
 }
 
 struct SpawnedResident {
-    child: Box<dyn TokioChildWrapper>,
+    child: ManagedChild,
     session: LiveSession,
 }
 
@@ -421,6 +646,7 @@ impl ResidentCpaManager {
         server_config: CpaServerConfig,
     ) -> Self {
         let validated = server_config.validated().unwrap_or_default();
+        update_active_remote_client_key(&validated);
         Self {
             root_dir: None,
             binary_override: None,
@@ -496,24 +722,31 @@ impl ResidentCpaManager {
         self.server_config.read().await.clone()
     }
 
-    /// Update the configured listen host/port in memory without starting the daemon.
+    /// Update the configured connection settings in memory without starting the daemon.
     pub async fn set_server_config_only(&self, config: CpaServerConfig) -> Result<(), String> {
         let validated = config.validated()?;
+        update_active_remote_client_key(&validated);
         *self.server_config.write().await = validated;
         Ok(())
     }
 
-    /// Update the configured listen host/port and restart the resident daemon if it is
-    /// already running (or attempted to run), returning the updated status snapshot.
+    /// Update the configured connection settings and restart/reconnect the CPA session,
+    /// returning the updated status snapshot.
     pub async fn reconfigure_and_restart(
         &self,
         config: CpaServerConfig,
     ) -> Result<ResidentCpaStatus, String> {
         let validated = config.validated()?;
+        update_active_remote_client_key(&validated);
         let _guard = self.lifecycle_lock.lock().await;
         *self.server_config.write().await = validated;
         self.stop_locked().await;
         self.start_locked().await
+    }
+
+    pub async fn should_auto_sync_provider_pool(&self) -> bool {
+        let cfg = self.server_config.read().await;
+        !cfg.is_remote() || cfg.sync_provider_pool
     }
 
     pub async fn status(&self) -> ResidentCpaStatus {
@@ -535,9 +768,14 @@ impl ResidentCpaManager {
             .map(|st| st.state == "running" && st.live.is_some())
     }
 
-    /// Origin written into local Agent configs (respecting optional `proxy_client_host` override).
+    /// Origin written into local Agent configs (respecting remote mode or optional `proxy_client_host`).
     pub async fn client_origin(&self) -> String {
         let cfg = self.server_config.read().await.clone();
+        if cfg.is_remote() {
+            if let Some(url) = cfg.effective_remote_inference_url() {
+                return url;
+            }
+        }
         let port = self
             .state
             .read()
@@ -559,6 +797,11 @@ impl ResidentCpaManager {
             .try_read()
             .map(|g| g.clone())
             .unwrap_or_default();
+        if cfg.is_remote() {
+            if let Some(url) = cfg.effective_remote_inference_url() {
+                return url;
+            }
+        }
         if let Some(host) = crate::settings::get_proxy_client_host() {
             return local_connect_origin(&host, cfg.listen_port);
         }
@@ -595,8 +838,62 @@ impl ResidentCpaManager {
         }
     }
 
-    /// Return the stable persistent CPA access key for a built-in Agent slot.
+    /// Resolve the client API key used in remote CPA mode:
+    /// 1. Explicit `remote_client_api_key` configured by the user.
+    /// 2. Auto-discovered key cached on the active remote session (from remote `access.api-keys`,
+    ///    or `PROXY_TOKEN_PLACEHOLDER` when remote CPA has open access with empty `access.api-keys`).
+    /// 3. On-demand probe of remote `/v8/management/config` when the remote session is not yet live.
+    async fn resolve_remote_client_key(&self, cfg: &CpaServerConfig) -> Result<String, String> {
+        if let Some(explicit) = cfg
+            .remote_client_api_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|k| !k.is_empty())
+        {
+            register_active_remote_client_key(explicit);
+            return Ok(explicit.to_string());
+        }
+
+        if let Some(live_key) = self
+            .state
+            .read()
+            .await
+            .live
+            .as_ref()
+            .map(|s| s.client_key.trim().to_string())
+            .filter(|k| !k.is_empty())
+        {
+            register_active_remote_client_key(&live_key);
+            return Ok(live_key);
+        }
+
+        let (Some(mgmt_url), Some(mgmt_key)) = (
+            cfg.remote_management_url.as_deref(),
+            cfg.remote_management_key.as_deref(),
+        ) else {
+            return Err(
+                "Remote CPA mode requires a Client API Key or a configured remote management endpoint"
+                    .to_string(),
+            );
+        };
+
+        let probe = probe_remote_cpa(mgmt_url, mgmt_key).await.map_err(|err| {
+            format!(
+                "Failed to auto-detect remote CPA Client API Key ({err}); check remote CPA connectivity or configure Client API Key in CPA settings"
+            )
+        })?;
+        let resolved = resolve_effective_remote_client_key(None, &probe.access_keys);
+        register_active_remote_client_key(&resolved);
+        Ok(resolved)
+    }
+
+    /// Return the stable persistent CPA access key for a built-in Agent slot
+    /// (or the configured / auto-discovered remote client API key in remote mode).
     pub async fn agent_key(&self, app: &crate::app_config::AppType) -> Result<String, String> {
+        let cfg = self.server_config.read().await.clone();
+        if cfg.is_remote() {
+            return self.resolve_remote_client_key(&cfg).await;
+        }
         let slot = Self::agent_slot_name(app);
         let store = self.client_keys().await?;
         store
@@ -728,7 +1025,13 @@ impl ResidentCpaManager {
 
     /// Drain CPA's in-memory usage queue into SQLite immediately (attributed via `client-keys.json`
     /// with plaintext `api_key` stripped before storage).
+    /// In remote mode, respects `drain_usage_queue` so Agent Party does not steal queue events
+    /// from remote CPAMP or other clients unless explicitly opted in.
     pub async fn drain_usage_now(&self, db: &Database) -> Result<usize, String> {
+        let cfg = self.server_config.read().await.clone();
+        if cfg.is_remote() && !cfg.drain_usage_queue {
+            return Ok(0);
+        }
         let Ok(client) = self.management_client().await else {
             return Ok(0);
         };
@@ -739,6 +1042,10 @@ impl ResidentCpaManager {
     /// Ensure a project profile has a stable CPA client access key, persisting it and
     /// hot-syncing `access.api-keys` to the running resident daemon if active.
     pub async fn ensure_project_key(&self, profile_id: &str) -> Result<String, String> {
+        let cfg = self.server_config.read().await.clone();
+        if cfg.is_remote() {
+            return self.resolve_remote_client_key(&cfg).await;
+        }
         let trimmed = profile_id.trim();
         if trimmed.is_empty() {
             return Err("Project profile ID must not be empty".into());
@@ -804,7 +1111,11 @@ impl ResidentCpaManager {
     }
 
     /// Hot-update the outbound proxy URL inside the running resident CPA daemon.
+    /// No-op in remote mode so local proxy settings never overwrite a remote server's config.
     pub async fn sync_proxy_url(&self, proxy_url: Option<&str>) -> Result<(), String> {
+        if self.server_config.read().await.is_remote() {
+            return Ok(());
+        }
         let Ok(client) = self.management_client().await else {
             return Ok(());
         };
@@ -859,10 +1170,15 @@ impl ResidentCpaManager {
     async fn start_locked(&self) -> Result<ResidentCpaStatus, String> {
         let root_dir = self.data_dir();
         let cfg = self.server_config.read().await.clone().validated()?;
+        update_active_remote_client_key(&cfg);
         {
             let mut st = self.state.write().await;
             st.state = "starting".to_string();
             st.last_error = None;
+        }
+
+        if cfg.is_remote() {
+            return self.start_remote_locked(root_dir, cfg).await;
         }
 
         let binary = match self.resolve_binary().await {
@@ -912,6 +1228,67 @@ impl ResidentCpaManager {
         let task = tokio::spawn(supervise_resident(
             spawned.child,
             binary_for_loop,
+            root_for_loop,
+            server_cfg_arc,
+            state_arc,
+            db_for_loop,
+            shutdown_rx,
+        ));
+
+        *self.supervisor.lock().await = Some(SupervisorHandle {
+            shutdown: Some(shutdown_tx),
+            task,
+        });
+
+        Ok(snapshot)
+    }
+
+    async fn start_remote_locked(
+        &self,
+        root_dir: PathBuf,
+        cfg: CpaServerConfig,
+    ) -> Result<ResidentCpaStatus, String> {
+        let mgmt_url = cfg
+            .remote_management_url
+            .clone()
+            .ok_or_else(|| "Remote CPA management URL is not configured".to_string())?;
+        let mgmt_key = cfg
+            .remote_management_key
+            .clone()
+            .ok_or_else(|| "Remote CPA management key is not configured".to_string())?;
+
+        let session = match connect_remote_session(&cfg, &mgmt_url, &mgmt_key).await {
+            Ok(session) => session,
+            Err(error) => {
+                let mut st = self.state.write().await;
+                st.state = "error".to_string();
+                st.live = None;
+                st.last_error = Some(error.clone());
+                return Err(error);
+            }
+        };
+
+        log::info!(
+            "Connected to remote CPA v{} at {} (plugins_supported={})",
+            session.version,
+            mgmt_url,
+            session.plugin_support
+        );
+
+        let snapshot = {
+            let mut st = self.state.write().await;
+            st.state = "running".to_string();
+            st.live = Some(session);
+            st.last_error = None;
+            st.snapshot(&root_dir, &cfg)
+        };
+
+        let (shutdown_tx, shutdown_rx) = oneshot::channel();
+        let state_arc = self.state.clone();
+        let server_cfg_arc = self.server_config.clone();
+        let db_for_loop = self.db.clone();
+        let root_for_loop = root_dir.clone();
+        let task = tokio::spawn(supervise_remote(
             root_for_loop,
             server_cfg_arc,
             state_arc,
@@ -1458,10 +1835,10 @@ async fn spawn_and_verify(
     );
 
     let (version, plugin_support, plugins_enabled) =
-        match wait_resident_ready(&mut *child, &management).await {
+        match wait_resident_ready(&mut child, &management).await {
             Ok(probe) => probe,
             Err(error) => {
-                terminate_child(&mut *child).await;
+                terminate_child(&mut child).await;
                 return Err(error);
             }
         };
@@ -1496,7 +1873,7 @@ async fn spawn_and_verify(
 }
 
 async fn wait_resident_ready(
-    child: &mut dyn TokioChildWrapper,
+    child: &mut ManagedChild,
     management: &CpaManagementClient,
 ) -> Result<(String, bool, bool), String> {
     let deadline = Instant::now() + READY_TIMEOUT;
@@ -1544,18 +1921,15 @@ async fn wait_resident_ready(
     }
 }
 
-async fn terminate_child(child: &mut dyn TokioChildWrapper) {
+async fn terminate_child(child: &mut ManagedChild) {
     if !matches!(child.try_wait(), Ok(None)) {
         return;
     }
     #[cfg(unix)]
-    if let Some(pid) = child.id() {
+    {
         // Send SIGTERM to the CPA process group first to trigger CPA's graceful shutdown-timeout.
-        // SAFETY: pid is a live child process group leader created via ProcessGroup::leader().
-        unsafe {
-            libc::kill(-(pid as libc::pid_t), libc::SIGTERM);
-        }
-        if tokio::time::timeout(Duration::from_secs(3), Box::into_pin(child.wait()))
+        child.send_sigterm();
+        if tokio::time::timeout(Duration::from_secs(3), child.wait())
             .await
             .is_ok()
         {
@@ -1563,11 +1937,242 @@ async fn terminate_child(child: &mut dyn TokioChildWrapper) {
         }
     }
     let _ = child.start_kill();
-    let _ = tokio::time::timeout(Duration::from_secs(4), Box::into_pin(child.wait())).await;
+    let _ = tokio::time::timeout(Duration::from_secs(4), child.wait()).await;
+}
+
+struct RemoteCpaProbe {
+    client: CpaManagementClient,
+    version: String,
+    plugin_support: bool,
+    plugins_enabled: bool,
+    access_keys: Vec<String>,
+}
+
+fn extract_remote_access_api_keys(config: &Value) -> Vec<String> {
+    let mut keys = Vec::new();
+    let mut seen = HashSet::new();
+    if let Some(items) = config
+        .pointer("/access/api-keys")
+        .and_then(Value::as_array)
+    {
+        for item in items {
+            if let Some(raw) = item.as_str() {
+                let trimmed = raw.trim();
+                if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
+                    keys.push(trimmed.to_string());
+                }
+            }
+        }
+    }
+    keys
+}
+
+fn resolve_effective_remote_client_key(
+    configured: Option<&str>,
+    discovered_access_keys: &[String],
+) -> String {
+    if let Some(explicit) = configured.map(str::trim).filter(|s| !s.is_empty()) {
+        return explicit.to_string();
+    }
+    if let Some(first) = discovered_access_keys
+        .iter()
+        .map(String::as_str)
+        .map(str::trim)
+        .find(|s| !s.is_empty())
+    {
+        return first.to_string();
+    }
+    crate::live::project::claude::PROXY_TOKEN_PLACEHOLDER.to_string()
+}
+
+/// Probe a remote CPA v8 management endpoint (`/v8/management/config` and `/v8/management/plugins`).
+pub async fn test_remote_connection(
+    management_url: &str,
+    management_key: &str,
+) -> Result<CpaRemoteTestResult, String> {
+    let normalized_url = normalize_remote_url(management_url, "Remote CPA management URL")?;
+    let trimmed_key = management_key.trim();
+    if trimmed_key.is_empty() {
+        return Err("Remote CPA management key must not be empty".into());
+    }
+    let probe = probe_remote_cpa(&normalized_url, trimmed_key).await?;
+    Ok(CpaRemoteTestResult {
+        ok: true,
+        version: Some(probe.version),
+        plugin_support: probe.plugin_support,
+        plugins_enabled: probe.plugins_enabled,
+        message: None,
+    })
+}
+
+async fn probe_remote_cpa(
+    management_url: &str,
+    management_key: &str,
+) -> Result<RemoteCpaProbe, String> {
+    let client = CpaManagementClient::new(
+        build_remote_http_client()?,
+        management_url.to_string(),
+        management_key.to_string(),
+    );
+    let resp = client.get_json("/v8/management/config").await?;
+    if resp.status == reqwest::StatusCode::UNAUTHORIZED
+        || resp.status == reqwest::StatusCode::FORBIDDEN
+    {
+        return Err(format!(
+            "Remote CPA rejected management key (HTTP {})",
+            resp.status.as_u16()
+        ));
+    }
+    if !resp.status.is_success() {
+        return Err(format!(
+            "Remote CPA /v8/management/config returned HTTP {}",
+            resp.status.as_u16()
+        ));
+    }
+    if !resp.body.is_object() {
+        return Err("Remote CPA /v8/management/config did not return a JSON object".into());
+    }
+    let access_keys = extract_remote_access_api_keys(&resp.body);
+    let version = resp.version.unwrap_or_else(|| "v8".to_string());
+    let mut plugin_support = resp.plugin_support.unwrap_or(false);
+    let mut plugins_enabled = false;
+    if let Ok(plugins_resp) = client.list_plugins().await {
+        if let Some(supported) = plugins_resp.plugin_support {
+            plugin_support = supported;
+        }
+        plugins_enabled = plugins_resp
+            .body
+            .get("plugins_enabled")
+            .and_then(Value::as_bool)
+            .unwrap_or(plugin_support);
+    }
+    Ok(RemoteCpaProbe {
+        client,
+        version,
+        plugin_support,
+        plugins_enabled,
+        access_keys,
+    })
+}
+
+async fn connect_remote_session(
+    cfg: &CpaServerConfig,
+    management_url: &str,
+    management_key: &str,
+) -> Result<LiveSession, String> {
+    let probe = probe_remote_cpa(management_url, management_key).await?;
+    let client_key = resolve_effective_remote_client_key(
+        cfg.remote_client_api_key.as_deref(),
+        &probe.access_keys,
+    );
+    register_active_remote_client_key(&client_key);
+    let origin = cfg
+        .effective_remote_inference_url()
+        .unwrap_or_else(|| management_url.to_string());
+    let parsed = url::Url::parse(&origin).ok();
+    let host = parsed
+        .as_ref()
+        .and_then(|u| u.host_str())
+        .unwrap_or("remote")
+        .to_string();
+    let port = parsed
+        .as_ref()
+        .and_then(|u| u.port_or_known_default())
+        .unwrap_or(443);
+    Ok(LiveSession {
+        origin,
+        host,
+        port,
+        pid: None,
+        client_key,
+        management: probe.client,
+        version: probe.version,
+        plugin_support: probe.plugin_support,
+        plugins_enabled: probe.plugins_enabled,
+        started_at: chrono::Utc::now().to_rfc3339(),
+    })
+}
+
+async fn supervise_remote(
+    root_dir: PathBuf,
+    server_config: Arc<RwLock<CpaServerConfig>>,
+    state: Arc<RwLock<ResidentState>>,
+    db: Option<Arc<Database>>,
+    mut shutdown_rx: oneshot::Receiver<()>,
+) {
+    let mut health_interval = tokio::time::interval(REMOTE_HEALTH_POLL_INTERVAL);
+    health_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    health_interval.tick().await;
+
+    let mut usage_interval = tokio::time::interval(USAGE_POLL_INTERVAL);
+    usage_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+    loop {
+        tokio::select! {
+            _ = &mut shutdown_rx => {
+                return;
+            }
+            _ = usage_interval.tick() => {
+                let should_drain = server_config.read().await.drain_usage_queue;
+                if should_drain {
+                    if let Some(db_ref) = db.as_ref() {
+                        let management = state.read().await.live.as_ref().map(|s| s.management.clone());
+                        if let Some(client) = management {
+                            let root_clone = root_dir.clone();
+                            if let Ok(Ok(key_store)) =
+                                tokio::task::spawn_blocking(move || load_or_init_client_keys(&root_clone)).await
+                            {
+                                if let Err(error) =
+                                    super::usage::drain_usage_queue(db_ref, &client, &key_store).await
+                                {
+                                    log::debug!("Periodic remote CPA usage queue drain failed: {error}");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            _ = health_interval.tick() => {
+                let cfg = server_config.read().await.clone();
+                if !cfg.is_remote() {
+                    return;
+                }
+                let (Some(mgmt_url), Some(mgmt_key)) = (
+                    cfg.remote_management_url.clone(),
+                    cfg.remote_management_key.clone(),
+                ) else {
+                    continue;
+                };
+                match connect_remote_session(&cfg, &mgmt_url, &mgmt_key).await {
+                    Ok(fresh) => {
+                        let mut st = state.write().await;
+                        let started_at = st
+                            .live
+                            .as_ref()
+                            .map(|s| s.started_at.clone())
+                            .unwrap_or(fresh.started_at);
+                        st.state = "running".to_string();
+                        st.live = Some(LiveSession {
+                            started_at,
+                            ..fresh
+                        });
+                        st.last_error = None;
+                    }
+                    Err(error) => {
+                        log::warn!("Remote CPA health probe failed: {error}");
+                        let mut st = state.write().await;
+                        st.state = "error".to_string();
+                        st.live = None;
+                        st.last_error = Some(error);
+                    }
+                }
+            }
+        }
+    }
 }
 
 async fn supervise_resident(
-    mut child: Box<dyn TokioChildWrapper>,
+    mut child: ManagedChild,
     binary: PathBuf,
     root_dir: PathBuf,
     server_config: Arc<RwLock<CpaServerConfig>>,
@@ -1585,7 +2190,7 @@ async fn supervise_resident(
     loop {
         tokio::select! {
             _ = &mut shutdown_rx => {
-                terminate_child(&mut *child).await;
+                terminate_child(&mut child).await;
                 remove_runtime_meta(&root_dir);
                 return;
             }
@@ -1695,6 +2300,7 @@ mod tests {
         let localhost = CpaServerConfig {
             listen_address: " localhost ".into(),
             listen_port: 8317,
+            ..Default::default()
         }
         .validated()
         .unwrap();
@@ -1703,6 +2309,7 @@ mod tests {
         let lan = CpaServerConfig {
             listen_address: "0.0.0.0".into(),
             listen_port: 18317,
+            ..Default::default()
         }
         .validated()
         .unwrap();
@@ -1711,6 +2318,7 @@ mod tests {
         let ipv6_any = CpaServerConfig {
             listen_address: "::".into(),
             listen_port: 18317,
+            ..Default::default()
         }
         .validated()
         .unwrap();
@@ -1719,6 +2327,7 @@ mod tests {
         assert!(CpaServerConfig {
             listen_address: "127.0.0.1".into(),
             listen_port: 80,
+            ..Default::default()
         }
         .validated()
         .is_err());
@@ -1726,6 +2335,7 @@ mod tests {
         assert!(CpaServerConfig {
             listen_address: "not-an-ip".into(),
             listen_port: 8317,
+            ..Default::default()
         }
         .validated()
         .is_err());
@@ -1733,6 +2343,7 @@ mod tests {
         let concrete_address_error = CpaServerConfig {
             listen_address: "192.168.1.10".into(),
             listen_port: 8317,
+            ..Default::default()
         }
         .validated()
         .unwrap_err();
@@ -1747,10 +2358,34 @@ mod tests {
         let custom = CpaServerConfig {
             listen_address: "0.0.0.0".into(),
             listen_port: 18317,
+            ..Default::default()
         };
         let saved = save_server_config(&db, custom.clone()).unwrap();
         assert_eq!(saved, custom);
         assert_eq!(load_server_config(&db).unwrap(), custom);
+
+        let remote = CpaServerConfig {
+            mode: CpaConnectionMode::Remote,
+            remote_management_url: Some("https://cpa.example.com/cpamp/".into()),
+            remote_management_key: Some("mgmt-secret".into()),
+            remote_inference_url: None,
+            remote_client_api_key: Some("sk-remote-client".into()),
+            sync_provider_pool: false,
+            drain_usage_queue: false,
+            ..Default::default()
+        };
+        let saved_remote = save_server_config(&db, remote).unwrap();
+        assert_eq!(
+            saved_remote.remote_management_url.as_deref(),
+            Some("https://cpa.example.com/cpamp")
+        );
+        assert_eq!(
+            saved_remote.effective_remote_inference_url().as_deref(),
+            Some("https://cpa.example.com/cpamp")
+        );
+        assert!(!saved_remote.capabilities().restart);
+        assert!(!saved_remote.capabilities().local_plugin_install);
+        assert_eq!(load_server_config(&db).unwrap(), saved_remote);
     }
 
     #[test]
@@ -1840,6 +2475,7 @@ mod tests {
         let cfg = CpaServerConfig {
             listen_address: "127.0.0.1".into(),
             listen_port: 8317,
+            ..Default::default()
         };
         let keys = vec![
             "sk-ap-claude-aaaaaaaaaaaaaaaa".to_string(),
@@ -1893,6 +2529,7 @@ mod tests {
         let lan_cfg = CpaServerConfig {
             listen_address: "0.0.0.0".into(),
             listen_port: 18317,
+            ..Default::default()
         };
         prepare_resident_config(&root, &lan_cfg, &keys, "mgmt-key-2", None).unwrap();
         let second: Value = serde_yaml::from_str(&fs::read_to_string(&cfg_path).unwrap()).unwrap();
@@ -1969,6 +2606,7 @@ mod tests {
         let cfg = CpaServerConfig {
             listen_address: "127.0.0.1".into(),
             listen_port: occupied_port,
+            ..Default::default()
         };
 
         let err = ensure_port_available(&root, &cfg).await.unwrap_err();
@@ -1994,5 +2632,185 @@ mod tests {
         assert!(!logs.contains("super_secret_token_123456"));
         assert!(!logs.contains("0123456789abcdef"));
         assert!(logs.contains("[REDACTED]"));
+    }
+
+    #[test]
+    fn extract_and_resolve_remote_client_keys_respects_precedence() {
+        let cfg = json!({
+            "access": {
+                "api-keys": ["  ", "sk-remote-first", "sk-remote-second", "sk-remote-first", 42]
+            }
+        });
+        let keys = extract_remote_access_api_keys(&cfg);
+        assert_eq!(keys, vec!["sk-remote-first", "sk-remote-second"]);
+
+        assert_eq!(
+            resolve_effective_remote_client_key(Some("  sk-explicit  "), &keys),
+            "sk-explicit"
+        );
+        assert_eq!(
+            resolve_effective_remote_client_key(None, &keys),
+            "sk-remote-first"
+        );
+        assert_eq!(
+            resolve_effective_remote_client_key(Some("  "), &[]),
+            crate::live::project::claude::PROXY_TOKEN_PLACEHOLDER
+        );
+    }
+
+    #[tokio::test]
+    async fn remote_mode_auto_detects_client_key_from_access_api_keys_for_projects_and_agents() {
+        use axum::{http::HeaderMap, response::IntoResponse, routing::get, Json, Router};
+
+        let expected_auth = "Bearer mgmt-test-secret".to_string();
+        let expected_for_cfg = expected_auth.clone();
+        let app = Router::new()
+            .route(
+                "/v8/management/config",
+                get(move |headers: HeaderMap| {
+                    let expected = expected_for_cfg.clone();
+                    async move {
+                        if headers
+                            .get(axum::http::header::AUTHORIZATION)
+                            .and_then(|v| v.to_str().ok())
+                            != Some(expected.as_str())
+                        {
+                            return (
+                                axum::http::StatusCode::UNAUTHORIZED,
+                                Json(json!({ "error": "unauthorized" })),
+                            )
+                                .into_response();
+                        }
+                        (
+                            axum::http::StatusCode::OK,
+                            [("x-cpa-version", "8.1.29")],
+                            Json(json!({
+                                "access": { "api-keys": ["sk-remote-discovered-1", "sk-remote-discovered-2"] }
+                            })),
+                        )
+                            .into_response()
+                    }
+                }),
+            )
+            .route(
+                "/v8/management/plugins",
+                get(|| async {
+                    Json(json!({
+                        "plugins_enabled": false,
+                        "plugins": []
+                    }))
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let temp = tempfile::tempdir().unwrap();
+        let manager = ResidentCpaManager::with_root_and_config(
+            temp.path().join("cpa"),
+            None,
+            CpaServerConfig {
+                mode: CpaConnectionMode::Remote,
+                remote_management_url: Some(origin.clone()),
+                remote_management_key: Some("mgmt-test-secret".into()),
+                remote_inference_url: None,
+                remote_client_api_key: None,
+                ..Default::default()
+            },
+        );
+
+        // Cold on-demand probe works even before ensure_started() runs
+        let cold_key = manager.ensure_project_key("proj-cold").await.unwrap();
+        assert_eq!(cold_key, "sk-remote-discovered-1");
+        assert!(is_active_remote_client_key("sk-remote-discovered-1"));
+
+        // Active remote session caches the discovered key for both project profiles and local Agents
+        let status = manager.ensure_started().await.unwrap();
+        assert!(status.running);
+        assert_eq!(
+            manager.ensure_project_key("proj-live").await.unwrap(),
+            "sk-remote-discovered-1"
+        );
+        assert_eq!(
+            manager
+                .agent_key(&crate::app_config::AppType::Claude)
+                .await
+                .unwrap(),
+            "sk-remote-discovered-1"
+        );
+
+        // Explicit remote_client_api_key overrides auto-discovered key
+        manager
+            .reconfigure_and_restart(CpaServerConfig {
+                mode: CpaConnectionMode::Remote,
+                remote_management_url: Some(origin),
+                remote_management_key: Some("mgmt-test-secret".into()),
+                remote_inference_url: None,
+                remote_client_api_key: Some("sk-explicit-override".into()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            manager.ensure_project_key("proj-override").await.unwrap(),
+            "sk-explicit-override"
+        );
+        assert!(is_active_remote_client_key("sk-explicit-override"));
+
+        manager.stop().await.unwrap();
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn remote_mode_falls_back_to_placeholder_when_remote_access_api_keys_are_empty() {
+        use axum::{routing::get, Json, Router};
+
+        let app = Router::new()
+            .route(
+                "/v8/management/config",
+                get(|| async {
+                    (
+                        axum::http::StatusCode::OK,
+                        [("x-cpa-version", "8.1.29")],
+                        Json(json!({ "access": { "api-keys": [] } })),
+                    )
+                }),
+            )
+            .route(
+                "/v8/management/plugins",
+                get(|| async { Json(json!({ "plugins_enabled": false, "plugins": [] })) }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let temp = tempfile::tempdir().unwrap();
+        let manager = ResidentCpaManager::with_root_and_config(
+            temp.path().join("cpa"),
+            None,
+            CpaServerConfig {
+                mode: CpaConnectionMode::Remote,
+                remote_management_url: Some(origin),
+                remote_management_key: Some("mgmt-test-secret".into()),
+                remote_client_api_key: None,
+                ..Default::default()
+            },
+        );
+
+        manager.ensure_started().await.unwrap();
+        assert_eq!(
+            manager.ensure_project_key("proj-open").await.unwrap(),
+            crate::live::project::claude::PROXY_TOKEN_PLACEHOLDER
+        );
+        assert_eq!(
+            manager
+                .agent_key(&crate::app_config::AppType::Claude)
+                .await
+                .unwrap(),
+            crate::live::project::claude::PROXY_TOKEN_PLACEHOLDER
+        );
+
+        manager.stop().await.unwrap();
+        server.abort();
     }
 }

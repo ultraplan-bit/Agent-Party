@@ -4,6 +4,7 @@ import {
   cpaManagementApi,
   type CpaCredential,
   type CpaCredentialFieldPatch,
+  type CpaCredentialModelAlias,
   type CpaOAuthStartOptions,
 } from "@/lib/api/cpaManagement";
 import {
@@ -25,6 +26,11 @@ export const cpaCredentialModelsQueryKey = (name: string) =>
 
 export const cpaCredentialQuotaQueryKey = (authIndex: string) =>
   ["cpa-credential-quota", authIndex] as const;
+
+export const cpaOAuthModelAliasesQueryKey = ["cpa-oauth-model-aliases"] as const;
+export const cpaOAuthExcludedModelsQueryKey = [
+  "cpa-oauth-excluded-models",
+] as const;
 
 export function useCpaCredentialsList(enabled = true) {
   return useQuery({
@@ -231,6 +237,79 @@ export function useDeleteCpaCredential() {
     mutationFn: (name: string) => cpaManagementApi.deleteCredential(name),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: cpaCredentialsQueryKey });
+    },
+  });
+}
+
+export function useResetCpaPluginQuota() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      pluginId,
+      authIndex,
+    }: {
+      pluginId: string;
+      authIndex: string;
+    }) => cpaManagementApi.resetPluginQuota(pluginId, authIndex),
+    onSuccess: (_, { authIndex }) => {
+      void client.invalidateQueries({
+        queryKey: cpaCredentialQuotaQueryKey(authIndex),
+      });
+      void client.invalidateQueries({ queryKey: cpaCredentialsQueryKey });
+    },
+  });
+}
+
+export function useCpaOAuthModelAliases(enabled = true) {
+  return useQuery({
+    queryKey: cpaOAuthModelAliasesQueryKey,
+    queryFn: cpaManagementApi.getOAuthModelAliases,
+    enabled,
+    retry: false,
+  });
+}
+
+export function useSaveCpaOAuthModelAliases() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      channel,
+      aliases,
+    }: {
+      channel: string;
+      aliases: CpaCredentialModelAlias[];
+    }) => cpaManagementApi.saveOAuthModelAliases(channel, aliases),
+    onSuccess: () => {
+      void client.invalidateQueries({
+        queryKey: cpaOAuthModelAliasesQueryKey,
+      });
+    },
+  });
+}
+
+export function useCpaOAuthExcludedModels(enabled = true) {
+  return useQuery({
+    queryKey: cpaOAuthExcludedModelsQueryKey,
+    queryFn: cpaManagementApi.getOAuthExcludedModels,
+    enabled,
+    retry: false,
+  });
+}
+
+export function useSaveCpaOAuthExcludedModels() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      channel,
+      models,
+    }: {
+      channel: string;
+      models: string[];
+    }) => cpaManagementApi.saveOAuthExcludedModels(channel, models),
+    onSuccess: () => {
+      void client.invalidateQueries({
+        queryKey: cpaOAuthExcludedModelsQueryKey,
+      });
     },
   });
 }

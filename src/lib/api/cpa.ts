@@ -9,9 +9,23 @@ export interface CpaCoreStatus {
   target?: string;
 }
 
+export type CpaConnectionMode = "local" | "remote";
+
+export interface ResidentCpaCapabilities {
+  restart: boolean;
+  repair: boolean;
+  localPluginInstall: boolean;
+  listenConfig: boolean;
+  externalKeys: boolean;
+  localLogFile: boolean;
+}
+
 export interface ResidentCpaStatus {
   state: "stopped" | "starting" | "running" | "error";
   running: boolean;
+  mode: CpaConnectionMode;
+  remoteUrl: string | null;
+  capabilities: ResidentCpaCapabilities;
   version: string | null;
   host: string | null;
   port: number | null;
@@ -27,8 +41,92 @@ export interface ResidentCpaStatus {
 }
 
 export interface CpaServerConfig {
+  mode?: CpaConnectionMode;
   listenAddress: string;
   listenPort: number;
+  remoteManagementUrl?: string | null;
+  remoteManagementKey?: string | null;
+  remoteInferenceUrl?: string | null;
+  remoteClientApiKey?: string | null;
+  syncProviderPool?: boolean;
+  drainUsageQueue?: boolean;
+}
+
+export interface CpaRemoteTestResult {
+  ok: boolean;
+  version: string | null;
+  pluginSupport: boolean;
+  pluginsEnabled: boolean;
+  message: string | null;
+}
+
+export interface CpaCredentialFailureSample {
+  requestId: string;
+  model: string;
+  statusCode: number;
+  latencyMs: number;
+  errorMessage: string | null;
+  createdAt: number;
+}
+
+export interface CpaCredentialDiagnostics {
+  providerId: string;
+  totalRequests: number;
+  failedRequests: number;
+  failureRate: number;
+  avgLatencyMs: number | null;
+  p95LatencyMs: number | null;
+  lastRequestAt: number | null;
+  recentFailures: CpaCredentialFailureSample[];
+}
+
+export interface CpaObservabilityLogsResponse {
+  lines: string[];
+  lineCount: number;
+  latestTimestamp: number;
+  nextCursor?: string;
+}
+
+export interface CpaErrorLogFile {
+  name: string;
+  size?: number;
+  modified?: number;
+}
+
+export interface CpaObservabilityLogsConfig {
+  debug?: boolean;
+  "request-log"?: boolean;
+  "logging-to-file"?: boolean;
+  "logs-max-total-size-mb"?: number;
+  "error-logs-max-files"?: number;
+}
+
+export interface CpaPayloadModelMatcher {
+  name: string;
+  protocol?: string;
+}
+
+export interface CpaPayloadRule {
+  models: CpaPayloadModelMatcher[];
+  params: Record<string, unknown>;
+}
+
+export interface CpaPayloadRawRule {
+  models: CpaPayloadModelMatcher[];
+  params: Record<string, string>;
+}
+
+export interface CpaPayloadFilterRule {
+  models: CpaPayloadModelMatcher[];
+  params: string[];
+}
+
+export interface CpaPayloadConfig {
+  default?: CpaPayloadRule[];
+  "default-raw"?: CpaPayloadRawRule[];
+  override?: CpaPayloadRule[];
+  "override-raw"?: CpaPayloadRawRule[];
+  filter?: CpaPayloadFilterRule[];
 }
 
 export interface ExternalClientKey {
@@ -48,6 +146,86 @@ export interface CpaSyncSkipped {
 export interface CpaSyncSummary {
   syncedCount: number;
   skipped: CpaSyncSkipped[];
+}
+
+export type CpaApiKeyBucket =
+  | "claude"
+  | "codex"
+  | "openai-compatibility"
+  | "gemini"
+  | "vertex";
+
+export const CPA_API_KEY_BUCKETS: readonly CpaApiKeyBucket[] = [
+  "claude",
+  "codex",
+  "openai-compatibility",
+  "gemini",
+  "vertex",
+] as const;
+
+export interface CpaApiKeyEntry {
+  apiKey: string;
+  weight?: number | null;
+  proxyUrl?: string | null;
+  extra?: Record<string, unknown>;
+}
+
+export interface CpaApiKeyModel {
+  name: string;
+  alias?: string | null;
+  forceMapping?: boolean | null;
+  extra?: Record<string, unknown>;
+}
+
+export interface CpaApiKeyGroup {
+  bucket: string;
+  index: number;
+  managedByAp: boolean;
+  apProviderId?: string | null;
+  name?: string | null;
+  baseUrl?: string | null;
+  prefix?: string | null;
+  priority?: number | null;
+  requestRetry?: number | null;
+  disableCooling?: boolean | null;
+  proxyUrl?: string | null;
+  headers: Record<string, string>;
+  models: CpaApiKeyModel[];
+  excludedModels: string[];
+  keys: CpaApiKeyEntry[];
+  extra?: Record<string, unknown>;
+}
+
+export interface CpaApiKeysSnapshot {
+  groups: CpaApiKeyGroup[];
+  etag?: string | null;
+}
+
+export interface CpaApiKeyGroupTarget {
+  bucket: string;
+  index: number;
+  originalName?: string | null;
+}
+
+export interface CpaApiKeyGroupInput {
+  bucket: CpaApiKeyBucket;
+  name?: string | null;
+  baseUrl?: string | null;
+  prefix?: string | null;
+  priority?: number | null;
+  requestRetry?: number | null;
+  disableCooling?: boolean | null;
+  proxyUrl?: string | null;
+  headers: Record<string, string>;
+  models: CpaApiKeyModel[];
+  excludedModels: string[];
+  keys: CpaApiKeyEntry[];
+  extra?: Record<string, unknown>;
+}
+
+export interface SaveCpaApiKeyGroupInput {
+  target?: CpaApiKeyGroupTarget | null;
+  group: CpaApiKeyGroupInput;
 }
 
 export interface CpaManagementProxyHeaders {
@@ -116,8 +294,22 @@ export const cpaApi = {
     config: CpaServerConfig,
   ): Promise<ResidentCpaStatus> =>
     invoke("set_cpa_resident_server_config", { config }),
+  testRemoteConnection: (
+    managementUrl: string,
+    managementKey: string,
+  ): Promise<CpaRemoteTestResult> =>
+    invoke("test_cpa_remote_connection", { managementUrl, managementKey }),
 
-  /** Unified secure management proxy to the local resident CPA `/v8/management/*`. */
+  uploadCredential: (fileName: string, content: string): Promise<unknown> =>
+    invoke("cpa_upload_credential", { fileName, content }),
+
+  getCredentialDiagnostics: (
+    providerId: string,
+    limit = 20,
+  ): Promise<CpaCredentialDiagnostics> =>
+    invoke("get_cpa_credential_diagnostics", { providerId, limit }),
+
+  /** Unified secure management proxy to the local/remote CPA `/v8/management/*`. */
   managementRequest: <T = unknown>(
     method: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE",
     path: string,
@@ -131,8 +323,161 @@ export const cpaApi = {
       headers: headers ?? null,
     }),
 
+  async getFullConfig(): Promise<{
+    config: Record<string, unknown>;
+    etag: string | null;
+  }> {
+    const resp = await cpaApi.managementRequest<Record<string, unknown>>(
+      "GET",
+      "/v8/management/config",
+    );
+    if (resp.status < 200 || resp.status >= 300) {
+      throw new Error(`CPA rejected config read (HTTP ${resp.status})`);
+    }
+    return {
+      config:
+        resp.body && typeof resp.body === "object" && !Array.isArray(resp.body)
+          ? resp.body
+          : {},
+      etag: resp.headers.etag ?? null,
+    };
+  },
+
+  async patchConfig(patch: Record<string, unknown>): Promise<void> {
+    const resp = await cpaApi.managementRequest(
+      "PATCH",
+      "/v8/management/config",
+      patch,
+    );
+    if (resp.status < 200 || resp.status >= 300) {
+      const detail =
+        resp.body &&
+        typeof resp.body === "object" &&
+        typeof (resp.body as Record<string, unknown>).error === "string"
+          ? String((resp.body as Record<string, unknown>).error)
+          : `CPA rejected config update (HTTP ${resp.status})`;
+      throw new Error(detail);
+    }
+  },
+
+  async putFullConfig(
+    config: Record<string, unknown>,
+    etag?: string | null,
+  ): Promise<void> {
+    const headers = etag ? { "If-Match": etag } : undefined;
+    const resp = await cpaApi.managementRequest(
+      "PUT",
+      "/v8/management/config",
+      config,
+      headers,
+    );
+    if (resp.status < 200 || resp.status >= 300) {
+      const detail =
+        resp.body &&
+        typeof resp.body === "object" &&
+        typeof (resp.body as Record<string, unknown>).error === "string"
+          ? String((resp.body as Record<string, unknown>).error)
+          : `CPA rejected full config save (HTTP ${resp.status})`;
+      throw new Error(detail);
+    }
+  },
+
+  async fetchObservabilityLogs(params?: {
+    limit?: number;
+    after?: number;
+    cursor?: string;
+  }): Promise<CpaObservabilityLogsResponse> {
+    const qs = new URLSearchParams();
+    if (params?.limit != null) qs.set("limit", String(params.limit));
+    if (params?.after != null) qs.set("after", String(params.after));
+    if (params?.cursor) qs.set("cursor", params.cursor);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const resp = await cpaApi.managementRequest<Record<string, unknown>>(
+      "GET",
+      `/v8/management/observability/logs${suffix}`,
+    );
+    if (resp.status < 200 || resp.status >= 300) {
+      throw new Error(`CPA rejected logs read (HTTP ${resp.status})`);
+    }
+    const body =
+      resp.body && typeof resp.body === "object" ? resp.body : {};
+    const lines = Array.isArray(body.lines)
+      ? body.lines.map((l) => String(l ?? ""))
+      : [];
+    return {
+      lines,
+      lineCount: Number(body["line-count"] ?? body.lineCount ?? lines.length),
+      latestTimestamp: Number(
+        body["latest-timestamp"] ?? body.latestTimestamp ?? 0,
+      ),
+      nextCursor:
+        typeof body["next-cursor"] === "string"
+          ? body["next-cursor"]
+          : typeof body.nextCursor === "string"
+            ? body.nextCursor
+            : undefined,
+    };
+  },
+
+  async clearObservabilityLogs(): Promise<void> {
+    const resp = await cpaApi.managementRequest(
+      "DELETE",
+      "/v8/management/observability/logs",
+    );
+    if (resp.status < 200 || resp.status >= 300) {
+      throw new Error(`CPA rejected log clear (HTTP ${resp.status})`);
+    }
+  },
+
+  async listErrorLogFiles(): Promise<CpaErrorLogFile[]> {
+    const resp = await cpaApi.managementRequest<{
+      files?: CpaErrorLogFile[];
+    }>("GET", "/v8/management/observability/logs/errors");
+    if (resp.status < 200 || resp.status >= 300) {
+      throw new Error(`CPA rejected error logs list (HTTP ${resp.status})`);
+    }
+    return Array.isArray(resp.body?.files) ? resp.body.files : [];
+  },
+
+  async getErrorLogContent(filename: string): Promise<string> {
+    const resp = await cpaApi.managementRequest<unknown>(
+      "GET",
+      `/v8/management/observability/logs/errors/${encodeURIComponent(filename)}`,
+    );
+    if (resp.status < 200 || resp.status >= 300) {
+      throw new Error(`CPA rejected error log read (HTTP ${resp.status})`);
+    }
+    return typeof resp.body === "string"
+      ? resp.body
+      : JSON.stringify(resp.body, null, 2);
+  },
+
+  async getRequestLogById(requestId: string): Promise<string> {
+    const resp = await cpaApi.managementRequest<unknown>(
+      "GET",
+      `/v8/management/observability/logs/requests/${encodeURIComponent(requestId.trim())}`,
+    );
+    if (resp.status < 200 || resp.status >= 300) {
+      throw new Error(`CPA rejected request log lookup (HTTP ${resp.status})`);
+    }
+    return typeof resp.body === "string"
+      ? resp.body
+      : JSON.stringify(resp.body, null, 2);
+  },
+
   syncProviderPool: (): Promise<CpaSyncSummary> =>
     invoke("sync_cpa_provider_pool"),
+
+  listApiKeyGroups: (): Promise<CpaApiKeysSnapshot> =>
+    invoke("list_cpa_api_key_groups"),
+  saveApiKeyGroup: (
+    input: SaveCpaApiKeyGroupInput,
+  ): Promise<CpaApiKeysSnapshot> =>
+    invoke("save_cpa_api_key_group", { input }),
+  deleteApiKeyGroup: (
+    target: CpaApiKeyGroupTarget,
+  ): Promise<CpaApiKeysSnapshot> =>
+    invoke("delete_cpa_api_key_group", { target }),
 
   listExternalKeys: (): Promise<ExternalClientKey[]> =>
     invoke("list_cpa_external_keys"),
@@ -200,5 +545,9 @@ export const cpaResidentServerConfigQueryKey = [
   "cpa-resident-server-config",
 ] as const;
 export const cpaRoutingConfigQueryKey = ["cpa-routing-config"] as const;
+export const cpaFullConfigQueryKey = ["cpa-full-config"] as const;
+export const cpaApiKeyGroupsQueryKey = ["cpa-api-key-groups"] as const;
 export const cpaExternalKeysQueryKey = ["cpa-external-keys"] as const;
 export const cpaCredentialsQueryKey = ["cpa-credentials"] as const;
+export const cpaCredentialDiagnosticsQueryKey = (providerId: string) =>
+  ["cpa-credential-diagnostics", providerId] as const;

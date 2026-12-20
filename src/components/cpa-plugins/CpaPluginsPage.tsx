@@ -3,10 +3,10 @@ import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   AlertTriangle,
+  AppWindow,
   FolderUp,
   KeyRound,
   Loader2,
-  Play,
   Puzzle,
   RefreshCw,
   Settings2,
@@ -18,34 +18,25 @@ import { PageTabs } from "@/components/ui/page-tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { HelpTip } from "@/components/ui/help-tip";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import type {
-  CpaHttpMethod,
-  CpaPluginEntry,
-} from "@/lib/api/cpaManagement";
+import type { CpaPluginEntry, CpaPluginMenu } from "@/lib/api/cpaManagement";
 import { useCpaResidentStatus, useRestartCpaResident } from "@/lib/query/cpa";
 import {
+  useCpaPluginManifests,
   useCpaPluginsList,
   useDeleteCpaPlugin,
   useInstallLocalCpaPlugin,
-  useInvokeCpaPluginRoute,
   useToggleCpaPlugin,
 } from "@/lib/query/cpaPlugins";
 import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
-import { CpaPluginConfigDialog } from "./CpaPluginConfigDialog";
+import {
+  CpaPluginDetailDrawer,
+  type CpaPluginDrawerTab,
+} from "./CpaPluginDetailDrawer";
 import { CpaPluginStoreTab } from "./CpaPluginStoreTab";
+import { CpaPluginPageDialog } from "./CpaPluginPageDialog";
 
 interface CpaPluginsPageProps {
   onOpenAuth?: () => void;
@@ -53,166 +44,6 @@ interface CpaPluginsPageProps {
 }
 
 type PluginsTab = "installed" | "store";
-
-function PluginRoutesDialog({
-  plugin,
-  onClose,
-}: {
-  plugin: CpaPluginEntry | null;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const invokeRoute = useInvokeCpaPluginRoute();
-  const routes = plugin?.management_routes ?? [];
-  const [selectedMethod, setSelectedMethod] = useState<CpaHttpMethod>("GET");
-  const [subpath, setSubpath] = useState("");
-  const [bodyText, setBodyText] = useState("");
-  const [responseText, setResponseText] = useState<string | null>(null);
-
-  const handleInvoke = async () => {
-    if (!plugin || !subpath.trim()) return;
-    let parsedBody: unknown = undefined;
-    if (
-      bodyText.trim() &&
-      selectedMethod !== "GET" &&
-      selectedMethod !== "HEAD"
-    ) {
-      try {
-        parsedBody = JSON.parse(bodyText);
-      } catch {
-        toast.error(t("cpaPlugins.config.invalidJsonObject"));
-        return;
-      }
-    }
-    try {
-      const resp = await invokeRoute.mutateAsync({
-        plugin,
-        method: selectedMethod,
-        subpath: subpath.trim(),
-        body: parsedBody,
-      });
-      setResponseText(
-        `HTTP ${resp.status}\n${JSON.stringify(resp.body, null, 2)}`,
-      );
-    } catch (err) {
-      setResponseText(extractErrorMessage(err) || t("common.error"));
-    }
-  };
-
-  return (
-    <Dialog
-      open={Boolean(plugin)}
-      onOpenChange={(isOpen) => {
-        if (!isOpen) {
-          setResponseText(null);
-          onClose();
-        }
-      }}
-    >
-      <DialogContent className="max-w-xl">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Terminal className="h-4 w-4 text-fg-2" />
-            {t("cpaPlugins.routes.title", {
-              name: plugin?.metadata?.name || plugin?.id || "",
-            })}
-          </DialogTitle>
-          <DialogDescription>
-            {t("cpaPlugins.routes.description")}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-3 px-6 py-2">
-          {routes.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {routes.map((r, idx) => (
-                <button
-                  key={`${r.method}-${r.path}-${idx}`}
-                  type="button"
-                  onClick={() => {
-                    const m = r.method.toUpperCase() as CpaHttpMethod;
-                    setSelectedMethod(m);
-                    setSubpath(
-                      r.path
-                        .replace(/^\/v0\/management\/?/, "")
-                        .replace(/^\/+/, ""),
-                    );
-                  }}
-                  className="inline-flex items-center gap-1 rounded-control border border-border bg-subtle px-2 py-1 font-mono text-[11px] text-fg-1 hover:border-border-strong"
-                >
-                  <span className="font-semibold text-action-text">
-                    {r.method}
-                  </span>
-                  <span>{r.path}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className="flex items-center gap-2">
-            <select
-              aria-label="HTTP Method"
-              value={selectedMethod}
-              onChange={(e) =>
-                setSelectedMethod(e.target.value as CpaHttpMethod)
-              }
-              className="h-8 rounded-control border border-border-strong bg-surface px-2 font-mono text-xs text-fg-1"
-            >
-              {(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"] as const).map(
-                (m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ),
-              )}
-            </select>
-            <Input
-              value={subpath}
-              onChange={(e) => setSubpath(e.target.value)}
-              placeholder="subpath"
-              className="h-8 flex-1 font-mono text-xs"
-            />
-            <Button
-              variant="solid"
-              size="compact"
-              disabled={!subpath.trim() || invokeRoute.isPending}
-              onClick={() => void handleInvoke()}
-            >
-              {invokeRoute.isPending ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Play className="h-3.5 w-3.5" />
-              )}
-              {t("cpaPlugins.routes.invoke")}
-            </Button>
-          </div>
-
-          {selectedMethod !== "GET" && selectedMethod !== "HEAD" && (
-            <Textarea
-              value={bodyText}
-              onChange={(e) => setBodyText(e.target.value)}
-              placeholder='{"key": "value"}'
-              rows={3}
-              className="font-mono text-xs"
-            />
-          )}
-
-          {responseText && (
-            <pre className="max-h-56 overflow-auto rounded-control border border-border bg-subtle p-3 font-mono text-[11px] whitespace-pre-wrap break-all text-fg-1">
-              {responseText}
-            </pre>
-          )}
-        </div>
-
-        <DialogFooter>
-          <Button variant="neutral" size="regular" onClick={onClose}>
-            {t("common.close", "关闭")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 export function CpaPluginsPage({
   onOpenAuth,
@@ -223,22 +54,33 @@ export function CpaPluginsPage({
   const restartResident = useRestartCpaResident();
   const residentRunning = resident.data?.running === true;
   const pluginSupport = resident.data?.pluginSupport ?? true;
+  const canLocalInstall =
+    resident.data?.capabilities?.localPluginInstall !== false;
+  const canRestart = resident.data?.capabilities?.restart !== false;
 
   const pluginsQuery = useCpaPluginsList(residentRunning);
+  const installedPlugins = pluginsQuery.data?.plugins ?? [];
+  const manifestsQuery = useCpaPluginManifests(
+    installedPlugins,
+    residentRunning,
+  );
   const togglePlugin = useToggleCpaPlugin();
   const deletePlugin = useDeleteCpaPlugin();
   const installLocal = useInstallLocalCpaPlugin();
 
   const [tab, setTab] = useState<PluginsTab>("installed");
   const [restartNeeded, setRestartNeeded] = useState(false);
-  const [configuringPlugin, setConfiguringPlugin] =
-    useState<CpaPluginEntry | null>(null);
-  const [routePlugin, setRoutePlugin] = useState<CpaPluginEntry | null>(null);
+  const [drawerTarget, setDrawerTarget] = useState<{
+    plugin: CpaPluginEntry;
+    tab: CpaPluginDrawerTab;
+  } | null>(null);
+  const [pageTarget, setPageTarget] = useState<{
+    plugin: CpaPluginEntry;
+    menu: CpaPluginMenu;
+  } | null>(null);
   const [deletingPlugin, setDeletingPlugin] = useState<CpaPluginEntry | null>(
     null,
   );
-
-  const installedPlugins = pluginsQuery.data?.plugins ?? [];
 
   const handleImportLocalPlugin = async () => {
     try {
@@ -319,19 +161,21 @@ export function CpaPluginsPage({
                 {t("nav.auth")}
               </Button>
             )}
-            <Button
-              variant="neutral"
-              size="regular"
-              disabled={!residentRunning || installLocal.isPending}
-              onClick={() => void handleImportLocalPlugin()}
-            >
-              {installLocal.isPending ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <FolderUp className="h-3.5 w-3.5" />
-              )}
-              {t("cpaPlugins.importLocal")}
-            </Button>
+            {canLocalInstall && (
+              <Button
+                variant="neutral"
+                size="regular"
+                disabled={!residentRunning || installLocal.isPending}
+                onClick={() => void handleImportLocalPlugin()}
+              >
+                {installLocal.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <FolderUp className="h-3.5 w-3.5" />
+                )}
+                {t("cpaPlugins.importLocal")}
+              </Button>
+            )}
             <Button
               variant="neutral"
               size="regular"
@@ -412,19 +256,23 @@ export function CpaPluginsPage({
           {restartNeeded && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-amber-500/40 bg-amber-500/10 px-4 py-3">
               <span className="text-body text-fg-1">
-                {t("cpaPlugins.restartRequiredHint")}
+                {canRestart
+                  ? t("cpaPlugins.restartRequiredHint")
+                  : "插件已变更，请在远程 CPA 服务端重启后生效。"}
               </span>
-              <Button
-                variant="solid"
-                size="compact"
-                disabled={restartResident.isPending}
-                onClick={() => void handleRestartCpa()}
-              >
-                {restartResident.isPending && (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                )}
-                {t("cpaCore.restartResident")}
-              </Button>
+              {canRestart && (
+                <Button
+                  variant="solid"
+                  size="compact"
+                  disabled={restartResident.isPending}
+                  onClick={() => void handleRestartCpa()}
+                >
+                  {restartResident.isPending && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  {t("cpaCore.restartResident")}
+                </Button>
+              )}
             </div>
           )}
 
@@ -462,6 +310,9 @@ export function CpaPluginsPage({
               <div className="space-y-3">
                 {installedPlugins.map((plugin) => {
                   const routes = plugin.management_routes ?? [];
+                  const menus = plugin.menus ?? [];
+                  const manifest = manifestsQuery.data?.[plugin.id];
+                  const drawerTabCount = manifest?.drawerTabs?.length ?? 0;
                   return (
                     <div
                       key={plugin.id}
@@ -510,6 +361,13 @@ export function CpaPluginsPage({
                                 Quota
                               </Badge>
                             )}
+                            {drawerTabCount > 0 && (
+                              <Badge variant="secondary" className="text-[10px]">
+                                {t("cpaPlugins.drawerTabsBadge", {
+                                  count: drawerTabCount,
+                                })}
+                              </Badge>
+                            )}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-fg-3">
@@ -552,18 +410,35 @@ export function CpaPluginsPage({
                         <Button
                           variant="neutral"
                           size="compact"
-                          onClick={() => setConfiguringPlugin(plugin)}
+                          onClick={() =>
+                            setDrawerTarget({ plugin, tab: "config" })
+                          }
                         >
                           <Settings2 className="h-3.5 w-3.5" />
                           {t("cpaPlugins.configure")}
                         </Button>
+
+                        {plugin.runtime_generation != null &&
+                          menus.map((menu) => (
+                            <Button
+                              key={`${menu.path}-${menu.menu}`}
+                              variant="neutral"
+                              size="compact"
+                              onClick={() => setPageTarget({ plugin, menu })}
+                            >
+                              <AppWindow className="h-3.5 w-3.5" />
+                              {menu.menu || "打开页面"}
+                            </Button>
+                          ))}
 
                         {routes.length > 0 &&
                           plugin.runtime_generation != null && (
                             <Button
                               variant="ghost"
                               size="compact"
-                              onClick={() => setRoutePlugin(plugin)}
+                              onClick={() =>
+                                setDrawerTarget({ plugin, tab: "routes" })
+                              }
                             >
                               <Terminal className="h-3.5 w-3.5" />
                               {t("cpaPlugins.routes.button", {
@@ -596,14 +471,15 @@ export function CpaPluginsPage({
         </div>
       </div>
 
-      <CpaPluginConfigDialog
-        plugin={configuringPlugin}
-        onClose={() => setConfiguringPlugin(null)}
+      <CpaPluginDetailDrawer
+        plugin={drawerTarget?.plugin ?? null}
+        initialTab={drawerTarget?.tab ?? "config"}
+        onClose={() => setDrawerTarget(null)}
       />
 
-      <PluginRoutesDialog
-        plugin={routePlugin}
-        onClose={() => setRoutePlugin(null)}
+      <CpaPluginPageDialog
+        target={pageTarget}
+        onClose={() => setPageTarget(null)}
       />
 
       <ConfirmDialog

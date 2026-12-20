@@ -1,0 +1,2033 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  ChevronLeft,
+  Cloud,
+  Download,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Laptop,
+  Loader2,
+  Lock,
+  Plus,
+  RefreshCw,
+  Save,
+  Search,
+  Server,
+  Trash2,
+  UploadCloud,
+} from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input, fieldClass } from "@/components/ui/input";
+import {
+  CPA_API_KEY_BUCKETS,
+  type CpaApiKeyBucket,
+  type CpaApiKeyEntry,
+  type CpaApiKeyGroup,
+  type CpaApiKeyModel,
+  type SaveCpaApiKeyGroupInput,
+} from "@/lib/api/cpa";
+import {
+  useCpaApiKeyGroups,
+  useCpaResidentServerConfig,
+  useCpaResidentStatus,
+  useDeleteCpaApiKeyGroup,
+  useSaveCpaApiKeyGroup,
+  useSyncCpaProviderPool,
+} from "@/lib/query/cpa";
+import { toast } from "@/lib/toast";
+import type { ProviderProtocol, UnifiedProvider } from "@/types";
+import { extractErrorMessage } from "@/utils/errorUtils";
+import { cn } from "@/lib/utils";
+import type { ParsedUnifiedPaste } from "./unifiedSmartPaste";
+
+type SourceFilter = "all" | "custom" | "ap";
+type BucketFilter = "all" | CpaApiKeyBucket;
+type CoolingSelectValue = "inherit" | "enable" | "disable";
+
+interface KeyRowDraft {
+  id: string;
+  apiKey: string;
+  weight: string;
+  proxyUrl: string;
+  revealed: boolean;
+  extra?: Record<string, unknown>;
+}
+
+interface ModelRowDraft {
+  id: string;
+  name: string;
+  alias: string;
+  forceMapping: boolean;
+  extra?: Record<string, unknown>;
+}
+
+interface HeaderRowDraft {
+  id: string;
+  key: string;
+  value: string;
+}
+
+const BUCKET_LABELS: Record<string, string> = {
+  claude: "Claude (Anthropic)",
+  codex: "Codex (OpenAI Responses)",
+  "openai-compatibility": "OpenAI Compatible",
+  gemini: "Gemini",
+  vertex: "Vertex AI",
+};
+
+const BUCKET_SHORT_LABELS: Record<string, string> = {
+  claude: "Claude",
+  codex: "Codex",
+  "openai-compatibility": "OpenAI 兼容",
+  gemini: "Gemini",
+  vertex: "Vertex",
+};
+
+let draftRowCounter = 0;
+function nextDraftId(prefix: string): string {
+  draftRowCounter += 1;
+  return `${prefix}-${draftRowCounter}`;
+}
+
+function isStandardBucket(bucket: string): bucket is CpaApiKeyBucket {
+  return (CPA_API_KEY_BUCKETS as readonly string[]).includes(bucket);
+}
+
+function groupSelectionKey(group: Pick<CpaApiKeyGroup, "bucket" | "index" | "name">): string {
+  return `${group.bucket}::${group.index}::${group.name ?? ""}`;
+}
+
+function compactHost(url?: string | null): string {
+  if (!url) return "";
+  try {
+    const parsed = new URL(url);
+    return parsed.port ? `${parsed.hostname}:${parsed.port}` : parsed.hostname;
+  } catch {
+    return url;
+  }
+}
+
+function maskSecretValue(secret: string): string {
+  const trimmed = secret.trim();
+  if (!trimmed) return "";
+  if (trimmed.length <= 10) return "••••••••";
+  return `${trimmed.slice(0, 6)}••••••${trimmed.slice(-4)}`;
+}
+
+function isValidHttpUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw.trim());
+    return (
+      ["http:", "https:"].includes(parsed.protocol) &&
+      !parsed.username &&
+      !parsed.password &&
+      !parsed.search &&
+      !parsed.hash
+    );
+  } catch {
+    return false;
+  }
+}
+
+function bucketToUnifiedProtocol(bucket: string): ProviderProtocol {
+  switch (bucket) {
+    case "claude":
+      return "anthropic";
+    case "codex":
+      return "openai_responses";
+    case "openai-compatibility":
+      return "openai_chat";
+    case "gemini":
+      return "gemini";
+    case "vertex":
+      return "vertex";
+    default:
+      return "openai_chat";
+  }
+}
+
+function bucketToAuthScheme(
+  bucket: string,
+): "bearer" | "api_key" | "google_api_key" {
+  switch (bucket) {
+    case "gemini":
+      return "google_api_key";
+    case "claude":
+      return "bearer";
+    default:
+      return "api_key";
+  }
+}
+
+function buildImportDraftFromCpaGroup(group: CpaApiKeyGroup): ParsedUnifiedPaste {
+  const protocol = bucketToUnifiedProtocol(group.bucket);
+  const authScheme = bucketToAuthScheme(group.bucket);
+  const firstKey = group.keys.find((k) => k.apiKey.trim())?.apiKey.trim();
+  const firstModel = group.models.find((m) => m.name.trim())?.name.trim();
+  const detectedFields: ParsedUnifiedPaste["detectedFields"] = ["protocol"];
+  if (group.name?.trim()) detectedFields.push("name");
+  if (group.baseUrl?.trim()) detectedFields.push("baseUrl");
+  if (firstKey) detectedFields.push("apiKey", "authScheme");
+  if (firstModel) detectedFields.push("model");
+  return {
+    name: group.name?.trim() || undefined,
+    protocol,
+    authScheme,
+    baseUrl: group.baseUrl?.trim() || undefined,
+    extraUrls: [],
+    apiKey: firstKey,
+    model: firstModel,
+    detectedFields,
+  };
+}
+
+function buildInitialKeys(group: CpaApiKeyGroup | null): KeyRowDraft[] {
+  if (!group || group.keys.length === 0) {
+    return [
+      {
+        id: nextDraftId("key"),
+        apiKey: "",
+        weight: "",
+        proxyUrl: "",
+        revealed: false,
+      },
+    ];
+  }
+  return group.keys.map((entry) => ({
+    id: nextDraftId("key"),
+    apiKey: entry.apiKey ?? "",
+    weight: entry.weight != null ? String(entry.weight) : "",
+    proxyUrl: entry.proxyUrl ?? "",
+    revealed: false,
+    extra: entry.extra,
+  }));
+}
+
+function buildInitialModels(group: CpaApiKeyGroup | null): ModelRowDraft[] {
+  if (!group || group.models.length === 0) return [];
+  return group.models.map((item) => ({
+    id: nextDraftId("model"),
+    name: item.name ?? "",
+    alias: item.alias ?? "",
+    forceMapping: Boolean(item.forceMapping),
+    extra: item.extra,
+  }));
+}
+
+function buildInitialHeaders(group: CpaApiKeyGroup | null): HeaderRowDraft[] {
+  if (!group || !group.headers) return [];
+  return Object.entries(group.headers).map(([key, value]) => ({
+    id: nextDraftId("hdr"),
+    key,
+    value,
+  }));
+}
+
+function coolingToSelect(val?: boolean | null): CoolingSelectValue {
+  if (val === true) return "disable";
+  if (val === false) return "enable";
+  return "inherit";
+}
+
+function selectToCooling(val: CoolingSelectValue): boolean | null {
+  if (val === "disable") return true;
+  if (val === "enable") return false;
+  return null;
+}
+
+function CpaApManagedGroupDetail({
+  group,
+  localProvider,
+  onJumpToLocalProvider,
+  onBackMobile,
+}: {
+  group: CpaApiKeyGroup;
+  localProvider: UnifiedProvider | null;
+  onJumpToLocalProvider?: (providerId: string) => void;
+  onBackMobile: () => void;
+}) {
+  const { t } = useTranslation();
+  const [revealedKeys, setRevealedKeys] = useState<Record<number, boolean>>({});
+  const headerEntries = Object.entries(group.headers ?? {});
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scroll-stable px-5 pb-8 pt-4 lg:px-6">
+      <div className="mx-auto w-full max-w-3xl space-y-4">
+        <div className="lg:hidden">
+          <Button
+            type="button"
+            size="compact"
+            variant="quiet"
+            onClick={onBackMobile}
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            {t("providerLibrary.backToList", { defaultValue: "返回列表" })}
+          </Button>
+        </div>
+
+        {/* Read-only AP managed notice */}
+        <div className="flex flex-wrap items-start justify-between gap-3 rounded-panel border border-action-border/60 bg-action-soft/35 p-4">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Lock className="h-4 w-4 shrink-0 text-action-text" aria-hidden="true" />
+              <h2 className="truncate text-base font-semibold text-fg-1">
+                {localProvider?.name ?? group.name ?? group.bucket}
+              </h2>
+              <Badge variant="secondary" className="text-badge">
+                {t("providerLibrary.cpaTab.apManagedBadge", {
+                  defaultValue: "AP 托管（只读）",
+                })}
+              </Badge>
+              <Badge variant="outline" className="text-badge">
+                {BUCKET_LABELS[group.bucket] ?? group.bucket}
+              </Badge>
+            </div>
+            <p className="text-caption leading-relaxed text-fg-2">
+              {t("providerLibrary.cpaTab.apManagedHint", {
+                groupName: group.name ?? "",
+                defaultValue:
+                  `该分组（${group.name ?? ""}）由 Agent Party 本地供应商库单向热同步生成。请前往「我的供应商」修改，保存后会自动同步至 CPA。`,
+              })}
+            </p>
+          </div>
+          {localProvider && onJumpToLocalProvider && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => onJumpToLocalProvider(localProvider.id)}
+            >
+              <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+              {t("providerLibrary.cpaTab.editInLocalLibrary", {
+                defaultValue: "前往本地编辑",
+              })}
+            </Button>
+          )}
+        </div>
+
+        {/* Effective runtime configuration summary */}
+        <div className="space-y-4 rounded-panel border border-border bg-surface p-5">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <div className="text-caption text-fg-3">
+                {t("providerLibrary.cpaTab.groupName", {
+                  defaultValue: "CPA 分组名称",
+                })}
+              </div>
+              <div className="mt-0.5 font-mono text-body text-fg-1">
+                {group.name || "—"}
+              </div>
+            </div>
+            <div>
+              <div className="text-caption text-fg-3">Base URL</div>
+              <div className="mt-0.5 break-all font-mono text-body text-fg-1">
+                {group.baseUrl || t("providerLibrary.cpaTab.officialDefaultUrl", { defaultValue: "默认官方地址" })}
+              </div>
+            </div>
+            <div>
+              <div className="text-caption text-fg-3">Prefix</div>
+              <div className="mt-0.5 font-mono text-body text-fg-1">
+                {group.prefix || "—"}
+              </div>
+            </div>
+            <div>
+              <div className="text-caption text-fg-3">
+                {t("providerLibrary.cpaTab.routingSummary", {
+                  defaultValue: "优先级 / 重试 / 冷却",
+                })}
+              </div>
+              <div className="mt-0.5 text-body text-fg-1">
+                {`priority=${group.priority ?? "默认"} · retry=${group.requestRetry ?? "继承"} · cooling=${
+                  group.disableCooling === true
+                    ? "禁用"
+                    : group.disableCooling === false
+                      ? "启用"
+                      : "继承"
+                }`}
+              </div>
+            </div>
+          </div>
+
+          {group.proxyUrl && (
+            <div>
+              <div className="text-caption text-fg-3">Proxy URL</div>
+              <div className="mt-0.5 font-mono text-caption text-fg-1">
+                {group.proxyUrl}
+              </div>
+            </div>
+          )}
+
+          {/* Keys */}
+          <div className="space-y-1.5 border-t border-border pt-3">
+            <div className="text-caption font-medium text-fg-2">
+              {t("providerLibrary.cpaTab.apiKeysCount", {
+                count: group.keys.length,
+                defaultValue: `API Keys (${group.keys.length})`,
+              })}
+            </div>
+            <div className="space-y-1.5">
+              {group.keys.map((entry, idx) => {
+                const revealed = Boolean(revealedKeys[idx]);
+                return (
+                  <div
+                    key={idx}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-subtle/50 px-3 py-1.5"
+                  >
+                    <span className="font-mono text-caption text-fg-1">
+                      {revealed ? entry.apiKey : maskSecretValue(entry.apiKey)}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {entry.weight != null && (
+                        <Badge variant="outline" className="text-badge">
+                          weight: {entry.weight}
+                        </Badge>
+                      )}
+                      {entry.proxyUrl && (
+                        <Badge variant="outline" className="font-mono text-badge">
+                          {entry.proxyUrl}
+                        </Badge>
+                      )}
+                      <Button
+                        type="button"
+                        size="compact"
+                        variant="ghost"
+                        aria-label={
+                          revealed
+                            ? t("common.hide", { defaultValue: "隐藏" })
+                            : t("common.show", { defaultValue: "显示" })
+                        }
+                        onClick={() =>
+                          setRevealedKeys((prev) => ({
+                            ...prev,
+                            [idx]: !prev[idx],
+                          }))
+                        }
+                      >
+                        {revealed ? (
+                          <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Models */}
+          {group.models.length > 0 && (
+            <div className="space-y-1.5 border-t border-border pt-3">
+              <div className="text-caption font-medium text-fg-2">
+                {t("providerLibrary.cpaTab.modelsSection", {
+                  defaultValue: "模型映射",
+                })}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {group.models.map((m, idx) => (
+                  <Badge key={idx} variant="outline" className="font-mono text-badge">
+                    {m.alias && m.alias !== m.name
+                      ? `${m.name} → ${m.alias}${m.forceMapping ? " (force)" : ""}`
+                      : m.name}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Excluded models */}
+          {group.excludedModels.length > 0 && (
+            <div className="space-y-1.5 border-t border-border pt-3">
+              <div className="text-caption font-medium text-fg-2">
+                {t("providerLibrary.cpaTab.excludedModels", {
+                  defaultValue: "排除模型",
+                })}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {group.excludedModels.map((model) => (
+                  <Badge key={model} variant="secondary" className="font-mono text-badge">
+                    {model}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Headers */}
+          {headerEntries.length > 0 && (
+            <div className="space-y-1.5 border-t border-border pt-3">
+              <div className="text-caption font-medium text-fg-2">
+                {t("providerLibrary.cpaTab.headersSection", {
+                  defaultValue: "自定义请求头",
+                })}
+              </div>
+              <div className="space-y-1">
+                {headerEntries.map(([k, v]) => (
+                  <div
+                    key={k}
+                    className="font-mono text-caption text-fg-2"
+                  >
+                    <span className="text-fg-1">{k}</span>: {v}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CpaApiKeyGroupForm({
+  group,
+  defaultBucket,
+  isSaving,
+  isDeleting,
+  onSave,
+  onDelete,
+  onCancelCreate,
+  onImportToLocal,
+  onBackMobile,
+}: {
+  group: CpaApiKeyGroup | null;
+  defaultBucket: CpaApiKeyBucket;
+  isSaving: boolean;
+  isDeleting: boolean;
+  onSave: (input: SaveCpaApiKeyGroupInput) => Promise<void>;
+  onDelete?: (group: CpaApiKeyGroup) => Promise<void>;
+  onCancelCreate?: () => void;
+  onImportToLocal?: (group: CpaApiKeyGroup) => void;
+  onBackMobile: () => void;
+}) {
+  const { t } = useTranslation();
+  const isEdit = Boolean(group);
+
+  const [bucket, setBucket] = useState<CpaApiKeyBucket>(() =>
+    group && isStandardBucket(group.bucket) ? group.bucket : defaultBucket,
+  );
+  const [name, setName] = useState(group?.name ?? "");
+  const [baseUrl, setBaseUrl] = useState(group?.baseUrl ?? "");
+  const [prefix, setPrefix] = useState(group?.prefix ?? "");
+  const [priority, setPriority] = useState(
+    group?.priority != null ? String(group.priority) : "",
+  );
+  const [requestRetry, setRequestRetry] = useState(
+    group?.requestRetry != null ? String(group.requestRetry) : "",
+  );
+  const [coolingPolicy, setCoolingPolicy] = useState<CoolingSelectValue>(() =>
+    coolingToSelect(group?.disableCooling),
+  );
+  const [proxyUrl, setProxyUrl] = useState(group?.proxyUrl ?? "");
+  const [keys, setKeys] = useState<KeyRowDraft[]>(() => buildInitialKeys(group));
+  const [models, setModels] = useState<ModelRowDraft[]>(() =>
+    buildInitialModels(group),
+  );
+  const [excludedModelsText, setExcludedModelsText] = useState(
+    (group?.excludedModels ?? []).join(", "),
+  );
+  const [headers, setHeaders] = useState<HeaderRowDraft[]>(() =>
+    buildInitialHeaders(group),
+  );
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  const isOpenAiCompat = bucket === "openai-compatibility";
+  const requiresBaseUrl = bucket === "codex" || bucket === "openai-compatibility";
+  const extraFieldCount = Object.keys(group?.extra ?? {}).length;
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setValidationError(null);
+
+    const trimmedName = name.trim();
+    if (trimmedName.toLowerCase().startsWith("ap:")) {
+      setValidationError(
+        t("providerLibrary.cpaTab.apPrefixForbidden", {
+          defaultValue:
+            "分组名称不能以 ap: 开头，该前缀保留给 Agent Party 单向同步使用",
+        }),
+      );
+      return;
+    }
+
+    const trimmedBaseUrl = baseUrl.trim();
+    if (requiresBaseUrl && !trimmedBaseUrl) {
+      setValidationError(
+        t("providerLibrary.cpaTab.baseUrlRequired", {
+          bucket,
+          defaultValue: `${bucket} 协议桶必须填写 Base URL`,
+        }),
+      );
+      return;
+    }
+    if (trimmedBaseUrl && !isValidHttpUrl(trimmedBaseUrl)) {
+      setValidationError(
+        t("providerLibrary.cpaTab.invalidBaseUrl", {
+          defaultValue:
+            "Base URL 必须是有效的 HTTP(S) 地址，且不能包含凭据、查询参数或锚点",
+        }),
+      );
+      return;
+    }
+
+    const compiledKeys: CpaApiKeyEntry[] = [];
+    for (const row of keys) {
+      const secret = row.apiKey.trim();
+      if (!secret) continue;
+      let parsedWeight: number | null = null;
+      if (row.weight.trim()) {
+        const w = Number.parseInt(row.weight.trim(), 10);
+        if (!Number.isInteger(w) || w <= 0) {
+          setValidationError(
+            t("providerLibrary.cpaTab.invalidWeight", {
+              defaultValue: "权重必须是大于 0 的整数",
+            }),
+          );
+          return;
+        }
+        parsedWeight = w;
+      }
+      compiledKeys.push({
+        apiKey: secret,
+        weight: parsedWeight,
+        proxyUrl: isOpenAiCompat ? row.proxyUrl.trim() || null : null,
+        extra: row.extra,
+      });
+    }
+    if (compiledKeys.length === 0) {
+      setValidationError(
+        t("providerLibrary.cpaTab.atLeastOneKey", {
+          defaultValue: "至少需要填写一条有效的 API Key",
+        }),
+      );
+      return;
+    }
+
+    let parsedPriority: number | null = null;
+    if (priority.trim()) {
+      const p = Number.parseInt(priority.trim(), 10);
+      if (!Number.isInteger(p)) {
+        setValidationError(
+          t("providerLibrary.cpaTab.invalidPriority", {
+            defaultValue: "优先级必须是整数",
+          }),
+        );
+        return;
+      }
+      parsedPriority = p;
+    }
+
+    let parsedRetry: number | null = null;
+    if (requestRetry.trim()) {
+      const r = Number.parseInt(requestRetry.trim(), 10);
+      if (!Number.isInteger(r) || r < 0) {
+        setValidationError(
+          t("providerLibrary.cpaTab.invalidRetry", {
+            defaultValue: "重试次数必须是非负整数",
+          }),
+        );
+        return;
+      }
+      parsedRetry = r;
+    }
+
+    const compiledHeaders: Record<string, string> = {};
+    for (const row of headers) {
+      const k = row.key.trim();
+      const v = row.value.trim();
+      if (k && v) {
+        compiledHeaders[k] = v;
+      }
+    }
+
+    const compiledModels: CpaApiKeyModel[] = models
+      .map((row) => ({
+        name: row.name.trim(),
+        alias: row.alias.trim() || null,
+        forceMapping:
+          !isOpenAiCompat && row.forceMapping ? true : null,
+        extra: row.extra,
+      }))
+      .filter((row) => row.name.length > 0);
+
+    const excludedModels = excludedModelsText
+      .split(/[\n,]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const payload: SaveCpaApiKeyGroupInput = {
+      target: group
+        ? {
+            bucket: group.bucket,
+            index: group.index,
+            originalName: group.name ?? null,
+          }
+        : null,
+      group: {
+        bucket,
+        name: trimmedName || null,
+        baseUrl: trimmedBaseUrl || null,
+        prefix: prefix.trim() || null,
+        priority: parsedPriority,
+        requestRetry: parsedRetry,
+        disableCooling: selectToCooling(coolingPolicy),
+        proxyUrl: !isOpenAiCompat ? proxyUrl.trim() || null : null,
+        headers: compiledHeaders,
+        models: compiledModels,
+        excludedModels,
+        keys: compiledKeys,
+        extra: group?.extra,
+      },
+    };
+
+    try {
+      await onSave(payload);
+    } catch (err) {
+      setValidationError(extractErrorMessage(err));
+    }
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scroll-stable px-5 pb-8 pt-4 lg:px-6">
+      <div className="mx-auto w-full max-w-3xl space-y-4">
+        <div className="lg:hidden">
+          <Button
+            type="button"
+            size="compact"
+            variant="quiet"
+            onClick={onBackMobile}
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            {t("providerLibrary.backToList", { defaultValue: "返回列表" })}
+          </Button>
+        </div>
+
+        {/* Summary Header */}
+        <div className="flex flex-wrap items-start justify-between gap-3 rounded-panel border border-border bg-surface p-4">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <KeyRound className="h-4 w-4 shrink-0 text-fg-2" aria-hidden="true" />
+              <h2 className="truncate text-base font-semibold text-fg-1">
+                {isEdit
+                  ? group?.name ||
+                    t("providerLibrary.cpaTab.unnamedGroup", {
+                      index: (group?.index ?? 0) + 1,
+                      defaultValue: `未命名渠道 #${(group?.index ?? 0) + 1}`,
+                    })
+                  : t("providerLibrary.cpaTab.createTitle", {
+                      defaultValue: "新建 CPA 自建渠道",
+                    })}
+              </h2>
+              <Badge variant="outline" className="text-badge">
+                {BUCKET_LABELS[bucket] ?? bucket}
+              </Badge>
+              {isEdit && (
+                <Badge variant="secondary" className="text-badge">
+                  {t("providerLibrary.cpaTab.customBadge", {
+                    defaultValue: "CPA 自建",
+                  })}
+                </Badge>
+              )}
+              {extraFieldCount > 0 && (
+                <Badge variant="outline" className="text-badge text-fg-2">
+                  {t("providerLibrary.cpaTab.preservedExtraFields", {
+                    count: extraFieldCount,
+                    defaultValue: `保留 ${extraFieldCount} 个扩展字段`,
+                  })}
+                </Badge>
+              )}
+            </div>
+            {isEdit && group?.baseUrl && (
+              <p className="truncate font-mono text-xs text-fg-2">
+                {group.baseUrl}
+              </p>
+            )}
+          </div>
+          {isEdit && group && onImportToLocal && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => onImportToLocal(group)}
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("providerLibrary.cpaTab.importToLocal", {
+                defaultValue: "导入到本地库",
+              })}
+            </Button>
+          )}
+        </div>
+
+        {/* Inline delete confirmation */}
+        {isEdit && group && confirmingDelete && onDelete && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-border bg-subtle px-4 py-3 text-xs"
+          >
+            <p className="min-w-0 flex-1 text-danger-text">
+              {t("providerLibrary.cpaTab.confirmDeleteMessage", {
+                name:
+                  group.name ||
+                  t("providerLibrary.cpaTab.unnamedGroup", {
+                    index: group.index + 1,
+                    defaultValue: `未命名渠道 #${group.index + 1}`,
+                  }),
+                defaultValue: `确认从当前 CPA 中删除渠道「${group.name || `#${group.index + 1}`}」？删除后将立即生效。`,
+              })}
+            </p>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Button
+                type="button"
+                size="compact"
+                variant="outline"
+                disabled={isDeleting}
+                onClick={() => setConfirmingDelete(false)}
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button
+                type="button"
+                size="compact"
+                variant="destructive"
+                disabled={isDeleting}
+                onClick={() => void onDelete(group)}
+              >
+                {t("common.delete")}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* Structured Edit Form */}
+        <form
+          onSubmit={handleSubmit}
+          className="space-y-5 rounded-panel border border-border bg-surface p-5"
+        >
+          {validationError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-control border border-danger-border bg-danger-soft px-3 py-2 text-caption text-danger-text"
+            >
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{validationError}</span>
+            </div>
+          )}
+
+          {/* Basic info */}
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="cpa-group-bucket"
+                className="block text-caption font-medium text-fg-1"
+              >
+                {t("providerLibrary.cpaTab.protocolBucket", {
+                  defaultValue: "协议桶 (Bucket)",
+                })}
+              </label>
+              <select
+                id="cpa-group-bucket"
+                value={bucket}
+                onChange={(e) => setBucket(e.target.value as CpaApiKeyBucket)}
+                className={fieldClass}
+              >
+                {CPA_API_KEY_BUCKETS.map((b) => (
+                  <option key={b} value={b}>
+                    {BUCKET_LABELS[b] ?? b}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="cpa-group-name"
+                className="block text-caption font-medium text-fg-1"
+              >
+                {t("providerLibrary.cpaTab.groupName", {
+                  defaultValue: "分组名称",
+                })}
+              </label>
+              <Input
+                id="cpa-group-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={t("providerLibrary.cpaTab.groupNamePlaceholder", {
+                  defaultValue: "例如 team-relay（不能以 ap: 开头）",
+                })}
+              />
+            </div>
+
+            <div className="space-y-1.5 sm:col-span-2">
+              <label
+                htmlFor="cpa-group-base-url"
+                className="block text-caption font-medium text-fg-1"
+              >
+                Base URL{" "}
+                {requiresBaseUrl ? (
+                  <span className="text-danger-text">*</span>
+                ) : (
+                  <span className="font-normal text-fg-3">
+                    {t("providerLibrary.cpaTab.optionalOfficial", {
+                      defaultValue: "（留空则使用官方默认地址）",
+                    })}
+                  </span>
+                )}
+              </label>
+              <Input
+                id="cpa-group-base-url"
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+                placeholder={
+                  isOpenAiCompat || bucket === "codex"
+                    ? "https://api.example.com/v1"
+                    : "https://relay.example.com"
+                }
+                className="font-mono"
+              />
+            </div>
+          </div>
+
+          {/* Multi-Key Editor */}
+          <div className="space-y-2.5 border-t border-border pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-caption font-medium text-fg-1">
+                  {t("providerLibrary.cpaTab.keysSection", {
+                    defaultValue: "API Keys 池",
+                  })}{" "}
+                  <span className="text-danger-text">*</span>
+                </div>
+                <p className="text-[11px] text-fg-3">
+                  {isOpenAiCompat
+                    ? t("providerLibrary.cpaTab.keysHintOpenAi", {
+                        defaultValue:
+                          "同一分组可配置多条 API Key、独立权重与单条 Key 代理地址。",
+                      })
+                    : t("providerLibrary.cpaTab.keysHint", {
+                        defaultValue:
+                          "同一分组可配置多条 API Key 及权重，由 CPA 按路由策略均衡调度。",
+                      })}
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="compact"
+                variant="outline"
+                onClick={() =>
+                  setKeys((prev) => [
+                    ...prev,
+                    {
+                      id: nextDraftId("key"),
+                      apiKey: "",
+                      weight: "",
+                      proxyUrl: "",
+                      revealed: true,
+                    },
+                  ])
+                }
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("providerLibrary.cpaTab.addKey", { defaultValue: "添加 Key" })}
+              </Button>
+            </div>
+
+            <div className="space-y-2">
+              {keys.map((row, idx) => (
+                <div
+                  key={row.id}
+                  className="space-y-2 rounded-control border border-border bg-subtle/40 p-2.5"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative min-w-[200px] flex-1">
+                      <Input
+                        type={row.revealed ? "text" : "password"}
+                        value={row.apiKey}
+                        aria-label={`API Key #${idx + 1}`}
+                        onChange={(e) =>
+                          setKeys((prev) =>
+                            prev.map((item) =>
+                              item.id === row.id
+                                ? { ...item, apiKey: e.target.value }
+                                : item,
+                            ),
+                          )
+                        }
+                        placeholder="sk-..."
+                        className="pe-9 font-mono"
+                      />
+                      <button
+                        type="button"
+                        aria-label={
+                          row.revealed
+                            ? t("common.hide", { defaultValue: "隐藏" })
+                            : t("common.show", { defaultValue: "显示" })
+                        }
+                        onClick={() =>
+                          setKeys((prev) =>
+                            prev.map((item) =>
+                              item.id === row.id
+                                ? { ...item, revealed: !item.revealed }
+                                : item,
+                            ),
+                          )
+                        }
+                        className="absolute inset-y-0 end-0 flex items-center px-2.5 text-fg-3 hover:text-fg-1"
+                      >
+                        {row.revealed ? (
+                          <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
+
+                    <Input
+                      type="number"
+                      min={1}
+                      max={1000000}
+                      value={row.weight}
+                      aria-label={`Weight #${idx + 1}`}
+                      onChange={(e) =>
+                        setKeys((prev) =>
+                          prev.map((item) =>
+                            item.id === row.id
+                              ? { ...item, weight: e.target.value }
+                              : item,
+                          ),
+                        )
+                      }
+                      placeholder={t("providerLibrary.cpaTab.weightPlaceholder", {
+                        defaultValue: "权重",
+                      })}
+                      className="w-24"
+                    />
+
+                    {keys.length > 1 && (
+                      <Button
+                        type="button"
+                        size="compact"
+                        variant="ghost"
+                        aria-label={t("providerLibrary.cpaTab.removeKey", {
+                          defaultValue: "移除 Key",
+                        })}
+                        onClick={() =>
+                          setKeys((prev) => prev.filter((item) => item.id !== row.id))
+                        }
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-fg-3" aria-hidden="true" />
+                      </Button>
+                    )}
+                  </div>
+
+                  {isOpenAiCompat && (
+                    <Input
+                      value={row.proxyUrl}
+                      aria-label={`Key Proxy URL #${idx + 1}`}
+                      onChange={(e) =>
+                        setKeys((prev) =>
+                          prev.map((item) =>
+                            item.id === row.id
+                              ? { ...item, proxyUrl: e.target.value }
+                              : item,
+                          ),
+                        )
+                      }
+                      placeholder={t("providerLibrary.cpaTab.keyProxyPlaceholder", {
+                        defaultValue:
+                          "该 Key 专用代理 URL（可选，如 socks5://127.0.0.1:1080）",
+                      })}
+                      className="font-mono text-caption"
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Routing & scheduling options */}
+          <div className="grid gap-3.5 border-t border-border pt-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="cpa-group-prefix"
+                className="block text-caption font-medium text-fg-1"
+              >
+                {t("providerLibrary.cpaPool.prefix", {
+                  defaultValue: "模型前缀 (Prefix)",
+                })}
+              </label>
+              <Input
+                id="cpa-group-prefix"
+                value={prefix}
+                onChange={(e) => setPrefix(e.target.value)}
+                placeholder="relay"
+                className="font-mono"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="cpa-group-priority"
+                className="block text-caption font-medium text-fg-1"
+              >
+                {t("providerLibrary.cpaPool.priority", {
+                  defaultValue: "优先级 (Priority)",
+                })}
+              </label>
+              <Input
+                id="cpa-group-priority"
+                type="number"
+                value={priority}
+                onChange={(e) => setPriority(e.target.value)}
+                placeholder="0"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="cpa-group-retry"
+                className="block text-caption font-medium text-fg-1"
+              >
+                {t("providerLibrary.cpaPool.requestRetry", {
+                  defaultValue: "请求重试次数",
+                })}
+              </label>
+              <Input
+                id="cpa-group-retry"
+                type="number"
+                min={0}
+                value={requestRetry}
+                onChange={(e) => setRequestRetry(e.target.value)}
+                placeholder={t("providerLibrary.cpaTab.inheritGlobal", {
+                  defaultValue: "留空继承全局",
+                })}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="cpa-group-cooling"
+                className="block text-caption font-medium text-fg-1"
+              >
+                {t("providerLibrary.cpaPool.coolingPolicy", {
+                  defaultValue: "冷却策略",
+                })}
+              </label>
+              <select
+                id="cpa-group-cooling"
+                value={coolingPolicy}
+                onChange={(e) =>
+                  setCoolingPolicy(e.target.value as CoolingSelectValue)
+                }
+                className={fieldClass}
+              >
+                <option value="inherit">
+                  {t("providerLibrary.cpaPool.coolingInherit", {
+                    defaultValue: "继承 CPA 全局冷却设置",
+                  })}
+                </option>
+                <option value="enable">
+                  {t("providerLibrary.cpaPool.coolingForceEnable", {
+                    defaultValue: "强制启用失败冷却",
+                  })}
+                </option>
+                <option value="disable">
+                  {t("providerLibrary.cpaPool.coolingForceDisable", {
+                    defaultValue: "禁用该分组冷却",
+                  })}
+                </option>
+              </select>
+            </div>
+
+            {!isOpenAiCompat && (
+              <div className="space-y-1.5 sm:col-span-2">
+                <label
+                  htmlFor="cpa-group-proxy"
+                  className="block text-caption font-medium text-fg-1"
+                >
+                  {t("providerLibrary.cpaPool.proxyUrl", {
+                    defaultValue: "分组代理 URL",
+                  })}
+                </label>
+                <Input
+                  id="cpa-group-proxy"
+                  value={proxyUrl}
+                  onChange={(e) => setProxyUrl(e.target.value)}
+                  placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:1080"
+                  className="font-mono"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Models mapping */}
+          <div className="space-y-2.5 border-t border-border pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-caption font-medium text-fg-1">
+                  {t("providerLibrary.cpaTab.modelsSection", {
+                    defaultValue: "模型白名单与别名映射",
+                  })}
+                </div>
+                <p className="text-[11px] text-fg-3">
+                  {t("providerLibrary.cpaTab.modelsHint", {
+                    defaultValue:
+                      "留空时使用 CPA 内置模型目录；配置别名可将客户端模型名改写为上游模型名。",
+                  })}
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="compact"
+                variant="outline"
+                onClick={() =>
+                  setModels((prev) => [
+                    ...prev,
+                    {
+                      id: nextDraftId("model"),
+                      name: "",
+                      alias: "",
+                      forceMapping: false,
+                    },
+                  ])
+                }
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("providerLibrary.cpaTab.addModel", {
+                  defaultValue: "添加模型",
+                })}
+              </Button>
+            </div>
+
+            {models.length > 0 && (
+              <div className="space-y-2">
+                {models.map((row, idx) => (
+                  <div
+                    key={row.id}
+                    className="flex flex-wrap items-center gap-2 rounded-control border border-border bg-subtle/40 p-2"
+                  >
+                    <Input
+                      value={row.name}
+                      aria-label={`Upstream model #${idx + 1}`}
+                      onChange={(e) =>
+                        setModels((prev) =>
+                          prev.map((m) =>
+                            m.id === row.id ? { ...m, name: e.target.value } : m,
+                          ),
+                        )
+                      }
+                      placeholder={t("providerLibrary.cpaTab.modelNamePlaceholder", {
+                        defaultValue: "上游模型名（name）",
+                      })}
+                      className="min-w-[160px] flex-1 font-mono"
+                    />
+                    <Input
+                      value={row.alias}
+                      aria-label={`Model alias #${idx + 1}`}
+                      onChange={(e) =>
+                        setModels((prev) =>
+                          prev.map((m) =>
+                            m.id === row.id ? { ...m, alias: e.target.value } : m,
+                          ),
+                        )
+                      }
+                      placeholder={t("providerLibrary.cpaTab.modelAliasPlaceholder", {
+                        defaultValue: "客户端别名（alias，可选）",
+                      })}
+                      className="min-w-[160px] flex-1 font-mono"
+                    />
+                    {!isOpenAiCompat && (
+                      <label className="flex items-center gap-1.5 text-caption text-fg-2">
+                        <Checkbox
+                          checked={row.forceMapping}
+                          onCheckedChange={(checked) =>
+                            setModels((prev) =>
+                              prev.map((m) =>
+                                m.id === row.id
+                                  ? { ...m, forceMapping: checked === true }
+                                  : m,
+                              ),
+                            )
+                          }
+                        />
+                        <span>force</span>
+                      </label>
+                    )}
+                    <Button
+                      type="button"
+                      size="compact"
+                      variant="ghost"
+                      aria-label={t("providerLibrary.cpaTab.removeModel", {
+                        defaultValue: "移除模型",
+                      })}
+                      onClick={() =>
+                        setModels((prev) => prev.filter((m) => m.id !== row.id))
+                      }
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-fg-3" aria-hidden="true" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="space-y-1.5 pt-1">
+              <label
+                htmlFor="cpa-group-excluded"
+                className="block text-caption font-medium text-fg-1"
+              >
+                {t("providerLibrary.cpaPool.excludedModels", {
+                  defaultValue: "排除模型",
+                })}
+              </label>
+              <Input
+                id="cpa-group-excluded"
+                value={excludedModelsText}
+                onChange={(e) => setExcludedModelsText(e.target.value)}
+                placeholder="claude-opus-4-6, gpt-5-pro"
+                className="font-mono"
+              />
+            </div>
+          </div>
+
+          {/* Custom Headers */}
+          <div className="space-y-2.5 border-t border-border pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-caption font-medium text-fg-1">
+                {t("providerLibrary.cpaTab.headersSection", {
+                  defaultValue: "自定义请求头",
+                })}
+              </div>
+              <Button
+                type="button"
+                size="compact"
+                variant="outline"
+                onClick={() =>
+                  setHeaders((prev) => [
+                    ...prev,
+                    { id: nextDraftId("hdr"), key: "", value: "" },
+                  ])
+                }
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("providerLibrary.cpaTab.addHeader", {
+                  defaultValue: "添加 Header",
+                })}
+              </Button>
+            </div>
+            {headers.length > 0 && (
+              <div className="space-y-2">
+                {headers.map((row, idx) => (
+                  <div key={row.id} className="flex items-center gap-2">
+                    <Input
+                      value={row.key}
+                      aria-label={`Header name #${idx + 1}`}
+                      onChange={(e) =>
+                        setHeaders((prev) =>
+                          prev.map((h) =>
+                            h.id === row.id ? { ...h, key: e.target.value } : h,
+                          ),
+                        )
+                      }
+                      placeholder="Header-Name"
+                      className="w-48 font-mono"
+                    />
+                    <Input
+                      value={row.value}
+                      aria-label={`Header value #${idx + 1}`}
+                      onChange={(e) =>
+                        setHeaders((prev) =>
+                          prev.map((h) =>
+                            h.id === row.id ? { ...h, value: e.target.value } : h,
+                          ),
+                        )
+                      }
+                      placeholder="Value"
+                      className="flex-1 font-mono"
+                    />
+                    <Button
+                      type="button"
+                      size="compact"
+                      variant="ghost"
+                      aria-label={t("providerLibrary.cpaTab.removeHeader", {
+                        defaultValue: "移除 Header",
+                      })}
+                      onClick={() =>
+                        setHeaders((prev) => prev.filter((h) => h.id !== row.id))
+                      }
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-fg-3" aria-hidden="true" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Footer actions */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+            <div>
+              {isEdit && !confirmingDelete && onDelete && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="text-danger-text hover:bg-danger-soft hover:text-danger-text"
+                  disabled={isSaving || isDeleting}
+                  onClick={() => setConfirmingDelete(true)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t("common.delete")}
+                </Button>
+              )}
+              {!isEdit && onCancelCreate && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isSaving}
+                  onClick={onCancelCreate}
+                >
+                  {t("common.cancel")}
+                </Button>
+              )}
+            </div>
+
+            <Button type="submit" size="sm" disabled={isSaving || isDeleting}>
+              {isSaving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Save className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {isEdit
+                ? t("common.save", { defaultValue: "保存" })
+                : t("providerLibrary.cpaTab.createAction", {
+                    defaultValue: "创建 CPA 渠道",
+                  })}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export interface CpaApiKeyProvidersTabProps {
+  localProvidersById: Record<string, UnifiedProvider>;
+  createSignal?: number;
+  onJumpToLocalProvider: (providerId: string) => void;
+  onImportToLocalLibrary: (draft: ParsedUnifiedPaste) => void;
+}
+
+export function CpaApiKeyProvidersTab({
+  localProvidersById,
+  createSignal = 0,
+  onJumpToLocalProvider,
+  onImportToLocalLibrary,
+}: CpaApiKeyProvidersTabProps) {
+  const { t } = useTranslation();
+  const resident = useCpaResidentStatus(true);
+  const serverConfig = useCpaResidentServerConfig(true);
+  const residentRunning = resident.data?.running === true;
+  const isRemote = resident.data?.mode === "remote";
+
+  const groupsQuery = useCpaApiKeyGroups(residentRunning);
+  const saveMutation = useSaveCpaApiKeyGroup();
+  const deleteMutation = useDeleteCpaApiKeyGroup();
+  const syncPoolMutation = useSyncCpaProviderPool();
+
+  const [search, setSearch] = useState("");
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
+  const [bucketFilter, setBucketFilter] = useState<BucketFilter>("all");
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
+
+  useEffect(() => {
+    if (createSignal > 0 && residentRunning) {
+      setCreating(true);
+      setMobileDetailOpen(true);
+    }
+  }, [createSignal, residentRunning]);
+
+  const groups = groupsQuery.data?.groups ?? [];
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return groups.filter((group) => {
+      if (sourceFilter === "ap" && !group.managedByAp) return false;
+      if (sourceFilter === "custom" && group.managedByAp) return false;
+      if (bucketFilter !== "all" && group.bucket !== bucketFilter) return false;
+      if (!q) return true;
+      const localName = group.apProviderId
+        ? localProvidersById[group.apProviderId]?.name
+        : undefined;
+      return [
+        group.name,
+        localName,
+        group.bucket,
+        group.baseUrl,
+        group.prefix,
+        ...group.models.map((m) => m.name),
+        ...group.models.map((m) => m.alias),
+      ].some((field) => field?.toLowerCase().includes(q));
+    });
+  }, [groups, sourceFilter, bucketFilter, search, localProvidersById]);
+
+  const effectiveSelected = useMemo(() => {
+    if (creating) return null;
+    if (selectedKey) {
+      const exact = filtered.find((g) => groupSelectionKey(g) === selectedKey);
+      if (exact) return exact;
+    }
+    return filtered[0] ?? null;
+  }, [creating, filtered, selectedKey]);
+
+  const customCount = useMemo(
+    () => groups.filter((g) => !g.managedByAp).length,
+    [groups],
+  );
+  const apManagedCount = groups.length - customCount;
+
+  const targetAddressLabel = isRemote
+    ? resident.data?.remoteUrl ||
+      serverConfig.data?.remoteManagementUrl ||
+      t("providerLibrary.cpaTab.remoteUnconfigured", {
+        defaultValue: "远程 CPA",
+      })
+    : `${resident.data?.host ?? resident.data?.configuredHost ?? "127.0.0.1"}:${resident.data?.port ?? resident.data?.configuredPort ?? 8317}`;
+
+  const handleSyncPool = async () => {
+    try {
+      const summary = await syncPoolMutation.mutateAsync();
+      toast.success(
+        t("cpaCore.syncSuccess", {
+          count: summary.syncedCount,
+          defaultValue: `已同步 ${summary.syncedCount} 个本地供应商至 CPA`,
+        }),
+      );
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
+    }
+  };
+
+  const handleSaveGroup = async (input: SaveCpaApiKeyGroupInput) => {
+    const snapshot = await saveMutation.mutateAsync(input);
+    const savedName = input.group.name?.trim() || null;
+    const matched =
+      (savedName &&
+        snapshot.groups.find(
+          (g) => g.bucket === input.group.bucket && g.name === savedName,
+        )) ||
+      [...snapshot.groups]
+        .reverse()
+        .find((g) => g.bucket === input.group.bucket && !g.managedByAp);
+    if (matched) {
+      setSelectedKey(groupSelectionKey(matched));
+    }
+    setCreating(false);
+    toast.success(
+      input.target
+        ? t("providerLibrary.cpaTab.saved", { defaultValue: "已更新 CPA 渠道" })
+        : t("providerLibrary.cpaTab.created", {
+            defaultValue: "已创建 CPA 渠道",
+          }),
+    );
+  };
+
+  const handleDeleteGroup = async (group: CpaApiKeyGroup) => {
+    try {
+      await deleteMutation.mutateAsync({
+        bucket: group.bucket,
+        index: group.index,
+        originalName: group.name ?? null,
+      });
+      setSelectedKey(null);
+      setMobileDetailOpen(false);
+      toast.success(
+        t("providerLibrary.cpaTab.deleted", {
+          defaultValue: "已删除 CPA 渠道",
+        }),
+      );
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
+    }
+  };
+
+  const defaultCreateBucket: CpaApiKeyBucket =
+    bucketFilter !== "all" ? bucketFilter : "claude";
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Connection target strip */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-subtle/35 px-6 py-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-caption">
+          {isRemote ? (
+            <Cloud className="h-4 w-4 shrink-0 text-action-text" aria-hidden="true" />
+          ) : (
+            <Laptop className="h-4 w-4 shrink-0 text-fg-2" aria-hidden="true" />
+          )}
+          <Badge variant={isRemote ? "default" : "secondary"} className="text-badge">
+            {isRemote
+              ? t("providerLibrary.cpaTab.remoteTarget", {
+                  defaultValue: "远程 CPA",
+                })
+              : t("providerLibrary.cpaTab.localTarget", {
+                  defaultValue: "本地常驻 CPA",
+                })}
+          </Badge>
+          <span className="truncate font-mono text-fg-1">
+            {targetAddressLabel}
+          </span>
+          <Badge
+            variant={residentRunning ? "outline" : "destructive"}
+            className="text-badge"
+          >
+            {residentRunning
+              ? t("providerLibrary.cpaTab.connected", {
+                  defaultValue: "已连接",
+                })
+              : t("providerLibrary.cpaTab.disconnected", {
+                  defaultValue: "未连接",
+                })}
+          </Badge>
+          {isRemote && (
+            <span className="text-fg-3">
+              {serverConfig.data?.syncProviderPool
+                ? t("providerLibrary.cpaTab.autoSyncOn", {
+                    defaultValue: "本地池自动同步：开",
+                  })
+                : t("providerLibrary.cpaTab.autoSyncOff", {
+                    defaultValue: "本地池自动同步：关",
+                  })}
+            </span>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            type="button"
+            size="compact"
+            variant="outline"
+            disabled={!residentRunning || groupsQuery.isFetching}
+            onClick={() => void groupsQuery.refetch()}
+          >
+            <RefreshCw
+              className={cn(
+                "h-3.5 w-3.5",
+                groupsQuery.isFetching && "animate-spin",
+              )}
+              aria-hidden="true"
+            />
+            {t("common.refresh", { defaultValue: "刷新" })}
+          </Button>
+          <Button
+            type="button"
+            size="compact"
+            variant="outline"
+            disabled={!residentRunning || syncPoolMutation.isPending}
+            onClick={() => void handleSyncPool()}
+          >
+            {syncPoolMutation.isPending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {t("providerLibrary.cpaTab.syncPoolNow", {
+              defaultValue: "同步本地池",
+            })}
+          </Button>
+          <Button
+            type="button"
+            size="compact"
+            disabled={!residentRunning}
+            onClick={() => {
+              setCreating(true);
+              setMobileDetailOpen(true);
+            }}
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            {t("providerLibrary.cpaTab.newChannel", {
+              defaultValue: "新建 CPA 渠道",
+            })}
+          </Button>
+        </div>
+      </div>
+
+      {/* Main content area */}
+      {resident.isPending ? (
+        <div className="flex flex-1 items-center justify-center p-8">
+          <p role="status" className="text-sm text-fg-2">
+            {t("common.loading")}
+          </p>
+        </div>
+      ) : !residentRunning ? (
+        <div className="flex flex-1 items-center justify-center p-6">
+          <div className="max-w-md space-y-2 rounded-panel border border-border bg-surface p-6 text-center">
+            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border border-border bg-subtle text-fg-2">
+              <Server className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <h2 className="text-base font-semibold text-fg-1">
+              {isRemote
+                ? t("providerLibrary.cpaTab.remoteOfflineTitle", {
+                    defaultValue: "当前未连接到远程 CPA",
+                  })
+                : t("providerLibrary.cpaTab.localOfflineTitle", {
+                    defaultValue: "常驻 CPA 内核未运行",
+                  })}
+            </h2>
+            <p className="text-caption leading-relaxed text-fg-2">
+              {resident.data?.lastError ||
+                t("providerLibrary.cpaTab.offlineDescription", {
+                  defaultValue:
+                    "请先在「设置 → 路由与网关」确认本地 CPA 已启动或远程 CPA 管理连接正常。",
+                })}
+            </p>
+          </div>
+        </div>
+      ) : groupsQuery.isPending ? (
+        <div className="flex flex-1 items-center justify-center p-8">
+          <p role="status" className="text-sm text-fg-2">
+            {t("common.loading")}
+          </p>
+        </div>
+      ) : groupsQuery.isError ? (
+        <div className="flex flex-1 items-center justify-center p-6">
+          <div className="max-w-md space-y-3 rounded-panel border border-danger-border bg-danger-soft/40 p-5 text-center">
+            <p className="text-body font-medium text-danger-text">
+              {t("providerLibrary.cpaTab.loadFailed", {
+                defaultValue: "读取 CPA api-keys 渠道失败",
+              })}
+            </p>
+            <p className="text-caption text-fg-2">
+              {extractErrorMessage(groupsQuery.error)}
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void groupsQuery.refetch()}
+            >
+              {t("common.retry", { defaultValue: "重试" })}
+            </Button>
+          </div>
+        </div>
+      ) : groups.length === 0 && !creating ? (
+        <div className="flex flex-1 items-center justify-center p-6">
+          <div className="max-w-lg space-y-3 rounded-panel border border-border bg-surface p-6 text-center">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-action-border bg-action-soft text-action-text">
+              <KeyRound className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <h2 className="text-base font-semibold text-fg-1">
+              {t("providerLibrary.cpaTab.emptyTitle", {
+                defaultValue: "当前 CPA 还没有 API Key 上游渠道",
+              })}
+            </h2>
+            <p className="text-caption leading-relaxed text-fg-2">
+              {t("providerLibrary.cpaTab.emptyDescription", {
+                defaultValue:
+                  "你可以直接在这里为当前 CPA 新建多 Key 上游渠道，或在「我的供应商」中勾选加入常驻 CPA 路由池后同步过来。",
+              })}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setCreating(true);
+                  setMobileDetailOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {t("providerLibrary.cpaTab.newChannel", {
+                  defaultValue: "新建 CPA 渠道",
+                })}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={syncPoolMutation.isPending}
+                onClick={() => void handleSyncPool()}
+              >
+                <UploadCloud className="h-4 w-4" aria-hidden="true" />
+                {t("providerLibrary.cpaTab.syncPoolNow", {
+                  defaultValue: "同步本地池",
+                })}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[340px_minmax(0,1fr)]">
+          {/* Left Master List */}
+          <aside
+            aria-label={t("providerLibrary.cpaTab.listAria", {
+              defaultValue: "CPA 渠道列表",
+            })}
+            className={cn(
+              "flex min-h-0 flex-col border-border lg:border-e",
+              mobileDetailOpen ? "hidden lg:flex" : "flex flex-1 lg:flex-none",
+            )}
+          >
+            <div className="shrink-0 space-y-2.5 border-b border-border px-4 py-3">
+              <div className="relative">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-3"
+                />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  aria-label={t("providerLibrary.cpaTab.searchAria", {
+                    defaultValue: "搜索 CPA 渠道",
+                  })}
+                  placeholder={t("providerLibrary.cpaTab.searchPlaceholder", {
+                    defaultValue: "搜索名称、地址、前缀或模型...",
+                  })}
+                  className="h-8 ps-8 text-caption"
+                />
+              </div>
+
+              {/* Source filter */}
+              <div className="flex flex-wrap gap-1">
+                {(
+                  [
+                    [
+                      "all",
+                      `${t("common.all", { defaultValue: "全部" })} (${groups.length})`,
+                    ],
+                    [
+                      "custom",
+                      `${t("providerLibrary.cpaTab.customBadge", { defaultValue: "CPA 自建" })} (${customCount})`,
+                    ],
+                    [
+                      "ap",
+                      `${t("providerLibrary.cpaTab.apManagedShort", { defaultValue: "AP 托管" })} (${apManagedCount})`,
+                    ],
+                  ] as Array<[SourceFilter, string]>
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setSourceFilter(value)}
+                    className={cn(
+                      "rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors",
+                      sourceFilter === value
+                        ? "bg-action-soft text-action-text"
+                        : "bg-subtle text-fg-2 hover:text-fg-1",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Bucket filter */}
+              <div className="flex flex-wrap gap-1">
+                <button
+                  type="button"
+                  onClick={() => setBucketFilter("all")}
+                  className={cn(
+                    "rounded-full border px-2 py-0.5 text-[11px] transition-colors",
+                    bucketFilter === "all"
+                      ? "border-action-border bg-action-soft/50 text-action-text"
+                      : "border-border bg-surface text-fg-2 hover:text-fg-1",
+                  )}
+                >
+                  {t("providerLibrary.cpaTab.allBuckets", {
+                    defaultValue: "全部协议",
+                  })}
+                </button>
+                {CPA_API_KEY_BUCKETS.map((b) => (
+                  <button
+                    key={b}
+                    type="button"
+                    onClick={() => setBucketFilter(b)}
+                    className={cn(
+                      "rounded-full border px-2 py-0.5 text-[11px] transition-colors",
+                      bucketFilter === b
+                        ? "border-action-border bg-action-soft/50 text-action-text"
+                        : "border-border bg-surface text-fg-2 hover:text-fg-1",
+                    )}
+                  >
+                    {BUCKET_SHORT_LABELS[b] ?? b}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto scroll-stable p-3">
+              {filtered.length === 0 ? (
+                <p className="px-2 py-6 text-center text-caption text-fg-3">
+                  {t("providerLibrary.noMatches", {
+                    defaultValue: "没有匹配的渠道",
+                  })}
+                </p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {filtered.map((group) => {
+                    const key = groupSelectionKey(group);
+                    const selected =
+                      !creating &&
+                      effectiveSelected !== null &&
+                      groupSelectionKey(effectiveSelected) === key;
+                    const localProvider = group.apProviderId
+                      ? localProvidersById[group.apProviderId]
+                      : undefined;
+                    const displayTitle =
+                      localProvider?.name ??
+                      group.name ??
+                      t("providerLibrary.cpaTab.unnamedGroup", {
+                        index: group.index + 1,
+                        defaultValue: `未命名渠道 #${group.index + 1}`,
+                      });
+                    return (
+                      <li key={key}>
+                        <button
+                          type="button"
+                          aria-current={selected ? "true" : undefined}
+                          onClick={() => {
+                            setCreating(false);
+                            setSelectedKey(key);
+                            setMobileDetailOpen(true);
+                          }}
+                          className={cn(
+                            "flex w-full items-start gap-3 rounded-panel border px-3 py-2.5 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            selected
+                              ? "border-action-border bg-action-soft/45"
+                              : "border-border bg-surface hover:border-border-strong hover:bg-subtle/40",
+                          )}
+                        >
+                          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-border bg-surface text-fg-2">
+                            {group.managedByAp ? (
+                              <Lock className="h-4 w-4 text-action-text" aria-hidden="true" />
+                            ) : (
+                              <KeyRound className="h-4 w-4" aria-hidden="true" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="truncate text-body font-medium text-fg-1">
+                                {displayTitle}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="rounded-full border border-border bg-surface px-1.5 py-0.5 text-[10px] leading-none text-fg-2">
+                                {BUCKET_SHORT_LABELS[group.bucket] ?? group.bucket}
+                              </span>
+                              <span
+                                className={cn(
+                                  "rounded-full px-1.5 py-0.5 text-[10px] leading-none",
+                                  group.managedByAp
+                                    ? "bg-action-soft text-action-text"
+                                    : "bg-subtle text-fg-2",
+                                )}
+                              >
+                                {group.managedByAp
+                                  ? t("providerLibrary.cpaTab.apManagedShort", {
+                                      defaultValue: "AP 托管",
+                                    })
+                                  : t("providerLibrary.cpaTab.customBadge", {
+                                      defaultValue: "CPA 自建",
+                                    })}
+                              </span>
+                              <span className="rounded-full border border-border px-1.5 py-0.5 text-[10px] leading-none text-fg-3">
+                                {`${group.keys.length} Key${group.keys.length > 1 ? "s" : ""}`}
+                              </span>
+                              {group.prefix && (
+                                <span className="rounded-full border border-border px-1.5 py-0.5 font-mono text-[10px] leading-none text-fg-3">
+                                  {group.prefix}/
+                                </span>
+                              )}
+                            </div>
+                            {group.baseUrl && (
+                              <p className="truncate font-mono text-[11px] text-fg-3">
+                                {compactHost(group.baseUrl)}
+                              </p>
+                            )}
+                          </div>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </aside>
+
+          {/* Right Detail Workspace */}
+          <section
+            aria-label={t("providerLibrary.cpaTab.detailAria", {
+              defaultValue: "CPA 渠道详情与编辑",
+            })}
+            className={cn(
+              "flex min-h-0 flex-1 flex-col",
+              !mobileDetailOpen && "hidden lg:flex",
+            )}
+          >
+            {creating ? (
+              <CpaApiKeyGroupForm
+                key={`create-${defaultCreateBucket}`}
+                group={null}
+                defaultBucket={defaultCreateBucket}
+                isSaving={saveMutation.isPending}
+                isDeleting={false}
+                onSave={handleSaveGroup}
+                onCancelCreate={() => {
+                  setCreating(false);
+                  setMobileDetailOpen(false);
+                }}
+                onBackMobile={() => {
+                  setCreating(false);
+                  setMobileDetailOpen(false);
+                }}
+              />
+            ) : effectiveSelected ? (
+              effectiveSelected.managedByAp ? (
+                <CpaApManagedGroupDetail
+                  key={groupSelectionKey(effectiveSelected)}
+                  group={effectiveSelected}
+                  localProvider={
+                    effectiveSelected.apProviderId
+                      ? (localProvidersById[effectiveSelected.apProviderId] ??
+                        null)
+                      : null
+                  }
+                  onJumpToLocalProvider={onJumpToLocalProvider}
+                  onBackMobile={() => setMobileDetailOpen(false)}
+                />
+              ) : (
+                <CpaApiKeyGroupForm
+                  key={groupSelectionKey(effectiveSelected)}
+                  group={effectiveSelected}
+                  defaultBucket={defaultCreateBucket}
+                  isSaving={saveMutation.isPending}
+                  isDeleting={deleteMutation.isPending}
+                  onSave={handleSaveGroup}
+                  onDelete={handleDeleteGroup}
+                  onImportToLocal={(g) =>
+                    onImportToLocalLibrary(buildImportDraftFromCpaGroup(g))
+                  }
+                  onBackMobile={() => setMobileDetailOpen(false)}
+                />
+              )
+            ) : (
+              <div className="flex flex-1 items-center justify-center p-8 text-caption text-fg-3">
+                {t("providerLibrary.cpaTab.selectPrompt", {
+                  defaultValue: "从左侧选择一个 CPA 渠道查看或编辑",
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

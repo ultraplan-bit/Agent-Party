@@ -35,10 +35,12 @@ pub(crate) fn proxy_origin(host: &str, listen_port: u16) -> String {
     crate::cpa::resident::local_connect_origin(host, listen_port)
 }
 
-/// 判断某个凭据值是否是 Agent Party 写入客户端配置的本地 CPA 托管 Key 或旧占位符。
+/// 判断某个凭据值是否是 Agent Party 写入客户端配置的本地/远程 CPA 托管 Key 或旧占位符。
 pub(crate) fn is_managed_cpa_credential(value: &str) -> bool {
     let trimmed = value.trim();
-    trimmed == PROXY_TOKEN_PLACEHOLDER || trimmed.starts_with("sk-ap-")
+    trimmed == PROXY_TOKEN_PLACEHOLDER
+        || trimmed.starts_with("sk-ap-")
+        || crate::cpa::resident::is_active_remote_client_key(trimmed)
 }
 
 impl ProxyService {

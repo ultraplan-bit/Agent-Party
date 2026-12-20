@@ -387,16 +387,43 @@ export function SettingsPage({
         icon={<SectionIcon className="h-5 w-5" strokeWidth={1.5} />}
         title={t(`settings.sections.${section}`)}
       />
-      <div
-        ref={scrollRef}
-        id="main-content"
-        className="min-h-0 flex-1 overflow-y-auto scroll-stable"
-      >
-        {isBusy ? (
-          <div className="flex h-full items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin text-fg-3" />
-          </div>
-        ) : (
+      {isBusy ? (
+        <div
+          id="main-content"
+          className="flex min-h-0 flex-1 items-center justify-center"
+        >
+          <Loader2 className="h-8 w-8 animate-spin text-fg-3" />
+        </div>
+      ) : section === "routing" ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {directorySyncError && (
+            <div className="shrink-0 px-6 pt-4">
+              <div
+                role="alert"
+                className="mx-auto max-w-[760px] rounded-panel border border-border p-4"
+              >
+                <p>{t("settings.directorySyncFailed")}</p>
+                <p className="whitespace-pre-wrap break-all text-sm">
+                  {directorySyncError}
+                </p>
+                <Button
+                  variant="neutral"
+                  size="compact"
+                  onClick={() => void retryDirectorySync()}
+                >
+                  {t("common.retry")}
+                </Button>
+              </div>
+            </div>
+          )}
+          <RoutingSection onOpenApp={onOpenApp} />
+        </div>
+      ) : (
+        <div
+          ref={scrollRef}
+          id="main-content"
+          className="min-h-0 flex-1 overflow-y-auto scroll-stable"
+        >
           <SettingsBody>
             {directorySyncError && (
               <div
@@ -418,8 +445,8 @@ export function SettingsPage({
             )}
             {renderSection()}
           </SettingsBody>
-        )}
-      </div>
+        </div>
+      )}
 
       <Dialog
         open={showRestartPrompt}

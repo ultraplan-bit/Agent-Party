@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use process_wrap::tokio::{KillOnDrop, TokioChildWrapper, TokioCommandWrap};
+use crate::tool_runtime::managed_child::ManagedChild;
 use regex::Regex;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
@@ -90,9 +90,10 @@ pub struct CpaManagementClient {
 
 impl CpaManagementClient {
     pub fn new(client: reqwest::Client, origin: String, management_key: String) -> Self {
+        let normalized_origin = origin.trim().trim_end_matches('/').to_string();
         Self {
             client,
-            origin,
+            origin: normalized_origin,
             management_key,
             config_write_lock: Arc::new(Mutex::new(())),
         }
@@ -243,6 +244,8 @@ impl CpaManagementClient {
 
         let body = if resp.status.is_success() && is_credential_download_path(&normalized) {
             redact_credential_download_body(resp.body)
+        } else if is_observability_log_path(&normalized) {
+            scrub_observability_log_body(resp.body)
         } else {
             resp.body
         };
@@ -256,6 +259,56 @@ impl CpaManagementClient {
             },
             body,
         })
+    }
+
+    /// Upload a credential JSON file as a multipart `file` form upload to
+    /// `POST /v8/management/credentials`.
+    pub async fn upload_credential_multipart(
+        &self,
+        file_name: &str,
+        file_bytes: &[u8],
+    ) -> Result<Value, String> {
+        let safe_name = sanitize_multipart_filename(file_name);
+        let boundary = format!("----AgentPartyCred{}", uuid::Uuid::new_v4().simple());
+        let multipart_body = build_vertex_multipart_body(&boundary, &safe_name, file_bytes, None);
+
+        let url = format!("{}/v8/management/credentials", self.origin);
+        let response = self
+            .client
+            .post(url)
+            .bearer_auth(&self.management_key)
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .timeout(Duration::from_secs(30))
+            .body(multipart_body)
+            .send()
+            .await
+            .map_err(|_| "CPA credential upload request failed".to_string())?;
+
+        let status = response.status();
+        let raw_bytes = response
+            .bytes()
+            .await
+            .map_err(|_| "Failed to read CPA credential upload response".to_string())?;
+        let parsed = if raw_bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice::<Value>(&raw_bytes)
+                .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&raw_bytes).into_owned()))
+        };
+
+        if !status.is_success() {
+            let detail = parsed
+                .get("message")
+                .and_then(Value::as_str)
+                .or_else(|| parsed.get("error").and_then(Value::as_str))
+                .unwrap_or("Credential upload rejected by CPA");
+            return Err(format!("{detail} (HTTP {})", status.as_u16()));
+        }
+
+        Ok(parsed)
     }
 
     /// Upload a Google Cloud Vertex service account JSON file as a multipart `file`
@@ -580,6 +633,27 @@ pub(super) fn build_local_http_client() -> Result<reqwest::Client, String> {
         .map_err(|e| format!("Create CPA management client: {e}"))
 }
 
+/// Build an HTTP/HTTPS client suitable for connecting to a remote CPA v8 instance.
+/// Allows system proxy settings and HTTPS while disabling redirects to avoid leaking
+/// management bearer tokens across hosts.
+pub(super) fn build_remote_http_client() -> Result<reqwest::Client, String> {
+    let mut builder = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(30));
+    if let Some(proxy_url) = crate::proxy::http_client::get_current_proxy_url() {
+        let trimmed = proxy_url.trim();
+        if !trimmed.is_empty() {
+            if let Ok(proxy) = reqwest::Proxy::all(trimmed) {
+                builder = builder.proxy(proxy);
+            }
+        }
+    }
+    builder
+        .build()
+        .map_err(|e| format!("Create remote CPA management client: {e}"))
+}
+
 /// Rotate `log_path` to `log_path.1` when it exceeds `max_bytes`.
 pub(super) fn rotate_log_if_needed(log_path: &Path, max_bytes: u64) {
     if let Ok(meta) = fs::symlink_metadata(log_path) {
@@ -599,7 +673,7 @@ pub(super) fn spawn_cpa_child(
     working_dir: &Path,
     log_path: &Path,
     append_log: bool,
-) -> Result<Box<dyn TokioChildWrapper>, String> {
+) -> Result<ManagedChild, String> {
     let mut open_opts = fs::OpenOptions::new();
     open_opts.create(true).write(true);
     if append_log {
@@ -643,17 +717,7 @@ pub(super) fn spawn_cpa_child(
         .stdout(log.try_clone().map_err(|e| e.to_string())?)
         .stderr(log);
 
-    let mut command = TokioCommandWrap::from(command);
-    command.wrap(KillOnDrop);
-    #[cfg(unix)]
-    command.wrap(process_wrap::tokio::ProcessGroup::leader());
-    #[cfg(windows)]
-    {
-        let mut flags = process_wrap::tokio::CreationFlags(Default::default());
-        flags.0 .0 = 0x08000000; // CREATE_NO_WINDOW
-        command.wrap(flags).wrap(process_wrap::tokio::JobObject);
-    }
-    command.spawn().map_err(|e| format!("Start CPA: {e}"))
+    ManagedChild::spawn_background(command).map_err(|e| format!("Start CPA: {e}"))
 }
 
 /// Read the tail of CPA's `core.log` (bounded to 256 KiB) and scrub potential secrets.
@@ -679,7 +743,7 @@ pub(crate) fn read_sanitized_log_tail(path: &Path, max_lines: usize) -> Result<S
     Ok(scrub_log_secrets(&joined))
 }
 
-fn scrub_log_secrets(input: &str) -> String {
+pub(crate) fn scrub_log_secrets(input: &str) -> String {
     static PATTERNS: std::sync::OnceLock<Vec<(Regex, &'static str)>> = std::sync::OnceLock::new();
     let patterns = PATTERNS.get_or_init(|| {
         vec![
@@ -723,8 +787,41 @@ fn request_timeout_for_path(normalized_path: &str) -> Duration {
         || path_only.starts_with("/v0/management/quota")
     {
         Duration::from_secs(60)
+    } else if path_only.starts_with("/v8/management/observability/logs") {
+        Duration::from_secs(30)
     } else {
         Duration::from_secs(15)
+    }
+}
+
+fn is_observability_log_path(normalized_path: &str) -> bool {
+    let path_only = normalized_path.split('?').next().unwrap_or(normalized_path);
+    path_only == "/v8/management/observability/logs"
+        || path_only.starts_with("/v8/management/observability/logs/")
+}
+
+fn scrub_observability_log_body(value: Value) -> Value {
+    match value {
+        Value::String(text) => Value::String(scrub_log_secrets(&text)),
+        Value::Array(items) => Value::Array(
+            items
+                .into_iter()
+                .map(scrub_observability_log_body)
+                .collect(),
+        ),
+        Value::Object(mut map) => {
+            if let Some(lines) = map.get_mut("lines") {
+                *lines = scrub_observability_log_body(lines.take());
+            }
+            if let Some(content) = map.get_mut("content") {
+                *content = scrub_observability_log_body(content.take());
+            }
+            if let Some(message) = map.get_mut("message") {
+                *message = scrub_observability_log_body(message.take());
+            }
+            Value::Object(map)
+        }
+        other => other,
     }
 }
 
@@ -1021,5 +1118,29 @@ mod tests {
         assert!(text.contains("name=\"file\"; filename=\"sa.json\""));
         assert!(text.contains("{\"project_id\":\"demo\"}"));
         assert!(text.ends_with("--TESTBOUNDARY--\r\n"));
+    }
+
+    #[test]
+    fn observability_log_scrubbing_redacts_secrets_in_strings_and_lines() {
+        let payload = json!({
+            "lines": [
+                "ok line",
+                "Authorization: Bearer top_secret_token_1234567890",
+                "key sk-ant-api03-secretvalue123456"
+            ],
+            "line-count": 3
+        });
+        let scrubbed = scrub_observability_log_body(payload);
+        let lines = scrubbed["lines"].as_array().unwrap();
+        assert_eq!(lines[0], "ok line");
+        assert!(!lines[1].as_str().unwrap().contains("top_secret_token_1234567890"));
+        assert!(!lines[2].as_str().unwrap().contains("secretvalue123456"));
+        assert!(lines[1].as_str().unwrap().contains("[REDACTED]"));
+
+        let text = scrub_observability_log_body(Value::String(
+            "api_key=my_secret_key_value_abc".into(),
+        ));
+        assert!(!text.as_str().unwrap().contains("my_secret_key_value_abc"));
+        assert!(text.as_str().unwrap().contains("[REDACTED]"));
     }
 }

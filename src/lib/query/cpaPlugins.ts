@@ -4,12 +4,48 @@ import {
   cpaManagementApi,
   type CpaHttpMethod,
   type CpaPluginEntry,
+  type CpaPluginExtensionManifest,
 } from "@/lib/api/cpaManagement";
 
 export const cpaPluginsQueryKey = ["cpa-plugins"] as const;
 export const cpaPluginStoreQueryKey = ["cpa-plugin-store"] as const;
+export const cpaPluginManifestsQueryKey = ["cpa-plugin-manifests"] as const;
 export const cpaPluginConfigQueryKey = (pluginId: string) =>
   ["cpa-plugin-config", pluginId] as const;
+
+export function useCpaPluginManifests(
+  plugins: CpaPluginEntry[],
+  enabled = true,
+) {
+  const activeKey = plugins
+    .filter((p) => p.effective_enabled && p.registered && p.runtime_generation != null)
+    .map((p) => `${p.id}@${p.runtime_generation}`)
+    .sort()
+    .join(",");
+
+  return useQuery<Record<string, CpaPluginExtensionManifest>>({
+    queryKey: [...cpaPluginManifestsQueryKey, activeKey],
+    queryFn: async () => {
+      const targets = plugins.filter(
+        (p) => p.effective_enabled && p.registered && p.runtime_generation != null,
+      );
+      const out: Record<string, CpaPluginExtensionManifest> = {};
+      await Promise.allSettled(
+        targets.map(async (plugin) => {
+          const manifest =
+            await cpaManagementApi.fetchPluginExtensionManifest(plugin);
+          if (manifest) {
+            out[plugin.id] = manifest;
+          }
+        }),
+      );
+      return out;
+    },
+    enabled: enabled && activeKey.length > 0,
+    staleTime: 30_000,
+    retry: false,
+  });
+}
 
 export function useCpaPluginsList(enabled = true) {
   return useQuery({
@@ -97,10 +133,12 @@ export function useInstallCpaStorePlugin() {
     mutationFn: ({
       pluginId,
       version,
+      sourceId,
     }: {
       pluginId: string;
       version?: string;
-    }) => cpaManagementApi.installPluginFromStore(pluginId, version),
+      sourceId?: string;
+    }) => cpaManagementApi.installPluginFromStore(pluginId, version, sourceId),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: cpaPluginsQueryKey });
       void client.invalidateQueries({ queryKey: cpaPluginStoreQueryKey });

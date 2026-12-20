@@ -9,12 +9,14 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import {
   testModelConnectivity,
@@ -473,17 +475,21 @@ export function ModelConnectivityTestDialog({
   if (!provider || !context) return null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        width={540}
+        closeLabel={t("common.close")}
+        dismissOnOutsideClick
+      >
+        <SheetHeader>
+          <SheetTitle>
             {t("modelTest.dialogTitle", { name: provider.name })}
-          </DialogTitle>
-          <DialogDescription>
+          </SheetTitle>
+          <SheetDescription>
             {t("modelTest.dialogDescription")}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="px-6 py-4">
+          </SheetDescription>
+        </SheetHeader>
+        <SheetBody>
           <ModelConnectivityTestBody
             protocol={context.protocol}
             defaultModel={context.defaultModel}
@@ -502,8 +508,17 @@ export function ModelConnectivityTestDialog({
             result={result}
             onResultChange={setResult}
           />
-        </div>
-      </DialogContent>
-    </Dialog>
+        </SheetBody>
+        <SheetFooter>
+          <Button
+            variant="neutral"
+            size="regular"
+            onClick={() => onOpenChange(false)}
+          >
+            {t("common.close")}
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   );
 }

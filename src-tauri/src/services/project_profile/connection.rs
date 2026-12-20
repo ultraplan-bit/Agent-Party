@@ -288,17 +288,36 @@ pub(crate) fn proxy_members(
     Ok(providers)
 }
 
+fn block_on_cpa_future<F: std::future::Future>(future: F) -> F::Output {
+    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        match handle.runtime_flavor() {
+            tokio::runtime::RuntimeFlavor::MultiThread => {
+                tokio::task::block_in_place(|| handle.block_on(future))
+            }
+            _ => futures::executor::block_on(future),
+        }
+    } else if let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        rt.block_on(future)
+    } else {
+        futures::executor::block_on(future)
+    }
+}
+
 /// 为项目级 CPA 路由构造写入 `.claude/settings.local.json` 的连接描述符：
-/// 直指本机常驻 CPA（默认 `http://127.0.0.1:8317`）并写入项目专属访问 Key（`sk-ap-project-...`）。
+/// 本地模式指向本机常驻 CPA（默认 `http://127.0.0.1:8317`）并写入项目专属访问 Key（`sk-ap-project-...`）；
+/// 远程模式指向远程 CPA 推理地址并写入配置或自动读取的远程访问密钥。
 pub(super) fn proxy_connection_provider(
     state: &AppState,
     profile_id: &str,
     payload: &ProfilePayload,
 ) -> Result<(Provider, Vec<Provider>), AppError> {
     let members = proxy_members(state.db.as_ref(), payload)?;
-    let (cpa_origin, _) = futures::executor::block_on(state.proxy_service.build_proxy_urls())
+    let (cpa_origin, _) = block_on_cpa_future(state.proxy_service.build_proxy_urls())
         .map_err(|error| AppError::Config(format!("无法确定常驻 CPA 地址: {error}")))?;
-    let project_key = futures::executor::block_on(state.resident_cpa.ensure_project_key(profile_id))
+    let project_key = block_on_cpa_future(state.resident_cpa.ensure_project_key(profile_id))
         .map_err(|error| AppError::Config(format!("生成项目 CPA 访问密钥失败: {error}")))?;
     let display_name = if members.len() > 1 {
         format!(

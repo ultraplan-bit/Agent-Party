@@ -261,9 +261,14 @@ export function UnifiedProviderForm({
   const [cpaExcludedModels, setCpaExcludedModels] = useState(
     (provider?.connection.cpaPool?.excludedModels ?? []).join(", "),
   );
-  const [cpaDisableCooling, setCpaDisableCooling] = useState(
-    provider?.connection.cpaPool?.disableCooling ?? false,
-  );
+  const [cpaDisableCooling, setCpaDisableCooling] = useState<
+    "inherit" | "enable" | "disable"
+  >(() => {
+    const val = provider?.connection.cpaPool?.disableCooling;
+    if (val === true) return "disable";
+    if (val === false) return "enable";
+    return "inherit";
+  });
   const [cpaRequestRetry, setCpaRequestRetry] = useState(
     provider?.connection.cpaPool?.requestRetry != null
       ? String(provider.connection.cpaPool.requestRetry)
@@ -531,7 +536,11 @@ export function UnifiedProviderForm({
           ...(parsedWeight !== undefined ? { weight: parsedWeight } : {}),
           ...(parsedModels.length > 0 ? { models: parsedModels } : {}),
           ...(excludedModels.length > 0 ? { excludedModels } : {}),
-          ...(cpaDisableCooling ? { disableCooling: true } : {}),
+          ...(cpaDisableCooling === "disable"
+            ? { disableCooling: true }
+            : cpaDisableCooling === "enable"
+              ? { disableCooling: false }
+              : {}),
           ...(parsedRetry !== undefined ? { requestRetry: parsedRetry } : {}),
         }
       : undefined;
@@ -1189,18 +1198,40 @@ export function UnifiedProviderForm({
                       })}
                     />
                   </label>
-                  <label className="flex items-center gap-2 self-end pb-1.5 text-caption text-fg-2">
-                    <input
-                      type="checkbox"
-                      className="ui-checkbox"
-                      checked={cpaDisableCooling}
-                      onChange={(e) => setCpaDisableCooling(e.target.checked)}
-                    />
+                  <label className="space-y-1 text-caption font-medium text-fg-2">
                     <span>
-                      {t("providerLibrary.cpaPool.disableCooling", {
-                        defaultValue: "禁用此供应商故障冷却",
+                      {t("providerLibrary.cpaPool.coolingPolicy", {
+                        defaultValue: "故障冷却策略（disable-cooling）",
                       })}
                     </span>
+                    <select
+                      aria-label={t("providerLibrary.cpaPool.coolingPolicy", {
+                        defaultValue: "故障冷却策略",
+                      })}
+                      value={cpaDisableCooling}
+                      onChange={(e) =>
+                        setCpaDisableCooling(
+                          e.target.value as "inherit" | "enable" | "disable",
+                        )
+                      }
+                      className="h-9 w-full rounded-control border border-border-strong bg-surface px-2.5 text-xs text-fg-1"
+                    >
+                      <option value="inherit">
+                        {t("providerLibrary.cpaPool.coolingInherit", {
+                          defaultValue: "继承全局冷却设置",
+                        })}
+                      </option>
+                      <option value="enable">
+                        {t("providerLibrary.cpaPool.coolingForceEnable", {
+                          defaultValue: "强制启用故障冷却",
+                        })}
+                      </option>
+                      <option value="disable">
+                        {t("providerLibrary.cpaPool.coolingForceDisable", {
+                          defaultValue: "强制禁用故障冷却",
+                        })}
+                      </option>
+                    </select>
                   </label>
                   <label className="space-y-1 text-caption font-medium text-fg-2 sm:col-span-2">
                     <span>

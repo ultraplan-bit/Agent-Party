@@ -277,6 +277,7 @@ async fn resident_cpa_direct_routing_prefix_management_proxy_and_usage_attributi
         CpaServerConfig {
             listen_address: "127.0.0.1".into(),
             listen_port: port,
+            ..Default::default()
         },
     );
 
@@ -455,6 +456,7 @@ async fn resident_cpa_oauth_session_lifecycle_plugins_and_vertex_multipart() {
         CpaServerConfig {
             listen_address: "127.0.0.1".into(),
             listen_port: port,
+            ..Default::default()
         },
     );
 
@@ -592,6 +594,7 @@ async fn resident_cpa_routes_custom_model_deepseek_v4_pro_on_boot_without_cpa_po
         CpaServerConfig {
             listen_address: "127.0.0.1".into(),
             listen_port: port,
+            ..Default::default()
         },
     );
     let project_key = resident.ensure_project_key("proj-cpa-agg").await.unwrap();
@@ -659,4 +662,149 @@ async fn resident_cpa_routes_custom_model_deepseek_v4_pro_on_boot_without_cpa_po
     );
 
     resident.stop().await.expect("stop resident CPA cleanly");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn remote_cpa_auto_discovers_access_key_and_deploys_project_profile() {
+    let temp = tempfile::tempdir().unwrap();
+    let Some(binary) = find_or_extract_cpa_binary(temp.path()) else {
+        eprintln!("Skipping real CPA E2E test: bundled CLIProxyAPI v8.1.29 binary not found");
+        return;
+    };
+
+    let upstream = MockUpstream::start().await;
+    let port = pick_ephemeral_port();
+    let remote_root = temp.path().join("remote-cpa");
+    let remote_db = Arc::new(Database::memory().unwrap());
+    let mut ds_provider = build_pool_provider(
+        "p-remote-ds",
+        "Remote DS",
+        ProviderProtocol::Anthropic,
+        format!("{}/remote-ds-up", upstream.origin),
+        "",
+        "deepseek-remote-v4",
+    );
+    ds_provider.connection.default_model = Some("deepseek-remote-v4".into());
+    remote_db.save_unified_provider(&ds_provider, None).unwrap();
+
+    let remote_server = ResidentCpaManager::with_root_db_and_config(
+        remote_root.clone(),
+        Some(binary),
+        Some(remote_db.clone()),
+        CpaServerConfig {
+            listen_address: "127.0.0.1".into(),
+            listen_port: port,
+            ..Default::default()
+        },
+    );
+    let server_status = remote_server.ensure_started().await.unwrap();
+    assert!(server_status.running);
+    let expected_client_key = remote_server.agent_key(&AppType::Claude).await.unwrap();
+
+    // Read the plaintext management secret from the running remote CPA runtime metadata
+    // (CPA v8 bcrypt-hashes `management.secret-key` in config.yaml on boot).
+    let runtime_meta: Value = serde_json::from_str(
+        &std::fs::read_to_string(remote_root.join(".resident-runtime.json")).unwrap(),
+    )
+    .unwrap();
+    let remote_mgmt_key = runtime_meta["managementKey"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let remote_origin = format!("http://127.0.0.1:{port}");
+
+    // Client-side AppState configured in Remote CPA mode WITHOUT manually entering remote_client_api_key.
+    let client_db = Arc::new(Database::memory().unwrap());
+    client_db.save_unified_provider(&ds_provider, None).unwrap();
+    let mut payload = crate::services::profile::ProfilePayload::default();
+    payload.claude_project_connection = crate::services::profile::ClaudeProjectConnection::Proxy;
+    payload.native_config.claude = Some("{}".into());
+    payload.mcp.claude = Some(vec![]);
+    payload.skills.claude = Some(vec![]);
+    payload.prompts.claude = Some(String::new());
+    payload.providers.claude = Some("p-remote-ds".into());
+    payload.models.claude = Some("deepseek-remote-v4".into());
+    client_db
+        .save_profile(&crate::database::Profile {
+            id: "proj-remote-cpa".into(),
+            name: "Remote CPA Project".into(),
+            target: crate::database::ProfileTarget::Project,
+            payload: serde_json::to_string(&payload).unwrap(),
+            sort_order: None,
+            created_at: None,
+            updated_at: None,
+        })
+        .unwrap();
+
+    let state = crate::store::AppState::new(client_db);
+    state
+        .resident_cpa
+        .reconfigure_and_restart(CpaServerConfig {
+            mode: super::resident::CpaConnectionMode::Remote,
+            remote_management_url: Some(remote_origin.clone()),
+            remote_management_key: Some(remote_mgmt_key),
+            remote_inference_url: None,
+            remote_client_api_key: None,
+            sync_provider_pool: false,
+            drain_usage_queue: false,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    // Deploy the project profile from a spawn_blocking thread (matching deploy_profile_to_project).
+    let project_dir = temp.path().join("demo-project");
+    std::fs::create_dir_all(&project_dir).unwrap();
+    let project_path = project_dir.to_string_lossy().into_owned();
+    crate::services::profile::ProfileService::add_project(&state, &project_path).unwrap();
+    let state_for_deploy = state.clone();
+    let deploy_result = tokio::task::spawn_blocking(move || {
+        crate::services::project_profile::ProjectProfileService::deploy(
+            &state_for_deploy,
+            "proj-remote-cpa",
+            crate::services::profile::ProfileScope::Claude,
+            &project_path,
+            None,
+        )
+    })
+    .await
+    .unwrap()
+    .expect("project deploy should succeed in remote CPA mode without manual Client API Key");
+    assert!(matches!(
+        deploy_result,
+        crate::services::project_profile::ProjectDeployResult::Applied { .. }
+    ));
+
+    let settings: Value = serde_json::from_str(
+        &std::fs::read_to_string(project_dir.join(".claude").join("settings.local.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(settings["env"]["ANTHROPIC_BASE_URL"], remote_origin);
+    let written_token = settings["env"]["ANTHROPIC_AUTH_TOKEN"]
+        .as_str()
+        .expect("ANTHROPIC_AUTH_TOKEN written");
+    assert_eq!(written_token, expected_client_key);
+
+    // Verify the deployed project token actually authenticates and routes through the remote CPA.
+    let http = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap();
+    let resp = http
+        .post(format!("{remote_origin}/v1/messages"))
+        .bearer_auth(written_token)
+        .header("anthropic-version", "2023-06-01")
+        .json(&json!({
+            "model": "deepseek-remote-v4",
+            "max_tokens": 16,
+            "messages": [{ "role": "user", "content": "ping" }]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "body: {:?}", resp.text().await);
+
+    state.resident_cpa.stop().await.unwrap();
+    remote_server.stop().await.unwrap();
 }
