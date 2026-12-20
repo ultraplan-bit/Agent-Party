@@ -18,6 +18,18 @@ interface InlineEndpointsProps {
   project: boolean;
 }
 
+export function countBackupEndpoints(url: string, urls: string[]): number {
+  const active = parseEndpointUrl(url).url || url.trim();
+  const entries = Array.from(
+    new Set(
+      [...urls, url]
+        .map((value) => parseEndpointUrl(value).url || value.trim())
+        .filter(Boolean),
+    ),
+  );
+  return entries.filter((entry) => entry !== active).length;
+}
+
 // The parent owns the draft, including a project's copy. Testing never persists endpoints.
 export function InlineEndpoints({
   appId = "claude",
@@ -34,12 +46,13 @@ export function InlineEndpoints({
   const [candidate, setCandidate] = useState("");
   const [addError, setAddError] = useState("");
   const [testError, setTestError] = useState("");
-  const [pending, setPending] = useState<"single" | "all" | null>(null);
+  const [pending, setPending] = useState(false);
   const [results, setResults] = useState(
     new Map<string, EndpointLatencyResult>(),
   );
   const request = useRef(0);
   const active = parseEndpointUrl(url).url;
+  const activeEntry = active || url.trim();
   const entries = Array.from(
     new Set(
       [...urls, url]
@@ -47,15 +60,20 @@ export function InlineEndpoints({
         .filter(Boolean),
     ),
   );
+  const backupCount = entries.filter((entry) => entry !== activeEntry).length;
+  const canTestSpeed = entries.length > 1;
   const endpointsKey = JSON.stringify(entries);
   // Ignore late results after changing a draft, switching scope or closing the editor.
   useEffect(() => {
-    setPending(null);
+    setPending(false);
     setTestError("");
+    if (entries.length < 2) {
+      setResults(new Map());
+    }
     return () => {
       request.current++;
     };
-  }, [url, endpointsKey, autoSelect, project, appId]);
+  }, [url, endpointsKey, autoSelect, project, appId, entries.length]);
 
   const select = (next: string) => {
     if (next === active) return;
@@ -88,14 +106,14 @@ export function InlineEndpoints({
     setAddError("");
   };
 
-  const test = async (mode: "single" | "all") => {
-    const targets = mode === "single" ? [url] : entries;
-    const invalid = targets.map(parseEndpointUrl).find((item) => item.error);
+  const testAll = async () => {
+    if (entries.length < 2) return;
+    const invalid = entries.map(parseEndpointUrl).find((item) => item.error);
     if (invalid?.error) return setTestError(t(invalid.error));
     const token = ++request.current;
-    const targetsToTest = mode === "single" ? [active] : entries;
+    const targetsToTest = [...entries];
     setTestError("");
-    setPending(mode);
+    setPending(true);
     setResults(new Map());
     try {
       const response = await vscodeApi.testApiEndpoints(targetsToTest, {
@@ -111,7 +129,7 @@ export function InlineEndpoints({
           ]),
         ),
       );
-      if (mode === "all" && autoSelect) {
+      if (autoSelect) {
         const best = response
           .filter(
             (item) =>
@@ -125,7 +143,7 @@ export function InlineEndpoints({
     } catch {
       if (token === request.current) setTestError(t("endpointTest.failed"));
     } finally {
-      if (token === request.current) setPending(null);
+      if (token === request.current) setPending(false);
     }
   };
 
@@ -157,61 +175,48 @@ export function InlineEndpoints({
             aria-hidden="true"
             className={expanded ? "h-4 w-4" : "h-4 w-4 -rotate-90"}
           />
-          {t("endpointTest.title")} ({entries.length})
+          {t("profiles.editor.backupEndpoints")}
+          {backupCount > 0 ? ` (${backupCount})` : ""}
         </Button>
-        {!expanded && (
-          <>
-            <span role="status">{resultLabel(active)}</span>
-            <Button
-              type="button"
-              size="compact"
-              variant="outline"
-              disabled={!!pending || !url.trim()}
-              onClick={() => void test("single")}
-            >
-              {t(
-                pending === "single"
-                  ? "endpointTest.testing"
-                  : "profiles.editor.checkAddress",
-              )}
-            </Button>
-          </>
-        )}
       </div>
-      {(expanded || results.has(active) || pending) && (
-        <p className="text-xs text-fg-2">{t("profiles.editor.endpointHint")}</p>
-      )}
-      {testError && (
-        <p role="alert" className="text-xs text-danger-text">
-          {testError}
-        </p>
-      )}
       {expanded && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="flex items-center gap-2 text-xs text-fg-2">
-              <input
-                className="ui-checkbox"
-                type="checkbox"
-                checked={autoSelect}
-                onChange={(event) => onAutoSelectChange(event.target.checked)}
-              />
-              {t("profiles.editor.fastestEndpoint")}
-            </label>
-            <Button
-              type="button"
-              size="compact"
-              variant="outline"
-              disabled={!!pending || !entries.length}
-              onClick={() => void test("all")}
-            >
-              {t(
-                pending === "all"
-                  ? "endpointTest.testing"
-                  : "endpointTest.testSpeed",
+          {canTestSpeed && (
+            <>
+              <p className="text-xs text-fg-2">
+                {t("profiles.editor.endpointHint")}
+              </p>
+              {testError && (
+                <p role="alert" className="text-xs text-danger-text">
+                  {testError}
+                </p>
               )}
-            </Button>
-          </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-xs text-fg-2">
+                  <input
+                    className="ui-checkbox"
+                    type="checkbox"
+                    checked={autoSelect}
+                    onChange={(event) => onAutoSelectChange(event.target.checked)}
+                  />
+                  {t("profiles.editor.fastestEndpoint")}
+                </label>
+                <Button
+                  type="button"
+                  size="compact"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => void testAll()}
+                >
+                  {t(
+                    pending
+                      ? "endpointTest.testing"
+                      : "endpointTest.testSpeed",
+                  )}
+                </Button>
+              </div>
+            </>
+          )}
           {entries.length > 0 && (
             <div className="divide-y divide-border rounded-control border border-border bg-surface">
               {entries.map((entry) => (

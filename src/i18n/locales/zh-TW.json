@@ -3373,7 +3373,7 @@
       "newProjectProvider": "新增專案供應商",
       "projectProviderHint": "僅供目前的專案方案使用。儲存方案後再套用至專案，不會變更全域供應商。",
       "useProjectProvider": "使用此連線",
-      "checkAddress": "檢測網址",
+      "backupEndpoints": "備用網址",
       "endpointHint": "僅測量網址回應速度，不驗證金鑰或模型。",
       "fastestEndpoint": "測速後使用最快的網址",
       "projectAuth": "驗證方式",

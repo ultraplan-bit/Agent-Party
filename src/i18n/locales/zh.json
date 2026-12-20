@@ -3373,7 +3373,7 @@
       "newProjectProvider": "新建项目供应商",
       "projectProviderHint": "仅用于当前项目方案。保存方案后再应用到项目，不会修改全局供应商。",
       "useProjectProvider": "使用此连接",
-      "checkAddress": "检测地址",
+      "backupEndpoints": "备用地址",
       "endpointHint": "仅检测地址响应速度，不验证密钥和模型。",
       "fastestEndpoint": "测速后选用最快地址",
       "projectAuth": "认证方式",

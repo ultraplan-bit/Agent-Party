@@ -1,5 +1,5 @@
 import { ProviderAgentFields } from "./ProviderAgentFields";
-import { InlineEndpoints } from "./InlineEndpoints";
+import { countBackupEndpoints, InlineEndpoints } from "./InlineEndpoints";
 import {
   InlineModelConnectivityTest,
   type ModelConnectivityDraftTarget,
@@ -121,6 +121,10 @@ function ProviderFormFull({
     initialCodexOfficialIdentity !== "api_key";
   const isDarkMode = useDarkMode();
   const [connectionConfigValid, setConnectionConfigValid] = useState(true);
+  const [inlineEndpointsEdited, setInlineEndpointsEdited] = useState(false);
+  useEffect(() => {
+    setInlineEndpointsEdited(false);
+  }, [appId, providerId]);
   const metadata = useProviderFormMetadata({ appId, initialData });
   const {
     selectedPresetId,
@@ -342,6 +346,13 @@ function ProviderFormFull({
     shouldShowSpeedTest &&
     (appId === "claude" || appId === "codex") &&
     !isCodexOfficialProvider;
+  const inlineEndpointUrl = appId === "claude" ? baseUrl : codexBaseUrl;
+  const showInlineEndpointsSection =
+    showInlineEndpoints &&
+    (inlineEdit.detailsOpen ||
+      inlineEndpointsEdited ||
+      countBackupEndpoints(inlineEndpointUrl, metadata.draftCustomEndpoints) >
+        0);
 
   const modelTestTarget: ModelConnectivityDraftTarget | null = (() => {
     if (!shouldShowSpeedTest || isCodexOfficialProvider) return null;
@@ -603,18 +614,21 @@ function ProviderFormFull({
             additive={additive}
             handleSettingsConfigChange={handleSettingsConfigChange}
           />
-          {showInlineEndpoints && (
+          {showInlineEndpointsSection && (
             <InlineEndpoints
               appId={appId}
               project={false}
-              url={appId === "claude" ? baseUrl : codexBaseUrl}
+              url={inlineEndpointUrl}
               onUrlChange={
                 appId === "claude"
                   ? claudeEditor.handleClaudeBaseUrlChange
                   : codexEditor.handleCodexBaseUrlChange
               }
               urls={metadata.draftCustomEndpoints}
-              onUrlsChange={metadata.setDraftCustomEndpoints}
+              onUrlsChange={(nextUrls) => {
+                setInlineEndpointsEdited(true);
+                metadata.setDraftCustomEndpoints(nextUrls);
+              }}
               autoSelect={metadata.endpointAutoSelect}
               onAutoSelectChange={metadata.setEndpointAutoSelect}
             />
