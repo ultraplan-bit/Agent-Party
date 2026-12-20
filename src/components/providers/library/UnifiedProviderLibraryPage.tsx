@@ -9,27 +9,31 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Unlink,
   Upload,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ProviderIcon } from "@/components/ProviderIcon";
+import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageTabs } from "@/components/ui/page-tabs";
+import type { AppId } from "@/lib/api";
 import type { CpaApiKeyBucket } from "@/lib/api/cpa";
 import { useCpaResidentStatus, useSaveCpaApiKeyGroup } from "@/lib/query/cpa";
 import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import {
   useDeleteUnifiedProviderMutation,
+  useDetachProviderRuntimeReferenceMutation,
   useProviderReferencesQuery,
   useSaveUnifiedProviderMutation,
   useUnifiedProvidersQuery,
 } from "@/lib/query/providerLibrary";
 import { cn } from "@/lib/utils";
-import type { UnifiedProvider } from "@/types";
+import type { ProviderReference, UnifiedProvider } from "@/types";
 import { UnifiedPresetCatalog } from "./UnifiedPresetCatalog";
 import { UnifiedProviderForm } from "./UnifiedProviderForm";
 import { CpaApiKeyProvidersTab } from "./CpaApiKeyProvidersTab";
@@ -151,6 +155,49 @@ function protocolToCpaBucket(
   }
 }
 
+function displayScopeName(scope: string): string {
+  return APP_DISPLAY_NAME[scope as AppId] ?? scope;
+}
+
+function formatProviderReference(
+  ref: ProviderReference,
+  t: ReturnType<typeof useTranslation>["t"],
+): string {
+  const scopeName = displayScopeName(ref.scope);
+  switch (ref.kind) {
+    case "current_direct":
+      return `${scopeName} · ${t("providerLibrary.refKind.currentDirect", {
+        defaultValue: "当前直连",
+      })}`;
+    case "proxy_route":
+      return `${scopeName} · ${t("providerLibrary.refKind.proxyRoute", {
+        defaultValue: "路由目标",
+      })}`;
+    case "additive_live":
+      return `${scopeName} · ${t("providerLibrary.refKind.additiveLive", {
+        defaultValue: "已写入配置",
+      })}`;
+    case "global_profile":
+      return `${t("providerLibrary.refKind.globalProfile", {
+        defaultValue: "全局方案",
+      })}「${ref.label}」(${scopeName})`;
+    case "project_profile":
+      return `${t("providerLibrary.refKind.projectProfile", {
+        defaultValue: "项目方案",
+      })}「${ref.label}」(${scopeName})`;
+    default:
+      return ref.label === ref.scope
+        ? scopeName
+        : `${ref.label} (${scopeName})`;
+  }
+}
+
+function isDetachableRuntimeReference(ref: ProviderReference): boolean {
+  if (ref.kind === "current_direct") return true;
+  if (ref.kind === "proxy_route" && ref.scope !== "claude-desktop") return true;
+  return false;
+}
+
 function ProviderDetailWorkspace({
   provider,
   isSaving,
@@ -184,8 +231,22 @@ function ProviderDetailWorkspace({
   }, [provider.id]);
 
   const refsQuery = useProviderReferencesQuery(provider.id, true);
+  const detachMutation = useDetachProviderRuntimeReferenceMutation();
   const refs = refsQuery.data ?? [];
   const blocked = refs.length > 0;
+  const detachableApps = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          refs.filter(isDetachableRuntimeReference).map((ref) => ref.scope),
+        ),
+      ),
+    [refs],
+  );
+  const formattedRefs = useMemo(
+    () => refs.map((ref) => formatProviderReference(ref, t)).join(" · "),
+    [refs, t],
+  );
   const caps = providerCompatibilityBadges(provider);
   const authLabel = formatAuthBadge(provider.connection.auth, t);
   const canCopyToCpa =
@@ -286,9 +347,7 @@ function ProviderDetailWorkspace({
                   count: refs.length,
                   defaultValue: `正在被 ${refs.length} 处使用：`,
                 })}{" "}
-                <span className="font-medium text-fg-1">
-                  {refs.map((ref) => `${ref.label} (${ref.scope})`).join(" · ")}
-                </span>
+                <span className="font-medium text-fg-1">{formattedRefs}</span>
               </span>
             ) : (
               <span className="text-fg-3">
@@ -316,9 +375,7 @@ function ProviderDetailWorkspace({
                       "该供应商正在被以下位置使用，请先解除引用后再删除：",
                   })}
                 </p>
-                <p>
-                  {refs.map((ref) => `${ref.label} (${ref.scope})`).join(" · ")}
-                </p>
+                <p>{formattedRefs}</p>
               </div>
             ) : (
               <p className="min-w-0 flex-1 text-danger-text">
@@ -326,11 +383,37 @@ function ProviderDetailWorkspace({
               </p>
             )}
             <div className="flex shrink-0 items-center gap-1.5">
+              {blocked && detachableApps.length > 0 && (
+                <Button
+                  type="button"
+                  size="compact"
+                  variant="outline"
+                  disabled={detachMutation.isPending || isDeleting}
+                  onClick={() =>
+                    detachMutation.mutate({
+                      providerId: provider.id,
+                      appTypes: detachableApps,
+                    })
+                  }
+                >
+                  {detachMutation.isPending ? (
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {t("providerLibrary.detachRuntimeReferences", {
+                    defaultValue: "解除运行态引用",
+                  })}
+                </Button>
+              )}
               <Button
                 type="button"
                 size="compact"
                 variant="outline"
-                disabled={isDeleting}
+                disabled={isDeleting || detachMutation.isPending}
                 onClick={() => setConfirmingDelete(false)}
               >
                 {t("common.cancel")}
@@ -339,7 +422,12 @@ function ProviderDetailWorkspace({
                 type="button"
                 size="compact"
                 variant="destructive"
-                disabled={isDeleting || refsQuery.isPending || blocked}
+                disabled={
+                  isDeleting ||
+                  detachMutation.isPending ||
+                  refsQuery.isPending ||
+                  blocked
+                }
                 onClick={() => onDelete(provider.id)}
               >
                 {t("common.delete")}

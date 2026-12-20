@@ -349,6 +349,16 @@ export const providerLibraryApi = {
     return await invoke("delete_unified_provider", { id });
   },
 
+  async detachRuntimeReference(
+    providerId: string,
+    appType: string,
+  ): Promise<boolean> {
+    return await invoke("detach_provider_runtime_reference", {
+      providerId,
+      appType,
+    });
+  },
+
   async getReferences(id: string): Promise<ProviderReference[]> {
     return await invoke("get_provider_references", { id });
   },

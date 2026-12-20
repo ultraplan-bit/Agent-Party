@@ -521,55 +521,55 @@ impl Database {
         Ok(())
     }
 
-    /// 全域引用检查：返回所有正在引用该统一供应商的 Agent 运行态、故障转移队列、
-    /// Additive 分发绑定、全局方案和项目方案（含项目 CPA 聚合列表）。
+    /// 全域引用检查：返回所有正在引用该统一供应商的 Agent 实际运行态、
+    /// Additive 分发绑定、全局方案和项目方案。
     pub fn find_provider_references(
         &self,
         provider_id: &str,
     ) -> Result<Vec<ProviderReference>, AppError> {
         let mut refs = Vec::new();
-        // 1. 检查所有 Agent 的当前直连/代理路由/Stack 成员
+        // 1. 检查所有 Agent 的实际运行态引用：
+        //    - 处于 CPA 网关 / 路由模式时只检查当前 proxy_route（闲置的直连指针不再阻断删除）；
+        //    - 处于直连模式时检查有效直连指针。
         for app in AppType::ALL {
-            if matches!(app, AppType::Agy) {
+            if matches!(app, AppType::Agy) || app.spec().additive {
                 continue;
             }
-            if !app.spec().additive {
-                if let Ok(Some(direct_id)) = crate::mode::current::provider_for(
-                    self,
-                    &app,
-                    crate::mode::current::Purpose::Direct,
-                ) {
-                    if direct_id == provider_id {
-                        refs.push(ProviderReference {
-                            kind: "current_direct".into(),
-                            scope: app.as_str().into(),
-                            label: app.as_str().into(),
-                        });
-                    }
-                }
-                if app.spec().route_mode {
-                    let state = crate::mode::current::mode_state(&app);
-                    if state.is_proxy() && state.proxy_route.as_deref() == Some(provider_id) {
+            if app.spec().route_mode {
+                let state = crate::mode::current::mode_state(&app);
+                if state.is_proxy() {
+                    if state.routes_to(provider_id) {
                         refs.push(ProviderReference {
                             kind: "proxy_route".into(),
                             scope: app.as_str().into(),
                             label: app.as_str().into(),
                         });
                     }
+                    continue;
+                }
+            }
+            if let Ok(Some(direct_id)) = crate::mode::current::provider_for(
+                self,
+                &app,
+                crate::mode::current::Purpose::Direct,
+            ) {
+                if direct_id == provider_id {
+                    refs.push(ProviderReference {
+                        kind: "current_direct".into(),
+                        scope: app.as_str().into(),
+                        label: app.as_str().into(),
+                    });
                 }
             }
         }
 
-        // 2. 检查 provider_app_bindings 中的故障转移队列与 Additive live 分发
+        // 2. 检查 Additive 应用的 live 分发绑定（非 Additive 应用不检查；CPA 已原生接管故障转移）
         for binding in self.get_all_provider_bindings(provider_id)? {
-            if binding.in_failover_queue {
-                refs.push(ProviderReference {
-                    kind: "failover_queue".into(),
-                    scope: binding.app_type.clone(),
-                    label: binding.app_type.clone(),
-                });
-            }
-            if binding.enabled_in_live {
+            let is_additive = binding
+                .app_type
+                .parse::<AppType>()
+                .is_ok_and(|app| app.spec().additive);
+            if is_additive && binding.enabled_in_live {
                 refs.push(ProviderReference {
                     kind: "additive_live".into(),
                     scope: binding.app_type.clone(),
@@ -1266,6 +1266,32 @@ impl Database {
 
         tx.commit().map_err(|e| AppError::Database(e.to_string()))?;
         Ok(())
+    }
+
+    /// 清除指定 Agent 的 `is_current` 绑定指针；若传入 `expected_id`，仅当该供应商为当前时才清除。
+    pub fn clear_current_provider(
+        &self,
+        app_type: &AppType,
+        expected_id: Option<&str>,
+    ) -> Result<bool, AppError> {
+        let conn = lock_conn!(self.conn);
+        let affected = match expected_id {
+            Some(id) => conn
+                .execute(
+                    "UPDATE provider_app_bindings SET is_current = 0
+                     WHERE app_type = ?1 AND provider_id = ?2 AND is_current = 1",
+                    params![app_type, id],
+                )
+                .map_err(|e| AppError::Database(e.to_string()))?,
+            None => conn
+                .execute(
+                    "UPDATE provider_app_bindings SET is_current = 0
+                     WHERE app_type = ?1 AND is_current = 1",
+                    params![app_type],
+                )
+                .map_err(|e| AppError::Database(e.to_string()))?,
+        };
+        Ok(affected > 0)
     }
 
     pub fn update_provider_settings_config(

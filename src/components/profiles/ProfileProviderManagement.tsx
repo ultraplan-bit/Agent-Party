@@ -69,14 +69,14 @@ export function ProfileProviderManagement({
       return current.data === id
         ? t("providerCard.reason.inUseCannotDelete")
         : undefined;
-    if (mode.data?.mode !== "direct" && mode.data?.routeProviderId === id)
+    if (mode.data?.mode !== "direct") {
+      return mode.data?.routeProviderId === id
+        ? t("providerCard.reason.inUseCannotDelete")
+        : undefined;
+    }
+    if (mode.data?.directProviderId === id) {
       return t("providerCard.reason.inUseCannotDelete");
-    if (mode.data?.directProviderId === id)
-      return t(
-        mode.data.mode === "direct"
-          ? "providerCard.reason.inUseCannotDelete"
-          : "providerCard.reason.directDefaultCannotDelete",
-      );
+    }
   };
   return (
     <div

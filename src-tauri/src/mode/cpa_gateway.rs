@@ -50,6 +50,12 @@ pub struct CpaAgentRouteConfig {
     /// Optional Claude Code tier model overrides (`ANTHROPIC_DEFAULT_*_MODEL`, etc.).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub env_models: BTreeMap<String, String>,
+    /// Optional Codex context window override (`model_context_window`, e.g. `1000000` for 1M).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_context_window: Option<u64>,
+    /// Optional Codex auto-compact token limit (`model_auto_compact_token_limit`, e.g. `900000`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_auto_compact_token_limit: Option<u64>,
 }
 
 fn non_empty_trimmed(raw: Option<String>) -> Option<String> {
@@ -70,10 +76,15 @@ impl CpaAgentRouteConfig {
                 env_models.insert(trimmed_key.to_string(), trimmed_val.to_string());
             }
         }
+        let model_context_window = self.model_context_window.filter(|&v| v > 0);
+        let model_auto_compact_token_limit =
+            self.model_auto_compact_token_limit.filter(|&v| v > 0);
         Self {
             model,
             channel_prefix,
             env_models,
+            model_context_window,
+            model_auto_compact_token_limit,
         }
     }
 }
@@ -145,6 +156,12 @@ pub fn build_cpa_managed_provider(app: &AppType, cfg: &CpaAgentRouteConfig) -> P
                 if let Ok(escaped) = serde_json::to_string(model) {
                     toml.push_str(&format!("model = {escaped}\n"));
                 }
+            }
+            if let Some(window) = cfg.model_context_window {
+                toml.push_str(&format!("model_context_window = {window}\n"));
+            }
+            if let Some(limit) = cfg.model_auto_compact_token_limit {
+                toml.push_str(&format!("model_auto_compact_token_limit = {limit}\n"));
             }
             toml.push_str(
                 "\n[model_providers.cpa]\nname = \"CPA Gateway\"\nbase_url = \"https://cpa.invalid/v1\"\nwire_api = \"responses\"\nrequires_openai_auth = true\n",
@@ -230,26 +247,30 @@ mod tests {
             &db,
             &AppType::Claude,
             CpaAgentRouteConfig {
-                model: Some("  team/claude-sonnet-4-6  ".into()),
+                model: Some("  team/claude-sonnet-4-6[1m]  ".into()),
                 channel_prefix: Some(" team/ ".into()),
                 env_models: BTreeMap::from([
-                    ("ANTHROPIC_DEFAULT_OPUS_MODEL".into(), " team/claude-opus-4-6 ".into()),
+                    ("ANTHROPIC_DEFAULT_OPUS_MODEL".into(), " team/claude-opus-4-6[1m] ".into()),
                     ("ANTHROPIC_BASE_URL".into(), "https://evil.example".into()),
                     ("ANTHROPIC_DEFAULT_HAIKU_MODEL".into(), "   ".into()),
                 ]),
+                model_context_window: Some(0),
+                model_auto_compact_token_limit: Some(0),
             },
         )
         .unwrap();
 
-        assert_eq!(saved.model.as_deref(), Some("team/claude-sonnet-4-6"));
+        assert_eq!(saved.model.as_deref(), Some("team/claude-sonnet-4-6[1m]"));
         assert_eq!(saved.channel_prefix.as_deref(), Some("team"));
         assert_eq!(
             saved.env_models,
             BTreeMap::from([(
                 "ANTHROPIC_DEFAULT_OPUS_MODEL".into(),
-                "team/claude-opus-4-6".into()
+                "team/claude-opus-4-6[1m]".into()
             )])
         );
+        assert_eq!(saved.model_context_window, None);
+        assert_eq!(saved.model_auto_compact_token_limit, None);
 
         let loaded = load_cpa_agent_route_config(&db, &AppType::Claude).unwrap();
         assert_eq!(loaded, saved);
@@ -258,12 +279,13 @@ mod tests {
     #[test]
     fn builds_verbatim_claude_managed_contract_without_alias_rewriting() {
         let cfg = CpaAgentRouteConfig {
-            model: Some("relay/deepseek-v4".into()),
+            model: Some("relay/deepseek-v4[1m]".into()),
             channel_prefix: Some("relay".into()),
             env_models: BTreeMap::from([(
                 "ANTHROPIC_DEFAULT_HAIKU_MODEL".into(),
                 "relay/claude-haiku-4-5".into(),
             )]),
+            ..Default::default()
         };
         let provider = build_cpa_managed_provider(&AppType::Claude, &cfg);
         let (projection, _) = claude_managed_contract(
@@ -282,12 +304,39 @@ mod tests {
         );
         assert_eq!(
             projection.env.get("ANTHROPIC_MODEL"),
-            Some(&json!("relay/deepseek-v4"))
+            Some(&json!("relay/deepseek-v4[1m]"))
         );
         assert_eq!(
             projection.env.get("ANTHROPIC_DEFAULT_HAIKU_MODEL"),
             Some(&json!("relay/claude-haiku-4-5"))
         );
         assert!(projection.env.get("ANTHROPIC_DEFAULT_SONNET_MODEL").is_none());
+    }
+
+    #[test]
+    fn builds_codex_managed_provider_with_1m_context_window() {
+        let db = Database::memory().unwrap();
+        let saved = save_cpa_agent_route_config(
+            &db,
+            &AppType::Codex,
+            CpaAgentRouteConfig {
+                model: Some("gpt-5.4".into()),
+                model_context_window: Some(1_000_000),
+                model_auto_compact_token_limit: Some(900_000),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(saved.model_context_window, Some(1_000_000));
+        assert_eq!(saved.model_auto_compact_token_limit, Some(900_000));
+
+        let provider = build_cpa_managed_provider(&AppType::Codex, &saved);
+        let toml = provider.settings_config["config"].as_str().unwrap();
+        assert!(toml.contains("model = \"gpt-5.4\""), "{toml}");
+        assert!(toml.contains("model_context_window = 1000000"), "{toml}");
+        assert!(
+            toml.contains("model_auto_compact_token_limit = 900000"),
+            "{toml}"
+        );
     }
 }

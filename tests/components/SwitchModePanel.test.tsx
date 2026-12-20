@@ -268,4 +268,73 @@ describe("SwitchModePanel — Direct / CPA Routing two-state toggle", () => {
       ]),
     );
   });
+
+  it("supports per-field and one-click 1M context toggles for Claude CPA gateway", async () => {
+    const user = userEvent.setup();
+    mockMode("route", CPA_MANAGED_ROUTE_ID, null);
+    const savedConfigs: any[] = [];
+    server.use(
+      http.post(`${TAURI_ENDPOINT}/set_cpa_agent_route_config`, async ({ request }) => {
+        const body = (await request.json()) as any;
+        savedConfigs.push(body);
+        return HttpResponse.json(body.config);
+      }),
+    );
+
+    renderPanel("claude", {});
+    const primaryInput = await screen.findByLabelText(/默认模型/);
+    await user.type(primaryInput, "claude-sonnet-4-6");
+
+    const opusInput = screen.getByLabelText(/Opus 档位/);
+    await user.type(opusInput, "team/claude-opus-4-6");
+
+    // One-click enable 1M applies [1m] to all filled Claude fields
+    await user.click(screen.getByRole("button", { name: "一键开启 1M" }));
+    expect(screen.getByRole("button", { name: "全部关闭 1M" })).toBeVisible();
+
+    await user.click(
+      screen.getByRole("button", { name: "保存并应用到客户端" }),
+    );
+    await waitFor(() => expect(savedConfigs).toHaveLength(1));
+    expect(savedConfigs[0]).toMatchObject({
+      appType: "claude",
+      config: {
+        model: "claude-sonnet-4-6[1m]",
+        envModels: {
+          ANTHROPIC_DEFAULT_OPUS_MODEL: "team/claude-opus-4-6[1m]",
+        },
+      },
+    });
+  });
+
+  it("supports 1M context window quick toggle for Codex CPA gateway", async () => {
+    const user = userEvent.setup();
+    mockMode("route", CPA_MANAGED_ROUTE_ID, null);
+    const savedConfigs: any[] = [];
+    server.use(
+      http.post(`${TAURI_ENDPOINT}/set_cpa_agent_route_config`, async ({ request }) => {
+        const body = (await request.json()) as any;
+        savedConfigs.push(body);
+        return HttpResponse.json(body.config);
+      }),
+    );
+
+    renderPanel("codex", {});
+    const oneMToggle = await screen.findByRole("checkbox", {
+      name: "1M 上下文窗口",
+    });
+    await user.click(oneMToggle);
+
+    await user.click(
+      screen.getByRole("button", { name: "保存并应用到客户端" }),
+    );
+    await waitFor(() => expect(savedConfigs).toHaveLength(1));
+    expect(savedConfigs[0]).toMatchObject({
+      appType: "codex",
+      config: {
+        modelContextWindow: 1000000,
+        modelAutoCompactTokenLimit: 900000,
+      },
+    });
+  });
 });

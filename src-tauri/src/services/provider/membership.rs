@@ -110,6 +110,9 @@ impl ProviderService {
         }
 
         state.db.delete_provider(&app_type, id)?;
+        if crate::mode::current::local_direct_pointer(&app_type).as_deref() == Some(id) {
+            let _ = crate::settings::set_current_provider(&app_type, None);
+        }
         Ok(())
     }
 
@@ -124,7 +127,11 @@ impl ProviderService {
                 "无法删除当前正在使用的供应商".to_string(),
             ));
         }
-        state.db.delete_provider(app_type, id)
+        state.db.delete_provider(app_type, id)?;
+        if crate::mode::current::local_direct_pointer(app_type).as_deref() == Some(id) {
+            let _ = crate::settings::set_current_provider(app_type, None);
+        }
+        Ok(())
     }
 
     /// Kimi「添加」：把卡片写进 config.toml，但不改 default_model（「切换」才改）。

@@ -80,8 +80,8 @@ pub async fn save_unified_provider(
     Ok(saved)
 }
 
-/// 删除统一供应商前执行全域引用检查：被任意 Agent 运行态、故障转移队列、
-/// Additive 分发、全局方案或项目方案（含 CPA 聚合）引用时拒绝删除。
+/// 删除统一供应商前执行全域引用检查：被任意 Agent 实际运行态、
+/// Additive 分发、全局方案或项目方案引用时拒绝删除。
 #[tauri::command]
 pub async fn delete_unified_provider(
     app: AppHandle,
@@ -94,14 +94,34 @@ pub async fn delete_unified_provider(
         if !refs.is_empty() {
             let summary = refs
                 .iter()
-                .map(|r| format!("{} ({})", r.label, r.kind))
+                .map(|r| {
+                    let kind_label = match r.kind.as_str() {
+                        "current_direct" => "当前直连",
+                        "proxy_route" => "路由目标",
+                        "additive_live" => "已写入配置",
+                        "global_profile" => "全局方案",
+                        "project_profile" => "项目方案",
+                        other => other,
+                    };
+                    format!("{}（{}）", r.label, kind_label)
+                })
                 .collect::<Vec<_>>()
                 .join("、");
             return Err(AppError::InvalidInput(format!(
                 "该供应商正在被以下位置使用，请先解除引用后再删除：{summary}"
             )));
         }
-        state.db.delete_unified_provider(&target_id)
+        let removed = state.db.delete_unified_provider(&target_id)?;
+        if removed {
+            for app_type in AppType::ALL {
+                if crate::mode::current::local_direct_pointer(&app_type).as_deref()
+                    == Some(target_id.as_str())
+                {
+                    let _ = crate::settings::set_current_provider(&app_type, None);
+                }
+            }
+        }
+        Ok(removed)
     })
     .await?;
 
@@ -115,6 +135,64 @@ pub async fn delete_unified_provider(
         crate::tray::refresh_tray_menu(&app);
     }
     Ok(deleted)
+}
+
+/// 解除统一供应商在指定 Agent 上的运行态绑定（不改写用户本地 live 配置文件中的无关设置）：
+/// - 直连模式：清除该 Agent 指向此供应商的直连指针（本地 settings + DB `is_current`）；
+/// - 路由模式（非 Claude Desktop）：若当前仍绑定该本地供应商为旧式路由目标，切为解耦 CPA 网关托管模式。
+#[tauri::command]
+pub async fn detach_provider_runtime_reference(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    provider_id: String,
+    app_type: String,
+) -> Result<bool, String> {
+    let parsed: AppType = app_type.parse().map_err(|e: AppError| e.to_string())?;
+    let mut changed = false;
+
+    if parsed.spec().route_mode {
+        let mode = crate::mode::current::mode_state(&parsed);
+        if mode.is_proxy() && mode.routes_to(&provider_id) {
+            if parsed == AppType::ClaudeDesktop {
+                return Err("Claude Desktop 正在路由此供应商，请先在 Claude Desktop 中切换其他路由目标".into());
+            }
+            crate::mode::controller::set_route(
+                state.inner(),
+                &parsed,
+                crate::mode::cpa_gateway::CPA_MANAGED_ROUTE_ID,
+            )
+            .await?;
+            changed = true;
+        }
+    }
+
+    let pid_for_db = provider_id.clone();
+    let app_for_db = parsed.clone();
+    let direct_cleared = run_db_task(&state, move |state| {
+        let mut cleared = false;
+        if crate::mode::current::local_direct_pointer(&app_for_db).as_deref()
+            == Some(pid_for_db.as_str())
+        {
+            crate::settings::set_current_provider(&app_for_db, None)?;
+            cleared = true;
+        }
+        if state
+            .db
+            .clear_current_provider(&app_for_db, Some(&pid_for_db))?
+        {
+            cleared = true;
+        }
+        Ok::<bool, AppError>(cleared)
+    })
+    .await?;
+
+    if changed || direct_cleared {
+        let _ = app.emit("unified-providers-changed", &provider_id);
+        crate::tray::refresh_tray_menu(&app);
+        Ok(true)
+    } else {
+        Ok(false)
+    }
 }
 
 /// 查询某统一供应商在全局/项目方案及各 Agent 中的全部引用。

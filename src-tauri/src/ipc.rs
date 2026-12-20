@@ -312,6 +312,7 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::get_unified_providers,
         commands::save_unified_provider,
         commands::delete_unified_provider,
+        commands::detach_provider_runtime_reference,
         commands::get_provider_references,
         commands::get_provider_app_bindings,
         commands::set_provider_app_binding,

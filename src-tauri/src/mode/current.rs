@@ -36,6 +36,15 @@ pub fn is_proxy(app: &AppType) -> bool {
     mode_state(app).is_proxy()
 }
 
+/// 应用当前处于与本地直连供应商解耦的 CPA 网关托管模式（`proxy_route == "__cpa_managed__"`）。
+pub fn is_cpa_managed(app: &AppType) -> bool {
+    if !app.spec().route_mode {
+        return false;
+    }
+    let mode = mode_state(app);
+    mode.is_proxy() && super::cpa_gateway::is_cpa_managed_route(mode.proxy_route.as_deref())
+}
+
 /// 同 [`is_proxy`]，一次看几个应用，状态文件只读一次（状态面板每 2 秒轮询一次）。
 /// 有没有应用在路由模式（含 Claude Desktop），状态文件只读一次。
 pub fn any_proxy() -> bool {
@@ -59,6 +68,9 @@ pub fn provider_for(
     purpose: Purpose,
 ) -> Result<Option<String>, AppError> {
     if purpose == Purpose::InUse {
+        if is_cpa_managed(app) {
+            return Ok(None);
+        }
         if let Some(route) = proxy_route_id(db, app)? {
             return Ok(Some(route));
         }
@@ -68,6 +80,9 @@ pub fn provider_for(
 
 /// 正在用的那一行（见 [`Purpose::InUse`]）。
 pub fn provider_in_use(db: &Database, app: &AppType) -> Result<Option<Provider>, AppError> {
+    if is_cpa_managed(app) {
+        return Ok(None);
+    }
     match proxy_route_id(db, app)? {
         Some(route) => db.get_provider_by_id(&route, app),
         None => direct_provider(db, app),
@@ -111,16 +126,18 @@ pub fn local_direct_pointer(app: &AppType) -> Option<String> {
     crate::settings::get_current_provider(app)
 }
 
-/// 删除前检查：直连指针（同 [`provider_for`] 的 `Direct`）或代理路由指着它，就算正在用。
+/// 删除前检查：按应用当前所处模式判断该供应商是否真正被运行态引用。
 ///
-/// 和界面上禁用删除的判断是同一个集合。不再单独看 DB 的 `is_current`：本地记录有效时
-/// 它只是回退值，可能停在别的卡上（例如旧版 Claude Desktop 映射卡迁移后，本地指针改成了
-/// 官方、`is_current` 还留在映射卡上），单独看它会让一张界面上可删的卡点了删除却被拒绝。
+/// - 处于 CPA 网关 / 路由模式（`mode.is_proxy()`）时，只检查当前实际生效的 `proxy_route`；
+///   闲置的直连指针不再拦截删除（退出路由时 `write_direct` 已原生支持空直连回落，CPA 托管模式
+///   本身也与本地直连供应商完全解耦）。
+/// - 处于直连模式时，检查有效直连指针（同 [`provider_for`] 的 `Direct`）。
 pub fn is_referenced(db: &Database, app: &AppType, id: &str) -> Result<bool, AppError> {
-    if provider_for(db, app, Purpose::Direct)?.as_deref() == Some(id) {
-        return Ok(true);
+    let mode = mode_state(app);
+    if app.spec().route_mode && mode.is_proxy() {
+        return Ok(mode.routes_to(id));
     }
-    Ok(mode_state(app).routes_to(id))
+    Ok(provider_for(db, app, Purpose::Direct)?.as_deref() == Some(id))
 }
 
 #[cfg(test)]

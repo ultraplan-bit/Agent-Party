@@ -181,6 +181,8 @@ export interface CpaAgentRouteConfig {
   model?: string | null;
   channelPrefix?: string | null;
   envModels?: Record<string, string>;
+  modelContextWindow?: number | null;
+  modelAutoCompactTokenLimit?: number | null;
 }
 
 export interface CpaApiKeyEntry {

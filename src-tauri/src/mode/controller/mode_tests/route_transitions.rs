@@ -480,6 +480,7 @@ async fn cpa_managed_gateway_mode_works_without_any_local_providers() {
                 "ANTHROPIC_DEFAULT_OPUS_MODEL".into(),
                 "team/claude-opus-4-6".into(),
             )]),
+            ..Default::default()
         },
     )
     .expect("save cpa agent route config");
@@ -517,6 +518,7 @@ async fn cpa_managed_gateway_mode_works_without_any_local_providers() {
             model: Some("claude-sonnet-4-6".into()),
             channel_prefix: None,
             env_models: Default::default(),
+            ..Default::default()
         },
     )
     .expect("update cpa agent route config");
@@ -533,5 +535,59 @@ async fn cpa_managed_gateway_mode_works_without_any_local_providers() {
     assert!(after_exit["env"].get("ANTHROPIC_BASE_URL").is_none());
     assert!(after_exit["env"].get("ANTHROPIC_AUTH_TOKEN").is_none());
     assert!(after_exit["env"].get("ANTHROPIC_MODEL").is_none());
+    state.proxy_service.stop().await.unwrap();
+}
+
+/// 切入 CPA 网关托管模式后，原直连供应商不再被运行态引用，应可直接删除；
+/// 删除后同步清理陈旧本地直连指针，之后退出 CPA 网关回直连仍可干净收敛。
+#[tokio::test]
+#[serial]
+async fn cpa_managed_gateway_mode_releases_direct_provider_for_deletion() {
+    let _home = Home::new();
+    seed_settings(USER_SETTINGS);
+    let state = state_with(
+        AppType::Claude,
+        &[claude("a", "https://a.example", json!({}))],
+        "a",
+    )
+    .await;
+    // 模拟历史残留的 failover 队列标记也不应永久锁死删除。
+    state
+        .db
+        .add_to_failover_queue(&AppType::Claude, "a")
+        .expect("mark failover");
+
+    // 直连模式下仍受保护
+    assert!(current::is_referenced(&state.db, &AppType::Claude, "a").unwrap());
+    let direct_refs = state.db.find_provider_references("a").unwrap();
+    assert_eq!(direct_refs.len(), 1);
+    assert_eq!(direct_refs[0].kind, "current_direct");
+
+    // 切入 CPA 网关托管模式后，原直连供应商不再在用、不再阻断删除
+    enter_with_route(
+        &state,
+        &AppType::Claude,
+        Some(crate::mode::cpa_gateway::CPA_MANAGED_ROUTE_ID),
+    )
+    .await
+    .expect("enter cpa managed gateway");
+
+    assert_eq!(in_use(&state, &AppType::Claude), None);
+    assert!(!current::is_referenced(&state.db, &AppType::Claude, "a").unwrap());
+    assert!(
+        state.db.find_provider_references("a").unwrap().is_empty(),
+        "CPA 托管模式下原直连供应商不应再被 Claude 引用"
+    );
+
+    ProviderService::delete(&state, AppType::Claude, "a")
+        .expect("should delete unused direct provider while in CPA gateway mode");
+    assert_eq!(current::local_direct_pointer(&AppType::Claude), None);
+
+    // 之后切回直连模式也能干净清理 CPA 凭据
+    exit(&state, &AppType::Claude).await.expect("exit");
+    let after_exit = settings();
+    assert!(after_exit["env"].get("ANTHROPIC_BASE_URL").is_none());
+    assert!(after_exit["env"].get("ANTHROPIC_AUTH_TOKEN").is_none());
+    state.proxy_service.stop().await.unwrap();
 }
 

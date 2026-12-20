@@ -354,15 +354,17 @@ describe("Profile owns Agent configuration", () => {
     fireEvent.change(screen.getByLabelText(/Opus 档位/), {
       target: { value: "team/claude-opus-4-6" },
     });
+    // One-click 1M context toggle matches direct provider configuration
+    fireEvent.click(screen.getByRole("button", { name: "一键开启 1M" }));
 
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
     expect(mocks.save.mock.calls[0][0].config).toMatchObject({
       claudeProjectConnection: "proxy",
       providerId: null,
-      model: "team/claude-sonnet-4-6",
+      model: "team/claude-sonnet-4-6[1m]",
       modelSettings: expect.objectContaining({
-        ANTHROPIC_DEFAULT_OPUS_MODEL: "team/claude-opus-4-6",
+        ANTHROPIC_DEFAULT_OPUS_MODEL: "team/claude-opus-4-6[1m]",
       }),
     });
   });

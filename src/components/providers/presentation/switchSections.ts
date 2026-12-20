@@ -86,17 +86,17 @@ export interface SwitchModeInput {
 
 export function buildSwitchSections(input: SwitchModeInput): ProviderSection[] {
   const { t, active, directId, routeId } = input;
-  // 后端 is_referenced：直连指针指着的、路由 / 聚合模式下正在路由的，都删不掉。
-  // 不管当前看的是哪个视图都要标出来，否则确认后后端拒绝、确认框还卡在原地
-  // 路由 / 聚合时直连那家不算「正在用」，路由页卡上也不标，单独说明为什么删不掉
+  // 后端 is_referenced：直连模式下保护当前直连；路由 / CPA 模式下只保护实际路由目标，
+  // 闲置的直连指针不再拦截删除。
   const deleteBlockedReason = (id: string) => {
-    if (active !== "direct" && id === routeId)
-      return t("providerCard.reason.inUseCannotDelete");
-    if (id === directId)
-      return active === "direct"
+    if (active !== "direct") {
+      return id === routeId
         ? t("providerCard.reason.inUseCannotDelete")
-        : t("providerCard.reason.directDefaultCannotDelete");
-    return undefined;
+        : undefined;
+    }
+    return id === directId
+      ? t("providerCard.reason.inUseCannotDelete")
+      : undefined;
   };
   return buildSwitchSectionsByView(input).map((section) => ({
     ...section,

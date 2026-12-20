@@ -28,7 +28,13 @@ import {
 } from "@/lib/query/cpa";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input, fieldClass } from "@/components/ui/input";
+import {
+  hasClaudeOneMMarker,
+  setClaudeOneMMarker,
+  stripClaudeOneMMarker,
+} from "@/components/providers/forms/hooks/useModelState";
 import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
@@ -55,11 +61,41 @@ const CLAUDE_TIER_FIELDS: ReadonlyArray<{
     placeholder: "例如 claude-haiku-4-5",
   },
   {
+    envKey: "ANTHROPIC_DEFAULT_FABLE_MODEL",
+    label: "Fable 档位",
+    placeholder: "例如 claude-fable-5-2",
+  },
+  {
+    envKey: "CLAUDE_CODE_SUBAGENT_MODEL",
+    label: "子代理模型",
+    placeholder: "可选，用于子代理任务",
+  },
+  {
     envKey: "ANTHROPIC_SMALL_FAST_MODEL",
     label: "快速小模型",
     placeholder: "可选，用于轻量任务",
   },
 ];
+
+const CODEX_ONE_M_WINDOW = 1_000_000;
+const CODEX_ONE_M_DEFAULT_COMPACT = "900000";
+
+function applyClaudeModelInput(nextText: string, prevValue: string): string {
+  if (hasClaudeOneMMarker(nextText)) {
+    return setClaudeOneMMarker(nextText, true);
+  }
+  if (hasClaudeOneMMarker(prevValue)) {
+    return nextText.trim() ? setClaudeOneMMarker(nextText, true) : "";
+  }
+  return nextText;
+}
+
+function parsePositiveInt(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = Number.parseInt(trimmed, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
 
 interface CpaGatewayRoutePanelProps {
   app: AppId;
@@ -94,6 +130,9 @@ export function CpaGatewayRoutePanel({
   const [model, setModel] = useState("");
   const [channelPrefix, setChannelPrefix] = useState("");
   const [envModels, setEnvModels] = useState<Record<string, string>>({});
+  const [modelContextWindow, setModelContextWindow] = useState("");
+  const [modelAutoCompactTokenLimit, setModelAutoCompactTokenLimit] =
+    useState("");
   const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
@@ -101,6 +140,16 @@ export function CpaGatewayRoutePanel({
     setModel(routeConfigQuery.data.model ?? "");
     setChannelPrefix(routeConfigQuery.data.channelPrefix ?? "");
     setEnvModels(routeConfigQuery.data.envModels ?? {});
+    setModelContextWindow(
+      routeConfigQuery.data.modelContextWindow
+        ? String(routeConfigQuery.data.modelContextWindow)
+        : "",
+    );
+    setModelAutoCompactTokenLimit(
+      routeConfigQuery.data.modelAutoCompactTokenLimit
+        ? String(routeConfigQuery.data.modelAutoCompactTokenLimit)
+        : "",
+    );
   }, [routeConfigQuery.data, dirty]);
 
   const isLegacyLocalRoute =
@@ -196,6 +245,10 @@ export function CpaGatewayRoutePanel({
       model: model.trim() || null,
       channelPrefix: channelPrefix.trim() || null,
       envModels: nextEnvModels,
+      modelContextWindow:
+        app === "codex" ? parsePositiveInt(modelContextWindow) : null,
+      modelAutoCompactTokenLimit:
+        app === "codex" ? parsePositiveInt(modelAutoCompactTokenLimit) : null,
     };
     try {
       await saveRouteConfig.mutateAsync(payload);
@@ -218,8 +271,61 @@ export function CpaGatewayRoutePanel({
     setModel("");
     setChannelPrefix("");
     setEnvModels({});
+    setModelContextWindow("");
+    setModelAutoCompactTokenLimit("");
     setDirty(true);
   };
+
+  const claudeFilledValues =
+    app === "claude"
+      ? [
+          model,
+          ...CLAUDE_TIER_FIELDS.map((field) => envModels[field.envKey] ?? ""),
+        ].filter((v) => stripClaudeOneMMarker(v).trim().length > 0)
+      : [];
+  const claudeHasAnyFilled = claudeFilledValues.length > 0;
+  const claudeAllOneM =
+    claudeHasAnyFilled &&
+    claudeFilledValues.every((value) => hasClaudeOneMMarker(value));
+
+  const handleToggleAllClaudeOneM = (enable: boolean) => {
+    if (stripClaudeOneMMarker(model).trim()) {
+      setModel(setClaudeOneMMarker(model, enable));
+    }
+    setEnvModels((prev) => {
+      const next = { ...prev };
+      for (const field of CLAUDE_TIER_FIELDS) {
+        const currentVal = prev[field.envKey] ?? "";
+        if (stripClaudeOneMMarker(currentVal).trim()) {
+          next[field.envKey] = setClaudeOneMMarker(currentVal, enable);
+        }
+      }
+      return next;
+    });
+    setDirty(true);
+  };
+
+  const codexOneMEnabled =
+    parsePositiveInt(modelContextWindow) === CODEX_ONE_M_WINDOW;
+
+  const handleToggleCodexOneM = (enabled: boolean) => {
+    if (enabled) {
+      setModelContextWindow(String(CODEX_ONE_M_WINDOW));
+      setModelAutoCompactTokenLimit(
+        (prev) => prev.trim() || CODEX_ONE_M_DEFAULT_COMPACT,
+      );
+    } else {
+      setModelContextWindow("");
+      setModelAutoCompactTokenLimit((prev) =>
+        prev.trim() === CODEX_ONE_M_DEFAULT_COMPACT ? "" : prev,
+      );
+    }
+    setDirty(true);
+  };
+
+  const primaryModelBase =
+    app === "claude" ? stripClaudeOneMMarker(model) : model;
+  const primaryUsesOneM = app === "claude" && hasClaudeOneMMarker(model);
 
   const saving = saveRouteConfig.isPending;
 
@@ -414,23 +520,61 @@ export function CpaGatewayRoutePanel({
                 defaultValue: "默认模型（留空跟随客户端默认）",
               })}
             </label>
-            <Input
-              id={`cpa-gw-model-${app}`}
-              list={datalistId}
-              value={model}
-              onChange={(e) => {
-                setModel(e.target.value);
-                setDirty(true);
-              }}
-              placeholder={
-                channelPrefix
-                  ? `${channelPrefix}/claude-sonnet-4-6`
-                  : t("cpaGateway.defaultModelPlaceholder", {
-                      defaultValue: "例如 claude-sonnet-4-6 或 prefix/model",
-                    })
-              }
-              className="font-mono"
-            />
+            <div className="flex items-center gap-2">
+              <Input
+                id={`cpa-gw-model-${app}`}
+                list={datalistId}
+                value={primaryModelBase}
+                onChange={(e) => {
+                  const nextVal =
+                    app === "claude"
+                      ? applyClaudeModelInput(e.target.value, model)
+                      : e.target.value;
+                  setModel(nextVal);
+                  setDirty(true);
+                }}
+                placeholder={
+                  channelPrefix
+                    ? `${channelPrefix}/claude-sonnet-4-6`
+                    : t("cpaGateway.defaultModelPlaceholder", {
+                        defaultValue: "例如 claude-sonnet-4-6 或 prefix/model",
+                      })
+                }
+                className="min-w-0 flex-1 font-mono"
+              />
+              {app === "claude" && (
+                <label
+                  className={cn(
+                    "flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-subtle/60 px-2.5 text-xs font-medium text-fg-2",
+                    !primaryModelBase.trim() && "cursor-not-allowed opacity-50",
+                  )}
+                  title={
+                    primaryModelBase.trim()
+                      ? t("providerForm.modelOneMHeader", {
+                          defaultValue: "声明支持 1M",
+                        })
+                      : t("cpaGateway.oneMNeedsModel", {
+                          defaultValue: "请先选择或输入模型",
+                        })
+                  }
+                >
+                  <Checkbox
+                    aria-label={`ANTHROPIC_MODEL ${t("providerForm.modelOneMLabel", { defaultValue: "1M" })}`}
+                    checked={primaryUsesOneM}
+                    disabled={!primaryModelBase.trim()}
+                    onCheckedChange={(checked) => {
+                      const base = stripClaudeOneMMarker(model).trim();
+                      if (!base) return;
+                      setModel(setClaudeOneMMarker(base, checked === true));
+                      setDirty(true);
+                    }}
+                  />
+                  <span>
+                    {t("providerForm.modelOneMLabel", { defaultValue: "1M" })}
+                  </span>
+                </label>
+              )}
+            </div>
           </div>
 
           <div className="space-y-1.5">
@@ -449,7 +593,11 @@ export function CpaGatewayRoutePanel({
               onChange={(e) => {
                 const picked = e.target.value;
                 if (!picked) return;
-                setModel(picked);
+                setModel(
+                  app === "claude" && primaryUsesOneM
+                    ? setClaudeOneMMarker(picked, true)
+                    : picked,
+                );
                 setDirty(true);
               }}
               className={fieldClass}
@@ -481,47 +629,155 @@ export function CpaGatewayRoutePanel({
           ))}
         </datalist>
 
+        {/* Codex 1M context window quick toggle */}
+        {app === "codex" && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-4">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-caption font-medium text-fg-1">
+              <Checkbox
+                aria-label={t("codexConfig.contextWindow1M", {
+                  defaultValue: "1M 上下文窗口",
+                })}
+                checked={codexOneMEnabled}
+                onCheckedChange={(checked) =>
+                  handleToggleCodexOneM(checked === true)
+                }
+              />
+              <span>
+                {t("codexConfig.contextWindow1M", {
+                  defaultValue: "1M 上下文窗口",
+                })}
+              </span>
+            </label>
+            <label className="inline-flex items-center gap-2 text-caption text-fg-2">
+              <span>
+                {t("codexConfig.autoCompactLimit", {
+                  defaultValue: "自动压缩阈值",
+                })}
+                :
+              </span>
+              <Input
+                type="text"
+                inputMode="numeric"
+                value={modelAutoCompactTokenLimit}
+                disabled={!codexOneMEnabled}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/[^\d]/g, "");
+                  setModelAutoCompactTokenLimit(digits);
+                  setDirty(true);
+                }}
+                placeholder={CODEX_ONE_M_DEFAULT_COMPACT}
+                className="h-8 w-28 font-mono text-caption"
+              />
+            </label>
+          </div>
+        )}
+
         {/* Claude Code tier overrides */}
         {app === "claude" && (
           <div className="space-y-2.5 border-t border-border pt-4">
-            <div className="text-caption font-medium text-fg-1">
-              {t("cpaGateway.claudeTiersTitle", {
-                defaultValue: "Claude Code 档位模型覆盖（可选）",
-              })}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-caption font-medium text-fg-1">
+                {t("cpaGateway.claudeTiersTitle", {
+                  defaultValue: "Claude Code 档位模型覆盖（可选）",
+                })}
+              </div>
+              <Button
+                type="button"
+                size="compact"
+                variant={claudeAllOneM ? "secondary" : "outline"}
+                disabled={!claudeHasAnyFilled}
+                onClick={() => handleToggleAllClaudeOneM(!claudeAllOneM)}
+              >
+                {claudeAllOneM
+                  ? t("cpaGateway.disableAllOneM", {
+                      defaultValue: "全部关闭 1M",
+                    })
+                  : t("cpaGateway.enableAllOneM", {
+                      defaultValue: "一键开启 1M",
+                    })}
+              </Button>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              {CLAUDE_TIER_FIELDS.map((field) => (
-                <div key={field.envKey} className="space-y-1">
-                  <label
-                    htmlFor={`cpa-gw-${field.envKey}`}
-                    className="block text-caption text-fg-2"
-                  >
-                    {field.label}{" "}
-                    <span className="font-mono text-[10px] text-fg-3">
-                      {field.envKey}
-                    </span>
-                  </label>
-                  <Input
-                    id={`cpa-gw-${field.envKey}`}
-                    list={datalistId}
-                    value={envModels[field.envKey] ?? ""}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setEnvModels((prev) => ({
-                        ...prev,
-                        [field.envKey]: val,
-                      }));
-                      setDirty(true);
-                    }}
-                    placeholder={
-                      channelPrefix
-                        ? `${channelPrefix}/...`
-                        : field.placeholder
-                    }
-                    className="font-mono text-caption"
-                  />
-                </div>
-              ))}
+              {CLAUDE_TIER_FIELDS.map((field) => {
+                const rawVal = envModels[field.envKey] ?? "";
+                const baseVal = stripClaudeOneMMarker(rawVal);
+                const usesOneM = hasClaudeOneMMarker(rawVal);
+                return (
+                  <div key={field.envKey} className="space-y-1">
+                    <label
+                      htmlFor={`cpa-gw-${field.envKey}`}
+                      className="block text-caption text-fg-2"
+                    >
+                      {field.label}{" "}
+                      <span className="font-mono text-[10px] text-fg-3">
+                        {field.envKey}
+                      </span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        id={`cpa-gw-${field.envKey}`}
+                        list={datalistId}
+                        value={baseVal}
+                        onChange={(e) => {
+                          const nextVal = applyClaudeModelInput(
+                            e.target.value,
+                            rawVal,
+                          );
+                          setEnvModels((prev) => ({
+                            ...prev,
+                            [field.envKey]: nextVal,
+                          }));
+                          setDirty(true);
+                        }}
+                        placeholder={
+                          channelPrefix
+                            ? `${channelPrefix}/...`
+                            : field.placeholder
+                        }
+                        className="min-w-0 flex-1 font-mono text-caption"
+                      />
+                      <label
+                        className={cn(
+                          "flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-subtle/60 px-2.5 text-xs font-medium text-fg-2",
+                          !baseVal.trim() && "cursor-not-allowed opacity-50",
+                        )}
+                        title={
+                          baseVal.trim()
+                            ? t("providerForm.modelOneMHeader", {
+                                defaultValue: "声明支持 1M",
+                              })
+                            : t("cpaGateway.oneMNeedsModel", {
+                                defaultValue: "请先选择或输入模型",
+                              })
+                        }
+                      >
+                        <Checkbox
+                          aria-label={`${field.envKey} ${t("providerForm.modelOneMLabel", { defaultValue: "1M" })}`}
+                          checked={usesOneM}
+                          disabled={!baseVal.trim()}
+                          onCheckedChange={(checked) => {
+                            const base = stripClaudeOneMMarker(rawVal).trim();
+                            if (!base) return;
+                            setEnvModels((prev) => ({
+                              ...prev,
+                              [field.envKey]: setClaudeOneMMarker(
+                                base,
+                                checked === true,
+                              ),
+                            }));
+                            setDirty(true);
+                          }}
+                        />
+                        <span>
+                          {t("providerForm.modelOneMLabel", {
+                            defaultValue: "1M",
+                          })}
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -536,6 +792,8 @@ export function CpaGatewayRoutePanel({
               saving ||
               (!model.trim() &&
                 !channelPrefix.trim() &&
+                !modelContextWindow.trim() &&
+                !modelAutoCompactTokenLimit.trim() &&
                 Object.values(envModels).every((v) => !v.trim()))
             }
             onClick={handleClearModels}

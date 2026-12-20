@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/toast";
 import { providerLibraryApi, type AppId } from "@/lib/api";
 import type { EndpointChanges } from "@/lib/api/providers";
+import { proxyKeys } from "@/lib/query/proxy";
 import type { ProviderAppBinding, UnifiedProvider } from "@/types";
 import { extractErrorMessage } from "@/utils/errorUtils";
 
@@ -25,6 +26,7 @@ export function useProviderReferencesQuery(id: string | null, enabled = true) {
   return useQuery({
     enabled: enabled && Boolean(id),
     networkMode: "always",
+    refetchOnMount: "always",
     queryKey: unifiedProviderKeys.references(id ?? ""),
     queryFn: () => providerLibraryApi.getReferences(id!),
   });
@@ -106,6 +108,48 @@ export function useSetProviderAppBindingMutation() {
         }),
         queryClient.invalidateQueries({ queryKey: ["providers"] }),
       ]);
+    },
+    onError: (error: Error) => {
+      toast.error(extractErrorMessage(error) || t("common.unknown"), {
+        closeButton: true,
+      });
+    },
+  });
+}
+
+export function useDetachProviderRuntimeReferenceMutation() {
+  const queryClient = useQueryClient();
+  const { t } = useTranslation();
+  return useMutation({
+    networkMode: "always",
+    mutationFn: async ({
+      providerId,
+      appTypes,
+    }: {
+      providerId: string;
+      appTypes: string[];
+    }) => {
+      for (const appType of appTypes) {
+        await providerLibraryApi.detachRuntimeReference(providerId, appType);
+      }
+    },
+    onSuccess: async (_, { providerId }) => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: unifiedProviderKeys.references(providerId),
+        }),
+        queryClient.invalidateQueries({ queryKey: unifiedProviderKeys.all }),
+        queryClient.invalidateQueries({ queryKey: ["providers"] }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
+        queryClient.invalidateQueries({ queryKey: proxyKeys.status }),
+        queryClient.invalidateQueries({ queryKey: proxyKeys.takeoverStatus }),
+      ]);
+      toast.success(
+        t("providerLibrary.detachedRuntimeReferences", {
+          defaultValue: "已解除运行态引用，现在可以删除该供应商",
+        }),
+        { closeButton: true },
+      );
     },
     onError: (error: Error) => {
       toast.error(extractErrorMessage(error) || t("common.unknown"), {

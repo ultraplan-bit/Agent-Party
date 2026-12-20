@@ -124,6 +124,16 @@ describe("UnifiedProviderLibraryPage", () => {
             delete providers[String(args?.id)];
             return true;
           }
+          case "detach_provider_runtime_reference": {
+            const id = String(args?.providerId);
+            const appType = String(args?.appType);
+            referencesById[id] = (referencesById[id] ?? []).filter(
+              (r) => !(r.scope === appType && (r.kind === "current_direct" || r.kind === "proxy_route")),
+            );
+            return true;
+          }
+          case "get_cpa_resident_status":
+            return { running: false, mode: "local" };
           default:
             throw new Error(`Unexpected command: ${command}`);
         }
@@ -149,7 +159,7 @@ describe("UnifiedProviderLibraryPage", () => {
       within(detailPane).getAllByText("Claude 直连 / 项目直连").length,
     ).toBeGreaterThan(0);
     await waitFor(() =>
-      expect(detailPane).toHaveTextContent("Demo Project (claude:project)"),
+      expect(detailPane).toHaveTextContent("项目方案「Demo Project」(claude:project)"),
     );
 
     // Referenced provider cannot be deleted (inline confirmation)
@@ -157,7 +167,7 @@ describe("UnifiedProviderLibraryPage", () => {
       within(detailPane).getByRole("button", { name: "common.delete" }),
     );
     const alert = await within(detailPane).findByRole("alert");
-    expect(alert).toHaveTextContent("Demo Project (claude:project)");
+    expect(alert).toHaveTextContent("项目方案「Demo Project」(claude:project)");
     expect(
       within(alert).getByRole("button", { name: "common.delete" }),
     ).toBeDisabled();
@@ -308,5 +318,51 @@ describe("UnifiedProviderLibraryPage", () => {
     expect(screen.queryByText("Claude Official")).toBeNull();
     expect(screen.getByRole("button", { name: /DeepSeek/ })).toBeVisible();
     expect(screen.getByRole("button", { name: /Ollama/ })).toBeVisible();
+  });
+
+  it("formats runtime references clearly and allows detaching them inline before deletion", async () => {
+    referencesById["anthropic-1"] = [
+      {
+        kind: "current_direct",
+        scope: "claude",
+        label: "claude",
+      },
+    ];
+
+    renderWithQueryClient(<UnifiedProviderLibraryPage />);
+    await screen.findByLabelText("供应商列表");
+
+    const detailPane = screen.getByLabelText("供应商详情与编辑");
+    await waitFor(() =>
+      expect(detailPane).toHaveTextContent("Claude Code · 当前直连"),
+    );
+
+    fireEvent.click(
+      within(detailPane).getByRole("button", { name: "common.delete" }),
+    );
+    const alert = await within(detailPane).findByRole("alert");
+    expect(alert).toHaveTextContent("Claude Code · 当前直连");
+    expect(
+      within(alert).getByRole("button", { name: "common.delete" }),
+    ).toBeDisabled();
+
+    fireEvent.click(
+      within(alert).getByRole("button", { name: "解除运行态引用" }),
+    );
+    await waitFor(() =>
+      expect(mocks.invoke).toHaveBeenCalledWith(
+        "detach_provider_runtime_reference",
+        {
+          providerId: "anthropic-1",
+          appType: "claude",
+        },
+      ),
+    );
+
+    await waitFor(() =>
+      expect(
+        within(alert).getByRole("button", { name: "common.delete" }),
+      ).toBeEnabled(),
+    );
   });
 });

@@ -135,16 +135,14 @@ describe("buildSwitchSections — delete guard", () => {
     }
   });
 
-  it("also disables delete on the provider being routed to while routing", () => {
+  it("only disables delete on the actively routed provider while routing (inactive direct pointer is deletable)", () => {
     const { sections } = build({
       active: "route",
       view: "direct",
       routeId: "backup",
     });
-    // 直连那家此时不算在用，原因要说清是「退出路由后会回到它」（#8277）
-    expect(item(sections, "relay").deleteDisabledReason).toBe(
-      "providerCard.reason.directDefaultCannotDelete",
-    );
+    // 路由 / CPA 模式下闲置直连指针不再拦截删除，只保护实际路由目标
+    expect(item(sections, "relay").deleteDisabledReason).toBeUndefined();
     expect(item(sections, "backup").deleteDisabledReason).toBe(
       "providerCard.reason.inUseCannotDelete",
     );

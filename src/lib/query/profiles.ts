@@ -32,7 +32,10 @@ function useProfileWrite<Input, Output>(
     networkMode: "always",
     mutationFn,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["profiles"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
+        queryClient.invalidateQueries({ queryKey: ["unified-providers"] }),
+      ]);
       if (successKey) toast.success(t(successKey), { closeButton: true });
     },
     onError: (error: Error) => {
@@ -229,6 +232,7 @@ export const useApplyProfileMutation = () => {
       await queryClient.invalidateQueries({ queryKey: ["mcp", "all"] });
       await queryClient.invalidateQueries({ queryKey: ["skills"] });
       await queryClient.invalidateQueries({ queryKey: ["prompts"] });
+      await queryClient.invalidateQueries({ queryKey: ["unified-providers"] });
 
       if (warnings.length > 0) {
         toast.warning(
