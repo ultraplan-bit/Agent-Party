@@ -29,7 +29,11 @@ import { ProviderList } from "@/components/providers/ProviderList";
 import { blockedFromRouting } from "@/components/providers/presentation";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { ModeTabs, type ConnectionMode } from "./ModeTabs";
-import { ModeDialog, type ModeDialogState } from "./ModeDialog";
+import {
+  ModeDialog,
+  readSkipModeConfirm,
+  type ModeDialogState,
+} from "./ModeDialog";
 import { CpaGatewayRoutePanel } from "./CpaGatewayRoutePanel";
 import { useCodexPauseOfficialLogin } from "./CodexPauseOfficialLogin";
 import { useDesktopConfigMessages } from "./useDesktopConfigMessages";
@@ -184,9 +188,7 @@ export function SwitchModePanel({
 
   const enterLocalProxy = async (pick: string) => {
     const label =
-      pick === CPA_MANAGED_ROUTE_ID
-        ? proxyTabLabel
-        : providers[pick]?.name;
+      pick === CPA_MANAGED_ROUTE_ID ? proxyTabLabel : providers[pick]?.name;
     await modeActions.enter("route", pick, label);
   };
 
@@ -210,9 +212,7 @@ export function SwitchModePanel({
   const notices: React.ReactNode[] = [];
   const unhealthyCredentials = cpaCredentials.filter(
     (item) =>
-      item.unavailable ||
-      item.status === "cooling" ||
-      item.status === "error",
+      item.unavailable || item.status === "cooling" || item.status === "error",
   );
   if (serviceRunning && isProxy && unhealthyCredentials.length > 0) {
     notices.push(
@@ -380,6 +380,60 @@ export function SwitchModePanel({
     );
   }
 
+  const handleModeSelect = (next: ConnectionMode) => {
+    const canInstantSwitch = app !== "claude-desktop" && readSkipModeConfirm();
+    if (!canInstantSwitch) {
+      setDialog(next === "proxy" ? { kind: "enter" } : { kind: "exit" });
+      return;
+    }
+    const exitToDirect = () =>
+      modeActions.exitToDirect({
+        directProviderId: directId,
+        providerName: nameOf(directId),
+      });
+    if (next === "proxy") {
+      void enterLocalProxy(CPA_MANAGED_ROUTE_ID)
+        .then(() => {
+          toast.success(
+            t("mode.toast.quickSwitchedProxy", {
+              app: appName,
+              mode: proxyTabLabel,
+            }),
+            {
+              action: {
+                label: t("common.undo"),
+                onClick: () => void exitToDirect(),
+              },
+            },
+          );
+        })
+        .catch((error: unknown) => {
+          toast.error(
+            t("mode.toast.failed", {
+              detail: extractErrorMessage(error) || t("common.unknown"),
+            }),
+          );
+        });
+    } else {
+      void exitToDirect()
+        .then(() => {
+          toast.success(t("mode.toast.quickSwitchedDirect", { app: appName }), {
+            action: {
+              label: t("common.undo"),
+              onClick: () => void enterLocalProxy(CPA_MANAGED_ROUTE_ID),
+            },
+          });
+        })
+        .catch((error: unknown) => {
+          toast.error(
+            t("mode.toast.failed", {
+              detail: extractErrorMessage(error) || t("common.unknown"),
+            }),
+          );
+        });
+    }
+  };
+
   return (
     <>
       <ModeTabs
@@ -388,9 +442,7 @@ export function SwitchModePanel({
         supportsStack={false}
         supportsFailover={false}
         pending={modeActions.pending}
-        onSelect={(next) =>
-          setDialog(next === "proxy" ? { kind: "enter" } : { kind: "exit" })
-        }
+        onSelect={handleModeSelect}
         searchSlotRef={isGatewayMode ? undefined : setSearchSlot}
         actions={isGatewayMode ? undefined : toolbarActions}
       />

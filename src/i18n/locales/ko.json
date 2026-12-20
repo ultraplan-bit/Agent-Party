@@ -127,7 +127,8 @@
     "more": "더 보기",
     "retry": "다시 시도",
     "required": "필수",
-    "expand": "Expand"
+    "expand": "Expand",
+    "undo": "실행 취소"
   },
   "guidedPermissions": {
     "sandbox_mode": "파일 접근 범위",
@@ -3320,7 +3321,8 @@
       "liveGlobal": "변경 사항이 전역 설정에 바로 적용됩니다",
       "liveProject": "프로젝트 프로필 선택",
       "chooseProjectProfile": "프로젝트 프로필 선택",
-      "projectProfileRequired": "프로젝트 설정을 편집하려면 프로젝트 프로필을 선택하거나 만드세요. 프로젝트 선택은 전역 설정을 변경하지 않습니다."
+      "projectProfileRequired": "프로젝트 설정을 편집하려면 프로젝트 프로필을 선택하거나 만드세요. 프로젝트 선택은 전역 설정을 변경하지 않습니다.",
+      "backToLive": "실시간 설정으로 돌아가기"
     },
     "inEffect": {
       "global": "전역에서 적용 중",
@@ -4691,7 +4693,8 @@
     "back": "뒤로",
     "plugins": "플러그인",
     "providerLibrary": "Providers",
-    "cpaPlugins": "CPA Plugins"
+    "cpaPlugins": "CPA Plugins",
+    "librariesGroup": "공유 라이브러리"
   },
   "appsPage": {
     "showInSidebar": "사이드바에 {{name}} 표시",
@@ -4822,7 +4825,9 @@
       "stackDefaultChanged": "통합 기본 공급자를 {{provider}}(으)로 설정했습니다. 이미 선택한 통합 모델은 각자의 공급자를 계속 사용합니다.",
       "clientConfigChanged": " 클라이언트 설정도 변경되었습니다. 업데이트된 설정을 로드하려면 {{app}}을(를) 다시 시작하세요.",
       "restartHint": "적용하려면 {{app}}을(를) 다시 시작하세요.",
-      "failed": "전환할 수 없음: {{detail}}"
+      "failed": "전환할 수 없음: {{detail}}",
+      "quickSwitchedProxy": "{{app}}을(를) {{mode}}(으)로 전환했습니다",
+      "quickSwitchedDirect": "{{app}}을(를) 직접 연결로 되돌렸습니다"
     },
     "dialog": {
       "routeTitle": "{{app}}에 라우팅을 사용하시겠습니까?",
@@ -4866,7 +4871,8 @@
       "needsRouteTitle": "{{provider}}에는 로컬 프록시가 필요합니다",
       "needsRouteLead": "{{provider}}: {{reason}}. 직접 연결로 전환하면 {{app}}에서 이 공급자를 사용할 수 없습니다.",
       "switchAnyway": "그래도 직접 연결로 전환",
-      "routeAndUse": "로컬 프록시를 켜고 사용"
+      "routeAndUse": "로컬 프록시를 켜고 사용",
+      "skipConfirmNextTime": "다음 전환부터 확인 생략"
     },
     "localProxy": {
       "routeTitle": "기본 경로 및 자동 장애 조치",
@@ -6411,6 +6417,11 @@
     "groupAgents": "앱",
     "groupPages": "페이지 및 라이브러리",
     "groupSettings": "설정",
-    "groupAppearance": "화면"
+    "groupAppearance": "화면",
+    "groupProviders": "공급자",
+    "groupProvidersForApp": "{{app}} 공급자",
+    "groupActions": "빠른 작업",
+    "activeBadge": "사용 중",
+    "addProvider": "{{app}} 공급자 추가"
   }
 }

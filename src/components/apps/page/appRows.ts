@@ -59,10 +59,6 @@ export function isToolPresent(
   );
 }
 
-// 表头和应用行共用列宽；操作列宽取各行按钮和表头量宽按钮的最大值，最后一列是行尾的「⋯」菜单。
-export const APP_ROW_GRID =
-  "grid grid-cols-[minmax(0,1fr)_168px_var(--apps-actions-width,0px)_56px_28px] items-center gap-x-4";
-
 export function formatCheckedAt(timestamp: number, locale: string): string {
   const date = new Date(timestamp);
   const now = new Date();

@@ -48,13 +48,13 @@ export function AppsPageHeader({
       }
       actions={
         <>
-          <span className="whitespace-nowrap text-caption text-fg-3">
+          <span className="hidden whitespace-nowrap text-caption text-fg-3 sm:inline">
             {lastChecked}
           </span>
           {(updatableCount > 0 || tools.batchAction) && (
             <Button
-              variant="neutral"
-              size="regular"
+              variant="solid"
+              size="compact"
               disabled={tools.isLoadingTools || Boolean(tools.batchAction)}
               aria-busy={Boolean(tools.batchAction)}
               onClick={() =>
@@ -75,7 +75,7 @@ export function AppsPageHeader({
           )}
           <Button
             variant="neutral"
-            size="regular"
+            size="compact"
             disabled={tools.isLoadingTools || tools.isAnyBusy}
             onClick={() =>
               void Promise.all([

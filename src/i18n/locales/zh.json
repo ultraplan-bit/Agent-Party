@@ -127,7 +127,8 @@
     "more": "更多",
     "retry": "重试",
     "required": "必填",
-    "expand": "展开"
+    "expand": "展开",
+    "undo": "撤销"
   },
   "guidedPermissions": {
     "sandbox_mode": "文件访问范围",
@@ -3320,7 +3321,8 @@
       "liveGlobal": "修改立即作用于全局配置",
       "liveProject": "先选择项目方案",
       "chooseProjectProfile": "选择项目方案",
-      "projectProfileRequired": "请选择或创建项目方案，再编辑此项目配置。全局配置不会因选择项目而改变。"
+      "projectProfileRequired": "请选择或创建项目方案，再编辑此项目配置。全局配置不会因选择项目而改变。",
+      "backToLive": "返回实时配置"
     },
     "inEffect": {
       "global": "全局生效中",
@@ -4691,7 +4693,8 @@
     "back": "返回",
     "plugins": "插件",
     "providerLibrary": "供应商库",
-    "cpaPlugins": "CPA 插件"
+    "cpaPlugins": "CPA 插件",
+    "librariesGroup": "共享资源库"
   },
   "appsPage": {
     "showInSidebar": "在侧栏显示 {{name}}",
@@ -4822,7 +4825,9 @@
       "stackDefaultChanged": "聚合默认供应商已设为 {{provider}}；已选聚合模型仍使用各自的供应商。",
       "clientConfigChanged": "客户端配置也已更新；重启 {{app}} 以加载更新后的配置。",
       "restartHint": "重启 {{app}} 后生效。",
-      "failed": "切换失败：{{detail}}"
+      "failed": "切换失败：{{detail}}",
+      "quickSwitchedProxy": "{{app}} 已切换至 {{mode}}",
+      "quickSwitchedDirect": "{{app}} 已切回直连模式"
     },
     "dialog": {
       "routeTitle": "让 {{app}} 使用路由模式？",
@@ -4866,7 +4871,8 @@
       "needsRouteTitle": "{{provider}} 需要本地代理",
       "needsRouteLead": "{{provider}}：{{reason}}。直连切换过去，{{app}} 会无法使用它。",
       "switchAnyway": "仍然直连切换",
-      "routeAndUse": "启用本地代理并使用"
+      "routeAndUse": "启用本地代理并使用",
+      "skipConfirmNextTime": "以后切换不再提示"
     },
     "localProxy": {
       "routeTitle": "默认线路与自动故障转移",
@@ -6481,6 +6487,11 @@
     "groupAgents": "应用",
     "groupPages": "页面与资源库",
     "groupSettings": "设置",
-    "groupAppearance": "外观"
+    "groupAppearance": "外观",
+    "groupProviders": "供应商",
+    "groupProvidersForApp": "{{app}} 供应商",
+    "groupActions": "快捷操作",
+    "activeBadge": "使用中",
+    "addProvider": "为 {{app}} 新增供应商"
   }
 }

@@ -127,7 +127,8 @@
     "more": "Diğer",
     "retry": "Yeniden dene",
     "required": "gerekli",
-    "expand": "Expand"
+    "expand": "Expand",
+    "undo": "Geri al"
   },
   "guidedPermissions": {
     "sandbox_mode": "Dosya erişimi",
@@ -3249,7 +3250,8 @@
       "liveGlobal": "Değişiklikler doğrudan genel yapılandırmaya uygulanır",
       "liveProject": "Bir proje profili seçin",
       "chooseProjectProfile": "Proje profili seçin",
-      "projectProfileRequired": "Proje yapılandırmasını düzenlemeden önce bir proje profili seçin veya oluşturun. Proje seçimi genel yapılandırmayı değiştirmez."
+      "projectProfileRequired": "Proje yapılandırmasını düzenlemeden önce bir proje profili seçin veya oluşturun. Proje seçimi genel yapılandırmayı değiştirmez.",
+      "backToLive": "Canlı yapılandırmaya dön"
     },
     "inEffect": {
       "global": "Genel olarak geçerli",
@@ -4620,7 +4622,8 @@
     "back": "Geri",
     "plugins": "Eklentiler",
     "providerLibrary": "Providers",
-    "cpaPlugins": "CPA Plugins"
+    "cpaPlugins": "CPA Plugins",
+    "librariesGroup": "Paylaşılan Kitaplıklar"
   },
   "appsPage": {
     "showInSidebar": "Kenar çubuğunda {{name}}'yi göster",
@@ -4751,7 +4754,9 @@
       "stackDefaultChanged": "Birleştirme varsayılanı {{provider}} olarak ayarlandı. Seçili birleştirilmiş modeller kendi sağlayıcılarını kullanmaya devam eder.",
       "clientConfigChanged": " İstemci yapılandırması da değişti. Güncel yapılandırmayı yüklemek için {{app}} uygulamasını yeniden başlatın.",
       "restartHint": "Uygulamak için {{app}}'yi yeniden başlatın.",
-      "failed": "Geçiş yapılamadı: {{detail}}"
+      "failed": "Geçiş yapılamadı: {{detail}}",
+      "quickSwitchedProxy": "{{app}}, {{mode}} moduna geçirildi",
+      "quickSwitchedDirect": "{{app}} doğrudan bağlantıya döndürüldü"
     },
     "dialog": {
       "routeTitle": "{{app}} için yönlendirme kullanılsın mı?",
@@ -4795,7 +4800,8 @@
       "needsRouteTitle": "{{provider}} için Yerel Proxy gerekiyor",
       "needsRouteLead": "{{provider}}: {{reason}}. Doğrudan geçiş yaparsanız {{app}} onu kullanamayacaktır.",
       "switchAnyway": "Yine de doğrudan geçiş yap",
-      "routeAndUse": "Yerel Proxy'yi etkinleştir ve kullan"
+      "routeAndUse": "Yerel Proxy'yi etkinleştir ve kullan",
+      "skipConfirmNextTime": "Bir sonraki geçişte onayı atla"
     },
     "localProxy": {
       "routeTitle": "Varsayılan rota ve Otomatik Yedekleme",
@@ -6411,6 +6417,11 @@
     "groupAgents": "Uygulamalar",
     "groupPages": "Sayfalar ve Kitaplıklar",
     "groupSettings": "Ayarlar",
-    "groupAppearance": "Görünüm"
+    "groupAppearance": "Görünüm",
+    "groupProviders": "Sağlayıcılar",
+    "groupProvidersForApp": "{{app}} Sağlayıcıları",
+    "groupActions": "Hızlı İşlemler",
+    "activeBadge": "Aktif",
+    "addProvider": "{{app}} için sağlayıcı ekle"
   }
 }

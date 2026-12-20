@@ -10,7 +10,7 @@ import { GripVertical } from "lucide-react";
 import { type AppId } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
-import { APP_ROW_GRID } from "./appRows";
+
 type DragHandle = {
   attributes: DraggableAttributes;
   listeners: DraggableSyntheticListeners;
@@ -40,25 +40,30 @@ export function AppRow({
 }) {
   const { t } = useTranslation();
   const dragHandle = useContext(DragHandleContext);
+  const hasTrailingControls = Boolean(visibility || menu);
+
   return (
-    <div data-tool-row={app} className="group relative px-4 py-3">
+    <div
+      data-tool-row={app}
+      className="group relative px-4 py-3 transition-colors hover:bg-subtle/40"
+    >
       {dragHandle && (
-        // 放在行首的内边距里，不占列宽，表头和各列照旧对齐
+        // 放在行首的内边距里，不占列宽
         <button
           type="button"
           className={cn(
-            "absolute start-0 top-3 flex h-10 w-4 cursor-grab items-center justify-center text-fg-3 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 active:cursor-grabbing",
+            "absolute start-0.5 top-3 flex h-10 w-3.5 cursor-grab items-center justify-center text-fg-3 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 active:cursor-grabbing",
             dragHandle.isDragging && "cursor-grabbing opacity-100",
           )}
           aria-label={t("appsPage.dragHandle", { name: APP_DISPLAY_NAME[app] })}
           {...dragHandle.attributes}
           {...dragHandle.listeners}
         >
-          <GripVertical className="h-4 w-4" />
+          <GripVertical className="h-3.5 w-3.5" />
         </button>
       )}
-      <div className={cn(APP_ROW_GRID, "min-h-10")}>
-        <div className="flex min-w-0 items-center gap-4">
+      <div className="flex min-h-10 items-center gap-4">
+        <div className="flex min-w-0 flex-1 items-center gap-3.5">
           <AppGlyph app={app} size={20} badgeClassName="bg-surface" />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-1.5 text-strong text-fg-1">
@@ -71,15 +76,32 @@ export function AppRow({
             )}
           </div>
         </div>
-        <div className="text-end">{version}</div>
-        <div
-          data-tool-actions
-          className="flex w-max items-center justify-self-end gap-2 [&>button]:shrink-0"
-        >
-          {action}
+
+        <div className="flex shrink-0 items-center gap-3">
+          {version && <div className="text-end">{version}</div>}
+          {action && (
+            <div
+              data-tool-actions
+              className="flex items-center gap-2 [&>button]:shrink-0"
+            >
+              {action}
+            </div>
+          )}
+          {hasTrailingControls && (
+            <>
+              <span
+                aria-hidden="true"
+                className="h-4 w-px shrink-0 bg-border/80"
+              />
+              <div className="flex items-center gap-1.5">
+                <div className="flex w-9 justify-center">{visibility}</div>
+                <div className="flex w-7 justify-end opacity-55 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                  {menu}
+                </div>
+              </div>
+            </>
+          )}
         </div>
-        <div className="flex justify-end">{visibility}</div>
-        <div className="flex justify-end">{menu}</div>
       </div>
       {footer && <div className="ms-9 mt-2">{footer}</div>}
     </div>
@@ -88,7 +110,7 @@ export function AppRow({
 
 export function Pill({ children }: { children: React.ReactNode }) {
   return (
-    <span className="inline-flex h-[18px] shrink-0 items-center rounded-full border border-border-strong px-1.5 text-badge text-fg-2">
+    <span className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-subtle px-1.5 text-badge text-fg-2">
       {children}
     </span>
   );

@@ -233,6 +233,7 @@ export function ProviderCard({
     usage.data.length > 1;
 
   const [isExpanded, setIsExpanded] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const expandLabel = isExpanded
     ? t("usage.collapse", { defaultValue: "收起" })
     : t("usage.expand", { defaultValue: "展开" });
@@ -249,8 +250,30 @@ export function ProviderCard({
     }
     onOpenWebsite(displayUrl);
   };
+  const handleCardDoubleClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (presentation.editDisabledReason) return;
+    const target = event.target as HTMLElement | null;
+    if (
+      target?.closest(
+        'button, a, input, select, textarea, [role="button"], [role="menuitem"]',
+      )
+    ) {
+      return;
+    }
+    onEdit(provider);
+  };
+
+  const handleCardContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("input, textarea")) return;
+    event.preventDefault();
+    setMenuOpen(true);
+  };
+
   return (
     <div
+      onDoubleClick={handleCardDoubleClick}
+      onContextMenu={handleCardContextMenu}
       className={cn(
         "group relative overflow-hidden rounded-panel border transition-[border-color,box-shadow,background-color] duration-150",
         presentation.tone
@@ -444,6 +467,8 @@ export function ProviderCard({
                   ? t("copilot.terminalNeedsAdd")
                   : undefined
             }
+            menuOpen={menuOpen}
+            onMenuOpenChange={setMenuOpen}
           />
         </div>
       </div>

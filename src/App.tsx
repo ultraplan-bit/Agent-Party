@@ -208,6 +208,17 @@ function App() {
       <CommandPalette
         open={commandPaletteOpen}
         onOpenChange={setCommandPaletteOpen}
+        activeApp={activeApp}
+        providers={workspace.providers}
+        currentProviderId={workspace.currentProviderId}
+        onSwitchProvider={(provider) => {
+          selectApp(activeApp);
+          void workspace.switchProvider(provider);
+        }}
+        onCreateProvider={() => {
+          selectApp(activeApp);
+          workspace.openAddProvider(workspace.currentModeView);
+        }}
         visibleApps={startup.sidebarVisibleApps}
         onSelectApp={selectApp}
         onSelectPage={openPageFromNav}

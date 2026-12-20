@@ -24,6 +24,25 @@ import { extractErrorMessage } from "@/utils/errorUtils";
 import { logFrontendInfo } from "@/lib/frontendLogger";
 import { isOfficialAccount } from "@/utils/providerCapabilities";
 
+export const MODE_SKIP_CONFIRM_KEY = "agent-party-skip-mode-confirm";
+
+export function readSkipModeConfirm(): boolean {
+  try {
+    return localStorage.getItem(MODE_SKIP_CONFIRM_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function writeSkipModeConfirm(skip: boolean): void {
+  try {
+    if (skip) localStorage.setItem(MODE_SKIP_CONFIRM_KEY, "true");
+    else localStorage.removeItem(MODE_SKIP_CONFIRM_KEY);
+  } catch {
+    // 忽略存储异常
+  }
+}
+
 /** 本地代理改写的客户端文件（确认框里写明，用默认位置）。 */
 const CLIENT_FILE: Partial<Record<AppId, string>> = {
   claude: "~/.claude/settings.json",
@@ -136,6 +155,7 @@ function EnterBody({
   const [pick, setPick] = useState(initialPick);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [skipNext, setSkipNext] = useState(false);
 
   useEffect(() => {
     setPick(initialPick);
@@ -144,7 +164,8 @@ function EnterBody({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
-  const pickValid = !isDesktop || eligible.some((provider) => provider.id === pick);
+  const pickValid =
+    !isDesktop || eligible.some((provider) => provider.id === pick);
   useEffect(() => {
     if (pickValid) return;
     if (initialPick !== pick) {
@@ -183,6 +204,7 @@ function EnterBody({
     setError(null);
     try {
       await onEnter(pick);
+      if (skipNext && !isDesktop) writeSkipModeConfirm(true);
       onClose();
     } catch (err) {
       setError(extractErrorMessage(err) || t("common.unknown"));
@@ -289,33 +311,49 @@ function EnterBody({
         </p>
       )}
 
-      <div className="flex flex-wrap justify-end gap-2 pt-1">
-        <Button
-          variant="neutral"
-          size="regular"
-          autoFocus
-          disabled={busy}
-          onClick={onCancel}
-        >
-          {t("common.cancel")}
-        </Button>
-        <Button
-          variant="route"
-          size="regular"
-          disabled={busy || !pick}
-          onClick={() => void confirm()}
-        >
-          {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          {isDesktop
-            ? t("mode.dialog.confirmProxy")
-            : isRemote
-              ? t("cpaGateway.enterDialog.confirmRemote", {
-                  defaultValue: "接入远程 CPA",
-                })
-              : t("cpaGateway.enterDialog.confirmLocal", {
-                  defaultValue: "接入 CPA 网关",
-                })}
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        {!isDesktop ? (
+          <label className="inline-flex cursor-pointer items-center gap-2 text-caption text-fg-2">
+            <input
+              type="checkbox"
+              className="ui-checkbox"
+              checked={skipNext}
+              disabled={busy}
+              onChange={(event) => setSkipNext(event.target.checked)}
+            />
+            <span>{t("mode.dialog.skipConfirmNextTime")}</span>
+          </label>
+        ) : (
+          <span />
+        )}
+        <div className="flex items-center gap-2">
+          <Button
+            variant="neutral"
+            size="regular"
+            autoFocus
+            disabled={busy}
+            onClick={onCancel}
+          >
+            {t("common.cancel")}
+          </Button>
+          <Button
+            variant="route"
+            size="regular"
+            disabled={busy || !pick}
+            onClick={() => void confirm()}
+          >
+            {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {isDesktop
+              ? t("mode.dialog.confirmProxy")
+              : isRemote
+                ? t("cpaGateway.enterDialog.confirmRemote", {
+                    defaultValue: "接入远程 CPA",
+                  })
+                : t("cpaGateway.enterDialog.confirmLocal", {
+                    defaultValue: "接入 CPA 网关",
+                  })}
+          </Button>
+        </div>
       </div>
     </div>
   );
@@ -338,6 +376,7 @@ function ExitBody({
   const appName = APP_DISPLAY_NAME[app];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [skipNext, setSkipNext] = useState(false);
   const targetId = state.useProviderId ?? directId;
   const provider =
     providers.find((p) => p.id === targetId)?.name ?? t("mode.noProvider");
@@ -368,6 +407,7 @@ function ExitBody({
     setError(null);
     try {
       await onExit(state.useProviderId);
+      if (skipNext && app !== "claude-desktop") writeSkipModeConfirm(true);
       onClose();
     } catch (err) {
       setError(extractErrorMessage(err) || t("common.unknown"));
@@ -408,25 +448,41 @@ function ExitBody({
         </p>
       )}
 
-      <div className="flex flex-wrap justify-end gap-2 pt-1">
-        <Button
-          variant="neutral"
-          size="regular"
-          autoFocus
-          disabled={busy}
-          onClick={onCancel}
-        >
-          {t("common.cancel")}
-        </Button>
-        <Button
-          variant="direct"
-          size="regular"
-          disabled={busy}
-          onClick={() => void confirm()}
-        >
-          {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          {t("mode.dialog.confirmDirect")}
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        {app !== "claude-desktop" ? (
+          <label className="inline-flex cursor-pointer items-center gap-2 text-caption text-fg-2">
+            <input
+              type="checkbox"
+              className="ui-checkbox"
+              checked={skipNext}
+              disabled={busy}
+              onChange={(event) => setSkipNext(event.target.checked)}
+            />
+            <span>{t("mode.dialog.skipConfirmNextTime")}</span>
+          </label>
+        ) : (
+          <span />
+        )}
+        <div className="flex items-center gap-2">
+          <Button
+            variant="neutral"
+            size="regular"
+            autoFocus
+            disabled={busy}
+            onClick={onCancel}
+          >
+            {t("common.cancel")}
+          </Button>
+          <Button
+            variant="direct"
+            size="regular"
+            disabled={busy}
+            onClick={() => void confirm()}
+          >
+            {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {t("mode.dialog.confirmDirect")}
+          </Button>
+        </div>
       </div>
     </div>
   );

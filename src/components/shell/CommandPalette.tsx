@@ -12,6 +12,7 @@ import {
   Monitor,
   Moon,
   Plug,
+  Plus,
   Puzzle,
   Route,
   Server,
@@ -19,7 +20,7 @@ import {
   Sun,
 } from "lucide-react";
 import type { AppId } from "@/lib/api";
-import type { VisibleApps } from "@/types";
+import type { Provider, VisibleApps } from "@/types";
 import type { GlobalPage, SettingsSection } from "@/lib/navigation";
 import { orderAppIds } from "@/config/appConfig";
 import { useSettingsQuery } from "@/lib/query";
@@ -40,10 +41,16 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { cn } from "@/lib/utils";
 
 interface CommandPaletteProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  activeApp?: AppId;
+  providers?: Record<string, Provider>;
+  currentProviderId?: string;
+  onSwitchProvider?: (provider: Provider) => void;
+  onCreateProvider?: () => void;
   visibleApps: VisibleApps;
   onSelectApp: (app: AppId) => void;
   onSelectPage: (page: GlobalPage | "settings") => void;
@@ -80,6 +87,11 @@ const SETTINGS_SECTION_ITEMS: {
 export function CommandPalette({
   open,
   onOpenChange,
+  activeApp,
+  providers,
+  currentProviderId,
+  onSwitchProvider,
+  onCreateProvider,
   visibleApps,
   onSelectApp,
   onSelectPage,
@@ -110,6 +122,8 @@ export function CommandPalette({
   const apps = orderAppIds(settings?.appOrder).filter(
     (app) => visibleApps[app],
   );
+  const providerList = providers ? Object.values(providers) : [];
+  const activeAppName = activeApp ? APP_DISPLAY_NAME[activeApp] : undefined;
 
   const run = (action: () => void) => {
     onOpenChange(false);
@@ -121,7 +135,7 @@ export function CommandPalette({
       <DialogContent
         dismissOnOutsideClick
         zIndex="top"
-        className="macos-popover max-w-[520px] overflow-hidden border-black/[0.09] p-0 dark:border-white/[0.12]"
+        className="macos-popover max-w-[540px] overflow-hidden border-black/[0.09] p-0 dark:border-white/[0.12]"
       >
         <DialogTitle className="sr-only">
           {t("commandPalette.trigger")}
@@ -133,6 +147,59 @@ export function CommandPalette({
           <CommandInput placeholder={t("commandPalette.placeholder")} />
           <CommandList>
             <CommandEmpty>{t("commandPalette.empty")}</CommandEmpty>
+
+            {onSwitchProvider && providerList.length > 0 && (
+              <CommandGroup
+                heading={
+                  activeAppName
+                    ? t("commandPalette.groupProvidersForApp", {
+                        app: activeAppName,
+                      })
+                    : t("commandPalette.groupProviders")
+                }
+              >
+                {providerList.map((provider) => {
+                  const active = provider.id === currentProviderId;
+                  return (
+                    <CommandItem
+                      key={provider.id}
+                      value={`${provider.name} ${provider.notes ?? ""} ${provider.id}`}
+                      onSelect={() => run(() => onSwitchProvider(provider))}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "h-2 w-2 shrink-0 rounded-full",
+                          active ? "bg-success" : "bg-border-strong",
+                        )}
+                      />
+                      <span className="min-w-0 flex-1 truncate">
+                        {provider.name}
+                      </span>
+                      {active && (
+                        <span className="text-caption font-medium text-success-text">
+                          {t("commandPalette.activeBadge")}
+                        </span>
+                      )}
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+            )}
+
+            {onCreateProvider && activeAppName && (
+              <CommandGroup heading={t("commandPalette.groupActions")}>
+                <CommandItem
+                  value={`${t("commandPalette.addProvider", { app: activeAppName })} add create new`}
+                  onSelect={() => run(onCreateProvider)}
+                >
+                  <Plus className="text-fg-2" />
+                  <span>
+                    {t("commandPalette.addProvider", { app: activeAppName })}
+                  </span>
+                </CommandItem>
+              </CommandGroup>
+            )}
 
             {apps.length > 0 && (
               <CommandGroup heading={t("commandPalette.groupAgents")}>
@@ -147,7 +214,12 @@ export function CommandPalette({
                       size={16}
                       badgeClassName="bg-transparent"
                     />
-                    <span>{APP_DISPLAY_NAME[app]}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {APP_DISPLAY_NAME[app]}
+                    </span>
+                    {activeApp === app && (
+                      <span className="text-caption text-fg-3">✓</span>
+                    )}
                   </CommandItem>
                 ))}
               </CommandGroup>

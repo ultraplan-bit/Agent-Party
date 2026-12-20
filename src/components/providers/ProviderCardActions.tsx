@@ -92,6 +92,9 @@ interface ProviderCardActionsProps {
   openTerminalIsolated?: boolean;
   /** 卡片终端打不通时的原因（只能经路由用的卡，见 terminalNeedsRoute）：按钮仍在、置灰 */
   openTerminalDisabledReason?: string;
+  /** 受控打开更多菜单（用于卡片右键呼出上下文菜单） */
+  menuOpen?: boolean;
+  onMenuOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -113,6 +116,8 @@ export function ProviderCardActions({
   onOpenTerminal,
   openTerminalIsolated,
   openTerminalDisabledReason,
+  menuOpen,
+  onMenuOpenChange,
 }: ProviderCardActionsProps) {
   const { t } = useTranslation();
   const { status, buttons, move, menuItems = [] } = presentation;
@@ -171,99 +176,108 @@ export function ProviderCardActions({
         </div>
       )}
 
-      {onOpenTerminal && (
+      <div
+        className={cn(
+          "flex items-center gap-1 transition-opacity duration-150",
+          menuOpen
+            ? "opacity-100"
+            : "opacity-40 group-hover:opacity-100 group-focus-within:opacity-100",
+        )}
+      >
+        {onOpenTerminal && (
+          <IconAction
+            tip={t(
+              openTerminalIsolated
+                ? "provider.openTerminalIsolated"
+                : "provider.openTerminal",
+            )}
+            disabledReason={openTerminalDisabledReason}
+          >
+            <Button
+              variant="quiet"
+              size="icon-compact"
+              aria-label={t("providerCard.action.openTerminal", {
+                name: providerName,
+              })}
+              onClick={onOpenTerminal}
+            >
+              <SquareTerminal className="h-4 w-4" strokeWidth={1.5} />
+            </Button>
+          </IconAction>
+        )}
+
         <IconAction
-          tip={t(
-            openTerminalIsolated
-              ? "provider.openTerminalIsolated"
-              : "provider.openTerminal",
-          )}
-          disabledReason={openTerminalDisabledReason}
+          tip={t("common.edit")}
+          disabledReason={presentation.editDisabledReason}
         >
           <Button
             variant="quiet"
             size="icon-compact"
-            aria-label={t("providerCard.action.openTerminal", {
-              name: providerName,
-            })}
-            onClick={onOpenTerminal}
+            aria-label={t("providerCard.action.edit", { name: providerName })}
+            onClick={onEdit}
           >
-            <SquareTerminal className="h-4 w-4" strokeWidth={1.5} />
+            <Pencil className="h-4 w-4" strokeWidth={1.5} />
           </Button>
         </IconAction>
-      )}
 
-      <IconAction
-        tip={t("common.edit")}
-        disabledReason={presentation.editDisabledReason}
-      >
-        <Button
-          variant="quiet"
-          size="icon-compact"
-          aria-label={t("providerCard.action.edit", { name: providerName })}
-          onClick={onEdit}
-        >
-          <Pencil className="h-4 w-4" strokeWidth={1.5} />
-        </Button>
-      </IconAction>
-
-      <DropdownMenu>
-        <HoverTip content={t("common.more")}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="quiet"
-              size="icon-compact"
-              aria-label={t("providerCard.action.more", {
-                name: providerName,
-              })}
-            >
-              <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
-            </Button>
-          </DropdownMenuTrigger>
-        </HoverTip>
-        <DropdownMenuContent align="end" className="min-w-[180px]">
-          {menuItems.map((item) => (
-            <ModeMenuItem key={item.key} item={item} />
-          ))}
-          {menuItems.length > 0 && <DropdownMenuSeparator />}
-          {onDuplicate && (
-            <DropdownMenuItem onSelect={onDuplicate}>
-              {t("provider.duplicate")}
-            </DropdownMenuItem>
-          )}
-          {onTest && (
-            <DropdownMenuItem disabled={isTesting} onSelect={onTest}>
-              {isTesting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              {t("provider.connectivityCheck")}
-            </DropdownMenuItem>
-          )}
-          {onTestModel && (
-            <DropdownMenuItem onSelect={onTestModel}>
-              {t("provider.modelConnectivityTest")}
-            </DropdownMenuItem>
-          )}
-          {onConfigureUsage && (
-            <DropdownMenuItem onSelect={onConfigureUsage}>
-              {t("provider.configureUsage")}
-            </DropdownMenuItem>
-          )}
-          {(onDuplicate || onTest || onTestModel || onConfigureUsage) && (
-            <DropdownMenuSeparator />
-          )}
-          <DropdownMenuItem
-            disabled={Boolean(presentation.deleteDisabledReason)}
-            onSelect={onDelete}
-            className="flex-col items-start gap-0.5 text-danger-text focus:text-danger-text"
-          >
-            {t("common.delete")}
-            {presentation.deleteDisabledReason && (
-              <span className="text-caption text-fg-3">
-                {presentation.deleteDisabledReason}
-              </span>
+        <DropdownMenu open={menuOpen} onOpenChange={onMenuOpenChange}>
+          <HoverTip content={t("common.more")}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="quiet"
+                size="icon-compact"
+                aria-label={t("providerCard.action.more", {
+                  name: providerName,
+                })}
+              >
+                <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
+              </Button>
+            </DropdownMenuTrigger>
+          </HoverTip>
+          <DropdownMenuContent align="end" className="min-w-[180px]">
+            {menuItems.map((item) => (
+              <ModeMenuItem key={item.key} item={item} />
+            ))}
+            {menuItems.length > 0 && <DropdownMenuSeparator />}
+            {onDuplicate && (
+              <DropdownMenuItem onSelect={onDuplicate}>
+                {t("provider.duplicate")}
+              </DropdownMenuItem>
             )}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+            {onTest && (
+              <DropdownMenuItem disabled={isTesting} onSelect={onTest}>
+                {isTesting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {t("provider.connectivityCheck")}
+              </DropdownMenuItem>
+            )}
+            {onTestModel && (
+              <DropdownMenuItem onSelect={onTestModel}>
+                {t("provider.modelConnectivityTest")}
+              </DropdownMenuItem>
+            )}
+            {onConfigureUsage && (
+              <DropdownMenuItem onSelect={onConfigureUsage}>
+                {t("provider.configureUsage")}
+              </DropdownMenuItem>
+            )}
+            {(onDuplicate || onTest || onTestModel || onConfigureUsage) && (
+              <DropdownMenuSeparator />
+            )}
+            <DropdownMenuItem
+              disabled={Boolean(presentation.deleteDisabledReason)}
+              onSelect={onDelete}
+              className="flex-col items-start gap-0.5 text-danger-text focus:text-danger-text"
+            >
+              {t("common.delete")}
+              {presentation.deleteDisabledReason && (
+                <span className="text-caption text-fg-3">
+                  {presentation.deleteDisabledReason}
+                </span>
+              )}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </div>
   );
 }

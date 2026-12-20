@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { Layers, Plus, Upload } from "lucide-react";
+import { Layers, Plus, Upload, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import type { AppId } from "@/lib/api/types";
 import type { Provider } from "@/types";
 import {
@@ -148,12 +149,25 @@ export function AgentProfileBar({
         : "profiles.editor.reviewAndApply",
   );
 
+  const isEditingDraft = Boolean(selectedProfileId);
+  const isStaleDraft =
+    isEditingDraft &&
+    selectedProfileId === appliedProfileId &&
+    Boolean(appliedStale);
+
   return (
     <>
       <div
         role="region"
         aria-label={t("profiles.context.title")}
-        className="mx-6 mt-1.5 flex min-h-9 shrink-0 flex-wrap items-center gap-2 rounded-[9px] border border-border/75 bg-subtle/60 px-2.5 py-1 text-body dark:border-white/[0.07]"
+        className={cn(
+          "mx-6 mt-1.5 flex min-h-9 shrink-0 flex-wrap items-center gap-2 rounded-[9px] border px-2.5 py-1 text-body transition-colors duration-150",
+          isStaleDraft
+            ? "border-warning/35 bg-warning-soft/75"
+            : isEditingDraft
+              ? "border-action-border bg-action-soft/65"
+              : "border-border/55 bg-subtle/45 dark:border-white/[0.06]",
+        )}
       >
         <span className="flex items-center gap-1.5 text-caption font-medium text-fg-2">
           <Layers className="h-3.5 w-3.5" aria-hidden="true" />
@@ -205,8 +219,26 @@ export function AgentProfileBar({
         <span
           role="status"
           title={statusDetail}
-          className="text-caption text-fg-2"
+          className={cn(
+            "inline-flex items-center gap-1.5 text-caption",
+            isStaleDraft
+              ? "font-medium text-warning-text"
+              : isEditingDraft
+                ? "font-medium text-action-text"
+                : "text-fg-2",
+          )}
         >
+          <span
+            aria-hidden="true"
+            className={cn(
+              "h-1.5 w-1.5 shrink-0 rounded-full",
+              isStaleDraft
+                ? "bg-warning"
+                : isEditingDraft
+                  ? "bg-action"
+                  : "bg-success",
+            )}
+          />
           {status}
         </span>
         <div className="ms-auto flex flex-wrap items-center gap-1">
@@ -223,7 +255,7 @@ export function AgentProfileBar({
           <Button
             ref={createButtonRef}
             type="button"
-            variant="outline"
+            variant={isEditingDraft ? "quiet" : "outline"}
             size="compact"
             disabled={selectionDisabled}
             onClick={() =>
@@ -239,6 +271,7 @@ export function AgentProfileBar({
             <Button
               type="submit"
               form="profile-editor-form"
+              variant="solid"
               size="compact"
               disabled={
                 selectionDisabled ||
@@ -248,6 +281,19 @@ export function AgentProfileBar({
             >
               <Upload className="h-3.5 w-3.5" />
               {deploymentLabel}
+            </Button>
+          )}
+          {selectedProfile && (
+            <Button
+              type="button"
+              variant="quiet"
+              size="icon-compact"
+              disabled={selectionDisabled}
+              title={t("profiles.context.backToLive")}
+              aria-label={t("profiles.context.backToLive")}
+              onClick={() => onSelectProfile(null)}
+            >
+              <X className="h-3.5 w-3.5" />
             </Button>
           )}
         </div>

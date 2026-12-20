@@ -38,6 +38,8 @@ import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
 import { SettingsBlock, SettingsCard, SettingsRow } from "./SettingsLayout";
+import { HelpTip } from "@/components/ui/help-tip";
+import { HoverTip } from "@/components/ui/hover-tip";
 import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import { CpaLogsPanel } from "./CpaLogsPanel";
 
@@ -92,7 +94,9 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
     localLogFile: !isActiveRemote,
   };
   const version =
-    residentData?.version ?? (!isActiveRemote ? status.data?.version : "") ?? "";
+    residentData?.version ??
+    (!isActiveRemote ? status.data?.version : "") ??
+    "";
   const error =
     saveServerConfig.error ??
     reinstall.error ??
@@ -310,79 +314,39 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
   return (
     <SettingsBlock title={t("cpaCore.title")}>
       <SettingsCard>
-        <SettingsRow
-          label="CLIProxyAPI"
-          help={{ title: t("cpaCore.title"), body: t("cpaCore.description") }}
-          description={
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span
-                  className="inline-flex items-center gap-1.5"
-                  role="status"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={cn("h-2 w-2 rounded-full", statusDotClass)}
-                  />
-                  <span className="font-medium text-fg-1">{stateLabel}</span>
-                </span>
-                <Badge variant="outline" className="text-[10px]">
-                  {isActiveRemote
-                    ? t("cpaCore.mode.remoteBadge", { defaultValue: "远程模式" })
-                    : t("cpaCore.mode.localBadge", { defaultValue: "本地内置" })}
-                </Badge>
-                {residentRunning && connectOrigin && (
-                  <span className="inline-flex items-center gap-1 font-mono text-fg-2">
-                    <span>
-                      {isActiveRemote ? connectOrigin : listenEndpoint}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={t("common.copy", "复制")}
-                      onClick={() => void handleCopyText(connectOrigin)}
-                      className="rounded p-0.5 text-fg-3 hover:text-fg-1"
-                    >
-                      <Copy className="h-3 w-3" />
-                    </button>
-                  </span>
-                )}
-                {pluginEngineLabel && (
-                  <span className="inline-flex items-center gap-1 text-fg-2">
-                    <Puzzle className="h-3 w-3" aria-hidden="true" />
-                    <span>{pluginEngineLabel}</span>
-                  </span>
-                )}
-              </div>
-              {!isActiveRemote && status.data?.path && (
-                <div className="truncate font-mono text-[11px] text-fg-3">
-                  {status.data.path}
-                  {status.data.target ? ` (${status.data.target})` : ""}
-                </div>
-              )}
-            </div>
-          }
-          control={
-            <>
-              <Button
-                variant="ghost"
-                size="regular"
-                disabled={busy}
-                onClick={() => {
-                  if (onOpenLogs) {
-                    onOpenLogs();
-                  } else {
-                    setLogsOpen(true);
-                  }
-                }}
+        <div className="space-y-2.5 px-4 py-3.5">
+          {/* 顶行：左侧服务身份 + 实时状态，右侧紧凑生命周期操作组，互不挤压 */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="text-body font-semibold text-fg-1">
+                CLIProxyAPI
+              </span>
+              <HelpTip title={t("cpaCore.title")}>
+                {t("cpaCore.description")}
+              </HelpTip>
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2 py-0.5 text-caption"
+                role="status"
               >
-                <FileText className="h-3.5 w-3.5" />
-                {t("cpaCore.viewLogs")}
-              </Button>
+                <span
+                  aria-hidden="true"
+                  className={cn("h-2 w-2 rounded-full", statusDotClass)}
+                />
+                <span className="font-medium text-fg-1">{stateLabel}</span>
+              </span>
+              <Badge variant="outline" className="text-[10px]">
+                {isActiveRemote
+                  ? t("cpaCore.mode.remoteBadge", { defaultValue: "远程模式" })
+                  : t("cpaCore.mode.localBadge", { defaultValue: "本地内置" })}
+              </Badge>
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center gap-1">
               {capabilities.restart &&
                 status.data?.platformSupported !== false && (
                   <Button
                     variant="neutral"
-                    size="regular"
+                    size="compact"
                     disabled={busy || !installed}
                     onClick={() => void handleRestartResident()}
                   >
@@ -398,10 +362,25 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
                     )}
                   </Button>
                 )}
+              <Button
+                variant="quiet"
+                size="compact"
+                disabled={busy}
+                onClick={() => {
+                  if (onOpenLogs) {
+                    onOpenLogs();
+                  } else {
+                    setLogsOpen(true);
+                  }
+                }}
+              >
+                <FileText className="h-3.5 w-3.5" />
+                {t("cpaCore.viewLogs")}
+              </Button>
               {capabilities.repair && status.data?.platformSupported && (
                 <Button
-                  variant="ghost"
-                  size="regular"
+                  variant="quiet"
+                  size="compact"
                   disabled={busy}
                   title={t("cpaCore.repairHint")}
                   onClick={() => reinstall.mutate()}
@@ -412,28 +391,77 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
                     <Wrench className="h-3.5 w-3.5" />
                   )}
                   {t(
-                    reinstall.isPending ? "cpaCore.repairing" : "cpaCore.repair",
+                    reinstall.isPending
+                      ? "cpaCore.repairing"
+                      : "cpaCore.repair",
                   )}
                 </Button>
               )}
-              <Button
-                variant="ghost"
-                size="regular"
-                disabled={status.isFetching || resident.isFetching || busy}
-                onClick={() => {
-                  reinstall.reset();
-                  restartResident.reset();
-                  void status.refetch();
-                  void resident.refetch();
-                  void serverConfigQuery.refetch();
-                }}
-              >
-                <RotateCw className="h-3.5 w-3.5" />
-                {t("common.refresh")}
-              </Button>
-            </>
-          }
-        >
+              <HoverTip content={t("common.refresh")}>
+                <Button
+                  variant="quiet"
+                  size="icon-compact"
+                  aria-label={t("common.refresh")}
+                  disabled={status.isFetching || resident.isFetching || busy}
+                  onClick={() => {
+                    reinstall.reset();
+                    restartResident.reset();
+                    void status.refetch();
+                    void resident.refetch();
+                    void serverConfigQuery.refetch();
+                  }}
+                >
+                  <RotateCw
+                    className={cn(
+                      "h-3.5 w-3.5",
+                      (status.isFetching || resident.isFetching) &&
+                        "animate-spin",
+                    )}
+                  />
+                </Button>
+              </HoverTip>
+            </div>
+          </div>
+
+          {/* 副行：全宽舒展展示监听端点、插件引擎与可执行文件路径 */}
+          {((residentRunning && connectOrigin) ||
+            pluginEngineLabel ||
+            (!isActiveRemote && status.data?.path)) && (
+            <div className="space-y-1 rounded-[8px] bg-subtle/50 px-3 py-2 text-caption">
+              {((residentRunning && connectOrigin) || pluginEngineLabel) && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  {residentRunning && connectOrigin && (
+                    <span className="inline-flex items-center gap-1 font-mono text-fg-1">
+                      <span>
+                        {isActiveRemote ? connectOrigin : listenEndpoint}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={t("common.copy", "复制")}
+                        onClick={() => void handleCopyText(connectOrigin)}
+                        className="rounded p-0.5 text-fg-3 transition-colors hover:bg-subtle hover:text-fg-1"
+                      >
+                        <Copy className="h-3 w-3" />
+                      </button>
+                    </span>
+                  )}
+                  {pluginEngineLabel && (
+                    <span className="inline-flex items-center gap-1 text-fg-2">
+                      <Puzzle className="h-3 w-3" aria-hidden="true" />
+                      <span>{pluginEngineLabel}</span>
+                    </span>
+                  )}
+                </div>
+              )}
+              {!isActiveRemote && status.data?.path && (
+                <div className="truncate font-mono text-[11px] text-fg-3">
+                  {status.data.path}
+                  {status.data.target ? ` (${status.data.target})` : ""}
+                </div>
+              )}
+            </div>
+          )}
+
           {!isActiveRemote && status.data?.platformSupported === false && (
             <p className="text-caption text-fg-2">{t("cpaCore.unsupported")}</p>
           )}
@@ -450,7 +478,7 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
               {extractErrorMessage(error) || t("cpaCore.failed")}
             </p>
           )}
-        </SettingsRow>
+        </div>
 
         {/* Connection Mode Switcher */}
         <SettingsRow
@@ -487,7 +515,9 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
                   label: (
                     <span className="inline-flex items-center gap-1.5">
                       <Cloud className="h-3.5 w-3.5" />
-                      {t("cpaCore.mode.remote", { defaultValue: "远程 CPA v8" })}
+                      {t("cpaCore.mode.remote", {
+                        defaultValue: "远程 CPA v8",
+                      })}
                     </span>
                   ),
                 },
@@ -529,8 +559,8 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
                     placeholder="8317"
                   />
                   <Button
-                    variant="neutral"
-                    size="regular"
+                    variant={serverDirty ? "solid" : "neutral"}
+                    size="compact"
                     disabled={busy || !serverDirty}
                     onClick={() => void handleSaveServerConfig()}
                   >
@@ -600,7 +630,8 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
               <label className="space-y-1 text-caption font-medium text-fg-2">
                 <span>
                   {t("cpaCore.remote.inferenceUrl", {
-                    defaultValue: "推理接入地址（inferenceUrl，留空则复用管理地址）",
+                    defaultValue:
+                      "推理接入地址（inferenceUrl，留空则复用管理地址）",
                   })}
                 </span>
                 <Input
@@ -684,7 +715,9 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
                 <span>
                   {t("cpaCore.remote.testResultSummary", {
                     version: testResult.version ?? "v8",
-                    plugin: testResult.pluginSupport ? "支持插件" : "无插件引擎",
+                    plugin: testResult.pluginSupport
+                      ? "支持插件"
+                      : "无插件引擎",
                     defaultValue: `连通正常 · CPA ${testResult.version ?? "v8"} · ${testResult.pluginSupport ? "支持插件引擎" : "未启用插件引擎"}`,
                   })}
                 </span>

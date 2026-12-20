@@ -127,7 +127,8 @@
     "more": "Mehr",
     "retry": "Erneut versuchen",
     "required": "erforderlich",
-    "expand": "Expand"
+    "expand": "Expand",
+    "undo": "Rückgängig"
   },
   "guidedPermissions": {
     "sandbox_mode": "Dateizugriff",
@@ -3320,7 +3321,8 @@
       "liveGlobal": "Änderungen wirken direkt auf die globale Konfiguration",
       "liveProject": "Projektprofil auswählen",
       "chooseProjectProfile": "Projektprofil auswählen",
-      "projectProfileRequired": "Wähle oder erstelle ein Projektprofil, bevor du die Projektkonfiguration bearbeitest. Die Projektauswahl ändert die globale Konfiguration nicht."
+      "projectProfileRequired": "Wähle oder erstelle ein Projektprofil, bevor du die Projektkonfiguration bearbeitest. Die Projektauswahl ändert die globale Konfiguration nicht.",
+      "backToLive": "Zur Live-Konfiguration"
     },
     "inEffect": {
       "global": "Global wirksam",
@@ -4691,7 +4693,8 @@
     "back": "Zurück",
     "plugins": "Plugins",
     "providerLibrary": "Providers",
-    "cpaPlugins": "CPA Plugins"
+    "cpaPlugins": "CPA Plugins",
+    "librariesGroup": "Geteilte Bibliotheken"
   },
   "appsPage": {
     "showInSidebar": "{{name}} in der Seitenleiste anzeigen",
@@ -4822,7 +4825,9 @@
       "stackDefaultChanged": "Aggregations-Standard auf {{provider}} gesetzt. Ausgewählte aggregierte Modelle nutzen weiterhin ihre jeweiligen Anbieter.",
       "clientConfigChanged": " Auch die Client-Konfiguration wurde geändert. Starten Sie {{app}} neu, um die aktualisierte Konfiguration zu laden.",
       "restartHint": " Starten Sie {{app}} neu, um die Änderung anzuwenden.",
-      "failed": "Wechsel nicht möglich: {{detail}}"
+      "failed": "Wechsel nicht möglich: {{detail}}",
+      "quickSwitchedProxy": "{{app}} auf {{mode}} umgestellt",
+      "quickSwitchedDirect": "{{app}} zurück auf Direktverbindung"
     },
     "dialog": {
       "routeTitle": "Routing für {{app}} verwenden?",
@@ -4866,7 +4871,8 @@
       "needsRouteTitle": "{{provider}} benötigt lokalen Proxy",
       "needsRouteLead": "{{provider}}: {{reason}}. Wenn Sie direkt dorthin wechseln, kann {{app}} ihn nicht verwenden.",
       "switchAnyway": "Trotzdem direkt wechseln",
-      "routeAndUse": "Lokalen Proxy aktivieren und verwenden"
+      "routeAndUse": "Lokalen Proxy aktivieren und verwenden",
+      "skipConfirmNextTime": "Bestätigung künftig überspringen"
     },
     "localProxy": {
       "routeTitle": "Standardroute & Automatisches Failover",
@@ -6411,6 +6417,11 @@
     "groupAgents": "Apps",
     "groupPages": "Seiten & Bibliotheken",
     "groupSettings": "Einstellungen",
-    "groupAppearance": "Erscheinungsbild"
+    "groupAppearance": "Erscheinungsbild",
+    "groupProviders": "Anbieter",
+    "groupProvidersForApp": "{{app}} Anbieter",
+    "groupActions": "Schnellaktionen",
+    "activeBadge": "Aktiv",
+    "addProvider": "Anbieter für {{app}} hinzufügen"
   }
 }

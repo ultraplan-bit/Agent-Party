@@ -404,6 +404,11 @@ function MainDirectory({
       <div
         className={cn("flex shrink-0 flex-col gap-0.5", !collapsed && "px-2")}
       >
+        {!collapsed && (
+          <div className="px-2 pb-0.5 pt-0.5 text-[11px] font-medium tracking-wide text-fg-3">
+            {t("nav.librariesGroup")}
+          </div>
+        )}
         {globals.map((item) => (
           <NavItem
             key={item.page}

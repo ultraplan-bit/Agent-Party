@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -16,13 +16,12 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { ArrowUpCircle, Download } from "lucide-react";
+import { Download } from "lucide-react";
 import { settingsApi, type AppId } from "@/lib/api";
 import { providersApi } from "@/lib/api/providers";
 import type { VisibleApps } from "@/types";
 import { DEFAULT_VISIBLE_APPS, orderAppIds } from "@/config/appConfig";
 import { useSettings } from "@/hooks/useSettings";
-import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -40,7 +39,6 @@ import {
   RowSection,
   rowKey,
   verticalDragModifiers,
-  APP_ROW_GRID,
   formatCheckedAt,
 } from "./page/appRows";
 import { AppRow, SortableAppRow, SectionTitle } from "./page/AppRow";
@@ -55,7 +53,6 @@ export function AppsPage() {
   const { t, i18n } = useTranslation();
   const tools = useToolManagement();
   const { settings, updateSettings, autoSaveSettings } = useSettings();
-  const tableRef = useRef<HTMLDivElement>(null);
   const { data: desktopStatus, refetch: refetchDesktopStatus } = useQuery({
     queryKey: ["claudeDesktopStatus"],
     queryFn: () => providersApi.getClaudeDesktopStatus(),
@@ -112,31 +109,6 @@ export function AppsPage() {
           };
         })
         .filter((section) => section.rows.length > 0);
-  // 行换组会重新挂载，操作列的量宽要跟着重新观察新节点
-  const sectionLayoutKey = sections
-    .map((section) => `${section.key}:${section.rows.map(rowKey).join(",")}`)
-    .join("|");
-
-  useLayoutEffect(() => {
-    const table = tableRef.current;
-    if (!table) return;
-    const actions = Array.from(
-      table.querySelectorAll<HTMLElement>("[data-tool-actions]"),
-    );
-    const updateActionWidth = () => {
-      const width = Math.max(
-        0,
-        ...actions.map((action) => action.getBoundingClientRect().width),
-      );
-      table.style.setProperty("--apps-actions-width", `${width}px`);
-    };
-    updateActionWidth();
-    // 按钮增减、文案或字体变化时同步整列，避免各行自行收缩后版本列错位。
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(updateActionWidth);
-    actions.forEach((action) => observer.observe(action));
-    return () => observer.disconnect();
-  }, [sectionLayoutKey]);
 
   const [showCommands, setShowCommands] = useState(false);
   const [showUninstallCommands, setShowUninstallCommands] = useState(false);
@@ -321,75 +293,61 @@ export function AppsPage() {
         id="main-content"
         className="min-h-0 flex-1 overflow-y-auto scroll-stable"
       >
-        <div ref={tableRef} className="px-6 pb-10 pt-4">
-          <div
-            className={cn(
-              APP_ROW_GRID,
-              "mx-px h-8 px-4 text-caption font-medium text-fg-2",
-            )}
-          >
-            <SectionTitle title={sections[0]?.title} />
-            <span className="text-end">{t("appsPage.columnVersion")}</span>
-            {/* 看不见的「安装 / 升级」按钮只用来量宽：操作列始终留出按钮的位置，
-                版本号加载完或检查到新版本、按钮冒出来时，版本列不会被推开。 */}
-            <div
-              data-tool-actions
-              aria-hidden
-              className="invisible grid w-max justify-self-end [&>*]:col-start-1 [&>*]:row-start-1"
-            >
-              <Button variant="neutral" size="compact" tabIndex={-1}>
-                <Download className="h-3.5 w-3.5" />
-                {t("settings.toolInstall")}
-              </Button>
-              <Button variant="neutral" size="compact" tabIndex={-1}>
-                <ArrowUpCircle className="h-3.5 w-3.5" />
-                {t("settings.toolUpdate")}
-              </Button>
-            </div>
-            <span className="flex items-center justify-end gap-0.5">
-              {t("appsPage.columnVisible")}
-              <HelpTip title={t("appsPage.columnVisible")} align="end">
-                {t("appsPage.visibleHelp")}
-              </HelpTip>
-            </span>
-            <span />
-          </div>
-
-          {sections.map((section, index) => (
-            <section key={section.key} aria-label={section.title}>
-              {index > 0 && (
-                <div className="mx-px mt-4 flex h-8 items-center px-4">
+        <div className="mx-auto w-full max-w-[920px] space-y-6 px-6 pb-10 pt-5">
+          {sections.map((section) => {
+            const showInstalledHeader = section.key !== "notInstalled";
+            return (
+              <section key={section.key} aria-label={section.title}>
+                <div className="mb-2 flex items-center justify-between gap-4 px-1">
                   <SectionTitle title={section.title} />
-                </div>
-              )}
-              {section.key === "installed" ? (
-                // 只有已安装的能拖：未安装的排在哪无所谓；首次探测时还不知道装没装，也先不给拖
-                <DndContext
-                  sensors={dragSensors}
-                  modifiers={verticalDragModifiers}
-                  collisionDetection={closestCenter}
-                  onDragEnd={handleDragEnd}
-                >
-                  <SortableContext
-                    items={section.rows.map(rowKey)}
-                    strategy={verticalListSortingStrategy}
-                  >
-                    <div className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-surface">
-                      {section.rows.map((row) => (
-                        <SortableAppRow key={rowKey(row)} id={rowKey(row)}>
-                          {renderRow(row)}
-                        </SortableAppRow>
-                      ))}
+                  {showInstalledHeader && (
+                    <div className="flex shrink-0 items-center gap-3 text-caption font-medium text-fg-3">
+                      <span>{t("appsPage.columnVersion")}</span>
+                      <span
+                        aria-hidden="true"
+                        className="h-3.5 w-px bg-border/80"
+                      />
+                      <span className="flex items-center gap-0.5 pe-8">
+                        {t("appsPage.columnVisible")}
+                        <HelpTip
+                          title={t("appsPage.columnVisible")}
+                          align="end"
+                        >
+                          {t("appsPage.visibleHelp")}
+                        </HelpTip>
+                      </span>
                     </div>
-                  </SortableContext>
-                </DndContext>
-              ) : (
-                <div className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-surface">
-                  {section.rows.map(renderRow)}
+                  )}
                 </div>
-              )}
-            </section>
-          ))}
+                {section.key === "installed" ? (
+                  // 只有已安装的能拖：未安装的排在哪无所谓；首次探测时还不知道装没装，也先不给拖
+                  <DndContext
+                    sensors={dragSensors}
+                    modifiers={verticalDragModifiers}
+                    collisionDetection={closestCenter}
+                    onDragEnd={handleDragEnd}
+                  >
+                    <SortableContext
+                      items={section.rows.map(rowKey)}
+                      strategy={verticalListSortingStrategy}
+                    >
+                      <div className="divide-y divide-border/80 overflow-hidden rounded-panel border border-black/[0.07] bg-surface shadow-v7-card dark:border-white/[0.08]">
+                        {section.rows.map((row) => (
+                          <SortableAppRow key={rowKey(row)} id={rowKey(row)}>
+                            {renderRow(row)}
+                          </SortableAppRow>
+                        ))}
+                      </div>
+                    </SortableContext>
+                  </DndContext>
+                ) : (
+                  <div className="divide-y divide-border/80 overflow-hidden rounded-panel border border-black/[0.07] bg-surface shadow-v7-card dark:border-white/[0.08]">
+                    {section.rows.map(renderRow)}
+                  </div>
+                )}
+              </section>
+            );
+          })}
         </div>
       </div>
 

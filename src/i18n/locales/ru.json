@@ -127,7 +127,8 @@
     "more": "Ещё",
     "retry": "Повторить",
     "required": "обязательно",
-    "expand": "Expand"
+    "expand": "Expand",
+    "undo": "Отменить"
   },
   "guidedPermissions": {
     "sandbox_mode": "Доступ к файлам",
@@ -3318,7 +3319,8 @@
       "liveGlobal": "Изменения сразу применяются к глобальной конфигурации",
       "liveProject": "Выберите профиль проекта",
       "chooseProjectProfile": "Выберите профиль проекта",
-      "projectProfileRequired": "Выберите или создайте профиль проекта, прежде чем редактировать его конфигурацию. Выбор проекта не меняет глобальные настройки."
+      "projectProfileRequired": "Выберите или создайте профиль проекта, прежде чем редактировать его конфигурацию. Выбор проекта не меняет глобальные настройки.",
+      "backToLive": "Вернуться к текущим настройкам"
     },
     "inEffect": {
       "global": "Действует глобально",
@@ -4689,7 +4691,8 @@
     "back": "Назад",
     "plugins": "Плагины",
     "providerLibrary": "Providers",
-    "cpaPlugins": "CPA Plugins"
+    "cpaPlugins": "CPA Plugins",
+    "librariesGroup": "Общие библиотеки"
   },
   "appsPage": {
     "showInSidebar": "Показывать {{name}} в боковой панели",
@@ -4820,7 +4823,9 @@
       "stackDefaultChanged": "Провайдер агрегации по умолчанию: {{provider}}. Выбранные агрегированные модели по-прежнему используют своих провайдеров.",
       "clientConfigChanged": " Конфигурация клиента тоже изменилась. Перезапустите {{app}}, чтобы загрузить обновлённую конфигурацию.",
       "restartHint": " Перезапустите {{app}}, чтобы применить.",
-      "failed": "Не удалось переключить: {{detail}}"
+      "failed": "Не удалось переключить: {{detail}}",
+      "quickSwitchedProxy": "{{app}} переключён на {{mode}}",
+      "quickSwitchedDirect": "{{app}} возвращён в прямой режим"
     },
     "dialog": {
       "routeTitle": "Использовать маршрутизацию для {{app}}?",
@@ -4864,7 +4869,8 @@
       "needsRouteTitle": "{{provider}} требует локальный прокси",
       "needsRouteLead": "{{provider}}: {{reason}}. Если переключиться на него напрямую, {{app}} не сможет его использовать.",
       "switchAnyway": "Всё равно переключить напрямую",
-      "routeAndUse": "Включить локальный прокси и использовать"
+      "routeAndUse": "Включить локальный прокси и использовать",
+      "skipConfirmNextTime": "Больше не спрашивать при переключении"
     },
     "localProxy": {
       "routeTitle": "Маршрут по умолчанию и автопереключение",
@@ -6409,6 +6415,11 @@
     "groupAgents": "Приложения",
     "groupPages": "Страницы и библиотеки",
     "groupSettings": "Настройки",
-    "groupAppearance": "Оформление"
+    "groupAppearance": "Оформление",
+    "groupProviders": "Провайдеры",
+    "groupProvidersForApp": "Провайдеры {{app}}",
+    "groupActions": "Быстрые действия",
+    "activeBadge": "Активен",
+    "addProvider": "Добавить провайдера для {{app}}"
   }
 }

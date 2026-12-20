@@ -108,7 +108,7 @@ export function ToolRow({
         {info.version}
       </div>
       {isOutdated && info.latest_version && (
-        <div className="text-caption text-fg-2">
+        <div className="text-caption font-medium text-action-text">
           {t("appsPage.newVersion", { version: info.latest_version })}
         </div>
       )}
@@ -119,14 +119,14 @@ export function ToolRow({
       {t("appsPage.notRunnable")}
     </span>
   ) : (
-    <span className="text-caption text-fg-2">
+    <span className="text-caption text-fg-3">
       {t(checkError ? "common.unknown" : "common.notInstalled")}
     </span>
   );
 
   const actionButton = action ? (
     <Button
-      variant="neutral"
+      variant={action === "update" ? "solid" : "neutral"}
       size="compact"
       onClick={() => void tools.handleRunToolAction([tool], action)}
       disabled={isVersionLoading || isBusy}

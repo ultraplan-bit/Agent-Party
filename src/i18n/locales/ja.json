@@ -127,7 +127,8 @@
     "more": "その他",
     "retry": "再試行",
     "required": "必須",
-    "expand": "Expand"
+    "expand": "Expand",
+    "undo": "元に戻す"
   },
   "guidedPermissions": {
     "sandbox_mode": "ファイルアクセス",
@@ -3320,7 +3321,8 @@
       "liveGlobal": "変更はグローバル設定に直接反映されます",
       "liveProject": "プロジェクトプロファイルを選択",
       "chooseProjectProfile": "プロジェクトプロファイルを選択",
-      "projectProfileRequired": "プロジェクト設定を編集するには、プロジェクトプロファイルを選択または作成してください。プロジェクトの選択でグローバル設定は変わりません。"
+      "projectProfileRequired": "プロジェクト設定を編集するには、プロジェクトプロファイルを選択または作成してください。プロジェクトの選択でグローバル設定は変わりません。",
+      "backToLive": "ライブ設定に戻る"
     },
     "inEffect": {
       "global": "グローバルで有効",
@@ -4691,7 +4693,8 @@
     "back": "戻る",
     "plugins": "プラグイン",
     "providerLibrary": "Providers",
-    "cpaPlugins": "CPA Plugins"
+    "cpaPlugins": "CPA Plugins",
+    "librariesGroup": "共有ライブラリ"
   },
   "appsPage": {
     "showInSidebar": "{{name}} をサイドバーに表示",
@@ -4822,7 +4825,9 @@
       "stackDefaultChanged": "集約のデフォルトを {{provider}} に設定しました。選択済みの集約モデルは引き続き各モデルのプロバイダーを使用します。",
       "clientConfigChanged": "クライアント設定も更新されました。更新後の設定を読み込むには {{app}} を再起動してください。",
       "restartHint": "{{app}} の再起動後に反映されます。",
-      "failed": "切り替えに失敗しました：{{detail}}"
+      "failed": "切り替えに失敗しました：{{detail}}",
+      "quickSwitchedProxy": "{{app}} を {{mode}} に切り替えました",
+      "quickSwitchedDirect": "{{app}} を直接接続に戻しました"
     },
     "dialog": {
       "routeTitle": "{{app}} でルーティングを使いますか？",
@@ -4866,7 +4871,8 @@
       "needsRouteTitle": "{{provider}} にはローカルプロキシが必要です",
       "needsRouteLead": "{{provider}}：{{reason}}。直接接続で切り替えると {{app}} では使えません。",
       "switchAnyway": "それでも直接切り替える",
-      "routeAndUse": "ローカルプロキシを有効にして使う"
+      "routeAndUse": "ローカルプロキシを有効にして使う",
+      "skipConfirmNextTime": "次回から確認を省略する"
     },
     "localProxy": {
       "routeTitle": "デフォルトルートと自動フェイルオーバー",
@@ -6411,6 +6417,11 @@
     "groupAgents": "アプリ",
     "groupPages": "ページとライブラリ",
     "groupSettings": "設定",
-    "groupAppearance": "外観"
+    "groupAppearance": "外観",
+    "groupProviders": "プロバイダー",
+    "groupProvidersForApp": "{{app}} プロバイダー",
+    "groupActions": "クイックアクション",
+    "activeBadge": "使用中",
+    "addProvider": "{{app}} にプロバイダーを追加"
   }
 }

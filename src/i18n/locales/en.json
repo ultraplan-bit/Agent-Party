@@ -127,7 +127,8 @@
     "more": "More",
     "retry": "Retry",
     "required": "required",
-    "expand": "Expand"
+    "expand": "Expand",
+    "undo": "Undo"
   },
   "guidedPermissions": {
     "sandbox_mode": "File access",
@@ -3320,7 +3321,8 @@
       "liveGlobal": "Changes apply directly to global configuration",
       "liveProject": "Choose a project profile",
       "chooseProjectProfile": "Choose a project profile",
-      "projectProfileRequired": "Choose or create a project profile before editing this project's configuration. Selecting a project does not change global configuration."
+      "projectProfileRequired": "Choose or create a project profile before editing this project's configuration. Selecting a project does not change global configuration.",
+      "backToLive": "Back to live config"
     },
     "inEffect": {
       "global": "In effect globally",
@@ -4691,7 +4693,8 @@
     "back": "Back",
     "plugins": "Plugins",
     "providerLibrary": "Providers",
-    "cpaPlugins": "CPA Plugins"
+    "cpaPlugins": "CPA Plugins",
+    "librariesGroup": "Shared Libraries"
   },
   "appsPage": {
     "showInSidebar": "Show {{name}} in the sidebar",
@@ -4822,7 +4825,9 @@
       "stackDefaultChanged": "Aggregation default set to {{provider}}. Selected aggregated models still use their respective providers.",
       "clientConfigChanged": " Client configuration also changed. Restart {{app}} to load the updated configuration.",
       "restartHint": " Restart {{app}} to apply.",
-      "failed": "Couldn't switch: {{detail}}"
+      "failed": "Couldn't switch: {{detail}}",
+      "quickSwitchedProxy": "Switched {{app}} to {{mode}}",
+      "quickSwitchedDirect": "Switched {{app}} back to Direct mode"
     },
     "dialog": {
       "routeTitle": "Use routing for {{app}}?",
@@ -4866,7 +4871,8 @@
       "needsRouteTitle": "{{provider}} requires Local Proxy",
       "needsRouteLead": "{{provider}}: {{reason}}. If you switch to it directly, {{app}} won't be able to use it.",
       "switchAnyway": "Switch directly anyway",
-      "routeAndUse": "Enable Local Proxy and use it"
+      "routeAndUse": "Enable Local Proxy and use it",
+      "skipConfirmNextTime": "Skip confirmation next time"
     },
     "localProxy": {
       "routeTitle": "Default route & Auto-Failover",
@@ -6481,6 +6487,11 @@
     "groupAgents": "Apps",
     "groupPages": "Pages & Libraries",
     "groupSettings": "Settings",
-    "groupAppearance": "Appearance"
+    "groupAppearance": "Appearance",
+    "groupProviders": "Providers",
+    "groupProvidersForApp": "{{app}} Providers",
+    "groupActions": "Quick Actions",
+    "activeBadge": "Active",
+    "addProvider": "Add provider for {{app}}"
   }
 }

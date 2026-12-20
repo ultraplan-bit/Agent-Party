@@ -23,7 +23,15 @@ vi.mock("@/components/theme-provider", () => ({
   useOptionalTheme: () => ({ theme: "system", setTheme }),
 }));
 
-function renderPalette(props?: { open?: boolean; visibleApps?: VisibleApps }) {
+function renderPalette(props?: {
+  open?: boolean;
+  visibleApps?: VisibleApps;
+  providers?: Record<
+    string,
+    { id: string; name: string; settingsConfig: Record<string, unknown> }
+  >;
+  currentProviderId?: string;
+}) {
   const client = createTestQueryClient();
   client.setQueryDefaults(["settings"], { staleTime: Infinity });
   client.setQueryData(["settings"], {});
@@ -31,12 +39,19 @@ function renderPalette(props?: { open?: boolean; visibleApps?: VisibleApps }) {
   const onSelectApp = vi.fn();
   const onSelectPage = vi.fn();
   const onOpenSettings = vi.fn();
+  const onSwitchProvider = vi.fn();
+  const onCreateProvider = vi.fn();
 
   render(
     <QueryClientProvider client={client}>
       <CommandPalette
         open={props?.open ?? true}
         onOpenChange={onOpenChange}
+        activeApp="claude"
+        providers={props?.providers}
+        currentProviderId={props?.currentProviderId}
+        onSwitchProvider={onSwitchProvider}
+        onCreateProvider={onCreateProvider}
         visibleApps={
           props?.visibleApps ??
           ({ claude: true, codex: true } as unknown as VisibleApps)
@@ -48,7 +63,14 @@ function renderPalette(props?: { open?: boolean; visibleApps?: VisibleApps }) {
     </QueryClientProvider>,
   );
 
-  return { onOpenChange, onSelectApp, onSelectPage, onOpenSettings };
+  return {
+    onOpenChange,
+    onSelectApp,
+    onSelectPage,
+    onOpenSettings,
+    onSwitchProvider,
+    onCreateProvider,
+  };
 }
 
 describe("CommandPalette", () => {
@@ -86,6 +108,22 @@ describe("CommandPalette", () => {
     );
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(onOpenSettings).toHaveBeenCalledWith("general");
+  });
+
+  it("switches active agent provider and opens provider creation directly", () => {
+    const deepseek = { id: "ds", name: "DeepSeek", settingsConfig: {} };
+    const { onOpenChange, onSwitchProvider, onCreateProvider } = renderPalette({
+      open: true,
+      providers: { ds: deepseek },
+      currentProviderId: "ds",
+    });
+
+    fireEvent.click(screen.getByText("DeepSeek"));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onSwitchProvider).toHaveBeenCalledWith(deepseek);
+
+    fireEvent.click(screen.getByText("commandPalette.addProvider"));
+    expect(onCreateProvider).toHaveBeenCalledTimes(1);
   });
 
   it("persists and initializes accent color preference", () => {
