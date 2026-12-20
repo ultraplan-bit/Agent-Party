@@ -104,6 +104,7 @@ describe("UnifiedProviderLibraryPage - CPA Channels Tab", () => {
           index: 0,
           managedByAp: true,
           apProviderId: "local-claude",
+          disabled: false,
           name: "ap:local-claude",
           baseUrl: "https://local.relay.example",
           prefix: "local",
@@ -121,6 +122,7 @@ describe("UnifiedProviderLibraryPage - CPA Channels Tab", () => {
           index: 0,
           managedByAp: false,
           apProviderId: null,
+          disabled: false,
           name: "remote-deepseek",
           baseUrl: "https://api.deepseek.example/v1",
           prefix: "ds",
@@ -168,6 +170,7 @@ describe("UnifiedProviderLibraryPage - CPA Channels Tab", () => {
               index: input.target ? input.target.index : snapshot.groups.length,
               managedByAp: false,
               apProviderId: null,
+              disabled: Boolean(input.group.disabled),
               name: input.group.name ?? null,
               baseUrl: input.group.baseUrl ?? null,
               prefix: input.group.prefix ?? null,
@@ -205,6 +208,19 @@ describe("UnifiedProviderLibraryPage - CPA Channels Tab", () => {
               ...snapshot,
               groups: snapshot.groups.filter(
                 (g) => !(g.bucket === target.bucket && g.index === target.index),
+              ),
+            };
+            return structuredClone(snapshot);
+          }
+          case "toggle_cpa_api_key_group": {
+            const target = args?.target as { bucket: string; index: number };
+            const disabled = Boolean(args?.disabled);
+            snapshot = {
+              ...snapshot,
+              groups: snapshot.groups.map((g) =>
+                g.bucket === target.bucket && g.index === target.index
+                  ? { ...g, disabled }
+                  : g,
               ),
             };
             return structuredClone(snapshot);
@@ -336,16 +352,35 @@ describe("UnifiedProviderLibraryPage - CPA Channels Tab", () => {
     fireEvent.click(within(listPane).getByText("remote-deepseek-v2"));
     const detailForImport = screen.getByLabelText("CPA 渠道详情与编辑");
     fireEvent.click(
-      within(detailForImport).getByRole("button", { name: "导入到本地库" }),
+      within(detailForImport).getByRole("button", { name: "导入到直连库" }),
     );
     expect(
       await screen.findByDisplayValue("https://api.deepseek.example/v1"),
     ).toBeVisible();
 
-    // Go back to CPA tab and delete the custom group inline
+    // Go back to CPA tab, toggle disabled state, filter disabled, and delete
     fireEvent.click(screen.getByRole("tab", { name: "CPA 渠道" }));
     const listAfterReturn = await screen.findByLabelText("CPA 渠道列表");
     fireEvent.click(within(listAfterReturn).getByText("remote-deepseek-v2"));
+    const toggleSwitch = within(listAfterReturn).getByRole("switch", {
+      name: /remote-deepseek-v2/,
+    });
+    expect(toggleSwitch).toBeChecked();
+    fireEvent.click(toggleSwitch);
+    await waitFor(() =>
+      expect(mocks.invoke).toHaveBeenCalledWith("toggle_cpa_api_key_group", {
+        target: {
+          bucket: "openai-compatibility",
+          index: 0,
+          originalName: "remote-deepseek-v2",
+        },
+        disabled: true,
+      }),
+    );
+    await waitFor(() =>
+      expect(within(listAfterReturn).getByText("已禁用 (1)")).toBeVisible(),
+    );
+
     const detailAfterReturn = screen.getByLabelText("CPA 渠道详情与编辑");
     fireEvent.click(
       within(detailAfterReturn).getByRole("button", { name: "common.delete" }),

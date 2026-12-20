@@ -229,51 +229,7 @@ export function UnifiedProviderForm({
   const [category, setCategory] = useState<string | undefined>(
     provider?.category ?? resolvedInitialPreset?.category,
   );
-  const [proxyUrl, setProxyUrl] = useState(
-    provider?.connection.proxyUrl ?? "",
-  );
-  const [cpaPoolEnabled, setCpaPoolEnabled] = useState(
-    provider?.connection.cpaPool?.enabled ?? false,
-  );
-  const [cpaPrefix, setCpaPrefix] = useState(
-    provider?.connection.cpaPool?.prefix ?? "",
-  );
-  const [cpaPriority, setCpaPriority] = useState(
-    provider?.connection.cpaPool?.priority != null
-      ? String(provider.connection.cpaPool.priority)
-      : "",
-  );
-  const [cpaWeight, setCpaWeight] = useState(
-    provider?.connection.cpaPool?.weight != null
-      ? String(provider.connection.cpaPool.weight)
-      : "",
-  );
-  const [cpaModels, setCpaModels] = useState(
-    (provider?.connection.cpaPool?.models ?? [])
-      .filter((m) => m.name.trim().length > 0)
-      .map((m) =>
-        m.alias && m.alias.trim() && m.alias.trim() !== m.name.trim()
-          ? `${m.name.trim()}=${m.alias.trim()}`
-          : m.name.trim(),
-      )
-      .join(", "),
-  );
-  const [cpaExcludedModels, setCpaExcludedModels] = useState(
-    (provider?.connection.cpaPool?.excludedModels ?? []).join(", "),
-  );
-  const [cpaDisableCooling, setCpaDisableCooling] = useState<
-    "inherit" | "enable" | "disable"
-  >(() => {
-    const val = provider?.connection.cpaPool?.disableCooling;
-    if (val === true) return "disable";
-    if (val === false) return "enable";
-    return "inherit";
-  });
-  const [cpaRequestRetry, setCpaRequestRetry] = useState(
-    provider?.connection.cpaPool?.requestRetry != null
-      ? String(provider.connection.cpaPool.requestRetry)
-      : "",
-  );
+  const [proxyUrl] = useState(provider?.connection.proxyUrl ?? "");
   const [submitted, setSubmitted] = useState(false);
 
   const [pasteNotice, setPasteNotice] = useState<{
@@ -491,60 +447,6 @@ export function UnifiedProviderForm({
         ? { add, remove }
         : undefined;
 
-    const parsedPriority =
-      cpaPriority.trim() !== "" && Number.isFinite(Number(cpaPriority))
-        ? Math.trunc(Number(cpaPriority))
-        : undefined;
-    const parsedWeight =
-      cpaWeight.trim() !== "" && Number.isFinite(Number(cpaWeight))
-        ? Math.max(1, Math.min(1_000_000, Math.trunc(Number(cpaWeight))))
-        : undefined;
-    const parsedRetry =
-      cpaRequestRetry.trim() !== "" && Number.isFinite(Number(cpaRequestRetry))
-        ? Math.trunc(Number(cpaRequestRetry))
-        : undefined;
-    const parsedModels = cpaModels
-      .split(/[\n,]/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((entry) => {
-        const eqIdx = entry.indexOf("=");
-        if (eqIdx > 0) {
-          const upstream = entry.slice(0, eqIdx).trim();
-          const alias = entry.slice(eqIdx + 1).trim();
-          return upstream
-            ? { name: upstream, ...(alias ? { alias } : {}) }
-            : null;
-        }
-        return { name: entry };
-      })
-      .filter((item): item is { name: string; alias?: string } => item !== null);
-    const excludedModels = cpaExcludedModels
-      .split(/[\n,]/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const supportsCpaPool =
-      authType === "static_key" &&
-      ["anthropic", "openai_responses", "openai_chat", "gemini", "vertex"].includes(
-        protocol,
-      );
-    const nextCpaPool = supportsCpaPool
-      ? {
-          enabled: cpaPoolEnabled,
-          ...(cpaPrefix.trim() ? { prefix: cpaPrefix.trim() } : {}),
-          ...(parsedPriority !== undefined ? { priority: parsedPriority } : {}),
-          ...(parsedWeight !== undefined ? { weight: parsedWeight } : {}),
-          ...(parsedModels.length > 0 ? { models: parsedModels } : {}),
-          ...(excludedModels.length > 0 ? { excludedModels } : {}),
-          ...(cpaDisableCooling === "disable"
-            ? { disableCooling: true }
-            : cpaDisableCooling === "enable"
-              ? { disableCooling: false }
-              : {}),
-          ...(parsedRetry !== undefined ? { requestRetry: parsedRetry } : {}),
-        }
-      : undefined;
-
     const next: UnifiedProvider = {
       id: provider?.id ?? generateUUID(),
       name: name.trim(),
@@ -565,7 +467,7 @@ export function UnifiedProviderForm({
         auth: liveAuth,
         proxyUrl: proxyUrl.trim() || undefined,
         defaultModel: defaultModel.trim() || undefined,
-        cpaPool: nextCpaPool,
+        cpaPool: undefined,
       },
       endpoints: Object.fromEntries(
         normalizedUrls.map((url) => [
@@ -1100,170 +1002,6 @@ export function UnifiedProviderForm({
               />
             );
           })()}
-
-          {/* CPA Routing Pool fields (one-way hot-synced to resident CPA /config/api-keys) */}
-          {["anthropic", "openai_responses", "openai_chat", "gemini", "vertex"].includes(
-            protocol,
-          ) && (
-            <div className="space-y-3 rounded-panel border border-border bg-subtle/40 p-3.5">
-              <label className="flex items-center justify-between gap-2 text-caption font-medium text-fg-1">
-                <span>
-                  {t("providerLibrary.cpaPool.enable", {
-                    defaultValue: "加入常驻 CPA 路由池",
-                  })}
-                </span>
-                <input
-                  type="checkbox"
-                  className="ui-checkbox"
-                  checked={cpaPoolEnabled}
-                  onChange={(e) => setCpaPoolEnabled(e.target.checked)}
-                />
-              </label>
-              <p className="text-caption text-fg-2">
-                {t("providerLibrary.cpaPool.hint", {
-                  defaultValue:
-                    "开启后单向热同步到常驻 CPA（默认 127.0.0.1:8317），供处于 CPA 模式的客户端与外部工具调度。",
-                })}
-              </p>
-
-              {cpaPoolEnabled && (
-                <div className="grid gap-3 pt-1 sm:grid-cols-2">
-                  <label className="space-y-1 text-caption font-medium text-fg-2">
-                    <span>
-                      {t("providerLibrary.cpaPool.prefix", {
-                        defaultValue: "模型前缀（prefix，可选）",
-                      })}
-                    </span>
-                    <Input
-                      value={cpaPrefix}
-                      onChange={(e) => setCpaPrefix(e.target.value)}
-                      placeholder="relay-a"
-                    />
-                  </label>
-                  <label className="space-y-1 text-caption font-medium text-fg-2">
-                    <span>
-                      {t("providerLibrary.cpaPool.proxyUrl", {
-                        defaultValue: "单供应商出站代理（可选）",
-                      })}
-                    </span>
-                    <Input
-                      value={proxyUrl}
-                      onChange={(e) => setProxyUrl(e.target.value)}
-                      placeholder={t("providerLibrary.cpaPool.proxyUrlPlaceholder", {
-                        defaultValue: "socks5://127.0.0.1:1080 or direct",
-                      })}
-                    />
-                  </label>
-                  <label className="space-y-1 text-caption font-medium text-fg-2">
-                    <span>
-                      {t("providerLibrary.cpaPool.priority", {
-                        defaultValue: "优先级（priority）",
-                      })}
-                    </span>
-                    <Input
-                      type="number"
-                      value={cpaPriority}
-                      onChange={(e) => setCpaPriority(e.target.value)}
-                      placeholder="0"
-                    />
-                  </label>
-                  <label className="space-y-1 text-caption font-medium text-fg-2">
-                    <span>
-                      {t("providerLibrary.cpaPool.weight", {
-                        defaultValue: "权重（weight）",
-                      })}
-                    </span>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={1000000}
-                      value={cpaWeight}
-                      onChange={(e) => setCpaWeight(e.target.value)}
-                      placeholder="1"
-                    />
-                  </label>
-                  <label className="space-y-1 text-caption font-medium text-fg-2">
-                    <span>
-                      {t("providerLibrary.cpaPool.requestRetry", {
-                        defaultValue: "单供应商重试轮数（可选）",
-                      })}
-                    </span>
-                    <Input
-                      type="number"
-                      min={0}
-                      value={cpaRequestRetry}
-                      onChange={(e) => setCpaRequestRetry(e.target.value)}
-                      placeholder={t("providerLibrary.cpaPool.requestRetryPlaceholder", {
-                        defaultValue: "Inherit global",
-                      })}
-                    />
-                  </label>
-                  <label className="space-y-1 text-caption font-medium text-fg-2">
-                    <span>
-                      {t("providerLibrary.cpaPool.coolingPolicy", {
-                        defaultValue: "故障冷却策略（disable-cooling）",
-                      })}
-                    </span>
-                    <select
-                      aria-label={t("providerLibrary.cpaPool.coolingPolicy", {
-                        defaultValue: "故障冷却策略",
-                      })}
-                      value={cpaDisableCooling}
-                      onChange={(e) =>
-                        setCpaDisableCooling(
-                          e.target.value as "inherit" | "enable" | "disable",
-                        )
-                      }
-                      className="h-9 w-full rounded-control border border-border-strong bg-surface px-2.5 text-xs text-fg-1"
-                    >
-                      <option value="inherit">
-                        {t("providerLibrary.cpaPool.coolingInherit", {
-                          defaultValue: "继承全局冷却设置",
-                        })}
-                      </option>
-                      <option value="enable">
-                        {t("providerLibrary.cpaPool.coolingForceEnable", {
-                          defaultValue: "强制启用故障冷却",
-                        })}
-                      </option>
-                      <option value="disable">
-                        {t("providerLibrary.cpaPool.coolingForceDisable", {
-                          defaultValue: "强制禁用故障冷却",
-                        })}
-                      </option>
-                    </select>
-                  </label>
-                  <label className="space-y-1 text-caption font-medium text-fg-2 sm:col-span-2">
-                    <span>
-                      {t("providerLibrary.cpaPool.models", {
-                        defaultValue:
-                          "暴露模型与别名（逗号分隔，支持 上游模型=别名，留空按协议与默认模型自动识别）",
-                      })}
-                    </span>
-                    <Input
-                      value={cpaModels}
-                      onChange={(e) => setCpaModels(e.target.value)}
-                      placeholder={t("providerLibrary.cpaPool.modelsPlaceholder", {
-                        defaultValue: "deepseek-v4-pro, glm-4.7=sonnet",
-                      })}
-                    />
-                  </label>
-                  <label className="space-y-1 text-caption font-medium text-fg-2 sm:col-span-2">
-                    <span>
-                      {t("providerLibrary.cpaPool.excludedModels", {
-                        defaultValue: "排除模型（逗号分隔，支持通配符 *）",
-                      })}
-                    </span>
-                    <Input
-                      value={cpaExcludedModels}
-                      onChange={(e) => setCpaExcludedModels(e.target.value)}
-                      placeholder="*-haiku*, gpt-4*"
-                    />
-                  </label>
-                </div>
-              )}
-            </div>
-          )}
         </div>
       )}
 

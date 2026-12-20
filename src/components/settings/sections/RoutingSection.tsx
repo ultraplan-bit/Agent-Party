@@ -34,10 +34,11 @@ import {
   useToggleCpaExternalKey,
   useUpdateCpaRoutingConfig,
 } from "@/lib/query/cpa";
-import type {
-  CpaPayloadConfig,
-  CpaRoutingConfig,
-  CpaRoutingStrategy,
+import {
+  CPA_MANAGED_ROUTE_ID,
+  type CpaPayloadConfig,
+  type CpaRoutingConfig,
+  type CpaRoutingStrategy,
 } from "@/lib/api/cpa";
 import { useProxyStatus } from "@/hooks/useProxyStatus";
 import { Button } from "@/components/ui/button";
@@ -307,11 +308,15 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
     const view = modeQueries[index]?.data;
     if (!view || view.mode === "direct") return [];
     const routeName =
-      (view.routeProviderId &&
-        providerQueries[appIds.indexOf(app)]?.data?.providers[
-          view.routeProviderId
-        ]?.name) ||
-      "—";
+      view.routeProviderId === CPA_MANAGED_ROUTE_ID
+        ? isRemoteMode
+          ? t("cpaGateway.tabRemote", { defaultValue: "远程 CPA 网关" })
+          : t("cpaGateway.tabLocal", { defaultValue: "CPA 网关托管" })
+        : (view.routeProviderId &&
+            providerQueries[appIds.indexOf(app)]?.data?.providers[
+              view.routeProviderId
+            ]?.name) ||
+          "—";
     return [{ app, routeName }];
   });
   const usingCount = usingApps.length;

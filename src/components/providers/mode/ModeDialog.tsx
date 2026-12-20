@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
+import { CPA_MANAGED_ROUTE_ID } from "@/lib/api/cpa";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { logFrontendInfo } from "@/lib/frontendLogger";
 import { isOfficialAccount } from "@/utils/providerCapabilities";
@@ -53,6 +54,8 @@ interface ModeDialogProps {
   state: ModeDialogState | null;
   active: AppMode;
   providers: Provider[];
+  /** 当前连接的 CPA 网关信息（本地或远程） */
+  cpaTarget?: { isRemote: boolean; endpoint: string };
   /** 直连那家：回到直连后默认落到它 */
   directId: string | null;
   /** 能做本地代理默认线路的供应商 */
@@ -60,7 +63,7 @@ interface ModeDialogProps {
   /** 默认选中：上次的路由目标，没有就用直连那家 */
   defaultPick: string | null;
   onClose: () => void;
-  /** 启用本地代理（选中默认线路） */
+  /** 启用 CPA 网关（非 Desktop 默认传入 `__cpa_managed__`） */
   onEnter: (pick: string) => Promise<void>;
   /** 回到直连（`useProviderId` 见 `exit` 状态） */
   onExit: (useProviderId?: string) => Promise<void>;
@@ -108,6 +111,7 @@ function EnterBody({
   app,
   state,
   providers,
+  cpaTarget,
   eligibleIds,
   defaultPick,
   onClose,
@@ -119,10 +123,14 @@ function EnterBody({
 }) {
   const { t } = useTranslation();
   const appName = APP_DISPLAY_NAME[app];
+  const isDesktop = app === "claude-desktop";
+  const isRemote = cpaTarget?.isRemote === true;
+  const endpoint = cpaTarget?.endpoint || "http://127.0.0.1:8317";
   const eligible = providers.filter((p) => eligibleIds.includes(p.id));
   const hasEligible = eligible.length > 0;
-  const initialPick =
-    defaultPick && eligibleIds.includes(defaultPick)
+  const initialPick = !isDesktop
+    ? CPA_MANAGED_ROUTE_ID
+    : defaultPick && eligibleIds.includes(defaultPick)
       ? defaultPick
       : (eligible[0]?.id ?? "");
   const [pick, setPick] = useState(initialPick);
@@ -136,7 +144,7 @@ function EnterBody({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
-  const pickValid = eligible.some((provider) => provider.id === pick);
+  const pickValid = !isDesktop || eligible.some((provider) => provider.id === pick);
   useEffect(() => {
     if (pickValid) return;
     if (initialPick !== pick) {
@@ -144,20 +152,29 @@ function EnterBody({
     }
   }, [pickValid, initialPick, pick]);
 
-  const notes =
-    app === "claude-desktop"
-      ? [
-          t("mode.dialog.desktopRouteNoteModels"),
-          t("mode.dialog.desktopRouteNoteRestart", { app: appName }),
-          t("mode.dialog.desktopRouteNoteKeepRunning", { app: appName }),
-        ]
-      : [
-          t("mode.dialog.routeNoteFile", {
-            file: CLIENT_FILE[app] ?? "",
-          }),
-          t("mode.dialog.proxyNoteSwitch"),
-          t("mode.dialog.routeNoteKeepRunning"),
-        ];
+  const notes = isDesktop
+    ? [
+        t("mode.dialog.desktopRouteNoteModels"),
+        t("mode.dialog.desktopRouteNoteRestart", { app: appName }),
+        t("mode.dialog.desktopRouteNoteKeepRunning", { app: appName }),
+      ]
+    : [
+        t("cpaGateway.enterDialog.noteFile", {
+          file: CLIENT_FILE[app] ?? "",
+          endpoint,
+          defaultValue: `将 ${CLIENT_FILE[app] ?? "客户端配置"} 指向 ${endpoint}，无需配置任何本地直连供应商。`,
+        }),
+        t("cpaGateway.enterDialog.noteModel", {
+          defaultValue:
+            "进入后可直接从 CPA /v1/models 选择默认模型，或按渠道 prefix/ 指定上游渠道；上游池统一在「CPA 渠道」与「认证中心」管理。",
+        }),
+        isRemote
+          ? t("cpaGateway.enterDialog.noteRemote", {
+              defaultValue:
+                "当前连接远程 CPA，请确保本机网络可访问该远程推理地址；随时可一键切回直连模式。",
+            })
+          : t("mode.dialog.routeNoteKeepRunning"),
+      ];
 
   const confirm = async () => {
     if (!pick || busy) return;
@@ -184,38 +201,75 @@ function EnterBody({
     <div className="space-y-4">
       <div className="space-y-1">
         <DialogTitle className="text-title">
-          {t("mode.dialog.proxyTitle", { app: appName })}
+          {isDesktop
+            ? t("mode.dialog.proxyTitle", { app: appName })
+            : isRemote
+              ? t("cpaGateway.enterDialog.remoteTitle", {
+                  app: appName,
+                  defaultValue: `将 ${appName} 接入远程 CPA 网关？`,
+                })
+              : t("cpaGateway.enterDialog.localTitle", {
+                  app: appName,
+                  defaultValue: `将 ${appName} 接入 CPA 网关？`,
+                })}
         </DialogTitle>
         <DialogDescription className="text-body text-fg-2">
-          {t("mode.dialog.proxyLead")}
+          {isDesktop
+            ? t("mode.dialog.proxyLead")
+            : isRemote
+              ? t("cpaGateway.enterDialog.remoteLead", {
+                  defaultValue:
+                    "请求将直接发往当前已连接的远程 CPA 网关，由远程 CPA 统一调度上游 API Key 渠道与 OAuth 账号池。",
+                })
+              : t("cpaGateway.enterDialog.localLead", {
+                  defaultValue:
+                    "请求将发往本机常驻 CPA 网关，由 CPA 统一调度多 Key 渠道、OAuth 账号池与自动故障冷却。",
+                })}
         </DialogDescription>
       </div>
 
-      <div className="space-y-1.5">
-        <label className="text-caption font-semibold text-fg-2">
-          {pickLabel}
-        </label>
-        {hasEligible ? (
-          <Select value={pick} onValueChange={setPick} disabled={busy}>
-            <SelectTrigger className="h-9" aria-label={pickLabel}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className="z-[70]">
-              {eligible.map((provider) => (
-                <SelectItem key={provider.id} value={provider.id}>
-                  {optionLabel(provider)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : (
-          <p className="m-0 rounded-control border border-border bg-subtle px-3 py-2 text-caption text-fg-2">
-            {providers.length === 0
-              ? t("mode.dialog.noEligibleEmpty")
-              : t("mode.dialog.noEligibleAllBlocked")}
-          </p>
-        )}
-      </div>
+      {isDesktop ? (
+        <div className="space-y-1.5">
+          <label className="text-caption font-semibold text-fg-2">
+            {pickLabel}
+          </label>
+          {hasEligible ? (
+            <Select value={pick} onValueChange={setPick} disabled={busy}>
+              <SelectTrigger className="h-9" aria-label={pickLabel}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="z-[70]">
+                {eligible.map((provider) => (
+                  <SelectItem key={provider.id} value={provider.id}>
+                    {optionLabel(provider)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <p className="m-0 rounded-control border border-border bg-subtle px-3 py-2 text-caption text-fg-2">
+              {providers.length === 0
+                ? t("mode.dialog.noEligibleEmpty")
+                : t("mode.dialog.noEligibleAllBlocked")}
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="rounded-control border border-border bg-subtle/60 px-3.5 py-2.5 text-caption">
+          <div className="text-fg-3">
+            {isRemote
+              ? t("cpaGateway.enterDialog.remoteEndpointLabel", {
+                  defaultValue: "目标远程 CPA 推理地址",
+                })
+              : t("cpaGateway.enterDialog.localEndpointLabel", {
+                  defaultValue: "目标本地常驻 CPA 地址",
+                })}
+          </div>
+          <div className="mt-0.5 break-all font-mono text-body font-medium text-fg-1">
+            {endpoint}
+          </div>
+        </div>
+      )}
 
       <ul className="space-y-1.5 rounded-panel bg-subtle px-4 py-3 text-caption text-fg-2">
         {notes.map((note) => (
@@ -251,10 +305,16 @@ function EnterBody({
           disabled={busy || !pick}
           onClick={() => void confirm()}
         >
-          {hasEligible && busy && (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          )}
-          {t("mode.dialog.confirmProxy")}
+          {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          {isDesktop
+            ? t("mode.dialog.confirmProxy")
+            : isRemote
+              ? t("cpaGateway.enterDialog.confirmRemote", {
+                  defaultValue: "接入远程 CPA",
+                })
+              : t("cpaGateway.enterDialog.confirmLocal", {
+                  defaultValue: "接入 CPA 网关",
+                })}
         </Button>
       </div>
     </div>

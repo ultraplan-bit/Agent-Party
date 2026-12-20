@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import type { Provider } from "@/types";
 import { ModeDialog } from "@/components/providers/mode/ModeDialog";
+import { CPA_MANAGED_ROUTE_ID } from "@/lib/api/cpa";
 
 vi.mock("@/lib/frontendLogger", () => ({ logFrontendInfo: vi.fn() }));
 
@@ -30,21 +31,29 @@ const renderDialog = (
   return props;
 };
 
-describe("ModeDialog enter Local Proxy", () => {
-  it("confirms entering Local Proxy with the preselected default provider", async () => {
+describe("ModeDialog enter CPA Gateway", () => {
+  it("confirms entering CPA Gateway directly without requiring local providers", async () => {
     const props = renderDialog({
       state: { kind: "enter" },
       active: "direct",
+      providers: [],
+      directId: null,
+      eligibleIds: [],
+      defaultPick: null,
+      cpaTarget: { isRemote: true, endpoint: "https://cpa.remote.example" },
     });
 
-    expect(screen.getByText("mode.dialog.proxyTitle")).toBeInTheDocument();
-    const confirm = screen.getByRole("button", {
-      name: "mode.dialog.confirmProxy",
-    });
+    expect(
+      screen.getByText("将 Claude Code 接入远程 CPA 网关？"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("https://cpa.remote.example")).toBeInTheDocument();
+    const confirm = screen.getByRole("button", { name: "接入远程 CPA" });
     expect(confirm).not.toBeDisabled();
     fireEvent.click(confirm);
 
-    await waitFor(() => expect(props.onEnter).toHaveBeenCalledWith("deepseek"));
+    await waitFor(() =>
+      expect(props.onEnter).toHaveBeenCalledWith(CPA_MANAGED_ROUTE_ID),
+    );
     expect(props.onClose).toHaveBeenCalled();
   });
 
@@ -61,8 +70,9 @@ describe("ModeDialog enter Local Proxy", () => {
     expect(props.onClose).toHaveBeenCalled();
   });
 
-  it("explains empty providers and disables entering Local Proxy", () => {
+  it("explains empty providers and disables entering proxy for Claude Desktop", () => {
     renderDialog({
+      app: "claude-desktop",
       state: { kind: "enter" },
       active: "direct",
       providers: [],
@@ -78,8 +88,9 @@ describe("ModeDialog enter Local Proxy", () => {
     ).toBeDisabled();
   });
 
-  it("explains when all providers are blocked from routing", () => {
+  it("explains when all providers are blocked from routing for Claude Desktop", () => {
     renderDialog({
+      app: "claude-desktop",
       state: { kind: "enter" },
       active: "direct",
       providers: [provider("official", "Claude Official")],
@@ -96,12 +107,12 @@ describe("ModeDialog enter Local Proxy", () => {
     ).toBeDisabled();
   });
 
-  it("syncs default selection when eligible providers arrive after the dialog opens", async () => {
+  it("syncs default selection when eligible providers arrive after the dialog opens for Claude Desktop", async () => {
     const onEnter = vi.fn().mockResolvedValue(undefined);
     const onClose = vi.fn();
     const state = { kind: "enter" as const };
     const baseProps: ComponentProps<typeof ModeDialog> = {
-      app: "claude",
+      app: "claude-desktop",
       state,
       active: "direct",
       providers: [],

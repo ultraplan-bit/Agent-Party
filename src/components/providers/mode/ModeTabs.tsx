@@ -50,6 +50,7 @@ const CONNECTION_TONE: Record<ConnectionMode, { text: string; dot: string }> = {
 
 interface ModeTabsProps {
   active: ConnectionMode;
+  proxyLabel?: string;
   supportsStack?: boolean;
   supportsFailover?: boolean;
   pending?: boolean;
@@ -60,11 +61,12 @@ interface ModeTabsProps {
 }
 
 /**
- * 二态连接模式切换条（直连 / 本地代理）：点未激活的一侧直接触发切换确认，
+ * 二态连接模式切换条（直连 / CPA 网关）：点未激活的一侧直接触发切换确认，
  * 不再有「点标签预览 → 点横幅 → 弹窗确认」三段跳。
  */
 export function ModeTabs({
   active,
+  proxyLabel,
   supportsStack = false,
   supportsFailover = false,
   pending = false,
@@ -78,6 +80,8 @@ export function ModeTabs({
     '[aria-pressed="true"]',
     active,
   );
+  const labelFor = (mode: ConnectionMode) =>
+    mode === "proxy" && proxyLabel ? proxyLabel : t(`mode.names.${mode}`);
 
   return (
     <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-3 px-6 pt-3">
@@ -116,7 +120,7 @@ export function ModeTabs({
                 strokeWidth={2}
                 aria-hidden="true"
               />
-              {t(`mode.names.${mode}`)}
+              {labelFor(mode)}
               {isActive && (
                 <span
                   aria-label={t("mode.active")}
@@ -168,7 +172,7 @@ export function ModeTabs({
                 />
                 <span className="min-w-0 flex-1 space-y-1.5">
                   <span className="flex items-center justify-between gap-2 text-sm font-semibold">
-                    {t("mode.names." + mode)}
+                    {labelFor(mode)}
                     {current ? (
                       <span
                         className={cn(

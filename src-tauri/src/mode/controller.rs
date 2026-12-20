@@ -88,6 +88,9 @@ fn route_provider(
     mode: &ModeState,
 ) -> Result<Option<Provider>, String> {
     match mode.proxy_route.as_deref() {
+        Some(id) if super::cpa_gateway::is_cpa_managed_route(Some(id)) => {
+            super::cpa_gateway::managed_provider(&state.db, app).map(Some)
+        }
         Some(id) => provider(state, app, id),
         None => Ok(None),
     }

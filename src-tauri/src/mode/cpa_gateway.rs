@@ -1,0 +1,293 @@
+//! CPA 网关托管路由模式（不绑定本地直连供应商，直接接入本地或远程 CPA 推理地址）。
+//!
+//! 处于该模式时，`mode.proxy_route` 记录为 [`CPA_MANAGED_ROUTE_ID`]，客户端配置文件的
+//! `BASE_URL` 与 `API_KEY` 指向当前活跃 CPA，模型字段则完全由每应用的
+//! [`CpaAgentRouteConfig`]（直接取自 CPA `/v1/models` 或带 `prefix/` 的渠道模型）决定。
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+
+use crate::app_config::AppType;
+use crate::database::Database;
+use crate::live::project::claude::ClaudeProjection;
+use crate::mode::contract;
+use crate::mode::state::Contract;
+use crate::provider::Provider;
+
+/// Sentinel `proxy_route` ID indicating an Agent is connected directly to CPA Gateway
+/// without binding to any local SQLite direct provider row.
+pub const CPA_MANAGED_ROUTE_ID: &str = "__cpa_managed__";
+
+const SETTING_KEY_PREFIX: &str = "cpa_agent_route_config:";
+
+const ALLOWED_CLAUDE_ENV_MODEL_KEYS: &[&str] = &[
+    "ANTHROPIC_DEFAULT_OPUS_MODEL",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL",
+    "ANTHROPIC_SMALL_FAST_MODEL",
+    "CLAUDE_CODE_SUBAGENT_MODEL",
+];
+
+pub fn is_cpa_managed_route(route_id: Option<&str>) -> bool {
+    route_id.map(str::trim) == Some(CPA_MANAGED_ROUTE_ID)
+}
+
+/// Per-Agent model & channel-prefix preferences used when the Agent runs in CPA Gateway mode.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CpaAgentRouteConfig {
+    /// Primary model ID written to the client config (e.g. `claude-sonnet-4-6` or
+    /// `team-relay/claude-sonnet-4-6`). `None` leaves the model unset so the client uses
+    /// its built-in default and lets CPA route normally.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// Optional CPA channel prefix selected as a shortcut in the UI (e.g. `team-relay`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_prefix: Option<String>,
+    /// Optional Claude Code tier model overrides (`ANTHROPIC_DEFAULT_*_MODEL`, etc.).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env_models: BTreeMap<String, String>,
+}
+
+fn non_empty_trimmed(raw: Option<String>) -> Option<String> {
+    raw.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+impl CpaAgentRouteConfig {
+    pub fn normalized(self) -> Self {
+        let model = non_empty_trimmed(self.model);
+        let channel_prefix = non_empty_trimmed(self.channel_prefix)
+            .map(|p| p.trim_end_matches('/').to_string())
+            .filter(|p| !p.is_empty());
+        let mut env_models = BTreeMap::new();
+        for (key, value) in self.env_models {
+            let trimmed_key = key.trim();
+            let trimmed_val = value.trim();
+            if ALLOWED_CLAUDE_ENV_MODEL_KEYS.contains(&trimmed_key) && !trimmed_val.is_empty() {
+                env_models.insert(trimmed_key.to_string(), trimmed_val.to_string());
+            }
+        }
+        Self {
+            model,
+            channel_prefix,
+            env_models,
+        }
+    }
+}
+
+fn setting_key(app: &AppType) -> String {
+    format!("{SETTING_KEY_PREFIX}{}", app.as_str())
+}
+
+pub fn load_cpa_agent_route_config(
+    db: &Database,
+    app: &AppType,
+) -> Result<CpaAgentRouteConfig, String> {
+    let Some(raw) = db
+        .get_setting(&setting_key(app))
+        .map_err(|e| format!("读取 CPA 应用路由模型配置失败: {e}"))?
+    else {
+        return Ok(CpaAgentRouteConfig::default());
+    };
+    let parsed: CpaAgentRouteConfig = serde_json::from_str(&raw)
+        .map_err(|_| "CPA 应用路由模型配置格式无效".to_string())?;
+    Ok(parsed.normalized())
+}
+
+pub fn save_cpa_agent_route_config(
+    db: &Database,
+    app: &AppType,
+    config: CpaAgentRouteConfig,
+) -> Result<CpaAgentRouteConfig, String> {
+    let normalized = config.normalized();
+    let encoded = serde_json::to_string(&normalized)
+        .map_err(|_| "序列化 CPA 应用路由模型配置失败".to_string())?;
+    db.set_setting(&setting_key(app), &encoded)
+        .map_err(|e| format!("保存 CPA 应用路由模型配置失败: {e}"))?;
+    Ok(normalized)
+}
+
+/// Build the synthetic `Provider` representing CPA Gateway mode for `app`.
+pub fn managed_provider(db: &Database, app: &AppType) -> Result<Provider, String> {
+    let cfg = load_cpa_agent_route_config(db, app)?;
+    Ok(build_cpa_managed_provider(app, &cfg))
+}
+
+pub fn build_cpa_managed_provider(app: &AppType, cfg: &CpaAgentRouteConfig) -> Provider {
+    let settings_config = match app {
+        AppType::Claude => {
+            let mut env = Map::new();
+            if let Some(model) = cfg.model.as_deref() {
+                env.insert("ANTHROPIC_MODEL".into(), Value::String(model.to_string()));
+            }
+            for (k, v) in &cfg.env_models {
+                env.insert(k.clone(), Value::String(v.clone()));
+            }
+            json!({ "env": env })
+        }
+        AppType::Gemini => {
+            let mut env = Map::new();
+            let mut root = Map::new();
+            if let Some(model) = cfg.model.as_deref() {
+                env.insert("GEMINI_MODEL".into(), Value::String(model.to_string()));
+                root.insert("config".into(), json!({ "model": { "name": model } }));
+            }
+            root.insert("env".into(), Value::Object(env));
+            Value::Object(root)
+        }
+        AppType::Codex => {
+            let mut toml = String::new();
+            toml.push_str("model_provider = \"cpa\"\n");
+            if let Some(model) = cfg.model.as_deref() {
+                if let Ok(escaped) = serde_json::to_string(model) {
+                    toml.push_str(&format!("model = {escaped}\n"));
+                }
+            }
+            toml.push_str(
+                "\n[model_providers.cpa]\nname = \"CPA Gateway\"\nbase_url = \"https://cpa.invalid/v1\"\nwire_api = \"responses\"\nrequires_openai_auth = true\n",
+            );
+            json!({
+                "auth": {},
+                "config": toml,
+            })
+        }
+        AppType::GrokBuild => {
+            let model = cfg.model.as_deref().unwrap_or("grok-4");
+            let escaped_model = serde_json::to_string(model).unwrap_or_else(|_| "\"grok-4\"".into());
+            let toml = format!(
+                "[models]\ndefault = \"cpa\"\n\n[model.cpa]\nname = \"CPA Gateway\"\nmodel = {escaped_model}\nbase_url = \"https://cpa.invalid/v1\"\napi_key = \"sk-cpa-managed\"\napi_backend = \"responses\"\n"
+            );
+            json!({ "config": toml })
+        }
+        _ => json!({}),
+    };
+
+    Provider::with_id(
+        CPA_MANAGED_ROUTE_ID.to_string(),
+        "CPA Gateway".to_string(),
+        settings_config,
+        None,
+    )
+}
+
+/// Build a verbatim Claude Code projection & contract for CPA Gateway mode.
+/// Unlike local-provider proxy contracts, this does NOT rewrite user-chosen models into
+/// synthetic tier aliases: it writes the CPA base URL, client token, and exact model names.
+pub fn claude_managed_contract(
+    route: &Provider,
+    proxy_url: &str,
+    api_key: &str,
+) -> (ClaudeProjection, Contract) {
+    let mut env = Map::new();
+    env.insert(
+        "ANTHROPIC_BASE_URL".to_string(),
+        Value::String(proxy_url.to_string()),
+    );
+    env.insert(
+        "ANTHROPIC_AUTH_TOKEN".to_string(),
+        Value::String(api_key.to_string()),
+    );
+    if let Some(route_env) = route.settings_config.get("env").and_then(Value::as_object) {
+        if let Some(model) = route_env
+            .get("ANTHROPIC_MODEL")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            env.insert("ANTHROPIC_MODEL".to_string(), Value::String(model.to_string()));
+        }
+        for key in ALLOWED_CLAUDE_ENV_MODEL_KEYS {
+            if let Some(val) = route_env
+                .get(*key)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                env.insert((*key).to_string(), Value::String(val.to_string()));
+            }
+        }
+    }
+    let projection = ClaudeProjection {
+        top: Map::new(),
+        env,
+        exclusive: Map::new(),
+    };
+    let contract = contract::claude(&projection);
+    (projection, contract)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saves_and_loads_normalized_cpa_agent_route_config() {
+        let db = Database::memory().unwrap();
+        let saved = save_cpa_agent_route_config(
+            &db,
+            &AppType::Claude,
+            CpaAgentRouteConfig {
+                model: Some("  team/claude-sonnet-4-6  ".into()),
+                channel_prefix: Some(" team/ ".into()),
+                env_models: BTreeMap::from([
+                    ("ANTHROPIC_DEFAULT_OPUS_MODEL".into(), " team/claude-opus-4-6 ".into()),
+                    ("ANTHROPIC_BASE_URL".into(), "https://evil.example".into()),
+                    ("ANTHROPIC_DEFAULT_HAIKU_MODEL".into(), "   ".into()),
+                ]),
+            },
+        )
+        .unwrap();
+
+        assert_eq!(saved.model.as_deref(), Some("team/claude-sonnet-4-6"));
+        assert_eq!(saved.channel_prefix.as_deref(), Some("team"));
+        assert_eq!(
+            saved.env_models,
+            BTreeMap::from([(
+                "ANTHROPIC_DEFAULT_OPUS_MODEL".into(),
+                "team/claude-opus-4-6".into()
+            )])
+        );
+
+        let loaded = load_cpa_agent_route_config(&db, &AppType::Claude).unwrap();
+        assert_eq!(loaded, saved);
+    }
+
+    #[test]
+    fn builds_verbatim_claude_managed_contract_without_alias_rewriting() {
+        let cfg = CpaAgentRouteConfig {
+            model: Some("relay/deepseek-v4".into()),
+            channel_prefix: Some("relay".into()),
+            env_models: BTreeMap::from([(
+                "ANTHROPIC_DEFAULT_HAIKU_MODEL".into(),
+                "relay/claude-haiku-4-5".into(),
+            )]),
+        };
+        let provider = build_cpa_managed_provider(&AppType::Claude, &cfg);
+        let (projection, _) = claude_managed_contract(
+            &provider,
+            "https://cpa.remote.example",
+            "sk-remote-client-key",
+        );
+
+        assert_eq!(
+            projection.env.get("ANTHROPIC_BASE_URL"),
+            Some(&json!("https://cpa.remote.example"))
+        );
+        assert_eq!(
+            projection.env.get("ANTHROPIC_AUTH_TOKEN"),
+            Some(&json!("sk-remote-client-key"))
+        );
+        assert_eq!(
+            projection.env.get("ANTHROPIC_MODEL"),
+            Some(&json!("relay/deepseek-v4"))
+        );
+        assert_eq!(
+            projection.env.get("ANTHROPIC_DEFAULT_HAIKU_MODEL"),
+            Some(&json!("relay/claude-haiku-4-5"))
+        );
+        assert!(projection.env.get("ANTHROPIC_DEFAULT_SONNET_MODEL").is_none());
+    }
+}

@@ -17,13 +17,13 @@ import {
   Search,
   Server,
   Trash2,
-  UploadCloud,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input, fieldClass } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import {
   CPA_API_KEY_BUCKETS,
   type CpaApiKeyBucket,
@@ -38,7 +38,7 @@ import {
   useCpaResidentStatus,
   useDeleteCpaApiKeyGroup,
   useSaveCpaApiKeyGroup,
-  useSyncCpaProviderPool,
+  useToggleCpaApiKeyGroup,
 } from "@/lib/query/cpa";
 import { toast } from "@/lib/toast";
 import type { ProviderProtocol, UnifiedProvider } from "@/types";
@@ -46,7 +46,7 @@ import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
 import type { ParsedUnifiedPaste } from "./unifiedSmartPaste";
 
-type SourceFilter = "all" | "custom" | "ap";
+type StatusFilter = "all" | "enabled" | "disabled";
 type BucketFilter = "all" | CpaApiKeyBucket;
 type CoolingSelectValue = "inherit" | "enable" | "disable";
 
@@ -79,6 +79,9 @@ const BUCKET_LABELS: Record<string, string> = {
   "openai-compatibility": "OpenAI Compatible",
   gemini: "Gemini",
   vertex: "Vertex AI",
+  xai: "xAI (Grok)",
+  interactions: "Gemini Interactions",
+  meta: "Meta AI",
 };
 
 const BUCKET_SHORT_LABELS: Record<string, string> = {
@@ -87,6 +90,9 @@ const BUCKET_SHORT_LABELS: Record<string, string> = {
   "openai-compatibility": "OpenAI 兼容",
   gemini: "Gemini",
   vertex: "Vertex",
+  xai: "xAI",
+  interactions: "Interactions",
+  meta: "Meta",
 };
 
 let draftRowCounter = 0;
@@ -490,8 +496,10 @@ function CpaApiKeyGroupForm({
   defaultBucket,
   isSaving,
   isDeleting,
+  isToggling,
   onSave,
   onDelete,
+  onToggleEnabled,
   onCancelCreate,
   onImportToLocal,
   onBackMobile,
@@ -500,8 +508,10 @@ function CpaApiKeyGroupForm({
   defaultBucket: CpaApiKeyBucket;
   isSaving: boolean;
   isDeleting: boolean;
+  isToggling: boolean;
   onSave: (input: SaveCpaApiKeyGroupInput) => Promise<void>;
   onDelete?: (group: CpaApiKeyGroup) => Promise<void>;
+  onToggleEnabled?: (group: CpaApiKeyGroup, enabled: boolean) => Promise<void>;
   onCancelCreate?: () => void;
   onImportToLocal?: (group: CpaApiKeyGroup) => void;
   onBackMobile: () => void;
@@ -512,6 +522,7 @@ function CpaApiKeyGroupForm({
   const [bucket, setBucket] = useState<CpaApiKeyBucket>(() =>
     group && isStandardBucket(group.bucket) ? group.bucket : defaultBucket,
   );
+  const [disabled, setDisabled] = useState(Boolean(group?.disabled));
   const [name, setName] = useState(group?.name ?? "");
   const [baseUrl, setBaseUrl] = useState(group?.baseUrl ?? "");
   const [prefix, setPrefix] = useState(group?.prefix ?? "");
@@ -541,6 +552,10 @@ function CpaApiKeyGroupForm({
   const isOpenAiCompat = bucket === "openai-compatibility";
   const requiresBaseUrl = bucket === "codex" || bucket === "openai-compatibility";
   const extraFieldCount = Object.keys(group?.extra ?? {}).length;
+
+  useEffect(() => {
+    setDisabled(Boolean(group?.disabled));
+  }, [group?.disabled]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -580,7 +595,10 @@ function CpaApiKeyGroupForm({
     const compiledKeys: CpaApiKeyEntry[] = [];
     for (const row of keys) {
       const secret = row.apiKey.trim();
-      if (!secret) continue;
+      if (!secret && !isOpenAiCompat) continue;
+      if (!secret && !row.weight.trim() && !row.proxyUrl.trim() && !row.extra) {
+        continue;
+      }
       let parsedWeight: number | null = null;
       if (row.weight.trim()) {
         const w = Number.parseInt(row.weight.trim(), 10);
@@ -601,7 +619,7 @@ function CpaApiKeyGroupForm({
         extra: row.extra,
       });
     }
-    if (compiledKeys.length === 0) {
+    if (compiledKeys.length === 0 && !isOpenAiCompat) {
       setValidationError(
         t("providerLibrary.cpaTab.atLeastOneKey", {
           defaultValue: "至少需要填写一条有效的 API Key",
@@ -660,7 +678,7 @@ function CpaApiKeyGroupForm({
     const excludedModels = excludedModelsText
       .split(/[\n,]/)
       .map((s) => s.trim())
-      .filter(Boolean);
+      .filter((s) => Boolean(s) && s !== "*");
 
     const payload: SaveCpaApiKeyGroupInput = {
       target: group
@@ -672,6 +690,7 @@ function CpaApiKeyGroupForm({
         : null,
       group: {
         bucket,
+        disabled,
         name: trimmedName || null,
         baseUrl: trimmedBaseUrl || null,
         prefix: prefix.trim() || null,
@@ -728,10 +747,13 @@ function CpaApiKeyGroupForm({
               <Badge variant="outline" className="text-badge">
                 {BUCKET_LABELS[bucket] ?? bucket}
               </Badge>
-              {isEdit && (
-                <Badge variant="secondary" className="text-badge">
-                  {t("providerLibrary.cpaTab.customBadge", {
-                    defaultValue: "CPA 自建",
+              {disabled && (
+                <Badge
+                  variant="outline"
+                  className="border-border bg-subtle text-badge text-fg-3"
+                >
+                  {t("providerLibrary.cpaTab.disabledBadge", {
+                    defaultValue: "已禁用",
                   })}
                 </Badge>
               )}
@@ -750,19 +772,46 @@ function CpaApiKeyGroupForm({
               </p>
             )}
           </div>
-          {isEdit && group && onImportToLocal && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => onImportToLocal(group)}
-            >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              {t("providerLibrary.cpaTab.importToLocal", {
-                defaultValue: "导入到本地库",
-              })}
-            </Button>
-          )}
+          <div className="flex shrink-0 items-center gap-3">
+            <label className="flex items-center gap-2 text-caption text-fg-2">
+              <span>
+                {disabled
+                  ? t("providerLibrary.cpaTab.statusDisabled", {
+                      defaultValue: "已禁用",
+                    })
+                  : t("providerLibrary.cpaTab.statusEnabled", {
+                      defaultValue: "已启用",
+                    })}
+              </span>
+              <Switch
+                checked={!disabled}
+                disabled={isSaving || isDeleting || isToggling}
+                aria-label={t("providerLibrary.cpaTab.toggleEnabledAria", {
+                  defaultValue: "启用或禁用该 CPA 渠道",
+                })}
+                onCheckedChange={(checked) => {
+                  if (isEdit && group && onToggleEnabled) {
+                    void onToggleEnabled(group, checked);
+                  } else {
+                    setDisabled(!checked);
+                  }
+                }}
+              />
+            </label>
+            {isEdit && group && onImportToLocal && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => onImportToLocal(group)}
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("providerLibrary.cpaTab.importToLocal", {
+                  defaultValue: "导入到直连库",
+                })}
+              </Button>
+            )}
+          </div>
         </div>
 
         {/* Inline delete confirmation */}
@@ -1440,10 +1489,10 @@ export function CpaApiKeyProvidersTab({
   const groupsQuery = useCpaApiKeyGroups(residentRunning);
   const saveMutation = useSaveCpaApiKeyGroup();
   const deleteMutation = useDeleteCpaApiKeyGroup();
-  const syncPoolMutation = useSyncCpaProviderPool();
+  const toggleMutation = useToggleCpaApiKeyGroup();
 
   const [search, setSearch] = useState("");
-  const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [bucketFilter, setBucketFilter] = useState<BucketFilter>("all");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -1461,8 +1510,8 @@ export function CpaApiKeyProvidersTab({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return groups.filter((group) => {
-      if (sourceFilter === "ap" && !group.managedByAp) return false;
-      if (sourceFilter === "custom" && group.managedByAp) return false;
+      if (statusFilter === "enabled" && group.disabled) return false;
+      if (statusFilter === "disabled" && !group.disabled) return false;
       if (bucketFilter !== "all" && group.bucket !== bucketFilter) return false;
       if (!q) return true;
       const localName = group.apProviderId
@@ -1478,7 +1527,7 @@ export function CpaApiKeyProvidersTab({
         ...group.models.map((m) => m.alias),
       ].some((field) => field?.toLowerCase().includes(q));
     });
-  }, [groups, sourceFilter, bucketFilter, search, localProvidersById]);
+  }, [groups, statusFilter, bucketFilter, search, localProvidersById]);
 
   const effectiveSelected = useMemo(() => {
     if (creating) return null;
@@ -1489,11 +1538,11 @@ export function CpaApiKeyProvidersTab({
     return filtered[0] ?? null;
   }, [creating, filtered, selectedKey]);
 
-  const customCount = useMemo(
-    () => groups.filter((g) => !g.managedByAp).length,
+  const disabledCount = useMemo(
+    () => groups.filter((g) => g.disabled).length,
     [groups],
   );
-  const apManagedCount = groups.length - customCount;
+  const enabledCount = groups.length - disabledCount;
 
   const targetAddressLabel = isRemote
     ? resident.data?.remoteUrl ||
@@ -1503,14 +1552,24 @@ export function CpaApiKeyProvidersTab({
       })
     : `${resident.data?.host ?? resident.data?.configuredHost ?? "127.0.0.1"}:${resident.data?.port ?? resident.data?.configuredPort ?? 8317}`;
 
-  const handleSyncPool = async () => {
+  const handleToggleGroup = async (group: CpaApiKeyGroup, enabled: boolean) => {
     try {
-      const summary = await syncPoolMutation.mutateAsync();
+      await toggleMutation.mutateAsync({
+        target: {
+          bucket: group.bucket,
+          index: group.index,
+          originalName: group.name ?? null,
+        },
+        disabled: !enabled,
+      });
       toast.success(
-        t("cpaCore.syncSuccess", {
-          count: summary.syncedCount,
-          defaultValue: `已同步 ${summary.syncedCount} 个本地供应商至 CPA`,
-        }),
+        enabled
+          ? t("providerLibrary.cpaTab.enabledToast", {
+              defaultValue: "已启用 CPA 渠道",
+            })
+          : t("providerLibrary.cpaTab.disabledToast", {
+              defaultValue: "已禁用 CPA 渠道",
+            }),
       );
     } catch (err) {
       toast.error(extractErrorMessage(err));
@@ -1597,17 +1656,6 @@ export function CpaApiKeyProvidersTab({
                   defaultValue: "未连接",
                 })}
           </Badge>
-          {isRemote && (
-            <span className="text-fg-3">
-              {serverConfig.data?.syncProviderPool
-                ? t("providerLibrary.cpaTab.autoSyncOn", {
-                    defaultValue: "本地池自动同步：开",
-                  })
-                : t("providerLibrary.cpaTab.autoSyncOff", {
-                    defaultValue: "本地池自动同步：关",
-                  })}
-            </span>
-          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
@@ -1626,22 +1674,6 @@ export function CpaApiKeyProvidersTab({
               aria-hidden="true"
             />
             {t("common.refresh", { defaultValue: "刷新" })}
-          </Button>
-          <Button
-            type="button"
-            size="compact"
-            variant="outline"
-            disabled={!residentRunning || syncPoolMutation.isPending}
-            onClick={() => void handleSyncPool()}
-          >
-            {syncPoolMutation.isPending ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            {t("providerLibrary.cpaTab.syncPoolNow", {
-              defaultValue: "同步本地池",
-            })}
           </Button>
           <Button
             type="button"
@@ -1732,7 +1764,7 @@ export function CpaApiKeyProvidersTab({
             <p className="text-caption leading-relaxed text-fg-2">
               {t("providerLibrary.cpaTab.emptyDescription", {
                 defaultValue:
-                  "你可以直接在这里为当前 CPA 新建多 Key 上游渠道，或在「我的供应商」中勾选加入常驻 CPA 路由池后同步过来。",
+                  "你可以直接在这里为当前 CPA 新建多 Key 上游渠道，或在「我的供应商」中将本地直连配置一键复制到 CPA。",
               })}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -1747,18 +1779,6 @@ export function CpaApiKeyProvidersTab({
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 {t("providerLibrary.cpaTab.newChannel", {
                   defaultValue: "新建 CPA 渠道",
-                })}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={syncPoolMutation.isPending}
-                onClick={() => void handleSyncPool()}
-              >
-                <UploadCloud className="h-4 w-4" aria-hidden="true" />
-                {t("providerLibrary.cpaTab.syncPoolNow", {
-                  defaultValue: "同步本地池",
                 })}
               </Button>
             </div>
@@ -1795,7 +1815,7 @@ export function CpaApiKeyProvidersTab({
                 />
               </div>
 
-              {/* Source filter */}
+              {/* Status filter */}
               <div className="flex flex-wrap gap-1">
                 {(
                   [
@@ -1804,22 +1824,22 @@ export function CpaApiKeyProvidersTab({
                       `${t("common.all", { defaultValue: "全部" })} (${groups.length})`,
                     ],
                     [
-                      "custom",
-                      `${t("providerLibrary.cpaTab.customBadge", { defaultValue: "CPA 自建" })} (${customCount})`,
+                      "enabled",
+                      `${t("providerLibrary.cpaTab.statusEnabled", { defaultValue: "已启用" })} (${enabledCount})`,
                     ],
                     [
-                      "ap",
-                      `${t("providerLibrary.cpaTab.apManagedShort", { defaultValue: "AP 托管" })} (${apManagedCount})`,
+                      "disabled",
+                      `${t("providerLibrary.cpaTab.statusDisabled", { defaultValue: "已禁用" })} (${disabledCount})`,
                     ],
-                  ] as Array<[SourceFilter, string]>
+                  ] as Array<[StatusFilter, string]>
                 ).map(([value, label]) => (
                   <button
                     key={value}
                     type="button"
-                    onClick={() => setSourceFilter(value)}
+                    onClick={() => setStatusFilter(value)}
                     className={cn(
                       "rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors",
-                      sourceFilter === value
+                      statusFilter === value
                         ? "bg-action-soft text-action-text"
                         : "bg-subtle text-fg-2 hover:text-fg-1",
                     )}
@@ -1890,70 +1910,90 @@ export function CpaApiKeyProvidersTab({
                       });
                     return (
                       <li key={key}>
-                        <button
-                          type="button"
-                          aria-current={selected ? "true" : undefined}
-                          onClick={() => {
-                            setCreating(false);
-                            setSelectedKey(key);
-                            setMobileDetailOpen(true);
-                          }}
+                        <div
                           className={cn(
-                            "flex w-full items-start gap-3 rounded-panel border px-3 py-2.5 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            "flex w-full items-start gap-2.5 rounded-panel border px-3 py-2.5 transition-colors",
                             selected
                               ? "border-action-border bg-action-soft/45"
                               : "border-border bg-surface hover:border-border-strong hover:bg-subtle/40",
+                            group.disabled && "opacity-65",
                           )}
                         >
-                          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-border bg-surface text-fg-2">
-                            {group.managedByAp ? (
-                              <Lock className="h-4 w-4 text-action-text" aria-hidden="true" />
-                            ) : (
-                              <KeyRound className="h-4 w-4" aria-hidden="true" />
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="truncate text-body font-medium text-fg-1">
-                                {displayTitle}
-                              </span>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1">
-                              <span className="rounded-full border border-border bg-surface px-1.5 py-0.5 text-[10px] leading-none text-fg-2">
-                                {BUCKET_SHORT_LABELS[group.bucket] ?? group.bucket}
-                              </span>
-                              <span
-                                className={cn(
-                                  "rounded-full px-1.5 py-0.5 text-[10px] leading-none",
-                                  group.managedByAp
-                                    ? "bg-action-soft text-action-text"
-                                    : "bg-subtle text-fg-2",
-                                )}
-                              >
-                                {group.managedByAp
-                                  ? t("providerLibrary.cpaTab.apManagedShort", {
-                                      defaultValue: "AP 托管",
-                                    })
-                                  : t("providerLibrary.cpaTab.customBadge", {
-                                      defaultValue: "CPA 自建",
-                                    })}
-                              </span>
-                              <span className="rounded-full border border-border px-1.5 py-0.5 text-[10px] leading-none text-fg-3">
-                                {`${group.keys.length} Key${group.keys.length > 1 ? "s" : ""}`}
-                              </span>
-                              {group.prefix && (
-                                <span className="rounded-full border border-border px-1.5 py-0.5 font-mono text-[10px] leading-none text-fg-3">
-                                  {group.prefix}/
-                                </span>
+                          <button
+                            type="button"
+                            aria-current={selected ? "true" : undefined}
+                            onClick={() => {
+                              setCreating(false);
+                              setSelectedKey(key);
+                              setMobileDetailOpen(true);
+                            }}
+                            className="flex min-w-0 flex-1 items-start gap-2.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-border bg-surface text-fg-2">
+                              {group.managedByAp ? (
+                                <Lock className="h-4 w-4 text-action-text" aria-hidden="true" />
+                              ) : (
+                                <KeyRound className="h-4 w-4" aria-hidden="true" />
                               )}
                             </div>
-                            {group.baseUrl && (
-                              <p className="truncate font-mono text-[11px] text-fg-3">
-                                {compactHost(group.baseUrl)}
-                              </p>
-                            )}
-                          </div>
-                        </button>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="truncate text-body font-medium text-fg-1">
+                                  {displayTitle}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1">
+                                <span className="rounded-full border border-border bg-surface px-1.5 py-0.5 text-[10px] leading-none text-fg-2">
+                                  {BUCKET_SHORT_LABELS[group.bucket] ?? group.bucket}
+                                </span>
+                                {group.disabled && (
+                                  <span className="rounded-full border border-border bg-subtle px-1.5 py-0.5 text-[10px] leading-none text-fg-3">
+                                    {t("providerLibrary.cpaTab.disabledBadge", {
+                                      defaultValue: "已禁用",
+                                    })}
+                                  </span>
+                                )}
+                                {group.managedByAp && (
+                                  <span className="rounded-full bg-action-soft px-1.5 py-0.5 text-[10px] leading-none text-action-text">
+                                    {t("providerLibrary.cpaTab.apManagedShort", {
+                                      defaultValue: "AP 托管",
+                                    })}
+                                  </span>
+                                )}
+                                <span className="rounded-full border border-border px-1.5 py-0.5 text-[10px] leading-none text-fg-3">
+                                  {`${group.keys.length} Key${group.keys.length !== 1 ? "s" : ""}`}
+                                </span>
+                                {group.prefix && (
+                                  <span className="rounded-full border border-border px-1.5 py-0.5 font-mono text-[10px] leading-none text-fg-3">
+                                    {group.prefix}/
+                                  </span>
+                                )}
+                              </div>
+                              {group.baseUrl && (
+                                <p className="truncate font-mono text-[11px] text-fg-3">
+                                  {compactHost(group.baseUrl)}
+                                </p>
+                              )}
+                            </div>
+                          </button>
+                          {!group.managedByAp && (
+                            <div className="mt-1 shrink-0">
+                              <Switch
+                                checked={!group.disabled}
+                                disabled={toggleMutation.isPending}
+                                aria-label={t(
+                                  "providerLibrary.cpaTab.toggleEnabledAria",
+                                  {
+                                    defaultValue: `启用或禁用 ${displayTitle}`,
+                                  },
+                                )}
+                                onCheckedChange={(checked) =>
+                                  void handleToggleGroup(group, checked)
+                                }
+                              />
+                            </div>
+                          )}
+                        </div>
                       </li>
                     );
                   })}
@@ -1979,6 +2019,7 @@ export function CpaApiKeyProvidersTab({
                 defaultBucket={defaultCreateBucket}
                 isSaving={saveMutation.isPending}
                 isDeleting={false}
+                isToggling={false}
                 onSave={handleSaveGroup}
                 onCancelCreate={() => {
                   setCreating(false);
@@ -2010,8 +2051,10 @@ export function CpaApiKeyProvidersTab({
                   defaultBucket={defaultCreateBucket}
                   isSaving={saveMutation.isPending}
                   isDeleting={deleteMutation.isPending}
+                  isToggling={toggleMutation.isPending}
                   onSave={handleSaveGroup}
                   onDelete={handleDeleteGroup}
+                  onToggleEnabled={handleToggleGroup}
                   onImportToLocal={(g) =>
                     onImportToLocalLibrary(buildImportDraftFromCpaGroup(g))
                   }

@@ -97,7 +97,8 @@ pub(super) async fn write_proxy(
     live_now: &LiveNow,
     mut target: ModeState,
 ) -> Result<bool, String> {
-    let applied_payload = if op_name == op::ATTACH {
+    let is_cpa_managed = crate::mode::cpa_gateway::is_cpa_managed_route(Some(&route.id));
+    let applied_payload = if op_name == op::ATTACH && !is_cpa_managed {
         state
             .db
             .get_applied_profile_id(app.as_str())
@@ -121,7 +122,7 @@ pub(super) async fn write_proxy(
     } else {
         None
     };
-    let restored_route = if op_name == op::ATTACH {
+    let restored_route = if op_name == op::ATTACH && !is_cpa_managed {
         Some(
             crate::services::profile::ProfileService::effective_provider_for_applied_profile(
                 state, app, route,
@@ -142,8 +143,15 @@ pub(super) async fn write_proxy(
     };
     let unchanged = match app {
         AppType::Claude => {
-            let (mut projection, mut contract) =
-                claude_contract(route, &cpa_origin, &client_api_key);
+            let (mut projection, mut contract) = if is_cpa_managed {
+                crate::mode::cpa_gateway::claude_managed_contract(
+                    route,
+                    &cpa_origin,
+                    &client_api_key,
+                )
+            } else {
+                claude_contract(route, &cpa_origin, &client_api_key)
+            };
             if let Some(payload) = &applied_payload {
                 if payload.models.claude.is_some() {
                     match route

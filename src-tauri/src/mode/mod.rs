@@ -3,6 +3,7 @@
 
 pub mod contract;
 pub mod controller;
+pub mod cpa_gateway;
 pub mod current;
 pub mod operation;
 pub mod state;
