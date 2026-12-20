@@ -230,64 +230,6 @@ pub(crate) fn provider(
     Ok(provider)
 }
 
-/// 解析项目级 CPA 路由 / 聚合所需的统一供应商列表（主路由在首位）。
-pub(crate) fn proxy_members(
-    db: &crate::database::Database,
-    payload: &ProfilePayload,
-) -> Result<Vec<Provider>, AppError> {
-    let mut seen = std::collections::HashSet::new();
-    let mut ids = Vec::new();
-    if let Some(primary) = payload
-        .providers
-        .claude
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        if seen.insert(primary.to_string()) {
-            ids.push(primary.to_string());
-        }
-    }
-    if let Some(members) = payload.claude_project_proxy_members.as_ref() {
-        for member in members {
-            let trimmed = member.trim();
-            if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
-                ids.push(trimmed.to_string());
-            }
-        }
-    }
-    if ids.is_empty() {
-        return Err(AppError::InvalidInput(
-            "Claude Code 项目本地路由 / 聚合：请至少选择一个供应商".into(),
-        ));
-    }
-    let mut providers = Vec::with_capacity(ids.len());
-    for id in ids {
-        let unified = db
-            .get_unified_provider(&id)?
-            .ok_or_else(|| AppError::InvalidInput(format!("项目路由供应商已删除: {id}")))?;
-        let compat = crate::provider::adapter::check_compatibility(
-            &unified,
-            &AppType::Claude,
-            crate::provider::TargetMode::ProjectProxy,
-        );
-        if !compat.compatible {
-            return Err(AppError::InvalidInput(
-                compat
-                    .reason
-                    .unwrap_or_else(|| format!("供应商「{}」不支持项目本地路由", unified.name)),
-            ));
-        }
-        let binding = db.get_provider_app_binding(&id, &AppType::Claude)?;
-        providers.push(crate::provider::adapter::compile_for_app(
-            &unified,
-            &AppType::Claude,
-            binding.as_ref(),
-        ));
-    }
-    Ok(providers)
-}
-
 fn block_on_cpa_future<F: std::future::Future>(future: F) -> F::Output {
     if let Ok(handle) = tokio::runtime::Handle::try_current() {
         match handle.runtime_flavor() {
@@ -306,30 +248,23 @@ fn block_on_cpa_future<F: std::future::Future>(future: F) -> F::Output {
     }
 }
 
-/// 为项目级 CPA 路由构造写入 `.claude/settings.local.json` 的连接描述符：
+/// 为项目级 CPA 网关路由构造写入 `.claude/settings.local.json` 的连接描述符：
 /// 本地模式指向本机常驻 CPA（默认 `http://127.0.0.1:8317`）并写入项目专属访问 Key（`sk-ap-project-...`）；
 /// 远程模式指向远程 CPA 推理地址并写入配置或自动读取的远程访问密钥。
+/// 不绑定任何本地直连供应商库条目。
 pub(super) fn proxy_connection_provider(
     state: &AppState,
     profile_id: &str,
-    payload: &ProfilePayload,
-) -> Result<(Provider, Vec<Provider>), AppError> {
-    let members = proxy_members(state.db.as_ref(), payload)?;
+) -> Result<Provider, AppError> {
     let (cpa_origin, _) = block_on_cpa_future(state.proxy_service.build_proxy_urls())
-        .map_err(|error| AppError::Config(format!("无法确定常驻 CPA 地址: {error}")))?;
+        .map_err(|error| AppError::Config(format!("无法确定 CPA 网关地址: {error}")))?;
     let project_key = block_on_cpa_future(state.resident_cpa.ensure_project_key(profile_id))
         .map_err(|error| AppError::Config(format!("生成项目 CPA 访问密钥失败: {error}")))?;
-    let display_name = if members.len() > 1 {
-        format!(
-            "CPA 路由池（{}）",
-            members
-                .iter()
-                .map(|m| m.name.as_str())
-                .collect::<Vec<_>>()
-                .join(" + ")
-        )
+    let is_remote = block_on_cpa_future(state.resident_cpa.server_config()).is_remote();
+    let display_name = if is_remote {
+        "远程 CPA 网关".to_string()
     } else {
-        format!("CPA 路由 · {}", members[0].name)
+        "CPA 网关".to_string()
     };
     let mut env = Map::new();
     env.insert(
@@ -337,40 +272,22 @@ pub(super) fn proxy_connection_provider(
         Value::String(cpa_origin.trim_end_matches('/').to_string()),
     );
     env.insert("ANTHROPIC_AUTH_TOKEN".into(), Value::String(project_key));
-    let synthetic = Provider::with_id(
+    Ok(Provider::with_id(
         format!("project-proxy-{profile_id}"),
         display_name,
         serde_json::json!({ "env": env }),
         None,
-    );
-    Ok((synthetic, members))
+    ))
 }
 
-pub(super) fn model_for_proxy(
-    payload: &ProfilePayload,
-    members: &[Provider],
-) -> Result<Option<String>, AppError> {
-    let selected = payload
+pub(super) fn model_for_proxy(payload: &ProfilePayload) -> Option<String> {
+    payload
         .models
         .claude
         .as_deref()
         .map(str::trim)
-        .filter(|m| !m.is_empty());
-    if let Some(model) = selected {
-        return Ok(Some(model.to_string()));
-    }
-    if let Some(primary) = members.first() {
-        let fallback = primary
-            .settings_config
-            .pointer("/env/ANTHROPIC_MODEL")
-            .and_then(Value::as_str)
-            .or_else(|| primary.settings_config.get("model").and_then(Value::as_str))
-            .map(str::trim)
-            .filter(|m| !m.is_empty())
-            .map(str::to_string);
-        return Ok(fallback);
-    }
-    Ok(None)
+        .filter(|m| !m.is_empty())
+        .map(str::to_string)
 }
 
 pub(super) fn model(payload: &ProfilePayload, provider: &Provider) -> Result<String, AppError> {

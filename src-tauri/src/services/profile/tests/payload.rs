@@ -4,7 +4,6 @@ use super::*;
 fn test_payload_serde_roundtrip() {
     let payload = ProfilePayload {
         claude_project_connection: ClaudeProjectConnection::Direct,
-        claude_project_proxy_members: None,
         native_config: PerApp::default(),
         models: PerApp::default(),
         model_settings: PerApp {

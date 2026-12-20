@@ -30,7 +30,6 @@ impl ProfileService {
         Self::validate_target_scope(profile.target, scope)?;
         let app = &scope.apps()[0];
 
-        let mut normalized_proxy_members: Option<Vec<String>> = None;
         match config.claude_project_connection {
             ClaudeProjectConnection::Direct => {
                 if profile.target != ProfileTarget::Project {
@@ -56,60 +55,22 @@ impl ProfileService {
             ClaudeProjectConnection::Proxy => {
                 if profile.target != ProfileTarget::Project {
                     return Err(AppError::InvalidInput(
-                        "全局方案不能设置项目本地路由".into(),
+                        "全局方案不能设置项目 CPA 路由".into(),
                     ));
                 }
                 if scope != ProfileScope::Claude {
                     return Err(AppError::InvalidInput(
-                        "项目本地路由 / 聚合仅支持 Claude Code".into(),
+                        "项目 CPA 路由仅支持 Claude Code".into(),
                     ));
                 }
-                let mut seen = HashSet::new();
-                let mut members: Vec<String> = config
-                    .claude_project_proxy_members
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|s| s.trim().to_string())
-                    .filter(|s| !s.is_empty() && seen.insert(s.clone()))
-                    .collect();
-                if let Some(pid) = config.provider_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-                    if seen.insert(pid.to_string()) {
-                        members.insert(0, pid.to_string());
-                    }
-                } else if let Some(first) = members.first().cloned() {
-                    config.provider_id = Some(first);
-                }
-                if members.is_empty() {
-                    return Err(AppError::InvalidInput(
-                        "项目本地路由 / 聚合至少需要选择一个供应商".into(),
-                    ));
-                }
-                for member_id in &members {
-                    let unified = state
-                        .db
-                        .get_unified_provider(member_id)?
-                        .ok_or_else(|| AppError::InvalidInput(format!("供应商已不存在: {member_id}")))?;
-                    let compat = crate::provider::adapter::check_compatibility(
-                        &unified,
-                        app,
-                        crate::provider::TargetMode::ProjectProxy,
-                    );
-                    if !compat.compatible {
-                        return Err(AppError::InvalidInput(
-                            compat
-                                .reason
-                                .unwrap_or_else(|| format!("供应商「{}」不支持项目本地路由", unified.name)),
-                        ));
-                    }
-                }
-                normalized_proxy_members = Some(members);
+                // CPA 网关路由与本地直连供应商库完全解耦，不绑定任何本地直连供应商。
+                config.provider_id = None;
             }
             ClaudeProjectConnection::Inherit => {}
         }
 
         if scope == ProfileScope::Claude {
             payload.claude_project_connection = config.claude_project_connection;
-            payload.claude_project_proxy_members = normalized_proxy_members;
         }
         if let Some(native) = config.native_config.as_deref() {
             *payload.native_config.get_mut(app).expect("validated app") =

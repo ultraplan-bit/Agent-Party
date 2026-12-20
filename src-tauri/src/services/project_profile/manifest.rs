@@ -84,10 +84,6 @@ pub(super) fn profile_scope_hash(payload: &ProfilePayload, scope: ProfileScope) 
         snapshot["claudeProjectConnection"] =
             serde_json::to_value(payload.claude_project_connection)
                 .expect("serializable connection mode");
-        if let Some(members) = &payload.claude_project_proxy_members {
-            snapshot["claudeProjectProxyMembers"] =
-                serde_json::to_value(members).expect("serializable proxy members");
-        }
     }
     if let Some(aliases) = payload.project_aliases.get(app) {
         if !aliases.mcp.is_empty() || !aliases.skills.is_empty() {

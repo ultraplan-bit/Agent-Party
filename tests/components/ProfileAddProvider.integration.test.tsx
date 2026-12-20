@@ -142,9 +142,6 @@ describe("Profile provider management integration", () => {
             profile.payload.providers.claude = config.providerId;
             profile.payload.claudeProjectConnection =
               config.claudeProjectConnection;
-            profile.payload.claudeProjectProxyMembers = [
-              ...(config.claudeProjectProxyMembers ?? []),
-            ];
             profile.payload.models!.claude = config.model;
             profile.payload.modelSettings!.claude = config.modelSettings;
             profiles = [profile];
@@ -608,14 +605,13 @@ describe("Profile provider management integration", () => {
       ).toHaveDisplayValue("Project Relay v2"),
     );
 
-    fireEvent.click(button("项目本地路由 / 聚合"));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Global relay" }));
+    fireEvent.click(button("项目 CPA 路由"));
+    expect(screen.queryByLabelText("profiles.editor.provider")).toBeNull();
     await save(2);
     expect(updates()[1][1]).toMatchObject({
       config: {
         claudeProjectConnection: "proxy",
-        providerId: created.id,
-        claudeProjectProxyMembers: [created.id, "global"],
+        providerId: null,
         model: "project-model",
       },
     });
@@ -628,7 +624,6 @@ describe("Profile provider management integration", () => {
     expect(updates()[2][1]).toMatchObject({
       config: {
         claudeProjectConnection: "inherit",
-        claudeProjectProxyMembers: [],
         model: "project-model",
       },
     });

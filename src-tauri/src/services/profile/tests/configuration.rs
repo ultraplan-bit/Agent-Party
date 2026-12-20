@@ -44,7 +44,6 @@ fn manual_profile_edits_are_scoped_and_not_overwritten_by_global_autosave() {
         .unwrap();
     let config = ProfileConfig {
         claude_project_connection: ClaudeProjectConnection::Inherit,
-        claude_project_proxy_members: None,
         native_config: None,
         provider_id: None,
         model: "project-independent-model".to_string(),
@@ -191,7 +190,6 @@ fn claude_project_connection_saves_and_copies_without_credentials_or_cross_agent
     );
     let config = ProfileConfig {
         claude_project_connection: ClaudeProjectConnection::Direct,
-        claude_project_proxy_members: None,
         native_config: None,
         provider_id: Some(provider.id.clone()),
         model: "project-model".into(),
@@ -244,7 +242,6 @@ fn claude_project_connection_saves_and_copies_without_credentials_or_cross_agent
         ProfileScope::Codex,
         ProfileConfig {
             claude_project_connection: ClaudeProjectConnection::Inherit,
-            claude_project_proxy_members: None,
             provider_id: None,
             ..config
         },
@@ -334,7 +331,6 @@ fn claude_project_connection_rejects_invalid_inputs_without_saving() {
             scope,
             ProfileConfig {
                 claude_project_connection: ClaudeProjectConnection::Direct,
-                claude_project_proxy_members: None,
                 native_config: None,
                 provider_id: provider_id.map(str::to_string),
                 model: String::new(),

@@ -3368,11 +3368,8 @@
       "agentPreferenceError": "Bunlar Agent genel ayarlarıdır ({{fields}}). Agent ayarlarından değiştirin ve bu profilin yerel yapılandırmasından kaldırın.",
       "behaviorScopeHint": "Bu bölümde profille birlikte değişmesi gereken izin ve davranışlar bulunur. Kalıcı Agent tercihleri Agent ayarlarında yer alır.",
       "advancedNativeConfig": "Gelişmiş yerel yapılandırma",
-      "projectConnectionProxy": "Project Local Routing / Stack",
-      "projectConnectionProxyHint": "Routes requests through the local CPA gateway with protocol translation, managed OAuth accounts, and project-scoped multi-provider aggregation. Only the local gateway URL and placeholder token are written to .claude/settings.local.json.",
-      "projectProxyPrimaryProvider": "Primary Route Provider",
-      "projectProxyMembers": "Project Aggregated Providers (select multiple for CPA stack)",
-      "projectProxyMembersCount": "{{count}} selected"
+      "projectConnectionProxy": "Project CPA Routing",
+      "projectConnectionProxyHint": "Routes requests through the active CPA gateway (local or remote) without binding to local direct providers. Supports protocol translation, CPA API key channels, and managed OAuth pools. Only the gateway URL, project key, and selected models are written to .claude/settings.local.json."
     },
     "connection": {
       "section": "API bağlantısı",
@@ -3396,7 +3393,7 @@
         "login": "Claude oturumu",
         "routing": "Yerel yönlendirme"
       },
-      "appliedProxy": "Project local routing / aggregation written"
+      "appliedProxy": "Project CPA routing written"
     },
     "target": {
       "global": "Genel profil",

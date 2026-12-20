@@ -274,30 +274,96 @@ describe("Profile owns Agent configuration", () => {
     ).toBe(true);
   });
 
-  it("supports project local CPA proxy routing and multi-provider aggregation", async () => {
+  it("supports decoupled project CPA gateway routing with CPA channels, OAuth pool, and models", async () => {
+    mocks.invoke.mockImplementation(async (command: string) => {
+      switch (command) {
+        case "get_cpa_resident_status":
+          return {
+            running: true,
+            mode: "local",
+            host: "127.0.0.1",
+            port: 8317,
+          };
+        case "get_cpa_resident_server_config":
+          return { mode: "local", listenAddress: "127.0.0.1", listenPort: 8317 };
+        case "list_cpa_models":
+          return [
+            { id: "team/claude-sonnet-4-6", ownedBy: "anthropic" },
+            { id: "team/claude-opus-4-6", ownedBy: "anthropic" },
+            { id: "gpt-6-sol", ownedBy: "openai" },
+          ];
+        case "list_cpa_api_key_groups":
+          return {
+            groups: [
+              {
+                bucket: "claude",
+                index: 0,
+                name: "Team Relay",
+                prefix: "team",
+                disabled: false,
+                entries: [{ apiKey: "sk-1" }],
+              },
+              {
+                bucket: "claude",
+                index: 1,
+                name: "Disabled Relay",
+                prefix: "off",
+                disabled: true,
+                entries: [{ apiKey: "sk-2" }],
+              },
+            ],
+          };
+        case "cpa_management_request":
+          return {
+            status: 200,
+            headers: {},
+            body: {
+              files: [
+                { id: "cred-1", provider: "claude", disabled: false },
+                { id: "cred-2", provider: "claude", disabled: false },
+              ],
+            },
+          };
+        default:
+          return {};
+      }
+    });
+
+    const snapshot = profile("claude", "{}", "project");
+    snapshot.payload.providers.claude = null;
     renderWithQueryClient(
-      <ProfileEditPanel
-        profile={profile("claude", "{}", "project")}
-        scope="claude"
-        onClose={vi.fn()}
-      />,
+      <ProfileEditPanel profile={snapshot} scope="claude" onClose={vi.fn()} />,
     );
     fireEvent.click(
-      await screen.findByRole("button", { name: "项目本地路由 / 聚合" }),
+      await screen.findByRole("button", { name: "项目 CPA 路由" }),
     );
-    expect(
-      screen.getByText("项目本地路由 / 聚合 (CPA)"),
-    ).toBeVisible();
-    expect(screen.getByRole("checkbox", { name: "First" })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "Second" })).not.toBeChecked();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Second" }));
-    expect(screen.getByRole("checkbox", { name: "Second" })).toBeChecked();
+
+    // 不绑定本地直连供应商库，不展示本地直连供应商选择器
+    expect(screen.queryByLabelText("profiles.editor.provider")).toBeNull();
+    expect(screen.getByRole("button", { name: "common.save" })).toBeEnabled();
+
+    // 展示当前 CPA 网关状态、渠道前缀、OAuth 账号池与 /v1/models
+    expect(await screen.findByText("http://127.0.0.1:8317")).toBeVisible();
+    expect(await screen.findByText("claude ×2")).toBeVisible();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Team Relay.*team\// }),
+    );
+    const picker = await screen.findByLabelText("从 CPA /v1/models 快速填入");
+    fireEvent.change(picker, { target: { value: "team/claude-sonnet-4-6" } });
+    fireEvent.change(screen.getByLabelText(/Opus 档位/), {
+      target: { value: "team/claude-opus-4-6" },
+    });
+
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
     expect(mocks.save.mock.calls[0][0].config).toMatchObject({
       claudeProjectConnection: "proxy",
-      providerId: "first",
-      claudeProjectProxyMembers: ["first", "second"],
+      providerId: null,
+      model: "team/claude-sonnet-4-6",
+      modelSettings: expect.objectContaining({
+        ANTHROPIC_DEFAULT_OPUS_MODEL: "team/claude-opus-4-6",
+      }),
     });
   });
 

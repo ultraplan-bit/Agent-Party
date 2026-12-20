@@ -168,7 +168,7 @@ pub fn check_compatibility(
             }
             if unified.protocol != ProviderProtocol::Anthropic {
                 return TargetCompatibility::unsupported(
-                    "项目直连仅支持 Anthropic 协议；其他协议请使用「项目本地路由 / 聚合」",
+                    "项目直连仅支持 Anthropic 协议；其他协议请使用「项目 CPA 路由」",
                 );
             }
             match &unified.connection.auth {

@@ -160,7 +160,6 @@ impl ProfileService {
         payload.merge_scope_from(&source_payload, scope);
         if target == ProfileTarget::Global || source.target != target {
             payload.claude_project_connection = ClaudeProjectConnection::Inherit;
-            payload.claude_project_proxy_members = None;
             payload.project_aliases = PerApp::default();
         }
         let now = chrono::Utc::now().timestamp();

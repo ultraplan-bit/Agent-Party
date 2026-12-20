@@ -171,18 +171,26 @@ export function ProfileReviewSection({
             {t(
               inherited
                 ? "profiles.editor.projectModelProvider"
-                : direct
+                : direct || proxy
                   ? "profiles.editor.projectConnection"
                   : "profiles.editor.provider",
             )}
           </dt>
           <dd className="break-words text-sm font-medium [overflow-wrap:anywhere]">
-            {providerName}
-            {direct && (
-              <span className="text-fg-2">
-                {" "}
-                · {t("profiles.editor.projectConnectionDirect")}
-              </span>
+            {proxy ? (
+              t("profiles.editor.projectConnectionProxy", {
+                defaultValue: "项目 CPA 路由",
+              })
+            ) : (
+              <>
+                {providerName}
+                {direct && (
+                  <span className="text-fg-2">
+                    {" "}
+                    · {t("profiles.editor.projectConnectionDirect")}
+                  </span>
+                )}
+              </>
             )}
             {inherited && (
               <p className="mt-1 text-xs font-normal leading-relaxed text-fg-2">

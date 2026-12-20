@@ -3439,11 +3439,8 @@
       "agentPreferenceError": "これはAgent全体の設定です（{{fields}}）。Agent設定で変更し、このプロファイルのネイティブ設定から削除してください。",
       "behaviorScopeHint": "プロファイル切り替えに合わせて変える権限や動作を設定します。固定のAgent設定はAgent設定で管理します。",
       "advancedNativeConfig": "ネイティブ設定（詳細）",
-      "projectConnectionProxy": "Project Local Routing / Stack",
-      "projectConnectionProxyHint": "Routes requests through the local CPA gateway with protocol translation, managed OAuth accounts, and project-scoped multi-provider aggregation. Only the local gateway URL and placeholder token are written to .claude/settings.local.json.",
-      "projectProxyPrimaryProvider": "Primary Route Provider",
-      "projectProxyMembers": "Project Aggregated Providers (select multiple for CPA stack)",
-      "projectProxyMembersCount": "{{count}} selected"
+      "projectConnectionProxy": "Project CPA Routing",
+      "projectConnectionProxyHint": "Routes requests through the active CPA gateway (local or remote) without binding to local direct providers. Supports protocol translation, CPA API key channels, and managed OAuth pools. Only the gateway URL, project key, and selected models are written to .claude/settings.local.json."
     },
     "connection": {
       "section": "API 接続",
@@ -3467,7 +3464,7 @@
         "login": "Claude ログイン",
         "routing": "ローカルルーティング"
       },
-      "appliedProxy": "Project local routing / aggregation written"
+      "appliedProxy": "Project CPA routing written"
     },
     "target": {
       "global": "グローバルプロファイル",

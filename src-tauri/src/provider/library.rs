@@ -282,7 +282,7 @@ impl TargetCompatibility {
 #[serde(rename_all = "camelCase")]
 pub struct ProviderReference {
     /// `"current_direct"` | `"proxy_route"` | `"stack_member"` | `"failover_queue"`
-    /// | `"additive_live"` | `"global_profile"` | `"project_profile"` | `"project_proxy_member"`
+    /// | `"additive_live"` | `"global_profile"` | `"project_profile"`
     pub kind: String,
     pub scope: String,
     pub label: String,

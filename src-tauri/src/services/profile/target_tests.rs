@@ -23,7 +23,6 @@ fn blank(state: &AppState, target: ProfileTarget) -> Profile {
 fn config() -> ProfileConfig {
     ProfileConfig {
         claude_project_connection: ClaudeProjectConnection::Inherit,
-        claude_project_proxy_members: None,
         native_config: None,
         provider_id: None,
         model: "example-model".into(),
@@ -199,7 +198,6 @@ fn profile_target_copies_are_independent_and_remove_fields_of_the_other_target()
     );
     assert_eq!(copied.project_aliases, PerApp::default());
     assert_eq!(copied.providers.claude.as_deref(), Some("connection"));
-    assert!(copied.claude_project_proxy_members.is_none());
     assert_eq!(copied.models.claude, payload.models.claude);
 
     let independent = ProfileService::duplicate(
@@ -332,7 +330,8 @@ fn unified_provider_direct_and_project_proxy_references_work_end_to_end() {
     assert_eq!(local["env"]["ANTHROPIC_BASE_URL"], "https://first.example");
     assert_eq!(local["env"]["ANTHROPIC_API_KEY"], "key-first");
 
-    // 切换为项目级 CPA 多供应商聚合（Proxy），不把真实上游密钥写入项目文件
+    // 切换为项目级 CPA 网关路由（Proxy）：与本地直连供应商完全解耦，不要求选择本地供应商，
+    // 也不把真实上游密钥写入项目文件；支持显式 prefix/model 与各档位覆盖。
     let saved_proxy = ProfileService::update_config(
         &state,
         &project.id,
@@ -340,7 +339,11 @@ fn unified_provider_direct_and_project_proxy_references_work_end_to_end() {
         ProfileConfig {
             provider_id: Some(p1.id.clone()),
             claude_project_connection: ClaudeProjectConnection::Proxy,
-            claude_project_proxy_members: Some(vec![p1.id.clone(), p2.id.clone()]),
+            model: "relay/claude-sonnet-4-6".into(),
+            model_settings: Some(BTreeMap::from([(
+                "ANTHROPIC_DEFAULT_OPUS_MODEL".into(),
+                "relay/claude-opus-4-6".into(),
+            )])),
             ..config()
         },
         None,
@@ -349,11 +352,14 @@ fn unified_provider_direct_and_project_proxy_references_work_end_to_end() {
     let payload: ProfilePayload = serde_json::from_str(&saved_proxy.payload).unwrap();
     assert_eq!(payload.claude_project_connection, ClaudeProjectConnection::Proxy);
     assert_eq!(
-        payload.claude_project_proxy_members,
-        Some(vec!["shared-1".to_string(), "shared-2".to_string()])
+        payload.providers.claude, None,
+        "CPA 路由模式保存时必须解耦本地直连供应商引用"
     );
-    let refs_p2 = state.db.find_provider_references(&p2.id).unwrap();
-    assert!(refs_p2.iter().any(|r| r.kind == "project_proxy_member"));
+    let refs_after = state.db.find_provider_references(&p1.id).unwrap();
+    assert!(
+        !refs_after.iter().any(|r| r.kind == "project_profile"),
+        "切为 CPA 路由后不应再持有原直连供应商引用: {refs_after:?}"
+    );
 
     let result_proxy =
         test_projects::deploy(&state, &project.id, ProfileScope::Claude, None).unwrap();
@@ -370,4 +376,41 @@ fn unified_provider_direct_and_project_proxy_references_work_end_to_end() {
         .as_str()
         .is_some_and(|key| key.starts_with("sk-ap-project-")));
     assert_eq!(local_proxy["env"]["ANTHROPIC_API_KEY"], "");
+    assert_eq!(local_proxy["model"], "relay/claude-sonnet-4-6");
+    assert_eq!(local_proxy["env"]["ANTHROPIC_MODEL"], "relay/claude-sonnet-4-6");
+    assert_eq!(
+        local_proxy["env"]["ANTHROPIC_DEFAULT_OPUS_MODEL"],
+        "relay/claude-opus-4-6"
+    );
+    assert!(
+        local_proxy["env"].get("ANTHROPIC_DEFAULT_HAIKU_MODEL").is_none(),
+        "CPA 路由模式不应把未填写的档位强行覆盖为主模型"
+    );
+
+    // 即使清空模型（留空交由 CPA 自动调度）且没有任何本地供应商，也应保存并部署成功
+    ProfileService::update_config(
+        &state,
+        &project.id,
+        ProfileScope::Claude,
+        ProfileConfig {
+            provider_id: None,
+            claude_project_connection: ClaudeProjectConnection::Proxy,
+            model: String::new(),
+            model_settings: Some(BTreeMap::new()),
+            ..config()
+        },
+        None,
+    )
+    .unwrap();
+    let result_empty_model =
+        test_projects::deploy(&state, &project.id, ProfileScope::Claude, None).unwrap();
+    assert!(matches!(result_empty_model, ProjectDeployResult::Applied { .. }));
+    let local_empty: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(directory.path().join(".claude/settings.local.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(local_empty["env"]["ANTHROPIC_BASE_URL"], "http://127.0.0.1:8317");
+    assert!(local_empty.get("model").is_none());
+    assert!(local_empty["env"].get("ANTHROPIC_MODEL").is_none());
+    assert!(local_empty["env"].get("ANTHROPIC_DEFAULT_OPUS_MODEL").is_none());
 }

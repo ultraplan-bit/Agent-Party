@@ -12,13 +12,13 @@ use serde_json::{json, Map, Value};
 
 use super::resident::ResidentCpaManager;
 use crate::app_config::AppType;
-use crate::database::{Database, ProfileTarget};
+use crate::database::Database;
 use crate::provider::adapter::compile_for_app;
 use crate::provider::{
     CpaPoolConfig, ProviderAppBinding, ProviderAuth, ProviderProtocol, UnifiedProvider,
 };
 use crate::proxy::model_mapper::strip_one_m_suffix_for_upstream;
-use crate::services::profile::{ClaudeProjectConnection, ProfilePayload};
+use crate::services::profile::ProfilePayload;
 
 pub const AP_GROUP_NAME_PREFIX: &str = "ap:";
 
@@ -272,56 +272,7 @@ pub(crate) fn collect_sync_context(
         }
     }
 
-    // 2. Project profiles configured for local CPA routing / aggregation.
-    if let Ok(profiles) = db.get_all_profiles() {
-        for profile in profiles {
-            if profile.target != ProfileTarget::Project {
-                continue;
-            }
-            let Ok(payload) = serde_json::from_str::<ProfilePayload>(&profile.payload) else {
-                continue;
-            };
-            if payload.claude_project_connection != ClaudeProjectConnection::Proxy {
-                continue;
-            }
-            let primary_id = payload
-                .providers
-                .claude
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_string)
-                .or_else(|| {
-                    payload
-                        .claude_project_proxy_members
-                        .as_ref()
-                        .and_then(|members| {
-                            members
-                                .iter()
-                                .map(|s| s.trim())
-                                .find(|s| !s.is_empty())
-                                .map(str::to_string)
-                        })
-                });
-            if let Some(ref primary) = primary_id {
-                ctx.required_provider_ids.insert(primary.clone());
-                collect_profile_claude_models(
-                    &payload,
-                    ctx.inferred_models.entry(primary.clone()).or_default(),
-                );
-            }
-            if let Some(members) = payload.claude_project_proxy_members.as_ref() {
-                for member in members {
-                    let trimmed = member.trim();
-                    if !trimmed.is_empty() {
-                        ctx.required_provider_ids.insert(trimmed.to_string());
-                    }
-                }
-            }
-        }
-    }
-
-    // 3. Per-Agent bindings & active Claude routing tier aliases for candidate providers.
+    // 2. Per-Agent bindings & active Claude routing tier aliases for candidate providers.
     for provider in providers {
         let pool_enabled = provider
             .connection
@@ -1115,71 +1066,6 @@ mod tests {
                     && m["force-mapping"] == true
             }),
             "expected claude-sonnet-5 -> deepseek-v4-pro tier alias in models: {models:?}"
-        );
-    }
-
-    #[tokio::test]
-    #[serial_test::serial]
-    async fn syncs_project_profile_aggregated_members_without_cpa_pool_opt_in() {
-        let _home = crate::test_support::TempUserHome::new();
-        let db = Database::memory().unwrap();
-
-        let mut p_deepseek = sample_provider(
-            "p-deepseek",
-            ProviderProtocol::Anthropic,
-            "https://deepseek.relay.test/anthropic",
-        );
-        p_deepseek.connection.cpa_pool = None;
-        p_deepseek.connection.default_model = None;
-        db.save_unified_provider(&p_deepseek, None).unwrap();
-
-        let mut p_claude = sample_provider(
-            "p-claude",
-            ProviderProtocol::Anthropic,
-            "https://claude.relay.test",
-        );
-        p_claude.connection.cpa_pool = None;
-        p_claude.connection.default_model = None;
-        db.save_unified_provider(&p_claude, None).unwrap();
-
-        let mut payload = ProfilePayload::default();
-        payload.claude_project_connection = ClaudeProjectConnection::Proxy;
-        payload.providers.claude = Some("p-deepseek".into());
-        payload.claude_project_proxy_members =
-            Some(vec!["p-deepseek".into(), "p-claude".into()]);
-        payload.models.claude = Some("deepseek-v4-pro".into());
-        let profile = crate::database::Profile {
-            id: "proj-1".into(),
-            name: "Project CPA".into(),
-            target: ProfileTarget::Project,
-            payload: serde_json::to_string(&payload).unwrap(),
-            sort_order: None,
-            created_at: None,
-            updated_at: None,
-        };
-        db.save_profile(&profile).unwrap();
-
-        let (buckets, summary) = compile_db_api_keys(&db, "127.0.0.1", 8317).await.unwrap();
-        assert_eq!(summary.synced_count, 2);
-        let claude_entries = buckets["claude"].as_slice();
-        let ds_entry = claude_entries
-            .iter()
-            .find(|e| e["name"] == "ap:p-deepseek")
-            .expect("primary project proxy member synced");
-        assert!(
-            ds_entry["models"]
-                .as_array()
-                .is_some_and(|arr| arr.iter().any(|m| m["name"] == "deepseek-v4-pro")),
-            "expected project model deepseek-v4-pro on primary member: {ds_entry:?}"
-        );
-
-        let claude_entry = claude_entries
-            .iter()
-            .find(|e| e["name"] == "ap:p-claude")
-            .expect("secondary project proxy member synced");
-        assert!(
-            claude_entry.get("models").is_none(),
-            "secondary native claude provider should preserve CPA built-in catalog: {claude_entry:?}"
         );
     }
 
