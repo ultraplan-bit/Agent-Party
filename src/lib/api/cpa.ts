@@ -234,6 +234,17 @@ export interface CpaApiKeyModel {
   name: string;
   alias?: string | null;
   forceMapping?: boolean | null;
+  inputModalities?: string[];
+  outputModalities?: string[];
+  thinking?: Record<string, unknown> | null;
+  extra?: Record<string, unknown>;
+}
+
+export interface CpaClaudeCloakConfig {
+  mode?: string | null;
+  strictMode?: boolean | null;
+  cacheUserId?: boolean | null;
+  sensitiveWords?: string[];
   extra?: Record<string, unknown>;
 }
 
@@ -250,6 +261,11 @@ export interface CpaApiKeyGroup {
   requestRetry?: number | null;
   disableCooling?: boolean | null;
   proxyUrl?: string | null;
+  testModel?: string | null;
+  websockets?: boolean | null;
+  fingerprintProfile?: string | null;
+  rebuildMidSystemMessage?: boolean | null;
+  cloak?: CpaClaudeCloakConfig | null;
   headers: Record<string, string>;
   models: CpaApiKeyModel[];
   excludedModels: string[];
@@ -278,6 +294,11 @@ export interface CpaApiKeyGroupInput {
   requestRetry?: number | null;
   disableCooling?: boolean | null;
   proxyUrl?: string | null;
+  testModel?: string | null;
+  websockets?: boolean | null;
+  fingerprintProfile?: string | null;
+  rebuildMidSystemMessage?: boolean | null;
+  cloak?: CpaClaudeCloakConfig | null;
   headers: Record<string, string>;
   models: CpaApiKeyModel[];
   excludedModels: string[];

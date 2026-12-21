@@ -860,7 +860,7 @@ async fn resident_cpa_api_key_channel_toggle_succeeds_directly_and_behind_weak_e
                     proxy_url: None,
                     extra: serde_json::Map::new(),
                 }],
-                extra: serde_json::Map::new(),
+                ..Default::default()
             },
         },
     )
@@ -894,7 +894,7 @@ async fn resident_cpa_api_key_channel_toggle_succeeds_directly_and_behind_weak_e
                     proxy_url: None,
                     extra: serde_json::Map::new(),
                 }],
-                extra: serde_json::Map::new(),
+                ..Default::default()
             },
         },
     )

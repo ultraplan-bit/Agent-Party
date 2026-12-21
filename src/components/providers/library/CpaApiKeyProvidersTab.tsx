@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   ArrowUpRight,
+  CheckCircle2,
+  ChevronDown,
   ChevronLeft,
+  ChevronRight,
   Cloud,
   Download,
   Eye,
@@ -16,7 +20,10 @@ import {
   Save,
   Search,
   Server,
+  SlidersHorizontal,
+  Sparkles,
   Trash2,
+  XCircle,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
@@ -31,8 +38,23 @@ import {
   type CpaApiKeyEntry,
   type CpaApiKeyGroup,
   type CpaApiKeyModel,
+  type CpaClaudeCloakConfig,
   type SaveCpaApiKeyGroupInput,
 } from "@/lib/api/cpa";
+import {
+  KNOWN_THINKING_LEVELS,
+  buildThinkingConfigWithLevels,
+  extractThinkingLevels,
+  normalizeChannelModelName,
+  removeThinkingLevelsConfig,
+  supportsInferenceProbe,
+  supportsModelDiscovery,
+  testCpaChannelConnectivity,
+  type ChannelConnectivityProbeMode,
+  type ChannelConnectivityTestResult,
+  type DiscoveredChannelModel,
+  type ThinkingLevel,
+} from "@/lib/cpa/channelDiscovery";
 import {
   useCpaApiKeyGroups,
   useCpaResidentServerConfig,
@@ -47,6 +69,7 @@ import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
 import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import type { ParsedUnifiedPaste } from "./unifiedSmartPaste";
+import { CpaModelDiscoveryPanel } from "./CpaModelDiscoveryPanel";
 
 type StatusFilter = "all" | "enabled" | "disabled";
 type BucketFilter = "all" | CpaApiKeyBucket;
@@ -66,6 +89,9 @@ interface ModelRowDraft {
   name: string;
   alias: string;
   forceMapping: boolean;
+  inputModalitiesText: string;
+  outputModalitiesText: string;
+  thinking: Record<string, unknown> | null;
   extra?: Record<string, unknown>;
 }
 
@@ -221,15 +247,71 @@ function buildInitialKeys(group: CpaApiKeyGroup | null): KeyRowDraft[] {
   }));
 }
 
+function parseCommaOrLineList(raw: string): string[] {
+  return raw
+    .split(/[\n,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function excludedPlaceholderForBucket(bucket: CpaApiKeyBucket): string {
+  switch (bucket) {
+    case "claude":
+      return "claude-3-5-haiku*\n*-legacy";
+    case "codex":
+      return "gpt-4o-mini*\no1-preview*";
+    case "xai":
+      return "grok-2*\n*-vision-beta";
+    case "gemini":
+    case "vertex":
+    case "interactions":
+      return "gemini-1.5-*\n*-exp";
+    default:
+      return "model-name-1\n*-legacy";
+  }
+}
+
+function modelNamePlaceholderForBucket(bucket: CpaApiKeyBucket): string {
+  switch (bucket) {
+    case "claude":
+      return "例如 claude-sonnet-4-6";
+    case "codex":
+      return "例如 gpt-5.3-codex";
+    case "xai":
+      return "例如 grok-3";
+    case "gemini":
+    case "interactions":
+    case "vertex":
+      return "例如 gemini-2.5-pro";
+    case "openai-compatibility":
+      return "例如 deepseek-chat 或 gpt-4.1";
+    default:
+      return "上游模型名（name）";
+  }
+}
+
 function buildInitialModels(group: CpaApiKeyGroup | null): ModelRowDraft[] {
   if (!group || group.models.length === 0) return [];
-  return group.models.map((item) => ({
-    id: nextDraftId("model"),
-    name: item.name ?? "",
-    alias: item.alias ?? "",
-    forceMapping: Boolean(item.forceMapping),
-    extra: item.extra,
-  }));
+  const isOpenAiCompat = group.bucket === "openai-compatibility";
+  return group.models.map((item) => {
+    const rawName = item.name ?? "";
+    const rawAlias = item.alias ?? "";
+    const normalizedAlias =
+      isOpenAiCompat && rawAlias.trim() === rawName.trim() ? "" : rawAlias;
+    return {
+      id: nextDraftId("model"),
+      name: rawName,
+      alias: normalizedAlias,
+      forceMapping: Boolean(item.forceMapping),
+      inputModalitiesText: (item.inputModalities ?? []).join(", "),
+      outputModalitiesText: (item.outputModalities ?? []).join(", "),
+      thinking:
+        item.thinking && typeof item.thinking === "object"
+          ? { ...item.thinking }
+          : null,
+      extra: item.extra,
+    };
+  });
 }
 
 function buildInitialHeaders(group: CpaApiKeyGroup | null): HeaderRowDraft[] {
@@ -555,6 +637,33 @@ function CpaApiKeyGroupForm({
     coolingToSelect(group?.disableCooling),
   );
   const [proxyUrl, setProxyUrl] = useState(group?.proxyUrl ?? "");
+  const [testModel, setTestModel] = useState(group?.testModel ?? "");
+  const [websockets, setWebsockets] = useState(Boolean(group?.websockets));
+  const [fingerprintProfile, setFingerprintProfile] = useState(
+    group?.fingerprintProfile ?? "",
+  );
+  const [rebuildMidSystemMessage, setRebuildMidSystemMessage] = useState(
+    Boolean(group?.rebuildMidSystemMessage),
+  );
+  const [cloakEnabled, setCloakEnabled] = useState(Boolean(group?.cloak));
+  const [cloakMode, setCloakMode] = useState(group?.cloak?.mode ?? "auto");
+  const [cloakStrictMode, setCloakStrictMode] = useState(
+    Boolean(group?.cloak?.strictMode),
+  );
+  const [cloakCacheUserId, setCloakCacheUserId] = useState(
+    Boolean(group?.cloak?.cacheUserId),
+  );
+  const [cloakSensitiveWordsText, setCloakSensitiveWordsText] = useState(
+    (group?.cloak?.sensitiveWords ?? []).join("\n"),
+  );
+  const [advancedOpen, setAdvancedOpen] = useState(() =>
+    Boolean(
+      group?.websockets ||
+        group?.fingerprintProfile ||
+        group?.rebuildMidSystemMessage ||
+        group?.cloak,
+    ),
+  );
   const [keys, setKeys] = useState<KeyRowDraft[]>(() =>
     buildInitialKeys(group),
   );
@@ -562,28 +671,201 @@ function CpaApiKeyGroupForm({
     buildInitialModels(group),
   );
   const [excludedModelsText, setExcludedModelsText] = useState(
-    (group?.excludedModels ?? []).join(", "),
+    (group?.excludedModels ?? []).join("\n"),
   );
   const [headers, setHeaders] = useState<HeaderRowDraft[]>(() =>
     buildInitialHeaders(group),
   );
+  const [discoveryOpen, setDiscoveryOpen] = useState(false);
+  const [discoveredCache, setDiscoveredCache] = useState<
+    DiscoveredChannelModel[]
+  >([]);
+  const [modelFilter, setModelFilter] = useState("");
+  const [expandedModelIds, setExpandedModelIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [probeMode, setProbeMode] =
+    useState<ChannelConnectivityProbeMode>("models");
+  const [probeModel, setProbeModel] = useState(
+    () => group?.testModel ?? group?.models?.[0]?.name ?? "",
+  );
+  const [probing, setProbing] = useState(false);
+  const [probeResult, setProbeResult] =
+    useState<ChannelConnectivityTestResult | null>(null);
+  const [probeDetailOpen, setProbeDetailOpen] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const isOpenAiCompat = bucket === "openai-compatibility";
   const requiresBaseUrl =
     bucket === "codex" || bucket === "openai-compatibility";
+  const canDiscoverModels = supportsModelDiscovery(bucket);
+  const canProbeConnectivity = supportsInferenceProbe(bucket);
+  const hasProtocolAdvanced =
+    bucket === "claude" || bucket === "codex" || bucket === "xai";
   const extraFieldCount = Object.keys(group?.extra ?? {}).length;
 
   useEffect(() => {
     setDisabled(Boolean(group?.disabled));
   }, [group?.disabled]);
 
+  const compiledDraftHeaders = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const row of headers) {
+      const k = row.key.trim();
+      const v = row.value.trim();
+      if (k && v) map[k] = v;
+    }
+    return map;
+  }, [headers]);
+
+  const primaryDraftKey = useMemo(() => {
+    const nonEmpty = keys.find((row) => row.apiKey.trim());
+    return nonEmpty ?? keys[0] ?? null;
+  }, [keys]);
+
+  const effectiveDiscoveryProxy = useMemo(
+    () =>
+      isOpenAiCompat
+        ? primaryDraftKey?.proxyUrl.trim() || ""
+        : proxyUrl.trim(),
+    [isOpenAiCompat, primaryDraftKey, proxyUrl],
+  );
+
+  const multiCredentialBlocked = useMemo(
+    () =>
+      isOpenAiCompat &&
+      keys.filter(
+        (row) =>
+          Boolean(row.apiKey.trim()) ||
+          Boolean(row.proxyUrl.trim()) ||
+          Boolean(row.weight.trim()),
+      ).length > 1,
+    [isOpenAiCompat, keys],
+  );
+
+  const configuredModelCount = useMemo(
+    () => models.filter((m) => m.name.trim()).length,
+    [models],
+  );
+
+  const filteredModels = useMemo(() => {
+    const q = modelFilter.trim().toLowerCase();
+    if (!q) return models;
+    return models.filter(
+      (row) =>
+        row.name.toLowerCase().includes(q) ||
+        row.alias.toLowerCase().includes(q),
+    );
+  }, [models, modelFilter]);
+
+  const probeModelCandidates = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    const push = (val?: string | null) => {
+      const trimmed = String(val ?? "").trim();
+      if (!trimmed) return;
+      const key = trimmed.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      list.push(trimmed);
+    };
+    push(testModel);
+    for (const row of models) push(row.name);
+    for (const item of discoveredCache) push(item.name);
+    return list;
+  }, [discoveredCache, models, testModel]);
+
+  const handleApplyDiscoveredModels = (selected: DiscoveredChannelModel[]) => {
+    if (selected.length === 0) return;
+    let addedCount = 0;
+    setModels((prev) => {
+      const existingKeys = new Set(
+        prev
+          .map((row) => normalizeChannelModelName(bucket, row.name).toLowerCase())
+          .filter(Boolean),
+      );
+      const preserved = prev.filter(
+        (row) => row.name.trim() !== "" || row.alias.trim() !== "",
+      );
+      const appended: ModelRowDraft[] = [];
+      for (const item of selected) {
+        const cleanName = normalizeChannelModelName(bucket, item.name);
+        const dedupeKey = cleanName.toLowerCase();
+        if (!cleanName || existingKeys.has(dedupeKey)) continue;
+        existingKeys.add(dedupeKey);
+        appended.push({
+          id: nextDraftId("model"),
+          name: cleanName,
+          alias: item.alias && item.alias !== cleanName ? item.alias : "",
+          forceMapping: false,
+          inputModalitiesText: "",
+          outputModalitiesText: "",
+          thinking: null,
+        });
+      }
+      addedCount = appended.length;
+      return [...preserved, ...appended];
+    });
+    if (!probeModel.trim() && selected[0]?.name) {
+      setProbeModel(selected[0].name);
+    }
+    setDiscoveryOpen(false);
+    if (addedCount > 0) {
+      toast.success(
+        t("providerLibrary.cpaTab.modelsAddedToast", {
+          count: addedCount,
+          defaultValue: `已添加 ${addedCount} 个模型`,
+        }),
+      );
+    }
+  };
+
+  const handleRemoveMissingModelRows = (rowIds: ReadonlySet<string>) => {
+    if (rowIds.size === 0) return;
+    setModels((prev) => prev.filter((row) => !rowIds.has(row.id)));
+    toast.success(
+      t("providerLibrary.cpaTab.missingModelsRemovedToast", {
+        count: rowIds.size,
+        defaultValue: `已移除 ${rowIds.size} 个未返回模型`,
+      }),
+    );
+  };
+
+  const handleRunConnectivityTest = async () => {
+    if (probing || !canProbeConnectivity) return;
+    setProbing(true);
+    setProbeDetailOpen(false);
+    const chosenModel = probeModel.trim() || probeModelCandidates[0] || "";
+    try {
+      const result = await testCpaChannelConnectivity({
+        bucket,
+        baseUrl,
+        apiKey: primaryDraftKey?.apiKey ?? "",
+        proxyUrl: effectiveDiscoveryProxy,
+        headers: compiledDraftHeaders,
+        mode: probeMode,
+        model: chosenModel,
+      });
+      setProbeResult(result);
+    } finally {
+      setProbing(false);
+    }
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setValidationError(null);
 
     const trimmedName = name.trim();
+    if (isOpenAiCompat && !trimmedName) {
+      setValidationError(
+        t("providerLibrary.cpaTab.openAiNameRequired", {
+          defaultValue: "OpenAI 兼容渠道必须填写分组名称",
+        }),
+      );
+      return;
+    }
     if (trimmedName.toLowerCase().startsWith("ap:")) {
       setValidationError(
         t("providerLibrary.cpaTab.apPrefixForbidden", {
@@ -687,19 +969,65 @@ function CpaApiKeyGroupForm({
       }
     }
 
+    if (isOpenAiCompat) {
+      for (const row of models) {
+        if (!row.name.trim()) continue;
+        const tInfo = extractThinkingLevels(row.thinking);
+        if (
+          tInfo.configured &&
+          tInfo.known.length === 0 &&
+          tInfo.unknown.length === 0
+        ) {
+          setValidationError(
+            t("providerLibrary.cpaTab.thinkingLevelRequired", {
+              model: row.name.trim(),
+              defaultValue: `模型 ${row.name.trim()} 开启了自定义思考等级，请至少勾选一个等级`,
+            }),
+          );
+          return;
+        }
+      }
+    }
+
     const compiledModels: CpaApiKeyModel[] = models
-      .map((row) => ({
-        name: row.name.trim(),
-        alias: row.alias.trim() || null,
-        forceMapping: !isOpenAiCompat && row.forceMapping ? true : null,
-        extra: row.extra,
-      }))
+      .map((row) => {
+        const cleanName = row.name.trim();
+        const cleanAlias = row.alias.trim();
+        const inputModalities = isOpenAiCompat
+          ? parseCommaOrLineList(row.inputModalitiesText)
+          : [];
+        const outputModalities = isOpenAiCompat
+          ? parseCommaOrLineList(row.outputModalitiesText)
+          : [];
+        return {
+          name: cleanName,
+          alias: cleanAlias || null,
+          forceMapping:
+            row.forceMapping && cleanAlias && cleanAlias !== cleanName
+              ? true
+              : null,
+          ...(inputModalities.length > 0 ? { inputModalities } : {}),
+          ...(outputModalities.length > 0 ? { outputModalities } : {}),
+          ...(isOpenAiCompat && row.thinking ? { thinking: row.thinking } : {}),
+          extra: row.extra,
+        };
+      })
       .filter((row) => row.name.length > 0);
 
-    const excludedModels = excludedModelsText
-      .split(/[\n,]/)
-      .map((s) => s.trim())
-      .filter((s) => Boolean(s) && s !== "*");
+    const excludedModels = isOpenAiCompat
+      ? []
+      : parseCommaOrLineList(excludedModelsText).filter((s) => s !== "*");
+
+    const compiledCloak: CpaClaudeCloakConfig | null =
+      bucket === "claude" && cloakEnabled
+        ? {
+            mode: cloakMode || "auto",
+            strictMode: cloakStrictMode,
+            cacheUserId: cloakCacheUserId,
+            sensitiveWords: parseCommaOrLineList(cloakSensitiveWordsText),
+            ...(group?.cloak?.extra ? { extra: group.cloak.extra } : {}),
+          }
+        : null;
 
     const payload: SaveCpaApiKeyGroupInput = {
       target: group
@@ -719,6 +1047,22 @@ function CpaApiKeyGroupForm({
         requestRetry: parsedRetry,
         disableCooling: selectToCooling(coolingPolicy),
         proxyUrl: !isOpenAiCompat ? proxyUrl.trim() || null : null,
+        testModel: isOpenAiCompat ? testModel.trim() || null : null,
+        websockets:
+          bucket === "codex" || bucket === "xai"
+            ? websockets || group?.websockets === false
+              ? websockets
+              : null
+            : null,
+        fingerprintProfile:
+          bucket === "claude" ? fingerprintProfile.trim() || null : null,
+        rebuildMidSystemMessage:
+          bucket === "claude"
+            ? rebuildMidSystemMessage || group?.rebuildMidSystemMessage === false
+              ? rebuildMidSystemMessage
+              : null
+            : null,
+        cloak: compiledCloak,
         headers: compiledHeaders,
         models: compiledModels,
         excludedModels,
@@ -882,16 +1226,21 @@ function CpaApiKeyGroupForm({
             </div>
 
             <div className="space-y-1.5">
-              <label
-                htmlFor="cpa-group-name"
-                className="block text-caption font-medium text-fg-1"
-              >
-                {t("providerLibrary.cpaTab.groupName", {
-                  defaultValue: "分组名称",
-                })}
-              </label>
+              <div className="flex items-center gap-1 text-caption font-medium text-fg-1">
+                <label htmlFor="cpa-group-name">
+                  {t("providerLibrary.cpaTab.groupName", {
+                    defaultValue: "分组名称",
+                  })}
+                </label>
+                {isOpenAiCompat && (
+                  <span aria-hidden="true" className="text-danger-text">
+                    *
+                  </span>
+                )}
+              </div>
               <Input
                 id="cpa-group-name"
+                aria-required={isOpenAiCompat || undefined}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder={t("providerLibrary.cpaTab.groupNamePlaceholder", {
@@ -938,7 +1287,15 @@ function CpaApiKeyGroupForm({
                   {t("providerLibrary.cpaTab.keysSection", {
                     defaultValue: "API Keys 池",
                   })}{" "}
-                  <span className="text-danger-text">*</span>
+                  {!isOpenAiCompat ? (
+                    <span className="text-danger-text">*</span>
+                  ) : (
+                    <span className="font-normal text-fg-3">
+                      {t("providerLibrary.cpaTab.optionalKeyless", {
+                        defaultValue: "（本地无鉴权端点可留空）",
+                      })}
+                    </span>
+                  )}
                 </span>
                 <HelpTip
                   title={t("providerLibrary.cpaTab.keysSection", {
@@ -948,7 +1305,7 @@ function CpaApiKeyGroupForm({
                   {isOpenAiCompat
                     ? t("providerLibrary.cpaTab.keysHintOpenAi", {
                         defaultValue:
-                          "同一分组可配置多条 API Key、独立权重与单条 Key 代理地址。",
+                          "同一分组可配置多条 API Key、独立权重与单条 Key 代理地址；本地 Ollama / vLLM 等无密钥端点可留空。",
                       })
                     : t("providerLibrary.cpaTab.keysHint", {
                         defaultValue:
@@ -1198,7 +1555,7 @@ function CpaApiKeyGroupForm({
               </select>
             </div>
 
-            {!isOpenAiCompat && (
+            {!isOpenAiCompat ? (
               <div className="space-y-1.5 sm:col-span-2">
                 <label
                   htmlFor="cpa-group-proxy"
@@ -1216,18 +1573,268 @@ function CpaApiKeyGroupForm({
                   className="font-mono"
                 />
               </div>
+            ) : (
+              <div className="space-y-1.5 sm:col-span-2">
+                <label
+                  htmlFor="cpa-group-test-model"
+                  className="block text-caption font-medium text-fg-1"
+                >
+                  {t("providerLibrary.cpaTab.testModelLabel", {
+                    defaultValue: "默认测试模型 (test-model)",
+                  })}
+                </label>
+                <Input
+                  id="cpa-group-test-model"
+                  value={testModel}
+                  onChange={(e) => setTestModel(e.target.value)}
+                  placeholder="例如 deepseek-chat 或 gpt-4.1（可选）"
+                  className="font-mono"
+                />
+              </div>
             )}
           </div>
 
+          {/* Protocol-specific advanced settings (Claude / Codex / xAI) */}
+          {hasProtocolAdvanced && (
+            <div className="space-y-3 border-t border-border pt-4">
+              <button
+                type="button"
+                onClick={() => setAdvancedOpen((prev) => !prev)}
+                className="flex w-full items-center justify-between gap-2 text-start text-caption font-medium text-fg-1 hover:text-action-text"
+              >
+                <span className="flex items-center gap-1.5">
+                  <SlidersHorizontal
+                    className="h-3.5 w-3.5 text-fg-2"
+                    aria-hidden="true"
+                  />
+                  {t("providerLibrary.cpaTab.protocolAdvanced", {
+                    defaultValue: "协议高级特性",
+                  })}
+                </span>
+                {advancedOpen ? (
+                  <ChevronDown
+                    className="h-3.5 w-3.5 text-fg-3"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <ChevronRight
+                    className="h-3.5 w-3.5 text-fg-3"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+
+              {advancedOpen && (
+                <div className="space-y-3 rounded-control border border-border bg-subtle/35 p-3">
+                  {(bucket === "codex" || bucket === "xai") && (
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="text-caption font-medium text-fg-1">
+                          {t("providerLibrary.cpaTab.websocketsLabel", {
+                            defaultValue: "启用 WebSockets 传输",
+                          })}
+                        </div>
+                        <p className="text-[11px] text-fg-3">
+                          {t("providerLibrary.cpaTab.websocketsHint", {
+                            defaultValue:
+                              "通过 WebSockets 持久连接与上游 Responses 端点通信（上游需支持）。",
+                          })}
+                        </p>
+                      </div>
+                      <Switch
+                        checked={websockets}
+                        aria-label={t(
+                          "providerLibrary.cpaTab.websocketsLabel",
+                          {
+                            defaultValue: "启用 WebSockets 传输",
+                          },
+                        )}
+                        onCheckedChange={setWebsockets}
+                      />
+                    </div>
+                  )}
+
+                  {bucket === "claude" && (
+                    <>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="space-y-1">
+                          <label
+                            htmlFor="cpa-claude-fingerprint"
+                            className="block text-caption font-medium text-fg-1"
+                          >
+                            {t("providerLibrary.cpaTab.fingerprintLabel", {
+                              defaultValue: "请求指纹配置",
+                            })}
+                          </label>
+                          <select
+                            id="cpa-claude-fingerprint"
+                            value={fingerprintProfile}
+                            onChange={(e) =>
+                              setFingerprintProfile(e.target.value)
+                            }
+                            className={fieldClass}
+                          >
+                            <option value="">
+                              {t("providerLibrary.cpaTab.fingerprintDefault", {
+                                defaultValue: "默认（透传调用方指纹）",
+                              })}
+                            </option>
+                            <option value="claude-code-cli">
+                              Claude Code CLI (claude-code-cli)
+                            </option>
+                          </select>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-3 rounded-control border border-border bg-surface px-3 py-2">
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="text-caption font-medium text-fg-1">
+                              {t(
+                                "providerLibrary.cpaTab.rebuildMidSystemLabel",
+                                {
+                                  defaultValue: "重建中间系统消息",
+                                },
+                              )}
+                            </div>
+                            <p className="text-[11px] text-fg-3">
+                              rebuild-mid-system-message
+                            </p>
+                          </div>
+                          <Switch
+                            checked={rebuildMidSystemMessage}
+                            aria-label={t(
+                              "providerLibrary.cpaTab.rebuildMidSystemLabel",
+                              {
+                                defaultValue: "重建中间系统消息",
+                              },
+                            )}
+                            onCheckedChange={setRebuildMidSystemMessage}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-2.5 border-t border-border/70 pt-2.5">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="text-caption font-medium text-fg-1">
+                              {t("providerLibrary.cpaTab.cloakTitle", {
+                                defaultValue: "请求伪装 (Cloak)",
+                              })}
+                            </div>
+                            <p className="text-[11px] text-fg-3">
+                              {t("providerLibrary.cpaTab.cloakHint", {
+                                defaultValue:
+                                  "按 CPA 规则对非官方客户端请求应用伪装模式、严格检查与敏感词处理。",
+                              })}
+                            </p>
+                          </div>
+                          <Switch
+                            checked={cloakEnabled}
+                            aria-label={t("providerLibrary.cpaTab.cloakTitle", {
+                              defaultValue: "请求伪装 (Cloak)",
+                            })}
+                            onCheckedChange={setCloakEnabled}
+                          />
+                        </div>
+
+                        {cloakEnabled && (
+                          <div className="space-y-2.5 rounded-control border border-border bg-surface p-3">
+                            <div className="grid gap-3 sm:grid-cols-3">
+                              <div className="space-y-1">
+                                <label
+                                  htmlFor="cpa-claude-cloak-mode"
+                                  className="block text-[11px] font-medium text-fg-2"
+                                >
+                                  {t("providerLibrary.cpaTab.cloakMode", {
+                                    defaultValue: "伪装模式",
+                                  })}
+                                </label>
+                                <select
+                                  id="cpa-claude-cloak-mode"
+                                  value={cloakMode}
+                                  onChange={(e) => setCloakMode(e.target.value)}
+                                  className={fieldClass}
+                                >
+                                  <option value="auto">auto</option>
+                                  <option value="always">always</option>
+                                  <option value="never">never</option>
+                                </select>
+                              </div>
+
+                              <label className="flex items-center justify-between gap-2 rounded-control border border-border px-2.5 py-2 text-caption text-fg-1">
+                                <span>
+                                  {t("providerLibrary.cpaTab.cloakStrict", {
+                                    defaultValue: "严格模式",
+                                  })}
+                                </span>
+                                <Switch
+                                  checked={cloakStrictMode}
+                                  onCheckedChange={setCloakStrictMode}
+                                />
+                              </label>
+
+                              <label className="flex items-center justify-between gap-2 rounded-control border border-border px-2.5 py-2 text-caption text-fg-1">
+                                <span>
+                                  {t("providerLibrary.cpaTab.cloakCacheUid", {
+                                    defaultValue: "缓存用户 ID",
+                                  })}
+                                </span>
+                                <Switch
+                                  checked={cloakCacheUserId}
+                                  onCheckedChange={setCloakCacheUserId}
+                                />
+                              </label>
+                            </div>
+
+                            <div className="space-y-1">
+                              <label
+                                htmlFor="cpa-claude-cloak-words"
+                                className="block text-[11px] font-medium text-fg-2"
+                              >
+                                {t(
+                                  "providerLibrary.cpaTab.cloakSensitiveWords",
+                                  {
+                                    defaultValue: "敏感词列表（每行或逗号分隔）",
+                                  },
+                                )}
+                              </label>
+                              <textarea
+                                id="cpa-claude-cloak-words"
+                                rows={2}
+                                value={cloakSensitiveWordsText}
+                                onChange={(e) =>
+                                  setCloakSensitiveWordsText(e.target.value)
+                                }
+                                placeholder="word1&#10;word2"
+                                className={cn(
+                                  fieldClass,
+                                  "min-h-[60px] py-1.5 font-mono text-caption",
+                                )}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Models mapping */}
           <div className="space-y-2.5 border-t border-border pt-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1 text-caption font-medium text-fg-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-caption font-medium text-fg-1">
                 <span>
                   {t("providerLibrary.cpaTab.modelsSection", {
                     defaultValue: "模型白名单与别名映射",
                   })}
                 </span>
+                {configuredModelCount > 0 && (
+                  <Badge variant="secondary" className="text-badge">
+                    {configuredModelCount}
+                  </Badge>
+                )}
                 <HelpTip
                   title={t("providerLibrary.cpaTab.modelsSection", {
                     defaultValue: "模型白名单与别名映射",
@@ -1235,135 +1842,433 @@ function CpaApiKeyGroupForm({
                 >
                   {t("providerLibrary.cpaTab.modelsHint", {
                     defaultValue:
-                      "留空时使用 CPA 内置模型目录；配置别名可将客户端模型名改写为上游模型名。",
+                      "留空时使用 CPA 内置模型目录；可直接从上游 /models 端点获取，或配置别名将客户端模型名改写为上游模型名。",
                   })}
                 </HelpTip>
               </div>
-              <Button
-                type="button"
-                size="compact"
-                variant="outline"
-                onClick={() =>
-                  setModels((prev) => [
-                    ...prev,
-                    {
-                      id: nextDraftId("model"),
-                      name: "",
-                      alias: "",
-                      forceMapping: false,
-                    },
-                  ])
-                }
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("providerLibrary.cpaTab.addModel", {
-                  defaultValue: "添加模型",
-                })}
-              </Button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {canDiscoverModels && (
+                  <Button
+                    type="button"
+                    size="compact"
+                    variant={discoveryOpen ? "secondary" : "outline"}
+                    onClick={() => setDiscoveryOpen((prev) => !prev)}
+                  >
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t("providerLibrary.cpaTab.fetchFromModels", {
+                      defaultValue: "从 /models 获取",
+                    })}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="compact"
+                  variant="outline"
+                  onClick={() => {
+                    setModelFilter("");
+                    setModels((prev) => [
+                      ...prev,
+                      {
+                        id: nextDraftId("model"),
+                        name: "",
+                        alias: "",
+                        forceMapping: false,
+                        inputModalitiesText: "",
+                        outputModalitiesText: "",
+                        thinking: null,
+                      },
+                    ]);
+                  }}
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t("providerLibrary.cpaTab.addModel", {
+                    defaultValue: "添加模型",
+                  })}
+                </Button>
+              </div>
             </div>
 
-            {models.length > 0 && (
-              <div className="space-y-2">
-                {models.map((row, idx) => (
-                  <div
-                    key={row.id}
-                    className="flex flex-wrap items-center gap-2 rounded-control border border-border bg-subtle/40 p-2"
-                  >
-                    <Input
-                      value={row.name}
-                      aria-label={`Upstream model #${idx + 1}`}
-                      onChange={(e) =>
-                        setModels((prev) =>
-                          prev.map((m) =>
-                            m.id === row.id
-                              ? { ...m, name: e.target.value }
-                              : m,
-                          ),
-                        )
-                      }
-                      placeholder={t(
-                        "providerLibrary.cpaTab.modelNamePlaceholder",
-                        {
-                          defaultValue: "上游模型名（name）",
-                        },
-                      )}
-                      className="min-w-[160px] flex-1 font-mono"
-                    />
-                    <Input
-                      value={row.alias}
-                      aria-label={`Model alias #${idx + 1}`}
-                      onChange={(e) =>
-                        setModels((prev) =>
-                          prev.map((m) =>
-                            m.id === row.id
-                              ? { ...m, alias: e.target.value }
-                              : m,
-                          ),
-                        )
-                      }
-                      placeholder={t(
-                        "providerLibrary.cpaTab.modelAliasPlaceholder",
-                        {
-                          defaultValue: "客户端别名（alias，可选）",
-                        },
-                      )}
-                      className="min-w-[160px] flex-1 font-mono"
-                    />
-                    {!isOpenAiCompat && (
-                      <label className="flex items-center gap-1.5 text-caption text-fg-2">
-                        <Checkbox
-                          checked={row.forceMapping}
-                          onCheckedChange={(checked) =>
-                            setModels((prev) =>
-                              prev.map((m) =>
-                                m.id === row.id
-                                  ? { ...m, forceMapping: checked === true }
-                                  : m,
-                              ),
-                            )
-                          }
-                        />
-                        <span>force</span>
-                      </label>
-                    )}
-                    <Button
-                      type="button"
-                      size="compact"
-                      variant="ghost"
-                      aria-label={t("providerLibrary.cpaTab.removeModel", {
-                        defaultValue: "移除模型",
-                      })}
-                      onClick={() =>
-                        setModels((prev) => prev.filter((m) => m.id !== row.id))
-                      }
-                    >
-                      <Trash2
-                        className="h-3.5 w-3.5 text-fg-3"
-                        aria-hidden="true"
-                      />
-                    </Button>
-                  </div>
-                ))}
+            {canDiscoverModels && discoveryOpen && (
+              <CpaModelDiscoveryPanel
+                bucket={bucket}
+                baseUrl={baseUrl}
+                apiKey={primaryDraftKey?.apiKey ?? ""}
+                proxyUrl={effectiveDiscoveryProxy}
+                headers={compiledDraftHeaders}
+                configuredModels={models}
+                multiCredentialBlocked={multiCredentialBlocked}
+                onApplyModels={handleApplyDiscoveredModels}
+                onRemoveMissingRows={handleRemoveMissingModelRows}
+                onDiscoveredModelsChange={setDiscoveredCache}
+                onClose={() => setDiscoveryOpen(false)}
+              />
+            )}
+
+            {(models.length > 5 || modelFilter.trim().length > 0) && (
+              <div className="relative">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-3"
+                />
+                <Input
+                  value={modelFilter}
+                  onChange={(e) => setModelFilter(e.target.value)}
+                  aria-label={t("providerLibrary.cpaTab.filterModelsAria", {
+                    defaultValue: "筛选已配置模型",
+                  })}
+                  placeholder={t(
+                    "providerLibrary.cpaTab.filterModelsPlaceholder",
+                    {
+                      defaultValue: "筛选已配置的模型名或别名...",
+                    },
+                  )}
+                  className="h-8 ps-8 text-caption"
+                />
               </div>
             )}
 
-            <div className="space-y-1.5 pt-1">
-              <label
-                htmlFor="cpa-group-excluded"
-                className="block text-caption font-medium text-fg-1"
-              >
-                {t("providerLibrary.cpaPool.excludedModels", {
-                  defaultValue: "排除模型",
-                })}
-              </label>
-              <Input
-                id="cpa-group-excluded"
-                value={excludedModelsText}
-                onChange={(e) => setExcludedModelsText(e.target.value)}
-                placeholder="claude-opus-4-6, gpt-5-pro"
-                className="font-mono"
-              />
-            </div>
+            {models.length > 0 && (
+              <div className="space-y-2">
+                <div className="hidden grid-cols-[1fr_1fr_auto] gap-2 px-2 text-[11px] text-fg-3 sm:grid">
+                  <span>
+                    {t("providerLibrary.cpaTab.modelUpstreamColumn", {
+                      defaultValue: "上游模型 ID (name)",
+                    })}
+                  </span>
+                  <span>
+                    {t("providerLibrary.cpaTab.modelAliasColumn", {
+                      defaultValue: "客户端别名 (alias，可选)",
+                    })}
+                  </span>
+                  <span className="w-24" />
+                </div>
+                {filteredModels.length === 0 ? (
+                  <p className="py-3 text-center text-caption text-fg-3">
+                    {t("providerLibrary.cpaTab.noMatchingModels", {
+                      defaultValue: "没有匹配的模型",
+                    })}
+                  </p>
+                ) : (
+                  filteredModels.map((row, idx) => {
+                    const thinkingInfo = extractThinkingLevels(row.thinking);
+                    const hasModelMeta =
+                      Boolean(row.inputModalitiesText.trim()) ||
+                      Boolean(row.outputModalitiesText.trim()) ||
+                      thinkingInfo.configured;
+                    const rowExpanded = expandedModelIds.has(row.id);
+
+                    return (
+                      <div
+                        key={row.id}
+                        className="space-y-2 rounded-control border border-border bg-subtle/40 p-2"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Input
+                            value={row.name}
+                            aria-label={`Upstream model #${idx + 1}`}
+                            onChange={(e) =>
+                              setModels((prev) =>
+                                prev.map((m) =>
+                                  m.id === row.id
+                                    ? { ...m, name: e.target.value }
+                                    : m,
+                                ),
+                              )
+                            }
+                            placeholder={modelNamePlaceholderForBucket(bucket)}
+                            className="min-w-[160px] flex-1 font-mono"
+                          />
+                          <Input
+                            value={row.alias}
+                            aria-label={`Model alias #${idx + 1}`}
+                            onChange={(e) =>
+                              setModels((prev) =>
+                                prev.map((m) =>
+                                  m.id === row.id
+                                    ? { ...m, alias: e.target.value }
+                                    : m,
+                                ),
+                              )
+                            }
+                            placeholder={t(
+                              "providerLibrary.cpaTab.modelAliasPlaceholder",
+                              {
+                                defaultValue: "客户端别名（alias，可选）",
+                              },
+                            )}
+                            className="min-w-[160px] flex-1 font-mono"
+                          />
+                          <label
+                            className="flex items-center gap-1.5 text-caption text-fg-2"
+                            title={t(
+                              "providerLibrary.cpaTab.forceMappingTooltip",
+                              {
+                                defaultValue:
+                                  "启用后强制将上游响应中的 model 字段改写为客户端别名",
+                              },
+                            )}
+                          >
+                            <Checkbox
+                              checked={row.forceMapping}
+                              onCheckedChange={(checked) =>
+                                setModels((prev) =>
+                                  prev.map((m) =>
+                                    m.id === row.id
+                                      ? { ...m, forceMapping: checked === true }
+                                      : m,
+                                  ),
+                                )
+                              }
+                            />
+                            <span>force</span>
+                          </label>
+                          {isOpenAiCompat && (
+                            <Button
+                              type="button"
+                              size="compact"
+                              variant={hasModelMeta ? "secondary" : "ghost"}
+                              aria-label={t(
+                                "providerLibrary.cpaTab.modelAdvancedAria",
+                                {
+                                  defaultValue: "配置模型模态与思考等级",
+                                },
+                              )}
+                              onClick={() =>
+                                setExpandedModelIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(row.id)) next.delete(row.id);
+                                  else next.add(row.id);
+                                  return next;
+                                })
+                              }
+                            >
+                              <SlidersHorizontal
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            size="compact"
+                            variant="ghost"
+                            aria-label={t(
+                              "providerLibrary.cpaTab.removeModel",
+                              {
+                                defaultValue: "移除模型",
+                              },
+                            )}
+                            onClick={() =>
+                              setModels((prev) =>
+                                prev.filter((m) => m.id !== row.id),
+                              )
+                            }
+                          >
+                            <Trash2
+                              className="h-3.5 w-3.5 text-fg-3"
+                              aria-hidden="true"
+                            />
+                          </Button>
+                        </div>
+
+                        {isOpenAiCompat && rowExpanded && (
+                          <div className="space-y-2.5 border-t border-border/70 pt-2">
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <Input
+                                value={row.inputModalitiesText}
+                                aria-label={`Input modalities #${idx + 1}`}
+                                onChange={(e) =>
+                                  setModels((prev) =>
+                                    prev.map((m) =>
+                                      m.id === row.id
+                                        ? {
+                                            ...m,
+                                            inputModalitiesText: e.target.value,
+                                          }
+                                        : m,
+                                    ),
+                                  )
+                                }
+                                placeholder={t(
+                                  "providerLibrary.cpaTab.inputModalitiesPlaceholder",
+                                  {
+                                    defaultValue: "输入模态：text, image",
+                                  },
+                                )}
+                                className="font-mono text-caption"
+                              />
+                              <Input
+                                value={row.outputModalitiesText}
+                                aria-label={`Output modalities #${idx + 1}`}
+                                onChange={(e) =>
+                                  setModels((prev) =>
+                                    prev.map((m) =>
+                                      m.id === row.id
+                                        ? {
+                                            ...m,
+                                            outputModalitiesText:
+                                              e.target.value,
+                                          }
+                                        : m,
+                                    ),
+                                  )
+                                }
+                                placeholder={t(
+                                  "providerLibrary.cpaTab.outputModalitiesPlaceholder",
+                                  {
+                                    defaultValue: "输出模态：text, image",
+                                  },
+                                )}
+                                className="font-mono text-caption"
+                              />
+                            </div>
+
+                            <div className="space-y-1.5 rounded-control border border-border bg-surface p-2.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[11px] font-medium text-fg-2">
+                                  {t("providerLibrary.cpaTab.thinkingLevels", {
+                                    defaultValue: "思考等级 (thinking.levels)",
+                                  })}
+                                </span>
+                                <label className="flex items-center gap-1.5 text-[11px] text-fg-2">
+                                  <Checkbox
+                                    checked={thinkingInfo.configured}
+                                    onCheckedChange={(checked) => {
+                                      setModels((prev) =>
+                                        prev.map((m) => {
+                                          if (m.id !== row.id) return m;
+                                          if (checked === true) {
+                                            return {
+                                              ...m,
+                                              thinking:
+                                                buildThinkingConfigWithLevels(
+                                                  m.thinking,
+                                                  thinkingInfo.known.length > 0
+                                                    ? thinkingInfo.known
+                                                    : ["low", "medium", "high"],
+                                                  thinkingInfo.unknown,
+                                                ),
+                                            };
+                                          }
+                                          return {
+                                            ...m,
+                                            thinking:
+                                              removeThinkingLevelsConfig(
+                                                m.thinking,
+                                              ),
+                                          };
+                                        }),
+                                      );
+                                    }}
+                                  />
+                                  <span>
+                                    {t(
+                                      "providerLibrary.cpaTab.thinkingCustomMode",
+                                      {
+                                        defaultValue: "显式配置允许等级",
+                                      },
+                                    )}
+                                  </span>
+                                </label>
+                              </div>
+
+                              {thinkingInfo.configured && (
+                                <div className="space-y-1.5">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {KNOWN_THINKING_LEVELS.map(
+                                      (level: ThinkingLevel) => {
+                                        const isChecked =
+                                          thinkingInfo.known.includes(level);
+                                        return (
+                                          <label
+                                            key={level}
+                                            className="flex items-center gap-1 text-[11px] font-mono text-fg-1"
+                                          >
+                                            <Checkbox
+                                              checked={isChecked}
+                                              onCheckedChange={(checked) => {
+                                                const nextKnown = new Set(
+                                                  thinkingInfo.known,
+                                                );
+                                                if (checked === true) {
+                                                  nextKnown.add(level);
+                                                } else {
+                                                  nextKnown.delete(level);
+                                                }
+                                                setModels((prev) =>
+                                                  prev.map((m) =>
+                                                    m.id === row.id
+                                                      ? {
+                                                          ...m,
+                                                          thinking:
+                                                            buildThinkingConfigWithLevels(
+                                                              m.thinking,
+                                                              Array.from(
+                                                                nextKnown,
+                                                              ),
+                                                              thinkingInfo.unknown,
+                                                            ),
+                                                        }
+                                                      : m,
+                                                  ),
+                                                );
+                                              }}
+                                            />
+                                            <span>{level}</span>
+                                          </label>
+                                        );
+                                      },
+                                    )}
+                                  </div>
+                                  {thinkingInfo.unknown.length > 0 && (
+                                    <div className="flex flex-wrap items-center gap-1 text-[11px] text-fg-3">
+                                      <span>保留扩展等级:</span>
+                                      {thinkingInfo.unknown.map((lvl, i) => (
+                                        <Badge
+                                          key={i}
+                                          variant="outline"
+                                          className="font-mono text-[10px]"
+                                        >
+                                          {String(lvl)}
+                                        </Badge>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {!isOpenAiCompat && (
+              <div className="space-y-1.5 pt-1">
+                <label
+                  htmlFor="cpa-group-excluded"
+                  className="block text-caption font-medium text-fg-1"
+                >
+                  {t("providerLibrary.cpaPool.excludedModels", {
+                    defaultValue: "排除模型",
+                  })}
+                </label>
+                <textarea
+                  id="cpa-group-excluded"
+                  rows={2}
+                  value={excludedModelsText}
+                  onChange={(e) => setExcludedModelsText(e.target.value)}
+                  placeholder={excludedPlaceholderForBucket(bucket)}
+                  className={cn(
+                    fieldClass,
+                    "min-h-[60px] py-1.5 font-mono text-caption",
+                  )}
+                />
+              </div>
+            )}
           </div>
 
           {/* Custom Headers */}
@@ -1446,6 +2351,179 @@ function CpaApiKeyGroupForm({
               </div>
             )}
           </div>
+
+          {/* Connectivity test */}
+          {canProbeConnectivity && (
+            <div className="space-y-2.5 border-t border-border pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-caption font-medium text-fg-1">
+                  <Activity
+                    className="h-3.5 w-3.5 text-fg-2"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {t("providerLibrary.cpaTab.connectivityTest", {
+                      defaultValue: "连通性测试",
+                    })}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 rounded-control border border-border bg-subtle/60 p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setProbeMode("models")}
+                    className={cn(
+                      "rounded-sm px-2 py-0.5 font-medium transition-colors",
+                      probeMode === "models"
+                        ? "bg-surface text-fg-1 shadow-xs"
+                        : "text-fg-2 hover:text-fg-1",
+                    )}
+                  >
+                    {t("providerLibrary.cpaTab.probeModelsMode", {
+                      defaultValue: "/models 探测",
+                    })}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProbeMode("inference")}
+                    className={cn(
+                      "rounded-sm px-2 py-0.5 font-medium transition-colors",
+                      probeMode === "inference"
+                        ? "bg-surface text-fg-1 shadow-xs"
+                        : "text-fg-2 hover:text-fg-1",
+                    )}
+                  >
+                    {t("providerLibrary.cpaTab.probeInferenceMode", {
+                      defaultValue: "推理请求",
+                    })}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {probeMode === "inference" && (
+                  <>
+                    <Input
+                      list="cpa-channel-probe-models"
+                      value={probeModel}
+                      onChange={(e) => setProbeModel(e.target.value)}
+                      aria-label={t("providerLibrary.cpaTab.probeModelAria", {
+                        defaultValue: "测试模型",
+                      })}
+                      placeholder={
+                        probeModelCandidates[0] ||
+                        modelNamePlaceholderForBucket(bucket)
+                      }
+                      className="min-w-[180px] flex-1 font-mono text-caption"
+                    />
+                    <datalist id="cpa-channel-probe-models">
+                      {probeModelCandidates.map((m) => (
+                        <option key={m} value={m} />
+                      ))}
+                    </datalist>
+                  </>
+                )}
+                <Button
+                  type="button"
+                  size="compact"
+                  variant="outline"
+                  disabled={probing}
+                  onClick={() => void handleRunConnectivityTest()}
+                >
+                  {probing ? (
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {probing
+                    ? t("providerLibrary.cpaTab.testingConnectivity", {
+                        defaultValue: "测试中...",
+                      })
+                    : t("providerLibrary.cpaTab.runConnectivityTest", {
+                        defaultValue: "测试连通性",
+                      })}
+                </Button>
+              </div>
+
+              {probeResult && (
+                <div
+                  role="status"
+                  className={cn(
+                    "space-y-1.5 rounded-control border px-3 py-2 text-caption",
+                    probeResult.ok
+                      ? "border-emerald-500/35 bg-emerald-500/[0.06] text-emerald-700 dark:text-emerald-300"
+                      : "border-danger-border bg-danger-soft text-danger-text",
+                  )}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      {probeResult.ok ? (
+                        <CheckCircle2
+                          className="h-3.5 w-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <XCircle
+                          className="h-3.5 w-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="min-w-0 break-words font-medium">
+                        {probeResult.message}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {probeResult.statusCode != null && (
+                        <Badge
+                          variant="outline"
+                          className="font-mono text-[10px]"
+                        >
+                          HTTP {probeResult.statusCode}
+                        </Badge>
+                      )}
+                      {probeResult.latencyMs > 0 && (
+                        <Badge
+                          variant="outline"
+                          className="font-mono text-[10px]"
+                        >
+                          {probeResult.latencyMs} ms
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                  {probeResult.endpoint && (
+                    <div className="truncate font-mono text-[11px] opacity-80">
+                      {probeResult.endpoint}
+                    </div>
+                  )}
+                  {probeResult.responseBody && (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setProbeDetailOpen((prev) => !prev)}
+                        className="text-[11px] underline underline-offset-2 opacity-85 hover:opacity-100"
+                      >
+                        {probeDetailOpen
+                          ? t("providerLibrary.cpaTab.hideErrorBody", {
+                              defaultValue: "收起响应详情",
+                            })
+                          : t("providerLibrary.cpaTab.showErrorBody", {
+                              defaultValue: "查看响应详情",
+                            })}
+                      </button>
+                      {probeDetailOpen && (
+                        <pre className="mt-1.5 max-h-40 overflow-auto rounded-control border border-border/60 bg-surface/80 p-2 font-mono text-[11px] text-fg-1">
+                          {probeResult.responseBody}
+                        </pre>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Sticky footer actions with in-place delete confirmation */}
           <div className="sticky bottom-0 z-10 -mx-5 -mb-5 rounded-b-panel border-t border-border/80 bg-surface/95 px-5 py-3 backdrop-blur-md">

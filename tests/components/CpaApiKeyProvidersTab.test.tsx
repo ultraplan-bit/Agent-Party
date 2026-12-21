@@ -225,6 +225,44 @@ describe("UnifiedProviderLibraryPage - CPA Channels Tab", () => {
             };
             return structuredClone(snapshot);
           }
+          case "cpa_management_request": {
+            const path = String(args?.path ?? "");
+            if (path === "/v8/management/requests/api-call") {
+              const body = (args?.body ?? {}) as Record<string, unknown>;
+              const url = String(body.url ?? "");
+              if (url.includes("/models")) {
+                return {
+                  status: 200,
+                  headers: {},
+                  body: {
+                    status_code: 200,
+                    body: JSON.stringify({
+                      data: [
+                        {
+                          id: "claude-sonnet-4-6",
+                          display_name: "Claude Sonnet 4.6",
+                        },
+                        {
+                          id: "claude-opus-4-6",
+                          display_name: "Claude Opus 4.6",
+                        },
+                      ],
+                      has_more: false,
+                    }),
+                  },
+                };
+              }
+              return {
+                status: 200,
+                headers: {},
+                body: {
+                  status_code: 200,
+                  body: JSON.stringify({ id: "msg_1" }),
+                },
+              };
+            }
+            throw new Error(`Unexpected management path: ${path}`);
+          }
           default:
             throw new Error(`Unexpected command: ${command}`);
         }
@@ -397,6 +435,167 @@ describe("UnifiedProviderLibraryPage - CPA Channels Tab", () => {
           originalName: "remote-deepseek-v2",
         },
       }),
+    );
+  });
+
+  it("discovers models from /models during new CPA channel creation, tests connectivity, and saves selected models", async () => {
+    renderWithQueryClient(<UnifiedProviderLibraryPage />);
+
+    fireEvent.click(await screen.findByRole("tab", { name: "CPA 渠道" }));
+    await screen.findByLabelText("CPA 渠道列表");
+
+    // Open Create CPA Channel form
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "新建 CPA 渠道" })[0],
+    );
+    const detailPane = screen.getByLabelText("CPA 渠道详情与编辑");
+
+    fireEvent.change(within(detailPane).getByLabelText("分组名称"), {
+      target: { value: "relay-discovered" },
+    });
+    fireEvent.change(within(detailPane).getByLabelText(/Base URL/), {
+      target: { value: "https://relay.claude.example" },
+    });
+    fireEvent.change(within(detailPane).getByLabelText("API Key #1"), {
+      target: { value: "sk-relay-999" },
+    });
+
+    // Click "从 /models 获取"
+    fireEvent.click(
+      within(detailPane).getByRole("button", { name: "从 /models 获取" }),
+    );
+    const discoveryPanel = await within(detailPane).findByTestId(
+      "cpa-model-discovery-panel",
+    );
+
+    // Discovered models appear and request used CPA /v8/management/requests/api-call
+    expect(
+      await within(discoveryPanel).findByText("claude-sonnet-4-6"),
+    ).toBeVisible();
+    expect(within(discoveryPanel).getByText("claude-opus-4-6")).toBeVisible();
+    expect(mocks.invoke).toHaveBeenCalledWith(
+      "cpa_management_request",
+      expect.objectContaining({
+        method: "POST",
+        path: "/v8/management/requests/api-call",
+        body: expect.objectContaining({
+          method: "GET",
+          url: "https://relay.claude.example/v1/models",
+        }),
+      }),
+    );
+
+    // Select all visible and apply
+    fireEvent.click(
+      within(discoveryPanel).getByRole("button", { name: "全选当前" }),
+    );
+    fireEvent.click(
+      within(discoveryPanel).getByRole("button", { name: "添加所选 (2)" }),
+    );
+
+    await waitFor(() =>
+      expect(
+        within(detailPane).queryByTestId("cpa-model-discovery-panel"),
+      ).not.toBeInTheDocument(),
+    );
+    expect(within(detailPane).getByLabelText("Upstream model #1")).toHaveValue(
+      "claude-sonnet-4-6",
+    );
+    expect(within(detailPane).getByLabelText("Upstream model #2")).toHaveValue(
+      "claude-opus-4-6",
+    );
+
+    // Run connectivity test from draft form
+    fireEvent.click(
+      within(detailPane).getByRole("button", { name: "测试连通性" }),
+    );
+    expect(
+      await within(detailPane).findByText(/连接成功，获取到 2 个模型/),
+    ).toBeVisible();
+
+    // Save channel and verify discovered models are included in payload
+    fireEvent.click(
+      within(detailPane).getByRole("button", { name: "创建 CPA 渠道" }),
+    );
+    await waitFor(() =>
+      expect(mocks.invoke).toHaveBeenCalledWith(
+        "save_cpa_api_key_group",
+        expect.objectContaining({
+          input: expect.objectContaining({
+            target: null,
+            group: expect.objectContaining({
+              bucket: "claude",
+              name: "relay-discovered",
+              models: [
+                expect.objectContaining({ name: "claude-sonnet-4-6" }),
+                expect.objectContaining({ name: "claude-opus-4-6" }),
+              ],
+            }),
+          }),
+        }),
+      ),
+    );
+  });
+
+  it("detects missing configured models on edit and saves protocol advanced fields", async () => {
+    renderWithQueryClient(<UnifiedProviderLibraryPage />);
+
+    fireEvent.click(await screen.findByRole("tab", { name: "CPA 渠道" }));
+    const listPane = await screen.findByLabelText("CPA 渠道列表");
+
+    // Edit existing remote-deepseek (has deepseek-chat configured; mock /models returns claude models)
+    fireEvent.click(within(listPane).getByText("remote-deepseek"));
+    const detailPane = screen.getByLabelText("CPA 渠道详情与编辑");
+
+    // Remove second key so single-key missing-model detection is enabled
+    const removeKeyBtns = within(detailPane).getAllByRole("button", {
+      name: "移除 Key",
+    });
+    fireEvent.click(removeKeyBtns[1]);
+
+    // Open model discovery — deepseek-chat is not returned by upstream, so missing-models panel shows it
+    fireEvent.click(
+      within(detailPane).getByRole("button", { name: "从 /models 获取" }),
+    );
+    const missingPanel = await within(detailPane).findByTestId(
+      "cpa-missing-models-panel",
+    );
+    expect(within(missingPanel).getByText("deepseek-chat")).toBeVisible();
+
+    // Select all missing and remove
+    fireEvent.click(
+      within(missingPanel).getByRole("button", { name: "全选未返回" }),
+    );
+    fireEvent.click(
+      within(missingPanel).getByRole("button", { name: "移除所选 (1)" }),
+    );
+    await waitFor(() =>
+      expect(
+        within(detailPane).queryByTestId("cpa-missing-models-panel"),
+      ).not.toBeInTheDocument(),
+    );
+
+    // Configure test-model on openai-compatibility and save
+    fireEvent.change(
+      within(detailPane).getByLabelText("默认测试模型 (test-model)"),
+      { target: { value: "deepseek-reasoner" } },
+    );
+    fireEvent.click(
+      within(detailPane).getByRole("button", { name: "保存" }),
+    );
+    await waitFor(() =>
+      expect(mocks.invoke).toHaveBeenCalledWith(
+        "save_cpa_api_key_group",
+        expect.objectContaining({
+          input: expect.objectContaining({
+            group: expect.objectContaining({
+              bucket: "openai-compatibility",
+              testModel: "deepseek-reasoner",
+              models: [],
+            }),
+          }),
+        }),
+      ),
     );
   });
 });

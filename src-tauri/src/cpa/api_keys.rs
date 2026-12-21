@@ -77,7 +77,7 @@ pub struct CpaApiKeyEntry {
     pub extra: Map<String, Value>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CpaApiKeyModel {
     pub name: String,
@@ -85,6 +85,27 @@ pub struct CpaApiKeyModel {
     pub alias: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub force_mapping: Option<bool>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub input_modalities: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub output_modalities: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thinking: Option<Value>,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CpaClaudeCloakConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strict_mode: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_user_id: Option<bool>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sensitive_words: Vec<String>,
     #[serde(default, skip_serializing_if = "Map::is_empty")]
     pub extra: Map<String, Value>,
 }
@@ -113,6 +134,16 @@ pub struct CpaApiKeyGroup {
     pub disable_cooling: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proxy_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub websockets: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint_profile: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rebuild_mid_system_message: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloak: Option<CpaClaudeCloakConfig>,
     #[serde(default)]
     pub headers: BTreeMap<String, String>,
     #[serde(default)]
@@ -142,7 +173,7 @@ pub struct CpaApiKeyGroupTarget {
     pub original_name: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CpaApiKeyGroupInput {
     pub bucket: String,
@@ -162,6 +193,16 @@ pub struct CpaApiKeyGroupInput {
     pub disable_cooling: Option<bool>,
     #[serde(default)]
     pub proxy_url: Option<String>,
+    #[serde(default)]
+    pub test_model: Option<String>,
+    #[serde(default)]
+    pub websockets: Option<bool>,
+    #[serde(default)]
+    pub fingerprint_profile: Option<String>,
+    #[serde(default)]
+    pub rebuild_mid_system_message: Option<bool>,
+    #[serde(default)]
+    pub cloak: Option<CpaClaudeCloakConfig>,
     #[serde(default)]
     pub headers: BTreeMap<String, String>,
     #[serde(default)]
@@ -232,6 +273,50 @@ fn parse_key_entry(value: &Value) -> Option<CpaApiKeyEntry> {
     })
 }
 
+fn parse_string_list(value: Option<&Value>) -> Vec<String> {
+    value
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| non_empty_trimmed(v.as_str()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn parse_cloak_config(value: Option<&Value>) -> Option<CpaClaudeCloakConfig> {
+    let obj = value?.as_object()?;
+    let mode = non_empty_trimmed(obj.get("mode").and_then(Value::as_str));
+    let strict_mode = obj.get("strict-mode").and_then(Value::as_bool);
+    let cache_user_id = obj.get("cache-user-id").and_then(Value::as_bool);
+    let sensitive_words = parse_string_list(obj.get("sensitive-words"));
+    let mut extra = Map::new();
+    for (k, v) in obj {
+        if !matches!(
+            k.as_str(),
+            "mode" | "strict-mode" | "cache-user-id" | "sensitive-words"
+        ) {
+            extra.insert(k.clone(), v.clone());
+        }
+    }
+    Some(CpaClaudeCloakConfig {
+        mode,
+        strict_mode,
+        cache_user_id,
+        sensitive_words,
+        extra,
+    })
+}
+
+fn normalize_fingerprint_profile(raw: Option<&str>) -> Option<String> {
+    let trimmed = non_empty_trimmed(raw)?;
+    if trimmed.eq_ignore_ascii_case("oauth-cli") {
+        Some("claude-code-cli".to_string())
+    } else {
+        Some(trimmed)
+    }
+}
+
 fn parse_model_entry(value: &Value) -> Option<CpaApiKeyModel> {
     match value {
         Value::String(s) => {
@@ -241,9 +326,7 @@ fn parse_model_entry(value: &Value) -> Option<CpaApiKeyModel> {
             } else {
                 Some(CpaApiKeyModel {
                     name: name.to_string(),
-                    alias: None,
-                    force_mapping: None,
-                    extra: Map::new(),
+                    ..Default::default()
                 })
             }
         }
@@ -251,9 +334,23 @@ fn parse_model_entry(value: &Value) -> Option<CpaApiKeyModel> {
             let name = non_empty_trimmed(obj.get("name").and_then(Value::as_str))?;
             let alias = non_empty_trimmed(obj.get("alias").and_then(Value::as_str));
             let force_mapping = obj.get("force-mapping").and_then(Value::as_bool);
+            let input_modalities = parse_string_list(obj.get("input-modalities"));
+            let output_modalities = parse_string_list(obj.get("output-modalities"));
+            let thinking = obj
+                .get("thinking")
+                .filter(|v| v.is_object())
+                .cloned();
             let mut extra = Map::new();
             for (k, v) in obj {
-                if !matches!(k.as_str(), "name" | "alias" | "force-mapping") {
+                if !matches!(
+                    k.as_str(),
+                    "name"
+                        | "alias"
+                        | "force-mapping"
+                        | "input-modalities"
+                        | "output-modalities"
+                        | "thinking"
+                ) {
                     extra.insert(k.clone(), v.clone());
                 }
             }
@@ -261,6 +358,9 @@ fn parse_model_entry(value: &Value) -> Option<CpaApiKeyModel> {
                 name,
                 alias,
                 force_mapping,
+                input_modalities,
+                output_modalities,
+                thinking,
                 extra,
             })
         }
@@ -289,6 +389,14 @@ fn parse_group_object(bucket: &str, index: usize, value: &Value) -> Option<CpaAp
         .and_then(|v| u32::try_from(v).ok());
     let disable_cooling = obj.get("disable-cooling").and_then(Value::as_bool);
     let proxy_url = non_empty_trimmed(obj.get("proxy-url").and_then(Value::as_str));
+    let test_model = non_empty_trimmed(obj.get("test-model").and_then(Value::as_str));
+    let websockets = obj.get("websockets").and_then(Value::as_bool);
+    let fingerprint_profile =
+        normalize_fingerprint_profile(obj.get("fingerprint-profile").and_then(Value::as_str));
+    let rebuild_mid_system_message = obj
+        .get("rebuild-mid-system-message")
+        .and_then(Value::as_bool);
+    let cloak = parse_cloak_config(obj.get("cloak"));
 
     let mut headers = BTreeMap::new();
     if let Some(hdr_map) = obj.get("headers").and_then(Value::as_object) {
@@ -305,15 +413,7 @@ fn parse_group_object(bucket: &str, index: usize, value: &Value) -> Option<CpaAp
         .map(|arr| arr.iter().filter_map(parse_model_entry).collect())
         .unwrap_or_default();
 
-    let raw_excluded_models: Vec<String> = obj
-        .get("excluded-models")
-        .and_then(Value::as_array)
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| non_empty_trimmed(v.as_str()))
-                .collect()
-        })
-        .unwrap_or_default();
+    let raw_excluded_models: Vec<String> = parse_string_list(obj.get("excluded-models"));
 
     let explicit_disabled = obj
         .get("disabled")
@@ -350,6 +450,11 @@ fn parse_group_object(bucket: &str, index: usize, value: &Value) -> Option<CpaAp
                 | "request-retry"
                 | "disable-cooling"
                 | "proxy-url"
+                | "test-model"
+                | "websockets"
+                | "fingerprint-profile"
+                | "rebuild-mid-system-message"
+                | "cloak"
                 | "headers"
                 | "models"
                 | "excluded-models"
@@ -372,6 +477,11 @@ fn parse_group_object(bucket: &str, index: usize, value: &Value) -> Option<CpaAp
         request_retry,
         disable_cooling,
         proxy_url,
+        test_model,
+        websockets,
+        fingerprint_profile,
+        rebuild_mid_system_message,
+        cloak,
         headers,
         models,
         excluded_models,
@@ -486,6 +596,11 @@ fn compile_group_input(input: &CpaApiKeyGroupInput) -> Result<(String, Value), S
         "request-retry",
         "disable-cooling",
         "proxy-url",
+        "test-model",
+        "websockets",
+        "fingerprint-profile",
+        "rebuild-mid-system-message",
+        "cloak",
         "headers",
         "models",
         "excluded-models",
@@ -521,6 +636,53 @@ fn compile_group_input(input: &CpaApiKeyGroupInput) -> Result<(String, Value), S
             obj.insert("proxy-url".into(), Value::String(proxy));
         }
     }
+    if is_openai_compat_bucket(bucket) {
+        if let Some(test_model) = non_empty_trimmed(input.test_model.as_deref()) {
+            obj.insert("test-model".into(), Value::String(test_model));
+        }
+    }
+    if matches!(bucket, "codex" | "xai") {
+        if let Some(websockets) = input.websockets {
+            obj.insert("websockets".into(), Value::Bool(websockets));
+        }
+    }
+    if bucket == "claude" {
+        if let Some(fp) = normalize_fingerprint_profile(input.fingerprint_profile.as_deref()) {
+            obj.insert("fingerprint-profile".into(), Value::String(fp));
+        }
+        if let Some(rebuild) = input.rebuild_mid_system_message {
+            obj.insert("rebuild-mid-system-message".into(), Value::Bool(rebuild));
+        }
+        if let Some(ref cloak) = input.cloak {
+            let mut cloak_obj = cloak.extra.clone();
+            for k in ["mode", "strict-mode", "cache-user-id", "sensitive-words"] {
+                cloak_obj.remove(k);
+            }
+            if let Some(mode) = non_empty_trimmed(cloak.mode.as_deref()) {
+                cloak_obj.insert("mode".into(), Value::String(mode));
+            }
+            if let Some(strict) = cloak.strict_mode {
+                cloak_obj.insert("strict-mode".into(), Value::Bool(strict));
+            }
+            if let Some(cache_uid) = cloak.cache_user_id {
+                cloak_obj.insert("cache-user-id".into(), Value::Bool(cache_uid));
+            }
+            let mut word_seen = HashSet::new();
+            let words: Vec<Value> = cloak
+                .sensitive_words
+                .iter()
+                .filter_map(|w| non_empty_trimmed(Some(w.as_str())))
+                .filter(|w| word_seen.insert(w.clone()))
+                .map(Value::String)
+                .collect();
+            if !words.is_empty() {
+                cloak_obj.insert("sensitive-words".into(), Value::Array(words));
+            }
+            if !cloak_obj.is_empty() {
+                obj.insert("cloak".into(), Value::Object(cloak_obj));
+            }
+        }
+    }
 
     let mut headers = Map::new();
     for (k, v) in &input.headers {
@@ -547,20 +709,55 @@ fn compile_group_input(input: &CpaApiKeyGroupInput) -> Result<(String, Value), S
             continue;
         }
         let mut m = model.extra.clone();
-        m.remove("name");
-        m.remove("alias");
-        m.remove("force-mapping");
+        for k in [
+            "name",
+            "alias",
+            "force-mapping",
+            "input-modalities",
+            "output-modalities",
+            "thinking",
+        ] {
+            m.remove(k);
+        }
         m.insert("name".into(), Value::String(model_name.to_string()));
         if let Some(ref a) = alias {
             m.insert("alias".into(), Value::String(a.clone()));
-        } else if bucket == "openai-compatibility" {
+        } else if is_openai_compat_bucket(bucket) {
             m.insert("alias".into(), Value::String(model_name.to_string()));
         }
         if model.force_mapping == Some(true)
-            && bucket != "openai-compatibility"
             && alias.as_deref().is_some_and(|a| a != model_name)
         {
             m.insert("force-mapping".into(), json!(true));
+        }
+        if is_openai_compat_bucket(bucket) {
+            let mut in_seen = HashSet::new();
+            let input_mods: Vec<Value> = model
+                .input_modalities
+                .iter()
+                .filter_map(|s| non_empty_trimmed(Some(s.as_str())))
+                .filter(|s| in_seen.insert(s.to_ascii_lowercase()))
+                .map(Value::String)
+                .collect();
+            if !input_mods.is_empty() {
+                m.insert("input-modalities".into(), Value::Array(input_mods));
+            }
+            let mut out_seen = HashSet::new();
+            let output_mods: Vec<Value> = model
+                .output_modalities
+                .iter()
+                .filter_map(|s| non_empty_trimmed(Some(s.as_str())))
+                .filter(|s| out_seen.insert(s.to_ascii_lowercase()))
+                .map(Value::String)
+                .collect();
+            if !output_mods.is_empty() {
+                m.insert("output-modalities".into(), Value::Array(output_mods));
+            }
+            if let Some(ref thinking) = model.thinking {
+                if thinking.is_object() {
+                    m.insert("thinking".into(), thinking.clone());
+                }
+            }
         }
         models.push(Value::Object(m));
     }
@@ -568,20 +765,22 @@ fn compile_group_input(input: &CpaApiKeyGroupInput) -> Result<(String, Value), S
         obj.insert("models".into(), Value::Array(models));
     }
 
-    let mut excluded_seen = HashSet::new();
-    let mut excluded: Vec<Value> = input
-        .excluded_models
-        .iter()
-        .filter_map(|s| non_empty_trimmed(Some(s.as_str())))
-        .filter(|s| s != DISABLE_ALL_MODELS_RULE)
-        .filter(|s| excluded_seen.insert(s.clone()))
-        .map(Value::String)
-        .collect();
-    if !is_openai_compat_bucket(bucket) && input.disabled {
-        excluded.push(Value::String(DISABLE_ALL_MODELS_RULE.to_string()));
-    }
-    if !excluded.is_empty() {
-        obj.insert("excluded-models".into(), Value::Array(excluded));
+    if !is_openai_compat_bucket(bucket) {
+        let mut excluded_seen = HashSet::new();
+        let mut excluded: Vec<Value> = input
+            .excluded_models
+            .iter()
+            .filter_map(|s| non_empty_trimmed(Some(s.as_str())))
+            .filter(|s| s != DISABLE_ALL_MODELS_RULE)
+            .filter(|s| excluded_seen.insert(s.clone()))
+            .map(Value::String)
+            .collect();
+        if input.disabled {
+            excluded.push(Value::String(DISABLE_ALL_MODELS_RULE.to_string()));
+        }
+        if !excluded.is_empty() {
+            obj.insert("excluded-models".into(), Value::Array(excluded));
+        }
     }
 
     obj.insert("keys".into(), Value::Array(compiled_keys));
@@ -917,7 +1116,7 @@ mod tests {
                 name: "claude-sonnet-4-6".into(),
                 alias: Some("sonnet".into()),
                 force_mapping: Some(true),
-                extra: Map::new(),
+                ..Default::default()
             }],
             excluded_models: vec!["claude-opus-4-6".into()],
             keys: vec![
@@ -934,7 +1133,7 @@ mod tests {
                     extra: Map::new(),
                 },
             ],
-            extra: Map::new(),
+            ..Default::default()
         }
     }
 
@@ -1092,7 +1291,128 @@ mod tests {
             json!("http://127.0.0.1:7890")
         );
         assert_eq!(moved["models"][0]["alias"], json!("sonnet"));
-        assert!(moved["models"][0].get("force-mapping").is_none());
+        assert_eq!(moved["models"][0]["force-mapping"], json!(true));
+        assert!(moved.get("excluded-models").is_none());
+    }
+
+    #[test]
+    fn round_trips_protocol_advanced_fields_and_openai_model_metadata() {
+        let mut claude_input = sample_input("claude", Some("claude-adv"));
+        claude_input.fingerprint_profile = Some("oauth-cli".into());
+        claude_input.rebuild_mid_system_message = Some(true);
+        claude_input.websockets = Some(true); // ignored for claude
+        claude_input.cloak = Some(CpaClaudeCloakConfig {
+            mode: Some("always".into()),
+            strict_mode: Some(true),
+            cache_user_id: Some(true),
+            sensitive_words: vec!["secret".into(), "secret".into(), "internal".into()],
+            extra: serde_json::from_value(json!({ "sensitive-words-replace": { "a": "b" } }))
+                .unwrap(),
+        });
+
+        let saved_claude = apply_save_api_key_group(
+            None,
+            &SaveCpaApiKeyGroupInput {
+                target: None,
+                group: claude_input,
+            },
+        )
+        .expect("save claude advanced");
+        let raw_claude = &saved_claude["claude"][0];
+        assert_eq!(raw_claude["fingerprint-profile"], json!("claude-code-cli"));
+        assert_eq!(raw_claude["rebuild-mid-system-message"], json!(true));
+        assert!(raw_claude.get("websockets").is_none());
+        assert_eq!(raw_claude["cloak"]["mode"], json!("always"));
+        assert_eq!(raw_claude["cloak"]["strict-mode"], json!(true));
+        assert_eq!(raw_claude["cloak"]["cache-user-id"], json!(true));
+        assert_eq!(
+            raw_claude["cloak"]["sensitive-words"],
+            json!(["secret", "internal"])
+        );
+        assert_eq!(
+            raw_claude["cloak"]["sensitive-words-replace"],
+            json!({ "a": "b" })
+        );
+
+        let parsed_claude = parse_api_keys_groups(Some(&saved_claude));
+        assert_eq!(
+            parsed_claude[0].fingerprint_profile.as_deref(),
+            Some("claude-code-cli")
+        );
+        assert_eq!(parsed_claude[0].rebuild_mid_system_message, Some(true));
+        assert_eq!(
+            parsed_claude[0]
+                .cloak
+                .as_ref()
+                .and_then(|c| c.mode.as_deref()),
+            Some("always")
+        );
+
+        let mut codex_input = sample_input("codex", Some("codex-ws"));
+        codex_input.websockets = Some(true);
+        let saved_codex = apply_save_api_key_group(
+            Some(&saved_claude),
+            &SaveCpaApiKeyGroupInput {
+                target: None,
+                group: codex_input,
+            },
+        )
+        .expect("save codex websockets");
+        assert_eq!(saved_codex["codex"][0]["websockets"], json!(true));
+
+        let mut compat_input = sample_input("openai-compatibility", Some("compat-adv"));
+        compat_input.test_model = Some("deepseek-reasoner".into());
+        compat_input.models = vec![CpaApiKeyModel {
+            name: "deepseek-reasoner".into(),
+            alias: Some("ds-r1".into()),
+            force_mapping: Some(true),
+            input_modalities: vec!["text".into(), "image".into()],
+            output_modalities: vec!["text".into()],
+            thinking: Some(json!({ "levels": ["low", "medium", "high"] })),
+            extra: Map::new(),
+        }];
+        let saved_compat = apply_save_api_key_group(
+            Some(&saved_codex),
+            &SaveCpaApiKeyGroupInput {
+                target: None,
+                group: compat_input,
+            },
+        )
+        .expect("save openai-compat advanced");
+        let raw_compat = &saved_compat["openai-compatibility"][0];
+        assert_eq!(raw_compat["test-model"], json!("deepseek-reasoner"));
+        assert_eq!(
+            raw_compat["models"][0]["input-modalities"],
+            json!(["text", "image"])
+        );
+        assert_eq!(
+            raw_compat["models"][0]["output-modalities"],
+            json!(["text"])
+        );
+        assert_eq!(
+            raw_compat["models"][0]["thinking"],
+            json!({ "levels": ["low", "medium", "high"] })
+        );
+        assert_eq!(raw_compat["models"][0]["force-mapping"], json!(true));
+
+        let parsed_all = parse_api_keys_groups(Some(&saved_compat));
+        let compat_parsed = parsed_all
+            .iter()
+            .find(|g| g.bucket == "openai-compatibility")
+            .expect("compat group parsed");
+        assert_eq!(
+            compat_parsed.test_model.as_deref(),
+            Some("deepseek-reasoner")
+        );
+        assert_eq!(
+            compat_parsed.models[0].input_modalities,
+            vec!["text", "image"]
+        );
+        assert_eq!(compat_parsed.models[0].output_modalities, vec!["text"]);
+        assert_eq!(
+            compat_parsed.models[0].thinking,
+            Some(json!({ "levels": ["low", "medium", "high"] }))
+        );
     }
 
     #[test]
