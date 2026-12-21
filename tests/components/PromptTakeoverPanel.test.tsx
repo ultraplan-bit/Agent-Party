@@ -174,6 +174,13 @@ describe("PromptTakeoverPanel integration", () => {
         }),
       ),
     );
+
+    // 切到系统接管后，分段切换按钮必须保留，能直接切回「指令文件」
+    const filesTab = screen.getByRole("button", {
+      name: "prompts.takeover.filesTab",
+    });
+    await user.click(filesTab);
+    expect(await screen.findByText("简洁协作")).toBeInTheDocument();
   });
 
   it("omits the second settings group for Codex", async () => {

@@ -456,10 +456,7 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
           />
         ) : undefined
       }
-      hideToolbar={
-        activeTab === "takeover" ||
-        (activeTab === "library" && libraryView === "discover")
-      }
+      hideToolbar={activeTab === "library" && libraryView === "discover"}
       segments={
         !libraryOnly &&
         (showTakeoverTab ||
