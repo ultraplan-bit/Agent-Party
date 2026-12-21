@@ -4750,6 +4750,7 @@
     "installAndUpgrade": "Install and upgrade",
     "hideFromSidebar": "Hide from sidebar",
     "providers": "Providers",
+    "projectModelsConfig": "Models & Config",
     "workspace": "Workspace",
     "openclawConfig": "Config",
     "memory": "Memory",

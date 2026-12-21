@@ -14,6 +14,7 @@ import type {
   ProfileConfig,
   ProfileScope,
 } from "@/lib/api/profiles";
+import type { FetchedModel } from "@/lib/api/model-fetch";
 import type { Provider } from "@/types";
 import {
   ProfileModelFields,
@@ -42,6 +43,10 @@ interface ProfileModelsSectionProps {
   setConfig: Dispatch<SetStateAction<ProfileConfig>>;
   providers: Record<string, Provider>;
   provider?: Provider;
+  /** Resolved global Codex provider used to fetch live models in Codex project profiles. */
+  codexFetchProvider?: Provider;
+  /** Optional live CPA model fetcher when Codex global connection is CPA Gateway. */
+  codexCustomModelFetcher?: () => Promise<FetchedModel[]>;
   providerSelect: RefObject<HTMLSelectElement>;
   connectionStatus: ProfileConnectionStatus;
   selectClass: string;
@@ -70,6 +75,8 @@ export function ProfileModelsSection({
   setConfig,
   providers,
   provider,
+  codexFetchProvider,
+  codexCustomModelFetcher,
   providerSelect,
   connectionStatus,
   selectClass,
@@ -83,6 +90,7 @@ export function ProfileModelsSection({
 }: ProfileModelsSectionProps) {
   const { t } = useTranslation();
   const editing = Boolean(providerEditor);
+  const isCodexProject = project && scope === "codex";
   const projectDirect =
     project && scope === "claude" && projectConnection === "direct";
   const projectProxy =
@@ -112,7 +120,7 @@ export function ProfileModelsSection({
             autoFocus={autoFocusName}
           />
         </label>
-        {project && (
+        {project && scope === "claude" && (
           <div className="space-y-2 sm:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="m-0 text-body font-medium text-fg-1">
@@ -241,7 +249,7 @@ export function ProfileModelsSection({
             )}
           </div>
         )}
-        {!projectProxy && (
+        {!projectProxy && !isCodexProject && (
           <div className="space-y-2 text-sm sm:col-span-2">
             <label htmlFor={`${id}-provider`}>
               {project && !projectManaged
@@ -362,7 +370,7 @@ export function ProfileModelsSection({
             {t("profiles.editor.projectConnectionProviderRequired")}
           </p>
         )}
-        {!projectManaged && (
+        {!projectManaged && !isCodexProject && (
           <p className="text-xs leading-relaxed text-fg-2 sm:col-span-2">
             {t(
               project
@@ -377,11 +385,13 @@ export function ProfileModelsSection({
       ) : (
         scope !== "claude-desktop" && (
           <ProfileModelFields
-            key={`${scope}:${provider?.id ?? "inherit"}`}
-            provider={provider}
+            key={`${scope}:${(isCodexProject ? (codexFetchProvider?.id ?? (codexCustomModelFetcher ? "cpa" : "inherit")) : provider?.id) ?? "inherit"}`}
+            provider={isCodexProject ? (codexFetchProvider ?? provider) : provider}
             scope={scope as Exclude<ProfileScope, "claude-desktop">}
             config={config}
             setConfig={setConfig}
+            hideResetModels={isCodexProject}
+            customModelFetcher={isCodexProject ? codexCustomModelFetcher : undefined}
           />
         )
       )}

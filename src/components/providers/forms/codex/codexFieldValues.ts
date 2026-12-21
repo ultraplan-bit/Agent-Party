@@ -1,4 +1,5 @@
 import { type DirectModeFormatNotice } from "../shared";
+import type { FetchedModel } from "@/lib/api/model-fetch";
 import type {
   ClaudeApiKeyField,
   CodexApiFormat,
@@ -61,6 +62,8 @@ export interface CodexFormFieldsProps {
   // Default model (config.toml top-level `model`)
   codexModel?: string;
   onModelChange?: (model: string) => void;
+  /** Optional override fetcher (e.g. fetch live CPA `/v1/models` when Codex inherits CPA gateway). */
+  customModelFetcher?: () => Promise<FetchedModel[]>;
 
   // Subagent defaults (config.toml `[agents]`). Codex only: Grok Build has no
   // such keys, and the Stack layout omits them (subagents follow the main model).

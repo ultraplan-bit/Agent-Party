@@ -252,9 +252,13 @@ pub(super) async fn write_proxy(
             unchanged
         }
         AppType::ClaudeDesktop => {
-            let profile =
+            let profile = if is_cpa_managed {
+                let cfg = crate::mode::cpa_gateway::load_cpa_agent_route_config(&state.db, app)?;
+                claude_desktop_config::cpa_managed_profile(&cfg, &cpa_origin, &client_api_key)
+            } else {
                 claude_desktop_config::route_profile(route, &cpa_origin, &client_api_key)
-                    .map_err(err)?;
+                    .map_err(err)?
+            };
             let contract = contract::claude_desktop(&profile);
             let unchanged = !force && live_now.has_contract(&contract.key);
             target.contract = Some(contract);

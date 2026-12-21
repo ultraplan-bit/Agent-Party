@@ -339,14 +339,26 @@ export function AgentPage({
   const globalPages: AppPage[] = agentPages.filter(
     (page) => page === "agentPlugins" || page === "agentSettings",
   );
+  const isCodexProjectMode =
+    profileScope === "codex" && profileTarget === "project";
   const orderedPages = [
     ...agentPages.filter((page) => !globalPages.includes(page)),
-    ...globalPages,
+    ...(isCodexProjectMode ? [] : globalPages),
   ];
+  useEffect(() => {
+    if (
+      isCodexProjectMode &&
+      (currentView === "agentPlugins" || currentView === "agentSettings")
+    ) {
+      setCurrentView("providers");
+    }
+  }, [isCodexProjectMode, currentView, setCurrentView]);
   const pageTabLabel = (page: AppPage): string => {
     switch (page) {
       case "providers":
-        return t("appPage.providers");
+        return isCodexProjectMode
+          ? t("appPage.projectModelsConfig", { defaultValue: "模型与配置" })
+          : t("appPage.providers");
       case "agentMcp":
         return "MCP";
       case "agentSkills":

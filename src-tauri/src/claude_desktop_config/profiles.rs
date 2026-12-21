@@ -68,6 +68,36 @@ pub fn route_profile(
     Ok(profile)
 }
 
+/// CPA 网关托管模式（`CPA_MANAGED_ROUTE_ID`）的 Claude Desktop profile：
+/// 直指当前常驻 CPA 地址（本地或远程）与 `claude_desktop` 专属访问 Key，开启自动发现模型，
+/// 并将用户在 CPA 网关面板中勾选/配置的模型写入 `inferenceModels`。
+pub fn cpa_managed_profile(
+    cfg: &crate::mode::cpa_gateway::CpaAgentRouteConfig,
+    proxy_url: &str,
+    api_key: &str,
+) -> Value {
+    let mut model_specs: Vec<InferenceModelSpec> = cfg
+        .effective_models()
+        .into_iter()
+        .take(MAX_INFERENCE_MODELS)
+        .map(|name| InferenceModelSpec {
+            supports_1m: name.to_ascii_lowercase().ends_with("[1m]"),
+            name,
+            label_override: None,
+        })
+        .collect();
+    if model_specs.len() > MAX_INFERENCE_MODELS {
+        model_specs.truncate(MAX_INFERENCE_MODELS);
+    }
+    let mut profile = build_gateway_profile(
+        &gateway_base_url(proxy_url),
+        api_key,
+        (!model_specs.is_empty()).then_some(model_specs.as_slice()),
+    );
+    profile["modelDiscoveryEnabled"] = json!(true);
+    profile
+}
+
 pub(super) fn build_gateway_profile(
     base_url: &str,
     api_key: &str,

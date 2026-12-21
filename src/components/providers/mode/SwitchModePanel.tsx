@@ -126,7 +126,7 @@ export function SwitchModePanel({
   const proxyTabLabel = isRemoteCpa
     ? t("cpaGateway.tabRemote", { defaultValue: "远程 CPA" })
     : t("cpaGateway.tabLocal", { defaultValue: "CPA 网关" });
-  const isGatewayMode = isProxy && app !== "claude-desktop";
+  const isGatewayMode = isProxy;
   const { data: cpaCredentials = [] } = useCpaCredentials(
     serviceRunning && isProxy,
   );

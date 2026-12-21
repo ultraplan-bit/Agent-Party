@@ -23,7 +23,7 @@ pub(crate) use model_routes::configured_proxy_model_routes;
 #[cfg(test)]
 pub use model_routes::{discovered_model_description, model_list_response};
 pub use model_routes::{default_proxy_routes, is_claude_safe_model_id, proxy_model_routes};
-pub use profiles::{proxy_gateway_base_url_from_db, route_profile};
+pub use profiles::{cpa_managed_profile, proxy_gateway_base_url_from_db, route_profile};
 #[cfg(test)]
 pub use request_mapping::map_proxy_request_model;
 pub use status::{get_config_library_path, get_status};

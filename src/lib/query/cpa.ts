@@ -188,6 +188,36 @@ export function useSetCpaAgentRouteConfig(appType: string) {
   });
 }
 
+export function useSyncCpaGatewayProvider(appType: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (config: CpaAgentRouteConfig) =>
+      cpaApi.syncGatewayProvider(appType, config),
+    onSuccess: (saved) => {
+      client.setQueryData(cpaAgentRouteConfigQueryKey(appType), saved);
+      void client.invalidateQueries({ queryKey: ["providers", appType] });
+      void client.invalidateQueries({ queryKey: ["openclaw"] });
+      void client.invalidateQueries({ queryKey: ["hermes"] });
+      void client.invalidateQueries({ queryKey: ["pi"] });
+      void client.invalidateQueries({ queryKey: ["omp"] });
+    },
+  });
+}
+
+export function useRemoveCpaGatewayProvider(appType: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => cpaApi.removeGatewayProvider(appType),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["providers", appType] });
+      void client.invalidateQueries({ queryKey: ["openclaw"] });
+      void client.invalidateQueries({ queryKey: ["hermes"] });
+      void client.invalidateQueries({ queryKey: ["pi"] });
+      void client.invalidateQueries({ queryKey: ["omp"] });
+    },
+  });
+}
+
 export function useCpaFullConfig(enabled = true) {
   return useQuery({
     queryKey: cpaFullConfigQueryKey,

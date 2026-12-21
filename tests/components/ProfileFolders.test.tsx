@@ -1525,6 +1525,33 @@ describe("direct profile configuration editing", () => {
       renderWithQueryClient(
         <ProfileEditPanel profile={item} scope={scope} onClose={vi.fn()} />,
       );
+      if (scope === "codex") {
+        await screen.findByLabelText("profiles.editor.name");
+        expect(
+          screen.queryByText("profiles.editor.projectConnectionInherit"),
+        ).toBeNull();
+        expect(
+          screen.queryByLabelText("profiles.editor.projectModelProvider"),
+        ).toBeNull();
+        expect(
+          screen.queryByRole("button", { name: "provider.editProvider" }),
+        ).toBeNull();
+        expect(
+          screen.queryByRole("button", { name: "profiles.editor.newProvider" }),
+        ).toBeNull();
+        expect(
+          screen.queryByRole("button", {
+            name: "profiles.editor.manageProviders",
+          }),
+        ).toBeNull();
+        expect(
+          screen.queryByRole("button", { name: "项目独立直连" }),
+        ).toBeNull();
+        expect(
+          screen.queryByRole("button", { name: "项目 CPA 路由" }),
+        ).toBeNull();
+        return;
+      }
       expect(
         await screen.findByText("profiles.editor.projectConnectionInherit"),
       ).toBeVisible();
@@ -1550,15 +1577,6 @@ describe("direct profile configuration editing", () => {
       expect(
         screen.getByRole("button", { name: "profiles.editor.newProvider" }),
       ).toBeEnabled();
-      if (scope === "codex") {
-        expect(
-          screen.queryByRole("button", { name: "项目独立直连" }),
-        ).toBeNull();
-        expect(
-          screen.queryByRole("button", { name: "项目 CPA 路由" }),
-        ).toBeNull();
-        return;
-      }
       const model = screen.getByLabelText("profiles.editor.model", {
         selector: "input",
       });
@@ -2519,5 +2537,40 @@ describe("direct profile configuration editing", () => {
     profiles = [item];
     await openWorkspace("codex");
     expect(screen.getByRole("option", { name: "Demo" })).toBeInTheDocument();
+  });
+
+  it("shows only project-capable tabs and renames the first tab for Codex project mode", async () => {
+    profiles = [profile("codex", "project")];
+    projects = [
+      {
+        path: "/projects/codex-app",
+        available: true,
+        deployed: { codex: { profileId: "demo", stale: false } },
+      },
+    ];
+    await openWorkspace("codex");
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.scope.project" }),
+    );
+    await screen.findByLabelText("profiles.editor.name");
+    expect(
+      screen.getByRole("tab", { name: "模型与配置" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: "appPage.providers" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("tab", { name: /nav\.plugins/ }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("tab", { name: /nav\.settings/ }),
+    ).toBeNull();
+    expect(screen.getByRole("tab", { name: "MCP" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: "nav.skills" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: "nav.prompts" }),
+    ).toBeInTheDocument();
   });
 });

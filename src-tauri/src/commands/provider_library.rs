@@ -153,9 +153,6 @@ pub async fn detach_provider_runtime_reference(
     if parsed.spec().route_mode {
         let mode = crate::mode::current::mode_state(&parsed);
         if mode.is_proxy() && mode.routes_to(&provider_id) {
-            if parsed == AppType::ClaudeDesktop {
-                return Err("Claude Desktop 正在路由此供应商，请先在 Claude Desktop 中切换其他路由目标".into());
-            }
             crate::mode::controller::set_route(
                 state.inner(),
                 &parsed,

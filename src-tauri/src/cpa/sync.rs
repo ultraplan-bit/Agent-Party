@@ -758,6 +758,9 @@ pub(crate) async fn compile_ap_api_keys_with_context(
     let default_pool = CpaPoolConfig::default();
 
     for provider in providers {
+        if provider.id == crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID {
+            continue;
+        }
         let explicitly_enabled = provider
             .connection
             .cpa_pool

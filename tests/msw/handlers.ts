@@ -757,6 +757,41 @@ export const handlers = [
   http.post(`${TAURI_ENDPOINT}/sync_cpa_provider_pool`, () =>
     success({ syncedCount: 0, skipped: [] }),
   ),
+  http.post(`${TAURI_ENDPOINT}/list_cpa_models`, () => success([])),
+  http.post(`${TAURI_ENDPOINT}/list_cpa_api_key_groups`, () =>
+    success({ groups: [], etag: null }),
+  ),
+  http.post(`${TAURI_ENDPOINT}/get_cpa_agent_route_config`, () =>
+    success({
+      model: null,
+      models: [],
+      channelPrefix: null,
+      envModels: {},
+      modelContextWindow: null,
+      modelAutoCompactTokenLimit: null,
+    }),
+  ),
+  http.post(
+    `${TAURI_ENDPOINT}/set_cpa_agent_route_config`,
+    async ({ request }) => {
+      const { config } = await withJson<{ config: Record<string, unknown> }>(
+        request,
+      );
+      return success(config);
+    },
+  ),
+  http.post(
+    `${TAURI_ENDPOINT}/sync_cpa_gateway_provider`,
+    async ({ request }) => {
+      const { config } = await withJson<{ config: Record<string, unknown> }>(
+        request,
+      );
+      return success(config);
+    },
+  ),
+  http.post(`${TAURI_ENDPOINT}/remove_cpa_gateway_provider`, () =>
+    success(true),
+  ),
   http.post(`${TAURI_ENDPOINT}/list_cpa_external_keys`, () => success([])),
   http.post(
     `${TAURI_ENDPOINT}/create_cpa_external_key`,

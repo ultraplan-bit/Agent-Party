@@ -50,6 +50,17 @@ pub const BUILTIN_CLIENT_SLOTS: &[&str] = &[
     "gemini",
     "grokbuild",
     "claude_desktop",
+    "opencode",
+    "openclaw",
+    "hermes",
+    "pi",
+    "omp",
+    "mcode",
+    "kimi",
+    "dsh",
+    "copilot",
+    "workbuddy",
+    "agy",
 ];
 
 const LOG_ROTATE_BYTES: u64 = 5 * 1024 * 1024;
@@ -871,7 +882,17 @@ impl ResidentCpaManager {
             crate::app_config::AppType::Gemini => "gemini",
             crate::app_config::AppType::GrokBuild => "grokbuild",
             crate::app_config::AppType::ClaudeDesktop => "claude_desktop",
-            _ => "claude",
+            crate::app_config::AppType::OpenCode => "opencode",
+            crate::app_config::AppType::OpenClaw => "openclaw",
+            crate::app_config::AppType::Hermes => "hermes",
+            crate::app_config::AppType::Pi => "pi",
+            crate::app_config::AppType::Omp => "omp",
+            crate::app_config::AppType::Mcode => "mcode",
+            crate::app_config::AppType::Kimi => "kimi",
+            crate::app_config::AppType::Dsh => "dsh",
+            crate::app_config::AppType::Copilot => "copilot",
+            crate::app_config::AppType::WorkBuddy => "workbuddy",
+            crate::app_config::AppType::Agy => "agy",
         }
     }
 

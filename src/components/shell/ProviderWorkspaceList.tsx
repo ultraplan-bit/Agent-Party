@@ -1,5 +1,8 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
+import { useTranslation } from "react-i18next";
 import type { AppId } from "@/lib/api";
+import { CPA_GATEWAY_PROVIDER_ID } from "@/lib/api/cpa";
+import { useCpaResidentStatus } from "@/lib/query/cpa";
 import type { Provider } from "@/types";
 import type { StartupAttachFailure } from "@/types/proxy";
 import type { ProviderWorkspace } from "@/hooks/useProviderWorkspace";
@@ -9,6 +12,8 @@ import { cn } from "@/lib/utils";
 import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { ProviderList } from "@/components/providers/ProviderList";
 import { SwitchModePanel } from "@/components/providers/mode/SwitchModePanel";
+import { ModeTabs, type ConnectionMode } from "@/components/providers/mode/ModeTabs";
+import { CpaGatewayRoutePanel } from "@/components/providers/mode/CpaGatewayRoutePanel";
 import { ProviderToolbarActions } from "@/components/providers/ProviderToolbarActions";
 
 export function ProviderWorkspaceList({
@@ -27,6 +32,12 @@ export function ProviderWorkspaceList({
   startupFailures: StartupAttachFailure[];
   setStartupFailures: Dispatch<SetStateAction<StartupAttachFailure[]>>;
 }) {
+  const { t } = useTranslation();
+  const [additiveModeByApp, setAdditiveModeByApp] = useState<
+    Partial<Record<AppId, ConnectionMode>>
+  >({});
+  const [additiveSearchSlot, setAdditiveSearchSlot] =
+    useState<HTMLDivElement | null>(null);
   const {
     editProviderStore,
     currentModeView,
@@ -81,6 +92,12 @@ export function ProviderWorkspaceList({
       onCreate={listCallbacks.onCreate}
     />
   );
+  const { data: residentStatus } = useCpaResidentStatus(!modeAppId);
+  const proxyTabLabel =
+    residentStatus?.mode === "remote"
+      ? t("cpaGateway.tabRemote", { defaultValue: "远程 CPA" })
+      : t("cpaGateway.tabLocal", { defaultValue: "CPA 网关" });
+
   if (modeAppId) {
     const startupFailure = startupFailures.find(
       (failure) => failure.appType === modeAppId,
@@ -112,55 +129,77 @@ export function ProviderWorkspaceList({
     );
   }
 
+  const additiveConnectionMode: ConnectionMode =
+    additiveModeByApp[activeApp] ?? "direct";
+  const isAdditiveGatewayView = additiveConnectionMode === "proxy";
+
   return (
     <>
-      <div
-        className={cn(
-          WORKSPACE_CONTAINER_CLASS,
-          "flex min-h-12 shrink-0 items-center justify-end gap-2 pt-3",
-        )}
-      >
-        {toolbarActions}
-      </div>
+      <ModeTabs
+        active={additiveConnectionMode}
+        proxyLabel={proxyTabLabel}
+        supportsStack={false}
+        supportsFailover={false}
+        onSelect={(mode) =>
+          setAdditiveModeByApp((prev) => ({ ...prev, [activeApp]: mode }))
+        }
+        searchSlotRef={isAdditiveGatewayView ? undefined : setAdditiveSearchSlot}
+        actions={isAdditiveGatewayView ? undefined : toolbarActions}
+      />
       <div
         ref={providerScrollContainerRef}
         id="main-content"
-        className="min-h-0 flex-1 overflow-y-auto scroll-stable overflow-x-hidden pb-12 pt-4"
+        className="min-h-0 flex-1 overflow-y-auto scroll-stable overflow-x-hidden pb-12 pt-3"
       >
         <div className={cn(WORKSPACE_CONTAINER_CLASS, "space-y-4")}>
-          <ProviderList
-            {...listCallbacks}
-            providers={providers}
-            currentProviderId={currentProviderId}
-            appId={activeApp}
-            isLoading={isLoading}
-            onSwitch={(provider) =>
-              void (appHas(activeApp, "piFamily")
-                ? handleEnablePiProvider(provider, activeApp)
-                : activeApp === "kimi" || activeApp === "copilot"
-                  ? handleAddNativeProvider(provider, activeApp)
-                  : switchProvider(provider))
-            }
-            onRemoveFromConfig={
-              appHas(activeApp, "additive")
-                ? (provider) => setConfirmAction({ provider, action: "remove" })
-                : undefined
-            }
-            onDisableOmo={
-              activeApp === "opencode" ? handleDisableOmo : undefined
-            }
-            onDisableOmoSlim={
-              activeApp === "opencode" ? handleDisableOmoSlim : undefined
-            }
-            onSetAsDefault={
-              activeApp === "openclaw" || activeApp === "opencode"
-                ? (provider, modelId) =>
-                    void setAsDefaultModel(provider, modelId)
-                : activeApp === "hermes" || activeApp === "kimi"
-                  ? (provider) => void switchProvider(provider)
+          {isAdditiveGatewayView ? (
+            <CpaGatewayRoutePanel
+              key={activeApp}
+              app={activeApp}
+              syncedProvider={providers[CPA_GATEWAY_PROVIDER_ID] ?? null}
+              onOpenRoutingSettings={() => openSettings("routing")}
+              onOpenTerminal={
+                activeApp === "agy" || activeApp === "copilot"
+                  ? setTerminalProvider
                   : undefined
-            }
-          />
+              }
+            />
+          ) : (
+            <ProviderList
+              {...listCallbacks}
+              providers={providers}
+              currentProviderId={currentProviderId}
+              appId={activeApp}
+              isLoading={isLoading}
+              searchSlot={additiveSearchSlot}
+              onSwitch={(provider) =>
+                void (appHas(activeApp, "piFamily")
+                  ? handleEnablePiProvider(provider, activeApp)
+                  : activeApp === "kimi" || activeApp === "copilot"
+                    ? handleAddNativeProvider(provider, activeApp)
+                    : switchProvider(provider))
+              }
+              onRemoveFromConfig={
+                appHas(activeApp, "additive")
+                  ? (provider) => setConfirmAction({ provider, action: "remove" })
+                  : undefined
+              }
+              onDisableOmo={
+                activeApp === "opencode" ? handleDisableOmo : undefined
+              }
+              onDisableOmoSlim={
+                activeApp === "opencode" ? handleDisableOmoSlim : undefined
+              }
+              onSetAsDefault={
+                activeApp === "openclaw" || activeApp === "opencode"
+                  ? (provider, modelId) =>
+                      void setAsDefaultModel(provider, modelId)
+                  : activeApp === "hermes" || activeApp === "kimi"
+                    ? (provider) => void switchProvider(provider)
+                    : undefined
+              }
+            />
+          )}
         </div>
       </div>
     </>

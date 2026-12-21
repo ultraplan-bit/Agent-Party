@@ -16,8 +16,9 @@ use crate::cpa::{
     sync::CpaSyncSummary,
 };
 use crate::mode::cpa_gateway::{
-    is_cpa_managed_route, load_cpa_agent_route_config, save_cpa_agent_route_config,
-    CpaAgentRouteConfig,
+    is_cpa_managed_route, load_cpa_agent_route_config,
+    remove_cpa_gateway_provider as remove_cpa_gateway_provider_impl, save_cpa_agent_route_config,
+    sync_cpa_gateway_provider as sync_cpa_gateway_provider_impl, CpaAgentRouteConfig,
 };
 use crate::store::AppState;
 
@@ -237,6 +238,31 @@ pub async fn set_cpa_agent_route_config(
         crate::mode::controller::resync_route(state.inner(), &app).await?;
     }
     Ok(saved)
+}
+
+/// 将当前活跃 CPA 网关（本地或远程）写入/更新为非路由模式 Agent 的 `cpa-gateway` 供应商并同步到 live 配置。
+#[tauri::command]
+pub async fn sync_cpa_gateway_provider(
+    state: tauri::State<'_, AppState>,
+    app_type: String,
+    config: CpaAgentRouteConfig,
+) -> Result<CpaAgentRouteConfig, String> {
+    let app: crate::app_config::AppType = app_type
+        .parse()
+        .map_err(|e| format!("无效的应用类型: {e}"))?;
+    sync_cpa_gateway_provider_impl(state.inner(), &app, config).await
+}
+
+/// 从非路由模式 Agent 的 live 配置与数据库中移除托管的 `cpa-gateway` 供应商。
+#[tauri::command]
+pub async fn remove_cpa_gateway_provider(
+    state: tauri::State<'_, AppState>,
+    app_type: String,
+) -> Result<bool, String> {
+    let app: crate::app_config::AppType = app_type
+        .parse()
+        .map_err(|e| format!("无效的应用类型: {e}"))?;
+    remove_cpa_gateway_provider_impl(state.inner(), &app).await
 }
 
 /// 上传单个 Auth JSON 凭据至 CPA `POST /v8/management/credentials`（multipart `file`）。

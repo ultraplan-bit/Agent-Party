@@ -208,6 +208,7 @@ export const CPA_API_KEY_BUCKETS: readonly CpaApiKeyBucket[] = [
 ] as const;
 
 export const CPA_MANAGED_ROUTE_ID = "__cpa_managed__";
+export const CPA_GATEWAY_PROVIDER_ID = "cpa-gateway";
 
 export interface CpaAvailableModel {
   id: string;
@@ -217,6 +218,7 @@ export interface CpaAvailableModel {
 
 export interface CpaAgentRouteConfig {
   model?: string | null;
+  models?: string[];
   channelPrefix?: string | null;
   envModels?: Record<string, string>;
   modelContextWindow?: number | null;
@@ -575,6 +577,13 @@ export const cpaApi = {
     config: CpaAgentRouteConfig,
   ): Promise<CpaAgentRouteConfig> =>
     invoke("set_cpa_agent_route_config", { appType, config }),
+  syncGatewayProvider: (
+    appType: string,
+    config: CpaAgentRouteConfig,
+  ): Promise<CpaAgentRouteConfig> =>
+    invoke("sync_cpa_gateway_provider", { appType, config }),
+  removeGatewayProvider: (appType: string): Promise<boolean> =>
+    invoke("remove_cpa_gateway_provider", { appType }),
 
   listExternalKeys: (): Promise<ExternalClientKey[]> =>
     invoke("list_cpa_external_keys"),

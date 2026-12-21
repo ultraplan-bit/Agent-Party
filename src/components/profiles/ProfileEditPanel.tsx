@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { useUnsavedChanges } from "@/lib/unsavedChanges";
@@ -34,7 +34,14 @@ import {
   useApplyProfileMutation,
   useSaveProfileConfigMutation,
 } from "@/lib/query/profiles";
-import type { Profile, ProfileConfig, ProfileScope } from "@/lib/api/profiles";
+import { useAppMode } from "@/lib/query/proxy";
+import { cpaApi } from "@/lib/api/cpa";
+import type {
+  Profile,
+  ProfileConfig,
+  ProfilesResponse,
+  ProfileScope,
+} from "@/lib/api/profiles";
 import { profilesApi } from "@/lib/api/profiles";
 import type { Prompt } from "@/lib/api/prompts";
 import type { InstalledSkill } from "@/lib/api/skills";
@@ -345,7 +352,30 @@ function ProfileEditForm({
       : "inherit";
   const projectDirect = projectConnection === "direct";
   const projectProxy = projectConnection === "proxy";
+  const isCodexProject = project && scope === "codex";
+  const queryClient = useQueryClient();
+  const codexGlobalMode = useAppMode("codex", isCodexProject);
+  const cachedProfiles = isCodexProject
+    ? queryClient.getQueryData<ProfilesResponse>(["profiles"])
+    : undefined;
+  const globalCodexProviderId =
+    cachedProfiles?.globalState?.codex?.providerId ??
+    codexGlobalMode.data?.directProviderId ??
+    null;
   const provider = providers[config.providerId ?? ""];
+  const codexFetchProvider = isCodexProject
+    ? (globalCodexProviderId ? providers[globalCodexProviderId] : undefined) ??
+      provider
+    : undefined;
+  const codexUsesCpaGateway =
+    isCodexProject && codexGlobalMode.data?.mode === "route";
+  const fetchCodexCpaModels = useCallback(async () => {
+    const models = await cpaApi.listModels();
+    return models.map((item) => ({
+      id: item.id,
+      ownedBy: item.ownedBy ?? null,
+    }));
+  }, []);
   const missingProjectProvider = projectDirect && !provider;
   const checkingConnection =
     connectionStatus.isPending && !connectionStatus.data;
@@ -895,6 +925,10 @@ function ProfileEditForm({
                       setConfig={setConfig}
                       providers={providers}
                       provider={provider}
+                      codexFetchProvider={codexFetchProvider}
+                      codexCustomModelFetcher={
+                        codexUsesCpaGateway ? fetchCodexCpaModels : undefined
+                      }
                       providerSelect={providerSelect}
                       connectionStatus={connectionStatus}
                       selectClass={selectClass}

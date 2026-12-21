@@ -55,7 +55,7 @@ describe("ProfileReviewSection", () => {
     expect(screen.getByText("Model library")).toBeVisible();
     expect(screen.getByText("model-v1")).toBeVisible();
   });
-  it("distinguishes a Codex model source from the connection and compares draft values to the saved profile", () => {
+  it("omits redundant connection and model-source rows for Codex project profiles and compares draft values to the saved profile", () => {
     render(
       <ProfileReviewSection
         hidden={false}
@@ -77,11 +77,11 @@ describe("ProfileReviewSection", () => {
       />,
     );
     expect(
-      screen.getByText("profiles.editor.projectConnectionInherit"),
-    ).toBeVisible();
+      screen.queryByText("profiles.editor.projectConnectionInherit"),
+    ).toBeNull();
     expect(
-      screen.getByText("profiles.editor.projectModelProvider"),
-    ).toBeVisible();
+      screen.queryByText("profiles.editor.projectModelProvider"),
+    ).toBeNull();
     expect(screen.getByText("profiles.review.draftChanges")).toBeVisible();
     expect(screen.getByText("guidedPermissions.read")).toBeVisible();
     expect(screen.getByText("200000")).toBeVisible();

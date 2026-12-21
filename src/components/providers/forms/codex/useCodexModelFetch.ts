@@ -18,6 +18,7 @@ export function useCodexModelFetch({
   customUserAgent,
   localProxyHeadersOverride,
   onCatalogModelsChange,
+  customModelFetcher,
 }: Pick<
   CodexFieldValues,
   | "providerId"
@@ -27,6 +28,7 @@ export function useCodexModelFetch({
   | "customUserAgent"
   | "localProxyHeadersOverride"
   | "onCatalogModelsChange"
+  | "customModelFetcher"
 >) {
   const { t } = useTranslation();
   const canEditCatalog = Boolean(onCatalogModelsChange);
@@ -95,6 +97,14 @@ export function useCodexModelFetch({
   );
 
   const handleFetchModels = useCallback(() => {
+    if (customModelFetcher) {
+      runModelFetch(
+        customModelFetcher,
+        receiveFetchedModels,
+        "[ModelFetch] Custom fetch failed:",
+      );
+      return;
+    }
     if (!codexBaseUrl || !codexApiKey) {
       showFetchModelsError(null, t, {
         hasApiKey: !!codexApiKey,
@@ -118,6 +128,7 @@ export function useCodexModelFetch({
       "[ModelFetch] Failed:",
     );
   }, [
+    customModelFetcher,
     runModelFetch,
     receiveFetchedModels,
     codexBaseUrl,

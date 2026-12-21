@@ -59,6 +59,7 @@ export function ProfileReviewSection({
     scope === "claude" &&
     config.claudeProjectConnection === "proxy";
   const inherited = project && !direct && !proxy;
+  const isCodexProject = project && scope === "codex";
   const providerName =
     provider?.name ||
     (config.providerId
@@ -139,7 +140,7 @@ export function ProfileReviewSection({
               : t("profiles.scope.global")}
           </dd>
         </div>
-        {inherited && (
+        {inherited && !isCodexProject && (
           <div className="grid gap-1 py-3 sm:grid-cols-[140px_1fr]">
             <dt className="text-sm text-fg-2">
               {t("profiles.editor.projectConnection")}
@@ -168,39 +169,41 @@ export function ProfileReviewSection({
             </dd>
           </div>
         )}
-        <div className="grid gap-1 py-3 sm:grid-cols-[140px_1fr]">
-          <dt className="text-sm text-fg-2">
-            {t(
-              inherited
-                ? "profiles.editor.projectModelProvider"
-                : direct || proxy
-                  ? "profiles.editor.projectConnection"
-                  : "profiles.editor.provider",
-            )}
-          </dt>
-          <dd className="break-words text-sm font-medium [overflow-wrap:anywhere]">
-            {proxy ? (
-              t("profiles.editor.projectConnectionProxy", {
-                defaultValue: "项目 CPA 路由",
-              })
-            ) : (
-              <>
-                {providerName}
-                {direct && (
-                  <span className="text-fg-2">
-                    {" "}
-                    · {t("profiles.editor.projectConnectionDirect")}
-                  </span>
-                )}
-              </>
-            )}
-            {inherited && (
-              <p className="mt-1 text-xs font-normal leading-relaxed text-fg-2">
-                {t("profiles.editor.projectModelProviderHint")}
-              </p>
-            )}
-          </dd>
-        </div>
+        {!isCodexProject && (
+          <div className="grid gap-1 py-3 sm:grid-cols-[140px_1fr]">
+            <dt className="text-sm text-fg-2">
+              {t(
+                inherited
+                  ? "profiles.editor.projectModelProvider"
+                  : direct || proxy
+                    ? "profiles.editor.projectConnection"
+                    : "profiles.editor.provider",
+              )}
+            </dt>
+            <dd className="break-words text-sm font-medium [overflow-wrap:anywhere]">
+              {proxy ? (
+                t("profiles.editor.projectConnectionProxy", {
+                  defaultValue: "项目 CPA 路由",
+                })
+              ) : (
+                <>
+                  {providerName}
+                  {direct && (
+                    <span className="text-fg-2">
+                      {" "}
+                      · {t("profiles.editor.projectConnectionDirect")}
+                    </span>
+                  )}
+                </>
+              )}
+              {inherited && (
+                <p className="mt-1 text-xs font-normal leading-relaxed text-fg-2">
+                  {t("profiles.editor.projectModelProviderHint")}
+                </p>
+              )}
+            </dd>
+          </div>
+        )}
         {scope !== "claude-desktop" && (
           <>
             <div className="grid gap-1 py-3 sm:grid-cols-[140px_1fr]">

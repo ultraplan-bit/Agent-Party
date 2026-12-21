@@ -9,6 +9,7 @@ import { parseModelsFromConfig } from "@/components/providers/forms/hooks/useMod
 import { CLAUDE_MODEL_ROLE_FIELDS } from "@/components/providers/forms/modelSettings";
 import { CodexRuntimeSettings } from "./CodexRuntimeSettings";
 import { Button } from "@/components/ui/button";
+import type { FetchedModel } from "@/lib/api/model-fetch";
 import type { ProfileConfig, ProfileScope } from "@/lib/api/profiles";
 import type { CodexApiFormat, CodexCatalogModel, Provider } from "@/types";
 import {
@@ -134,6 +135,10 @@ interface ProfileModelFieldsProps {
   scope: "claude" | "codex";
   config: ProfileConfig;
   setConfig: Dispatch<SetStateAction<ProfileConfig>>;
+  /** Hide the "Reset to provider defaults" action when no per-profile provider is bound. */
+  hideResetModels?: boolean;
+  /** Optional custom model fetcher (e.g. fetch live CPA models for Codex project profiles). */
+  customModelFetcher?: () => Promise<FetchedModel[]>;
 }
 
 export function ProfileModelFields(props: ProfileModelFieldsProps) {
@@ -150,6 +155,8 @@ function ProfileModelEditor({
   scope,
   config,
   setConfig,
+  hideResetModels = false,
+  customModelFetcher,
 }: ProfileModelFieldsProps) {
   const { t } = useTranslation();
   const baseUrl =
@@ -303,25 +310,28 @@ function ProfileModelEditor({
     : rows[0];
   return (
     <div className="space-y-6">
-      <div className="flex justify-end">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={!provider}
-          onClick={() =>
-            setConfig((current) => ({
-              ...current,
-              ...providerModelDefaults(provider, scope),
-            }))
-          }
-        >
-          {t("profiles.editor.resetModels")}
-        </Button>
-      </div>
+      {!hideResetModels && (
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={!provider}
+            onClick={() =>
+              setConfig((current) => ({
+                ...current,
+                ...providerModelDefaults(provider, scope),
+              }))
+            }
+          >
+            {t("profiles.editor.resetModels")}
+          </Button>
+        </div>
+      )}
       <CodexFormFields
         {...shared}
         variant="models"
+        customModelFetcher={customModelFetcher}
         codexApiKey={apiKey}
         codexBaseUrl={baseUrl}
         shouldShowSpeedTest={false}
