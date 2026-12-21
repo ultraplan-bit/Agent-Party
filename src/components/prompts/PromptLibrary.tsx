@@ -90,7 +90,12 @@ export function PromptLibrary({
     const hasQuery = searchQuery.trim().length > 0;
     const tagOnly = !hasQuery && activeTags.length > 0;
     return (
-      <div className="flex flex-col items-center gap-3 rounded-panel border border-border bg-surface px-6 py-10 text-center">
+      <div
+        className={cn(
+          "flex flex-col items-center gap-3 px-6 py-10 text-center",
+          SURFACE_CARD_CLASS,
+        )}
+      >
         <span className="text-body text-fg-2">
           {tagOnly
             ? t("resourceTags.noMatches")

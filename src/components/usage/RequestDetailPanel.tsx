@@ -395,7 +395,7 @@ export function RequestDetailPanel({
       isOpen={requestId != null}
       title={t("usage.requestDetail")}
       onClose={onClose}
-      contentClassName="max-w-5xl"
+      contentClassName="mx-auto max-w-[1120px]"
     >
       {isLoading ? (
         <div className="h-[320px] animate-pulse rounded-panel bg-subtle" />

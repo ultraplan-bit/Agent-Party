@@ -147,7 +147,7 @@ export function SkillsStorageSheet({
         onClose={() => {
           if (!isMigrating) onOpenChange(false);
         }}
-        contentClassName="max-w-3xl"
+        contentClassName="mx-auto max-w-[780px]"
       >
         {settings && (
           <>

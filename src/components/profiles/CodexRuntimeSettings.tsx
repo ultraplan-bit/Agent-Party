@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { PositiveIntegerInput } from "@/components/providers/forms/shared/PositiveIntegerInput";
 import { CODEX_REASONING_LEVELS } from "@/components/providers/forms/codex/catalogRows";
 import { NumberShortcuts } from "@/components/providers/forms/shared/NumberShortcuts";
@@ -58,7 +59,7 @@ export function CodexRuntimeSettings({
         .filter((item) => item.value > 0)
     : [];
   return (
-    <details className="rounded-panel border border-border bg-surface p-4" open>
+    <details className={cn("p-5", SURFACE_CARD_CLASS)} open>
       <summary className="cursor-pointer text-sm font-medium">
         {t("profiles.editor.runtimeSettings")}
       </summary>

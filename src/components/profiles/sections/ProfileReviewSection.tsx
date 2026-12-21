@@ -5,6 +5,8 @@ import {
   CLAUDE_SUBAGENT_MODEL_FIELD,
 } from "@/components/providers/forms/modelSettings";
 import { useTranslation } from "react-i18next";
+import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import type {
   InheritedConnection,
   Profile,
@@ -126,7 +128,7 @@ export function ProfileReviewSection({
         <h2 className="text-lg font-semibold">{t("profiles.review.title")}</h2>
         <p className="text-sm text-fg-2">{t("profiles.review.description")}</p>
       </div>
-      <dl className="divide-y divide-border rounded-panel border border-border bg-surface px-4">
+      <dl className={cn("divide-y divide-border px-4", SURFACE_CARD_CLASS)}>
         <div className="grid gap-1 py-3 sm:grid-cols-[140px_1fr]">
           <dt className="text-sm text-fg-2">
             {t("profiles.review.destination")}
@@ -224,7 +226,7 @@ export function ProfileReviewSection({
         )}
       </dl>
       {changes.length > 0 && (
-        <section className="space-y-3 rounded-panel border border-border bg-surface p-4">
+        <section className={cn("space-y-3 p-4", SURFACE_CARD_CLASS)}>
           <h3 className="text-sm font-semibold">
             {t("profiles.review.draftChanges")}
           </h3>
@@ -276,7 +278,7 @@ export function ProfileReviewSection({
             return (
               <section
                 key={key}
-                className="space-y-3 rounded-panel border border-border bg-surface p-4"
+                className={cn("space-y-3 p-4", SURFACE_CARD_CLASS)}
               >
                 <h3 className="text-sm font-semibold">
                   {label}{" "}

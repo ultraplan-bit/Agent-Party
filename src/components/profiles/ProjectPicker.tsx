@@ -55,7 +55,7 @@ export function ProjectPicker({
   const removeProject = useRemoveProfileProjectMutation();
 
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       {projects.length > 0 && (
         <Popover open={open} onOpenChange={setOpen}>
           <span id={labelId} className="sr-only">
@@ -65,15 +65,16 @@ export function ProjectPicker({
             <Button
               type="button"
               variant="outline"
+              size="compact"
               role="combobox"
               aria-expanded={open}
               aria-labelledby={labelId}
               disabled={disabled || removeProject.isPending}
               title={selected?.path}
               data-project-path={selected?.path ?? ""}
-              className="h-9 w-72 min-w-0 max-w-full justify-between gap-2 px-3"
+              className="min-w-[120px] max-w-[200px] justify-between gap-1.5 px-2.5"
             >
-              <FolderOpen className="h-4 w-4 shrink-0 text-fg-3" />
+              <FolderOpen className="h-3.5 w-3.5 shrink-0 text-fg-3" />
               <span className="min-w-0 flex-1 truncate text-start">
                 {selected
                   ? projectName(selected.path)
@@ -134,11 +135,11 @@ export function ProjectPicker({
       <Button
         type="button"
         variant="outline"
-        className="h-9"
+        size="compact"
         disabled={adding || disabled || removeProject.isPending}
         onClick={onAdd}
       >
-        <FolderPlus className="h-4 w-4" />
+        <FolderPlus className="h-3.5 w-3.5" />
         {t("profiles.projects.add")}
       </Button>
       {selected && (
@@ -151,7 +152,7 @@ export function ProjectPicker({
             aria-label={t("profiles.projects.remove")}
             onClick={() => setRemoving(selected.path)}
           >
-            <Unlink className="h-4 w-4" />
+            <Unlink className="h-3.5 w-3.5" />
           </Button>
         </HoverTip>
       )}

@@ -195,7 +195,7 @@ function BillingDefaultsPage({
         if (!isSaving) onClose();
       }}
       trackUnsavedChanges
-      contentClassName="max-w-3xl"
+      contentClassName="mx-auto max-w-[780px]"
       footer={
         <>
           <Button

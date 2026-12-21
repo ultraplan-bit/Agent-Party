@@ -19,6 +19,7 @@ import { KNOWN_APP_TYPES } from "@/types/usage";
 import { useVisibleAppIds } from "@/components/mcp/useVisibleAppIds";
 import { APP_IDS_WITH } from "@/config/appSpecs";
 import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { getResolvedLang, joinNames } from "./format";
 import { UsageDisplaySection } from "./UsageDisplaySection";
 import { settingsCardClass, settingsGroupTitleClass } from "./settingsStyles";
@@ -167,10 +168,12 @@ export function UsageSettingsSheet({
       isOpen={open}
       title={t("usage.settings.title")}
       onClose={() => onOpenChange(false)}
-      contentClassName="max-w-4xl space-y-6"
+      contentClassName="mx-auto max-w-[780px] space-y-6"
     >
       <SettingsGroup title={t("usage.dataSources")}>
-        <div className="divide-y divide-border overflow-hidden rounded-panel border border-border">
+        <div
+          className={cn("divide-y divide-border overflow-hidden", SURFACE_CARD_CLASS)}
+        >
           <SettingsRow
             title={t("usage.sources.scanTitle")}
             help={{

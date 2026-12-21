@@ -147,7 +147,7 @@ export function RepoManagerPanel({
       onClose={() => {
         if (!adding) onClose();
       }}
-      contentClassName="max-w-3xl"
+      contentClassName="mx-auto max-w-[780px]"
     >
       <section
         aria-labelledby="sk-repo-add-title"

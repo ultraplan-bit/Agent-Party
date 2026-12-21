@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { HelpTip } from "@/components/ui/help-tip";
 import { cn } from "@/lib/utils";
-import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
+import { SURFACE_CARD_CLASS, WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import {
   CPA_BUILTIN_OAUTH_PROVIDERS,
   type CpaCredential,
@@ -81,7 +81,12 @@ function OpenBrowserToggle() {
     defaultValue: "登录时自动打开浏览器",
   });
   return (
-    <div className="flex shrink-0 items-center gap-4 rounded-panel border border-border bg-surface px-4 py-3">
+    <div
+      className={cn(
+        "flex shrink-0 items-center gap-4 px-4 py-3",
+        SURFACE_CARD_CLASS,
+      )}
+    >
       <div className="flex min-w-0 flex-1 items-center gap-1">
         <p id={titleId} className="m-0 text-body font-medium text-fg-1">
           {title}
@@ -408,7 +413,10 @@ export function CpaAuthCenterPage({
                           mode: "oauth",
                         })
                       }
-                      className="flex items-center justify-between gap-2 rounded-panel border border-border bg-surface px-3.5 py-2.5 text-start transition-colors hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50"
+                      className={cn(
+                        "flex items-center justify-between gap-2 px-3.5 py-2.5 text-start transition-colors hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50",
+                        SURFACE_CARD_CLASS,
+                      )}
                     >
                       <div className="min-w-0">
                         <div className="truncate text-body font-medium text-fg-1">
@@ -428,7 +436,10 @@ export function CpaAuthCenterPage({
                     type="button"
                     disabled={!residentRunning}
                     onClick={() => setImportDrawerTab("vertex")}
-                    className="flex items-center justify-between gap-2 rounded-panel border border-border bg-surface px-3.5 py-2.5 text-start transition-colors hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50"
+                    className={cn(
+                      "flex items-center justify-between gap-2 px-3.5 py-2.5 text-start transition-colors hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50",
+                      SURFACE_CARD_CLASS,
+                    )}
                   >
                     <div className="min-w-0">
                       <div className="truncate text-body font-medium text-fg-1">
@@ -445,7 +456,10 @@ export function CpaAuthCenterPage({
                     type="button"
                     disabled={!residentRunning}
                     onClick={() => setImportDrawerTab("json")}
-                    className="flex items-center justify-between gap-2 rounded-panel border border-border bg-surface px-3.5 py-2.5 text-start transition-colors hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50"
+                    className={cn(
+                      "flex items-center justify-between gap-2 px-3.5 py-2.5 text-start transition-colors hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50",
+                      SURFACE_CARD_CLASS,
+                    )}
                   >
                     <div className="min-w-0">
                       <div className="truncate text-body font-medium text-fg-1">
@@ -503,7 +517,10 @@ export function CpaAuthCenterPage({
                             mode: "oauth",
                           })
                         }
-                        className="flex items-center justify-between gap-2 rounded-panel border border-border bg-surface px-3.5 py-2.5 text-start transition-colors hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50"
+                        className={cn(
+                        "flex items-center justify-between gap-2 px-3.5 py-2.5 text-start transition-colors hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50",
+                        SURFACE_CARD_CLASS,
+                      )}
                       >
                         <div className="min-w-0">
                           <div className="truncate text-body font-medium text-fg-1">

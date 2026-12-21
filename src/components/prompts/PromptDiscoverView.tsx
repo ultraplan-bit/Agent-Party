@@ -16,6 +16,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "@/lib/toast";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import {
   promptsApi,
   settingsApi,
@@ -512,13 +513,21 @@ export function PromptDiscoverView({
         </div>
 
         {visible.length === 0 ? (
-          <div className="rounded-panel border border-border bg-surface px-6 py-10 text-center text-body text-fg-2">
+          <div
+            className={cn(
+              "px-6 py-10 text-center text-body text-fg-2",
+              SURFACE_CARD_CLASS,
+            )}
+          >
             {t("prompts.discover.noMatchingCandidates")}
           </div>
         ) : (
           <ul
             aria-label={t("prompts.discover.candidatesListAria")}
-            className="m-0 min-h-0 flex-1 list-none overflow-y-auto scroll-stable rounded-panel border border-border bg-surface p-0"
+            className={cn(
+              "m-0 min-h-0 flex-1 list-none overflow-y-auto scroll-stable p-0",
+              SURFACE_CARD_CLASS,
+            )}
           >
             {visible.map((item, index) => {
               const expanded = expandedId === `${item.sourceLabel}:${item.id}`;

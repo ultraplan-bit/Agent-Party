@@ -20,7 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { HelpTip } from "@/components/ui/help-tip";
 import { cn } from "@/lib/utils";
-import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
+import { SURFACE_CARD_CLASS, WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type { CpaPluginEntry, CpaPluginMenu } from "@/lib/api/cpaManagement";
 import { useCpaResidentStatus, useRestartCpaResident } from "@/lib/query/cpa";
@@ -281,7 +281,12 @@ export function CpaPluginsPage({
 
           {tab === "installed" ? (
             pluginsQuery.isPending && residentRunning ? (
-              <div className="flex items-center justify-center rounded-panel border border-border bg-surface py-12 text-body text-fg-2">
+              <div
+                className={cn(
+                  "flex items-center justify-center py-12 text-body text-fg-2",
+                  SURFACE_CARD_CLASS,
+                )}
+              >
                 <Loader2 className="me-2 h-4 w-4 animate-spin" />
                 {t("common.loading")}
               </div>
@@ -319,7 +324,7 @@ export function CpaPluginsPage({
                   return (
                     <div
                       key={plugin.id}
-                      className="rounded-panel border border-border bg-surface p-4 space-y-3"
+                      className={cn("space-y-3 p-4", SURFACE_CARD_CLASS)}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0 flex-1 space-y-1">

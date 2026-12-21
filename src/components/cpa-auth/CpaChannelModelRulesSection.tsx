@@ -19,6 +19,8 @@ import {
   useSaveCpaOAuthModelAliases,
 } from "@/lib/query/cpaAuth";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { extractErrorMessage } from "@/utils/errorUtils";
 
 interface CpaChannelModelRulesSectionProps {
@@ -296,7 +298,7 @@ export function CpaChannelModelRulesSection({
       )}
 
       {/* OAuth Model Aliases */}
-      <div className="rounded-panel border border-border bg-surface p-4 space-y-3">
+      <div className={cn("space-y-3 p-4", SURFACE_CARD_CLASS)}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1">
             <h3 className="m-0 text-body font-semibold text-fg-1">
@@ -446,7 +448,7 @@ export function CpaChannelModelRulesSection({
       </div>
 
       {/* OAuth Excluded Models */}
-      <div className="rounded-panel border border-border bg-surface p-4 space-y-3">
+      <div className={cn("space-y-3 p-4", SURFACE_CARD_CLASS)}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1">
             <h3 className="m-0 text-body font-semibold text-fg-1">

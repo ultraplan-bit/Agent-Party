@@ -9,6 +9,7 @@ import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { isTextEditableTarget } from "@/utils/domUtils";
 import { useUnsavedChangesTracker } from "@/lib/unsavedChanges";
 import { cn } from "@/lib/utils";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { DialogPortalContainerContext } from "@/components/ui/dialog";
 
 interface FullScreenPanelProps {
@@ -236,7 +237,12 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
           </div>
           {footer && (
             <div className="shrink-0 border-t border-border bg-surface">
-              <div className="mx-auto flex min-h-14 w-full max-w-[1120px] flex-wrap items-center justify-end gap-2 px-6 py-2">
+              <div
+                className={cn(
+                  WORKSPACE_CONTAINER_CLASS,
+                  "flex min-h-14 flex-wrap items-center justify-end gap-2 py-2",
+                )}
+              >
                 {footer}
               </div>
             </div>

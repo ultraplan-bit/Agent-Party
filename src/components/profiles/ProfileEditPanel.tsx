@@ -7,7 +7,14 @@ import { parse as parseToml } from "smol-toml";
 import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 
 import { Button } from "@/components/ui/button";
+import { fieldClass } from "@/components/ui/input";
 import { PageTabs } from "@/components/ui/page-tabs";
+import { cn } from "@/lib/utils";
+import {
+  PAGE_MAX_WIDTH,
+  SURFACE_CARD_CLASS,
+  WORKSPACE_CONTAINER_CLASS,
+} from "@/lib/layout";
 import { ProfileReviewSection } from "./sections/ProfileReviewSection";
 import { agentPreferenceFields } from "./profileNativeConfig";
 import {
@@ -137,7 +144,7 @@ export function ProfileEditPanel({
   if (workspaceView) {
     return (
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[1120px] px-6 pb-8 pt-4">
+        <div className={cn(WORKSPACE_CONTAINER_CLASS, "pb-8 pt-4")}>
           {message}
           {failed && (
             <Button
@@ -158,7 +165,7 @@ export function ProfileEditPanel({
       title={t("profiles.editor.title")}
       subtitle={t("profiles.editor.description")}
       onClose={onClose}
-      contentClassName="mx-auto max-w-[1120px]"
+      contentClassName={cn("mx-auto", PAGE_MAX_WIDTH.workspace)}
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
@@ -502,8 +509,7 @@ function ProfileEditForm({
     ? profile.payload.resourceNames?.[scope]?.prompts?.[missingPromptId]
     : undefined;
   const selectedPrompt = config.promptId ? prompts[config.promptId] : undefined;
-  const selectClass =
-    "h-10 w-full rounded-control border border-border bg-surface px-3 text-sm text-fg-1";
+  const selectClass = cn(fieldClass, "h-control");
   const invalid =
     !name.trim() ||
     busy ||
@@ -551,8 +557,12 @@ function ProfileEditForm({
         onClose={requestClose}
         contentClassName={
           addingProvider
-            ? "mx-auto h-full max-w-[1120px] p-0"
-            : "mx-auto max-w-[1120px]"
+            ? cn("mx-auto h-full p-0", PAGE_MAX_WIDTH.workspace)
+            : cn(
+                "mx-auto",
+                PAGE_MAX_WIDTH.workspace,
+                workspaceView && "space-y-3 pb-8 pt-3",
+              )
         }
         footer={
           addingProvider ? null : workspaceView ? (
@@ -681,9 +691,14 @@ function ProfileEditForm({
         ) : (
           <>
             {workspaceView ? (
-              <div className="flex justify-end">{draftStatus}</div>
+              <div className="flex items-center justify-end">{draftStatus}</div>
             ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-border bg-surface px-4 py-3">
+              <div
+                className={cn(
+                  "flex flex-wrap items-center justify-between gap-2 px-4 py-3",
+                  SURFACE_CARD_CLASS,
+                )}
+              >
                 <p className="text-sm text-fg-2">
                   <span className="font-medium text-fg-1">{name}</span>
                   {" · "}

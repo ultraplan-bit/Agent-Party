@@ -51,7 +51,7 @@ export function ProfilePicker({
         value={selected?.id ?? ""}
         disabled={disabled}
         onChange={(event) => onSelect(event.target.value || null)}
-        className="h-8 min-w-[150px] max-w-[260px] rounded-control border border-border bg-surface px-2 text-sm font-medium text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+        className="h-control-sm min-w-[140px] max-w-[240px] rounded-control border border-border-strong/80 bg-surface px-2.5 text-body font-medium text-fg-1 shadow-[0_0.5px_1px_rgba(0,0,0,0.05)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 dark:border-white/[0.11]"
       >
         <option value="">{empty}</option>
         {profiles.map((profile) => (
@@ -72,14 +72,15 @@ export function ProfilePicker({
         <Button
           type="button"
           variant="outline"
+          size="compact"
           role="combobox"
           aria-expanded={open}
           aria-label={label}
           disabled={disabled}
-          className="h-8 min-w-[150px] max-w-[260px] justify-between gap-2 px-2"
+          className="min-w-[140px] max-w-[240px] justify-between gap-2 px-2.5"
         >
           <span className="truncate">{selected?.name ?? empty}</span>
-          <ChevronsUpDown className="h-4 w-4 shrink-0 text-fg-3" />
+          <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-fg-3" />
         </Button>
       </PopoverTrigger>
       <PopoverContent

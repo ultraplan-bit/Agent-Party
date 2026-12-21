@@ -14,6 +14,11 @@ import { AppGlyph, APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { SearchField } from "@/components/ui/search-field";
 import { cn } from "@/lib/utils";
+import {
+  SURFACE_CARD_CLASS,
+  WORKSPACE_CONTAINER_CLASS,
+  WORKSPACE_FRAME_CLASS,
+} from "@/lib/layout";
 import { canDeleteSession, getSessionKey } from "../utils";
 import { GroupMode, linkButton } from "./sessionManagerState";
 import type { SessionManagerState } from "./useSessionManagerState";
@@ -107,6 +112,12 @@ export function SessionListPane({
       hidden={Boolean(readerSession)}
       className={cn("flex min-h-0 flex-1 flex-col", readerSession && "hidden")}
     >
+      <div
+        className={cn(
+          WORKSPACE_FRAME_CLASS,
+          "flex min-h-0 flex-1 flex-col",
+        )}
+      >
       <div className="flex shrink-0 items-center gap-2 px-6 pt-3.5">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -410,7 +421,10 @@ export function SessionListPane({
               defaultValue: "会话列表",
             })}
             ref={listScrollRef}
-            className="mx-6 mt-3 min-h-0 shrink overflow-y-auto scroll-stable overscroll-contain rounded-panel border border-border bg-surface"
+            className={cn(
+              "mx-6 mt-3 min-h-0 shrink overflow-y-auto scroll-stable overscroll-contain",
+              SURFACE_CARD_CLASS,
+            )}
             style={{ scrollPaddingTop: groupMode === "project" ? 44 : 8 }}
           >
             {children}
@@ -426,9 +440,16 @@ export function SessionListPane({
         </>
       )}
       <div className="h-4 shrink-0" />
+      </div>
 
       {selectionMode && (
-        <div className="flex h-14 shrink-0 items-center gap-2 border-t border-border bg-surface pe-4 ps-6">
+        <div className="shrink-0 border-t border-border bg-surface">
+          <div
+            className={cn(
+              WORKSPACE_CONTAINER_CLASS,
+              "flex h-14 items-center gap-2",
+            )}
+          >
           <span
             role="status"
             className="min-w-0 flex-1 truncate text-body text-fg-1"
@@ -474,6 +495,7 @@ export function SessionListPane({
                     defaultValue: "删除会话…",
                   })}
           </Button>
+          </div>
         </div>
       )}
     </div>

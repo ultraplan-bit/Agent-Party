@@ -11,6 +11,8 @@ import {
 } from "@/lib/query/profiles";
 import type { Profile, ProfileScope, ProfileTarget } from "@/lib/api/profiles";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { PAGE_MAX_WIDTH, SURFACE_CARD_CLASS } from "@/lib/layout";
 import { isTextEditableTarget } from "@/utils/domUtils";
 import { extractErrorMessage } from "@/utils/errorUtils";
 
@@ -107,7 +109,7 @@ export function ProfileCreateForm({
   return (
     <form
       aria-labelledby={titleId}
-      className="w-full min-w-0 max-w-[780px] space-y-5"
+      className={cn("mx-auto w-full min-w-0 space-y-5", PAGE_MAX_WIDTH.settings)}
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -171,7 +173,10 @@ export function ProfileCreateForm({
         {sources.map((value) => (
           <label
             key={value}
-            className="flex cursor-pointer items-start gap-3 rounded-panel border border-border bg-surface px-4 py-3 text-body transition-colors hover:border-border-strong has-[:checked]:border-action has-[:checked]:bg-action-soft"
+            className={cn(
+              "flex cursor-pointer items-start gap-3 px-4 py-3 text-body transition-colors hover:border-border-strong has-[:checked]:border-action has-[:checked]:bg-action-soft",
+              SURFACE_CARD_CLASS,
+            )}
           >
             <input
               type="radio"

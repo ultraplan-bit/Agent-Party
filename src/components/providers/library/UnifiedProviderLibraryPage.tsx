@@ -33,6 +33,7 @@ import {
   useUnifiedProvidersQuery,
 } from "@/lib/query/providerLibrary";
 import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import type { ProviderReference, UnifiedProvider } from "@/types";
 import { UnifiedPresetCatalog } from "./UnifiedPresetCatalog";
 import { UnifiedProviderForm } from "./UnifiedProviderForm";
@@ -760,7 +761,7 @@ export function UnifiedProviderLibraryPage() {
           /* Clean empty state with quick-start vendor cards & smart paste */
           <div className="min-h-0 flex-1 overflow-y-auto scroll-stable px-6 pb-10 pt-5">
             <div className="mx-auto max-w-3xl space-y-5">
-              <div className="rounded-panel border border-border bg-surface p-6 text-center">
+              <div className={cn("p-6 text-center", SURFACE_CARD_CLASS)}>
                 <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full border border-action-border bg-action-soft text-action-text">
                   <Plug className="h-5 w-5" aria-hidden="true" />
                 </div>

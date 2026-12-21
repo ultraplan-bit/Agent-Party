@@ -22,6 +22,8 @@ import { WhatsNewDialog } from "@/components/WhatsNewDialog";
 import { WHATS_NEW_ENTRIES, entriesUpTo } from "@/lib/whatsNew";
 import agentpartyLogo from "@/assets/icons/logo.svg";
 import { extractErrorMessage } from "@/utils/errorUtils";
+import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { Switch } from "@/components/ui/switch";
 import { SettingsRow } from "./SettingsLayout";
 
@@ -228,7 +230,9 @@ export function AboutSection({
   const displayVersion = version ?? t("common.unknown");
 
   return (
-    <div className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-surface">
+    <div
+      className={cn("divide-y divide-border overflow-hidden", SURFACE_CARD_CLASS)}
+    >
       <div className="flex flex-wrap items-center gap-4 px-5 py-4">
         <img
           src={agentpartyLogo}

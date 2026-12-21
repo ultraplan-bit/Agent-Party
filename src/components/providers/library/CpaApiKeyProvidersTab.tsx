@@ -45,6 +45,7 @@ import { toast } from "@/lib/toast";
 import type { ProviderProtocol, UnifiedProvider } from "@/types";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import type { ParsedUnifiedPaste } from "./unifiedSmartPaste";
 
 type StatusFilter = "all" | "enabled" | "disabled";
@@ -324,7 +325,7 @@ function CpaApManagedGroupDetail({
         </div>
 
         {/* Effective runtime configuration summary */}
-        <div className="space-y-4 rounded-panel border border-border bg-surface p-5">
+        <div className={cn("space-y-4 p-5", SURFACE_CARD_CLASS)}>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <div className="text-caption text-fg-3">
@@ -1782,7 +1783,7 @@ export function CpaApiKeyProvidersTab({
         </div>
       ) : !residentRunning ? (
         <div className="flex flex-1 items-center justify-center p-6">
-          <div className="max-w-md space-y-2 rounded-panel border border-border bg-surface p-6 text-center">
+          <div className={cn("max-w-md space-y-2 p-6 text-center", SURFACE_CARD_CLASS)}>
             <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border border-border bg-subtle text-fg-2">
               <Server className="h-5 w-5" aria-hidden="true" />
             </div>
@@ -1833,7 +1834,7 @@ export function CpaApiKeyProvidersTab({
         </div>
       ) : groups.length === 0 && !creating ? (
         <div className="flex flex-1 items-center justify-center p-6">
-          <div className="max-w-lg space-y-3 rounded-panel border border-border bg-surface p-6 text-center">
+          <div className={cn("max-w-lg space-y-3 p-6 text-center", SURFACE_CARD_CLASS)}>
             <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-action-border bg-action-soft text-action-text">
               <KeyRound className="h-5 w-5" aria-hidden="true" />
             </div>

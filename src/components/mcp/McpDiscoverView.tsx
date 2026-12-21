@@ -13,6 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { toast } from "@/lib/toast";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { settingsApi } from "@/lib/api";
 import { mcpApi } from "@/lib/api/mcp";
 import { parseRepoUrl, isInsecureRepoUrl } from "@/components/skills/repoUrl";
@@ -439,7 +440,12 @@ export function McpDiscoverView({
             <span>{t("mcpPage.discover.registryLoading")}</span>
           </div>
         ) : isRegistry && registryResult.isError && filteredEntries.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 rounded-panel border border-border bg-surface px-6 py-10 text-center">
+          <div
+            className={cn(
+              "flex flex-col items-center gap-3 px-6 py-10 text-center",
+              SURFACE_CARD_CLASS,
+            )}
+          >
             <span className="text-body text-fg-2">
               {t("mcpPage.discover.registryError")}
             </span>
@@ -453,7 +459,12 @@ export function McpDiscoverView({
             </Button>
           </div>
         ) : filteredEntries.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 rounded-panel border border-border bg-surface px-6 py-10 text-center">
+          <div
+            className={cn(
+              "flex flex-col items-center gap-3 px-6 py-10 text-center",
+              SURFACE_CARD_CLASS,
+            )}
+          >
             <span className="text-body text-fg-2">
               {isRegistry
                 ? t("mcpPage.discover.registryEmpty")
@@ -497,7 +508,10 @@ export function McpDiscoverView({
                   <li
                     key={entry.registryId ?? entry.id}
                     data-testid={`mcp-discover-card-${entry.id}`}
-                    className="flex flex-col justify-between gap-3 rounded-panel border border-border bg-surface p-4 transition-colors hover:border-border-strong"
+                    className={cn(
+                      "flex flex-col justify-between gap-3 p-4 transition-colors hover:border-border-strong",
+                      SURFACE_CARD_CLASS,
+                    )}
                   >
                     <div className="space-y-2">
                       <div className="flex items-start justify-between gap-2">

@@ -37,6 +37,7 @@ import {
   stripClaudeOneMMarker,
 } from "@/components/providers/forms/hooks/useModelState";
 import { toast } from "@/lib/toast";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
@@ -454,7 +455,7 @@ export function CpaGatewayRoutePanel({
       )}
 
       {/* Model & Channel Prefix Routing Card */}
-      <div className="space-y-4 rounded-panel border border-border bg-surface p-5">
+      <div className={cn("space-y-4 p-5", SURFACE_CARD_CLASS)}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1">
             <h3 className="m-0 text-body font-semibold text-fg-1">
@@ -846,7 +847,7 @@ export function CpaGatewayRoutePanel({
       {/* Read-only CPA Upstream Pool Overview */}
       {residentRunning && (
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-2 rounded-panel border border-border bg-surface p-4">
+          <div className={cn("space-y-2 p-4", SURFACE_CARD_CLASS)}>
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-caption font-semibold text-fg-1">
                 <KeyRound className="h-3.5 w-3.5 text-fg-2" aria-hidden="true" />
@@ -888,7 +889,7 @@ export function CpaGatewayRoutePanel({
             )}
           </div>
 
-          <div className="space-y-2 rounded-panel border border-border bg-surface p-4">
+          <div className={cn("space-y-2 p-4", SURFACE_CARD_CLASS)}>
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-caption font-semibold text-fg-1">
                 <ShieldCheck

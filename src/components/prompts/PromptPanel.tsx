@@ -3,6 +3,8 @@ import { useIsMutating } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, FileText, Tag, Trash2 } from "lucide-react";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { settingsApi, type AppId, type Prompt } from "@/lib/api";
 import { usePromptActions } from "@/hooks/usePromptActions";
 import { useTauriEvent } from "@/hooks/useTauriEvent";
@@ -524,7 +526,7 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
                   </Button>
                 </p>
               ) : (
-                <div className="rounded-panel border border-border bg-surface px-4 py-3">
+                <div className={cn("px-4 py-3", SURFACE_CARD_CLASS)}>
                   <div className="flex flex-wrap items-center gap-2">
                     <FileText
                       aria-hidden="true"

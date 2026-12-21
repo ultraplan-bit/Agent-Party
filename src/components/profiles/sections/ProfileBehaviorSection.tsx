@@ -2,6 +2,9 @@ import { useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { CommonConfigEditor } from "@/components/providers/forms/CommonConfigEditor";
 import { CodexConfigSection } from "@/components/providers/forms/CodexConfigSections";
+import { fieldClass } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import type { ProfileConfig, ProfileScope } from "@/lib/api/profiles";
 import { changePermission, readPermissionFields } from "../profilePermissions";
 
@@ -29,19 +32,19 @@ export function ProfileBehaviorSection({
   return (
     <div
       hidden={hidden}
-      className="mt-5 space-y-4 rounded-panel border border-border bg-surface p-4"
+      className={cn("mt-5 space-y-4 p-5", SURFACE_CARD_CLASS)}
     >
-      <p className="text-sm leading-relaxed text-fg-2">
+      <p className="text-body leading-relaxed text-fg-2">
         {t("profiles.editor.behaviorScopeHint")}
       </p>
       {fields.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2">
           {fields.map((field) => (
             <div key={field.key} className="min-w-0 space-y-2">
-              <label className="block space-y-2 text-sm font-medium">
+              <label className="block space-y-2 text-body font-medium">
                 <span>{t(field.label)}</span>
                 <select
-                  className="h-9 w-full rounded-control border border-border bg-surface px-2 font-normal disabled:text-fg-2"
+                  className={cn(fieldClass, "h-control font-normal disabled:text-fg-2")}
                   disabled={!field.editable}
                   value={field.value ?? "advanced"}
                   onChange={(event) => {

@@ -12,6 +12,8 @@ import {
 } from "@/components/ui/select";
 import { useGlobalProxyUrl } from "@/hooks/useGlobalProxy";
 import { diagnoseIp, type IpReport } from "@/lib/api/globalProxy";
+import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { SettingsBlock, SettingsRow } from "./SettingsLayout";
 
 const key = (name: string) => `settings.ipDiagnostics.${name}`;
@@ -38,7 +40,7 @@ export function IpDiagnostics() {
         ),
       }}
     >
-      <div className="space-y-4 rounded-panel border border-border bg-surface p-5">
+      <div className={cn("space-y-4 p-5", SURFACE_CARD_CLASS)}>
         <SettingsRow
           className="p-0"
           label={t(key("route"))}

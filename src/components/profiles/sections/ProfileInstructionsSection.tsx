@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Compass, Copy, Download, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import PromptFormPanel from "@/components/prompts/PromptFormPanel";
 import { PromptDiscoverView } from "@/components/prompts/PromptDiscoverView";
 import type { ProfileConfig, ProfileScope } from "@/lib/api/profiles";
@@ -87,24 +90,96 @@ export function ProfileInstructionsSection({
   });
   return (
     <div hidden={hidden} className="space-y-4">
-      <label className="block space-y-2 text-sm">
-        <span>{t("profiles.editor.prompt")}</span>
-        <select className={selectClass} value={config.promptId ?? ""} onChange={(event) => setConfig((current) => ({ ...current, promptId: event.target.value || null }))}>
-          <option value="">{t("profiles.editor.noPrompt")}</option>
-          {missingPromptId && !available[missingPromptId] && <option value={missingPromptId}>
-            {missingPromptName ? `${missingPromptName} (${missingPromptId}) · ${t("profiles.editor.unavailable")}` : t("profiles.editor.missing", { id: missingPromptId })}
-          </option>}
-          {Object.values(available).map((prompt) => <option key={prompt.id} value={prompt.id}>{prompt.name}</option>)}
-        </select>
-      </label>
-      <div className="flex flex-wrap gap-2" data-unsaved-ignore>
-        <Button variant="neutral" size="compact" onClick={(event) => openAction("new", event.currentTarget)}>{t("profiles.resources.newPrompt", { defaultValue: "New prompt" })}</Button>
-        <Button variant="neutral" size="compact" onClick={(event) => openAction("market", event.currentTarget)}>{t("profiles.resources.market", { defaultValue: "Market" })}</Button>
-        <Button variant="quiet" size="compact" onClick={(event) => openAction("import", event.currentTarget)}>{t("profiles.resources.import", { defaultValue: "Import" })}</Button>
-        {currentPrompt && <Button variant="quiet" size="compact" onClick={(event) => openAction("copy", event.currentTarget)}>{t("profiles.resources.editPromptCopy", { defaultValue: "Edit a copy" })}</Button>}
+      <div className={cn("space-y-4 p-5", SURFACE_CARD_CLASS)}>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="min-w-[220px] flex-1 space-y-1.5 text-body">
+            <span className="font-medium text-fg-1">
+              {t("profiles.editor.prompt")}
+            </span>
+            <select
+              className={selectClass}
+              value={config.promptId ?? ""}
+              onChange={(event) =>
+                setConfig((current) => ({
+                  ...current,
+                  promptId: event.target.value || null,
+                }))
+              }
+            >
+              <option value="">{t("profiles.editor.noPrompt")}</option>
+              {missingPromptId && !available[missingPromptId] && (
+                <option value={missingPromptId}>
+                  {missingPromptName
+                    ? `${missingPromptName} (${missingPromptId}) · ${t("profiles.editor.unavailable")}`
+                    : t("profiles.editor.missing", { id: missingPromptId })}
+                </option>
+              )}
+              {Object.values(available).map((prompt) => (
+                <option key={prompt.id} value={prompt.id}>
+                  {prompt.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flex flex-wrap items-center gap-1.5" data-unsaved-ignore>
+            {currentPrompt && (
+              <Button
+                type="button"
+                variant="quiet"
+                size="compact"
+                onClick={(event) => openAction("copy", event.currentTarget)}
+              >
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("profiles.resources.editPromptCopy", {
+                  defaultValue: "Edit a copy",
+                })}
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="quiet"
+              size="compact"
+              onClick={(event) => openAction("import", event.currentTarget)}
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("profiles.resources.import", { defaultValue: "Import" })}
+            </Button>
+            <Button
+              type="button"
+              variant="quiet"
+              size="compact"
+              onClick={(event) => openAction("market", event.currentTarget)}
+            >
+              <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("profiles.resources.market", { defaultValue: "Market" })}
+            </Button>
+            <Button
+              type="button"
+              variant="solid"
+              size="compact"
+              onClick={(event) => openAction("new", event.currentTarget)}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("profiles.resources.newPrompt", {
+                defaultValue: "New prompt",
+              })}
+            </Button>
+          </div>
+        </div>
+        <p className="m-0 text-caption leading-relaxed text-fg-2">
+          {t("profiles.editor.instructionHint")}
+        </p>
       </div>
-      <p className="text-sm text-fg-2">{t("profiles.editor.instructionHint")}</p>
-      {currentPrompt && <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-panel border border-border bg-surface p-4 font-mono text-xs leading-relaxed">{currentPrompt.content}</pre>}
+      {currentPrompt && (
+        <pre
+          className={cn(
+            "max-h-[50vh] overflow-auto whitespace-pre-wrap break-words p-5 font-mono text-xs leading-relaxed text-fg-1",
+            SURFACE_CARD_CLASS,
+          )}
+        >
+          {currentPrompt.content}
+        </pre>
+      )}
       {(action === "new" || action === "copy") && <PromptFormPanel
         presentation="dialog"
         initialData={action === "copy" && currentPrompt ? {

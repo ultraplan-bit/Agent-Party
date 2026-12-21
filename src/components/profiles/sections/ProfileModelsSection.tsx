@@ -5,6 +5,9 @@ import { ChevronDown, Pencil, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import type {
   ClaudeProjectConnection,
   InheritedConnection,
@@ -91,10 +94,17 @@ export function ProfileModelsSection({
   const providerList = Object.values(providers);
 
   return (
-    <div hidden={hidden} className="space-y-6">
-      <div className="grid gap-4 rounded-panel border border-border bg-surface p-4 sm:grid-cols-2">
-        <label className="space-y-2 text-sm">
-          <span>{t("profiles.editor.name")}</span>
+    <div hidden={hidden} className="space-y-5">
+      <div
+        className={cn(
+          "grid gap-4 p-5 sm:grid-cols-2",
+          SURFACE_CARD_CLASS,
+        )}
+      >
+        <label className="space-y-2 text-body">
+          <span className="font-medium text-fg-1">
+            {t("profiles.editor.name")}
+          </span>
           <Input
             form="profile-editor-form"
             value={name}
@@ -105,9 +115,9 @@ export function ProfileModelsSection({
         {project && (
           <div className="space-y-2 sm:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-medium">
+              <h2 className="m-0 text-body font-medium text-fg-1">
                 {t("profiles.connection.section", { defaultValue: "API 接入" })}
-                <span className="ms-2 inline-flex items-center rounded-control bg-subtle px-2 py-1 text-xs font-medium text-fg-2">
+                <span className="ms-2 inline-flex items-center rounded-control bg-subtle px-2 py-0.5 text-caption font-medium text-fg-2">
                   {projectProxy
                     ? t("profiles.editor.projectConnectionProxy", {
                         defaultValue: "项目 CPA 路由",
@@ -118,47 +128,37 @@ export function ProfileModelsSection({
                 </span>
               </h2>
               {scope === "claude" && (
-                <div
-                  role="group"
+                <SegmentedControl<ClaudeProjectConnection>
+                  size="sm"
                   aria-label={t("profiles.connection.section", {
                     defaultValue: "API 接入",
                   })}
-                  className="flex flex-wrap gap-1.5"
-                >
-                  {(
-                    [
-                      [
-                        "inherit",
-                        t("profiles.editor.projectConnectionInherit", {
-                          defaultValue: "继承全局连接",
-                        }),
-                      ],
-                      [
-                        "direct",
-                        t("profiles.editor.projectConnectionDirect", {
-                          defaultValue: "项目独立直连",
-                        }),
-                      ],
-                      [
-                        "proxy",
-                        t("profiles.editor.projectConnectionProxy", {
-                          defaultValue: "项目 CPA 路由",
-                        }),
-                      ],
-                    ] as const
-                  ).map(([mode, label]) => (
-                    <Button
-                      key={mode}
-                      type="button"
-                      size="sm"
-                      variant={projectConnection === mode ? "default" : "outline"}
-                      disabled={editing}
-                      onClick={() => onProjectConnectionChange(mode)}
-                    >
-                      {label}
-                    </Button>
-                  ))}
-                </div>
+                  value={projectConnection}
+                  onValueChange={onProjectConnectionChange}
+                  items={[
+                    {
+                      value: "inherit",
+                      label: t("profiles.editor.projectConnectionInherit", {
+                        defaultValue: "继承全局连接",
+                      }),
+                      disabled: editing,
+                    },
+                    {
+                      value: "direct",
+                      label: t("profiles.editor.projectConnectionDirect", {
+                        defaultValue: "项目独立直连",
+                      }),
+                      disabled: editing,
+                    },
+                    {
+                      value: "proxy",
+                      label: t("profiles.editor.projectConnectionProxy", {
+                        defaultValue: "项目 CPA 路由",
+                      }),
+                      disabled: editing,
+                    },
+                  ]}
+                />
               )}
             </div>
             {scope === "claude" && (
@@ -293,28 +293,31 @@ export function ProfileModelsSection({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-10 shrink-0"
+                  size="regular"
+                  className="shrink-0"
                   disabled={editing}
                   onClick={() => onEditProvider(provider)}
                 >
-                  <Pencil className="h-4 w-4" aria-hidden="true" />
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                   {t("provider.editProvider")}
                 </Button>
               )}
               <Button
                 type="button"
                 variant="outline"
-                className="h-10 shrink-0"
+                size="regular"
+                className="shrink-0"
                 disabled={editing}
                 onClick={onAddProvider}
               >
-                <Plus className="h-4 w-4" aria-hidden="true" />
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 {t("profiles.editor.newProvider")}
               </Button>
               <Button
                 type="button"
                 variant="ghost"
-                className="h-10 shrink-0"
+                size="regular"
+                className="shrink-0"
                 disabled={editing}
                 aria-expanded={!editing && providerSearch !== null}
                 onClick={() =>
@@ -326,8 +329,8 @@ export function ProfileModelsSection({
                   aria-hidden="true"
                   className={
                     !editing && providerSearch !== null
-                      ? "h-4 w-4 rotate-180"
-                      : "h-4 w-4"
+                      ? "h-3.5 w-3.5 rotate-180"
+                      : "h-3.5 w-3.5"
                   }
                 />
               </Button>

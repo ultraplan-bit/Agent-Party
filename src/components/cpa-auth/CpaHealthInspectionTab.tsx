@@ -21,6 +21,8 @@ import {
 } from "@/lib/query/cpaAuth";
 import { maskAccountLabel } from "@/lib/cpa/authJsonConverter";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import type { CpaOAuthDialogTarget } from "./CpaOAuthLoginDialog";
 
@@ -291,7 +293,7 @@ export function CpaHealthInspectionTab({
           return (
             <div
               key={credential.id || credential.name}
-              className="rounded-panel border border-border bg-surface p-3.5 space-y-2.5"
+              className={cn("space-y-2.5 p-3.5", SURFACE_CARD_CLASS)}
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0 flex-1 space-y-1">

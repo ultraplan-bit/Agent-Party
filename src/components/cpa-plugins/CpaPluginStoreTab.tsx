@@ -42,6 +42,7 @@ import {
 import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 
 interface CpaPluginStoreTabProps {
   residentRunning: boolean;
@@ -342,7 +343,12 @@ export function CpaPluginStoreTab({
       )}
 
       {storeQuery.isPending ? (
-        <div className="flex items-center justify-center rounded-panel border border-border bg-surface py-12 text-body text-fg-2">
+        <div
+          className={cn(
+            "flex items-center justify-center py-12 text-body text-fg-2",
+            SURFACE_CARD_CLASS,
+          )}
+        >
           <Loader2 className="me-2 h-4 w-4 animate-spin" />
           {t("common.loading")}
         </div>
@@ -376,7 +382,10 @@ export function CpaPluginStoreTab({
             return (
               <div
                 key={item.store_id || `${item.source_id}:${item.id}`}
-                className="flex flex-col justify-between gap-3 rounded-panel border border-border bg-surface p-4"
+                className={cn(
+                  "flex flex-col justify-between gap-3 p-4",
+                  SURFACE_CARD_CLASS,
+                )}
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">

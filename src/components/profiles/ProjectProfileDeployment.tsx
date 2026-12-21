@@ -10,6 +10,8 @@ import type {
   InheritedConnection,
 } from "@/lib/api/profiles";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { extractErrorMessage } from "@/utils/errorUtils";
 
 function displayWarnings(warnings: string[], sensitiveMessage: string) {
@@ -208,7 +210,10 @@ export function ProjectProfileDeploymentNotice({
       tabIndex={-1}
       aria-labelledby={titleId}
       aria-busy={isPending}
-      className="scroll-my-4 space-y-3 rounded-panel border border-border bg-surface p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className={cn(
+        "scroll-my-4 space-y-3 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        SURFACE_CARD_CLASS,
+      )}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
