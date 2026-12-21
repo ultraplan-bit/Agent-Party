@@ -165,7 +165,7 @@ function App() {
     <WindowControlsContext.Provider
       value={appWindowControls ? <WindowControls /> : null}
     >
-      <div className="flex h-screen overflow-hidden bg-app text-fg-1 selection:bg-action/25">
+      <div className="flex h-screen overflow-clip bg-app text-fg-1 selection:bg-action/25">
         <Sidebar
           activeApp={activeApp}
           view={currentView}
@@ -183,7 +183,7 @@ function App() {
         <main
           ref={mainScrollRef}
           id="content-area"
-          className="relative isolate flex min-w-0 flex-1 flex-col overflow-hidden bg-app"
+          className="relative isolate flex min-w-0 flex-1 flex-col overflow-clip bg-app"
         >
           <AppEnvironmentBanner
             activeApp={activeApp}

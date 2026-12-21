@@ -95,6 +95,7 @@ export function CpaVisualConfigPanel({
   const [draft, setDraft] = useState<CpaVisualConfigDraft>(baseline);
   const [hasEdits, setHasEdits] = useState(false);
 
+  const scrollBodyRef = useRef<HTMLDivElement>(null);
   const sectionRefs = useRef<Partial<Record<SectionId, HTMLDivElement | null>>>(
     {},
   );
@@ -145,10 +146,22 @@ export function CpaVisualConfigPanel({
   };
 
   const scrollToSection = (id: SectionId) => {
-    sectionRefs.current[id]?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
+    const container = scrollBodyRef.current;
+    const target = sectionRefs.current[id];
+    if (!container || !target) return;
+    const containerRect = container.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    const paddingTop =
+      Number.parseFloat(getComputedStyle(container).paddingTop) || 0;
+    const top = Math.max(
+      0,
+      container.scrollTop + (targetRect.top - containerRect.top) - paddingTop,
+    );
+    if (typeof container.scrollTo === "function") {
+      container.scrollTo({ top, behavior: "smooth" });
+    } else {
+      container.scrollTop = top;
+    }
   };
 
   const payloadConfig = asRecord(
@@ -311,7 +324,10 @@ export function CpaVisualConfigPanel({
       </div>
 
       {/* Scrollable Sections Body */}
-      <div className="min-h-0 flex-1 overflow-y-auto scroll-stable py-5">
+      <div
+        ref={scrollBodyRef}
+        className="min-h-0 flex-1 overflow-y-auto scroll-stable py-5"
+      >
         <div className={cn(WORKSPACE_CONTAINER_CLASS, "space-y-6 pb-8")}>
           {/* 1. Network & Requests */}
           <div

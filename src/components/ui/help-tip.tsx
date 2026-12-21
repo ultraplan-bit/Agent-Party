@@ -152,31 +152,33 @@ export function HelpTip({
 
   return (
     <PopoverPrimitive.Root open={hover.open} onOpenChange={hover.onOpenChange}>
-      {/* 卡片只在打开时挂载；屏幕阅读器读这份一直在的副本 */}
-      <span id={descId} className="sr-only">
-        {children}
+      <span className="relative inline-flex shrink-0 items-center align-middle">
+        {/* 卡片只在打开时挂载；屏幕阅读器读这份一直在的副本 */}
+        <span id={descId} className="sr-only">
+          {children}
+        </span>
+        <PopoverPrimitive.Trigger asChild>
+          <button
+            type="button"
+            aria-label={title}
+            aria-describedby={descId}
+            onPointerEnter={hover.onPointerEnter}
+            onPointerLeave={hover.onPointerLeave}
+            onFocus={hover.onFocus}
+            onBlur={hover.onBlur}
+            onClick={(event) => {
+              event.preventDefault();
+              hover.onClick();
+            }}
+            className={cn(
+              "-my-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full align-middle text-fg-3 transition-colors hover:bg-subtle hover:text-fg-1 data-[state=open]:bg-subtle data-[state=open]:text-fg-1",
+              className,
+            )}
+          >
+            <CircleHelp className="h-3.5 w-3.5" strokeWidth={1.5} />
+          </button>
+        </PopoverPrimitive.Trigger>
       </span>
-      <PopoverPrimitive.Trigger asChild>
-        <button
-          type="button"
-          aria-label={title}
-          aria-describedby={descId}
-          onPointerEnter={hover.onPointerEnter}
-          onPointerLeave={hover.onPointerLeave}
-          onFocus={hover.onFocus}
-          onBlur={hover.onBlur}
-          onClick={(event) => {
-            event.preventDefault();
-            hover.onClick();
-          }}
-          className={cn(
-            "-my-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full align-middle text-fg-3 transition-colors hover:bg-subtle hover:text-fg-1 data-[state=open]:bg-subtle data-[state=open]:text-fg-1",
-            className,
-          )}
-        >
-          <CircleHelp className="h-3.5 w-3.5" strokeWidth={1.5} />
-        </button>
-      </PopoverPrimitive.Trigger>
       <HelpCard
         id={id}
         title={title}
@@ -237,7 +239,7 @@ export function DisabledReason({
     <PopoverPrimitive.Root open={hover.open} onOpenChange={hover.onOpenChange}>
       <PopoverPrimitive.Anchor asChild>
         <span
-          className="inline-flex"
+          className="relative inline-flex"
           onPointerEnter={hover.onPointerEnter}
           onPointerLeave={hover.onPointerLeave}
           onFocus={hover.onFocus}

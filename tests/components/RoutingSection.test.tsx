@@ -285,6 +285,61 @@ describe("RoutingSection unified CPA routing & gateway settings", () => {
     );
   });
 
+  it("scrolls only the inner visual config body when clicking quick-jump buttons", () => {
+    render(<RoutingSection onOpenApp={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("tab", { name: "完整配置" }));
+
+    const scrollBody = document.querySelector(
+      "#main-content .scroll-stable",
+    ) as HTMLDivElement | null;
+    expect(scrollBody).not.toBeNull();
+
+    const observabilityHeading = screen.getByText(
+      "可观测性、用量队列与 pprof（observability）",
+    );
+    const targetSection = observabilityHeading.closest("section")
+      ?.parentElement as HTMLDivElement | null;
+    expect(targetSection).not.toBeNull();
+
+    const scrollToMock = vi.fn();
+    const scrollIntoViewMock = vi.fn();
+    scrollBody!.scrollTo = scrollToMock;
+    scrollBody!.scrollTop = 100;
+    scrollBody!.style.paddingTop = "20px";
+    vi.spyOn(scrollBody!, "getBoundingClientRect").mockReturnValue({
+      top: 200,
+      bottom: 600,
+      left: 0,
+      right: 800,
+      width: 800,
+      height: 400,
+      x: 0,
+      y: 200,
+      toJSON: () => ({}),
+    });
+    vi.spyOn(targetSection!, "getBoundingClientRect").mockReturnValue({
+      top: 860,
+      bottom: 1100,
+      left: 0,
+      right: 800,
+      width: 800,
+      height: 240,
+      x: 0,
+      y: 860,
+      toJSON: () => ({}),
+    });
+    targetSection!.scrollIntoView = scrollIntoViewMock;
+
+    fireEvent.click(screen.getByRole("button", { name: "可观测性与 pprof" }));
+
+    expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    expect(scrollToMock).toHaveBeenCalledWith({
+      top: 740,
+      behavior: "smooth",
+    });
+  });
+
   it("manages remote CPA access.api-keys directly in remote mode", async () => {
     state.resident = {
       ...state.resident,
