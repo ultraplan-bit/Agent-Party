@@ -16,6 +16,9 @@ use crate::services::prompt_import::{
     PromptBatchImportItem, PromptBatchImportResult, PromptImportConflictStrategy,
     PromptImportScanResult, PromptImportService,
 };
+use crate::services::prompt_runtime::{
+    AgentPromptTakeoverConfig, AgentPromptTakeoverStatus, PromptRuntimeService,
+};
 use crate::store::AppState;
 
 #[tauri::command]
@@ -206,4 +209,29 @@ pub async fn import_prompts_batch(
     state: State<'_, AppState>,
 ) -> Result<PromptBatchImportResult, AppError> {
     PromptImportService::import_batch(&state, items, strategy)
+}
+
+#[tauri::command]
+pub async fn get_prompt_takeover_status(
+    app: String,
+    state: State<'_, AppState>,
+) -> Result<AgentPromptTakeoverStatus, AppError> {
+    PromptRuntimeService::get_status(&state, AppType::from_str(&app)?)
+}
+
+#[tauri::command]
+pub async fn update_prompt_takeover(
+    app: String,
+    config: AgentPromptTakeoverConfig,
+    state: State<'_, AppState>,
+) -> Result<AgentPromptTakeoverStatus, AppError> {
+    PromptRuntimeService::update_config(&state, AppType::from_str(&app)?, config)
+}
+
+#[tauri::command]
+pub async fn reapply_prompt_takeover(
+    app: String,
+    state: State<'_, AppState>,
+) -> Result<AgentPromptTakeoverStatus, AppError> {
+    PromptRuntimeService::reapply(&state, AppType::from_str(&app)?)
 }

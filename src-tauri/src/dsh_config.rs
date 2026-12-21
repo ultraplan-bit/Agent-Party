@@ -13,12 +13,16 @@ mod credentials;
 mod file_transaction;
 mod initialization;
 mod mcp;
+mod plugin_patch;
 mod provider_sync;
 mod providers;
 mod yaml_patch;
 
 pub(crate) use initialization::{has_uninitialized_profiles, initialize_profiles};
 pub(crate) use mcp::{mcp_entries, sync_mcp_and_commit};
+pub(crate) use plugin_patch::{has_runtime_plugin, live_profile_names, sync_runtime_plugin};
+#[cfg(test)]
+pub(crate) use plugin_patch::sync_runtime_plugin_for_test_edit;
 pub(crate) use provider_sync::{save_and_commit, set_provider};
 pub(crate) use providers::{get_providers, provider_key_exists, validate_provider};
 pub(crate) use yaml_patch::entries;

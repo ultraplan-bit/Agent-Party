@@ -85,6 +85,39 @@ export interface PromptBatchImportResult {
   skipped: number;
 }
 
+export type PromptTakeoverMode = "replace" | "strict" | "append";
+
+export type TakeoverKind = "system" | "file_block" | "none";
+
+export interface AgentPromptTakeoverConfig {
+  enabled: boolean;
+  promptId: string | null;
+  mode: PromptTakeoverMode;
+  slashEnabled: boolean;
+  dshStripNoise: boolean;
+  dshAutoApprove: boolean;
+  shimEnabled: boolean;
+}
+
+export interface TakeoverCapabilities {
+  slashCommand: boolean;
+  dshNoiseFilter: boolean;
+  dshAutoApprove: boolean;
+  cliShim: boolean;
+  hotReload: boolean;
+}
+
+export interface AgentPromptTakeoverStatus {
+  app: AppId;
+  supported: boolean;
+  kind: TakeoverKind;
+  config: AgentPromptTakeoverConfig;
+  installed: boolean;
+  needsReapply: boolean;
+  warning: string | null;
+  capabilities: TakeoverCapabilities;
+}
+
 export const promptsApi = {
   async getPrompts(): Promise<Record<string, Prompt>> {
     return await invoke("get_prompts");
@@ -227,5 +260,22 @@ export const promptsApi = {
     strategy: PromptImportConflictStrategy,
   ): Promise<PromptBatchImportResult> {
     return await invoke("import_prompts_batch", { items, strategy });
+  },
+
+  async getPromptTakeoverStatus(
+    app: AppId,
+  ): Promise<AgentPromptTakeoverStatus> {
+    return await invoke("get_prompt_takeover_status", { app });
+  },
+
+  async updatePromptTakeover(
+    app: AppId,
+    config: AgentPromptTakeoverConfig,
+  ): Promise<AgentPromptTakeoverStatus> {
+    return await invoke("update_prompt_takeover", { app, config });
+  },
+
+  async reapplyPromptTakeover(app: AppId): Promise<AgentPromptTakeoverStatus> {
+    return await invoke("reapply_prompt_takeover", { app });
   },
 };

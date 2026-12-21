@@ -19,4 +19,9 @@ export type {
   PromptImportConflictStrategy,
   PromptBatchImportItem,
   PromptBatchImportResult,
+  PromptTakeoverMode,
+  TakeoverKind,
+  TakeoverCapabilities,
+  AgentPromptTakeoverConfig,
+  AgentPromptTakeoverStatus,
 } from "./prompts";

@@ -23,6 +23,7 @@ pub mod profile;
 pub(crate) mod project_profile;
 pub mod prompt;
 pub mod prompt_import;
+pub mod prompt_runtime;
 pub mod provider;
 pub mod proxy;
 pub mod s3;

@@ -3299,6 +3299,52 @@
           "description": "Clarify goals, data ownership, failure modes, and key trade-offs."
         }
       }
+    },
+    "takeover": {
+      "tabLabel": "System Takeover",
+      "filesTab": "Instruction Files",
+      "loadFailed": "Failed to load system prompt takeover status",
+      "savedEnabled": "System prompt takeover updated",
+      "savedDisabled": "System prompt takeover disabled and host config restored",
+      "saveFailed": "Failed to save system prompt takeover settings",
+      "reapplied": "System prompt takeover reapplied",
+      "reapply": "Reapply",
+      "reapplyHint": "Host configuration changed; reapply to restore synchronization",
+      "badgeActive": "Active",
+      "badgeHotActive": "Hot-reload active",
+      "badgeNeedsReapply": "Reapply needed",
+      "badgePending": "Pending",
+      "groups": {
+        "systemPrompt": "System Prompt",
+        "dshRuntime": "Runtime Options",
+        "sessionControl": "Session Control",
+        "cliAccess": "CLI Integration"
+      },
+      "enableLabel": "Enable system prompt takeover",
+      "enableDesc": "Override {{app}} system prompt with the selected document; disabling restores original files",
+      "promptLabel": "Prompt document",
+      "promptDesc": "References the shared prompt library and syncs automatically when edited",
+      "selectPromptPlaceholder": "Select a prompt document",
+      "modeLabel": "Rewrite mode",
+      "modes": {
+        "replace": "Replace identity",
+        "strict": "Strict replace",
+        "append": "Append"
+      },
+      "modeDesc": {
+        "replace": "Replaces host identity lines while keeping tool and runtime rules",
+        "strict": "Clears controllable host built-in prompt sections and keeps only this document",
+        "append": "Keeps the host system prompt intact and appends this document"
+      },
+      "slashLabel": "In-session /purge command",
+      "slashDesc": "Run /purge on|off|mode in chat to toggle live without sending a model message",
+      "dshNoiseLabel": "Strip context noise",
+      "dshNoiseDesc": "Filter out built-in memory, long-context, and repeated tool reminder sections",
+      "dshAutoApproveLabel": "Auto-approve tool requests",
+      "dshAutoApproveDesc": "Automatically approve tool and sandbox confirmations and hide policy notices",
+      "highRiskTag": "High risk",
+      "shimLabel": "Intercept terminal command (Shim)",
+      "shimDesc": "Auto-inject when running {{app}} in any external terminal; when off, applies only when launched from Agent Party"
     }
   },
   "profiles": {

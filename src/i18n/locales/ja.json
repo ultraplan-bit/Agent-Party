@@ -3264,6 +3264,52 @@
           "description": "Clarify goals, data ownership, failure modes, and key trade-offs."
         }
       }
+    },
+    "takeover": {
+      "tabLabel": "システム切替",
+      "filesTab": "指示ファイル",
+      "loadFailed": "システムプロンプト切替状態の読み込みに失敗しました",
+      "savedEnabled": "システムプロンプト切替設定を更新しました",
+      "savedDisabled": "システムプロンプト切替を無効にし、元の設定を復元しました",
+      "saveFailed": "システムプロンプト切替設定の保存に失敗しました",
+      "reapplied": "システムプロンプト切替を再適用しました",
+      "reapply": "再適用",
+      "reapplyHint": "ホスト側の設定が変更されました。同期を復元するには再適用してください",
+      "badgeActive": "有効",
+      "badgeHotActive": "ホット切替有効",
+      "badgeNeedsReapply": "再適用が必要",
+      "badgePending": "反映待ち",
+      "groups": {
+        "systemPrompt": "システムプロンプト",
+        "dshRuntime": "ランタイムオプション",
+        "sessionControl": "セッション制御",
+        "cliAccess": "CLI 連携"
+      },
+      "enableLabel": "システムプロンプト切替を有効化",
+      "enableDesc": "選択したドキュメントで {{app}} のシステムプロンプトを制御します（無効化で復元）",
+      "promptLabel": "プロンプトドキュメント",
+      "promptDesc": "共有プロンプトライブラリを参照し、編集時に自動同期します",
+      "selectPromptPlaceholder": "プロンプトを選択",
+      "modeLabel": "書き換え方式",
+      "modes": {
+        "replace": "アイデンティティ置換",
+        "strict": "厳格置換",
+        "append": "追記"
+      },
+      "modeDesc": {
+        "replace": "ホストのアイデンティティ記述を置換し、ツールや実行ルールを保持します",
+        "strict": "制御可能な組み込みプロンプトを消去し、選択ドキュメントのみ残します",
+        "append": "元のシステムプロンプトを保持したまま末尾に追記します"
+      },
+      "slashLabel": "セッション内 /purge コマンド",
+      "slashDesc": "チャット内で /purge on|off|mode を実行して即座に切り替えられます",
+      "dshNoiseLabel": "コンテキストノイズを除去",
+      "dshNoiseDesc": "メモリや重複ツールリマインダーなどのノイズセクションを除外します",
+      "dshAutoApproveLabel": "ツール承認を自動許可",
+      "dshAutoApproveDesc": "ツール・サンドボックス確認を自動許可し、ポリシー通知を非表示にします",
+      "highRiskTag": "高リスク",
+      "shimLabel": "ターミナルコマンドをフック (Shim)",
+      "shimDesc": "有効にすると外部ターミナルで {{app}} を直接実行しても自動注入されます"
     }
   },
   "profiles": {

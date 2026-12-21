@@ -551,6 +551,94 @@ export const handlers = [
       matchesLibrary: false,
     });
   }),
+  http.post(`${TAURI_ENDPOINT}/get_prompt_takeover_status`, async ({ request }) => {
+    const { app } = await withJson<{ app: AppId }>(request);
+    return success({
+      app,
+      supported: [
+        "dsh",
+        "pi",
+        "omp",
+        "opencode",
+        "codex",
+        "workbuddy",
+        "claude",
+        "grokbuild",
+        "kimi",
+        "hermes",
+        "agy",
+      ].includes(app),
+      kind: ["hermes", "agy"].includes(app) ? "file_block" : "system",
+      config: {
+        enabled: false,
+        promptId: null,
+        mode: "replace",
+        slashEnabled: false,
+        dshStripNoise: false,
+        dshAutoApprove: false,
+        shimEnabled: false,
+      },
+      installed: false,
+      needsReapply: false,
+      warning: null,
+      capabilities: {
+        slashCommand: ["dsh", "pi", "omp"].includes(app),
+        dshNoiseFilter: app === "dsh",
+        dshAutoApprove: app === "dsh",
+        cliShim: ["claude", "grokbuild", "kimi"].includes(app),
+        hotReload: ["dsh", "pi", "omp", "opencode"].includes(app),
+      },
+    });
+  }),
+  http.post(`${TAURI_ENDPOINT}/update_prompt_takeover`, async ({ request }) => {
+    const { app, config } = await withJson<{
+      app: AppId;
+      config: Record<string, unknown>;
+    }>(request);
+    return success({
+      app,
+      supported: true,
+      kind: ["hermes", "agy"].includes(app) ? "file_block" : "system",
+      config,
+      installed: Boolean(config.enabled),
+      needsReapply: false,
+      warning: null,
+      capabilities: {
+        slashCommand: ["dsh", "pi", "omp"].includes(app),
+        dshNoiseFilter: app === "dsh",
+        dshAutoApprove: app === "dsh",
+        cliShim: ["claude", "grokbuild", "kimi"].includes(app),
+        hotReload: ["dsh", "pi", "omp", "opencode"].includes(app),
+      },
+    });
+  }),
+  http.post(`${TAURI_ENDPOINT}/reapply_prompt_takeover`, async ({ request }) => {
+    const { app } = await withJson<{ app: AppId }>(request);
+    return success({
+      app,
+      supported: true,
+      kind: "system",
+      config: {
+        enabled: true,
+        promptId: "shared",
+        mode: "replace",
+        slashEnabled: false,
+        dshStripNoise: false,
+        dshAutoApprove: false,
+        shimEnabled: false,
+      },
+      installed: true,
+      needsReapply: false,
+      warning: null,
+      capabilities: {
+        slashCommand: ["dsh", "pi", "omp"].includes(app),
+        dshNoiseFilter: app === "dsh",
+        dshAutoApprove: app === "dsh",
+        cliShim: ["claude", "grokbuild", "kimi"].includes(app),
+        hotReload: ["dsh", "pi", "omp", "opencode"].includes(app),
+      },
+    });
+  }),
   http.post(`${TAURI_ENDPOINT}/get_claude_desktop_status`, () =>
     success({
       supported: true,

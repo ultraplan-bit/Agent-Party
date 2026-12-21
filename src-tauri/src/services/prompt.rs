@@ -41,7 +41,9 @@ impl PromptService {
                 "Prompt ID must match the requested ID and its name must not be empty".into(),
             ));
         }
-        state.db.save_prompt(&prompt)
+        state.db.save_prompt(&prompt)?;
+        crate::services::prompt_runtime::PromptRuntimeService::sync_for_prompt_change(state, id);
+        Ok(())
     }
 
     /// Deployed contents and ownership survive library deletion.

@@ -7,6 +7,10 @@ import { cn } from "@/lib/utils";
 import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { settingsApi, type AppId, type Prompt } from "@/lib/api";
 import { usePromptActions } from "@/hooks/usePromptActions";
+import {
+  supportsPromptTakeover,
+  usePromptTakeover,
+} from "@/hooks/usePromptTakeover";
 import { useTauriEvent } from "@/hooks/useTauriEvent";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { ManagedProfileNotice } from "@/components/resources/ManagedProfileNotice";
@@ -34,6 +38,7 @@ import {
 } from "./PromptLibrary";
 import { PromptUsageSheet } from "./PromptUsageSheet";
 import { PromptPageFrame } from "./PromptPageFrame";
+import { PromptTakeoverPanel } from "./PromptTakeoverPanel";
 import {
   PI_PROMPT_SAVE_MUTATION_KEY,
   PiPromptTemplates,
@@ -56,7 +61,7 @@ export interface PromptPanelProps {
   onInteractionBlockedChange?: (blocked: boolean) => void;
   onNavigationBlockedChange?: (blocked: boolean) => void;
 }
-type Tab = "library" | "system" | "templates";
+type Tab = "library" | "takeover" | "system" | "templates";
 type PromptLibraryView = "saved" | "discover";
 const PromptPanel: React.FC<PromptPanelProps> = ({
   appId,
@@ -73,6 +78,9 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
   const effectiveApp = agentApp ?? appId;
   const available = Boolean(agentApp) || apps.includes(effectiveApp);
   const actions = usePromptActions(effectiveApp, available && !libraryOnly);
+  const showTakeoverTab =
+    Boolean(agentApp) && !libraryOnly && supportsPromptTakeover(effectiveApp);
+  const takeover = usePromptTakeover(effectiveApp, showTakeoverTab);
   const { prompts, library, target, pending } = actions;
   const [editing, setEditing] = useState<{
     id?: string;
@@ -100,6 +108,7 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
   refreshRef.current = actions.refresh;
   const blocked =
     pending ||
+    takeover.isSaving ||
     nativeSaving ||
     nativeEditing ||
     editingTagsId !== null ||
@@ -109,12 +118,18 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
   const loading = library.isPending;
   const controlsDisabled =
     blocked || loading || (library.isError && !library.data);
-  const activeTab =
-    effectiveApp === "pi" &&
-    !libraryOnly &&
-    (available || nativeEditing || nativeSaving)
-      ? tab
-      : "library";
+  const activeTab: Tab = (() => {
+    if (tab === "takeover" && showTakeoverTab) return "takeover";
+    if (
+      (tab === "system" || tab === "templates") &&
+      effectiveApp === "pi" &&
+      !libraryOnly &&
+      (available || nativeEditing || nativeSaving)
+    ) {
+      return tab;
+    }
+    return "library";
+  })();
   const snapshot = available && !libraryOnly ? target.data : undefined;
   const appliedPrompt = snapshot?.appliedPromptId
     ? prompts[snapshot.appliedPromptId]
@@ -193,7 +208,12 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
   });
   const save = async (id: string, prompt: Prompt) => {
     const saved = await actions.savePrompt(id, prompt);
-    if (saved) toast.success(t("prompts.library.saved"));
+    if (saved) {
+      toast.success(t("prompts.library.saved"));
+      if (showTakeoverTab) {
+        void takeover.refetch();
+      }
+    }
     return saved;
   };
   const savePromptTags = async (id: string, tags: string[]) => {
@@ -436,11 +456,15 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
           />
         ) : undefined
       }
-      hideToolbar={activeTab === "library" && libraryView === "discover"}
+      hideToolbar={
+        activeTab === "takeover" ||
+        (activeTab === "library" && libraryView === "discover")
+      }
       segments={
-        effectiveApp === "pi" &&
         !libraryOnly &&
-        (available || nativeEditing || nativeSaving) ? (
+        (showTakeoverTab ||
+          (effectiveApp === "pi" &&
+            (available || nativeEditing || nativeSaving))) ? (
           <SegmentedControl
             size="sm"
             aria-label={t("pi.prompts.kindLabel")}
@@ -452,9 +476,41 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
               }
             }}
             items={[
-              { value: "library", label: t("prompts.library.title") },
-              { value: "system", label: t("pi.prompts.systemTab") },
-              { value: "templates", label: t("pi.prompts.templatesTab") },
+              {
+                value: "library" as const,
+                label: t(
+                  showTakeoverTab
+                    ? "prompts.takeover.filesTab"
+                    : "prompts.library.title",
+                ),
+              },
+              ...(showTakeoverTab
+                ? [
+                    {
+                      value: "takeover" as const,
+                      label: t("prompts.takeover.tabLabel"),
+                      trailing: takeover.status?.config.enabled ? (
+                        <span
+                          aria-hidden="true"
+                          className="h-1.5 w-1.5 rounded-full bg-success"
+                        />
+                      ) : undefined,
+                    },
+                  ]
+                : []),
+              ...(effectiveApp === "pi" &&
+              (available || nativeEditing || nativeSaving)
+                ? [
+                    {
+                      value: "system" as const,
+                      label: t("pi.prompts.systemTab"),
+                    },
+                    {
+                      value: "templates" as const,
+                      label: t("pi.prompts.templatesTab"),
+                    },
+                  ]
+                : []),
             ]}
           />
         ) : undefined
@@ -468,7 +524,7 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
           : null
       }
       search={
-        activeTab === "system"
+        activeTab === "system" || activeTab === "takeover"
           ? null
           : {
               value: search,
@@ -662,7 +718,21 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
         ) : undefined
       }
     >
-      {activeTab === "system" ? (
+      {activeTab === "takeover" ? (
+        <PromptTakeoverPanel
+          app={effectiveApp}
+          prompts={prompts}
+          status={takeover.status}
+          isLoading={takeover.isLoading}
+          isError={takeover.isError}
+          isSaving={takeover.isSaving}
+          onRetry={() => void takeover.refetch()}
+          onUpdate={takeover.update}
+          onReapply={takeover.reapply}
+          onCreatePrompt={() => setEditing({})}
+          onEditPrompt={(prompt) => setEditing({ id: prompt.id, prompt })}
+        />
+      ) : activeTab === "system" ? (
         <PiSystemPromptFiles
           available={available}
           onEditingChange={setNativeEditing}

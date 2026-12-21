@@ -120,6 +120,11 @@ pub async fn open_provider_terminal(
     if skipPermissions == Some(true) {
         launch.skip_permissions();
     }
+    if let Some(prompt_injection) =
+        crate::services::prompt_runtime::shim::terminal_launch_prompt_args(&app_type)
+    {
+        launch.append_prompt_args(prompt_injection.args);
+    }
     if let Err(e) = launch.append_user_args(extra_args) {
         for file in &launch.cleanup {
             let _ = std::fs::remove_file(file);
@@ -198,6 +203,28 @@ impl ProviderLaunch {
         self.args.push(flag.to_string());
         self.batch_command.push(' ');
         self.batch_command.push_str(flag);
+    }
+
+    /// 注入系统提示词接管参数（如 Claude `--system-prompt-file`、Grok `--system-prompt-override`、
+    /// Kimi `--agent-file`），并设置 `AGENT_PARTY_PROMPT_INJECTED=1` 防止与 PATH Shim 重复注入。
+    fn append_prompt_args(&mut self, args: Vec<String>) {
+        const PROMPT_ARG_BATCH_VARS: [&str; 4] = [
+            "AGENT_PARTY_PROMPT_ARG0",
+            "AGENT_PARTY_PROMPT_ARG1",
+            "AGENT_PARTY_PROMPT_ARG2",
+            "AGENT_PARTY_PROMPT_ARG3",
+        ];
+        self.env.push((
+            crate::services::prompt_runtime::shim::INJECTED_ENV_KEY,
+            Some("1".to_string()),
+        ));
+        for (arg, var) in args.into_iter().zip(PROMPT_ARG_BATCH_VARS) {
+            let trailing = arg.len() - arg.trim_end_matches('\\').len();
+            let quoted_value = format!("{arg}{}", "\\".repeat(trailing));
+            self.batch_command.push_str(&format!(" \"%{var}%\""));
+            self.batch_vars.push((var, quoted_value));
+            self.args.push(arg);
+        }
     }
 
     /// 用户在「打开终端」里填的附加参数，接在 Agent Party 生成的参数后面，同样只给这一次。

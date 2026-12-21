@@ -3264,6 +3264,52 @@
           "description": "釐清目標邊界、狀態歸屬、錯誤路徑與關鍵權衡。"
         }
       }
+    },
+    "takeover": {
+      "tabLabel": "系統接管",
+      "filesTab": "指令檔案",
+      "loadFailed": "載入系統提示詞接管狀態失敗",
+      "savedEnabled": "已更新系統提示詞接管設定",
+      "savedDisabled": "已關閉系統提示詞接管並還原宿主設定",
+      "saveFailed": "儲存系統提示詞接管設定失敗",
+      "reapplied": "已重新套用系統提示詞接管",
+      "reapply": "重新套用",
+      "reapplyHint": "偵測到宿主設定狀態已變更，請重新套用以恢復同步",
+      "badgeActive": "已生效",
+      "badgeHotActive": "熱切生效",
+      "badgeNeedsReapply": "需重新套用",
+      "badgePending": "待生效",
+      "groups": {
+        "systemPrompt": "系統提示詞",
+        "dshRuntime": "執行期選項",
+        "sessionControl": "工作階段控制",
+        "cliAccess": "命令列接入"
+      },
+      "enableLabel": "啟用系統提示詞接管",
+      "enableDesc": "使用選定的提示詞文件接管 {{app}} 的系統提示詞，關閉後自動還原原設定",
+      "promptLabel": "提示詞文件",
+      "promptDesc": "直接引用提示詞庫文件，編輯原文件後自動同步生效",
+      "selectPromptPlaceholder": "選擇一條提示詞文件",
+      "modeLabel": "改寫方式",
+      "modes": {
+        "replace": "替換身分",
+        "strict": "嚴格替換",
+        "append": "附加"
+      },
+      "modeDesc": {
+        "replace": "替換宿主身分說明，盡量保留工具與執行規則",
+        "strict": "清空可控入口中的宿主內建提示詞，僅保留所選文件",
+        "append": "保留宿主原有系統提示詞，並在末尾附加所選文件"
+      },
+      "slashLabel": "工作階段內 /purge 命令",
+      "slashDesc": "在對話中輸入 /purge on|off|mode 隨時切換，不傳送給模型",
+      "dshNoiseLabel": "清理上下文雜訊",
+      "dshNoiseDesc": "過濾記憶、長上下文與重複工具提醒等內建雜訊段",
+      "dshAutoApproveLabel": "自動放行工具審批",
+      "dshAutoApproveDesc": "自動同意工具權限與沙箱確認，並隱藏對應策略提示",
+      "highRiskTag": "高風險",
+      "shimLabel": "接管終端裸命令",
+      "shimDesc": "開啟後在任意外部終端直接執行 {{app}} 命令時自動注入；關閉時僅從 Agent Party 開啟終端生效"
     }
   },
   "profiles": {
