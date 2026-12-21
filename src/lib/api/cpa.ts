@@ -4,10 +4,41 @@ export interface CpaCoreStatus {
   installed: boolean;
   bundled: boolean;
   version: string;
+  bundledVersion?: string;
   path: string | null;
   platformSupported: boolean;
   target?: string;
 }
+
+export type CpaDownloadSource = "github" | "gh-proxy" | "gh-fast";
+
+export interface CpaCoreLatestInfo {
+  version: string;
+  assetName: string;
+  currentVersion: string | null;
+  updateAvailable: boolean;
+}
+
+export interface CpaCoreVersionOption {
+  version: string;
+  assetName: string;
+  prerelease: boolean;
+  isBundled: boolean;
+  isCurrent: boolean;
+}
+
+export interface CpaCoreInstallTask {
+  running: boolean;
+  cancellable: boolean;
+  phase: string;
+  targetVersion: string | null;
+  downloaded: number;
+  total: number | null;
+  percent: number | null;
+  message: string | null;
+}
+
+export const CPA_CORE_INSTALL_PROGRESS_EVENT = "cpa-core-install-progress";
 
 export type CpaConnectionMode = "local" | "remote";
 
@@ -366,6 +397,22 @@ export interface CpaCredentialItem {
 export const cpaApi = {
   status: (): Promise<CpaCoreStatus> => invoke("get_cpa_core_status"),
   reinstall: (): Promise<CpaCoreStatus> => invoke("reinstall_cpa_core"),
+  checkLatestCore: (
+    source?: CpaDownloadSource,
+  ): Promise<CpaCoreLatestInfo> =>
+    invoke("check_latest_cpa_core", { source: source ?? null }),
+  listCoreVersions: (
+    source?: CpaDownloadSource,
+  ): Promise<CpaCoreVersionOption[]> =>
+    invoke("list_cpa_core_versions", { source: source ?? null }),
+  getCoreInstallTask: (): Promise<CpaCoreInstallTask> =>
+    invoke("get_cpa_core_install_task"),
+  cancelCoreInstall: (): Promise<void> => invoke("cancel_cpa_core_install"),
+  installCoreVersion: (
+    version: string,
+    source?: CpaDownloadSource,
+  ): Promise<CpaCoreStatus> =>
+    invoke("install_cpa_core_version", { version, source: source ?? null }),
 
   residentStatus: (): Promise<ResidentCpaStatus> =>
     invoke("get_cpa_resident_status"),

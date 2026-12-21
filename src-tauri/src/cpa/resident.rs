@@ -31,7 +31,6 @@ use super::{
         build_local_http_client, build_remote_http_client, read_sanitized_log_tail,
         rotate_log_if_needed, spawn_cpa_child, yaml, CpaManagementClient,
     },
-    CORE_VERSION,
 };
 use crate::database::Database;
 
@@ -2074,8 +2073,9 @@ async fn spawn_and_verify(
         management_key.clone(),
     );
 
+    let expected_version = binary.parent().and_then(install::manifest_version_in);
     let (version, plugin_support, plugins_enabled) =
-        match wait_resident_ready(&mut child, &management).await {
+        match wait_resident_ready(&mut child, &management, expected_version.as_deref()).await {
             Ok(probe) => probe,
             Err(error) => {
                 terminate_child(&mut child).await;
@@ -2115,6 +2115,7 @@ async fn spawn_and_verify(
 async fn wait_resident_ready(
     child: &mut ManagedChild,
     management: &CpaManagementClient,
+    expected_version: Option<&str>,
 ) -> Result<(String, bool, bool), String> {
     let deadline = Instant::now() + READY_TIMEOUT;
     loop {
@@ -2133,10 +2134,17 @@ async fn wait_resident_ready(
                     .version
                     .clone()
                     .ok_or_else(|| "CPA response missing X-CPA-VERSION header".to_string())?;
-                if version != CORE_VERSION {
-                    return Err(format!(
-                        "Resident CPA version mismatch: expected {CORE_VERSION}, got {version}"
-                    ));
+                let normalized_actual = install::normalize_version_bare(&version);
+                if normalized_actual.is_empty() {
+                    return Err("CPA response contained an empty X-CPA-VERSION header".into());
+                }
+                if let Some(expected) = expected_version {
+                    let normalized_expected = install::normalize_version_bare(expected);
+                    if !normalized_actual.eq_ignore_ascii_case(normalized_expected) {
+                        return Err(format!(
+                            "Resident CPA version mismatch: expected {normalized_expected}, got {normalized_actual}"
+                        ));
+                    }
                 }
                 let mut plugin_support = resp.plugin_support.unwrap_or(false);
                 let mut plugins_enabled = false;
@@ -2150,7 +2158,11 @@ async fn wait_resident_ready(
                         .and_then(Value::as_bool)
                         .unwrap_or(plugin_support);
                 }
-                return Ok((version, plugin_support, plugins_enabled));
+                return Ok((
+                    normalized_actual.to_string(),
+                    plugin_support,
+                    plugins_enabled,
+                ));
             }
         }
 

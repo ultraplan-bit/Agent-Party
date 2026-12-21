@@ -1,10 +1,12 @@
-//! Bundled auto-extraction and checksum-verified lifecycle maintenance of the pinned CPA core.
+//! Bundled auto-extraction, online version updates, and checksum-verified lifecycle
+//! maintenance of the local CPA core.
 use super::CORE_VERSION;
 use crate::store::AppState;
 use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    cmp::Ordering,
     collections::HashSet,
     fs,
     io::{Cursor, Read},
@@ -12,14 +14,16 @@ use std::{
     sync::RwLock,
     time::Duration,
 };
+use tauri::Emitter;
 
-const DOWNLOAD_LIMIT: usize = 64 * 1024 * 1024;
+pub(crate) const DOWNLOAD_LIMIT: usize = 64 * 1024 * 1024;
 const EXECUTABLE_LIMIT: u64 = 128 * 1024 * 1024;
 const LICENSE_LIMIT: u64 = 32 * 1024;
 const MANIFEST_LIMIT: u64 = 4 * 1024;
 const BUNDLED_CHECKSUMS_LIMIT: u64 = 16 * 1024;
 const MANIFEST_FILE: &str = ".core-manifest.json";
 const BUNDLED_CHECKSUMS_FILE: &str = "bundled-checksums.json";
+const BUNDLED_HANDLED_VERSION_FILE: &str = ".bundled-core-handled";
 /// Windows release ZIPs package `LICENSE` with CRLF line endings.
 const LICENSE_DIGEST_WINDOWS: &str =
     "93df585e5fa07ead6d47a3ab2dbdf0255782a39fe830022c0274a70394223cc8";
@@ -28,22 +32,184 @@ const LICENSE_DIGEST_UNIX: &str =
     "879792e89cf1bdd6a8d446033ec87e30496f97dcafc4656dc53f641509b346a6";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ArchiveKind {
+pub(crate) enum ArchiveKind {
     Zip,
     TarGz,
 }
 
+impl ArchiveKind {
+    pub(crate) fn extension(self) -> &'static str {
+        match self {
+            Self::Zip => "zip",
+            Self::TarGz => "tar.gz",
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
-struct Artifact<'a> {
-    target: &'a str,
-    asset_name: &'a str,
-    url: &'a str,
-    kind: ArchiveKind,
-    executable_name: &'a str,
-    archive: &'a str,
+pub(crate) struct Artifact<'a> {
+    pub(crate) target: &'a str,
+    pub(crate) asset_name: &'a str,
+    pub(crate) url: &'a str,
+    pub(crate) kind: ArchiveKind,
+    pub(crate) executable_name: &'a str,
+    pub(crate) archive: &'a str,
     /// Pinned executable SHA-256 verified on extraction and every launch.
-    executable: Option<&'a str>,
-    license: &'a str,
+    pub(crate) executable: Option<&'a str>,
+    pub(crate) license: &'a str,
+}
+
+impl Artifact<'_> {
+    pub(crate) fn release_asset_name(&self, version: &str) -> Option<String> {
+        let normalized = normalize_version_bare(version);
+        if normalized.is_empty() {
+            return None;
+        }
+        let (os, arch) = match self.target {
+            "windows-x86_64" => ("windows", "amd64"),
+            "windows-aarch64" => ("windows", "aarch64"),
+            "macos-aarch64" => ("darwin", "aarch64"),
+            "macos-x86_64" => ("darwin", "amd64"),
+            "linux-x86_64" => ("linux", "amd64"),
+            "linux-aarch64" => ("linux", "aarch64"),
+            _ => return None,
+        };
+        Some(format!(
+            "CLIProxyAPI_{normalized}_{os}_{arch}.{}",
+            self.kind.extension()
+        ))
+    }
+}
+
+/// Minimal SemVer 2.0.0 parser and comparator (zero external dependencies).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SemVer {
+    pub(crate) major: u64,
+    pub(crate) minor: u64,
+    pub(crate) patch: u64,
+    pub(crate) pre: Vec<PreIdent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PreIdent {
+    Numeric(u64),
+    AlphaNumeric(String),
+}
+
+impl Ord for PreIdent {
+    fn cmp(&self, other: &Self) -> Ordering {
+        match (self, other) {
+            (Self::Numeric(a), Self::Numeric(b)) => a.cmp(b),
+            (Self::Numeric(_), Self::AlphaNumeric(_)) => Ordering::Less,
+            (Self::AlphaNumeric(_), Self::Numeric(_)) => Ordering::Greater,
+            (Self::AlphaNumeric(a), Self::AlphaNumeric(b)) => a.cmp(b),
+        }
+    }
+}
+
+impl PartialOrd for PreIdent {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for SemVer {
+    fn cmp(&self, other: &Self) -> Ordering {
+        (self.major, self.minor, self.patch)
+            .cmp(&(other.major, other.minor, other.patch))
+            .then_with(|| match (self.pre.is_empty(), other.pre.is_empty()) {
+                (true, true) => Ordering::Equal,
+                (true, false) => Ordering::Greater,
+                (false, true) => Ordering::Less,
+                (false, false) => self.pre.cmp(&other.pre),
+            })
+    }
+}
+
+impl PartialOrd for SemVer {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl SemVer {
+    pub(crate) fn is_prerelease(&self) -> bool {
+        !self.pre.is_empty()
+    }
+
+    pub(crate) fn canonical(&self) -> String {
+        if self.pre.is_empty() {
+            format!("{}.{}.{}", self.major, self.minor, self.patch)
+        } else {
+            let pre: Vec<String> = self
+                .pre
+                .iter()
+                .map(|item| match item {
+                    PreIdent::Numeric(n) => n.to_string(),
+                    PreIdent::AlphaNumeric(s) => s.clone(),
+                })
+                .collect();
+            format!("{}.{}.{}-{}", self.major, self.minor, self.patch, pre.join("."))
+        }
+    }
+}
+
+pub(crate) fn normalize_version_bare(raw: &str) -> &str {
+    let trimmed = raw.trim();
+    trimmed
+        .strip_prefix('v')
+        .or_else(|| trimmed.strip_prefix('V'))
+        .unwrap_or(trimmed)
+}
+
+pub(crate) fn parse_semver(raw: &str) -> Option<SemVer> {
+    let bare = normalize_version_bare(raw);
+    let without_build = bare.split_once('+').map_or(bare, |(v, _)| v);
+    let (core, pre_part) = match without_build.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (without_build, None),
+    };
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse::<u64>().ok()?;
+    let minor = parts.next()?.parse::<u64>().ok()?;
+    let patch = parts.next()?.parse::<u64>().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    let pre = match pre_part {
+        None => Vec::new(),
+        Some(raw_pre) => {
+            if raw_pre.is_empty() {
+                return None;
+            }
+            let mut idents = Vec::new();
+            for seg in raw_pre.split('.') {
+                if seg.is_empty()
+                    || !seg
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                {
+                    return None;
+                }
+                if seg.bytes().all(|b| b.is_ascii_digit()) {
+                    idents.push(PreIdent::Numeric(seg.parse::<u64>().ok()?));
+                } else {
+                    idents.push(PreIdent::AlphaNumeric(seg.to_string()));
+                }
+            }
+            idents
+        }
+    };
+    Some(SemVer {
+        major,
+        minor,
+        patch,
+        pre,
+    })
+}
+
+pub(crate) fn is_supported_cpa_v8_version(ver: &SemVer) -> bool {
+    ver.major >= 8
 }
 
 // Official v8.1.29 GitHub release asset and binary digests across all 6 desktop targets.
@@ -139,7 +305,7 @@ const ARTIFACT_LINUX_ARM64: Artifact<'static> = Artifact {
     license: LICENSE_DIGEST_UNIX,
 };
 
-static INSTALL_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub(crate) static INSTALL_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static RESOURCE_DIR: RwLock<Option<PathBuf>> = RwLock::new(None);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -175,18 +341,26 @@ struct BundledChecksums {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct ExpectedDigests {
-    archive: String,
-    executable: Option<String>,
-    license: String,
+pub(crate) struct ExpectedDigests {
+    pub(crate) archive: String,
+    pub(crate) executable: Option<String>,
+    pub(crate) license: Option<String>,
 }
 
 impl ExpectedDigests {
-    fn from_artifact(artifact: &Artifact<'_>) -> Self {
+    pub(crate) fn from_artifact(artifact: &Artifact<'_>) -> Self {
         Self {
             archive: artifact.archive.to_string(),
             executable: artifact.executable.map(str::to_string),
-            license: artifact.license.to_string(),
+            license: Some(artifact.license.to_string()),
+        }
+    }
+
+    pub(crate) fn archive_only(archive_sha256: String) -> Self {
+        Self {
+            archive: archive_sha256,
+            executable: None,
+            license: None,
         }
     }
 }
@@ -196,7 +370,8 @@ impl ExpectedDigests {
 pub struct CoreStatus {
     pub installed: bool,
     pub bundled: bool,
-    pub version: &'static str,
+    pub version: String,
+    pub bundled_version: &'static str,
     pub path: Option<String>,
     pub platform_supported: bool,
     pub target: &'static str,
@@ -209,11 +384,11 @@ pub fn set_resource_dir(dir: Option<PathBuf>) {
     }
 }
 
-fn stored_resource_dir() -> Option<PathBuf> {
+pub(crate) fn stored_resource_dir() -> Option<PathBuf> {
     RESOURCE_DIR.read().ok().and_then(|slot| slot.clone())
 }
 
-fn current_artifact() -> Option<&'static Artifact<'static>> {
+pub(crate) fn current_artifact() -> Option<&'static Artifact<'static>> {
     #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
     {
         Some(&ARTIFACT_WINDOWS_X64)
@@ -428,7 +603,7 @@ fn read_macos_bundled_digests(
     Ok(Some(ExpectedDigests {
         archive: entry.archive_sha256,
         executable: Some(entry.executable_sha256),
-        license: artifact.license.to_string(),
+        license: Some(artifact.license.to_string()),
     }))
 }
 
@@ -455,9 +630,39 @@ fn digests_for_archive_path(
     Ok(ExpectedDigests::from_artifact(artifact))
 }
 
-/// Returns `Ok(true)` if `directory` holds a checksum-verified installation of `CORE_VERSION`.
-/// Returns `Ok(false)` if missing or if an older release version is present (eligible for auto-upgrade).
-/// Returns `Err` if files for the current version are tampered or paths are invalid.
+/// Read the manifest version installed in `directory`, if present and valid JSON.
+pub(crate) fn manifest_version_in(directory: &Path) -> Option<String> {
+    read_manifest(directory).ok().flatten().map(|m| m.version)
+}
+
+/// Read the currently verified installed CPA version from the managed core directory.
+pub(crate) fn installed_version() -> Option<String> {
+    manifest_version_in(&core_dir())
+}
+
+fn bundled_version_handled(parent: &Path, bundled_version: &str) -> bool {
+    let Some(expected) = parse_semver(bundled_version) else {
+        return false;
+    };
+    fs::read_to_string(parent.join(BUNDLED_HANDLED_VERSION_FILE))
+        .ok()
+        .and_then(|raw| parse_semver(&raw))
+        .is_some_and(|recorded| recorded == expected)
+}
+
+pub(crate) fn mark_bundled_version_handled(parent: &Path, bundled_version: &str) {
+    if !regular_directory(parent).unwrap_or(false) {
+        return;
+    }
+    let path = parent.join(BUNDLED_HANDLED_VERSION_FILE);
+    let _ = fs::write(path, bundled_version);
+}
+
+/// Returns `Ok(true)` if `directory` holds a checksum-verified installation (either the pinned
+/// bundled `CORE_VERSION` or a checksum-verified online v8+ release).
+/// Returns `Ok(false)` if missing or if an older release version is eligible for automatic
+/// bundled upgrade.
+/// Returns `Err` if installed files are tampered or paths are invalid.
 #[cfg(test)]
 fn verified_at(directory: &Path, artifact: &Artifact<'_>) -> Result<bool, String> {
     verified_at_with_digests(directory, artifact, &ExpectedDigests::from_artifact(artifact))
@@ -475,11 +680,51 @@ fn verified_at_with_digests(
         return Ok(false);
     };
     if manifest.version != CORE_VERSION {
-        return Ok(false);
+        let Some(installed_ver) = parse_semver(&manifest.version) else {
+            return Ok(false);
+        };
+        if !is_supported_cpa_v8_version(&installed_ver) {
+            return Ok(false);
+        }
+        let bundled_ver = parse_semver(CORE_VERSION);
+        let handled = directory
+            .parent()
+            .is_some_and(|parent| bundled_version_handled(parent, CORE_VERSION));
+        // If a newer bundled core arrived with an app upgrade and wasn't explicitly handled yet,
+        // mark the older install as eligible for automatic bundled upgrade.
+        if bundled_ver.as_ref().is_some_and(|bundled| &installed_ver < bundled) && !handled {
+            return Ok(false);
+        }
+        let expected_asset = artifact
+            .release_asset_name(&manifest.version)
+            .ok_or_else(|| "Unsupported CPA platform target".to_string())?;
+        if manifest.target != artifact.target
+            || manifest.asset_name != expected_asset
+            || manifest.asset_name.contains("_no-plugin")
+            || !is_sha256_hex(&manifest.archive_sha256)
+            || !is_sha256_hex(&manifest.executable_sha256)
+            || !is_sha256_hex(&manifest.license_sha256)
+        {
+            return Err(
+                "CPA installation manifest is invalid; existing data was preserved".into(),
+            );
+        }
+        check_payload(
+            &directory.join(artifact.executable_name),
+            &manifest.executable_sha256,
+            EXECUTABLE_LIMIT,
+        )?;
+        check_payload(
+            &directory.join("LICENSE"),
+            &manifest.license_sha256,
+            LICENSE_LIMIT,
+        )?;
+        return Ok(true);
     }
+    let expected_license = expected.license.as_deref().unwrap_or(artifact.license);
     if manifest.target != artifact.target
         || manifest.asset_name != artifact.asset_name
-        || manifest.license_sha256 != expected.license
+        || manifest.license_sha256 != expected_license
         || !is_sha256_hex(&manifest.executable_sha256)
     {
         return Err(
@@ -527,7 +772,7 @@ fn verified_at_with_digests(
         expected_exe,
         EXECUTABLE_LIMIT,
     )?;
-    check_payload(&directory.join("LICENSE"), &expected.license, LICENSE_LIMIT)?;
+    check_payload(&directory.join("LICENSE"), expected_license, LICENSE_LIMIT)?;
     Ok(true)
 }
 
@@ -565,7 +810,8 @@ fn status_with_resource_dir(resource_dir: Option<&Path>) -> Result<CoreStatus, S
         return Ok(CoreStatus {
             installed: false,
             bundled: false,
-            version: CORE_VERSION,
+            version: CORE_VERSION.to_string(),
+            bundled_version: CORE_VERSION,
             path: None,
             platform_supported: false,
             target: current_target_label(),
@@ -578,7 +824,8 @@ fn status_with_resource_dir(resource_dir: Option<&Path>) -> Result<CoreStatus, S
             return Ok(CoreStatus {
                 installed: false,
                 bundled,
-                version: CORE_VERSION,
+                version: CORE_VERSION.to_string(),
+                bundled_version: CORE_VERSION,
                 path: None,
                 platform_supported: true,
                 target: artifact.target,
@@ -587,10 +834,16 @@ fn status_with_resource_dir(resource_dir: Option<&Path>) -> Result<CoreStatus, S
     }
     let expected = expected_digests_for_resource_dir(resource_dir, artifact)?;
     let installed = verified_at_with_digests(&directory, artifact, &expected)?;
+    let version = if installed {
+        manifest_version_in(&directory).unwrap_or_else(|| CORE_VERSION.to_string())
+    } else {
+        CORE_VERSION.to_string()
+    };
     Ok(CoreStatus {
         installed,
         bundled,
-        version: CORE_VERSION,
+        version,
+        bundled_version: CORE_VERSION,
         path: installed.then(|| {
             directory
                 .join(artifact.executable_name)
@@ -627,7 +880,8 @@ fn ensure_bundled_core_at(
         return Ok(CoreStatus {
             installed: false,
             bundled: false,
-            version: CORE_VERSION,
+            version: CORE_VERSION.to_string(),
+            bundled_version: CORE_VERSION,
             path: None,
             platform_supported: false,
             target: current_target_label(),
@@ -644,6 +898,11 @@ fn ensure_bundled_core_for_artifact(
 ) -> Result<(), String> {
     let expected = expected_digests_for_resource_dir(resource_dir, artifact)?;
     if matches!(verified_at_with_digests(directory, artifact, &expected), Ok(true)) {
+        if let Some(parent) = directory.parent() {
+            if !bundled_version_handled(parent, CORE_VERSION) {
+                mark_bundled_version_handled(parent, CORE_VERSION);
+            }
+        }
         return Ok(());
     }
     let Some(archive_path) = find_bundled_archive(resource_dir, artifact) else {
@@ -652,12 +911,25 @@ fn ensure_bundled_core_for_artifact(
     let archive_expected = digests_for_archive_path(&archive_path, resource_dir, artifact)?;
     let bytes = read_regular_file(&archive_path, DOWNLOAD_LIMIT as u64)?;
     reinstall_archive_with_digests(&bytes, directory, artifact, &archive_expected)?;
+    if let Some(parent) = directory.parent() {
+        mark_bundled_version_handled(parent, CORE_VERSION);
+    }
     log::info!(
         "CPA v{} core extracted from bundled archive ({})",
         CORE_VERSION,
         archive_path.display()
     );
     Ok(())
+}
+
+pub(crate) fn load_verified_bundled_payload(
+    resource_dir: Option<&Path>,
+    artifact: &Artifact<'_>,
+) -> Option<(Vec<u8>, ExpectedDigests)> {
+    let path = find_bundled_archive(resource_dir, artifact)?;
+    let expected = digests_for_archive_path(&path, resource_dir, artifact).ok()?;
+    let bytes = read_regular_file(&path, DOWNLOAD_LIMIT as u64).ok()?;
+    (digest(&bytes) == expected.archive).then_some((bytes, expected))
 }
 
 async fn download_artifact(artifact: &Artifact<'_>) -> Result<Vec<u8>, String> {
@@ -717,28 +989,29 @@ pub async fn get_cpa_core_status() -> Result<CoreStatus, String> {
         .map_err(|e| format!("Inspect CPA core: {e}"))?
 }
 
-/// Repair or re-extract the pinned CPA core. Prefers the bundled release archive and falls back
+/// Repair or re-extract the bundled CPA core. Prefers the bundled release archive and falls back
 /// to downloading the official checksum-verified archive when running from a dev build without a
-/// staged bundle. Stops and restarts the resident CPA daemon around binary replacement.
+/// staged bundle. Stops and restarts the resident CPA daemon around binary replacement, rolling
+/// back automatically if the repaired binary fails startup verification.
 #[tauri::command]
-pub async fn reinstall_cpa_core(state: tauri::State<'_, AppState>) -> Result<CoreStatus, String> {
+pub async fn reinstall_cpa_core(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> Result<CoreStatus, String> {
+    if state.resident_cpa.server_config().await.is_remote() {
+        return Err("远程 CPA 模式下不支持修复本地内核".into());
+    }
     let _guard = INSTALL_LOCK
         .try_lock()
         .map_err(|_| "CPA core maintenance is already in progress")?;
-    if state.proxy_service.is_running().await {
-        return Err("Stop local routing before repairing CPA core".into());
-    }
     let artifact = current_artifact()
         .ok_or("CPA bundled installation is not supported on this platform/architecture")?;
 
     let resource_dir = stored_resource_dir();
     let bundled_payload = {
         let resource_dir = resource_dir.clone();
-        tokio::task::spawn_blocking(move || -> Option<(Vec<u8>, ExpectedDigests)> {
-            let path = find_bundled_archive(resource_dir.as_deref(), artifact)?;
-            let expected = digests_for_archive_path(&path, resource_dir.as_deref(), artifact).ok()?;
-            let bytes = read_regular_file(&path, DOWNLOAD_LIMIT as u64).ok()?;
-            (digest(&bytes) == expected.archive).then_some((bytes, expected))
+        tokio::task::spawn_blocking(move || {
+            load_verified_bundled_payload(resource_dir.as_deref(), artifact)
         })
         .await
         .map_err(|e| format!("Inspect bundled CPA archive: {e}"))?
@@ -752,34 +1025,112 @@ pub async fn reinstall_cpa_core(state: tauri::State<'_, AppState>) -> Result<Cor
         ),
     };
 
+    let directory = core_dir();
+    let staged = tokio::task::spawn_blocking(move || {
+        stage_verified_archive_for_version(
+            &bytes,
+            &directory,
+            artifact,
+            CORE_VERSION,
+            artifact.asset_name,
+            &expected,
+        )
+    })
+    .await
+    .map_err(|e| format!("Repair CPA core: {e}"))?
+    .map_err(|e| format!("Repair CPA core: {e}"))?;
+
+    apply_staged_core_with_resident_restart(&app, &state, staged, CORE_VERSION).await?;
+    get_cpa_core_status().await
+}
+
+/// Apply a verified staged CPA directory with atomic backup, resident restart verification,
+/// and automatic rollback to the previous working version if startup verification fails.
+pub(crate) async fn apply_staged_core_with_resident_restart(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    staged: StagedCoreDir,
+    target_version: &str,
+) -> Result<(), String> {
     let resident_was_running = state.resident_cpa.is_running().await;
     // Stop the resident daemon so Windows does not hold an open executable lock during swap.
     let _ = state.resident_cpa.stop().await;
 
     let directory = core_dir();
-    let install_result = tokio::task::spawn_blocking(move || {
-        reinstall_archive_with_digests(&bytes, &directory, artifact, &expected)
-    })
-    .await
-    .map_err(|e| format!("Repair CPA core: {e}"))
-    .and_then(|result| result.map_err(|error| format!("Repair CPA core: {error}")));
-    if let Err(error) = install_result {
-        if resident_was_running {
-            if let Err(restart_error) = state.resident_cpa.ensure_started().await {
-                return Err(format!(
-                    "{error}; previous resident CPA restart failed: {restart_error}"
-                ));
+    let swap = tokio::task::spawn_blocking(move || publish_staged_core(staged, &directory))
+        .await
+        .map_err(|e| format!("Publish CPA core: {e}"))?;
+
+    let swap = match swap {
+        Ok(swap) => swap,
+        Err(error) => {
+            if resident_was_running {
+                if let Err(restart_error) = state.resident_cpa.ensure_started().await {
+                    let _ = app.emit("cpa-resident-status-changed", ());
+                    return Err(format!(
+                        "{error}; previous resident CPA restart failed: {restart_error}"
+                    ));
+                }
+            }
+            let _ = app.emit("cpa-resident-status-changed", ());
+            return Err(error);
+        }
+    };
+
+    // Always start and verify the newly installed binary in local mode so broken kernels
+    // are caught immediately and rolled back.
+    if let Err(start_error) = state.resident_cpa.ensure_started().await {
+        let _ = state.resident_cpa.stop().await;
+        if swap.has_backup() {
+            let rollback_res = tokio::task::spawn_blocking(move || swap.rollback())
+                .await
+                .map_err(|e| format!("Rollback CPA core: {e}"))
+                .and_then(|res| res);
+            match rollback_res {
+                Ok(()) => {
+                    if resident_was_running {
+                        let _ = state.resident_cpa.ensure_started().await;
+                        let _ = crate::cpa::sync::sync_providers_to_cpa(
+                            &state.db,
+                            &state.resident_cpa,
+                        )
+                        .await;
+                    }
+                    let _ = app.emit("cpa-resident-status-changed", ());
+                    return Err(format!(
+                        "CPA v{target_version} 启动验证失败，已自动回滚至上一版本：{start_error}"
+                    ));
+                }
+                Err(rb_err) => {
+                    let _ = app.emit("cpa-resident-status-changed", ());
+                    return Err(format!(
+                        "CPA v{target_version} 启动验证失败（{start_error}），且回滚失败：{rb_err}"
+                    ));
+                }
             }
         }
-        return Err(error);
+        let _ = app.emit("cpa-resident-status-changed", ());
+        return Err(format!(
+            "CPA v{target_version} 已安装，但启动验证失败：{start_error}"
+        ));
     }
 
-    // Restart the resident daemon on the freshly verified binary.
-    if let Err(error) = state.resident_cpa.ensure_started().await {
-        log::warn!("Resident CPA restart after core repair failed: {error}");
-    }
+    let parent = core_dir().parent().map(Path::to_path_buf);
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = swap.commit();
+        if let Some(parent) = parent {
+            mark_bundled_version_handled(&parent, CORE_VERSION);
+        }
+    })
+    .await;
 
-    get_cpa_core_status().await
+    if let Err(error) =
+        crate::cpa::sync::sync_providers_to_cpa(&state.db, &state.resident_cpa).await
+    {
+        log::warn!("CPA core updated to v{target_version}, but provider pool sync failed: {error}");
+    }
+    let _ = app.emit("cpa-resident-status-changed", ());
+    Ok(())
 }
 
 fn is_allowed_archive_entry(name: &str, executable_name: &str) -> bool {
@@ -1015,13 +1366,69 @@ fn reinstall_archive_with_digests(
     install_archive_inner(bytes, directory, artifact, expected, true)
 }
 
-fn install_archive_inner(
+pub(crate) struct StagedCoreDir {
+    tempdir: tempfile::TempDir,
+}
+
+impl StagedCoreDir {
+    pub(crate) fn path(&self) -> &Path {
+        self.tempdir.path()
+    }
+}
+
+pub(crate) struct PublishedCoreSwap {
+    directory: PathBuf,
+    backup: Option<tempfile::TempDir>,
+}
+
+impl PublishedCoreSwap {
+    pub(crate) fn has_backup(&self) -> bool {
+        self.backup.is_some()
+    }
+
+    pub(crate) fn commit(self) -> Result<(), String> {
+        if let Some(backup) = self.backup {
+            backup
+                .close()
+                .map_err(|e| format!("Remove previous CPA installation: {e}"))?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn rollback(self) -> Result<(), String> {
+        let Some(backup) = self.backup else {
+            return Ok(());
+        };
+        let previous = backup.path().join("previous");
+        if fs::symlink_metadata(&self.directory).is_ok() {
+            if let Err(err) = fs::remove_dir_all(&self.directory) {
+                let preserved = backup.keep().join("previous");
+                return Err(format!(
+                    "Remove failed CPA installation: {err}; previous installation preserved at {}",
+                    preserved.display()
+                ));
+            }
+        }
+        if let Err(err) = fs::rename(&previous, &self.directory) {
+            let preserved = backup.keep().join("previous");
+            return Err(format!(
+                "Restore previous CPA installation: {err}; previous installation preserved at {}",
+                preserved.display()
+            ));
+        }
+        let _ = backup.close();
+        Ok(())
+    }
+}
+
+pub(crate) fn stage_verified_archive_for_version(
     bytes: &[u8],
     directory: &Path,
     artifact: &Artifact<'_>,
+    version: &str,
+    asset_name: &str,
     expected: &ExpectedDigests,
-    replace: bool,
-) -> Result<(), String> {
+) -> Result<StagedCoreDir, String> {
     if bytes.len() > DOWNLOAD_LIMIT || digest(bytes) != expected.archive {
         return Err("CPA archive SHA256 mismatch; nothing was installed".into());
     }
@@ -1038,22 +1445,15 @@ fn install_archive_inner(
             return Err("CPA extracted file checksum mismatch; nothing was installed".into());
         }
     }
-    if license_digest != expected.license {
-        return Err("CPA extracted license checksum mismatch; nothing was installed".into());
+    if let Some(expected_license) = expected.license.as_deref() {
+        if license_digest != expected_license {
+            return Err("CPA extracted license checksum mismatch; nothing was installed".into());
+        }
     }
 
     let parent = directory.parent().ok_or("Invalid CPA install path")?;
     if !regular_directory(parent)? {
         fs::create_dir_all(parent).map_err(|e| format!("Create CPA install directory: {e}"))?;
-    }
-    if regular_directory(directory)? && !replace {
-        return verified_at_with_digests(directory, artifact, expected).and_then(|ok| {
-            if ok {
-                Ok(())
-            } else {
-                Err("CPA installation directory already exists with unverified contents".into())
-            }
-        });
     }
 
     let staging = tempfile::Builder::new()
@@ -1072,9 +1472,9 @@ fn install_archive_inner(
     fs::write(staging.path().join("LICENSE"), &license_bytes)
         .map_err(|e| format!("Write CPA staging file: {e}"))?;
     let manifest = CoreManifest {
-        version: CORE_VERSION.to_string(),
+        version: normalize_version_bare(version).to_string(),
         target: artifact.target.to_string(),
-        asset_name: artifact.asset_name.to_string(),
+        asset_name: asset_name.to_string(),
         archive_sha256: expected.archive.clone(),
         executable_sha256: exe_digest,
         license_sha256: license_digest,
@@ -1085,21 +1485,24 @@ fn install_archive_inner(
     fs::write(staging.path().join(MANIFEST_FILE), manifest_bytes)
         .map_err(|e| format!("Write CPA manifest: {e}"))?;
 
-    if replace {
-        return replace_staged_installation(staging.path(), directory);
-    }
-
-    if fs::symlink_metadata(directory).is_ok() {
-        return Err("CPA install destination changed; existing data was preserved".into());
-    }
-    fs::rename(staging.path(), directory).map_err(|e| format!("Publish CPA installation: {e}"))?;
-    Ok(())
+    Ok(StagedCoreDir { tempdir: staging })
 }
 
-fn replace_staged_installation(staging: &Path, directory: &Path) -> Result<(), String> {
+pub(crate) fn publish_staged_core(
+    staged: StagedCoreDir,
+    directory: &Path,
+) -> Result<PublishedCoreSwap, String> {
+    publish_staged_path(staged.path(), directory)
+}
+
+fn publish_staged_path(staging: &Path, directory: &Path) -> Result<PublishedCoreSwap, String> {
     if !checked_managed_core_dir(directory)? {
-        return fs::rename(staging, directory)
-            .map_err(|e| format!("Publish CPA installation: {e}"));
+        fs::rename(staging, directory)
+            .map_err(|e| format!("Publish CPA installation: {e}"))?;
+        return Ok(PublishedCoreSwap {
+            directory: directory.to_path_buf(),
+            backup: None,
+        });
     }
     let parent = directory.parent().ok_or("Invalid CPA install path")?;
     let backup = tempfile::Builder::new()
@@ -1131,9 +1534,59 @@ fn replace_staged_installation(staging: &Path, directory: &Path) -> Result<(), S
             "Publish CPA installation: {publish_error}; previous installation restored"
         ));
     }
-    backup
-        .close()
-        .map_err(|e| format!("Remove previous CPA installation: {e}"))
+    Ok(PublishedCoreSwap {
+        directory: directory.to_path_buf(),
+        backup: Some(backup),
+    })
+}
+
+fn install_archive_inner(
+    bytes: &[u8],
+    directory: &Path,
+    artifact: &Artifact<'_>,
+    expected: &ExpectedDigests,
+    replace: bool,
+) -> Result<(), String> {
+    if !replace {
+        let parent = directory.parent().ok_or("Invalid CPA install path")?;
+        if regular_directory(parent)? && regular_directory(directory)? {
+            return verified_at_with_digests(directory, artifact, expected).and_then(|ok| {
+                if ok {
+                    Ok(())
+                } else {
+                    Err(
+                        "CPA installation directory already exists with unverified contents"
+                            .into(),
+                    )
+                }
+            });
+        }
+    }
+
+    let staged = stage_verified_archive_for_version(
+        bytes,
+        directory,
+        artifact,
+        CORE_VERSION,
+        artifact.asset_name,
+        expected,
+    )?;
+
+    if replace {
+        return replace_staged_installation(staged.path(), directory);
+    }
+
+    if fs::symlink_metadata(directory).is_ok() {
+        return Err("CPA install destination changed; existing data was preserved".into());
+    }
+    fs::rename(staged.path(), directory)
+        .map_err(|e| format!("Publish CPA installation: {e}"))?;
+    Ok(())
+}
+
+fn replace_staged_installation(staging: &Path, directory: &Path) -> Result<(), String> {
+    let swap = publish_staged_path(staging, directory)?;
+    swap.commit()
 }
 
 #[cfg(test)]
@@ -1540,5 +1993,156 @@ mod tests {
         )
         .unwrap();
         assert!(read_macos_bundled_digests(Some(&res_dir), &artifact).is_err());
+    }
+
+    #[test]
+    fn semver_parsing_and_ordering_handles_v_prefix_and_prereleases() {
+        assert!(parse_semver("v8.1.34").unwrap() > parse_semver("8.1.29").unwrap());
+        assert!(parse_semver("8.1.10").unwrap() > parse_semver("8.1.9").unwrap());
+        assert!(parse_semver("8.2.0").unwrap() > parse_semver("8.2.0-rc.1").unwrap());
+        assert!(parse_semver("8.2.0-rc.2").unwrap() > parse_semver("8.2.0-rc.1").unwrap());
+        assert!(parse_semver("8.2.0-beta.1").unwrap() > parse_semver("8.2.0-alpha.9").unwrap());
+        assert_eq!(parse_semver("v8.1.34+meta").unwrap().canonical(), "8.1.34");
+        assert!(parse_semver("not-a-version").is_none());
+        assert!(parse_semver("8.1").is_none());
+        assert!(is_supported_cpa_v8_version(&parse_semver("8.1.29").unwrap()));
+        assert!(!is_supported_cpa_v8_version(&parse_semver("7.9.9").unwrap()));
+    }
+
+    #[test]
+    fn online_updated_v8_version_verifies_survives_bundled_check_and_detects_tampering() {
+        let temp = tempfile::tempdir().unwrap();
+        let target_dir = temp.path().join("cpa/core");
+        let res_dir = temp.path().join("resources");
+        let res_cpa_dir = res_dir.join("cpa-core");
+        fs::create_dir_all(&res_cpa_dir).unwrap();
+
+        let bundled_bytes = zip_archive(&[("cli-proxy-api.exe", b"bundled-8129"), ("LICENSE", b"lic")]);
+        let bundled_sha = digest(&bundled_bytes);
+        let bundled_exe_sha = digest(b"bundled-8129");
+        let lic_sha = digest(b"lic");
+        let artifact = Artifact {
+            target: "windows-x86_64",
+            asset_name: "CLIProxyAPI_8.1.29_windows_amd64.zip",
+            url: "https://example.invalid/cpa-8129.zip",
+            kind: ArchiveKind::Zip,
+            executable_name: "cli-proxy-api.exe",
+            archive: &bundled_sha,
+            executable: Some(&bundled_exe_sha),
+            license: &lic_sha,
+        };
+        fs::write(res_cpa_dir.join(artifact.asset_name), &bundled_bytes).unwrap();
+
+        // Install bundled 8.1.29 first
+        ensure_bundled_core_for_artifact(&target_dir, Some(&res_dir), &artifact).unwrap();
+        assert_eq!(manifest_version_in(&target_dir).as_deref(), Some(CORE_VERSION));
+
+        // Simulate online update to 8.1.34
+        let newer_bytes = zip_archive(&[("cli-proxy-api.exe", b"online-8134"), ("LICENSE", b"lic-new")]);
+        let newer_sha = digest(&newer_bytes);
+        let staged = stage_verified_archive_for_version(
+            &newer_bytes,
+            &target_dir,
+            &artifact,
+            "8.1.34",
+            "CLIProxyAPI_8.1.34_windows_amd64.zip",
+            &ExpectedDigests::archive_only(newer_sha),
+        )
+        .unwrap();
+        let swap = publish_staged_core(staged, &target_dir).unwrap();
+        swap.commit().unwrap();
+
+        assert!(verified_at(&target_dir, &artifact).unwrap());
+        assert_eq!(manifest_version_in(&target_dir).as_deref(), Some("8.1.34"));
+
+        // Startup bundled check must NOT downgrade 8.1.34 back to 8.1.29
+        ensure_bundled_core_for_artifact(&target_dir, Some(&res_dir), &artifact).unwrap();
+        assert_eq!(manifest_version_in(&target_dir).as_deref(), Some("8.1.34"));
+        assert_eq!(
+            fs::read(target_dir.join("cli-proxy-api.exe")).unwrap(),
+            b"online-8134"
+        );
+
+        // Tampering with the online-updated binary is still rejected
+        fs::write(target_dir.join("cli-proxy-api.exe"), b"tampered").unwrap();
+        assert!(verified_at(&target_dir, &artifact).is_err());
+    }
+
+    #[test]
+    fn published_swap_rollback_restores_previous_working_version() {
+        let temp = tempfile::tempdir().unwrap();
+        let target_dir = temp.path().join("cpa/core");
+        let old_bytes = zip_archive(&[("cli-proxy-api.exe", b"working-old"), ("LICENSE", b"lic")]);
+        let old_sha = digest(&old_bytes);
+        let old_exe_sha = digest(b"working-old");
+        let lic_sha = digest(b"lic");
+        let artifact = Artifact {
+            target: "windows-x86_64",
+            asset_name: "CLIProxyAPI_8.1.29_windows_amd64.zip",
+            url: "https://example.invalid/cpa.zip",
+            kind: ArchiveKind::Zip,
+            executable_name: "cli-proxy-api.exe",
+            archive: &old_sha,
+            executable: Some(&old_exe_sha),
+            license: &lic_sha,
+        };
+        install_archive(&old_bytes, &target_dir, &artifact).unwrap();
+
+        let broken_bytes = zip_archive(&[("cli-proxy-api.exe", b"broken-new"), ("LICENSE", b"lic")]);
+        let staged = stage_verified_archive_for_version(
+            &broken_bytes,
+            &target_dir,
+            &artifact,
+            "8.1.34",
+            "CLIProxyAPI_8.1.34_windows_amd64.zip",
+            &ExpectedDigests::archive_only(digest(&broken_bytes)),
+        )
+        .unwrap();
+        let swap = publish_staged_core(staged, &target_dir).unwrap();
+        assert_eq!(manifest_version_in(&target_dir).as_deref(), Some("8.1.34"));
+
+        // Rollback restores working-old cleanly and removes backup dir
+        swap.rollback().unwrap();
+        assert!(verified_at(&target_dir, &artifact).unwrap());
+        assert_eq!(manifest_version_in(&target_dir).as_deref(), Some(CORE_VERSION));
+        assert_eq!(
+            fs::read(target_dir.join("cli-proxy-api.exe")).unwrap(),
+            b"working-old"
+        );
+        assert_eq!(fs::read_dir(target_dir.parent().unwrap()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn intentional_downgrade_to_older_v8_is_preserved_after_bundled_handled_marker() {
+        let temp = tempfile::tempdir().unwrap();
+        let target_dir = temp.path().join("cpa/core");
+        let v8120 = zip_archive(&[("cli-proxy-api.exe", b"bin-8120"), ("LICENSE", b"lic")]);
+        let artifact = Artifact {
+            target: "windows-x86_64",
+            asset_name: "CLIProxyAPI_8.1.29_windows_amd64.zip",
+            url: "https://example.invalid/cpa.zip",
+            kind: ArchiveKind::Zip,
+            executable_name: "cli-proxy-api.exe",
+            archive: "31496f6cf6abf9ae1ec44d2dab5ea9e8af17153a807353c9676e49bd809c938e",
+            executable: Some("d6c56c8fbe15cad61906cdb35c818e7e099d9cf6b8407ebf2ba5fd9f04869232"),
+            license: LICENSE_DIGEST_WINDOWS,
+        };
+        let staged = stage_verified_archive_for_version(
+            &v8120,
+            &target_dir,
+            &artifact,
+            "8.1.20",
+            "CLIProxyAPI_8.1.20_windows_amd64.zip",
+            &ExpectedDigests::archive_only(digest(&v8120)),
+        )
+        .unwrap();
+        publish_staged_core(staged, &target_dir).unwrap().commit().unwrap();
+
+        // Without handled marker: older v8 is eligible for bundled auto-upgrade
+        assert!(!verified_at(&target_dir, &artifact).unwrap());
+
+        // With handled marker (recorded after user explicitly installed a version): preserved!
+        mark_bundled_version_handled(target_dir.parent().unwrap(), CORE_VERSION);
+        assert!(verified_at(&target_dir, &artifact).unwrap());
     }
 }

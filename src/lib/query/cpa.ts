@@ -16,6 +16,7 @@ import {
   cpaRoutingConfigQueryKey,
   type CpaAgentRouteConfig,
   type CpaApiKeyGroupTarget,
+  type CpaDownloadSource,
   type CpaRoutingConfig,
   type CpaServerConfig,
   type SaveCpaApiKeyGroupInput,
@@ -287,6 +288,37 @@ export function useReinstallCpaCore() {
       client.setQueryData(cpaCoreQueryKey, data);
       void client.invalidateQueries({ queryKey: cpaResidentQueryKey });
       void client.invalidateQueries({ queryKey: proxyKeys.status });
+    },
+  });
+}
+
+export function useCheckLatestCpaCore() {
+  return useMutation({
+    mutationFn: (source?: CpaDownloadSource) => cpaApi.checkLatestCore(source),
+  });
+}
+
+export function useListCpaCoreVersions() {
+  return useMutation({
+    mutationFn: (source?: CpaDownloadSource) => cpaApi.listCoreVersions(source),
+  });
+}
+
+export function useInstallCpaCoreVersion() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      version,
+      source,
+    }: {
+      version: string;
+      source?: CpaDownloadSource;
+    }) => cpaApi.installCoreVersion(version, source),
+    onSuccess: (data) => {
+      client.setQueryData(cpaCoreQueryKey, data);
+      void client.invalidateQueries({ queryKey: cpaResidentQueryKey });
+      void client.invalidateQueries({ queryKey: proxyKeys.status });
+      void client.invalidateQueries({ queryKey: cpaModelsQueryKey });
     },
   });
 }

@@ -6,9 +6,10 @@
 
 ## 架构概览
 
-1. **内置常驻 CPA 核心（v8.1.29）**
+1. **内置常驻 CPA 核心（随包 v8.1.29 + 本地在线更新）**
    - 官方发布包经 SHA-256 校验后随应用打包于 `src-tauri/resources/cpa-core/`，首次启动自动解压可执行文件与原始 `LICENSE` 至应用数据目录下的 `cpa/core/`，无需手动下载。
    - 支持 **Windows x64 / arm64**、**macOS arm64 / x64** 与 **Linux x64 / arm64**（Linux 使用标准插件版构建，保留动态插件支持）。
+   - 支持本地 CPA 内核独立在线更新与版本切换（参考 `EasyCLIProxyAPI`）：通过 GitHub Atom / Releases API 检查并列出官方 CLIProxyAPI v8 版本（支持 `GitHub`、`gh-proxy.com`、`ghfast.top` 下载源并遵循全局代理），下载阶段保持常驻服务在线且支持取消，强制校验官方 `checksums.txt` SHA-256，仅在解压校验完成后原子切换并重启验证；若新版本启动验证失败则自动回滚至上一版本，且已更新的新版在下次启动时不会被旧随包版本降级覆盖。
    - 常驻进程由 Rust 后端 `cpa::resident` 托管启动、健康检查、配置热更新、日志读取与退出清理。
 2. **直连 CPA 路由与供应商池同步**
    - 统一供应商库中的 API Key 供应商通过 `sync_cpa_provider_pool` 同步到 CPA 上游池；各 Agent 切入 CPA 路由模式时直接指向常驻 CPA 端点，不再经本地 Axum 转发。

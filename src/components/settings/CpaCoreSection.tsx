@@ -2,19 +2,23 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
+  ArrowUpCircle,
   CheckCircle2,
   Cloud,
   Copy,
+  Download,
   Eye,
   EyeOff,
   FileText,
   Laptop,
+  Layers,
   Loader2,
   PlugZap,
   Puzzle,
   RefreshCw,
   RotateCw,
   Wrench,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,18 +26,42 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  CPA_CORE_INSTALL_PROGRESS_EVENT,
+  cpaApi,
   type CpaConnectionMode,
+  type CpaCoreInstallTask,
+  type CpaCoreLatestInfo,
+  type CpaCoreVersionOption,
+  type CpaDownloadSource,
   type CpaRemoteTestResult,
 } from "@/lib/api/cpa";
 import {
+  useCheckLatestCpaCore,
   useCpaCoreStatus,
   useCpaResidentServerConfig,
   useCpaResidentStatus,
+  useInstallCpaCoreVersion,
+  useListCpaCoreVersions,
   useReinstallCpaCore,
   useRestartCpaResident,
   useSetCpaResidentServerConfig,
   useTestCpaRemoteConnection,
 } from "@/lib/query/cpa";
+import { useTauriEvent } from "@/hooks/useTauriEvent";
 import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
@@ -42,6 +70,26 @@ import { HelpTip } from "@/components/ui/help-tip";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import { CpaLogsPanel } from "./CpaLogsPanel";
+
+const CPA_DOWNLOAD_SOURCE_STORAGE_KEY = "agent-party:cpa-download-source";
+
+function readStoredDownloadSource(): CpaDownloadSource {
+  try {
+    const raw = window.localStorage.getItem(CPA_DOWNLOAD_SOURCE_STORAGE_KEY);
+    if (raw === "github" || raw === "gh-proxy" || raw === "gh-fast") {
+      return raw;
+    }
+  } catch {
+    // ignore storage failures
+  }
+  return "github";
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 interface CpaCoreSectionProps {
   /** 当外层路由页提供「日志与诊断」页签时直接切换，不额外弹出覆盖层 */
@@ -58,8 +106,26 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
   const restartResident = useRestartCpaResident();
   const saveServerConfig = useSetCpaResidentServerConfig();
   const testRemote = useTestCpaRemoteConnection();
+  const checkLatest = useCheckLatestCpaCore();
+  const listVersions = useListCpaCoreVersions();
+  const installVersion = useInstallCpaCoreVersion();
 
   const [logsOpen, setLogsOpen] = useState(false);
+
+  const [downloadSource, setDownloadSource] = useState<CpaDownloadSource>(
+    readStoredDownloadSource,
+  );
+  const [latestInfo, setLatestInfo] = useState<CpaCoreLatestInfo | null>(null);
+  const [latestError, setLatestError] = useState<string | null>(null);
+  const [versionDialogOpen, setVersionDialogOpen] = useState(false);
+  const [versionOptions, setVersionOptions] = useState<CpaCoreVersionOption[]>(
+    [],
+  );
+  const [versionsError, setVersionsError] = useState<string | null>(null);
+  const [installTask, setInstallTask] = useState<CpaCoreInstallTask | null>(
+    null,
+  );
+  const [cancellingInstall, setCancellingInstall] = useState(false);
 
   const [modeInput, setModeInput] = useState<CpaConnectionMode>("local");
   const [hostInput, setHostInput] = useState("127.0.0.1");
@@ -77,10 +143,13 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
   );
   const [testError, setTestError] = useState<string | null>(null);
 
+  const installingVersion =
+    installVersion.isPending || installTask?.running === true;
   const busy =
     reinstall.isPending ||
     restartResident.isPending ||
-    saveServerConfig.isPending;
+    saveServerConfig.isPending ||
+    installingVersion;
   const residentData = resident.data;
   const residentRunning = residentData?.running === true;
   const installed = status.data?.installed === true;
@@ -97,6 +166,7 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
     residentData?.version ??
     (!isActiveRemote ? status.data?.version : "") ??
     "";
+  const bundledVersion = status.data?.bundledVersion;
   const error =
     saveServerConfig.error ??
     reinstall.error ??
@@ -104,6 +174,181 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
     resident.error ??
     (!isActiveRemote ? status.error : null) ??
     (residentData?.lastError ? new Error(residentData.lastError) : null);
+
+  useTauriEvent<CpaCoreInstallTask>(
+    CPA_CORE_INSTALL_PROGRESS_EVENT,
+    (payload) => {
+      if (isActiveRemote) return;
+      setInstallTask(payload);
+      if (!payload.running) {
+        setCancellingInstall(false);
+        if (payload.phase === "completed") {
+          void status.refetch();
+          void resident.refetch();
+        }
+      }
+    },
+  );
+
+  useEffect(() => {
+    if (isActiveRemote) return;
+    let active = true;
+    const fetchTask = cpaApi.getCoreInstallTask;
+    if (typeof fetchTask !== "function") return;
+    void fetchTask()
+      .then((task) => {
+        if (active && task?.running) {
+          setInstallTask(task);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [isActiveRemote]);
+
+  const handleDownloadSourceChange = (next: CpaDownloadSource) => {
+    setDownloadSource(next);
+    setLatestInfo(null);
+    setLatestError(null);
+    try {
+      window.localStorage.setItem(CPA_DOWNLOAD_SOURCE_STORAGE_KEY, next);
+    } catch {
+      // ignore storage failures
+    }
+  };
+
+  const handleCheckLatest = async () => {
+    setLatestError(null);
+    try {
+      const info = await checkLatest.mutateAsync(downloadSource);
+      setLatestInfo(info);
+    } catch (err) {
+      const msg = extractErrorMessage(err) || t("cpaCore.failed");
+      setLatestError(msg);
+      toast.error(msg);
+    }
+  };
+
+  const loadVersions = async (sourceOverride?: CpaDownloadSource) => {
+    setVersionsError(null);
+    try {
+      const items = await listVersions.mutateAsync(
+        sourceOverride ?? downloadSource,
+      );
+      setVersionOptions(items);
+    } catch (err) {
+      setVersionsError(extractErrorMessage(err) || t("cpaCore.failed"));
+    }
+  };
+
+  const handleOpenVersionDialog = () => {
+    setVersionDialogOpen(true);
+    void loadVersions();
+  };
+
+  const handleInstallCoreVersion = async (targetVersion: string) => {
+    setVersionDialogOpen(false);
+    setCancellingInstall(false);
+    setLatestError(null);
+    setInstallTask({
+      running: true,
+      cancellable: true,
+      phase: "checking",
+      targetVersion,
+      downloaded: 0,
+      total: null,
+      percent: null,
+      message: null,
+    });
+    try {
+      const nextStatus = await installVersion.mutateAsync({
+        version: targetVersion,
+        source: downloadSource,
+      });
+      setLatestInfo((prev) =>
+        prev
+          ? {
+              ...prev,
+              currentVersion: nextStatus.version,
+              updateAvailable: prev.version !== nextStatus.version,
+            }
+          : null,
+      );
+      setInstallTask(null);
+      toast.success(
+        t("cpaCore.update.completed", {
+          version: nextStatus.version,
+          defaultValue: `本地 CPA 内核已更新至 v${nextStatus.version}。`,
+        }),
+      );
+    } catch (err) {
+      const msg = extractErrorMessage(err) || t("cpaCore.failed");
+      const cancelled = /取消|cancel/i.test(msg);
+      setInstallTask(null);
+      if (cancelled) {
+        toast.info(
+          t("cpaCore.update.cancelled", {
+            defaultValue: "CPA 内核更新已取消。",
+          }),
+        );
+      } else {
+        setLatestError(msg);
+        toast.error(msg);
+      }
+    } finally {
+      setCancellingInstall(false);
+    }
+  };
+
+  const handleCancelInstall = async () => {
+    if (cancellingInstall || !installTask?.running || !installTask.cancellable) {
+      return;
+    }
+    setCancellingInstall(true);
+    try {
+      await cpaApi.cancelCoreInstall();
+    } catch (err) {
+      setCancellingInstall(false);
+      toast.error(extractErrorMessage(err) || t("cpaCore.failed"));
+    }
+  };
+
+  const installPhaseLabel = (() => {
+    if (!installTask) return "";
+    const ver = installTask.targetVersion ?? "";
+    switch (installTask.phase) {
+      case "checking":
+        return t("cpaCore.update.phaseChecking", {
+          version: ver,
+          defaultValue: `正在获取 v${ver} 校验信息…`,
+        });
+      case "downloading":
+        return t("cpaCore.update.phaseDownloading", {
+          version: ver,
+          defaultValue: `正在下载 v${ver}…`,
+        });
+      case "verifying":
+        return t("cpaCore.update.phaseVerifying", {
+          defaultValue: "正在校验 SHA-256…",
+        });
+      case "extracting":
+        return t("cpaCore.update.phaseExtracting", {
+          version: ver,
+          defaultValue: `正在解压 v${ver}…`,
+        });
+      case "switching":
+        return t("cpaCore.update.phaseSwitching", {
+          defaultValue: "正在切换内核并重启验证…",
+        });
+      case "restarting":
+        return t("cpaCore.update.phaseRestarting", {
+          defaultValue: "正在重启并验证新内核…",
+        });
+      default:
+        return installTask.message ?? "";
+    }
+  })();
 
   useEffect(() => {
     if (serverDirty) return;
@@ -470,6 +715,71 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
               {t("cpaCore.downloadHint")}
             </p>
           )}
+          {!isActiveRemote && installTask?.running && (
+            <div
+              className="space-y-2 rounded-[8px] border border-border bg-subtle/40 px-3 py-2.5 text-caption"
+              role="status"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-medium text-fg-1">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                  <span>{installPhaseLabel}</span>
+                </span>
+                <div className="flex items-center gap-2">
+                  {installTask.phase === "downloading" && (
+                    <span className="font-mono text-[11px] text-fg-2">
+                      {installTask.total
+                        ? `${formatBytes(installTask.downloaded)} / ${formatBytes(installTask.total)}${installTask.percent != null ? ` (${Math.round(installTask.percent)}%)` : ""}`
+                        : installTask.downloaded > 0
+                          ? formatBytes(installTask.downloaded)
+                          : ""}
+                    </span>
+                  )}
+                  {installTask.cancellable && (
+                    <Button
+                      type="button"
+                      variant="quiet"
+                      size="compact"
+                      disabled={cancellingInstall}
+                      onClick={() => void handleCancelInstall()}
+                    >
+                      <X className="h-3 w-3" />
+                      {cancellingInstall
+                        ? t("cpaCore.update.cancelling", {
+                            defaultValue: "正在取消…",
+                          })
+                        : t("cpaCore.update.cancel", {
+                            defaultValue: "取消",
+                          })}
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-subtle">
+                <div
+                  className={cn(
+                    "h-full rounded-full bg-accent transition-all duration-150",
+                    installTask.percent == null && "w-1/3 animate-pulse",
+                  )}
+                  style={
+                    installTask.percent != null
+                      ? {
+                          width: `${Math.min(100, Math.max(0, installTask.percent))}%`,
+                        }
+                      : undefined
+                  }
+                />
+              </div>
+            </div>
+          )}
+          {!isActiveRemote && latestError && (
+            <p
+              role="alert"
+              className="break-words text-caption text-danger-text"
+            >
+              {latestError}
+            </p>
+          )}
           {error && (
             <p
               role="alert"
@@ -531,53 +841,187 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
 
         {modeInput === "local" ? (
           status.data?.platformSupported !== false && (
-            <SettingsRow
-              label={t("cpaCore.listenAddressLabel")}
-              help={{
-                title: t("cpaCore.listenAddressLabel"),
-                body: t("cpaCore.listenAddressHint"),
-              }}
-              control={
-                <div className="flex flex-wrap items-center gap-2">
-                  <Input
-                    aria-label={t("cpaCore.listenHostAria")}
-                    value={hostInput}
-                    disabled={busy}
-                    onChange={(e) => {
-                      setHostInput(e.target.value);
-                      setServerDirty(true);
-                    }}
-                    className="h-8 w-36 font-mono text-xs"
-                    placeholder="127.0.0.1"
-                  />
-                  <Input
-                    aria-label={t("cpaCore.listenPortAria")}
-                    type="number"
-                    min={1024}
-                    max={65535}
-                    value={portInput}
-                    disabled={busy}
-                    onChange={(e) => {
-                      setPortInput(e.target.value);
-                      setServerDirty(true);
-                    }}
-                    className="h-8 w-24 font-mono text-xs"
-                    placeholder="8317"
-                  />
-                  <Button
-                    variant={serverDirty ? "solid" : "neutral"}
-                    size="compact"
-                    disabled={busy || !serverDirty}
-                    onClick={() => void handleSaveServerConfig()}
-                  >
-                    {saveServerConfig.isPending && (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    )}
-                    {t("cpaCore.applyListenConfig")}
-                  </Button>
-                </div>
-              }
-            />
+            <>
+              {!isActiveRemote && (
+                <SettingsRow
+                  label={t("cpaCore.update.label", {
+                    defaultValue: "内核版本与更新",
+                  })}
+                  help={{
+                    title: t("cpaCore.update.label", {
+                      defaultValue: "内核版本与更新",
+                    }),
+                    body: t("cpaCore.update.description", {
+                      defaultValue:
+                        "检查上游 CLIProxyAPI v8 最新版本并在线更新本地内核。下载阶段不中断服务，强制校验官方 SHA-256，若新内核启动验证失败会自动回滚至上一版本。",
+                    }),
+                  }}
+                  control={
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {latestInfo && !latestInfo.updateAvailable && (
+                        <Badge
+                          variant="outline"
+                          className="border-success/40 bg-success/10 text-[11px] text-success"
+                        >
+                          {t("cpaCore.update.upToDate", {
+                            version: latestInfo.version,
+                            defaultValue: `已是最新 · v${latestInfo.version}`,
+                          })}
+                        </Badge>
+                      )}
+                      {latestInfo?.updateAvailable && (
+                        <Badge
+                          variant="outline"
+                          className="border-accent/40 bg-accent/10 text-[11px] text-accent"
+                        >
+                          {t("cpaCore.update.available", {
+                            version: latestInfo.version,
+                            defaultValue: `发现新版本 v${latestInfo.version}`,
+                          })}
+                        </Badge>
+                      )}
+                      <Select
+                        value={downloadSource}
+                        disabled={busy || checkLatest.isPending}
+                        onValueChange={(v) =>
+                          handleDownloadSourceChange(v as CpaDownloadSource)
+                        }
+                      >
+                        <SelectTrigger
+                          aria-label={t("cpaCore.update.sourceLabel", {
+                            defaultValue: "下载源",
+                          })}
+                          className="h-7 w-[124px] px-2 text-xs"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="github">
+                            {t("cpaCore.update.sourceGithub", {
+                              defaultValue: "GitHub",
+                            })}
+                          </SelectItem>
+                          <SelectItem value="gh-proxy">
+                            {t("cpaCore.update.sourceGhProxy", {
+                              defaultValue: "gh-proxy.com",
+                            })}
+                          </SelectItem>
+                          <SelectItem value="gh-fast">
+                            {t("cpaCore.update.sourceGhFast", {
+                              defaultValue: "ghfast.top",
+                            })}
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        type="button"
+                        variant="neutral"
+                        size="compact"
+                        disabled={busy || checkLatest.isPending}
+                        onClick={() => void handleCheckLatest()}
+                      >
+                        <RefreshCw
+                          className={cn(
+                            "h-3.5 w-3.5",
+                            checkLatest.isPending && "animate-spin",
+                          )}
+                        />
+                        {checkLatest.isPending
+                          ? t("cpaCore.update.checking", {
+                              defaultValue: "检查中…",
+                            })
+                          : t("cpaCore.update.check", {
+                              defaultValue: "检查更新",
+                            })}
+                      </Button>
+                      {latestInfo && (!installed || latestInfo.updateAvailable) && (
+                        <Button
+                          type="button"
+                          variant="solid"
+                          size="compact"
+                          disabled={busy || checkLatest.isPending}
+                          onClick={() =>
+                            void handleInstallCoreVersion(latestInfo.version)
+                          }
+                        >
+                          <ArrowUpCircle className="h-3.5 w-3.5" />
+                          {t(
+                            installed
+                              ? "cpaCore.update.installLatest"
+                              : "cpaCore.update.installMissing",
+                            {
+                              version: latestInfo.version,
+                              defaultValue: installed
+                                ? `更新至 v${latestInfo.version}`
+                                : `安装 v${latestInfo.version}`,
+                            },
+                          )}
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="quiet"
+                        size="compact"
+                        disabled={busy}
+                        onClick={handleOpenVersionDialog}
+                      >
+                        <Layers className="h-3.5 w-3.5" />
+                        {t("cpaCore.update.chooseVersion", {
+                          defaultValue: "选择版本",
+                        })}
+                      </Button>
+                    </div>
+                  }
+                />
+              )}
+              <SettingsRow
+                label={t("cpaCore.listenAddressLabel")}
+                help={{
+                  title: t("cpaCore.listenAddressLabel"),
+                  body: t("cpaCore.listenAddressHint"),
+                }}
+                control={
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      aria-label={t("cpaCore.listenHostAria")}
+                      value={hostInput}
+                      disabled={busy}
+                      onChange={(e) => {
+                        setHostInput(e.target.value);
+                        setServerDirty(true);
+                      }}
+                      className="h-8 w-36 font-mono text-xs"
+                      placeholder="127.0.0.1"
+                    />
+                    <Input
+                      aria-label={t("cpaCore.listenPortAria")}
+                      type="number"
+                      min={1024}
+                      max={65535}
+                      value={portInput}
+                      disabled={busy}
+                      onChange={(e) => {
+                        setPortInput(e.target.value);
+                        setServerDirty(true);
+                      }}
+                      className="h-8 w-24 font-mono text-xs"
+                      placeholder="8317"
+                    />
+                    <Button
+                      variant={serverDirty ? "solid" : "neutral"}
+                      size="compact"
+                      disabled={busy || !serverDirty}
+                      onClick={() => void handleSaveServerConfig()}
+                    >
+                      {saveServerConfig.isPending && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      )}
+                      {t("cpaCore.applyListenConfig")}
+                    </Button>
+                  </div>
+                }
+              />
+            </>
           )
         ) : (
           <div className="border-t border-border px-4 py-3.5 space-y-3.5">
@@ -777,6 +1221,162 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
           </div>
         )}
       </SettingsCard>
+
+      {!isActiveRemote && (
+        <Dialog open={versionDialogOpen} onOpenChange={setVersionDialogOpen}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <div className="flex items-center justify-between gap-2 pr-6">
+                <DialogTitle>
+                  {t("cpaCore.update.dialogTitle", {
+                    defaultValue: "选择本地 CPA 内核版本",
+                  })}
+                </DialogTitle>
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="icon-compact"
+                  aria-label={t("common.refresh")}
+                  disabled={listVersions.isPending || busy}
+                  onClick={() => void loadVersions()}
+                >
+                  <RotateCw
+                    className={cn(
+                      "h-3.5 w-3.5",
+                      listVersions.isPending && "animate-spin",
+                    )}
+                  />
+                </Button>
+              </div>
+              <DialogDescription>
+                {t("cpaCore.update.dialogDescription", {
+                  defaultValue:
+                    "仅列出与 Agent Party 兼容的 CLIProxyAPI v8 版本。安装前会自动校验官方 checksums.txt SHA-256，启动失败将自动回滚。",
+                })}
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-2 px-6 pb-5">
+              {status.data?.bundled &&
+                bundledVersion &&
+                bundledVersion !== version && (
+                  <div className="flex items-center justify-between gap-3 rounded-[8px] border border-border bg-subtle/40 px-3 py-2 text-caption">
+                    <span className="font-mono text-fg-1">
+                      v{bundledVersion}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="neutral"
+                      size="compact"
+                      disabled={busy}
+                      onClick={() =>
+                        void handleInstallCoreVersion(bundledVersion)
+                      }
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      {t("cpaCore.update.installBundled", {
+                        version: bundledVersion,
+                        defaultValue: `安装随包内置版 v${bundledVersion}`,
+                      })}
+                    </Button>
+                  </div>
+                )}
+
+              {versionsError && (
+                <p
+                  role="alert"
+                  className="rounded-[8px] border border-danger/40 bg-danger/5 px-3 py-2 text-caption text-danger-text"
+                >
+                  {versionsError}
+                </p>
+              )}
+
+              {listVersions.isPending && versionOptions.length === 0 ? (
+                <div className="flex items-center justify-center gap-2 py-8 text-caption text-fg-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>
+                    {t("cpaCore.update.loadingVersions", {
+                      defaultValue: "正在获取版本列表…",
+                    })}
+                  </span>
+                </div>
+              ) : versionOptions.length === 0 ? (
+                <div className="py-8 text-center text-caption text-fg-3">
+                  {t("cpaCore.update.emptyVersions", {
+                    defaultValue: "暂无可用的 CPA v8 版本。",
+                  })}
+                </div>
+              ) : (
+                <div className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
+                  {versionOptions.map((item) => (
+                    <div
+                      key={item.version}
+                      className="flex items-center justify-between gap-3 rounded-[8px] border border-border px-3 py-2 text-caption transition-colors hover:bg-subtle/40"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-body font-medium text-fg-1">
+                            v{item.version}
+                          </span>
+                          {item.isCurrent && (
+                            <Badge
+                              variant="outline"
+                              className="border-success/40 bg-success/10 text-[10px] text-success"
+                            >
+                              {t("cpaCore.update.currentBadge", {
+                                defaultValue: "当前",
+                              })}
+                            </Badge>
+                          )}
+                          {item.isBundled && (
+                            <Badge variant="outline" className="text-[10px]">
+                              {t("cpaCore.update.bundledBadge", {
+                                defaultValue: "内置",
+                              })}
+                            </Badge>
+                          )}
+                          {item.prerelease && (
+                            <Badge
+                              variant="outline"
+                              className="border-amber-500/40 text-[10px] text-amber-600 dark:text-amber-400"
+                            >
+                              {t("cpaCore.update.prereleaseBadge", {
+                                defaultValue: "预发布",
+                              })}
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="truncate font-mono text-[11px] text-fg-3">
+                          {item.assetName}
+                        </div>
+                      </div>
+
+                      <Button
+                        type="button"
+                        variant={item.isCurrent ? "quiet" : "neutral"}
+                        size="compact"
+                        disabled={busy}
+                        onClick={() =>
+                          void handleInstallCoreVersion(item.version)
+                        }
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        {item.isCurrent
+                          ? t("cpaCore.update.reinstallAction", {
+                              defaultValue: "重装",
+                            })
+                          : t("cpaCore.update.installAction", {
+                              defaultValue: "安装",
+                            })}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {!onOpenLogs && (
         <FullScreenPanel

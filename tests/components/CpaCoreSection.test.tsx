@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestQueryClient } from "../utils/testQueryClient";
 import { CpaCoreSection } from "@/components/settings/CpaCoreSection";
@@ -8,6 +8,11 @@ import type { CpaCoreStatus, ResidentCpaStatus } from "@/lib/api/cpa";
 const mocks = vi.hoisted(() => ({
   status: vi.fn(),
   reinstall: vi.fn(),
+  checkLatestCore: vi.fn(),
+  listCoreVersions: vi.fn(),
+  getCoreInstallTask: vi.fn(),
+  cancelCoreInstall: vi.fn(),
+  installCoreVersion: vi.fn(),
   residentStatus: vi.fn(),
   restartResident: vi.fn(),
   residentLogs: vi.fn(),
@@ -23,13 +28,28 @@ const mocks = vi.hoisted(() => ({
   getFullConfig: vi.fn(),
   patchConfig: vi.fn(),
 }));
+const eventMocks = vi.hoisted(() => ({
+  listeners: new Map<string, (event: { payload: unknown }) => void>(),
+}));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(
+    async (eventName: string, cb: (event: { payload: unknown }) => void) => {
+      eventMocks.listeners.set(eventName, cb);
+      return () => {
+        eventMocks.listeners.delete(eventName);
+      };
+    },
+  ),
+}));
 vi.mock("@/lib/api/cpa", () => ({
+  CPA_CORE_INSTALL_PROGRESS_EVENT: "cpa-core-install-progress",
   cpaApi: mocks,
   cpaCoreQueryKey: ["cpa-core-status"],
   cpaResidentQueryKey: ["cpa-resident-status"],
   cpaResidentServerConfigQueryKey: ["cpa-resident-server-config"],
   cpaRoutingConfigQueryKey: ["cpa-routing-config"],
   cpaFullConfigQueryKey: ["cpa-full-config"],
+  cpaModelsQueryKey: ["cpa-models"],
   cpaExternalKeysQueryKey: ["cpa-external-keys"],
   cpaCredentialsQueryKey: ["cpa-credentials"],
   cpaCredentialDiagnosticsQueryKey: (id: string) => [
@@ -42,6 +62,7 @@ const installedCore: CpaCoreStatus = {
   installed: true,
   bundled: true,
   version: "8.1.29",
+  bundledVersion: "8.1.29",
   path: "C:/data/cpa/core/cli-proxy-api.exe",
   platformSupported: true,
   target: "windows-x86_64",
@@ -86,8 +107,46 @@ function show() {
 
 describe("CPA resident core status, listen config, remote mode & logs", () => {
   beforeEach(() => {
+    eventMocks.listeners.clear();
     mocks.status.mockReset().mockResolvedValue(installedCore);
     mocks.reinstall.mockReset().mockResolvedValue(installedCore);
+    mocks.checkLatestCore.mockReset().mockResolvedValue({
+      version: "8.1.34",
+      assetName: "CLIProxyAPI_8.1.34_windows_amd64.zip",
+      currentVersion: "8.1.29",
+      updateAvailable: true,
+    });
+    mocks.listCoreVersions.mockReset().mockResolvedValue([
+      {
+        version: "8.1.34",
+        assetName: "CLIProxyAPI_8.1.34_windows_amd64.zip",
+        prerelease: false,
+        isBundled: false,
+        isCurrent: false,
+      },
+      {
+        version: "8.1.29",
+        assetName: "CLIProxyAPI_8.1.29_windows_amd64.zip",
+        prerelease: false,
+        isBundled: true,
+        isCurrent: true,
+      },
+    ]);
+    mocks.getCoreInstallTask.mockReset().mockResolvedValue({
+      running: false,
+      cancellable: false,
+      phase: "idle",
+      targetVersion: null,
+      downloaded: 0,
+      total: null,
+      percent: null,
+      message: null,
+    });
+    mocks.cancelCoreInstall.mockReset().mockResolvedValue(undefined);
+    mocks.installCoreVersion.mockReset().mockResolvedValue({
+      ...installedCore,
+      version: "8.1.34",
+    });
     mocks.residentStatus.mockReset().mockResolvedValue(runningResident);
     mocks.restartResident.mockReset().mockResolvedValue(runningResident);
     mocks.residentLogs.mockReset().mockResolvedValue("resident line 1\nline 2");
@@ -213,6 +272,102 @@ describe("CPA resident core status, listen config, remote mode & logs", () => {
     expect(
       screen.queryByRole("button", { name: "cpaCore.repair" }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "检查更新" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "选择版本" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("checks upstream CPA core updates, installs latest, and supports version picker dialog", async () => {
+    show();
+    const checkBtn = await screen.findByRole("button", {
+      name: "检查更新",
+    });
+    fireEvent.click(checkBtn);
+
+    await waitFor(() =>
+      expect(mocks.checkLatestCore).toHaveBeenCalledWith("github"),
+    );
+    const installLatestBtn = await screen.findByRole("button", {
+      name: "更新至 v8.1.34",
+    });
+    fireEvent.click(installLatestBtn);
+
+    await waitFor(() =>
+      expect(mocks.installCoreVersion).toHaveBeenCalledWith(
+        "8.1.34",
+        "github",
+      ),
+    );
+
+    const chooseBtn = screen.getByRole("button", {
+      name: "选择版本",
+    });
+    fireEvent.click(chooseBtn);
+
+    await waitFor(() =>
+      expect(mocks.listCoreVersions).toHaveBeenCalledWith("github"),
+    );
+    expect(await screen.findByText("v8.1.34")).toBeInTheDocument();
+    expect(screen.getByText("v8.1.29")).toBeInTheDocument();
+  });
+
+  it("shows download progress from backend events and supports cancelling", async () => {
+    let resolveInstall!: (status: CpaCoreStatus) => void;
+    mocks.installCoreVersion.mockImplementationOnce(
+      () =>
+        new Promise<CpaCoreStatus>((resolve) => {
+          resolveInstall = resolve;
+        }),
+    );
+
+    show();
+    const checkBtn = await screen.findByRole("button", {
+      name: "检查更新",
+    });
+    fireEvent.click(checkBtn);
+    const installLatestBtn = await screen.findByRole("button", {
+      name: "更新至 v8.1.34",
+    });
+    fireEvent.click(installLatestBtn);
+
+    await waitFor(() =>
+      expect(
+        eventMocks.listeners.has("cpa-core-install-progress"),
+      ).toBe(true),
+    );
+    act(() => {
+      eventMocks.listeners.get("cpa-core-install-progress")?.({
+        payload: {
+          running: true,
+          cancellable: true,
+          phase: "downloading",
+          targetVersion: "8.1.34",
+          downloaded: 5 * 1024 * 1024,
+          total: 10 * 1024 * 1024,
+          percent: 50,
+          message: null,
+        },
+      });
+    });
+
+    expect(
+      await screen.findByText("正在下载 v8.1.34…"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/5\.0 MB \/ 10\.0 MB \(50%\)/)).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "取消" }),
+    );
+    await waitFor(() =>
+      expect(mocks.cancelCoreInstall).toHaveBeenCalledTimes(1),
+    );
+
+    await act(async () => {
+      resolveInstall({ ...installedCore, version: "8.1.34" });
+    });
   });
 
   it("surfaces errors when platform is unsupported or status read fails", async () => {

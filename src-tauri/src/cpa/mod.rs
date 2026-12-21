@@ -8,6 +8,7 @@ pub(super) mod private_dir;
 pub mod resident;
 pub mod runtime;
 pub mod sync;
+pub mod updater;
 pub(crate) mod usage;
 
 pub const CORE_VERSION: &str = "8.1.29";
