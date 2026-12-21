@@ -215,6 +215,20 @@ impl CpaManagementClient {
                 safe_headers.push((name.to_string(), val.to_string()));
             }
         }
+        if method == Method::GET
+            && Self::is_config_write_path(&normalized)
+            && !safe_headers
+                .iter()
+                .any(|(k, _)| k.eq_ignore_ascii_case("cache-control"))
+        {
+            safe_headers.push(("Cache-Control".to_string(), "no-cache".to_string()));
+            if !safe_headers
+                .iter()
+                .any(|(k, _)| k.eq_ignore_ascii_case("pragma"))
+            {
+                safe_headers.push(("Pragma".to_string(), "no-cache".to_string()));
+            }
+        }
         let extra_refs: Vec<(&str, &str)> = safe_headers
             .iter()
             .map(|(k, v)| (k.as_str(), v.as_str()))
@@ -378,7 +392,7 @@ impl CpaManagementClient {
             .request(method, url)
             .bearer_auth(&self.management_key)
             .timeout(timeout);
-        if let Some(etag) = if_match.filter(|value| !value.trim().is_empty()) {
+        if let Some(etag) = if_match.and_then(normalize_if_match_etag) {
             req = req.header(reqwest::header::IF_MATCH, etag);
         }
         for (name, value) in extra_headers {
@@ -397,7 +411,7 @@ impl CpaManagementClient {
         let etag = headers
             .get(reqwest::header::ETAG)
             .and_then(|v| v.to_str().ok())
-            .map(str::to_string);
+            .and_then(normalize_if_match_etag);
         let version = headers
             .get("x-cpa-version")
             .and_then(|v| v.to_str().ok())
@@ -467,11 +481,20 @@ impl CpaManagementClient {
 
     /// Fetch the full `/v8/management/config` JSON payload and its current `ETag`.
     pub async fn get_config(&self) -> Result<(Value, Option<String>), String> {
-        let resp = self.get_json("/v8/management/config").await?;
+        let resp = self
+            .request_json(
+                Method::GET,
+                "/v8/management/config",
+                None,
+                None,
+                &[("Cache-Control", "no-cache"), ("Pragma", "no-cache")],
+            )
+            .await?;
         if !resp.status.is_success() {
-            return Err(format!(
-                "CPA rejected config read (HTTP {})",
-                resp.status.as_u16()
+            return Err(format_cpa_error(
+                "CPA rejected config read",
+                resp.status,
+                &resp.body,
             ));
         }
         Ok((resp.body, resp.etag))
@@ -481,10 +504,19 @@ impl CpaManagementClient {
     /// `ETag` / `If-Match` optimistic concurrency and automatic retry on 409/412.
     pub async fn patch_config(&self, patch: &Value) -> Result<Value, String> {
         let _guard = self.config_write_lock.lock().await;
+        let mut previous_412: Option<(Option<String>, Option<String>)> = None;
         for attempt in 0..ETAG_MAX_ATTEMPTS {
             let (_, etag) = self.get_config().await?;
+            let use_if_match = match &previous_412 {
+                Some((prev_etag, prev_resp_etag))
+                    if prev_etag == &etag && !is_stale_cached_get(&etag, prev_resp_etag) =>
+                {
+                    None
+                }
+                _ => etag.as_deref(),
+            };
             let resp = self
-                .patch_json("/v8/management/config", patch, etag.as_deref())
+                .patch_json("/v8/management/config", patch, use_if_match)
                 .await?;
             if resp.status.is_success() {
                 return Ok(resp.body);
@@ -494,11 +526,17 @@ impl CpaManagementClient {
                 reqwest::StatusCode::CONFLICT | reqwest::StatusCode::PRECONDITION_FAILED
             ) && attempt + 1 < ETAG_MAX_ATTEMPTS
             {
+                if resp.status == reqwest::StatusCode::PRECONDITION_FAILED {
+                    previous_412 = Some((etag, resp.etag));
+                } else {
+                    previous_412 = None;
+                }
                 continue;
             }
-            return Err(format!(
-                "CPA rejected config patch (HTTP {})",
-                resp.status.as_u16()
+            return Err(format_cpa_error(
+                "CPA rejected config patch",
+                resp.status,
+                &resp.body,
             ));
         }
         Err("CPA config patch conflicted after retries".into())
@@ -516,15 +554,40 @@ impl CpaManagementClient {
         }
         let endpoint = format!("/v8/management/config/{trimmed}");
         let _guard = self.config_write_lock.lock().await;
-        let (_, etag) = self.get_config().await?;
-        let resp = self.put_json(&endpoint, value, etag.as_deref()).await?;
-        if resp.status.is_success() {
-            return Ok(resp.body);
+        let mut previous_412: Option<(Option<String>, Option<String>)> = None;
+        for attempt in 0..ETAG_MAX_ATTEMPTS {
+            let (_, etag) = self.get_config().await?;
+            let use_if_match = match &previous_412 {
+                Some((prev_etag, prev_resp_etag))
+                    if prev_etag == &etag && !is_stale_cached_get(&etag, prev_resp_etag) =>
+                {
+                    None
+                }
+                _ => etag.as_deref(),
+            };
+            let resp = self.put_json(&endpoint, value, use_if_match).await?;
+            if resp.status.is_success() {
+                return Ok(resp.body);
+            }
+            if matches!(
+                resp.status,
+                reqwest::StatusCode::CONFLICT | reqwest::StatusCode::PRECONDITION_FAILED
+            ) && attempt + 1 < ETAG_MAX_ATTEMPTS
+            {
+                if resp.status == reqwest::StatusCode::PRECONDITION_FAILED {
+                    previous_412 = Some((etag, resp.etag));
+                } else {
+                    previous_412 = None;
+                }
+                continue;
+            }
+            return Err(format_cpa_error(
+                &format!("CPA rejected config section update ({trimmed})"),
+                resp.status,
+                &resp.body,
+            ));
         }
-        Err(format!(
-            "CPA rejected config section update ({trimmed}, HTTP {})",
-            resp.status.as_u16()
-        ))
+        Err(format!("CPA config section update ({trimmed}) conflicted after retries"))
     }
 
     /// Read-modify-write `/v8/management/config` atomically using `ETag` / `If-Match`.
@@ -533,11 +596,27 @@ impl CpaManagementClient {
         F: Fn(&mut Value) -> Result<(), String>,
     {
         let _guard = self.config_write_lock.lock().await;
+        let mut previous_412: Option<(Option<String>, Value, Option<String>)> = None;
         for attempt in 0..ETAG_MAX_ATTEMPTS {
             let (mut config, etag) = self.get_config().await?;
+            let read_snapshot = config.clone();
             mutate(&mut config)?;
+            // If the previous attempt returned HTTP 412 and re-reading `/v8/management/config`
+            // produced the exact same ETag and payload (while the 412 response did not prove a
+            // newer SHA-256 on disk), an intermediary proxy is rewriting `ETag` or corrupting
+            // `If-Match`. Retry unconditionally and rely on CPA's on-disk CAS (`409 Conflict`).
+            let use_if_match = match &previous_412 {
+                Some((prev_etag, prev_snapshot, prev_resp_etag))
+                    if prev_etag == &etag
+                        && prev_snapshot == &read_snapshot
+                        && !is_stale_cached_get(&etag, prev_resp_etag) =>
+                {
+                    None
+                }
+                _ => etag.as_deref(),
+            };
             let resp = self
-                .put_json("/v8/management/config", &config, etag.as_deref())
+                .put_json("/v8/management/config", &config, use_if_match)
                 .await?;
             if resp.status.is_success() {
                 return Ok(resp.body);
@@ -547,11 +626,17 @@ impl CpaManagementClient {
                 reqwest::StatusCode::CONFLICT | reqwest::StatusCode::PRECONDITION_FAILED
             ) && attempt + 1 < ETAG_MAX_ATTEMPTS
             {
+                if resp.status == reqwest::StatusCode::PRECONDITION_FAILED {
+                    previous_412 = Some((etag, read_snapshot, resp.etag));
+                } else {
+                    previous_412 = None;
+                }
                 continue;
             }
-            return Err(format!(
-                "CPA rejected full config update (HTTP {})",
-                resp.status.as_u16()
+            return Err(format_cpa_error(
+                "CPA rejected full config update",
+                resp.status,
+                &resp.body,
             ));
         }
         Err("CPA config update conflicted after retries".into())
@@ -774,6 +859,113 @@ pub(crate) fn scrub_log_secrets(input: &str) -> String {
 
 pub(super) fn yaml(config: &Value) -> Result<String, String> {
     serde_yaml::to_string(config).map_err(|_| "Cannot encode CPA configuration".to_string())
+}
+
+fn is_sha256_hex(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn strip_sha256_encoding_suffix(value: &str) -> &str {
+    for suffix in ["-gzip", "-br", "-deflate", "-zstd"] {
+        if value.len() > suffix.len()
+            && value[value.len() - suffix.len()..].eq_ignore_ascii_case(suffix)
+        {
+            let prefix = &value[..value.len() - suffix.len()];
+            if is_sha256_hex(prefix) {
+                return prefix;
+            }
+        }
+    }
+    value
+}
+
+fn is_quoted_sha256_etag(tag: &str) -> bool {
+    tag.strip_prefix('"')
+        .and_then(|s| s.strip_suffix('"'))
+        .is_some_and(is_sha256_hex)
+}
+
+/// Normalize an `ETag` / `If-Match` value for CPA v8's RFC 9110 strong comparison.
+///
+/// CPA v8 emits a strong quoted 64-hex SHA-256 `ETag` (`"<sha256>"`) and rejects
+/// weak (`W/"..."`), unquoted, or encoding-suffixed (`"<sha256>-gzip"`) tags in
+/// `If-Match` with HTTP 412. Reverse proxies (Nginx, Cloudflare, Caddy, Apache)
+/// frequently weaken or suffix strong ETags when compressing responses.
+///
+/// - Promotes weak/suffixed/unquoted 64-hex SHA-256 tags back to strong `"<sha256>"`.
+/// - Drops unrecognized weak tags (`W/"..."` whose payload is not a 64-hex hash),
+///   because RFC 9110 strong `If-Match` comparison always rejects weak tags with 412.
+/// - Preserves other strong/explicit tokens (`"etag-1"`, `"*"`, etc.).
+pub(crate) fn normalize_if_match_etag(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed == "*" {
+        return Some("*".to_string());
+    }
+    if let Some(rest) = trimmed
+        .strip_prefix("W/")
+        .or_else(|| trimmed.strip_prefix("w/"))
+    {
+        let rest = rest.trim();
+        let inner = rest
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+            .unwrap_or(rest);
+        if inner.contains('"') {
+            return None;
+        }
+        let candidate = strip_sha256_encoding_suffix(inner);
+        return is_sha256_hex(candidate).then(|| format!("\"{candidate}\""));
+    }
+    if let Some(inner) = trimmed
+        .strip_prefix('"')
+        .and_then(|s| s.strip_suffix('"'))
+    {
+        if inner.contains('"') {
+            return None;
+        }
+        let candidate = strip_sha256_encoding_suffix(inner);
+        if candidate != inner {
+            return Some(format!("\"{candidate}\""));
+        }
+        return Some(trimmed.to_string());
+    }
+    let candidate = strip_sha256_encoding_suffix(trimmed);
+    if is_sha256_hex(candidate) {
+        return Some(format!("\"{candidate}\""));
+    }
+    Some(trimmed.to_string())
+}
+
+/// Detect when a 412 response proved that `GET /v8/management/config` served a
+/// genuinely stale cached SHA-256 revision distinct from the current file on disk.
+fn is_stale_cached_get(get_etag: &Option<String>, resp_412_etag: &Option<String>) -> bool {
+    match (get_etag, resp_412_etag) {
+        (Some(get_tag), Some(server_tag)) => {
+            is_quoted_sha256_etag(get_tag)
+                && is_quoted_sha256_etag(server_tag)
+                && get_tag != server_tag
+        }
+        _ => false,
+    }
+}
+
+fn format_cpa_error(prefix: &str, status: reqwest::StatusCode, body: &Value) -> String {
+    let raw_detail = body
+        .get("message")
+        .and_then(Value::as_str)
+        .or_else(|| body.get("error").and_then(Value::as_str))
+        .or_else(|| body.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if let Some(detail) = raw_detail {
+        let scrubbed = scrub_log_secrets(detail);
+        let short: String = scrubbed.chars().take(200).collect();
+        return format!("{prefix} (HTTP {}: {short})", status.as_u16());
+    }
+    format!("{prefix} (HTTP {})", status.as_u16())
 }
 
 fn request_timeout_for_path(normalized_path: &str) -> Duration {
@@ -1142,5 +1334,388 @@ mod tests {
         ));
         assert!(!text.as_str().unwrap().contains("my_secret_key_value_abc"));
         assert!(text.as_str().unwrap().contains("[REDACTED]"));
+    }
+
+    #[test]
+    fn normalize_if_match_etag_handles_weak_suffixed_unquoted_and_opaque_tags() {
+        let hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let strong = format!("\"{hash}\"");
+
+        assert_eq!(normalize_if_match_etag(&strong).as_deref(), Some(strong.as_str()));
+        assert_eq!(
+            normalize_if_match_etag(&format!("W/\"{hash}\"")).as_deref(),
+            Some(strong.as_str())
+        );
+        assert_eq!(
+            normalize_if_match_etag(&format!("w/\"{hash}\"")).as_deref(),
+            Some(strong.as_str())
+        );
+        assert_eq!(
+            normalize_if_match_etag(&format!("W/\"{hash}-gzip\"")).as_deref(),
+            Some(strong.as_str())
+        );
+        assert_eq!(
+            normalize_if_match_etag(&format!("\"{hash}-br\"")).as_deref(),
+            Some(strong.as_str())
+        );
+        assert_eq!(
+            normalize_if_match_etag(hash).as_deref(),
+            Some(strong.as_str())
+        );
+        // Opaque weak tags can never satisfy RFC 9110 strong If-Match comparison.
+        assert_eq!(normalize_if_match_etag("W/\"65a1b-42f\""), None);
+        assert_eq!(normalize_if_match_etag("W/\"proxy-generated\""), None);
+        assert_eq!(normalize_if_match_etag(""), None);
+        assert_eq!(normalize_if_match_etag("   "), None);
+        // Non-weak explicit tags and wildcard are preserved.
+        assert_eq!(normalize_if_match_etag("*").as_deref(), Some("*"));
+        assert_eq!(normalize_if_match_etag("v1").as_deref(), Some("v1"));
+        assert_eq!(
+            normalize_if_match_etag("\"etag-1\"").as_deref(),
+            Some("\"etag-1\"")
+        );
+    }
+
+    #[tokio::test]
+    async fn update_config_with_etag_promotes_proxy_weakened_sha256_etag() {
+        const HASH: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+        #[derive(Default)]
+        struct WeakProxyState {
+            puts: AtomicUsize,
+            seen_if_match: std::sync::Mutex<Vec<Option<String>>>,
+        }
+
+        let state = Arc::new(WeakProxyState::default());
+        let app = Router::new()
+            .route(
+                "/v8/management/config",
+                get(|| async {
+                    (
+                        [(ETAG, format!("W/\"{HASH}-gzip\""))],
+                        Json(json!({ "api-keys": { "claude": [{ "name": "c1" }] } })),
+                    )
+                })
+                .put({
+                    let state = state.clone();
+                    move |headers: HeaderMap, Json(_body): Json<Value>| {
+                        let state = state.clone();
+                        async move {
+                            state.puts.fetch_add(1, Ordering::SeqCst);
+                            let if_match = headers
+                                .get("if-match")
+                                .and_then(|v| v.to_str().ok())
+                                .map(str::to_string);
+                            state.seen_if_match.lock().unwrap().push(if_match.clone());
+                            // Enforce strict CPA v8 strong comparison: `"<hash>"` only.
+                            if if_match.as_deref() == Some(&format!("\"{HASH}\"")) {
+                                (StatusCode::OK, Json(json!({ "status": "ok" })))
+                            } else {
+                                (
+                                    StatusCode::PRECONDITION_FAILED,
+                                    Json(json!({ "error": "precondition_failed" })),
+                                )
+                            }
+                        }
+                    }
+                }),
+            );
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let client = CpaManagementClient::new(
+            build_local_http_client().unwrap(),
+            origin,
+            "test-management-key".into(),
+        );
+        let result = client
+            .update_config_with_etag(|cfg| {
+                cfg["api-keys"]["claude"][0]["excluded-models"] = json!(["*"]);
+                Ok(())
+            })
+            .await;
+
+        assert!(result.is_ok(), "expected success, got: {result:?}");
+        assert_eq!(state.puts.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            *state.seen_if_match.lock().unwrap(),
+            vec![Some(format!("\"{HASH}\""))]
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn update_config_with_etag_drops_opaque_weak_etag_instead_of_412() {
+        #[derive(Default)]
+        struct OpaqueWeakState {
+            seen_if_match: std::sync::Mutex<Vec<Option<String>>>,
+        }
+
+        let state = Arc::new(OpaqueWeakState::default());
+        let app = Router::new().route(
+            "/v8/management/config",
+            get(|| async {
+                (
+                    [(ETAG, "W/\"nginx-opaque-123\"")],
+                    Json(json!({ "api-keys": {} })),
+                )
+            })
+            .put({
+                let state = state.clone();
+                move |headers: HeaderMap, Json(_body): Json<Value>| {
+                    let state = state.clone();
+                    async move {
+                        let if_match = headers
+                            .get("if-match")
+                            .and_then(|v| v.to_str().ok())
+                            .map(str::to_string);
+                        state.seen_if_match.lock().unwrap().push(if_match.clone());
+                        // CPA v8 accepts absent If-Match and rejects weak tags with 412.
+                        if if_match.is_none() {
+                            (StatusCode::OK, Json(json!({ "status": "ok" })))
+                        } else {
+                            (
+                                StatusCode::PRECONDITION_FAILED,
+                                Json(json!({ "error": "precondition_failed" })),
+                            )
+                        }
+                    }
+                }
+            }),
+        );
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let client = CpaManagementClient::new(
+            build_local_http_client().unwrap(),
+            origin,
+            "test-management-key".into(),
+        );
+        let result = client.update_config_with_etag(|_| Ok(())).await;
+        assert!(result.is_ok(), "expected success, got: {result:?}");
+        assert_eq!(*state.seen_if_match.lock().unwrap(), vec![None]);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn update_config_with_etag_recovers_from_proxy_rewritten_strong_etag() {
+        #[derive(Default)]
+        struct RewrittenStrongState {
+            seen_if_match: std::sync::Mutex<Vec<Option<String>>>,
+        }
+
+        let state = Arc::new(RewrittenStrongState::default());
+        let app = Router::new().route(
+            "/v8/management/config",
+            get(|| async {
+                (
+                    [(ETAG, "\"cf-proxy-rewritten\"")],
+                    Json(json!({ "api-keys": { "claude": [{ "name": "c1" }] } })),
+                )
+            })
+            .put({
+                let state = state.clone();
+                move |headers: HeaderMap, Json(_body): Json<Value>| {
+                    let state = state.clone();
+                    async move {
+                        let if_match = headers
+                            .get("if-match")
+                            .and_then(|v| v.to_str().ok())
+                            .map(str::to_string);
+                        state.seen_if_match.lock().unwrap().push(if_match.clone());
+                        if if_match.is_none() {
+                            (StatusCode::OK, Json(json!({ "status": "ok" })))
+                        } else {
+                            (
+                                StatusCode::PRECONDITION_FAILED,
+                                Json(json!({ "error": "precondition_failed" })),
+                            )
+                        }
+                    }
+                }
+            }),
+        );
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let client = CpaManagementClient::new(
+            build_local_http_client().unwrap(),
+            origin,
+            "test-management-key".into(),
+        );
+        let result = client.update_config_with_etag(|_| Ok(())).await;
+        assert!(result.is_ok(), "expected fallback success, got: {result:?}");
+        assert_eq!(
+            *state.seen_if_match.lock().unwrap(),
+            vec![Some("\"cf-proxy-rewritten\"".to_string()), None]
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn update_config_with_etag_retries_with_new_etag_on_real_concurrent_change() {
+        const HASH_V1: &str = "1111111111111111111111111111111111111111111111111111111111111111";
+        const HASH_V2: &str = "2222222222222222222222222222222222222222222222222222222222222222";
+
+        struct ConcurrentState {
+            reads: AtomicUsize,
+            seen_if_match: std::sync::Mutex<Vec<Option<String>>>,
+            saved_body: std::sync::Mutex<Option<Value>>,
+        }
+
+        let state = Arc::new(ConcurrentState {
+            reads: AtomicUsize::new(0),
+            seen_if_match: std::sync::Mutex::new(Vec::new()),
+            saved_body: std::sync::Mutex::new(None),
+        });
+
+        let app = Router::new().route(
+            "/v8/management/config",
+            get({
+                let state = state.clone();
+                move || {
+                    let state = state.clone();
+                    async move {
+                        let n = state.reads.fetch_add(1, Ordering::SeqCst);
+                        if n == 0 {
+                            (
+                                [(ETAG, format!("\"{HASH_V1}\""))],
+                                Json(json!({ "other": "v1", "flag": false })),
+                            )
+                        } else {
+                            (
+                                [(ETAG, format!("\"{HASH_V2}\""))],
+                                Json(json!({ "other": "v2", "flag": false })),
+                            )
+                        }
+                    }
+                }
+            })
+            .put({
+                let state = state.clone();
+                move |headers: HeaderMap, Json(body): Json<Value>| {
+                    let state = state.clone();
+                    async move {
+                        let if_match = headers
+                            .get("if-match")
+                            .and_then(|v| v.to_str().ok())
+                            .map(str::to_string);
+                        state.seen_if_match.lock().unwrap().push(if_match.clone());
+                        if if_match.as_deref() == Some(&format!("\"{HASH_V2}\"")) {
+                            *state.saved_body.lock().unwrap() = Some(body);
+                            (
+                                StatusCode::OK,
+                                [(ETAG, format!("\"{HASH_V2}\""))],
+                                Json(json!({ "status": "ok" })),
+                            )
+                        } else {
+                            (
+                                StatusCode::PRECONDITION_FAILED,
+                                [(ETAG, format!("\"{HASH_V2}\""))],
+                                Json(json!({ "error": "precondition_failed" })),
+                            )
+                        }
+                    }
+                }
+            }),
+        );
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let client = CpaManagementClient::new(
+            build_local_http_client().unwrap(),
+            origin,
+            "test-management-key".into(),
+        );
+        let result = client
+            .update_config_with_etag(|cfg| {
+                cfg["flag"] = json!(true);
+                Ok(())
+            })
+            .await;
+
+        assert!(result.is_ok(), "expected retry success, got: {result:?}");
+        assert_eq!(
+            *state.seen_if_match.lock().unwrap(),
+            vec![
+                Some(format!("\"{HASH_V1}\"")),
+                Some(format!("\"{HASH_V2}\"")),
+            ]
+        );
+        assert_eq!(
+            *state.saved_body.lock().unwrap(),
+            Some(json!({ "other": "v2", "flag": true }))
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn update_config_with_etag_refuses_unconditional_overwrite_on_stale_cached_get() {
+        const HASH_OLD: &str = "3333333333333333333333333333333333333333333333333333333333333333";
+        const HASH_NEW: &str = "4444444444444444444444444444444444444444444444444444444444444444";
+
+        #[derive(Default)]
+        struct StaleCacheState {
+            seen_if_match: std::sync::Mutex<Vec<Option<String>>>,
+        }
+
+        let state = Arc::new(StaleCacheState::default());
+        let app = Router::new().route(
+            "/v8/management/config",
+            get(|| async {
+                (
+                    [(ETAG, format!("\"{HASH_OLD}\""))],
+                    Json(json!({ "other": "stale" })),
+                )
+            })
+            .put({
+                let state = state.clone();
+                move |headers: HeaderMap, Json(_body): Json<Value>| {
+                    let state = state.clone();
+                    async move {
+                        let if_match = headers
+                            .get("if-match")
+                            .and_then(|v| v.to_str().ok())
+                            .map(str::to_string);
+                        state.seen_if_match.lock().unwrap().push(if_match);
+                        (
+                            StatusCode::PRECONDITION_FAILED,
+                            [(ETAG, format!("\"{HASH_NEW}\""))],
+                            Json(json!({ "error": "precondition_failed" })),
+                        )
+                    }
+                }
+            }),
+        );
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let client = CpaManagementClient::new(
+            build_local_http_client().unwrap(),
+            origin,
+            "test-management-key".into(),
+        );
+        let err = client.update_config_with_etag(|_| Ok(())).await.unwrap_err();
+        assert!(err.contains("HTTP 412"), "unexpected error: {err}");
+        // Must NEVER drop If-Match when 412 proves disk has a different SHA-256 than GET.
+        assert_eq!(
+            *state.seen_if_match.lock().unwrap(),
+            vec![
+                Some(format!("\"{HASH_OLD}\"")),
+                Some(format!("\"{HASH_OLD}\"")),
+                Some(format!("\"{HASH_OLD}\"")),
+            ]
+        );
+        server.abort();
     }
 }

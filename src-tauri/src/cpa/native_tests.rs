@@ -804,3 +804,277 @@ async fn remote_cpa_auto_discovers_access_key_and_deploys_project_profile() {
     state.resident_cpa.stop().await.unwrap();
     remote_server.stop().await.unwrap();
 }
+
+#[tokio::test]
+async fn resident_cpa_api_key_channel_toggle_succeeds_directly_and_behind_weak_etag_proxy() {
+    use super::api_keys::{
+        delete_cpa_api_key_group, list_cpa_api_key_groups, save_cpa_api_key_group,
+        toggle_cpa_api_key_group, CpaApiKeyEntry, CpaApiKeyGroupInput, CpaApiKeyGroupTarget,
+        SaveCpaApiKeyGroupInput,
+    };
+    use super::resident::CpaConnectionMode;
+    use axum::{body::Body, extract::Request, routing::any};
+    use std::collections::BTreeMap;
+
+    let temp = tempfile::tempdir().unwrap();
+    let Some(binary) = find_or_extract_cpa_binary(temp.path()) else {
+        eprintln!("Skipping real CPA channel toggle test: bundled CLIProxyAPI v8.1.29 binary not found");
+        return;
+    };
+
+    let cpa_port = pick_ephemeral_port();
+    let cpa_root = temp.path().join("cpa-toggle-core");
+    let resident = ResidentCpaManager::with_root_and_config(
+        cpa_root.clone(),
+        Some(binary),
+        CpaServerConfig {
+            listen_address: "127.0.0.1".into(),
+            listen_port: cpa_port,
+            ..Default::default()
+        },
+    );
+    let status = resident.ensure_started().await.expect("start resident CPA");
+    assert!(status.running);
+
+    // 1. Create a native `claude` channel and an `openai-compatibility` channel.
+    let claude_snap = save_cpa_api_key_group(
+        &resident,
+        SaveCpaApiKeyGroupInput {
+            target: None,
+            group: CpaApiKeyGroupInput {
+                bucket: "claude".into(),
+                disabled: false,
+                name: Some("native-claude".into()),
+                base_url: Some("https://claude-relay.example.com".into()),
+                prefix: Some("nc".into()),
+                priority: Some(10),
+                request_retry: Some(1),
+                disable_cooling: None,
+                proxy_url: None,
+                headers: BTreeMap::new(),
+                models: Vec::new(),
+                excluded_models: Vec::new(),
+                keys: vec![CpaApiKeyEntry {
+                    api_key: "sk-ant-synthetic-toggle-1".into(),
+                    weight: Some(1),
+                    proxy_url: None,
+                    extra: serde_json::Map::new(),
+                }],
+                extra: serde_json::Map::new(),
+            },
+        },
+    )
+    .await
+    .expect("create claude channel");
+    assert!(claude_snap
+        .groups
+        .iter()
+        .any(|g| g.bucket == "claude" && g.name.as_deref() == Some("native-claude") && !g.disabled));
+
+    let compat_snap = save_cpa_api_key_group(
+        &resident,
+        SaveCpaApiKeyGroupInput {
+            target: None,
+            group: CpaApiKeyGroupInput {
+                bucket: "openai-compatibility".into(),
+                disabled: false,
+                name: Some("compat-oai".into()),
+                base_url: Some("https://compat-relay.example.com/v1".into()),
+                prefix: Some("co".into()),
+                priority: Some(5),
+                request_retry: None,
+                disable_cooling: None,
+                proxy_url: None,
+                headers: BTreeMap::new(),
+                models: Vec::new(),
+                excluded_models: Vec::new(),
+                keys: vec![CpaApiKeyEntry {
+                    api_key: "sk-compat-synthetic-toggle-1".into(),
+                    weight: Some(1),
+                    proxy_url: None,
+                    extra: serde_json::Map::new(),
+                }],
+                extra: serde_json::Map::new(),
+            },
+        },
+    )
+    .await
+    .expect("create openai-compatibility channel");
+    assert!(compat_snap
+        .groups
+        .iter()
+        .any(|g| g.bucket == "openai-compatibility"
+            && g.name.as_deref() == Some("compat-oai")
+            && !g.disabled));
+
+    // 2. Toggle disable and re-enable directly against real CPA v8.1.29.
+    let disabled_claude = toggle_cpa_api_key_group(
+        &resident,
+        CpaApiKeyGroupTarget {
+            bucket: "claude".into(),
+            index: 0,
+            original_name: Some("native-claude".into()),
+        },
+        true,
+    )
+    .await
+    .expect("disable claude channel directly");
+    assert!(disabled_claude
+        .groups
+        .iter()
+        .any(|g| g.bucket == "claude" && g.name.as_deref() == Some("native-claude") && g.disabled));
+
+    let enabled_claude = toggle_cpa_api_key_group(
+        &resident,
+        CpaApiKeyGroupTarget {
+            bucket: "claude".into(),
+            index: 0,
+            original_name: Some("native-claude".into()),
+        },
+        false,
+    )
+    .await
+    .expect("re-enable claude channel directly");
+    assert!(enabled_claude
+        .groups
+        .iter()
+        .any(|g| g.bucket == "claude" && g.name.as_deref() == Some("native-claude") && !g.disabled));
+
+    // 3. Put a reverse proxy in front of real CPA v8.1.29 that weakens strong ETags (`W/"<hash>"`),
+    //    simulating Nginx gzip / Cloudflare / Caddy, and verify remote channel toggle works cleanly.
+    let cpa_origin = format!("http://127.0.0.1:{cpa_port}");
+    let forward_client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap();
+    let proxy_app = Router::new().fallback(any({
+        let cpa_origin = cpa_origin.clone();
+        let forward_client = forward_client.clone();
+        move |req: Request| {
+            let cpa_origin = cpa_origin.clone();
+            let forward_client = forward_client.clone();
+            async move {
+                let method = req.method().clone();
+                let path_and_query = req
+                    .uri()
+                    .path_and_query()
+                    .map(|pq| pq.as_str())
+                    .unwrap_or("/");
+                let url = format!("{cpa_origin}{path_and_query}");
+                let mut builder = forward_client.request(method, url);
+                for (name, value) in req.headers() {
+                    if name == axum::http::header::HOST {
+                        continue;
+                    }
+                    builder = builder.header(name, value);
+                }
+                let body_bytes = axum::body::to_bytes(req.into_body(), 4 * 1024 * 1024)
+                    .await
+                    .unwrap();
+                if !body_bytes.is_empty() {
+                    builder = builder.body(body_bytes);
+                }
+                let upstream_resp = builder.send().await.unwrap();
+                let mut resp_builder = Response::builder().status(upstream_resp.status());
+                for (name, value) in upstream_resp.headers() {
+                    if name == axum::http::header::ETAG {
+                        if let Ok(raw) = value.to_str() {
+                            resp_builder = resp_builder.header(name, format!("W/{raw}"));
+                            continue;
+                        }
+                    }
+                    resp_builder = resp_builder.header(name, value);
+                }
+                let bytes = upstream_resp.bytes().await.unwrap();
+                resp_builder.body(Body::from(bytes)).unwrap()
+            }
+        }
+    }));
+    let proxy_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_origin = format!("http://{}", proxy_listener.local_addr().unwrap());
+    let proxy_task = tokio::spawn(async move {
+        axum::serve(proxy_listener, proxy_app).await.unwrap();
+    });
+
+    // Read the management key that ResidentCpaManager generated in .resident-runtime.json.
+    let runtime_meta: Value = serde_json::from_str(
+        &std::fs::read_to_string(cpa_root.join(".resident-runtime.json")).unwrap(),
+    )
+    .unwrap();
+    let mgmt_key = runtime_meta["managementKey"].as_str().unwrap().to_string();
+
+    let remote_client_manager = ResidentCpaManager::with_root_and_config(
+        temp.path().join("cpa-remote-client"),
+        None,
+        CpaServerConfig {
+            mode: CpaConnectionMode::Remote,
+            remote_management_url: Some(proxy_origin),
+            remote_management_key: Some(mgmt_key),
+            ..Default::default()
+        },
+    );
+    remote_client_manager
+        .ensure_started()
+        .await
+        .expect("connect remote CPA through weak-ETag reverse proxy");
+
+    // Disable & re-enable openai-compatibility channel through the weak-ETag proxy.
+    let disabled_compat = toggle_cpa_api_key_group(
+        &remote_client_manager,
+        CpaApiKeyGroupTarget {
+            bucket: "openai-compatibility".into(),
+            index: 0,
+            original_name: Some("compat-oai".into()),
+        },
+        true,
+    )
+    .await
+    .expect("disable compat channel through weak-ETag proxy");
+    assert!(disabled_compat.groups.iter().any(|g| {
+        g.bucket == "openai-compatibility"
+            && g.name.as_deref() == Some("compat-oai")
+            && g.disabled
+    }));
+
+    let listed = list_cpa_api_key_groups(&remote_client_manager)
+        .await
+        .expect("list groups via proxy");
+    assert!(listed.groups.iter().any(|g| {
+        g.bucket == "openai-compatibility"
+            && g.name.as_deref() == Some("compat-oai")
+            && g.disabled
+    }));
+
+    let enabled_compat = toggle_cpa_api_key_group(
+        &remote_client_manager,
+        CpaApiKeyGroupTarget {
+            bucket: "openai-compatibility".into(),
+            index: 0,
+            original_name: Some("compat-oai".into()),
+        },
+        false,
+    )
+    .await
+    .expect("re-enable compat channel through weak-ETag proxy");
+    assert!(enabled_compat.groups.iter().any(|g| {
+        g.bucket == "openai-compatibility"
+            && g.name.as_deref() == Some("compat-oai")
+            && !g.disabled
+    }));
+
+    delete_cpa_api_key_group(
+        &remote_client_manager,
+        CpaApiKeyGroupTarget {
+            bucket: "openai-compatibility".into(),
+            index: 0,
+            original_name: Some("compat-oai".into()),
+        },
+    )
+    .await
+    .expect("delete compat channel through weak-ETag proxy");
+
+    proxy_task.abort();
+    remote_client_manager.stop().await.unwrap();
+    resident.stop().await.unwrap();
+}
