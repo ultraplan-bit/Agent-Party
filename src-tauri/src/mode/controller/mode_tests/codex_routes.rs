@@ -48,7 +48,7 @@ async fn codex_routes_between_official_and_third_party_contracts() {
     enter(&state, &AppType::Codex).await.expect("enter");
     let third_party = fs::read_to_string(&config_path).unwrap();
     assert!(
-        third_party.contains(PROXY_TOKEN_PLACEHOLDER),
+        third_party.contains("sk-ap-codex-"),
         "{third_party}"
     );
     assert_eq!(
@@ -97,16 +97,26 @@ async fn codex_routes_between_official_and_third_party_contracts() {
     assert!(!official_contract.contains("sk-relay"));
     assert_eq!(auth(), native_auth);
 
-    // 本机有 ChatGPT 登录：第三方路由也写成内置 openai（和官方路由同一个会话组），
-    // 之前的 custom 表仍是休眠形态，第三方的 Key 不进客户端文件。
+    // 切回第三方 CPA 路由：始终写 `[model_providers.custom]` + `experimental_bearer_token`（CPA 客户端 Key），
+    // 不回退成不带 Key 的顶层 `openai_base_url`，同时 `requires_openai_auth` 跟随盘上登录，保留原生 auth.json。
     ProviderService::switch(&state, AppType::Codex, "relay").expect("route back");
     let third_party = fs::read_to_string(&config_path).unwrap();
     let doc: toml::Table = toml::from_str(&third_party).unwrap();
-    assert!(doc.get("model_provider").is_none(), "{third_party}");
-    assert_eq!(doc["openai_base_url"].as_str(), Some(base_url));
+    assert_eq!(doc["model_provider"].as_str(), Some("custom"), "{third_party}");
+    assert!(doc.get("openai_base_url").is_none(), "{third_party}");
     assert_eq!(
-        doc["model_providers"]["custom"]["experimental_bearer_token"].as_str(),
-        Some(PROXY_TOKEN_PLACEHOLDER)
+        doc["model_providers"]["custom"]["base_url"].as_str(),
+        Some(base_url)
+    );
+    assert!(
+        doc["model_providers"]["custom"]["experimental_bearer_token"]
+            .as_str()
+            .is_some_and(|v| v.starts_with("sk-ap-codex-")),
+        "{third_party}"
+    );
+    assert_eq!(
+        doc["model_providers"]["custom"]["requires_openai_auth"].as_bool(),
+        Some(true)
     );
     assert!(!third_party.contains("sk-relay"), "{third_party}");
     assert_eq!(auth(), native_auth);
@@ -115,6 +125,74 @@ async fn codex_routes_between_official_and_third_party_contracts() {
     assert!(!state
         .proxy_service
         .live_has_proxy_placeholder(&AppType::Codex));
+}
+
+#[tokio::test]
+#[serial]
+async fn codex_cpa_managed_gateway_enters_updates_and_exits_with_and_without_login() {
+    for has_login in [false, true] {
+        let _home = Home::new();
+        let native_auth = json!({
+            "auth_mode": "chatgpt",
+            "OPENAI_API_KEY": null,
+            "tokens": {
+                "id_token": "native-id",
+                "access_token": "native-access",
+                "refresh_token": "native-refresh",
+                "account_id": "acct-native"
+            },
+            "last_refresh": "2026-01-01T00:00:00Z"
+        });
+        if has_login {
+            crate::codex_config::write_codex_live_atomic(&native_auth, Some("model = \"gpt-5.4\"\n"))
+                .unwrap();
+        } else {
+            seed_codex("model = \"gpt-5.4\"\n", None);
+        }
+        let state = state_with(AppType::Codex, &[], "").await;
+
+        crate::mode::cpa_gateway::save_cpa_agent_route_config(
+            &state.db,
+            &AppType::Codex,
+            crate::mode::cpa_gateway::CpaAgentRouteConfig {
+                model: Some("team/gpt-5.4".into()),
+                channel_prefix: Some("team".into()),
+                model_context_window: Some(1_000_000),
+                model_auto_compact_token_limit: Some(900_000),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        enter_with_route(
+            &state,
+            &AppType::Codex,
+            Some(crate::mode::cpa_gateway::CPA_MANAGED_ROUTE_ID),
+        )
+        .await
+        .expect("enter codex cpa managed gateway");
+
+        let doc = codex_doc();
+        assert_eq!(doc["model_provider"].as_str(), Some("custom"), "has_login={has_login}");
+        assert!(doc.get("openai_base_url").is_none(), "has_login={has_login}");
+        assert_eq!(doc["model"].as_str(), Some("team/gpt-5.4"));
+        assert_eq!(doc["model_context_window"].as_integer(), Some(1_000_000));
+        assert_eq!(
+            doc["model_auto_compact_token_limit"].as_integer(),
+            Some(900_000)
+        );
+        let table = &doc["model_providers"]["custom"];
+        assert!(
+            table["experimental_bearer_token"]
+                .as_str()
+                .is_some_and(|v| v.starts_with("sk-ap-codex-")),
+            "has_login={has_login}: {:?}",
+            table
+        );
+        assert_eq!(table["requires_openai_auth"].as_bool(), Some(has_login));
+
+        exit(&state, &AppType::Codex).await.expect("exit codex cpa managed gateway");
+    }
 }
 
 /// 官方做路由时会话和官方直连落在同一个桶：进出代理不换 Codex 选中的 provider id。

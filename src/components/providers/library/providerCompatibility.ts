@@ -54,7 +54,14 @@ export function computeCompatibilityBadges(input: {
     auth.type === "static_key" &&
     !officialApp
   ) {
-    badges.push("Codex 直连");
+    badges.push("Codex / Grok Build 直连");
+  }
+  if (
+    protocol === "openai_chat" &&
+    auth.type === "static_key" &&
+    !officialApp
+  ) {
+    badges.push("Grok Build / OpenCode / OpenClaw");
   }
   if (protocol === "gemini" && !officialApp) {
     badges.push("Gemini");

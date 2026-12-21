@@ -149,10 +149,15 @@ fn unified_provider_compiles_for_claude_codex_and_gemini() {
     assert!(check_compatibility(&unified, &AppType::Claude, TargetMode::ProjectProxy).compatible);
     assert!(check_compatibility(&unified, &AppType::Codex, TargetMode::GlobalProxy).compatible);
     assert!(!check_compatibility(&unified, &AppType::Gemini, TargetMode::GlobalDirect).compatible);
+    assert!(check_compatibility(&unified, &AppType::Gemini, TargetMode::GlobalProxy).compatible);
 
     let codex = compile_for_app(&unified, &AppType::Codex, None);
     let toml = codex.settings_config.get("config").and_then(|v| v.as_str()).unwrap();
     assert!(toml.contains("base_url = \"https://relay.example.com/v1\""));
+    assert!(
+        !toml.contains("requires_openai_auth"),
+        "synthesized Codex config must not hardcode requires_openai_auth: {toml}"
+    );
     assert_eq!(
         codex.settings_config.pointer("/auth/OPENAI_API_KEY").and_then(|v| v.as_str()),
         Some("sk-shared-key")
@@ -161,6 +166,141 @@ fn unified_provider_compiles_for_claude_codex_and_gemini() {
     let (decomposed, _binding) = decompose_for_app(&AppType::Claude, &claude);
     assert_eq!(decomposed.protocol, ProviderProtocol::Anthropic);
     assert_eq!(decomposed.connection.base_url, "https://relay.example.com");
+}
+
+#[test]
+fn unified_adapter_synthesizes_valid_configs_and_overlays_updates_for_all_agents() {
+    let mut unified = UnifiedProvider {
+        id: "u-multi".to_string(),
+        name: "Multi Relay".to_string(),
+        protocol: ProviderProtocol::OpenAiResponses,
+        category: Some("third_party".to_string()),
+        connection: UnifiedConnection {
+            base_url: "https://v1.example.com".to_string(),
+            is_full_url: false,
+            endpoint_auto_select: None,
+            auth: ProviderAuth::StaticKey {
+                secret: "sk-initial".to_string(),
+                auth_scheme: Some("bearer".to_string()),
+                secret_env_var: None,
+            },
+            headers: HashMap::from([("X-Org".to_string(), "team-a".to_string())]),
+            proxy_url: None,
+            custom_user_agent: None,
+            local_proxy_request_overrides: None,
+            official_app: None,
+            default_model: Some("gpt-5.4".to_string()),
+            cpa_pool: None,
+        },
+        endpoints: HashMap::new(),
+        website_url: None,
+        notes: None,
+        icon: None,
+        icon_color: None,
+        sort_index: None,
+        created_at: None,
+        updated_at: None,
+        billing_multiplier: None,
+        limit_daily_usd: None,
+        limit_monthly_usd: None,
+        usage_script: None,
+        meta: None,
+    };
+
+    // 1. GrokBuild synthesized config must pass strict validate_config_toml
+    let grok = compile_for_app(&unified, &AppType::GrokBuild, None);
+    let grok_toml = grok.settings_config["config"].as_str().unwrap();
+    crate::grok_config::validate_config_toml(grok_toml)
+        .expect("synthesized GrokBuild TOML must pass validation");
+    let (_, grok_binding) = decompose_for_app(&AppType::GrokBuild, &grok);
+
+    // 2. Codex synthesized config (even keyless) must pass CodexProjection
+    let mut keyless = unified.clone();
+    keyless.connection.auth = ProviderAuth::StaticKey {
+        secret: String::new(),
+        auth_scheme: Some("bearer".to_string()),
+        secret_env_var: None,
+    };
+    let codex_keyless = compile_for_app(&keyless, &AppType::Codex, None);
+    crate::live::project::codex::CodexProjection::of(&crate::live::project::codex::RowInput {
+        settings: &codex_keyless.settings_config,
+        official: false,
+        proxy_injected_oauth: false,
+    })
+    .expect("keyless synthesized Codex provider must not trigger keyless_fallback_error");
+
+    let codex = compile_for_app(&unified, &AppType::Codex, None);
+    let (_, codex_binding) = decompose_for_app(&AppType::Codex, &codex);
+
+    // 3. Additive agents synthesize & decompose cleanly
+    let opencode = compile_for_app(&unified, &AppType::OpenCode, None);
+    let (_, opencode_binding) = decompose_for_app(&AppType::OpenCode, &opencode);
+    let openclaw = compile_for_app(&unified, &AppType::OpenClaw, None);
+    let (_, openclaw_binding) = decompose_for_app(&AppType::OpenClaw, &openclaw);
+    let hermes = compile_for_app(&unified, &AppType::Hermes, None);
+    let (_, hermes_binding) = decompose_for_app(&AppType::Hermes, &hermes);
+    let kimi = compile_for_app(&unified, &AppType::Kimi, None);
+    let (_, kimi_binding) = decompose_for_app(&AppType::Kimi, &kimi);
+    let mcode = compile_for_app(&unified, &AppType::Mcode, None);
+    let (_, mcode_binding) = decompose_for_app(&AppType::Mcode, &mcode);
+    let copilot = compile_for_app(&unified, &AppType::Copilot, None);
+    let (_, copilot_binding) = decompose_for_app(&AppType::Copilot, &copilot);
+    let workbuddy = compile_for_app(&unified, &AppType::WorkBuddy, None);
+    let (_, workbuddy_binding) = decompose_for_app(&AppType::WorkBuddy, &workbuddy);
+
+    // 4. Updating base_url / api_key / protocol in UnifiedProvider propagates to ALL bindings
+    unified.protocol = ProviderProtocol::OpenAiChat;
+    unified.connection.base_url = "https://v2.example.com/v1".to_string();
+    unified.connection.auth = ProviderAuth::StaticKey {
+        secret: "sk-updated".to_string(),
+        auth_scheme: Some("bearer".to_string()),
+        secret_env_var: None,
+    };
+
+    let codex_v2 = compile_for_app(&unified, &AppType::Codex, Some(&codex_binding));
+    let codex_v2_toml = codex_v2.settings_config["config"].as_str().unwrap();
+    assert!(codex_v2_toml.contains("base_url = \"https://v2.example.com/v1\""), "{codex_v2_toml}");
+    assert!(codex_v2_toml.contains("wire_api = \"chat\""), "{codex_v2_toml}");
+    assert_eq!(codex_v2.settings_config["auth"]["OPENAI_API_KEY"], "sk-updated");
+
+    let grok_v2 = compile_for_app(&unified, &AppType::GrokBuild, Some(&grok_binding));
+    let grok_v2_toml = grok_v2.settings_config["config"].as_str().unwrap();
+    crate::grok_config::validate_config_toml(grok_v2_toml).expect("updated GrokBuild valid");
+    assert!(grok_v2_toml.contains("base_url = \"https://v2.example.com/v1\""), "{grok_v2_toml}");
+    assert!(grok_v2_toml.contains("api_key = \"sk-updated\""), "{grok_v2_toml}");
+    assert!(grok_v2_toml.contains("api_backend = \"chat\""), "{grok_v2_toml}");
+
+    let opencode_v2 = compile_for_app(&unified, &AppType::OpenCode, Some(&opencode_binding));
+    assert_eq!(opencode_v2.settings_config["options"]["baseURL"], "https://v2.example.com/v1");
+    assert_eq!(opencode_v2.settings_config["options"]["apiKey"], "sk-updated");
+
+    let openclaw_v2 = compile_for_app(&unified, &AppType::OpenClaw, Some(&openclaw_binding));
+    assert_eq!(openclaw_v2.settings_config["baseUrl"], "https://v2.example.com/v1");
+    assert_eq!(openclaw_v2.settings_config["apiKey"], "sk-updated");
+    assert_eq!(openclaw_v2.settings_config["api"], "openai-completions");
+
+    let hermes_v2 = compile_for_app(&unified, &AppType::Hermes, Some(&hermes_binding));
+    assert_eq!(hermes_v2.settings_config["base_url"], "https://v2.example.com/v1");
+    assert_eq!(hermes_v2.settings_config["api_key"], "sk-updated");
+    assert_eq!(hermes_v2.settings_config["api_mode"], "chat_completions");
+
+    let kimi_v2 = compile_for_app(&unified, &AppType::Kimi, Some(&kimi_binding));
+    assert_eq!(kimi_v2.settings_config["provider"]["base_url"], "https://v2.example.com/v1");
+    assert_eq!(kimi_v2.settings_config["provider"]["api_key"], "sk-updated");
+    assert_eq!(kimi_v2.settings_config["provider"]["type"], "openai");
+
+    let mcode_v2 = compile_for_app(&unified, &AppType::Mcode, Some(&mcode_binding));
+    assert_eq!(mcode_v2.settings_config["options"]["baseURL"], "https://v2.example.com/v1");
+    assert_eq!(mcode_v2.settings_config["options"]["apiKey"], "sk-updated");
+
+    let copilot_v2 = compile_for_app(&unified, &AppType::Copilot, Some(&copilot_binding));
+    assert_eq!(copilot_v2.settings_config["provider"]["baseUrl"], "https://v2.example.com/v1");
+    assert_eq!(copilot_v2.settings_config["provider"]["apiKey"], "sk-updated");
+    assert_eq!(copilot_v2.settings_config["provider"]["wireApi"], "completions");
+
+    let workbuddy_v2 = compile_for_app(&unified, &AppType::WorkBuddy, Some(&workbuddy_binding));
+    assert_eq!(workbuddy_v2.settings_config["url"], "https://v2.example.com/v1");
+    assert_eq!(workbuddy_v2.settings_config["apiKey"], "sk-updated");
 }
 
 #[test]

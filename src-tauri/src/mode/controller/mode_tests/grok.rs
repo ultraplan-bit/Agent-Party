@@ -302,3 +302,57 @@ async fn grok_add_dialog_first_provider_records_the_written_table() {
     assert_eq!(grok_doc()["models"]["default"].as_str(), Some("grok-4.5"));
     assert_eq!(grok_tables(), vec!["grok-4.5", "mine"]);
 }
+
+#[tokio::test]
+#[serial]
+async fn grok_cpa_managed_gateway_enters_and_exits() {
+    let _home = Home::new();
+    seed_grok(GROK_USER_LIVE);
+    let state = state_with(AppType::GrokBuild, &[], "").await;
+
+    crate::mode::cpa_gateway::save_cpa_agent_route_config(
+        &state.db,
+        &AppType::GrokBuild,
+        crate::mode::cpa_gateway::CpaAgentRouteConfig {
+            model: Some("team/grok-4.7".into()),
+            channel_prefix: Some("team".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    enter_with_route(
+        &state,
+        &AppType::GrokBuild,
+        Some(crate::mode::cpa_gateway::CPA_MANAGED_ROUTE_ID),
+    )
+    .await
+    .expect("enter grokbuild cpa managed gateway");
+
+    let doc = grok_doc();
+    let proxy_url = state.proxy_service.build_proxy_urls().await.unwrap().0;
+    assert_eq!(doc["models"]["default"].as_str(), Some("cpa"));
+    let table = &doc["model"]["cpa"];
+    assert_eq!(table["model"].as_str(), Some("team/grok-4.7"));
+    assert_eq!(
+        table["base_url"].as_str(),
+        Some(format!("{proxy_url}/v1").as_str())
+    );
+    assert!(
+        table["api_key"]
+            .as_str()
+            .is_some_and(|v| v.starts_with("sk-ap-grokbuild-")),
+        "{:?}",
+        table["api_key"]
+    );
+    assert_eq!(
+        table["context_window"].as_integer(),
+        Some(crate::grok_config::DEFAULT_CONTEXT_WINDOW)
+    );
+
+    exit(&state, &AppType::GrokBuild)
+        .await
+        .expect("exit grokbuild cpa managed gateway");
+    assert_eq!(grok_tables(), vec!["mine"]);
+}
+

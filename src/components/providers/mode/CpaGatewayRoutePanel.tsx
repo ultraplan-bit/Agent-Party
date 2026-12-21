@@ -81,6 +81,13 @@ const CLAUDE_TIER_FIELDS: ReadonlyArray<{
 const CODEX_ONE_M_WINDOW = 1_000_000;
 const CODEX_ONE_M_DEFAULT_COMPACT = "900000";
 
+const APP_EXAMPLE_MODEL: Partial<Record<AppId, string>> = {
+  claude: "claude-sonnet-4-6",
+  codex: "gpt-5.4",
+  gemini: "gemini-2.5-pro",
+  grokbuild: "grok-4.7",
+};
+
 function applyClaudeModelInput(nextText: string, prevValue: string): string {
   if (hasClaudeOneMMarker(nextText)) {
     return setClaudeOneMMarker(nextText, true);
@@ -551,9 +558,10 @@ export function CpaGatewayRoutePanel({
                 }}
                 placeholder={
                   channelPrefix
-                    ? `${channelPrefix}/claude-sonnet-4-6`
+                    ? `${channelPrefix}/${APP_EXAMPLE_MODEL[app] ?? "model"}`
                     : t("cpaGateway.defaultModelPlaceholder", {
-                        defaultValue: "例如 claude-sonnet-4-6 或 prefix/model",
+                        model: APP_EXAMPLE_MODEL[app] ?? "model",
+                        defaultValue: `例如 ${APP_EXAMPLE_MODEL[app] ?? "model"} 或 prefix/model`,
                       })
                 }
                 className="min-w-0 flex-1 font-mono"

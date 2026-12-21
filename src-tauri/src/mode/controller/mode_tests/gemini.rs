@@ -229,3 +229,49 @@ async fn gemini_editor_saves_key_fields_to_the_row_and_global_edits_to_live() {
         json!("p2")
     );
 }
+
+#[tokio::test]
+#[serial]
+async fn gemini_cpa_managed_gateway_enters_and_exits() {
+    let _home = Home::new();
+    seed_gemini(GEMINI_USER_ENV, GEMINI_USER_SETTINGS);
+    let state = state_with(AppType::Gemini, &[], "").await;
+
+    crate::mode::cpa_gateway::save_cpa_agent_route_config(
+        &state.db,
+        &AppType::Gemini,
+        crate::mode::cpa_gateway::CpaAgentRouteConfig {
+            model: Some("team/gemini-2.5-pro".into()),
+            channel_prefix: Some("team".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    enter_with_route(
+        &state,
+        &AppType::Gemini,
+        Some(crate::mode::cpa_gateway::CPA_MANAGED_ROUTE_ID),
+    )
+    .await
+    .expect("enter gemini cpa managed gateway");
+
+    let env = gemini_env();
+    let proxy_url = state.proxy_service.build_proxy_urls().await.unwrap().0;
+    assert!(env.contains(&format!("GOOGLE_GEMINI_BASE_URL={proxy_url}")), "{env}");
+    assert!(env.contains("GEMINI_API_KEY=sk-ap-gemini-"), "{env}");
+    assert!(env.contains("GEMINI_MODEL=team/gemini-2.5-pro"), "{env}");
+    assert_eq!(
+        gemini_settings()["model"]["name"],
+        json!("team/gemini-2.5-pro")
+    );
+    assert_eq!(
+        gemini_settings()["security"]["auth"]["selectedType"],
+        json!("gemini-api-key")
+    );
+
+    exit(&state, &AppType::Gemini)
+        .await
+        .expect("exit gemini cpa managed gateway");
+}
+

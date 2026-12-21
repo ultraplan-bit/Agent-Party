@@ -430,6 +430,74 @@ function ProviderFormFull({
         defaultModel: geminiEditor.geminiModel,
       };
     }
+    if (appId === "opencode" && !isAnyOmoCategory) {
+      const npm = opencodeForm.opencodeNpm.toLowerCase();
+      const protocol = npm.includes("anthropic")
+        ? "anthropic"
+        : npm.includes("google")
+          ? "gemini"
+          : npm.includes("responses")
+            ? "openai_responses"
+            : "openai_chat";
+      const firstModelKey = Object.keys(opencodeForm.opencodeModels)[0];
+      const firstModelEntry = firstModelKey
+        ? opencodeForm.opencodeModels[firstModelKey]
+        : undefined;
+      const defaultModel =
+        (firstModelEntry as { modelID?: string } | undefined)?.modelID?.trim() ||
+        firstModelKey ||
+        "";
+      return {
+        protocol,
+        baseUrl: opencodeForm.opencodeBaseUrl,
+        apiKey: opencodeForm.opencodeApiKey,
+        authScheme:
+          protocol === "anthropic"
+            ? "api_key"
+            : protocol === "gemini"
+              ? "google_api_key"
+              : "bearer",
+        defaultModel,
+        extraHeaders:
+          Object.keys(opencodeForm.opencodeHeaders).length > 0
+            ? opencodeForm.opencodeHeaders
+            : undefined,
+      };
+    }
+    if (appId === "openclaw") {
+      const protocol =
+        normalizeModelTestProtocol(openclawForm.openclawApi) ?? "openai_chat";
+      const defaultModel = openclawForm.openclawModels[0]?.id?.trim() || "";
+      return {
+        protocol,
+        baseUrl: openclawForm.openclawBaseUrl,
+        apiKey: openclawForm.openclawApiKey,
+        authScheme:
+          protocol === "anthropic"
+            ? "api_key"
+            : protocol === "gemini"
+              ? "google_api_key"
+              : "bearer",
+        defaultModel,
+      };
+    }
+    if (appId === "hermes") {
+      const protocol =
+        normalizeModelTestProtocol(hermesForm.hermesApiMode) ?? "openai_chat";
+      const defaultModel = hermesForm.hermesModels[0]?.id?.trim() || "";
+      return {
+        protocol,
+        baseUrl: hermesForm.hermesBaseUrl,
+        apiKey: hermesForm.hermesApiKey,
+        authScheme:
+          protocol === "anthropic"
+            ? "api_key"
+            : protocol === "gemini"
+              ? "google_api_key"
+              : "bearer",
+        defaultModel,
+      };
+    }
     return null;
   })();
 

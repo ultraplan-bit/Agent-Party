@@ -164,7 +164,7 @@ pub fn build_cpa_managed_provider(app: &AppType, cfg: &CpaAgentRouteConfig) -> P
                 toml.push_str(&format!("model_auto_compact_token_limit = {limit}\n"));
             }
             toml.push_str(
-                "\n[model_providers.cpa]\nname = \"CPA Gateway\"\nbase_url = \"https://cpa.invalid/v1\"\nwire_api = \"responses\"\nrequires_openai_auth = true\n",
+                "\n[model_providers.cpa]\nname = \"CPA Gateway\"\nbase_url = \"https://cpa.invalid/v1\"\nwire_api = \"responses\"\n",
             );
             json!({
                 "auth": {},
@@ -172,10 +172,15 @@ pub fn build_cpa_managed_provider(app: &AppType, cfg: &CpaAgentRouteConfig) -> P
             })
         }
         AppType::GrokBuild => {
-            let model = cfg.model.as_deref().unwrap_or("grok-4");
-            let escaped_model = serde_json::to_string(model).unwrap_or_else(|_| "\"grok-4\"".into());
+            let model = cfg
+                .model
+                .as_deref()
+                .unwrap_or(crate::grok_config::DEFAULT_MODEL);
+            let escaped_model = serde_json::to_string(model)
+                .unwrap_or_else(|_| format!("\"{}\"", crate::grok_config::DEFAULT_MODEL));
+            let context_window = crate::grok_config::DEFAULT_CONTEXT_WINDOW;
             let toml = format!(
-                "[models]\ndefault = \"cpa\"\n\n[model.cpa]\nname = \"CPA Gateway\"\nmodel = {escaped_model}\nbase_url = \"https://cpa.invalid/v1\"\napi_key = \"sk-cpa-managed\"\napi_backend = \"responses\"\n"
+                "[models]\ndefault = \"cpa\"\n\n[model.cpa]\nname = \"CPA Gateway\"\nmodel = {escaped_model}\nbase_url = \"https://cpa.invalid/v1\"\napi_key = \"sk-cpa-managed\"\napi_backend = \"responses\"\ncontext_window = {context_window}\n"
             );
             json!({ "config": toml })
         }
@@ -337,6 +342,64 @@ mod tests {
         assert!(
             toml.contains("model_auto_compact_token_limit = 900000"),
             "{toml}"
+        );
+        assert!(
+            !toml.contains("requires_openai_auth"),
+            "keyless synthetic CPA provider must not set requires_openai_auth = true: {toml}"
+        );
+
+        // Must pass CodexProjection without triggering keyless_fallback_error
+        let projection = crate::live::project::codex::CodexProjection::of(
+            &crate::live::project::codex::RowInput {
+                settings: &provider.settings_config,
+                official: false,
+                proxy_injected_oauth: false,
+            },
+        )
+        .expect("Codex CPA managed provider must project cleanly");
+        assert!(matches!(
+            projection.route,
+            crate::live::project::codex::Route::Custom { .. }
+        ));
+    }
+
+    #[test]
+    fn builds_valid_grokbuild_and_gemini_managed_providers() {
+        let grok = build_cpa_managed_provider(
+            &AppType::GrokBuild,
+            &CpaAgentRouteConfig {
+                model: Some("team/grok-4.7".into()),
+                ..Default::default()
+            },
+        );
+        let grok_proj = crate::live::project::grok::GrokProjection::of(&grok.settings_config, false)
+            .expect("GrokBuild CPA managed provider must pass TOML validation");
+        assert_eq!(grok_proj.table_name(), Some("cpa"));
+        let (_, grok_table) = grok_proj.table.unwrap();
+        assert_eq!(grok_table["model"].as_str(), Some("team/grok-4.7"));
+        assert_eq!(
+            grok_table["context_window"].as_integer(),
+            Some(crate::grok_config::DEFAULT_CONTEXT_WINDOW)
+        );
+
+        let gemini = build_cpa_managed_provider(
+            &AppType::Gemini,
+            &CpaAgentRouteConfig {
+                model: Some("relay/gemini-2.5-pro".into()),
+                ..Default::default()
+            },
+        );
+        let gemini_proj = crate::live::project::gemini::GeminiProjection::of(
+            &gemini.settings_config,
+            false,
+        );
+        assert!(gemini_proj
+            .env
+            .iter()
+            .any(|(k, v)| k == "GEMINI_MODEL" && v == "relay/gemini-2.5-pro"));
+        assert_eq!(
+            gemini_proj.model_name,
+            Some(json!("relay/gemini-2.5-pro"))
         );
     }
 }

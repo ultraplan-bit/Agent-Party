@@ -19,7 +19,10 @@ import { providerSchema, type ProviderFormData } from "@/lib/schemas/provider";
 import {
   buildLocalProxyRequestOverrides,
   formatRequestOverrideObject,
+  parseBodyOverrideJson,
+  parseHeaderOverrideJson,
 } from "@/lib/requestOverrides";
+import { InlineModelConnectivityTest } from "../ModelConnectivityTest";
 import type {
   ClaudeApiKeyField,
   CodexApiFormat,
@@ -556,6 +559,34 @@ export function GrokBuildProviderForm({
                 }}
               />
             </FormItem>
+
+            <InlineModelConnectivityTest
+              target={{
+                protocol:
+                  apiFormat === "anthropic"
+                    ? "anthropic"
+                    : apiFormat === "openai_chat"
+                      ? "openai_chat"
+                      : "openai_responses",
+                baseUrl,
+                apiKey,
+                authScheme:
+                  apiFormat === "anthropic" &&
+                  anthropicAuthField === "ANTHROPIC_API_KEY"
+                    ? "api_key"
+                    : "bearer",
+                isFullUrl,
+                defaultModel: upstreamModel,
+                defaultPreset:
+                  apiFormat === "anthropic" && impersonateClaudeCode
+                    ? "claude_code"
+                    : "standard",
+                customUserAgent,
+                extraHeaders: parseHeaderOverrideJson(headersOverride).headers,
+                extraBody: parseBodyOverrideJson(bodyOverride).value,
+              }}
+              scopeKey={`grokbuild:${providerId ?? "new"}:${selectedPresetId ?? "edit"}`}
+            />
 
             <RawConfigCollapsible
               fileLabel="config.toml"

@@ -236,14 +236,28 @@ pub fn check_compatibility(
                 TargetCompatibility::unsupported("Codex 本地路由暂不支持此协议")
             }
         }
-        (AppType::Gemini, TargetMode::GlobalDirect | TargetMode::GlobalProxy) => {
+        (AppType::Gemini, TargetMode::GlobalDirect) => {
             if matches!(
                 unified.protocol,
                 ProviderProtocol::Gemini | ProviderProtocol::Official
             ) {
                 TargetCompatibility::ok()
             } else {
-                TargetCompatibility::unsupported("Gemini 仅支持 Gemini 协议或官方登录")
+                TargetCompatibility::unsupported("Gemini 直连仅支持 Gemini 协议或官方登录")
+            }
+        }
+        (AppType::Gemini, TargetMode::GlobalProxy) => {
+            if matches!(
+                unified.protocol,
+                ProviderProtocol::Gemini
+                    | ProviderProtocol::Anthropic
+                    | ProviderProtocol::OpenAiChat
+                    | ProviderProtocol::OpenAiResponses
+                    | ProviderProtocol::Official
+            ) {
+                TargetCompatibility::ok()
+            } else {
+                TargetCompatibility::unsupported("Gemini 本地路由暂不支持此协议")
             }
         }
         (AppType::GrokBuild, TargetMode::GlobalDirect | TargetMode::GlobalProxy) => {
@@ -363,7 +377,18 @@ fn infer_auth(app: &AppType, provider: &Provider) -> ProviderAuth {
         return ProviderAuth::NativeLogin;
     }
 
-    let (_, secret) = provider.resolve_usage_credentials(app);
+    let (_, mut secret) = provider.resolve_usage_credentials(app);
+    if secret.is_empty() && *app == AppType::OpenCode {
+        if let Some(s) = provider
+            .settings_config
+            .pointer("/settings/apiKey")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            secret = s.to_string();
+        }
+    }
     let auth_scheme = match app {
         AppType::Claude | AppType::ClaudeDesktop => {
             let uses_key = provider.claude_uses_api_key_field()
@@ -391,11 +416,22 @@ fn infer_auth(app: &AppType, provider: &Provider) -> ProviderAuth {
 }
 
 fn extract_base_url(app: &AppType, provider: &Provider) -> String {
-    let (url, _) = provider.resolve_usage_credentials(app);
+    let (mut url, _) = provider.resolve_usage_credentials(app);
+    if url.is_empty() && *app == AppType::OpenCode {
+        if let Some(s) = provider
+            .settings_config
+            .pointer("/settings/baseURL")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            url = s.to_string();
+        }
+    }
     url
 }
 
-fn extract_headers(_app: &AppType, provider: &Provider) -> HashMap<String, String> {
+fn extract_headers(app: &AppType, provider: &Provider) -> HashMap<String, String> {
     let mut map = HashMap::new();
     if let Some(raw) = provider
         .settings_config
@@ -424,7 +460,49 @@ fn extract_headers(_app: &AppType, provider: &Provider) -> HashMap<String, Strin
             }
         }
     }
+    if *app == AppType::Codex {
+        if let Some(toml_str) = provider
+            .settings_config
+            .get("config")
+            .and_then(Value::as_str)
+        {
+            if let Ok(doc) = toml_str.parse::<toml_edit::DocumentMut>() {
+                if let Some(selector) = doc
+                    .get("model_provider")
+                    .and_then(toml_edit::Item::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    if let Some(headers) = doc
+                        .get("model_providers")
+                        .and_then(toml_edit::Item::as_table_like)
+                        .and_then(|providers| providers.get(selector))
+                        .and_then(toml_edit::Item::as_table_like)
+                        .and_then(|table| table.get("http_headers"))
+                        .and_then(toml_edit::Item::as_table_like)
+                    {
+                        for (k, v) in headers.iter() {
+                            if let Some(s) = v.as_str() {
+                                map.insert(k.to_string(), s.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     map
+}
+
+fn first_array_model_id(models: Option<&Value>) -> Option<String> {
+    models?
+        .as_array()?
+        .first()?
+        .get("id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_string)
 }
 
 fn extract_default_model(app: &AppType, provider: &Provider) -> Option<String> {
@@ -451,9 +529,65 @@ fn extract_default_model(app: &AppType, provider: &Provider) -> Option<String> {
             .and_then(|doc| {
                 doc.get("model")
                     .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|v| !v.is_empty())
                     .map(str::to_string)
             }),
-        _ => None,
+        AppType::GrokBuild => s
+            .get("config")
+            .and_then(Value::as_str)
+            .and_then(crate::grok_config::extract_model_config)
+            .map(|cfg| cfg.model)
+            .filter(|m| !m.is_empty()),
+        AppType::OpenCode => s
+            .get("models")
+            .and_then(Value::as_object)
+            .and_then(|models| {
+                models.iter().next().map(|(k, v)| {
+                    v.get("modelID")
+                        .and_then(Value::as_str)
+                        .unwrap_or(k)
+                        .trim()
+                        .to_string()
+                })
+            })
+            .filter(|m| !m.is_empty()),
+        AppType::OpenClaw | AppType::Pi | AppType::Omp | AppType::Copilot | AppType::WorkBuddy => {
+            first_array_model_id(s.get("models"))
+        }
+        AppType::Hermes => s
+            .get("model")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_string)
+            .or_else(|| first_array_model_id(s.get("models"))),
+        AppType::Kimi => s
+            .get("models")
+            .and_then(Value::as_object)
+            .and_then(|models| {
+                models.iter().next().map(|(k, v)| {
+                    v.get("model")
+                        .and_then(Value::as_str)
+                        .unwrap_or(k)
+                        .trim()
+                        .to_string()
+                })
+            })
+            .filter(|m| !m.is_empty()),
+        AppType::Mcode | AppType::Dsh => s
+            .get("models")
+            .and_then(Value::as_object)
+            .and_then(|models| {
+                models.iter().next().map(|(k, v)| {
+                    v.get("id")
+                        .and_then(Value::as_str)
+                        .unwrap_or(k)
+                        .trim()
+                        .to_string()
+                })
+            })
+            .filter(|m| !m.is_empty()),
     }
 }
 
@@ -494,6 +628,195 @@ fn apply_auth_and_protocol_meta(
         }
         _ => {}
     }
+}
+
+fn codex_wire_api(protocol: ProviderProtocol) -> &'static str {
+    match protocol {
+        ProviderProtocol::OpenAiChat => "chat",
+        _ => "responses",
+    }
+}
+
+fn grok_api_backend(protocol: ProviderProtocol) -> &'static str {
+    match protocol {
+        ProviderProtocol::OpenAiChat => "chat",
+        _ => crate::grok_config::DEFAULT_API_BACKEND,
+    }
+}
+
+fn opencode_npm_for_protocol(protocol: ProviderProtocol) -> &'static str {
+    match protocol {
+        ProviderProtocol::Anthropic => "@ai-sdk/anthropic",
+        ProviderProtocol::Gemini => "@ai-sdk/google",
+        ProviderProtocol::Bedrock => "@ai-sdk/amazon-bedrock",
+        _ => "@ai-sdk/openai-compatible",
+    }
+}
+
+fn openclaw_api_for_protocol(protocol: ProviderProtocol) -> &'static str {
+    match protocol {
+        ProviderProtocol::Anthropic => "anthropic-messages",
+        ProviderProtocol::OpenAiResponses => "openai-responses",
+        ProviderProtocol::Gemini => "google-generative-ai",
+        ProviderProtocol::Bedrock => "bedrock-converse-stream",
+        ProviderProtocol::Mistral => "mistral-conversations",
+        _ => "openai-completions",
+    }
+}
+
+fn hermes_api_mode_for_protocol(protocol: ProviderProtocol) -> &'static str {
+    match protocol {
+        ProviderProtocol::Anthropic => "anthropic_messages",
+        ProviderProtocol::OpenAiResponses => "codex_responses",
+        ProviderProtocol::Bedrock => "bedrock_converse",
+        _ => "chat_completions",
+    }
+}
+
+fn kimi_provider_type_for_protocol(protocol: ProviderProtocol) -> &'static str {
+    match protocol {
+        ProviderProtocol::Anthropic => "anthropic",
+        ProviderProtocol::OpenAiResponses => "openai_responses",
+        ProviderProtocol::Gemini => "google-genai",
+        ProviderProtocol::Vertex => "vertexai",
+        _ => "openai",
+    }
+}
+
+fn mcode_api_for_protocol(protocol: ProviderProtocol) -> &'static str {
+    match protocol {
+        ProviderProtocol::Anthropic => "anthropic-messages",
+        ProviderProtocol::OpenAiResponses => "openai-responses",
+        _ => "openai-completions",
+    }
+}
+
+fn copilot_kind_wire_for_protocol(protocol: ProviderProtocol) -> (&'static str, &'static str) {
+    match protocol {
+        ProviderProtocol::Anthropic => ("anthropic", "messages"),
+        ProviderProtocol::OpenAiResponses => ("openai", "responses"),
+        _ => ("openai", "completions"),
+    }
+}
+
+fn build_codex_inline_headers(headers: &HashMap<String, String>) -> toml_edit::InlineTable {
+    let mut pairs: Vec<_> = headers.iter().collect();
+    pairs.sort_by_key(|(a, _)| *a);
+    let mut inline = toml_edit::InlineTable::new();
+    for (k, v) in pairs {
+        inline.insert(k.as_str(), toml_edit::Value::from(v.as_str()));
+    }
+    inline
+}
+
+fn overlay_codex_config_toml(
+    existing_toml: &str,
+    unified: &UnifiedProvider,
+    base_url: &str,
+) -> Option<String> {
+    if unified.protocol == ProviderProtocol::Official {
+        return None;
+    }
+    let mut doc = existing_toml.parse::<toml_edit::DocumentMut>().ok()?;
+    let codex_url = normalize_openai_base_url(base_url);
+    let wire_api = codex_wire_api(unified.protocol);
+
+    let selector = doc
+        .get("model_provider")
+        .and_then(toml_edit::Item::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+
+    let builtin_ids = [
+        "amazon-bedrock",
+        "amazon-bedrock-runtime",
+        "openai",
+        "ollama",
+        "lmstudio",
+    ];
+
+    let target_id = match selector {
+        Some(id) if !builtin_ids.contains(&id.as_str()) => Some(id),
+        None if !codex_url.is_empty() => {
+            doc["model_provider"] = toml_edit::value("custom");
+            Some("custom".to_string())
+        }
+        _ => None,
+    };
+
+    if let Some(id) = target_id {
+        if !doc.contains_key("model_providers") {
+            let mut providers = toml_edit::Table::new();
+            providers.set_implicit(true);
+            doc["model_providers"] = toml_edit::Item::Table(providers);
+        }
+        if let Some(providers) = doc["model_providers"].as_table_like_mut() {
+            if !providers.contains_key(&id) {
+                let mut table = toml_edit::Table::new();
+                table.insert("name", toml_edit::value(unified.name.as_str()));
+                providers.insert(&id, toml_edit::Item::Table(table));
+            }
+            if let Some(table) = providers
+                .get_mut(&id)
+                .and_then(toml_edit::Item::as_table_like_mut)
+            {
+                if !codex_url.is_empty() {
+                    table.insert("base_url", toml_edit::value(codex_url));
+                }
+                table.insert("wire_api", toml_edit::value(wire_api));
+                if !unified.connection.headers.is_empty() {
+                    table.insert(
+                        "http_headers",
+                        toml_edit::Item::Value(toml_edit::Value::InlineTable(
+                            build_codex_inline_headers(&unified.connection.headers),
+                        )),
+                    );
+                }
+            }
+        }
+    }
+
+    Some(doc.to_string())
+}
+
+fn overlay_grokbuild_config_toml(
+    existing_toml: &str,
+    unified: &UnifiedProvider,
+    base_url: &str,
+    secret: Option<&str>,
+) -> Option<String> {
+    if unified.protocol == ProviderProtocol::Official {
+        return None;
+    }
+    let mut doc = existing_toml.parse::<toml_edit::DocumentMut>().ok()?;
+    let default_name = doc
+        .get("models")
+        .and_then(toml_edit::Item::as_table_like)
+        .and_then(|models| models.get("default"))
+        .and_then(toml_edit::Item::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)?;
+    let model_table = doc
+        .get_mut("model")
+        .and_then(toml_edit::Item::as_table_like_mut)
+        .and_then(|models| models.get_mut(&default_name))
+        .and_then(toml_edit::Item::as_table_like_mut)?;
+
+    if !base_url.is_empty() {
+        model_table.insert("base_url", toml_edit::value(base_url));
+    }
+    if let Some(secret) = secret {
+        if !secret.is_empty() || model_table.contains_key("api_key") {
+            model_table.insert("api_key", toml_edit::value(secret));
+        }
+    }
+    model_table.insert(
+        "api_backend",
+        toml_edit::value(grok_api_backend(unified.protocol)),
+    );
+    Some(doc.to_string())
 }
 
 fn overlay_connection_into_app_config(
@@ -573,6 +896,13 @@ fn overlay_connection_into_app_config(
                         }
                     }
                 }
+                if let Some(existing_toml) = root.get("config").and_then(Value::as_str) {
+                    if let Some(updated_toml) =
+                        overlay_codex_config_toml(existing_toml, unified, base_url)
+                    {
+                        root.insert("config".to_string(), Value::String(updated_toml));
+                    }
+                }
             }
         }
         AppType::Gemini | AppType::Agy => {
@@ -598,7 +928,240 @@ fn overlay_connection_into_app_config(
                 }
             }
         }
-        _ => {}
+        AppType::GrokBuild => {
+            if let Some(root) = cfg.as_object_mut() {
+                if let Some(existing_toml) = root.get("config").and_then(Value::as_str) {
+                    if let Some(updated_toml) =
+                        overlay_grokbuild_config_toml(existing_toml, unified, base_url, secret)
+                    {
+                        root.insert("config".to_string(), Value::String(updated_toml));
+                    }
+                }
+            }
+        }
+        AppType::OpenCode => {
+            let is_omo = matches!(
+                unified.category.as_deref(),
+                Some("omo") | Some("omo-slim")
+            );
+            if !is_omo {
+                if let Some(root) = cfg.as_object_mut() {
+                    // 保留 OpenCode 原生 `settings` 格式（无 `npm`/`options`），不注入无关字段。
+                    if root.get("settings").is_some_and(Value::is_object)
+                        && !root.contains_key("options")
+                    {
+                        if let Some(settings_map) =
+                            root.get_mut("settings").and_then(Value::as_object_mut)
+                        {
+                            if !base_url.is_empty() {
+                                settings_map.insert(
+                                    "baseURL".to_string(),
+                                    Value::String(base_url.to_string()),
+                                );
+                            }
+                            if let Some(secret) = secret {
+                                if !secret.is_empty() || settings_map.contains_key("apiKey") {
+                                    settings_map.insert(
+                                        "apiKey".to_string(),
+                                        Value::String(secret.to_string()),
+                                    );
+                                }
+                            }
+                        }
+                    } else if root.contains_key("options") || root.contains_key("npm") {
+                        if unified.protocol != ProviderProtocol::Official
+                            && root.contains_key("npm")
+                        {
+                            root.insert(
+                                "npm".to_string(),
+                                Value::String(
+                                    opencode_npm_for_protocol(unified.protocol).to_string(),
+                                ),
+                            );
+                        }
+                        if let Some(options_map) =
+                            root.get_mut("options").and_then(Value::as_object_mut)
+                        {
+                            if !base_url.is_empty() {
+                                options_map.insert(
+                                    "baseURL".to_string(),
+                                    Value::String(base_url.to_string()),
+                                );
+                            }
+                            if let Some(secret) = secret {
+                                if !secret.is_empty() || options_map.contains_key("apiKey") {
+                                    options_map.insert(
+                                        "apiKey".to_string(),
+                                        Value::String(secret.to_string()),
+                                    );
+                                }
+                            }
+                            if !unified.connection.headers.is_empty() {
+                                let headers_obj: Map<String, Value> = unified
+                                    .connection
+                                    .headers
+                                    .iter()
+                                    .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+                                    .collect();
+                                options_map
+                                    .insert("headers".to_string(), Value::Object(headers_obj));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        AppType::OpenClaw | AppType::Pi | AppType::Omp => {
+            if let Some(root) = cfg.as_object_mut() {
+                if unified.protocol != ProviderProtocol::Official && root.contains_key("api") {
+                    root.insert(
+                        "api".to_string(),
+                        Value::String(openclaw_api_for_protocol(unified.protocol).to_string()),
+                    );
+                }
+                if !base_url.is_empty() {
+                    root.insert("baseUrl".to_string(), Value::String(base_url.to_string()));
+                }
+                if let Some(secret) = secret {
+                    if !secret.is_empty() || root.contains_key("apiKey") {
+                        root.insert("apiKey".to_string(), Value::String(secret.to_string()));
+                    }
+                }
+            }
+        }
+        AppType::Hermes => {
+            if let Some(root) = cfg.as_object_mut() {
+                if unified.protocol != ProviderProtocol::Official
+                    && root.contains_key("api_mode")
+                {
+                    root.insert(
+                        "api_mode".to_string(),
+                        Value::String(hermes_api_mode_for_protocol(unified.protocol).to_string()),
+                    );
+                }
+                if !base_url.is_empty() {
+                    root.insert("base_url".to_string(), Value::String(base_url.to_string()));
+                }
+                if let Some(secret) = secret {
+                    if !secret.is_empty() || root.contains_key("api_key") {
+                        root.insert("api_key".to_string(), Value::String(secret.to_string()));
+                    }
+                }
+            }
+        }
+        AppType::Kimi => {
+            if unified.protocol != ProviderProtocol::Official {
+                if let Some(provider_obj) = cfg
+                    .as_object_mut()
+                    .and_then(|root| root.get_mut("provider"))
+                    .and_then(Value::as_object_mut)
+                {
+                    let is_kimi_oauth = provider_obj.contains_key("oauth");
+                    if !is_kimi_oauth {
+                        if provider_obj.contains_key("type") {
+                            provider_obj.insert(
+                                "type".to_string(),
+                                Value::String(
+                                    kimi_provider_type_for_protocol(unified.protocol).to_string(),
+                                ),
+                            );
+                        }
+                        if !base_url.is_empty() {
+                            provider_obj.insert(
+                                "base_url".to_string(),
+                                Value::String(base_url.to_string()),
+                            );
+                        }
+                        if let Some(secret) = secret {
+                            if !secret.is_empty() || provider_obj.contains_key("api_key") {
+                                provider_obj.insert(
+                                    "api_key".to_string(),
+                                    Value::String(secret.to_string()),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        AppType::Mcode | AppType::Dsh => {
+            if let Some(root) = cfg.as_object_mut() {
+                if unified.protocol != ProviderProtocol::Official && root.contains_key("api") {
+                    root.insert(
+                        "api".to_string(),
+                        Value::String(mcode_api_for_protocol(unified.protocol).to_string()),
+                    );
+                }
+                let options = root
+                    .entry("options")
+                    .or_insert_with(|| Value::Object(Map::new()));
+                if let Some(options_map) = options.as_object_mut() {
+                    if !base_url.is_empty() {
+                        options_map.insert(
+                            "baseURL".to_string(),
+                            Value::String(base_url.to_string()),
+                        );
+                    }
+                    if let Some(secret) = secret {
+                        if !secret.is_empty() || options_map.contains_key("apiKey") {
+                            options_map
+                                .insert("apiKey".to_string(), Value::String(secret.to_string()));
+                        }
+                    }
+                    if !unified.connection.headers.is_empty() {
+                        let headers_obj: Map<String, Value> = unified
+                            .connection
+                            .headers
+                            .iter()
+                            .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+                            .collect();
+                        options_map.insert("headers".to_string(), Value::Object(headers_obj));
+                    }
+                }
+            }
+        }
+        AppType::Copilot => {
+            let is_official = unified.protocol == ProviderProtocol::Official
+                || cfg
+                    .get("official")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+            if !is_official {
+                if let Some(provider_obj) = cfg
+                    .as_object_mut()
+                    .and_then(|root| root.get_mut("provider"))
+                    .and_then(Value::as_object_mut)
+                {
+                    let (kind, wire) = copilot_kind_wire_for_protocol(unified.protocol);
+                    provider_obj.insert("type".to_string(), Value::String(kind.to_string()));
+                    provider_obj.insert("wireApi".to_string(), Value::String(wire.to_string()));
+                    if !base_url.is_empty() {
+                        provider_obj
+                            .insert("baseUrl".to_string(), Value::String(base_url.to_string()));
+                    }
+                    if let Some(secret) = secret {
+                        if !secret.is_empty() || provider_obj.contains_key("apiKey") {
+                            provider_obj
+                                .insert("apiKey".to_string(), Value::String(secret.to_string()));
+                        }
+                    }
+                }
+            }
+        }
+        AppType::WorkBuddy => {
+            if unified.protocol != ProviderProtocol::Official {
+                if let Some(root) = cfg.as_object_mut() {
+                    if !base_url.is_empty() {
+                        root.insert("url".to_string(), Value::String(base_url.to_string()));
+                    }
+                    if let Some(secret) = secret {
+                        if !secret.is_empty() || root.contains_key("apiKey") {
+                            root.insert("apiKey".to_string(), Value::String(secret.to_string()));
+                        }
+                    }
+                }
+            }
+        }
     }
     cfg
 }
@@ -654,34 +1217,48 @@ pub fn synthesize_app_config(unified: &UnifiedProvider, app: &AppType) -> Value 
                 return json!({ "auth": {}, "config": "" });
             }
             let codex_url = normalize_openai_base_url(base_url);
-            let wire_api = match unified.protocol {
-                ProviderProtocol::OpenAiChat => "chat",
-                _ => "responses",
-            };
-            let model_line = unified
+            let wire_api = codex_wire_api(unified.protocol);
+            let mut doc = toml_edit::DocumentMut::new();
+            if !codex_url.is_empty() {
+                doc["model_provider"] = toml_edit::value("custom");
+            }
+            if let Some(model) = unified
                 .connection
                 .default_model
                 .as_deref()
-                .filter(|m| !m.trim().is_empty())
-                .map(|m| format!("model = \"{m}\"\n"))
-                .unwrap_or_default();
-            let config_toml = if codex_url.is_empty() {
-                model_line
-            } else {
-                format!(
-                    "model_provider = \"custom\"\n{model_line}\n[model_providers.custom]\nname = \"{}\"\nbase_url = \"{codex_url}\"\nwire_api = \"{wire_api}\"\nrequires_openai_auth = true",
-                    unified.name.replace('"', "\\\"")
-                )
-            };
+                .map(str::trim)
+                .filter(|m| !m.is_empty())
+            {
+                doc["model"] = toml_edit::value(model);
+            }
+            if !codex_url.is_empty() {
+                let mut providers = toml_edit::Table::new();
+                providers.set_implicit(true);
+                let mut custom = toml_edit::Table::new();
+                custom.insert("name", toml_edit::value(unified.name.as_str()));
+                custom.insert("base_url", toml_edit::value(codex_url));
+                custom.insert("wire_api", toml_edit::value(wire_api));
+                if !unified.connection.headers.is_empty() {
+                    custom.insert(
+                        "http_headers",
+                        toml_edit::Item::Value(toml_edit::Value::InlineTable(
+                            build_codex_inline_headers(&unified.connection.headers),
+                        )),
+                    );
+                }
+                providers.insert("custom", toml_edit::Item::Table(custom));
+                doc["model_providers"] = toml_edit::Item::Table(providers);
+            }
             let auth = if secret.is_empty() {
                 json!({})
             } else {
                 json!({ "OPENAI_API_KEY": secret })
             };
-            json!({ "auth": auth, "config": config_toml })
+            json!({ "auth": auth, "config": doc.to_string() })
         }
         AppType::Gemini | AppType::Agy => {
             let mut env = Map::new();
+            let mut config = Map::new();
             if !base_url.is_empty() {
                 env.insert(
                     "GOOGLE_GEMINI_BASE_URL".into(),
@@ -691,12 +1268,17 @@ pub fn synthesize_app_config(unified: &UnifiedProvider, app: &AppType) -> Value 
             if !secret.is_empty() {
                 env.insert("GEMINI_API_KEY".into(), Value::String(secret.to_string()));
             }
-            if let Some(model) = unified.connection.default_model.as_deref() {
-                if !model.trim().is_empty() {
-                    env.insert("GEMINI_MODEL".into(), Value::String(model.to_string()));
-                }
+            if let Some(model) = unified
+                .connection
+                .default_model
+                .as_deref()
+                .map(str::trim)
+                .filter(|m| !m.is_empty())
+            {
+                env.insert("GEMINI_MODEL".into(), Value::String(model.to_string()));
+                config.insert("model".into(), json!({ "name": model }));
             }
-            json!({ "env": env, "config": {} })
+            json!({ "env": env, "config": config })
         }
         AppType::GrokBuild => {
             if unified.protocol == ProviderProtocol::Official {
@@ -706,39 +1288,56 @@ pub fn synthesize_app_config(unified: &UnifiedProvider, app: &AppType) -> Value 
                 .connection
                 .default_model
                 .as_deref()
-                .filter(|m| !m.trim().is_empty())
-                .unwrap_or("grok-code-fast-1");
-            let config = format!(
-                "[models]\ndefault = \"{model}\"\n\n[model.\"{model}\"]\nbase_url = \"{base_url}\"\napi_key = \"{secret}\"\n"
+                .map(str::trim)
+                .filter(|m| !m.is_empty())
+                .unwrap_or(crate::grok_config::DEFAULT_MODEL);
+            let mut doc = toml_edit::DocumentMut::new();
+            let mut models_table = toml_edit::Table::new();
+            models_table.insert("default", toml_edit::value(model));
+            doc["models"] = toml_edit::Item::Table(models_table);
+
+            let mut model_root = toml_edit::Table::new();
+            model_root.set_implicit(true);
+            let mut entry = toml_edit::Table::new();
+            entry.insert("name", toml_edit::value(unified.name.as_str()));
+            entry.insert("model", toml_edit::value(model));
+            entry.insert("base_url", toml_edit::value(base_url));
+            entry.insert("api_key", toml_edit::value(secret));
+            entry.insert(
+                "api_backend",
+                toml_edit::value(grok_api_backend(unified.protocol)),
             );
-            json!({ "config": config })
+            entry.insert(
+                "context_window",
+                toml_edit::value(crate::grok_config::DEFAULT_CONTEXT_WINDOW),
+            );
+            model_root.insert(model, toml_edit::Item::Table(entry));
+            doc["model"] = toml_edit::Item::Table(model_root);
+            json!({ "config": doc.to_string() })
         }
         AppType::OpenCode => {
-            let npm = match unified.protocol {
-                ProviderProtocol::Anthropic => "@ai-sdk/anthropic",
-                ProviderProtocol::Gemini => "@ai-sdk/google",
-                ProviderProtocol::Bedrock => "@ai-sdk/amazon-bedrock",
-                _ => "@ai-sdk/openai-compatible",
-            };
+            let npm = opencode_npm_for_protocol(unified.protocol);
+            let mut options = Map::new();
+            options.insert("baseURL".into(), Value::String(base_url.to_string()));
+            options.insert("apiKey".into(), Value::String(secret.to_string()));
+            if !unified.connection.headers.is_empty() {
+                let headers_obj: Map<String, Value> = unified
+                    .connection
+                    .headers
+                    .iter()
+                    .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+                    .collect();
+                options.insert("headers".into(), Value::Object(headers_obj));
+            }
             json!({
                 "npm": npm,
                 "name": unified.name,
-                "options": {
-                    "baseURL": base_url,
-                    "apiKey": secret,
-                },
+                "options": options,
                 "models": {}
             })
         }
         AppType::OpenClaw | AppType::Pi | AppType::Omp => {
-            let api = match unified.protocol {
-                ProviderProtocol::Anthropic => "anthropic-messages",
-                ProviderProtocol::OpenAiResponses => "openai-responses",
-                ProviderProtocol::Gemini => "google-generative-ai",
-                ProviderProtocol::Bedrock => "bedrock-converse-stream",
-                ProviderProtocol::Mistral => "mistral-conversations",
-                _ => "openai-completions",
-            };
+            let api = openclaw_api_for_protocol(unified.protocol);
             json!({
                 "baseUrl": base_url,
                 "apiKey": secret,
@@ -747,12 +1346,7 @@ pub fn synthesize_app_config(unified: &UnifiedProvider, app: &AppType) -> Value 
             })
         }
         AppType::Hermes => {
-            let api_mode = match unified.protocol {
-                ProviderProtocol::Anthropic => "anthropic_messages",
-                ProviderProtocol::OpenAiResponses => "codex_responses",
-                ProviderProtocol::Bedrock => "bedrock_converse",
-                _ => "chat_completions",
-            };
+            let api_mode = hermes_api_mode_for_protocol(unified.protocol);
             json!({
                 "base_url": base_url,
                 "api_key": secret,
@@ -761,13 +1355,7 @@ pub fn synthesize_app_config(unified: &UnifiedProvider, app: &AppType) -> Value 
             })
         }
         AppType::Kimi => {
-            let provider_type = match unified.protocol {
-                ProviderProtocol::Anthropic => "anthropic",
-                ProviderProtocol::OpenAiResponses => "openai_responses",
-                ProviderProtocol::Gemini => "google-genai",
-                ProviderProtocol::Vertex => "vertexai",
-                _ => "openai",
-            };
+            let provider_type = kimi_provider_type_for_protocol(unified.protocol);
             json!({
                 "provider": {
                     "type": provider_type,
@@ -778,24 +1366,27 @@ pub fn synthesize_app_config(unified: &UnifiedProvider, app: &AppType) -> Value 
             })
         }
         AppType::Mcode | AppType::Dsh => {
-            let api = match unified.protocol {
-                ProviderProtocol::Anthropic => "anthropic-messages",
-                ProviderProtocol::OpenAiResponses => "openai-responses",
-                _ => "openai-completions",
-            };
+            let api = mcode_api_for_protocol(unified.protocol);
+            let mut options = Map::new();
+            options.insert("baseURL".into(), Value::String(base_url.to_string()));
+            options.insert("apiKey".into(), Value::String(secret.to_string()));
+            if !unified.connection.headers.is_empty() {
+                let headers_obj: Map<String, Value> = unified
+                    .connection
+                    .headers
+                    .iter()
+                    .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+                    .collect();
+                options.insert("headers".into(), Value::Object(headers_obj));
+            }
             json!({
                 "api": api,
-                "baseUrl": base_url,
-                "apiKey": secret,
+                "options": options,
                 "models": {}
             })
         }
         AppType::Copilot => {
-            let (kind, wire) = match unified.protocol {
-                ProviderProtocol::Anthropic => ("anthropic", "messages"),
-                ProviderProtocol::OpenAiResponses => ("openai", "responses"),
-                _ => ("openai", "completions"),
-            };
+            let (kind, wire) = copilot_kind_wire_for_protocol(unified.protocol);
             json!({
                 "provider": {
                     "type": kind,

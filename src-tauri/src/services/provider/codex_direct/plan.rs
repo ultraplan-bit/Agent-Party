@@ -112,7 +112,7 @@ pub(crate) fn plan(
     };
 
     let official = provider.is_some_and(is_official);
-    let mut openai_route = None;
+    let openai_route = None;
     // 「暂停使用官方登录」只管代理契约：直连照常。
     let without_login = matches!(target, Target::Proxy { .. })
         && crate::settings::codex_proxy_without_official_login();
@@ -171,26 +171,11 @@ pub(crate) fn plan(
                 };
                 (route, None, auth)
             } else {
+                // 常驻/远程 CPA 通过 `experimental_bearer_token` 校验客户端访问 Key，
+                // 因此所有非官方 CPA 路由一律写 `[model_providers.custom]`（携带 `api_key`），
+                // 不能回退成不带 Key 的顶层 `openai_base_url`（否则会把本机 ChatGPT JWT 发给 CPA 导致 401）。
                 let mut proxy_table =
                     proxy_route_table_with_token(ROUTE_ID, base_url, api_key, false);
-                let client_owned = match &projection.route {
-                    Route::Custom { table, .. } => {
-                        PROXY_KEPT_CLIENT_KEYS
-                            .iter()
-                            .any(|key| table.contains_key(key))
-                            || table
-                                .get("capabilities")
-                                .and_then(|capabilities| capabilities.get("remote_compaction"))
-                                .is_some()
-                    }
-                    _ => false,
-                };
-                if !client_owned
-                    && !without_login
-                    && !crate::settings::unify_codex_session_history()
-                {
-                    openai_route = Some(base_url.to_string());
-                }
                 if let Route::Custom { table, .. } = &projection.route {
                     if table.get("name").and_then(Item::as_str) == Some("OpenAI") {
                         proxy_table.insert("name", toml_edit::value("OpenAI"));

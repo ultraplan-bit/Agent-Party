@@ -402,8 +402,10 @@ fn is_official_provider_for_test(app_type: &AppType, provider: &Provider) -> boo
     }
     match app_type {
         AppType::Codex => is_codex_official_provider(provider),
+        AppType::GrokBuild => crate::services::provider::grok_direct::is_official(provider),
         AppType::Agy => crate::services::provider::agy_direct::is_official(provider),
         AppType::Copilot => crate::services::provider::copilot_direct::is_official(provider),
+        AppType::WorkBuddy => crate::workbuddy_config::is_official_provider(provider),
         _ => false,
     }
 }
@@ -528,6 +530,7 @@ fn extract_provider_connection(
             };
             let model = settings
                 .pointer("/env/GEMINI_MODEL")
+                .or_else(|| settings.pointer("/config/model/name"))
                 .or_else(|| settings.pointer("/config/model"))
                 .and_then(Value::as_str)
                 .map(str::trim)
@@ -645,7 +648,51 @@ fn extract_provider_connection(
             let auth_scheme = default_auth_scheme(protocol);
             Ok((protocol, base_url, api_key, auth_scheme, model))
         }
-        _ => {
+        AppType::GrokBuild => {
+            let config_text = settings.get("config").and_then(Value::as_str).unwrap_or("");
+            let parsed = crate::grok_config::extract_model_config(config_text);
+            let (base_url, api_key) = provider.resolve_usage_credentials(app_type);
+            let base_url = if !base_url.is_empty() {
+                base_url
+            } else {
+                parsed
+                    .as_ref()
+                    .map(|c| c.base_url.clone())
+                    .unwrap_or_default()
+            };
+            if base_url.is_empty() {
+                return Err(AppError::localized(
+                    "model_test_base_url_missing",
+                    "无法从该 Grok Build 供应商配置中提取请求地址",
+                    "Could not extract base URL from Grok Build provider settings",
+                ));
+            }
+            let api_format = provider
+                .meta
+                .as_ref()
+                .and_then(|m| m.api_format.as_deref())
+                .or_else(|| parsed.as_ref().map(|c| c.api_backend.as_str()))
+                .unwrap_or(crate::grok_config::DEFAULT_API_BACKEND);
+            let protocol = if api_format.eq_ignore_ascii_case("anthropic") {
+                ModelConnectivityProtocol::Anthropic
+            } else if crate::codex_config::is_chat_wire_api(api_format) {
+                ModelConnectivityProtocol::OpenAiChat
+            } else {
+                ModelConnectivityProtocol::OpenAiResponses
+            };
+            let auth_scheme = if protocol == ModelConnectivityProtocol::Anthropic
+                && provider.claude_uses_api_key_field()
+            {
+                Some("api_key".to_string())
+            } else {
+                Some("bearer".to_string())
+            };
+            let model = parsed
+                .map(|c| c.model)
+                .filter(|m| !m.trim().is_empty());
+            Ok((protocol, base_url, api_key, auth_scheme, model))
+        }
+        AppType::Kimi => {
             let (base_url, api_key) = provider.resolve_usage_credentials(app_type);
             if base_url.is_empty() {
                 return Err(AppError::localized(
@@ -654,12 +701,96 @@ fn extract_provider_connection(
                     "Could not extract base URL from provider settings",
                 ));
             }
-            let api_hint = settings
+            let provider_type = settings
                 .pointer("/provider/type")
-                .or_else(|| settings.get("api"))
                 .and_then(Value::as_str)
                 .unwrap_or("");
-            let protocol = infer_protocol_from_api_hint(api_hint);
+            let protocol = infer_protocol_from_api_hint(provider_type);
+            let model = settings
+                .get("models")
+                .and_then(Value::as_object)
+                .and_then(|models| {
+                    models.iter().next().map(|(k, v)| {
+                        v.get("model")
+                            .and_then(Value::as_str)
+                            .unwrap_or(k)
+                            .trim()
+                            .to_string()
+                    })
+                })
+                .filter(|s| !s.is_empty());
+            let auth_scheme = default_auth_scheme(protocol);
+            Ok((protocol, base_url, api_key, auth_scheme, model))
+        }
+        AppType::Mcode | AppType::Dsh => {
+            let (base_url, api_key) = provider.resolve_usage_credentials(app_type);
+            if base_url.is_empty() {
+                return Err(AppError::localized(
+                    "model_test_base_url_missing",
+                    "无法从该供应商配置中提取请求地址",
+                    "Could not extract base URL from provider settings",
+                ));
+            }
+            let api = settings.get("api").and_then(Value::as_str).unwrap_or("");
+            let protocol = infer_protocol_from_api_hint(api);
+            let model = settings
+                .get("models")
+                .and_then(Value::as_object)
+                .and_then(|models| {
+                    models.iter().next().map(|(k, v)| {
+                        v.get("id")
+                            .and_then(Value::as_str)
+                            .unwrap_or(k)
+                            .trim()
+                            .to_string()
+                    })
+                })
+                .filter(|s| !s.is_empty());
+            let auth_scheme = default_auth_scheme(protocol);
+            Ok((protocol, base_url, api_key, auth_scheme, model))
+        }
+        AppType::Copilot => {
+            let (base_url, api_key) = provider.resolve_usage_credentials(app_type);
+            if base_url.is_empty() {
+                return Err(AppError::localized(
+                    "model_test_base_url_missing",
+                    "无法从该供应商配置中提取请求地址",
+                    "Could not extract base URL from provider settings",
+                ));
+            }
+            let wire_api = settings
+                .pointer("/provider/wireApi")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let kind = settings
+                .pointer("/provider/type")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let protocol = if kind.eq_ignore_ascii_case("anthropic") {
+                ModelConnectivityProtocol::Anthropic
+            } else if wire_api.eq_ignore_ascii_case("responses") {
+                ModelConnectivityProtocol::OpenAiResponses
+            } else {
+                infer_protocol_from_api_hint(kind)
+            };
+            let model = settings
+                .pointer("/models/0/id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            let auth_scheme = default_auth_scheme(protocol);
+            Ok((protocol, base_url, api_key, auth_scheme, model))
+        }
+        AppType::WorkBuddy => {
+            let (base_url, api_key) = provider.resolve_usage_credentials(app_type);
+            if base_url.is_empty() {
+                return Err(AppError::localized(
+                    "model_test_base_url_missing",
+                    "无法从该供应商配置中提取请求地址",
+                    "Could not extract base URL from provider settings",
+                ));
+            }
             let model = settings
                 .pointer("/models/0/id")
                 .or_else(|| settings.get("model"))
@@ -667,8 +798,13 @@ fn extract_provider_connection(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(str::to_string);
-            let auth_scheme = default_auth_scheme(protocol);
-            Ok((protocol, base_url, api_key, auth_scheme, model))
+            Ok((
+                ModelConnectivityProtocol::OpenAiChat,
+                base_url,
+                api_key,
+                Some("bearer".to_string()),
+                model,
+            ))
         }
     }
 }
@@ -1774,5 +1910,104 @@ mod tests {
         assert!(!result.success);
         assert_eq!(result.http_status, Some(200));
         assert!(result.error_message.unwrap().contains("model not found"));
+    }
+
+    #[test]
+    fn test_extract_provider_connection_for_all_agents() {
+        let gemini = Provider::with_id(
+            "g1".into(),
+            "Gemini".into(),
+            json!({
+                "env": {
+                    "GOOGLE_GEMINI_BASE_URL": "https://gemini.example",
+                    "GEMINI_API_KEY": "sk-gem"
+                },
+                "config": { "model": { "name": "gemini-2.5-pro" } }
+            }),
+            None,
+        );
+        let (proto, url, key, scheme, model) =
+            extract_provider_connection(&AppType::Gemini, &gemini).unwrap();
+        assert_eq!(proto, ModelConnectivityProtocol::Gemini);
+        assert_eq!(url, "https://gemini.example");
+        assert_eq!(key, "sk-gem");
+        assert_eq!(scheme.as_deref(), Some("google_api_key"));
+        assert_eq!(model.as_deref(), Some("gemini-2.5-pro"));
+
+        let grok = Provider::with_id(
+            "gr1".into(),
+            "Grok".into(),
+            json!({
+                "config": "[models]\ndefault = \"grok-4.7\"\n\n[model.\"grok-4.7\"]\nname = \"Grok\"\nmodel = \"grok-4.7\"\nbase_url = \"https://grok.example/v1\"\napi_key = \"sk-grok\"\napi_backend = \"responses\"\ncontext_window = 500000\n"
+            }),
+            None,
+        );
+        let (proto, url, key, _, model) =
+            extract_provider_connection(&AppType::GrokBuild, &grok).unwrap();
+        assert_eq!(proto, ModelConnectivityProtocol::OpenAiResponses);
+        assert_eq!(url, "https://grok.example/v1");
+        assert_eq!(key, "sk-grok");
+        assert_eq!(model.as_deref(), Some("grok-4.7"));
+
+        let copilot = Provider::with_id(
+            "cp1".into(),
+            "Copilot BYOK".into(),
+            json!({
+                "provider": {
+                    "type": "openai",
+                    "wireApi": "responses",
+                    "baseUrl": "https://byok.example/v1",
+                    "apiKey": "sk-cp"
+                },
+                "models": [{ "id": "gpt-5.4" }]
+            }),
+            None,
+        );
+        let (proto, url, key, _, model) =
+            extract_provider_connection(&AppType::Copilot, &copilot).unwrap();
+        assert_eq!(proto, ModelConnectivityProtocol::OpenAiResponses);
+        assert_eq!(url, "https://byok.example/v1");
+        assert_eq!(key, "sk-cp");
+        assert_eq!(model.as_deref(), Some("gpt-5.4"));
+
+        let kimi = Provider::with_id(
+            "k1".into(),
+            "Kimi".into(),
+            json!({
+                "provider": {
+                    "type": "anthropic",
+                    "base_url": "https://kimi.example",
+                    "api_key": "sk-kimi"
+                },
+                "models": { "m1": { "model": "kimi-k2" } }
+            }),
+            None,
+        );
+        let (proto, url, key, _, model) =
+            extract_provider_connection(&AppType::Kimi, &kimi).unwrap();
+        assert_eq!(proto, ModelConnectivityProtocol::Anthropic);
+        assert_eq!(url, "https://kimi.example");
+        assert_eq!(key, "sk-kimi");
+        assert_eq!(model.as_deref(), Some("kimi-k2"));
+
+        let mcode = Provider::with_id(
+            "mc1".into(),
+            "Mcode".into(),
+            json!({
+                "api": "openai-responses",
+                "options": {
+                    "baseURL": "https://mcode.example/v1",
+                    "apiKey": "sk-mc"
+                },
+                "models": { "gpt-5": { "id": "gpt-5-codex" } }
+            }),
+            None,
+        );
+        let (proto, url, key, _, model) =
+            extract_provider_connection(&AppType::Mcode, &mcode).unwrap();
+        assert_eq!(proto, ModelConnectivityProtocol::OpenAiResponses);
+        assert_eq!(url, "https://mcode.example/v1");
+        assert_eq!(key, "sk-mc");
+        assert_eq!(model.as_deref(), Some("gpt-5-codex"));
     }
 }

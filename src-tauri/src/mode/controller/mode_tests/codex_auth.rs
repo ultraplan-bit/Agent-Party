@@ -55,14 +55,26 @@ async fn codex_entering_the_proxy_gives_back_a_stashed_login() {
 
     enter(&state, &AppType::Codex).await.expect("enter");
     assert_eq!(codex_login_file(), Some(chatgpt_login("acct")));
-    // 还回来的登录算数：第三方路由也写成内置 openai，会话和官方同组。
+    // 还回来的登录算数：CPA 路由写 custom 表携带客户端 Key，同时 requires_openai_auth = true 保留登录态。
     let doc = codex_doc();
-    assert!(doc.get("model_provider").is_none(), "{}", codex_text());
-    assert!(doc["openai_base_url"]
+    assert_eq!(doc["model_provider"].as_str(), Some("custom"), "{}", codex_text());
+    assert!(doc.get("openai_base_url").is_none(), "{}", codex_text());
+    assert!(doc["model_providers"]["custom"]["base_url"]
         .as_str()
         .is_some_and(|url| url.starts_with("http://127.0.0.1:")));
+    assert!(
+        doc["model_providers"]["custom"]["experimental_bearer_token"]
+            .as_str()
+            .is_some_and(|v| v.starts_with("sk-ap-codex-")),
+        "{}",
+        codex_text()
+    );
+    assert_eq!(
+        doc["model_providers"]["custom"]["requires_openai_auth"].as_bool(),
+        Some(true)
+    );
 
-    // 只还一次：在 Codex 里登出后换路由，不会又被登上；没有登录就退回 custom 表。
+    // 只还一次：在 Codex 里登出后换路由，不会又被登上；没有登录时 requires_openai_auth 切为 false。
     fs::remove_file(codex_auth_path()).unwrap();
     set_route(&state, &AppType::Codex, "b")
         .await
@@ -192,8 +204,14 @@ async fn codex_paused_official_login_writes_a_login_free_custom_table() {
     set_paused(false);
     resync_codex_proxy(&state).await.expect("resume");
     let doc = codex_doc();
-    assert!(doc.get("model_provider").is_none(), "{}", codex_text());
-    assert!(doc.get("openai_base_url").is_some(), "{}", codex_text());
+    assert_eq!(doc["model_provider"].as_str(), Some("custom"), "{}", codex_text());
+    assert!(doc.get("openai_base_url").is_none(), "{}", codex_text());
+    assert_eq!(
+        doc["model_providers"]["custom"]["requires_openai_auth"].as_bool(),
+        Some(true),
+        "{}",
+        codex_text()
+    );
     exit(&state, &AppType::Codex).await.expect("exit");
 }
 

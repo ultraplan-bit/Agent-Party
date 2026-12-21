@@ -206,6 +206,54 @@ fn extract_binding_models(binding: &ProviderAppBinding, list: &mut Vec<InferredM
                 });
             }
         }
+        "opencode" => {
+            if let Some(models) = binding.app_config.get("models").and_then(Value::as_object) {
+                for (key, entry) in models {
+                    let raw = entry
+                        .get("modelID")
+                        .and_then(Value::as_str)
+                        .unwrap_or(key);
+                    push_inferred_literal(list, raw);
+                }
+            }
+        }
+        "openclaw" | "pi" | "omp" | "copilot" | "workbuddy" => {
+            if let Some(models) = binding.app_config.get("models").and_then(Value::as_array) {
+                for entry in models {
+                    if let Some(id) = entry.get("id").and_then(Value::as_str) {
+                        push_inferred_literal(list, id);
+                    }
+                }
+            }
+        }
+        "hermes" => {
+            if let Some(model) = binding.app_config.get("model").and_then(Value::as_str) {
+                push_inferred_literal(list, model);
+            }
+            if let Some(models) = binding.app_config.get("models").and_then(Value::as_array) {
+                for entry in models {
+                    if let Some(id) = entry.get("id").and_then(Value::as_str) {
+                        push_inferred_literal(list, id);
+                    }
+                }
+            }
+        }
+        "kimi" => {
+            if let Some(models) = binding.app_config.get("models").and_then(Value::as_object) {
+                for (key, entry) in models {
+                    let raw = entry.get("model").and_then(Value::as_str).unwrap_or(key);
+                    push_inferred_literal(list, raw);
+                }
+            }
+        }
+        "mcode" | "dsh" => {
+            if let Some(models) = binding.app_config.get("models").and_then(Value::as_object) {
+                for (key, entry) in models {
+                    let raw = entry.get("id").and_then(Value::as_str).unwrap_or(key);
+                    push_inferred_literal(list, raw);
+                }
+            }
+        }
         _ => {}
     }
 }
@@ -219,6 +267,17 @@ fn collect_profile_claude_models(payload: &ProfilePayload, list: &mut Vec<Inferr
             if let Some(value) = settings.get(*key) {
                 push_inferred_literal(list, value);
             }
+        }
+    }
+}
+
+fn collect_profile_codex_models(payload: &ProfilePayload, list: &mut Vec<InferredModel>) {
+    if let Some(model) = payload.models.codex.as_deref() {
+        push_inferred_literal(list, model);
+    }
+    if let Some(settings) = payload.model_settings.codex.as_ref() {
+        if let Some(review_model) = settings.get("review_model") {
+            push_inferred_literal(list, review_model);
         }
     }
 }
@@ -260,6 +319,26 @@ pub(crate) fn collect_sync_context(
                             .is_none_or(|id| id == route_id)
                         {
                             collect_profile_claude_models(
+                                &payload,
+                                ctx.inferred_models
+                                    .entry(route_id.to_string())
+                                    .or_default(),
+                            );
+                        }
+                    }
+                }
+            }
+        } else if *app == AppType::Codex {
+            if let Ok(Some(profile_id)) = db.get_applied_profile_id(app.as_str()) {
+                if let Ok(Some(profile)) = db.get_profile(&profile_id) {
+                    if let Ok(payload) = serde_json::from_str::<ProfilePayload>(&profile.payload) {
+                        if payload
+                            .providers
+                            .codex
+                            .as_deref()
+                            .is_none_or(|id| id == route_id)
+                        {
+                            collect_profile_codex_models(
                                 &payload,
                                 ctx.inferred_models
                                     .entry(route_id.to_string())

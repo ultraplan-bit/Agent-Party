@@ -461,6 +461,7 @@ export function SwitchModePanel({
 
           {isGatewayMode ? (
             <CpaGatewayRoutePanel
+              key={app}
               app={app}
               routeId={routeId}
               legacyRouteProviderName={
