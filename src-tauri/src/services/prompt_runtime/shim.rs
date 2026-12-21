@@ -106,11 +106,15 @@ pub(crate) fn is_shim_installed(app: &AppType) -> bool {
     };
     let dir = shim_dir();
     let candidates: Vec<PathBuf> = if cfg!(windows) {
-        vec![dir.join(format!("{cmd}.ps1")), dir.join(format!("{cmd}.cmd"))]
+        vec![
+            dir.join(format!("{cmd}.ps1")),
+            dir.join(format!("{cmd}.cmd")),
+            dir.join(cmd),
+        ]
     } else {
         vec![dir.join(cmd)]
     };
-    candidates.iter().any(|path| {
+    candidates.iter().all(|path| {
         fs::read_to_string(path)
             .ok()
             .is_some_and(|text| looks_owned(&text))
@@ -181,13 +185,18 @@ fn install_shim(root: &Path, cmd: &str) -> Result<(), AppError> {
     if cfg!(windows) {
         let ps1_path = dir.join(format!("{cmd}.ps1"));
         let cmd_path = dir.join(format!("{cmd}.cmd"));
+        let sh_path = dir.join(cmd);
         ensure_not_foreign(&ps1_path)?;
         ensure_not_foreign(&cmd_path)?;
+        ensure_not_foreign(&sh_path)?;
 
         let ps1_content = render_windows_ps1(cmd, &real, &cfg);
         let cmd_content = render_windows_cmd(cmd, &real, &cfg);
+        // 同时生成无扩展名 POSIX sh 脚本（LF 换行），确保 Git Bash / MSYS2 也能命中 Shim
+        let sh_content = render_unix_sh(cmd, &real, &cfg);
         write_owned_file(root, &ps1_path, &ps1_content)?;
         write_owned_file(root, &cmd_path, &cmd_content)?;
+        write_owned_file(root, &sh_path, &sh_content)?;
         ensure_windows_user_path(&dir)?;
     } else {
         let sh_path = dir.join(cmd);
@@ -224,7 +233,11 @@ fn uninstall_shim(root: &Path, cmd: &str) -> Result<(), AppError> {
         return Ok(());
     }
     let targets: Vec<PathBuf> = if cfg!(windows) {
-        vec![dir.join(format!("{cmd}.ps1")), dir.join(format!("{cmd}.cmd"))]
+        vec![
+            dir.join(format!("{cmd}.ps1")),
+            dir.join(format!("{cmd}.cmd")),
+            dir.join(cmd),
+        ]
     } else {
         vec![dir.join(cmd)]
     };
@@ -294,7 +307,8 @@ if (($mode -eq 'replace' -or $mode -eq 'strict' -or $mode -eq 'append') -and $pr
 $real = '{real_q}'\r\n\
 $cfgPath = '{cfg_q}'\r\n\
 $extra = @()\r\n\
-if ($env:{INJECTED_ENV_KEY} -ne '1' -and (Test-Path -LiteralPath $cfgPath)) {{\r\n\
+$prevInjected = $env:{INJECTED_ENV_KEY}\r\n\
+if ($prevInjected -ne '1' -and (Test-Path -LiteralPath $cfgPath)) {{\r\n\
   $mode = ''\r\n\
   $promptFile = ''\r\n\
   foreach ($line in Get-Content -LiteralPath $cfgPath -Encoding UTF8) {{\r\n\
@@ -303,9 +317,15 @@ if ($env:{INJECTED_ENV_KEY} -ne '1' -and (Test-Path -LiteralPath $cfgPath)) {{\r
   }}\r\n\
 {inject_block}\r\n\
 }}\r\n\
-$env:{INJECTED_ENV_KEY} = '1'\r\n\
-& $real @extra @args\r\n\
-exit $LASTEXITCODE\r\n"
+try {{\r\n\
+  $env:{INJECTED_ENV_KEY} = '1'\r\n\
+  & $real @extra @args\r\n\
+  $code = $LASTEXITCODE\r\n\
+}} finally {{\r\n\
+  if ($null -eq $prevInjected) {{ Remove-Item Env:{INJECTED_ENV_KEY} -ErrorAction SilentlyContinue }}\r\n\
+  else {{ $env:{INJECTED_ENV_KEY} = $prevInjected }}\r\n\
+}}\r\n\
+exit $code\r\n"
     )
 }
 
@@ -373,8 +393,9 @@ exit /b %ERRORLEVEL%\r\n"
 }
 
 pub(crate) fn render_unix_sh(cmd: &str, real: &Path, cfg: &Path) -> String {
-    let real_q = sh_single_quote(&real.to_string_lossy());
-    let cfg_q = sh_single_quote(&cfg.to_string_lossy());
+    // 统一使用正斜杠，兼容 macOS/Linux 与 Windows Git Bash / MSYS2
+    let real_q = sh_single_quote(&real.to_string_lossy().replace('\\', "/"));
+    let cfg_q = sh_single_quote(&cfg.to_string_lossy().replace('\\', "/"));
     let branch = match cmd {
         "claude" => r#"
   case "$AP_MODE" in
@@ -399,10 +420,11 @@ pub(crate) fn render_unix_sh(cmd: &str, real: &Path, cfg: &Path) -> String {
 # agent-party-prompt shim — delete this file to disable\n\
 REAL='{real_q}'\n\
 CFG='{cfg_q}'\n\
-if [ \"${INJECTED_ENV_KEY:-0}\" != \"1\" ] && [ -f \"$CFG\" ]; then\n\
+if [ \"${{{INJECTED_ENV_KEY}:-0}}\" != \"1\" ] && [ -f \"$CFG\" ]; then\n\
   AP_MODE=\"\"\n\
   AP_PROMPT_FILE=\"\"\n\
   while IFS='=' read -r k v; do\n\
+    v=\"$(printf '%s' \"$v\" | tr -d '\\r')\"\n\
     case \"$k\" in\n\
       MODE) AP_MODE=\"$v\" ;;\n\
       PROMPT_FILE) AP_PROMPT_FILE=\"$v\" ;;\n\

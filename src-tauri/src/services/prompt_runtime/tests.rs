@@ -136,19 +136,48 @@ fn pi_omp_and_opencode_sources_reflect_options() {
 
 #[test]
 fn shim_templates_include_injection_guard_and_flags() {
-    let real = Path::new("C:/Program Files/tool/claude.exe");
-    let cfg = Path::new("C:/Users/me/.agent-party/prompt-runtime/shim-env/claude.cfg");
+    let real = Path::new("C:\\Program Files\\tool\\claude.exe");
+    let cfg = Path::new("C:\\Users\\me\\.agent-party\\prompt-runtime\\shim-env\\claude.cfg");
     let ps1 = shim::render_windows_ps1("claude", real, cfg);
     assert!(ps1.contains(shim::INJECTED_ENV_KEY));
     assert!(ps1.contains("--system-prompt-file"));
     assert!(ps1.contains("--append-system-prompt-file"));
+    assert!(ps1.contains("try {"));
+    assert!(ps1.contains("} finally {"));
+    assert!(ps1.contains("Remove-Item Env:AGENT_PARTY_PROMPT_INJECTED"));
 
     let cmd = shim::render_windows_cmd("grok", real, cfg);
     assert!(cmd.contains("grok.ps1"));
 
-    let sh = shim::render_unix_sh("kimi", Path::new("/usr/local/bin/kimi"), cfg);
-    assert!(sh.contains("--agent-file"));
-    assert!(sh.contains(shim::INJECTED_ENV_KEY));
+    let sh_claude = shim::render_unix_sh("claude", real, cfg);
+    assert!(sh_claude.contains("${AGENT_PARTY_PROMPT_INJECTED:-0}"));
+    assert!(sh_claude.contains("REAL='C:/Program Files/tool/claude.exe'"));
+    assert!(sh_claude.contains("--system-prompt-file"));
+    assert!(!sh_claude.contains("\r\n"));
+
+    let sh_kimi = shim::render_unix_sh("kimi", Path::new("/usr/local/bin/kimi"), cfg);
+    assert!(sh_kimi.contains("--agent-file"));
+    assert!(sh_kimi.contains("${AGENT_PARTY_PROMPT_INJECTED:-0}"));
+
+    // 如果环境有 sh（Git Bash / POSIX shell），做真实语法检查
+    if let Ok(ver) = std::process::Command::new("sh").args(["-c", "exit 0"]).output() {
+        if ver.status.success() {
+            let dir = tempdir().unwrap();
+            for (name, script) in [("claude", sh_claude), ("kimi", sh_kimi)] {
+                let p = dir.path().join(name);
+                fs::write(&p, script).unwrap();
+                let out = std::process::Command::new("sh")
+                    .args(["-n", &p.to_string_lossy()])
+                    .output()
+                    .expect("spawn sh -n");
+                assert!(
+                    out.status.success(),
+                    "sh syntax check failed for {name}: {}",
+                    String::from_utf8_lossy(&out.stderr)
+                );
+            }
+        }
+    }
 }
 
 #[test]
