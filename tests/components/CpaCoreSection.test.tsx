@@ -312,6 +312,58 @@ describe("CPA resident core status, listen config, remote mode & logs", () => {
     );
     expect(await screen.findByText("v8.1.34")).toBeInTheDocument();
     expect(screen.getByText("v8.1.29")).toBeInTheDocument();
+
+    const closeBtn = screen.getByRole("button", { name: "关闭" });
+    fireEvent.click(closeBtn);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("triggers immediate reconnect when refreshing a disconnected remote CPA", async () => {
+    mocks.residentStatus.mockResolvedValue({
+      ...runningResident,
+      state: "error",
+      running: false,
+      mode: "remote",
+      remoteUrl: "https://cpa.remote.test",
+      pid: null,
+      lastError: "CPA management request failed (/v8/management/config: timeout)",
+      capabilities: {
+        restart: false,
+        repair: false,
+        localPluginInstall: false,
+        listenConfig: false,
+        externalKeys: false,
+        localLogFile: false,
+      },
+    });
+    mocks.getResidentServerConfig.mockResolvedValue({
+      mode: "remote",
+      listenAddress: "127.0.0.1",
+      listenPort: 8317,
+      remoteManagementUrl: "https://cpa.remote.test",
+      remoteManagementKey: "secret",
+      syncProviderPool: false,
+      drainUsageQueue: false,
+    });
+    mocks.restartResident.mockResolvedValue({
+      ...runningResident,
+      state: "running",
+      running: true,
+      mode: "remote",
+      remoteUrl: "https://cpa.remote.test",
+      pid: null,
+      lastError: null,
+    });
+
+    show();
+    expect(await screen.findByText("远程 CPA 连接异常")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "common.refresh" }));
+    await waitFor(() =>
+      expect(mocks.restartResident).toHaveBeenCalledTimes(1),
+    );
   });
 
   it("shows download progress from backend events and supports cancelling", async () => {

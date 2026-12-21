@@ -103,6 +103,11 @@ impl CpaManagementClient {
         &self.origin
     }
 
+    pub(crate) fn matches_target(&self, origin: &str, management_key: &str) -> bool {
+        let normalized = origin.trim().trim_end_matches('/');
+        self.origin == normalized && self.management_key == management_key
+    }
+
     /// Normalize and strictly validate a CPA management endpoint path.
     /// Allows `/v8/management` (and subpaths) and `/v0/management/quota` (and subpaths).
     /// Rejects path traversal, backslashes, control chars, scheme/host injections, or other prefixes.
@@ -401,10 +406,16 @@ impl CpaManagementClient {
         if let Some(payload) = body {
             req = req.json(payload);
         }
-        let response = req
-            .send()
-            .await
-            .map_err(|_| format!("CPA management request failed ({normalized})"))?;
+        let response = req.send().await.map_err(|err| {
+            let reason = if err.is_timeout() {
+                "timeout"
+            } else if err.is_connect() {
+                "connect error"
+            } else {
+                "request error"
+            };
+            format!("CPA management request failed ({normalized}: {reason})")
+        })?;
 
         let status = response.status();
         let headers = response.headers();
@@ -725,7 +736,9 @@ pub(super) fn build_remote_http_client() -> Result<reqwest::Client, String> {
     let mut builder = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(30));
+        .timeout(Duration::from_secs(30))
+        .tcp_keepalive(Duration::from_secs(30))
+        .pool_idle_timeout(Duration::from_secs(45));
     if let Some(proxy_url) = crate::proxy::http_client::get_current_proxy_url() {
         let trimmed = proxy_url.trim();
         if !trimmed.is_empty() {

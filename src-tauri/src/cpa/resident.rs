@@ -66,10 +66,32 @@ const LOG_ROTATE_BYTES: u64 = 5 * 1024 * 1024;
 const READY_TIMEOUT: Duration = Duration::from_secs(20);
 const HEALTH_POLL_INTERVAL: Duration = Duration::from_secs(2);
 const REMOTE_HEALTH_POLL_INTERVAL: Duration = Duration::from_secs(30);
+const REMOTE_HEALTH_RETRY_INTERVAL: Duration = Duration::from_secs(5);
+const REMOTE_HEALTH_MAX_RETRY_INTERVAL: Duration = Duration::from_secs(30);
+const REMOTE_HEALTH_FAILURE_THRESHOLD: u32 = 3;
 const USAGE_POLL_INTERVAL: Duration = Duration::from_secs(5);
 const HEALTHY_BACKOFF_RESET: Duration = Duration::from_secs(60);
 const MAX_RESTART_BACKOFF: Duration = Duration::from_secs(30);
 const STOP_TIMEOUT: Duration = Duration::from_secs(8);
+
+#[derive(Debug, Clone, Copy)]
+struct RemoteSupervisorTiming {
+    healthy_interval: Duration,
+    retry_interval: Duration,
+    max_retry_interval: Duration,
+    failure_threshold: u32,
+}
+
+impl Default for RemoteSupervisorTiming {
+    fn default() -> Self {
+        Self {
+            healthy_interval: REMOTE_HEALTH_POLL_INTERVAL,
+            retry_interval: REMOTE_HEALTH_RETRY_INTERVAL,
+            max_retry_interval: REMOTE_HEALTH_MAX_RETRY_INTERVAL,
+            failure_threshold: REMOTE_HEALTH_FAILURE_THRESHOLD,
+        }
+    }
+}
 
 static ACTIVE_REMOTE_CLIENT_KEYS: std::sync::OnceLock<std::sync::RwLock<HashSet<String>>> =
     std::sync::OnceLock::new();
@@ -640,6 +662,7 @@ pub struct ResidentCpaManager {
     binary_override: Option<PathBuf>,
     db: Option<Arc<Database>>,
     server_config: Arc<RwLock<CpaServerConfig>>,
+    remote_timing: RemoteSupervisorTiming,
     lifecycle_lock: Mutex<()>,
     client_keys_lock: Mutex<()>,
     state: Arc<RwLock<ResidentState>>,
@@ -675,6 +698,7 @@ impl ResidentCpaManager {
             binary_override: None,
             db: None,
             server_config: Arc::new(RwLock::new(CpaServerConfig::default())),
+            remote_timing: RemoteSupervisorTiming::default(),
             lifecycle_lock: Mutex::new(()),
             client_keys_lock: Mutex::new(()),
             state: Arc::new(RwLock::new(ResidentState::stopped())),
@@ -699,6 +723,7 @@ impl ResidentCpaManager {
             binary_override: None,
             db,
             server_config: Arc::new(RwLock::new(validated)),
+            remote_timing: RemoteSupervisorTiming::default(),
             lifecycle_lock: Mutex::new(()),
             client_keys_lock: Mutex::new(()),
             state: Arc::new(RwLock::new(ResidentState::stopped())),
@@ -713,6 +738,7 @@ impl ResidentCpaManager {
             binary_override,
             db: None,
             server_config: Arc::new(RwLock::new(CpaServerConfig::default())),
+            remote_timing: RemoteSupervisorTiming::default(),
             lifecycle_lock: Mutex::new(()),
             client_keys_lock: Mutex::new(()),
             state: Arc::new(RwLock::new(ResidentState::stopped())),
@@ -740,11 +766,18 @@ impl ResidentCpaManager {
             binary_override,
             db,
             server_config: Arc::new(RwLock::new(server_config)),
+            remote_timing: RemoteSupervisorTiming::default(),
             lifecycle_lock: Mutex::new(()),
             client_keys_lock: Mutex::new(()),
             state: Arc::new(RwLock::new(ResidentState::stopped())),
             supervisor: Mutex::new(None),
         }
+    }
+
+    #[cfg(test)]
+    fn with_remote_timing(mut self, remote_timing: RemoteSupervisorTiming) -> Self {
+        self.remote_timing = remote_timing;
+        self
     }
 
     pub fn data_dir(&self) -> PathBuf {
@@ -1494,42 +1527,45 @@ impl ResidentCpaManager {
             .clone()
             .ok_or_else(|| "Remote CPA management key is not configured".to_string())?;
 
-        let session = match connect_remote_session(&cfg, &mgmt_url, &mgmt_key).await {
-            Ok(session) => session,
-            Err(error) => {
-                let mut st = self.state.write().await;
-                st.state = "error".to_string();
-                st.live = None;
-                st.last_error = Some(error.clone());
-                return Err(error);
-            }
-        };
-
-        log::info!(
-            "Connected to remote CPA v{} at {} (plugins_supported={})",
-            session.version,
-            mgmt_url,
-            session.plugin_support
-        );
-
-        let snapshot = {
-            let mut st = self.state.write().await;
-            st.state = "running".to_string();
-            st.live = Some(session);
-            st.last_error = None;
-            st.snapshot(&root_dir, &cfg)
-        };
+        let outcome =
+            match connect_remote_session_with_existing(&cfg, &mgmt_url, &mgmt_key, None).await {
+                Ok(session) => {
+                    log::info!(
+                        "Connected to remote CPA v{} at {} (plugins_supported={})",
+                        session.version,
+                        mgmt_url,
+                        session.plugin_support
+                    );
+                    let mut st = self.state.write().await;
+                    st.state = "running".to_string();
+                    st.live = Some(session);
+                    st.last_error = None;
+                    Ok(st.snapshot(&root_dir, &cfg))
+                }
+                Err(err) => {
+                    let error = err.into_message();
+                    let mut st = self.state.write().await;
+                    st.state = "error".to_string();
+                    st.live = None;
+                    st.last_error = Some(error.clone());
+                    Err(error)
+                }
+            };
 
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
         let state_arc = self.state.clone();
         let server_cfg_arc = self.server_config.clone();
         let db_for_loop = self.db.clone();
         let root_for_loop = root_dir.clone();
+        let timing = self.remote_timing;
+        let start_in_error = outcome.is_err();
         let task = tokio::spawn(supervise_remote(
             root_for_loop,
             server_cfg_arc,
             state_arc,
             db_for_loop,
+            timing,
+            start_in_error,
             shutdown_rx,
         ));
 
@@ -1538,7 +1574,7 @@ impl ResidentCpaManager {
             task,
         });
 
-        Ok(snapshot)
+        outcome
     }
 
     async fn stop_locked_with_state(&self, next_state: &str) {
@@ -2257,32 +2293,54 @@ pub async fn test_remote_connection(
     })
 }
 
-async fn probe_remote_cpa(
-    management_url: &str,
-    management_key: &str,
-) -> Result<RemoteCpaProbe, String> {
-    let client = CpaManagementClient::new(
-        build_remote_http_client()?,
-        management_url.to_string(),
-        management_key.to_string(),
-    );
-    let resp = client.get_json("/v8/management/config").await?;
+enum RemoteProbeError {
+    Auth(String),
+    Transient(String),
+}
+
+impl RemoteProbeError {
+    fn is_auth(&self) -> bool {
+        matches!(self, Self::Auth(_))
+    }
+
+    fn into_message(self) -> String {
+        match self {
+            Self::Auth(msg) | Self::Transient(msg) => msg,
+        }
+    }
+}
+
+async fn probe_remote_cpa_with_client(
+    client: CpaManagementClient,
+) -> Result<RemoteCpaProbe, RemoteProbeError> {
+    let resp = client
+        .request_json(
+            reqwest::Method::GET,
+            "/v8/management/config",
+            None,
+            None,
+            &[("Cache-Control", "no-cache"), ("Pragma", "no-cache")],
+        )
+        .await
+        .map_err(RemoteProbeError::Transient)?;
     if resp.status == reqwest::StatusCode::UNAUTHORIZED
         || resp.status == reqwest::StatusCode::FORBIDDEN
     {
-        return Err(format!(
+        return Err(RemoteProbeError::Auth(format!(
             "Remote CPA rejected management key (HTTP {})",
             resp.status.as_u16()
-        ));
+        )));
     }
     if !resp.status.is_success() {
-        return Err(format!(
+        return Err(RemoteProbeError::Transient(format!(
             "Remote CPA /v8/management/config returned HTTP {}",
             resp.status.as_u16()
-        ));
+        )));
     }
     if !resp.body.is_object() {
-        return Err("Remote CPA /v8/management/config did not return a JSON object".into());
+        return Err(RemoteProbeError::Transient(
+            "Remote CPA /v8/management/config did not return a JSON object".into(),
+        ));
     }
     let access_keys = extract_remote_access_api_keys(&resp.body);
     let version = resp.version.unwrap_or_else(|| "v8".to_string());
@@ -2307,12 +2365,55 @@ async fn probe_remote_cpa(
     })
 }
 
-async fn connect_remote_session(
+async fn probe_remote_cpa(
+    management_url: &str,
+    management_key: &str,
+) -> Result<RemoteCpaProbe, String> {
+    let client = CpaManagementClient::new(
+        build_remote_http_client()?,
+        management_url.to_string(),
+        management_key.to_string(),
+    );
+    probe_remote_cpa_with_client(client)
+        .await
+        .map_err(RemoteProbeError::into_message)
+}
+
+async fn connect_remote_session_with_existing(
     cfg: &CpaServerConfig,
     management_url: &str,
     management_key: &str,
-) -> Result<LiveSession, String> {
-    let probe = probe_remote_cpa(management_url, management_key).await?;
+    existing_client: Option<CpaManagementClient>,
+) -> Result<LiveSession, RemoteProbeError> {
+    let probe = match existing_client {
+        Some(client) if client.matches_target(management_url, management_key) => {
+            match probe_remote_cpa_with_client(client).await {
+                Ok(probe) => probe,
+                Err(err) if err.is_auth() => return Err(err),
+                Err(_) => {
+                    // Retry once on a fresh HTTP client in case a reverse proxy / NAT silently
+                    // dropped an idle keep-alive connection from the reused pool.
+                    let fresh_http =
+                        build_remote_http_client().map_err(RemoteProbeError::Transient)?;
+                    let fresh_client = CpaManagementClient::new(
+                        fresh_http,
+                        management_url.to_string(),
+                        management_key.to_string(),
+                    );
+                    probe_remote_cpa_with_client(fresh_client).await?
+                }
+            }
+        }
+        _ => {
+            let fresh_http = build_remote_http_client().map_err(RemoteProbeError::Transient)?;
+            let fresh_client = CpaManagementClient::new(
+                fresh_http,
+                management_url.to_string(),
+                management_key.to_string(),
+            );
+            probe_remote_cpa_with_client(fresh_client).await?
+        }
+    };
     let client_key = resolve_effective_remote_client_key(
         cfg.remote_client_api_key.as_deref(),
         &probe.access_keys,
@@ -2350,14 +2451,23 @@ async fn supervise_remote(
     server_config: Arc<RwLock<CpaServerConfig>>,
     state: Arc<RwLock<ResidentState>>,
     db: Option<Arc<Database>>,
+    timing: RemoteSupervisorTiming,
+    start_in_error: bool,
     mut shutdown_rx: oneshot::Receiver<()>,
 ) {
-    let mut health_interval = tokio::time::interval(REMOTE_HEALTH_POLL_INTERVAL);
-    health_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    health_interval.tick().await;
-
     let mut usage_interval = tokio::time::interval(USAGE_POLL_INTERVAL);
     usage_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+    let threshold = timing.failure_threshold.max(1);
+    let mut consecutive_failures: u32 = if start_in_error { threshold } else { 0 };
+    let mut retry_delay = timing.retry_interval;
+    let initial_delay = if start_in_error {
+        timing.retry_interval
+    } else {
+        timing.healthy_interval
+    };
+    let probe_sleep = tokio::time::sleep(initial_delay);
+    tokio::pin!(probe_sleep);
 
     loop {
         tokio::select! {
@@ -2384,7 +2494,7 @@ async fn supervise_remote(
                     }
                 }
             }
-            _ = health_interval.tick() => {
+            _ = &mut probe_sleep => {
                 let cfg = server_config.read().await.clone();
                 if !cfg.is_remote() {
                     return;
@@ -2393,10 +2503,31 @@ async fn supervise_remote(
                     cfg.remote_management_url.clone(),
                     cfg.remote_management_key.clone(),
                 ) else {
+                    probe_sleep
+                        .as_mut()
+                        .reset(Instant::now() + timing.healthy_interval);
                     continue;
                 };
-                match connect_remote_session(&cfg, &mgmt_url, &mgmt_key).await {
+                let existing_client = state
+                    .read()
+                    .await
+                    .live
+                    .as_ref()
+                    .map(|s| s.management.clone());
+                let next_probe_delay = match connect_remote_session_with_existing(
+                    &cfg,
+                    &mgmt_url,
+                    &mgmt_key,
+                    existing_client,
+                )
+                .await
+                {
                     Ok(fresh) => {
+                        if consecutive_failures > 0 {
+                            log::info!("Remote CPA health probe recovered");
+                        }
+                        consecutive_failures = 0;
+                        retry_delay = timing.retry_interval;
                         let mut st = state.write().await;
                         let started_at = st
                             .live
@@ -2409,15 +2540,35 @@ async fn supervise_remote(
                             ..fresh
                         });
                         st.last_error = None;
+                        timing.healthy_interval
                     }
-                    Err(error) => {
-                        log::warn!("Remote CPA health probe failed: {error}");
+                    Err(err) => {
+                        let is_auth = err.is_auth();
+                        let error = err.into_message();
+                        consecutive_failures = consecutive_failures.saturating_add(1);
                         let mut st = state.write().await;
-                        st.state = "error".to_string();
-                        st.live = None;
-                        st.last_error = Some(error);
+                        let has_live = st.live.is_some();
+                        if is_auth || !has_live || consecutive_failures >= threshold {
+                            log::warn!(
+                                "Remote CPA health probe failed ({consecutive_failures}/{threshold}): {error}"
+                            );
+                            st.state = "error".to_string();
+                            st.live = None;
+                            st.last_error = Some(error);
+                            let delay = retry_delay;
+                            retry_delay = (retry_delay * 2).min(timing.max_retry_interval);
+                            delay
+                        } else {
+                            log::warn!(
+                                "Transient remote CPA health probe failure ({consecutive_failures}/{threshold}), keeping session alive and retrying soon: {error}"
+                            );
+                            timing.retry_interval
+                        }
                     }
-                }
+                };
+                probe_sleep
+                    .as_mut()
+                    .reset(Instant::now() + next_probe_delay);
             }
         }
     }
@@ -3141,5 +3292,278 @@ mod tests {
             after["observability"]["usage"]["usage-statistics-enabled"],
             false
         );
+    }
+
+    #[tokio::test]
+    async fn remote_supervisor_tolerates_transient_failures_and_recovers_after_outage() {
+        use axum::{response::IntoResponse, routing::get, Json, Router};
+        use std::sync::atomic::{AtomicU16, AtomicUsize, Ordering};
+
+        // 200 = healthy, 503 = transient outage
+        let status_code = Arc::new(AtomicU16::new(200));
+        let config_hits = Arc::new(AtomicUsize::new(0));
+        let status_for_route = status_code.clone();
+        let hits_for_route = config_hits.clone();
+
+        let app = Router::new()
+            .route(
+                "/v8/management/config",
+                get(move || {
+                    let status_for_route = status_for_route.clone();
+                    let hits_for_route = hits_for_route.clone();
+                    async move {
+                        hits_for_route.fetch_add(1, Ordering::SeqCst);
+                        let code = status_for_route.load(Ordering::SeqCst);
+                        if code == 200 {
+                            (
+                                axum::http::StatusCode::OK,
+                                [("x-cpa-version", "8.1.35")],
+                                Json(json!({ "access": { "api-keys": ["sk-remote-1"] } })),
+                            )
+                                .into_response()
+                        } else {
+                            (
+                                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                                Json(json!({ "error": "temporary outage" })),
+                            )
+                                .into_response()
+                        }
+                    }
+                }),
+            )
+            .route(
+                "/v8/management/plugins",
+                get(|| async { Json(json!({ "plugins_enabled": false, "plugins": [] })) }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let temp = tempfile::tempdir().unwrap();
+        let manager = ResidentCpaManager::with_root_and_config(
+            temp.path().join("cpa"),
+            None,
+            CpaServerConfig {
+                mode: CpaConnectionMode::Remote,
+                remote_management_url: Some(origin),
+                remote_management_key: Some("mgmt-secret".into()),
+                ..Default::default()
+            },
+        )
+        .with_remote_timing(RemoteSupervisorTiming {
+            healthy_interval: Duration::from_millis(60),
+            retry_interval: Duration::from_millis(40),
+            max_retry_interval: Duration::from_millis(80),
+            failure_threshold: 3,
+        });
+
+        let initial = manager.ensure_started().await.unwrap();
+        assert!(initial.running);
+
+        // Inject a brief transient outage: first failure (2 HTTP hits: reused + fresh retry)
+        // must NOT drop the live session.
+        let hits_before_flap = config_hits.load(Ordering::SeqCst);
+        status_code.store(503, Ordering::SeqCst);
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while config_hits.load(Ordering::SeqCst) < hits_before_flap + 2 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("supervisor should execute first failing probe");
+        // Immediately recover after 1 failed probe cycle; session must never have dropped.
+        status_code.store(200, Ordering::SeqCst);
+        let during_flap = manager.status().await;
+        assert!(
+            during_flap.running,
+            "single transient probe failure should keep remote session running: {during_flap:?}"
+        );
+        assert!(manager.management_client().await.is_ok());
+
+        // Now inject a sustained outage (>= 3 consecutive probe failures) -> transitions to error.
+        status_code.store(503, Ordering::SeqCst);
+        tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                if manager.status().await.state == "error" {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(15)).await;
+            }
+        })
+        .await
+        .expect("sustained outage should transition remote status to error");
+        assert!(!manager.status().await.running);
+
+        // Once remote comes back online, supervisor recovers automatically.
+        status_code.store(200, Ordering::SeqCst);
+        tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                if manager.status().await.running {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(15)).await;
+            }
+        })
+        .await
+        .expect("supervisor should recover automatically once remote is healthy again");
+
+        manager.stop().await.unwrap();
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn remote_supervisor_marks_auth_rejection_as_error_immediately() {
+        use axum::{response::IntoResponse, routing::get, Json, Router};
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let reject_auth = Arc::new(AtomicBool::new(false));
+        let reject_for_route = reject_auth.clone();
+
+        let app = Router::new()
+            .route(
+                "/v8/management/config",
+                get(move || {
+                    let reject_for_route = reject_for_route.clone();
+                    async move {
+                        if reject_for_route.load(Ordering::SeqCst) {
+                            (
+                                axum::http::StatusCode::UNAUTHORIZED,
+                                Json(json!({ "error": "unauthorized" })),
+                            )
+                                .into_response()
+                        } else {
+                            (
+                                axum::http::StatusCode::OK,
+                                [("x-cpa-version", "8.1.35")],
+                                Json(json!({ "access": { "api-keys": ["sk-remote-1"] } })),
+                            )
+                                .into_response()
+                        }
+                    }
+                }),
+            )
+            .route(
+                "/v8/management/plugins",
+                get(|| async { Json(json!({ "plugins_enabled": false, "plugins": [] })) }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let temp = tempfile::tempdir().unwrap();
+        let manager = ResidentCpaManager::with_root_and_config(
+            temp.path().join("cpa"),
+            None,
+            CpaServerConfig {
+                mode: CpaConnectionMode::Remote,
+                remote_management_url: Some(origin),
+                remote_management_key: Some("mgmt-secret".into()),
+                ..Default::default()
+            },
+        )
+        .with_remote_timing(RemoteSupervisorTiming {
+            healthy_interval: Duration::from_millis(40),
+            retry_interval: Duration::from_secs(60),
+            max_retry_interval: Duration::from_secs(60),
+            failure_threshold: 5,
+        });
+
+        assert!(manager.ensure_started().await.unwrap().running);
+        reject_auth.store(true, Ordering::SeqCst);
+
+        // Even with failure_threshold=5 and retry_interval=60s, a single 401 marks error immediately.
+        tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                let st = manager.status().await;
+                if st.state == "error" {
+                    assert!(st.last_error.as_deref().unwrap_or("").contains("401"));
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(15)).await;
+            }
+        })
+        .await
+        .expect("401 auth rejection should transition to error immediately");
+
+        manager.stop().await.unwrap();
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn remote_mode_starts_background_recovery_when_initial_connect_fails() {
+        use axum::{response::IntoResponse, routing::get, Json, Router};
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let ready = Arc::new(AtomicBool::new(false));
+        let ready_for_route = ready.clone();
+
+        let app = Router::new()
+            .route(
+                "/v8/management/config",
+                get(move || {
+                    let ready_for_route = ready_for_route.clone();
+                    async move {
+                        if ready_for_route.load(Ordering::SeqCst) {
+                            (
+                                axum::http::StatusCode::OK,
+                                [("x-cpa-version", "8.1.35")],
+                                Json(json!({ "access": { "api-keys": ["sk-remote-1"] } })),
+                            )
+                                .into_response()
+                        } else {
+                            (
+                                axum::http::StatusCode::BAD_GATEWAY,
+                                Json(json!({ "error": "booting" })),
+                            )
+                                .into_response()
+                        }
+                    }
+                }),
+            )
+            .route(
+                "/v8/management/plugins",
+                get(|| async { Json(json!({ "plugins_enabled": false, "plugins": [] })) }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let temp = tempfile::tempdir().unwrap();
+        let manager = ResidentCpaManager::with_root_and_config(
+            temp.path().join("cpa"),
+            None,
+            CpaServerConfig {
+                mode: CpaConnectionMode::Remote,
+                remote_management_url: Some(origin),
+                remote_management_key: Some("mgmt-secret".into()),
+                ..Default::default()
+            },
+        )
+        .with_remote_timing(RemoteSupervisorTiming {
+            healthy_interval: Duration::from_millis(50),
+            retry_interval: Duration::from_millis(30),
+            max_retry_interval: Duration::from_millis(60),
+            failure_threshold: 3,
+        });
+
+        // Initial connect fails and surfaces error to caller, while starting background recovery.
+        assert!(manager.ensure_started().await.is_err());
+        assert_eq!(manager.status().await.state, "error");
+
+        // Remote becomes healthy -> background supervisor automatically connects.
+        ready.store(true, Ordering::SeqCst);
+        tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                if manager.status().await.running {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(15)).await;
+            }
+        })
+        .await
+        .expect("background supervisor should recover after failed initial connect");
+
+        manager.stop().await.unwrap();
+        server.abort();
     }
 }

@@ -651,6 +651,9 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
                   onClick={() => {
                     reinstall.reset();
                     restartResident.reset();
+                    if (isActiveRemote && !residentRunning) {
+                      void restartResident.mutateAsync().catch(() => undefined);
+                    }
                     void status.refetch();
                     void resident.refetch();
                     void serverConfigQuery.refetch();
@@ -659,7 +662,9 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
                   <RotateCw
                     className={cn(
                       "h-3.5 w-3.5",
-                      (status.isFetching || resident.isFetching) &&
+                      (status.isFetching ||
+                        resident.isFetching ||
+                        restartResident.isPending) &&
                         "animate-spin",
                     )}
                   />
@@ -1224,9 +1229,14 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
 
       {!isActiveRemote && (
         <Dialog open={versionDialogOpen} onOpenChange={setVersionDialogOpen}>
-          <DialogContent className="max-w-lg">
+          <DialogContent
+            className="max-w-lg"
+            showCloseButton
+            dismissOnOutsideClick
+            closeLabel={t("common.close", { defaultValue: "关闭" })}
+          >
             <DialogHeader>
-              <div className="flex items-center justify-between gap-2 pr-6">
+              <div className="flex items-center justify-between gap-2 pr-8">
                 <DialogTitle>
                   {t("cpaCore.update.dialogTitle", {
                     defaultValue: "选择本地 CPA 内核版本",
