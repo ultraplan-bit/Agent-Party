@@ -10,27 +10,232 @@ pub fn launch_terminal(
         return Err("Resume command is empty".to_string());
     }
 
-    if !cfg!(target_os = "macos") {
-        return Err("Terminal resume is only supported on macOS".to_string());
+    #[cfg(target_os = "windows")]
+    {
+        let _ = custom_config;
+        return launch_windows_resume_terminal(target, command, cwd);
     }
 
-    match target {
-        "terminal" => launch_macos_terminal(command, cwd),
-        "iTerm" | "iterm" => launch_iterm(command, cwd),
-        "ghostty" => launch_ghostty(command, cwd),
-        "kitty" => launch_kitty(command, cwd),
-        #[cfg(target_os = "macos")]
-        "otty" => launch_otty(command, cwd),
-        "wezterm" => launch_wezterm(command, cwd),
-        "kaku" => launch_kaku(command, cwd),
-        "alacritty" => launch_alacritty(command, cwd),
-        #[cfg(unix)]
-        "warp" => launch_warp(command, cwd),
-        "custom" => launch_custom(command, cwd, custom_config),
-        _ => Err(format!("Unsupported terminal target: {target}")),
+    #[cfg(target_os = "linux")]
+    {
+        let _ = custom_config;
+        return launch_linux_resume_terminal(target, command, cwd);
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        match target {
+            "terminal" => launch_macos_terminal(command, cwd),
+            "iTerm" | "iterm" => launch_iterm(command, cwd),
+            "ghostty" => launch_ghostty(command, cwd),
+            "kitty" => launch_kitty(command, cwd),
+            "otty" => launch_otty(command, cwd),
+            "wezterm" => launch_wezterm(command, cwd),
+            "kaku" => launch_kaku(command, cwd),
+            "alacritty" => launch_alacritty(command, cwd),
+            "warp" => launch_warp(command, cwd),
+            "custom" => launch_custom(command, cwd, custom_config),
+            _ => Err(format!("Unsupported terminal target: {target}")),
+        }
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    {
+        let _ = (target, cwd, custom_config);
+        Err("Terminal resume is not supported on this platform".to_string())
     }
 }
 
+#[cfg(target_os = "windows")]
+fn launch_windows_resume_terminal(
+    target: &str,
+    command: &str,
+    cwd: Option<&str>,
+) -> Result<(), String> {
+    use crate::tool_runtime::environment::{effective_path_string, merge_path_segments_win};
+    use crate::tool_runtime::shell::CREATE_NO_WINDOW;
+    use std::os::windows::process::CommandExt;
+    use std::process::Stdio;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    let bat_file = std::env::temp_dir().join(format!(
+        "agent_party_resume_{}_{seq}.bat",
+        std::process::id()
+    ));
+
+    let mut envs: Vec<(&str, String)> = Vec::new();
+    let cwd_block = match cwd.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(dir) if dir.is_ascii() => {
+            let escaped = escape_windows_batch_value(dir);
+            if dir.starts_with(r"\\") {
+                format!("pushd \"{escaped}\" || exit /b 1\r\n")
+            } else {
+                format!("cd /d \"{escaped}\" || exit /b 1\r\n")
+            }
+        }
+        Some(dir) => {
+            envs.push(("AGENT_PARTY_RESUME_CWD", dir.to_string()));
+            if dir.starts_with(r"\\") {
+                "pushd \"%AGENT_PARTY_RESUME_CWD%\" || exit /b 1\r\nset \"AGENT_PARTY_RESUME_CWD=\"\r\n"
+                    .to_string()
+            } else {
+                "cd /d \"%AGENT_PARTY_RESUME_CWD%\" || exit /b 1\r\nset \"AGENT_PARTY_RESUME_CWD=\"\r\n"
+                    .to_string()
+            }
+        }
+        None => String::new(),
+    };
+
+    // 单个简单命令加 `call` 确保 npm `.cmd`（如 codex.cmd）执行完后能回到脚本清理自身
+    let run_line = if command.contains(['&', '|', ';', '\n', '\r']) {
+        command.to_string()
+    } else {
+        format!("call {command}")
+    };
+
+    let content = format!(
+        "@echo off\r\n{cwd_block}{run_line}\r\ndel \"%~f0\" >nul 2>&1\r\n"
+    );
+    std::fs::write(&bat_file, content).map_err(|e| format!("Failed to write launcher batch: {e}"))?;
+
+    let mut effective_path = effective_path_string();
+    let local_bin = crate::config::get_home_dir().join(".local").join("bin");
+    if let Some(dir) = local_bin.to_str() {
+        if local_bin.join("claude.exe").is_file() && !dir.contains(';') {
+            effective_path = merge_path_segments_win(&[&effective_path, dir]);
+        }
+    }
+
+    let bat_path = bat_file.to_string_lossy().into_owned();
+    let ps_cmd = format!("& '{}'", bat_path.replace('\'', "''"));
+    let pwsh = if std::env::split_paths(&effective_path)
+        .filter(|d| !d.as_os_str().is_empty())
+        .any(|d| std::fs::symlink_metadata(d.join("pwsh.exe")).is_ok())
+    {
+        "pwsh"
+    } else {
+        "powershell"
+    };
+
+    let run_start = |args: &[&str], label: &str| -> Result<(), String> {
+        let mut cmd = Command::new("cmd");
+        cmd.arg("/C")
+            .arg("start")
+            .args(args)
+            .env("PATH", &effective_path)
+            .envs(envs.iter().map(|(k, v)| (*k, v.as_str())))
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let status = cmd
+            .status()
+            .map_err(|e| format!("Failed to launch {label}: {e}"))?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(format!("{label} exited with code {:?}", status.code()))
+        }
+    };
+
+    let terminal = if target == "terminal" { "cmd" } else { target };
+    let primary = match terminal {
+        "powershell" => run_start(&[pwsh, "-NoExit", "-Command", &ps_cmd], "PowerShell"),
+        "wt" => run_start(&["wt", "cmd", "/K", &bat_path], "Windows Terminal"),
+        _ => run_start(&["cmd", "/K", &bat_path], "cmd"),
+    };
+
+    let result = if primary.is_err() && terminal != "cmd" {
+        run_start(&["cmd", "/K", &bat_path], "cmd")
+    } else {
+        primary
+    };
+
+    if result.is_err() {
+        let _ = std::fs::remove_file(&bat_file);
+    }
+    result
+}
+
+#[cfg(target_os = "windows")]
+fn escape_windows_batch_value(value: &str) -> String {
+    value
+        .replace('^', "^^")
+        .replace('%', "%%")
+        .replace('&', "^&")
+        .replace('|', "^|")
+        .replace('<', "^<")
+        .replace('>', "^>")
+        .replace('(', "^(")
+        .replace(')', "^)")
+}
+
+#[cfg(target_os = "linux")]
+fn launch_linux_resume_terminal(
+    target: &str,
+    command: &str,
+    cwd: Option<&str>,
+) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    let script_file = std::env::temp_dir().join(format!(
+        "agent_party_resume_{}_{seq}.sh",
+        std::process::id()
+    ));
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".to_string());
+    let cd_line = match cwd.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(dir) => format!("cd {} || exit 1\n", shell_escape(dir)),
+        None => String::new(),
+    };
+    let script_path_quoted = shell_escape(&script_file.to_string_lossy());
+    let content = format!(
+        "#!/usr/bin/env sh\ntrap 'rm -f -- {script_path_quoted}' EXIT\n{cd_line}{command}\nrm -f -- {script_path_quoted}\nexec {}\n",
+        shell_escape(&shell)
+    );
+    std::fs::write(&script_file, content).map_err(|e| format!("Failed to write launcher script: {e}"))?;
+    std::fs::set_permissions(&script_file, std::fs::Permissions::from_mode(0o700))
+        .map_err(|e| format!("Failed to chmod launcher script: {e}"))?;
+
+    let defaults: [(&str, &[&str]); 6] = [
+        ("gnome-terminal", &["--"]),
+        ("konsole", &["-e"]),
+        ("xfce4-terminal", &["-e"]),
+        ("alacritty", &["-e"]),
+        ("kitty", &["-e"]),
+        ("ghostty", &["-e"]),
+    ];
+    let mut candidates: Vec<(&str, &[&str])> = Vec::new();
+    if let Some(found) = defaults.iter().find(|(name, _)| *name == target) {
+        candidates.push(*found);
+    }
+    for item in defaults {
+        if !candidates.iter().any(|(name, _)| *name == item.0) {
+            candidates.push(item);
+        }
+    }
+
+    let mut last_err = "No supported Linux terminal emulator found".to_string();
+    for (term, args) in candidates {
+        match Command::new(term)
+            .args(args)
+            .arg("sh")
+            .arg(&script_file)
+            .spawn()
+        {
+            Ok(_) => return Ok(()),
+            Err(e) => last_err = format!("Failed to launch {term}: {e}"),
+        }
+    }
+    let _ = std::fs::remove_file(&script_file);
+    Err(last_err)
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn launch_macos_terminal(command: &str, cwd: Option<&str>) -> Result<(), String> {
     let full_command = build_shell_command(command, cwd);
     let escaped = escape_osascript(&full_command);
@@ -153,6 +358,7 @@ fn is_executable_file(path: &std::path::Path) -> bool {
         .unwrap_or(false)
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn launch_iterm(command: &str, cwd: Option<&str>) -> Result<(), String> {
     let full_command = build_shell_command(command, cwd);
     let escaped = escape_osascript(&full_command);
@@ -180,6 +386,7 @@ end tell"#
     }
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn launch_ghostty(command: &str, cwd: Option<&str>) -> Result<(), String> {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
 
@@ -214,6 +421,7 @@ fn launch_ghostty(command: &str, cwd: Option<&str>) -> Result<(), String> {
     }
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn launch_kitty(command: &str, cwd: Option<&str>) -> Result<(), String> {
     let full_command = build_shell_command(command, cwd);
 
@@ -239,6 +447,7 @@ fn launch_kitty(command: &str, cwd: Option<&str>) -> Result<(), String> {
     }
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn launch_wezterm(command: &str, cwd: Option<&str>) -> Result<(), String> {
     // wezterm start --cwd ... -- command
     // To invoke via `open`, we use `open -na "WezTerm" --args start ...`
@@ -256,6 +465,7 @@ fn launch_wezterm(command: &str, cwd: Option<&str>) -> Result<(), String> {
     }
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn launch_kaku(command: &str, cwd: Option<&str>) -> Result<(), String> {
     // Kaku is a WezTerm-derived terminal and keeps a compatible `start` entrypoint.
     let args = build_wezterm_compatible_args("Kaku", command, cwd);
@@ -272,11 +482,13 @@ fn launch_kaku(command: &str, cwd: Option<&str>) -> Result<(), String> {
     }
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn build_wezterm_compatible_args(app_name: &str, command: &str, cwd: Option<&str>) -> Vec<String> {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
     build_wezterm_compatible_args_with_shell(app_name, command, cwd, &shell)
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn build_wezterm_compatible_args_with_shell(
     app_name: &str,
     command: &str,
@@ -346,6 +558,7 @@ fn launch_warp(command: &str, cwd: Option<&str>) -> Result<(), String> {
     }
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn launch_alacritty(command: &str, cwd: Option<&str>) -> Result<(), String> {
     // Alacritty: open -na Alacritty --args --working-directory ... -e shell -c command
     let full_command = build_shell_command(command, None);
@@ -375,6 +588,7 @@ fn launch_alacritty(command: &str, cwd: Option<&str>) -> Result<(), String> {
     }
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn launch_custom(
     command: &str,
     cwd: Option<&str>,
@@ -417,6 +631,7 @@ fn launch_custom(
     }
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn build_shell_command(command: &str, cwd: Option<&str>) -> String {
     match cwd {
         Some(dir) if !dir.trim().is_empty() => {
@@ -438,6 +653,7 @@ pub(crate) fn shell_escape(value: &str) -> String {
     format!("'{}'", value.replace('\'', r"'\''"))
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn escape_osascript(value: &str) -> String {
     value.replace('\\', "\\\\").replace('"', "\\\"")
 }

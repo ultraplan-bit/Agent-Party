@@ -16,6 +16,7 @@ pub use shutdown::{
     cleanup_before_exit, destroy_single_instance_lock, restart_process,
     save_window_state_before_exit,
 };
+pub mod agent_runtime;
 mod agy_config;
 #[cfg(all(test, unix))]
 mod agy_smoke_tests;

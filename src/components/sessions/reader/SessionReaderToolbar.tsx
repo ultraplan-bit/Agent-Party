@@ -2,6 +2,7 @@ import { memo, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ArrowDown,
+  ArrowRightLeft,
   ArrowUp,
   Search,
   SlidersHorizontal,
@@ -9,6 +10,7 @@ import {
   PanelRight,
   Download,
 } from "lucide-react";
+import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -20,7 +22,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { fieldClass } from "@/components/ui/input";
 import { useSessionUsageSummary } from "@/lib/query/usage";
 import { cn } from "@/lib/utils";
-import type { SessionMeta, TurnIndex } from "@/types";
+import type { SessionLineage, SessionMeta, TurnIndex } from "@/types";
 import {
   fmtInt,
   formatTokensCompact,
@@ -29,7 +31,7 @@ import {
   parseFiniteNumber,
 } from "@/components/usage/format";
 import { sessionMenuItemClass } from "../SessionItem";
-import { formatClock, formatShortDateTime } from "../utils";
+import { formatClock, formatShortDateTime, isSessionAppId } from "../utils";
 import { useReaderT } from "./i18n";
 import { PathChip } from "./PathChip";
 import { formatDuration } from "./toolSummary";
@@ -88,6 +90,8 @@ export interface SessionReaderToolbarProps {
   onStepFind: (delta: number) => void;
   /** 导出为 Markdown 文件（和查找、显示选项放在同一行） */
   onExportMarkdown: () => void;
+  lineage?: SessionLineage | null;
+  onNavigateToSession?: (providerId: string, sessionId: string) => void;
 }
 
 /**
@@ -152,6 +156,8 @@ export const SessionReaderToolbar = memo(function SessionReaderToolbar({
   onFindQueryChange,
   onStepFind,
   onExportMarkdown,
+  lineage,
+  onNavigateToSession,
 }: SessionReaderToolbarProps) {
   const { t } = useTranslation();
   const rt = useReaderT();
@@ -403,6 +409,65 @@ export const SessionReaderToolbar = memo(function SessionReaderToolbar({
           <span className="min-w-0 [overflow-wrap:anywhere]">{model}</span>
         )}
         <SessionUsageSummary session={session} />
+        {lineage && lineage.threadHops.length > 0 && (
+          <span
+            aria-label={t("sessionManager.handoff.threadChainLabel", {
+              defaultValue: "跨 Agent 任务链",
+            })}
+            className="inline-flex flex-wrap items-center gap-1 rounded-full border border-border bg-subtle/70 px-2 py-0.5 text-caption"
+          >
+            <ArrowRightLeft className="h-3 w-3 text-fg-3" />
+            {(() => {
+              // 还原任务链上的去重有序节点序列：第一跳的源 + 每一跳的目标
+              const nodes: Array<{
+                provider: string;
+                sessionId: string;
+                key: string;
+              }> = [];
+              const first = lineage.threadHops[0];
+              nodes.push({
+                provider: first.sourceProvider,
+                sessionId: first.sourceSessionId,
+                key: `start-${first.id}`,
+              });
+              for (const hop of lineage.threadHops) {
+                if (hop.targetSessionId) {
+                  nodes.push({
+                    provider: hop.targetProvider,
+                    sessionId: hop.targetSessionId,
+                    key: hop.id,
+                  });
+                }
+              }
+              return nodes.map((node, index) => {
+                const isCurrent =
+                  node.provider === session.providerId &&
+                  node.sessionId === session.sessionId;
+                const label = isSessionAppId(node.provider)
+                  ? APP_DISPLAY_NAME[node.provider]
+                  : node.provider;
+                return (
+                  <span key={node.key} className="inline-flex items-center gap-1">
+                    {index > 0 && <span className="text-fg-3">→</span>}
+                    {isCurrent ? (
+                      <span className="font-medium text-fg-1">{label}</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onNavigateToSession?.(node.provider, node.sessionId)
+                        }
+                        className="text-fg-2 underline-offset-2 hover:text-fg-1 hover:underline"
+                      >
+                        {label}
+                      </button>
+                    )}
+                  </span>
+                );
+              });
+            })()}
+          </span>
+        )}
       </div>
 
       {noResumeReason && (

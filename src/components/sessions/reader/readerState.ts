@@ -100,4 +100,6 @@ export interface SessionReaderProps {
   onOpenTerminalSettings: () => void;
   onReload: () => void;
   onDelete: () => void;
+  onRefreshSessions?: () => Promise<unknown> | void;
+  onNavigateToSession?: (providerId: string, sessionId: string) => void;
 }

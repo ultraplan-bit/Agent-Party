@@ -24,7 +24,7 @@ import type { SessionMeta } from "@/types";
 import { useVisibleAppIds } from "@/components/mcp/useVisibleAppIds";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { extractErrorMessage } from "@/utils/errorUtils";
-import { isMac } from "@/lib/platform";
+import { isLinux, isMac, isWindows } from "@/lib/platform";
 import { useSessionTranscript } from "@/lib/query/sessions";
 import {
   canDeleteSession,
@@ -317,11 +317,30 @@ export function useSessionManagerState(appId: string) {
   }, [sessions]);
 
   const terminalName = useMemo(() => {
-    if (!isMac()) return null;
-    const value = settings?.preferredTerminal || "terminal";
-    const key = `settings.terminal.options.macos.${value}`;
-    const label = t(key);
-    return label === key ? value : label;
+    if (isMac()) {
+      const value = settings?.preferredTerminal || "terminal";
+      const key = `settings.terminal.options.macos.${value}`;
+      const label = t(key);
+      return label === key ? value : label;
+    }
+    if (isWindows()) {
+      const value = settings?.preferredTerminal || "cmd";
+      const key = `settings.terminal.options.windows.${value}`;
+      const label = t(key);
+      return label === key ? value : label;
+    }
+    if (isLinux()) {
+      const value = settings?.preferredTerminal || "gnome-terminal";
+      const keyMap: Record<string, string> = {
+        "gnome-terminal": "gnomeTerminal",
+        "xfce4-terminal": "xfce4Terminal",
+      };
+      const optKey = keyMap[value] ?? value;
+      const key = `settings.terminal.options.linux.${optKey}`;
+      const label = t(key);
+      return label === key ? value : label;
+    }
+    return null;
   }, [settings?.preferredTerminal, t]);
   const selectedSessions = useMemo(
     () =>

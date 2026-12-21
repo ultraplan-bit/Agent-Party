@@ -23,6 +23,8 @@ export function SessionManagerPage({
   );
   const {
     availableApps,
+    refetch,
+    sessions,
     readerKey,
     setReaderKey,
     whereOpen,
@@ -89,6 +91,26 @@ export function SessionManagerPage({
             onOpenTerminalSettings={onOpenTerminalSettings ?? (() => undefined)}
             onReload={() => void reloadMessages()}
             onDelete={() => openDelete([readerSession], "reader")}
+            onRefreshSessions={() => refetch()}
+            onNavigateToSession={(providerId, sessionId) => {
+              const findMatch = (list: typeof sessions) =>
+                list.find(
+                  (item) =>
+                    item.providerId === providerId &&
+                    item.sessionId === sessionId,
+                );
+              const existing = findMatch(sessions);
+              if (existing) {
+                setReaderKey(getSessionKey(existing));
+                return;
+              }
+              void refetch().then((res) => {
+                const found = findMatch(res.data ?? []);
+                if (found) {
+                  setReaderKey(getSessionKey(found));
+                }
+              });
+            }}
           />
         )}
 

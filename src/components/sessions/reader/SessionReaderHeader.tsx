@@ -59,6 +59,7 @@ export interface SessionReaderHeaderProps {
   onOpenTerminalSettings: () => void;
   onReload: () => void;
   onDelete: () => void;
+  handoffAction?: ReactNode;
 }
 
 export const SessionReaderHeader = memo(function SessionReaderHeader({
@@ -81,6 +82,7 @@ export const SessionReaderHeader = memo(function SessionReaderHeader({
   onOpenTerminalSettings,
   onReload,
   onDelete,
+  handoffAction,
 }: SessionReaderHeaderProps) {
   const { t } = useTranslation();
   const rt = useReaderT();
@@ -419,6 +421,7 @@ export const SessionReaderHeader = memo(function SessionReaderHeader({
               </button>
             </HoverTip>
           </div>
+          {handoffAction}
           {resume}
           {moreMenu}
         </>

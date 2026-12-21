@@ -1,11 +1,19 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   ContentRef,
+  ForkSessionResult,
+  HandoffExecuteRequest,
+  HandoffExecuteResult,
+  HandoffPreview,
+  HandoffPreviewRequest,
+  HandoffRuntimeEvent,
   ImageRef,
   SessionContentSearchResult,
   SessionIndexStatus,
+  SessionLineage,
   SessionMessage,
   SessionMeta,
+  TargetHandoffCapability,
   TranscriptChunk,
 } from "@/types";
 
@@ -151,6 +159,56 @@ export const sessionsApi = {
       command,
       cwd,
       customConfig,
+    });
+  },
+
+  async getHandoffTargets(): Promise<TargetHandoffCapability[]> {
+    return await invoke("get_handoff_targets");
+  },
+
+  async previewHandoff(
+    request: HandoffPreviewRequest,
+  ): Promise<HandoffPreview> {
+    return await invoke("preview_session_handoff", { request });
+  },
+
+  async executeHandoff(
+    request: HandoffExecuteRequest,
+    onEvent?: (event: HandoffRuntimeEvent) => void,
+  ): Promise<HandoffExecuteResult> {
+    const channel = new Channel<HandoffRuntimeEvent>();
+    channel.onmessage = (event) => onEvent?.(event);
+    return await invoke("execute_session_handoff", {
+      request,
+      onEvent: channel,
+    });
+  },
+
+  async cancelHandoff(handoffId: string): Promise<boolean> {
+    return await invoke("cancel_session_handoff", { handoffId });
+  },
+
+  async forkInTerminal(options: {
+    providerId: string;
+    sessionId: string;
+    sourcePath?: string | null;
+    cwd?: string | null;
+  }): Promise<ForkSessionResult> {
+    return await invoke("fork_session_in_terminal", {
+      providerId: options.providerId,
+      sessionId: options.sessionId,
+      sourcePath: options.sourcePath ?? null,
+      cwd: options.cwd ?? null,
+    });
+  },
+
+  async getHandoffLineage(
+    providerId: string,
+    sessionId: string,
+  ): Promise<SessionLineage> {
+    return await invoke("get_session_handoff_lineage", {
+      providerId,
+      sessionId,
     });
   },
 };

@@ -301,3 +301,386 @@ pub async fn export_session_markdown<R: tauri::Runtime>(
     crate::config::write_text_file(&path, &content)?;
     Ok(Some(path.to_string_lossy().into_owned()))
 }
+
+// ─── 跨 Agent 会话转移（无文件结构化协议直连 + 逻辑任务链） ─────────────────
+
+/// 探测支持的跨 Agent 交接目标及其本机 CLI 就绪状态（V1: Claude Code / Codex）。
+#[tauri::command]
+pub async fn get_handoff_targets(
+) -> Result<Vec<crate::agent_runtime::TargetHandoffCapability>, String> {
+    tauri::async_runtime::spawn_blocking(crate::agent_runtime::supported_handoff_targets)
+        .await
+        .map_err(|e| format!("Failed to probe handoff targets: {e}"))
+}
+
+/// 预览交接上下文（纯内存预算裁剪 + 可选 600ms 只读 Git 快照，不发模型请求）。
+#[tauri::command]
+pub async fn preview_session_handoff(
+    request: session_manager::handoff::HandoffPreviewRequest,
+) -> Result<session_manager::handoff::HandoffPreview, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        session_manager::handoff::preview_handoff(&request)
+    })
+    .await
+    .map_err(|e| format!("Failed to build handoff preview: {e}"))?
+}
+
+/// 读取指定会话的上下游交接互链。
+#[tauri::command]
+pub async fn get_session_handoff_lineage(
+    providerId: String,
+    sessionId: String,
+) -> Result<session_manager::handoff::SessionLineage, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        session_manager::handoff::get_session_lineage(&providerId, &sessionId)
+    })
+    .await
+    .map_err(|e| format!("Failed to load handoff lineage: {e}"))?
+}
+
+/// 取消正在进行中的跨 Agent 会话交接，立即终止子进程。
+#[tauri::command]
+pub async fn cancel_session_handoff(handoffId: String) -> Result<bool, String> {
+    Ok(crate::agent_runtime::cancel_handoff(&handoffId))
+}
+
+/// 原生同 Agent 派生分支会话（Paradev Fork：复制对话不复制文件），并在用户首选终端启动。
+#[tauri::command]
+pub async fn fork_session_in_terminal(
+    providerId: String,
+    sessionId: String,
+    sourcePath: Option<String>,
+    cwd: Option<String>,
+) -> Result<session_manager::handoff::ForkSessionResult, String> {
+    let command = crate::agent_runtime::native_fork_command(
+        &providerId,
+        &sessionId,
+        sourcePath.as_deref(),
+    )
+    .ok_or_else(|| format!("Native session fork is not supported for {providerId}"))?;
+
+    let target = resolve_preferred_session_terminal();
+    let launch_cmd = command.clone();
+    let launch_cwd = cwd.clone();
+    let (terminal_launched, terminal_error) = match tauri::async_runtime::spawn_blocking(move || {
+        session_manager::terminal::launch_terminal(&target, &launch_cmd, launch_cwd.as_deref(), None)
+    })
+    .await
+    {
+        Ok(Ok(())) => (true, None),
+        Ok(Err(e)) => (false, Some(e)),
+        Err(e) => (false, Some(format!("Failed to launch terminal: {e}"))),
+    };
+
+    Ok(session_manager::handoff::ForkSessionResult {
+        command,
+        terminal_launched,
+        terminal_error,
+    })
+}
+
+fn resolve_preferred_session_terminal() -> String {
+    let preferred = crate::settings::get_preferred_terminal();
+    match preferred.as_deref() {
+        Some("iterm2") => "iterm".to_string(),
+        Some(t) => t.to_string(),
+        None => {
+            if cfg!(target_os = "windows") {
+                "cmd".to_string()
+            } else if cfg!(target_os = "linux") {
+                "gnome-terminal".to_string()
+            } else {
+                "terminal".to_string()
+            }
+        }
+    }
+}
+
+/// 执行无文件跨 Agent 会话交接：
+/// 1. 内存构建（或采用用户在预览窗编辑后的）交接上下文；
+/// 2. 若目标 Agent 已在同一任务链中存在原生会话且开启了切回增量同步，优先走协议增量续接，失败自动回退新建会话；
+/// 3. 通过官方结构化协议（Claude `stream-json` / Codex `app-server` / Gemini `stream-json` / OpenCode `run --format json`）直传管道；
+/// 4. 支持通过 `cancel_session_handoff(handoffId)` 即时取消；
+/// 5. 写入逻辑任务链与交接记录（`session-handoffs.db`），按需拉起终端执行极短 `--resume <id>`；
+/// 6. 任何失败都保留 `promptText` 返回给前端做复制回退，绝不丢失上下文。
+#[tauri::command]
+pub async fn execute_session_handoff(
+    request: session_manager::handoff::HandoffExecuteRequest,
+    onEvent: Channel,
+) -> Result<session_manager::handoff::HandoffExecuteResult, String> {
+    use crate::agent_runtime::{
+        register_cancellable_handoff, seed_session_cancellable, unregister_cancellable_handoff,
+        RuntimeEvent, SeedSessionParams, TargetDeliverySupport, DEFAULT_SEED_TIMEOUT_SECS,
+    };
+    use session_manager::handoff::{
+        estimate_tokens, preview_handoff, HandoffExecuteResult, HandoffPreviewRequest,
+        HandoffStore, NewHandoffRecord,
+    };
+
+    let build_preview = |prefer_switch_back: bool| {
+        let preview_req = HandoffPreviewRequest {
+            source_provider: request.source_provider.clone(),
+            source_session_id: request.source_session_id.clone(),
+            source_path: request.source_path.clone(),
+            target_provider: request.target_provider.clone(),
+            title: request.title.clone(),
+            project_dir: request.project_dir.clone(),
+            budget_preset: request.budget_preset,
+            include_git_snapshot: request.include_git_snapshot,
+            redact_secrets: request.redact_secrets,
+            prefer_switch_back,
+            user_instruction: request.user_instruction.clone(),
+        };
+        tauri::async_runtime::spawn_blocking(move || preview_handoff(&preview_req))
+    };
+
+    let preview = build_preview(request.prefer_switch_back)
+        .await
+        .map_err(|e| format!("Failed to prepare handoff context: {e}"))??;
+
+    let mut final_prompt = request
+        .edited_prompt
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or(preview.prompt_text);
+
+    let mut stats = preview.stats;
+    stats.payload_bytes = final_prompt.len();
+    stats.estimated_tokens = estimate_tokens(&final_prompt);
+
+    let handoff_id = format!("ho_{}", uuid::Uuid::new_v4().simple());
+    let capability = preview.target_capability;
+
+    let emit = |event: &RuntimeEvent| {
+        if let Ok(body) = event.body() {
+            let _ = onEvent.send(body);
+        }
+    };
+    emit(&RuntimeEvent::Started {
+        handoff_id: handoff_id.clone(),
+    });
+
+    if capability.support != TargetDeliverySupport::ProtocolDirect || !capability.installed {
+        let reason = capability.reason.unwrap_or_else(|| {
+            format!(
+                "Target agent {} is not ready for direct protocol handoff",
+                request.target_provider
+            )
+        });
+        emit(&RuntimeEvent::Failed {
+            error: reason.clone(),
+        });
+        return Ok(HandoffExecuteResult {
+            success: false,
+            handoff_id,
+            thread_id: None,
+            target_provider: request.target_provider,
+            target_session_id: None,
+            resume_command: None,
+            reply_preview: None,
+            prompt_text: final_prompt,
+            stats,
+            delivery_mode: "clipboard_fallback".into(),
+            used_switch_back: false,
+            cancelled: false,
+            terminal_launched: false,
+            terminal_error: None,
+            error: Some(reason),
+        });
+    }
+
+    let read_only_seed = request
+        .user_instruction
+        .as_deref()
+        .map(str::trim)
+        .is_none_or(str::is_empty)
+        && request
+            .edited_prompt
+            .as_deref()
+            .map(str::trim)
+            .is_none_or(str::is_empty);
+
+    let mut switch_back_resume_id = preview
+        .switch_back
+        .as_ref()
+        .filter(|info| info.active)
+        .map(|info| info.prior_session_id.clone());
+
+    let cancel_rx = register_cancellable_handoff(&handoff_id);
+
+    let first_params = SeedSessionParams {
+        target_provider: request.target_provider.clone(),
+        cwd: request.project_dir.clone(),
+        prompt: final_prompt.clone(),
+        session_title: request.title.clone(),
+        resume_session_id: switch_back_resume_id.clone(),
+        read_only_seed,
+        timeout_secs: DEFAULT_SEED_TIMEOUT_SECS,
+    };
+
+    let mut used_switch_back = switch_back_resume_id.is_some();
+    let mut seed_outcome = seed_session_cancellable(first_params, Some(cancel_rx), |ev| emit(&ev)).await;
+
+    // 切回原会话增量续接失败（非用户主动取消）时，自动回退为全量上下文新建目标会话
+    if let Err(ref err) = seed_outcome {
+        let was_cancelled = err.contains("cancelled by user");
+        if used_switch_back && !was_cancelled {
+            emit(&RuntimeEvent::Status {
+                message: "Prior target session could not be resumed; falling back to a fresh session with full context…".into(),
+            });
+            switch_back_resume_id = None;
+            used_switch_back = false;
+
+            if request
+                .edited_prompt
+                .as_deref()
+                .map(str::trim)
+                .is_none_or(str::is_empty)
+            {
+                if let Ok(Ok(full_preview)) = build_preview(false).await {
+                    final_prompt = full_preview.prompt_text;
+                    stats = full_preview.stats;
+                }
+            }
+
+            let fallback_cancel_rx = register_cancellable_handoff(&handoff_id);
+            let fallback_params = SeedSessionParams {
+                target_provider: request.target_provider.clone(),
+                cwd: request.project_dir.clone(),
+                prompt: final_prompt.clone(),
+                session_title: request.title.clone(),
+                resume_session_id: None,
+                read_only_seed,
+                timeout_secs: DEFAULT_SEED_TIMEOUT_SECS,
+            };
+            seed_outcome =
+                seed_session_cancellable(fallback_params, Some(fallback_cancel_rx), |ev| emit(&ev))
+                    .await;
+        }
+    }
+    let _ = switch_back_resume_id;
+    unregister_cancellable_handoff(&handoff_id);
+
+    match seed_outcome {
+        Ok(seeded) => {
+            let delivery_mode = if used_switch_back {
+                "switch_back_delta"
+            } else {
+                "protocol_seed"
+            };
+            let title_str = request
+                .title
+                .clone()
+                .filter(|t| !t.trim().is_empty())
+                .unwrap_or_else(|| format!("Handoff {}", request.source_session_id));
+
+            let record_result = {
+                let handoff_id = handoff_id.clone();
+                let source_provider = request.source_provider.clone();
+                let source_session_id = request.source_session_id.clone();
+                let source_path = request.source_path.clone();
+                let target_provider = request.target_provider.clone();
+                let target_session_id = seeded.session_id.clone();
+                let project_dir = request.project_dir.clone();
+                let budget_preset = request.budget_preset.as_str().to_string();
+                let omitted = stats.omitted_ranges.clone();
+                let est_tokens = stats.estimated_tokens;
+                let payload_bytes = stats.payload_bytes;
+                let last_turn = preview.source_last_turn_index;
+                let mode = delivery_mode.to_string();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let store = HandoffStore::open_default()?;
+                    store.record_handoff(NewHandoffRecord {
+                        id: &handoff_id,
+                        title: &title_str,
+                        source_provider: &source_provider,
+                        source_session_id: &source_session_id,
+                        source_source_path: Some(&source_path),
+                        source_last_turn_index: last_turn,
+                        target_provider: &target_provider,
+                        target_session_id: Some(&target_session_id),
+                        project_dir: project_dir.as_deref(),
+                        budget_preset: &budget_preset,
+                        estimated_tokens: est_tokens,
+                        payload_bytes,
+                        omitted_turns: &omitted,
+                        delivery_mode: &mode,
+                        status: "completed",
+                        error_message: None,
+                    })
+                })
+                .await
+            };
+
+            let thread_id = match record_result {
+                Ok(Ok(rec)) => Some(rec.thread_id),
+                Ok(Err(e)) => {
+                    log::warn!("记录会话交接互链失败: {e}");
+                    None
+                }
+                Err(e) => {
+                    log::warn!("记录会话交接互链任务异常: {e}");
+                    None
+                }
+            };
+
+            let (terminal_launched, terminal_error) = if request.open_terminal {
+                let target = resolve_preferred_session_terminal();
+                let cmd = seeded.resume_command.clone();
+                let cwd = request.project_dir.clone();
+                match tauri::async_runtime::spawn_blocking(move || {
+                    session_manager::terminal::launch_terminal(&target, &cmd, cwd.as_deref(), None)
+                })
+                .await
+                {
+                    Ok(Ok(())) => (true, None),
+                    Ok(Err(e)) => (false, Some(e)),
+                    Err(e) => (false, Some(format!("Failed to launch terminal: {e}"))),
+                }
+            } else {
+                (false, None)
+            };
+
+            Ok(HandoffExecuteResult {
+                success: true,
+                handoff_id,
+                thread_id,
+                target_provider: request.target_provider,
+                target_session_id: Some(seeded.session_id),
+                resume_command: Some(seeded.resume_command),
+                reply_preview: Some(seeded.reply_preview),
+                prompt_text: final_prompt,
+                stats,
+                delivery_mode: delivery_mode.into(),
+                used_switch_back,
+                cancelled: false,
+                terminal_launched,
+                terminal_error,
+                error: None,
+            })
+        }
+        Err(err) => {
+            let cancelled = err.contains("cancelled by user");
+            emit(&RuntimeEvent::Failed { error: err.clone() });
+            Ok(HandoffExecuteResult {
+                success: false,
+                handoff_id,
+                thread_id: None,
+                target_provider: request.target_provider,
+                target_session_id: None,
+                resume_command: None,
+                reply_preview: None,
+                prompt_text: final_prompt,
+                stats,
+                delivery_mode: "clipboard_fallback".into(),
+                used_switch_back: false,
+                cancelled,
+                terminal_launched: false,
+                terminal_error: None,
+                error: Some(err),
+            })
+        }
+    }
+}

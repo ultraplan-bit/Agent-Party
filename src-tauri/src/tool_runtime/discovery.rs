@@ -426,7 +426,7 @@ pub(crate) fn claude_npm_placeholder_diagnostic(stub_path: &Path) -> String {
     )
 }
 
-pub(super) fn locate_default_tool(
+pub(crate) fn locate_default_tool(
     tool: &str,
     deadline: Option<CommandDeadline>,
 ) -> Result<std::path::PathBuf, String> {

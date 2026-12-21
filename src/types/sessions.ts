@@ -253,3 +253,131 @@ export type TranscriptChunk =
   | { type: "messages"; start: number; messages: SessionMessage[] }
   | { type: "done"; payloadBytes: number }
   | { type: "error"; message: string };
+
+// ─── 跨 Agent 会话交接（无文件结构化协议直连 + 逻辑任务链） ───
+
+export type HandoffBudgetPreset = "compact" | "standard" | "extended";
+
+export type TargetDeliverySupport = "protocol_direct" | "clipboard_only";
+
+export interface TargetHandoffCapability {
+  providerId: string;
+  support: TargetDeliverySupport;
+  installed: boolean;
+  reason?: string;
+}
+
+export interface OmittedRange {
+  startTurn: number;
+  endTurn: number;
+  omittedCount: number;
+}
+
+export interface HandoffStats {
+  estimatedTokens: number;
+  payloadBytes: number;
+  totalTurns: number;
+  includedTurns: number;
+  omittedRanges: OmittedRange[];
+  redactionCount: number;
+  hasGitSnapshot: boolean;
+  fileChangeCount: number;
+  commandHighlightCount: number;
+}
+
+export interface HandoffPreviewRequest {
+  sourceProvider: string;
+  sourceSessionId: string;
+  sourcePath: string;
+  targetProvider: string;
+  title?: string;
+  projectDir?: string | null;
+  budgetPreset?: HandoffBudgetPreset;
+  includeGitSnapshot?: boolean;
+  redactSecrets?: boolean;
+  preferSwitchBack?: boolean;
+  userInstruction?: string;
+}
+
+export interface SwitchBackInfo {
+  priorSessionId: string;
+  deltaStartTurn: number;
+  active: boolean;
+}
+
+export interface HandoffPreview {
+  promptText: string;
+  stats: HandoffStats;
+  sourceLastTurnIndex?: number;
+  targetCapability: TargetHandoffCapability;
+  switchBack?: SwitchBackInfo;
+}
+
+export interface HandoffExecuteRequest extends HandoffPreviewRequest {
+  editedPrompt?: string;
+  openTerminal?: boolean;
+}
+
+export type HandoffRuntimeEvent =
+  | { type: "started"; handoffId: string }
+  | { type: "status"; message: string }
+  | { type: "session_created"; sessionId: string; resumeCommand: string }
+  | { type: "text_delta"; text: string }
+  | {
+      type: "completed";
+      sessionId: string;
+      resumeCommand: string;
+      replyPreview: string;
+    }
+  | { type: "failed"; error: string };
+
+export interface HandoffExecuteResult {
+  success: boolean;
+  handoffId: string;
+  threadId?: string;
+  targetProvider: string;
+  targetSessionId?: string;
+  resumeCommand?: string;
+  replyPreview?: string;
+  promptText: string;
+  stats: HandoffStats;
+  deliveryMode: string;
+  usedSwitchBack: boolean;
+  cancelled: boolean;
+  terminalLaunched: boolean;
+  terminalError?: string;
+  error?: string;
+}
+
+export interface ForkSessionResult {
+  command: string;
+  terminalLaunched: boolean;
+  terminalError?: string;
+}
+
+export interface HandoffRecord {
+  id: string;
+  threadId: string;
+  sourceProvider: string;
+  sourceSessionId: string;
+  sourceSourcePath?: string;
+  sourceLastTurnIndex?: number;
+  targetProvider: string;
+  targetSessionId?: string;
+  projectDir?: string;
+  budgetPreset: string;
+  estimatedTokens: number;
+  payloadBytes: number;
+  omittedTurns: OmittedRange[];
+  deliveryMode: string;
+  status: string;
+  errorMessage?: string;
+  createdAt: number;
+}
+
+export interface SessionLineage {
+  threadId?: string;
+  continuedFrom?: HandoffRecord;
+  handedOffTo: HandoffRecord[];
+  threadHops: HandoffRecord[];
+}

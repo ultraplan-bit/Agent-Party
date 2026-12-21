@@ -12,6 +12,10 @@ import {
 import { useSessionReader } from "./useSessionReader";
 import { createSessionRowRenderer } from "./sessionRowRenderer";
 import type { SessionReaderProps } from "./readerState";
+import { useSessionHandoff } from "../handoff/useSessionHandoff";
+import { SessionHandoffButton } from "../handoff/SessionHandoffButton";
+import { SessionHandoffBanner } from "../handoff/SessionHandoffBanner";
+import { SessionHandoffDialog } from "../handoff/SessionHandoffDialog";
 export { type SessionReaderProps } from "./readerState";
 
 export function SessionReader({
@@ -31,6 +35,8 @@ export function SessionReader({
   onOpenTerminalSettings,
   onReload,
   onDelete,
+  onRefreshSessions,
+  onNavigateToSession,
 }: SessionReaderProps) {
   const {
     t,
@@ -92,6 +98,13 @@ export function SessionReader({
     listQuery,
     initialFind,
     onCopy,
+  });
+  const handoff = useSessionHandoff({
+    session,
+    title,
+    onCopy,
+    onRefreshSessions,
+    onNavigateToSession,
   });
   const renderRow = createSessionRowRenderer({
     filter,
@@ -234,6 +247,20 @@ export function SessionReader({
           onOpenTerminalSettings={onOpenTerminalSettings}
           onReload={onReload}
           onDelete={onDelete}
+          handoffAction={
+            <SessionHandoffButton
+              disabled={!handoff.canHandoff || failed}
+              running={handoff.runState.phase === "running"}
+              canFork={handoff.canFork}
+              targetProvider={handoff.targetProvider}
+              targets={handoff.targets}
+              onSelectTarget={handoff.setTargetProvider}
+              onQuickHandoff={() => void handoff.executeHandoff()}
+              onOpenPreview={() => handoff.openPreviewDialog()}
+              onCopyContext={() => void handoff.copyHandoffOnly()}
+              onForkSession={() => void handoff.forkCurrentSession()}
+            />
+          }
         />
         <SessionReaderToolbar
           session={session}
@@ -267,6 +294,50 @@ export function SessionReader({
           }}
           onStepFind={stepFind}
           onExportMarkdown={exportMarkdownFile}
+          lineage={handoff.lineage}
+          onNavigateToSession={onNavigateToSession}
+        />
+        <SessionHandoffBanner
+          state={handoff.runState}
+          onDismiss={handoff.dismissRunState}
+          onCancel={() => void handoff.cancelRunningHandoff()}
+          onCopy={onCopy}
+          onLaunchTerminal={(cmd) => void handoff.launchTargetTerminal(cmd)}
+          onOpenNewSession={(providerId, sessionId) =>
+            void handoff.openTargetSession(providerId, sessionId)
+          }
+          onOpenPreview={() => handoff.openPreviewDialog()}
+        />
+        <SessionHandoffDialog
+          open={handoff.dialogOpen}
+          onOpenChange={handoff.setDialogOpen}
+          targetProvider={handoff.targetProvider}
+          onTargetChange={handoff.setTargetProvider}
+          targets={handoff.targets}
+          budgetPreset={handoff.budgetPreset}
+          onBudgetChange={handoff.setBudgetPreset}
+          includeGitSnapshot={handoff.includeGitSnapshot}
+          onIncludeGitSnapshotChange={handoff.setIncludeGitSnapshot}
+          redactSecrets={handoff.redactSecrets}
+          onRedactSecretsChange={handoff.setRedactSecrets}
+          preferSwitchBack={handoff.preferSwitchBack}
+          onPreferSwitchBackChange={handoff.setPreferSwitchBack}
+          openTerminalAfter={handoff.openTerminalAfter}
+          onOpenTerminalAfterChange={handoff.setOpenTerminalAfter}
+          userInstruction={handoff.userInstruction}
+          onUserInstructionChange={handoff.setUserInstruction}
+          preview={handoff.preview}
+          previewLoading={handoff.previewLoading}
+          previewError={handoff.previewError}
+          editedPrompt={handoff.editedPrompt}
+          onEditedPromptChange={handoff.setEditedPrompt}
+          onCopy={onCopy}
+          onExecute={(openTerminal) =>
+            void handoff.executeHandoff({
+              edited: handoff.editedPrompt,
+              openTerminal,
+            })
+          }
         />
         <div className="flex min-h-0 flex-1">
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
