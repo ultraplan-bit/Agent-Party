@@ -54,6 +54,10 @@ pub(super) fn extend_from_cli_path_env(
 }
 
 fn should_skip_cli_path_env_dir(path: &Path) -> bool {
+    if is_agent_party_prompt_shim_dir(path) {
+        return true;
+    }
+
     #[cfg(target_os = "windows")]
     {
         is_windows_app_execution_alias_dir(path)
@@ -61,9 +65,31 @@ fn should_skip_cli_path_env_dir(path: &Path) -> bool {
 
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = path;
         false
     }
+}
+
+/// 跳过 Agent Party 自身写入的系统提示词裸命令 Shim 目录（`~/.agent-party/bin`），
+/// 避免被「Agent 管理」误识别为第二处 CLI 安装或成为升级/卸载目标。
+pub(super) fn is_agent_party_prompt_shim_dir(path: &Path) -> bool {
+    let normalize = |p: &Path| {
+        let resolved = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        let raw = resolved.to_string_lossy();
+        let stripped = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
+        let slash = stripped.replace('\\', "/");
+        let trimmed = slash.trim_end_matches('/');
+        if cfg!(windows) {
+            trimmed.to_ascii_lowercase()
+        } else {
+            trimmed.to_string()
+        }
+    };
+    let candidate = normalize(path);
+    if candidate.is_empty() {
+        return false;
+    }
+    let own = normalize(&crate::services::prompt_runtime::shim::shim_dir());
+    candidate == own || candidate.ends_with("/.agent-party/bin")
 }
 
 #[cfg(target_os = "windows")]

@@ -8,7 +8,7 @@ use super::process::wait_child_output;
 use super::process::CommandDeadline;
 #[cfg(not(target_os = "windows"))]
 use super::process::{isolate_child_process_group, CommandDeadline};
-use super::search_paths::build_tool_search_paths;
+use super::search_paths::{build_tool_search_paths, is_agent_party_prompt_shim_dir};
 #[cfg(target_os = "windows")]
 use super::shell::win_quote_path_for_batch;
 #[cfg(target_os = "windows")]
@@ -147,7 +147,12 @@ pub(super) fn windows_preferred_tool_executable(
     tool: &str,
     path: &Path,
 ) -> Option<std::path::PathBuf> {
-    if is_foreign_pip_launcher(tool, path) || is_vscode_copilot_shim(tool, path) {
+    if is_foreign_pip_launcher(tool, path)
+        || is_vscode_copilot_shim(tool, path)
+        || path
+            .parent()
+            .is_some_and(is_agent_party_prompt_shim_dir)
+    {
         return None;
     }
     if tool == "opencode"
@@ -185,7 +190,8 @@ pub(super) fn windows_preferred_path_default(tool: &str, raw: &str) -> Option<st
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .filter(|line| {
-            !is_windows_app_execution_alias_dir(Path::new(line).parent().unwrap_or(Path::new("")))
+            let parent = Path::new(line).parent().unwrap_or(Path::new(""));
+            !is_windows_app_execution_alias_dir(parent) && !is_agent_party_prompt_shim_dir(parent)
         })
         .find_map(|line| windows_preferred_tool_executable(tool, Path::new(line)))
 }
@@ -278,7 +284,15 @@ pub(crate) fn resolve_path_default(
     let Some(first) = first_abs_path_line(&raw) else {
         return Ok(None);
     };
-    Ok(std::fs::canonicalize(first).ok())
+    let first_path = Path::new(first);
+    if first_path
+        .parent()
+        .is_some_and(is_agent_party_prompt_shim_dir)
+    {
+        return Ok(crate::services::prompt_runtime::shim::resolve_real_binary(tool)
+            .and_then(|p| std::fs::canonicalize(p).ok()));
+    }
+    Ok(std::fs::canonicalize(first_path).ok())
 }
 
 #[cfg(target_os = "windows")]

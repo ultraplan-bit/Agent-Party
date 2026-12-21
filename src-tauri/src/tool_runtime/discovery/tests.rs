@@ -303,6 +303,26 @@ fn vscode_copilot_shim_is_rejected_but_real_copilot_is_kept() {
 
 #[cfg(target_os = "windows")]
 #[test]
+fn agent_party_prompt_shim_is_skipped_in_path_default_and_search_paths() {
+    use super::super::search_paths::is_agent_party_prompt_shim_dir;
+    assert!(is_agent_party_prompt_shim_dir(Path::new(
+        r"C:\Users\Administrator\.agent-party\bin"
+    )));
+    assert!(!is_agent_party_prompt_shim_dir(Path::new(
+        r"C:\Users\Administrator\.local\bin"
+    )));
+
+    let where_output = "C:\\Users\\Administrator\\.agent-party\\bin\\claude.cmd\r\nC:\\Users\\Administrator\\.local\\bin\\claude.exe\r\n";
+    assert_eq!(
+        windows_preferred_path_default("claude", where_output),
+        Some(PathBuf::from(
+            r"C:\Users\Administrator\.local\bin\claude.exe"
+        ))
+    );
+}
+
+#[cfg(target_os = "windows")]
+#[test]
 fn windows_native_claude_wins_over_npm_path_default() {
     let root = tempfile::tempdir().expect("temp dir should be created");
     let native_dir = root.path().join(".local/bin");
