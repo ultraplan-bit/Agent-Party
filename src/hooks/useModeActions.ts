@@ -5,6 +5,7 @@ import { toast } from "@/lib/toast";
 import type { AppId } from "@/lib/api";
 import { providersApi } from "@/lib/api/providers";
 import { proxyApi } from "@/lib/api/proxy";
+import { cpaResidentQueryKey } from "@/lib/api/cpa";
 import { proxyKeys } from "@/lib/query/proxy";
 import type { AppMode } from "@/types/proxy";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
@@ -30,6 +31,7 @@ export function useModeActions(app: AppId) {
   const refresh = useCallback(async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: proxyKeys.status }),
+      queryClient.invalidateQueries({ queryKey: cpaResidentQueryKey }),
       queryClient.invalidateQueries({ queryKey: proxyKeys.takeoverStatus }),
       queryClient.invalidateQueries({ queryKey: ["providers", app] }),
       queryClient.invalidateQueries({ queryKey: ["profiles"] }),

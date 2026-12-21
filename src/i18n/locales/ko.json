@@ -4690,6 +4690,9 @@
       "stack": "통합"
     },
     "needsAttention": "주의가 필요함",
+    "proxyRunning": "프록시 실행 중",
+    "proxyStarting": "프록시 시작 중",
+    "proxyOffline": "프록시 서비스 중지됨",
     "back": "뒤로",
     "plugins": "플러그인",
     "providerLibrary": "Providers",

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { proxyKeys } from "@/lib/query/proxy";
 import {
   cpaApi,
   cpaAccessApiKeysQueryKey,
@@ -35,7 +36,14 @@ export function useCpaResidentStatus(enabled = true) {
     queryKey: cpaResidentQueryKey,
     queryFn: cpaApi.residentStatus,
     enabled,
-    refetchInterval: enabled ? 10_000 : false,
+    refetchInterval: enabled
+      ? (query) => {
+          const data = query.state.data;
+          if (!data || data.state === "starting") return 1500;
+          return data.running ? 10_000 : 5000;
+        }
+      : false,
+    placeholderData: (previousData) => previousData,
     retry: false,
   });
 }
@@ -46,6 +54,7 @@ export function useRestartCpaResident() {
     mutationFn: cpaApi.restartResident,
     onSuccess: (data) => {
       client.setQueryData(cpaResidentQueryKey, data);
+      void client.invalidateQueries({ queryKey: proxyKeys.status });
       void client.invalidateQueries({ queryKey: cpaRoutingConfigQueryKey });
       void client.invalidateQueries({ queryKey: cpaCredentialsQueryKey });
       void client.invalidateQueries({ queryKey: cpaApiKeyGroupsQueryKey });
@@ -70,6 +79,7 @@ export function useSetCpaResidentServerConfig() {
       cpaApi.setResidentServerConfig(config),
     onSuccess: (status) => {
       client.setQueryData(cpaResidentQueryKey, status);
+      void client.invalidateQueries({ queryKey: proxyKeys.status });
       void client.invalidateQueries({
         queryKey: cpaResidentServerConfigQueryKey,
       });
@@ -276,6 +286,7 @@ export function useReinstallCpaCore() {
     onSuccess: (data) => {
       client.setQueryData(cpaCoreQueryKey, data);
       void client.invalidateQueries({ queryKey: cpaResidentQueryKey });
+      void client.invalidateQueries({ queryKey: proxyKeys.status });
     },
   });
 }

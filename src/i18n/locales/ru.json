@@ -4688,6 +4688,9 @@
       "stack": "Агрегация"
     },
     "needsAttention": "Требует внимания",
+    "proxyRunning": "Прокси активен",
+    "proxyStarting": "Запуск прокси",
+    "proxyOffline": "Служба прокси не запущена",
     "back": "Назад",
     "plugins": "Плагины",
     "providerLibrary": "Providers",

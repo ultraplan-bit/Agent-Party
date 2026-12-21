@@ -4690,6 +4690,9 @@
       "stack": "聚合"
     },
     "needsAttention": "需要处理",
+    "proxyRunning": "代理运行中",
+    "proxyStarting": "代理启动中",
+    "proxyOffline": "代理服务未运行",
     "back": "返回",
     "plugins": "插件",
     "providerLibrary": "供应商库",

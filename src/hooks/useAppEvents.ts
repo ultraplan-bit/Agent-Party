@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { providersApi, type AppId, type ProviderSwitchEvent } from "@/lib/api";
+import { cpaResidentQueryKey } from "@/lib/api/cpa";
 import { proxyKeys } from "@/lib/query";
 import { invalidatePiProviderCaches } from "@/lib/query/pi";
 import type { SubscriptionQuota } from "@/types/subscription";
@@ -95,9 +96,22 @@ export function useAppEvents() {
       queryKey: proxyKeys.takeoverStatus,
     });
     await queryClient.invalidateQueries({ queryKey: proxyKeys.status });
+    await queryClient.invalidateQueries({ queryKey: cpaResidentQueryKey });
     await queryClient.invalidateQueries({
       queryKey: ["providers", "claude-desktop"],
     });
+  });
+
+  useTauriEvent("cpa-resident-status-changed", async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: cpaResidentQueryKey }),
+      queryClient.invalidateQueries({ queryKey: proxyKeys.status }),
+      queryClient.invalidateQueries({ queryKey: proxyKeys.takeoverStatus }),
+      queryClient.invalidateQueries({
+        predicate: (query) =>
+          query.queryKey[0] === "providers" && query.queryKey[2] === "mode",
+      }),
+    ]);
   });
 
   useTauriEvent("profile-application-changed", async () => {

@@ -1,9 +1,12 @@
 use crate::{initialize_common_config_snippets, AppState};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 pub(super) fn start(app: &tauri::App) {
     // 自动更新：开关打开时后台定时检查并下载新版本（装不装由用户确认）
     crate::app_update::spawn_background_loop(app.handle().clone());
+
+    // 在异步启动任务跑起来之前先把常驻 CPA 标成 starting，避免前端首屏误报红点/离线
+    app.state::<AppState>().resident_cpa.mark_starting_sync();
 
     // 异常退出恢复 + 内置 CPA 自动释放与常驻内核启动 + 代理状态自动恢复
     let app_handle = app.handle().clone();
@@ -49,13 +52,19 @@ pub(super) fn start(app: &tauri::App) {
                     }
                 }
                 Ok(_) => {
+                    state.resident_cpa.mark_stopped_if_starting().await;
                     log::info!("未找到内置 CPA 内核包，跳过自动拉起常驻 CPA（开发模式可运行 pnpm cpa:prepare）");
                 }
                 Err(error) => {
+                    state
+                        .resident_cpa
+                        .mark_error_if_starting(error.clone())
+                        .await;
                     log::warn!("释放内置 CPA 内核失败: {error}");
                 }
             }
         }
+        let _ = app_handle.emit("cpa-resident-status-changed", ());
 
         initialize_common_config_snippets(&state);
 
@@ -64,6 +73,7 @@ pub(super) fn start(app: &tauri::App) {
         crate::mode::controller::startup(&state).await;
         // 启动流程走完：托盘这时才开始报「路由服务没在运行」，并记下退回直连的应用。
         crate::tray::mark_startup_settled(&app_handle);
+        let _ = app_handle.emit("cpa-resident-status-changed", ());
         // Codex 官方做路由、发布了 Stack 模型时，官方模型列表过期就在后台刷新。
         crate::services::provider::codex_official_models::start_background_checks(
             state.inner().clone(),

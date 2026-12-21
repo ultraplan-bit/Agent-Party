@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import { useTranslation } from "react-i18next";
 import { proxyApi } from "@/lib/api/proxy";
+import { cpaResidentQueryKey } from "@/lib/api/cpa";
 import {
   proxyKeys,
   useProxyStatusQuery,
@@ -42,6 +43,7 @@ export function useProxyStatus() {
         { closeButton: true },
       );
       queryClient.invalidateQueries({ queryKey: proxyKeys.status });
+      queryClient.invalidateQueries({ queryKey: cpaResidentQueryKey });
     },
     onError: (error: Error) => {
       const detail =
@@ -67,6 +69,7 @@ export function useProxyStatus() {
         { closeButton: true },
       );
       queryClient.invalidateQueries({ queryKey: proxyKeys.status });
+      queryClient.invalidateQueries({ queryKey: cpaResidentQueryKey });
     },
     onError: (error: Error) => {
       const detail =
@@ -92,6 +95,7 @@ export function useProxyStatus() {
         { closeButton: true },
       );
       queryClient.invalidateQueries({ queryKey: proxyKeys.status });
+      queryClient.invalidateQueries({ queryKey: cpaResidentQueryKey });
       queryClient.invalidateQueries({ queryKey: proxyKeys.takeoverStatus });
       queryClient.invalidateQueries({ queryKey: ["profiles"] });
       // 退回直连后「当前」显示回直连供应商。
@@ -140,6 +144,7 @@ export function useProxyStatus() {
         { closeButton: true },
       );
       queryClient.invalidateQueries({ queryKey: proxyKeys.status });
+      queryClient.invalidateQueries({ queryKey: cpaResidentQueryKey });
       queryClient.invalidateQueries({ queryKey: proxyKeys.takeoverStatus });
       queryClient.invalidateQueries({ queryKey: ["profiles"] });
       queryClient.invalidateQueries({

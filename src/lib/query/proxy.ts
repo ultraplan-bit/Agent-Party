@@ -15,7 +15,7 @@ export function useProxyStatusQuery() {
   return useQuery({
     queryKey: proxyKeys.status,
     queryFn: () => proxyApi.getProxyStatus(),
-    refetchInterval: (query) => (query.state.data?.running ? 5000 : false),
+    refetchInterval: (query) => (query.state.data?.running ? 5000 : 3000),
     placeholderData: (previousData) => previousData,
   });
 }

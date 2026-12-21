@@ -4690,6 +4690,9 @@
       "stack": "集約"
     },
     "needsAttention": "対応が必要",
+    "proxyRunning": "プロキシ稼働中",
+    "proxyStarting": "プロキシ起動中",
+    "proxyOffline": "プロキシサービス停止中",
     "back": "戻る",
     "plugins": "プラグイン",
     "providerLibrary": "Providers",

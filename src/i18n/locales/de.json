@@ -4690,6 +4690,9 @@
       "stack": "Aggregation"
     },
     "needsAttention": "Erfordert Aufmerksamkeit",
+    "proxyRunning": "Proxy aktiv",
+    "proxyStarting": "Proxy startet",
+    "proxyOffline": "Proxy-Dienst offline",
     "back": "Zurück",
     "plugins": "Plugins",
     "providerLibrary": "Providers",

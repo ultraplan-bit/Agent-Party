@@ -42,7 +42,11 @@ import {
   resolveSidebarToday,
   type SidebarTodayItem,
 } from "@/components/usage/format";
-import { useSidebarStatus, type AppNavStatus } from "@/hooks/useSidebarStatus";
+import {
+  useSidebarStatus,
+  type AppNavStatus,
+  type AppProxyHealth,
+} from "@/hooks/useSidebarStatus";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { DRAG_REGION_ATTR, DRAG_REGION_STYLE, isMac } from "@/lib/platform";
 import { cn } from "@/lib/utils";
@@ -465,20 +469,50 @@ function MainDirectory({
   );
 }
 
-function modeTag(
+function resolveProxyHealth(status: AppNavStatus): AppProxyHealth | null {
+  if (status.mode === "direct") return null;
+  if (status.health) return status.health;
+  return status.alert ? "offline" : "running";
+}
+
+function modeBadge(
   status: AppNavStatus,
   t: (key: string) => string,
-): { label: string; className: string } | null {
-  if (status.mode !== "direct") {
+): {
+  label: string;
+  pillClass: string;
+  dotClass: string;
+  tip: string;
+} | null {
+  const health = resolveProxyHealth(status);
+  if (!health) return null;
+  const label = t("nav.mode.proxy");
+  if (health === "offline") {
+    const baseTip = t("nav.proxyOffline");
     return {
-      label: t("nav.mode.proxy"),
-      className:
-        status.mode === "stack"
-          ? "bg-stack-soft text-stack-text"
-          : "bg-route-soft text-route-text",
+      label,
+      pillClass: "bg-danger-soft text-danger-text",
+      dotClass: "bg-danger",
+      tip: status.error ? `${baseTip} · ${status.error}` : baseTip,
     };
   }
-  return null;
+  if (health === "starting") {
+    return {
+      label,
+      pillClass: "bg-subtle text-fg-2",
+      dotClass: "bg-warning animate-pulse",
+      tip: t("nav.proxyStarting"),
+    };
+  }
+  return {
+    label,
+    pillClass:
+      status.mode === "stack"
+        ? "bg-stack-soft text-stack-text"
+        : "bg-route-soft text-route-text",
+    dotClass: status.mode === "stack" ? "bg-stack" : "bg-route",
+    tip: t("nav.proxyRunning"),
+  };
 }
 
 function AppNavItem({
@@ -496,23 +530,22 @@ function AppNavItem({
 }) {
   const { t } = useTranslation();
   const name = APP_DISPLAY_NAME[app];
-  const tag = modeTag(status, t);
-  const modeName = status.mode !== "direct" ? t("nav.mode.proxy") : null;
-  const tip = status.alert
-    ? `${name} · ${t("nav.needsAttention")}`
-    : modeName
-      ? `${name} · ${modeName}`
-      : name;
+  const health = resolveProxyHealth(status);
+  const badge = modeBadge(status, t);
+  const tip = badge ? `${name} · ${badge.tip}` : name;
   const badgeBg = selected ? "bg-selected" : "bg-sidebar";
 
   if (collapsed) {
-    const marker = status.alert
-      ? { className: "bg-danger text-action-fg", icon: AlertGlyph }
-      : status.mode === "stack"
-        ? { className: "bg-stack-solid text-stack-on", icon: Layers }
-        : status.mode === "route"
-          ? { className: "bg-route-solid text-route-on", icon: Route }
-          : null;
+    const marker =
+      health === "offline"
+        ? { className: "bg-danger text-action-fg", icon: AlertGlyph }
+        : health === "starting"
+          ? { className: "bg-warning text-action-fg", icon: Route }
+          : status.mode === "stack"
+            ? { className: "bg-stack-solid text-stack-on", icon: Layers }
+            : status.mode === "route"
+              ? { className: "bg-route-solid text-route-on", icon: Route }
+              : null;
     return (
       <HoverTip content={tip} side="right" disableHoverableContent>
         <button
@@ -546,38 +579,42 @@ function AppNavItem({
   }
 
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      aria-current={selected ? "page" : undefined}
-      className={cn(
-        "flex h-nav-row w-full shrink-0 items-center gap-2 rounded-[7px] px-2 text-start transition-colors hover:bg-subtle",
-        selected && "bg-selected font-medium hover:bg-selected",
-      )}
+    <HoverTip
+      content={badge ? tip : undefined}
+      side="right"
+      disableHoverableContent
     >
-      <AppGlyph app={app} size={16} badgeClassName={badgeBg} />
-      <span className="min-w-0 flex-1 truncate">{name}</span>
-      {status.alert ? (
-        <span
-          role="img"
-          aria-label={t("nav.needsAttention")}
-          className="h-1.5 w-1.5 shrink-0 rounded-full bg-danger"
-        />
-      ) : (
-        // 选中的应用不再显示模式标签：页头下面的模式行已经写明
-        tag &&
-        !selected && (
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-label={badge ? tip : undefined}
+        aria-current={selected ? "page" : undefined}
+        className={cn(
+          "flex h-nav-row w-full shrink-0 items-center gap-2 rounded-[7px] px-2 text-start transition-colors hover:bg-subtle",
+          selected && "bg-selected font-medium hover:bg-selected",
+        )}
+      >
+        <AppGlyph app={app} size={16} badgeClassName={badgeBg} />
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        {badge && (
           <span
+            aria-hidden="true"
             className={cn(
-              "h-[18px] whitespace-nowrap rounded-full px-1.5 text-badge leading-[18px]",
-              tag.className,
+              "inline-flex h-[18px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 text-badge font-medium leading-[18px] transition-colors",
+              badge.pillClass,
             )}
           >
-            {tag.label}
+            <span
+              className={cn(
+                "h-1.5 w-1.5 shrink-0 rounded-full",
+                badge.dotClass,
+              )}
+            />
+            {badge.label}
           </span>
-        )
-      )}
-    </button>
+        )}
+      </button>
+    </HoverTip>
   );
 }
 

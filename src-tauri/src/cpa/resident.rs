@@ -788,8 +788,36 @@ impl ResidentCpaManager {
         update_active_remote_client_key(&validated);
         let _guard = self.lifecycle_lock.lock().await;
         *self.server_config.write().await = validated;
-        self.stop_locked().await;
+        self.stop_locked_with_state("starting").await;
         self.start_locked().await
+    }
+
+    /// Synchronously transition initial `stopped` state to `starting` during app boot so the UI
+    /// does not report a false offline alert before background startup invokes `ensure_started()`.
+    pub fn mark_starting_sync(&self) {
+        if let Ok(mut st) = self.state.try_write() {
+            if st.state == "stopped" && st.live.is_none() {
+                st.state = "starting".to_string();
+                st.last_error = None;
+            }
+        }
+    }
+
+    /// Revert `starting` back to `stopped` when startup determines no bundled CPA binary exists.
+    pub async fn mark_stopped_if_starting(&self) {
+        let mut st = self.state.write().await;
+        if st.state == "starting" && st.live.is_none() {
+            st.state = "stopped".to_string();
+        }
+    }
+
+    /// Transition `starting` to `error` when bundled CPA preparation fails before launch.
+    pub async fn mark_error_if_starting(&self, error: String) {
+        let mut st = self.state.write().await;
+        if st.state == "starting" && st.live.is_none() {
+            st.state = "error".to_string();
+            st.last_error = Some(error);
+        }
     }
 
     pub async fn should_auto_sync_provider_pool(&self) -> bool {
@@ -1350,21 +1378,21 @@ impl ResidentCpaManager {
                 return Ok(st.snapshot(&self.data_dir(), &cfg));
             }
         }
-        self.stop_locked().await;
+        self.stop_locked_with_state("starting").await;
         self.start_locked().await
     }
 
     /// Stop and restart the resident CPA daemon cleanly.
     pub async fn restart(&self) -> Result<ResidentCpaStatus, String> {
         let _guard = self.lifecycle_lock.lock().await;
-        self.stop_locked().await;
+        self.stop_locked_with_state("starting").await;
         self.start_locked().await
     }
 
     /// Gracefully drain and stop the resident CPA daemon.
     pub async fn stop(&self) -> Result<(), String> {
         let _guard = self.lifecycle_lock.lock().await;
-        self.stop_locked().await;
+        self.stop_locked_with_state("stopped").await;
         Ok(())
     }
 
@@ -1514,7 +1542,7 @@ impl ResidentCpaManager {
         Ok(snapshot)
     }
 
-    async fn stop_locked(&self) {
+    async fn stop_locked_with_state(&self, next_state: &str) {
         if let Some(db) = &self.db {
             if let Err(error) = self.drain_usage_now(db).await {
                 log::warn!("Draining CPA usage queue before stop failed: {error}");
@@ -1536,7 +1564,7 @@ impl ResidentCpaManager {
         }
         remove_runtime_meta(&self.data_dir());
         let mut st = self.state.write().await;
-        st.state = "stopped".to_string();
+        st.state = next_state.to_string();
         st.live = None;
     }
 }

@@ -4619,6 +4619,9 @@
       "stack": "Birleştirme"
     },
     "needsAttention": "Dikkat edilmesi gerekiyor",
+    "proxyRunning": "Proxy etkin",
+    "proxyStarting": "Proxy başlatılıyor",
+    "proxyOffline": "Proxy hizmeti çevrimdışı",
     "back": "Geri",
     "plugins": "Eklentiler",
     "providerLibrary": "Providers",
