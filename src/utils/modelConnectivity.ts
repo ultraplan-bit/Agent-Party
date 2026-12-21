@@ -66,9 +66,13 @@ export function normalizeModelTestProtocol(
   switch ((raw ?? "").trim().toLowerCase()) {
     case "anthropic":
     case "anthropic_messages":
+    case "anthropic-messages":
       return "anthropic";
     case "openai_chat":
     case "openai-chat":
+    case "openai_completions":
+    case "openai-completions":
+    case "chat_completions":
     case "chat":
       return "openai_chat";
     case "openai_responses":
@@ -94,12 +98,32 @@ function nonEmpty(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function uniqueModels(items: Array<string | undefined | null>): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of items) {
+    const trimmed = typeof item === "string" ? item.trim() : "";
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+  }
+  return out;
+}
+
 function extractTomlModel(configText: string): string {
   const match = configText.match(/^\s*model\s*=\s*["']([^"']+)["']/m);
   return match?.[1]?.trim() ?? "";
 }
 
-function inferProtocolFromHint(hint: string): ModelConnectivityProtocol {
+function extractTomlApiBackend(configText: string): string {
+  const match = configText.match(/^\s*api_backend\s*=\s*["']([^"']+)["']/m);
+  return match?.[1]?.trim() ?? "";
+}
+
+export function inferModelTestProtocolFromHint(
+  hint: string,
+): ModelConnectivityProtocol {
   const lower = hint.toLowerCase();
   if (lower.includes("anthropic")) return "anthropic";
   if (lower.includes("gemini") || lower.includes("google")) return "gemini";
@@ -111,10 +135,11 @@ export interface ProviderModelTestContext {
   protocol: ModelConnectivityProtocol;
   defaultModel: string;
   defaultPreset: ModelConnectivityPreset;
+  availableModels: string[];
 }
 
 /**
- * 从已保存供应商配置推导模型测试对话框的默认协议、默认模型与推荐预设。
+ * 从已保存供应商配置推导模型测试对话框的默认协议、默认模型、可选模型列表与推荐预设。
  */
 export function extractProviderModelTestContext(
   appId: AppId,
@@ -129,84 +154,219 @@ export function extractProviderModelTestContext(
       normalizeModelTestProtocol(nonEmpty(settings.api_format)) ??
       "anthropic";
     const env = asRecord(settings.env);
-    const defaultModel =
-      nonEmpty(env?.ANTHROPIC_MODEL) ||
-      nonEmpty(env?.ANTHROPIC_DEFAULT_SONNET_MODEL) ||
-      nonEmpty(env?.ANTHROPIC_DEFAULT_OPUS_MODEL) ||
-      nonEmpty(env?.ANTHROPIC_DEFAULT_HAIKU_MODEL) ||
-      nonEmpty(env?.ANTHROPIC_DEFAULT_FABLE_MODEL) ||
-      nonEmpty(meta?.stackModels?.[0]?.model) ||
-      "";
+    const availableModels = uniqueModels([
+      nonEmpty(env?.ANTHROPIC_MODEL),
+      nonEmpty(env?.ANTHROPIC_DEFAULT_SONNET_MODEL),
+      nonEmpty(env?.ANTHROPIC_DEFAULT_OPUS_MODEL),
+      nonEmpty(env?.ANTHROPIC_DEFAULT_HAIKU_MODEL),
+      nonEmpty(env?.ANTHROPIC_DEFAULT_FABLE_MODEL),
+      ...(meta?.stackModels ?? []).map((row) => row.model),
+    ]);
     return {
       protocol,
-      defaultModel,
+      defaultModel: availableModels[0] ?? "",
       defaultPreset: "standard",
+      availableModels,
     };
   }
 
   if (appId === "codex") {
     const configText = nonEmpty(settings.config);
-    const wire = nonEmpty(meta?.apiFormat) || extractCodexWireApi(configText) || "";
+    const wire =
+      nonEmpty(meta?.apiFormat) || extractCodexWireApi(configText) || "";
     const protocol: ModelConnectivityProtocol = isCodexAnthropicWireApi(wire)
       ? "anthropic"
       : isCodexChatWireApi(wire)
         ? "openai_chat"
         : "openai_responses";
+    const defaultModel = extractTomlModel(configText);
+    const catalogModels = Array.isArray(settings.catalogModels)
+      ? settings.catalogModels
+      : [];
+    const availableModels = uniqueModels([
+      defaultModel,
+      ...catalogModels.map((row) => nonEmpty(asRecord(row)?.model)),
+    ]);
     return {
       protocol,
-      defaultModel: extractTomlModel(configText),
+      defaultModel: availableModels[0] ?? "",
       defaultPreset:
         protocol === "anthropic" && meta?.impersonateClaudeCode
           ? "claude_code"
-          : "standard",
+          : protocol === "openai_responses"
+            ? "codex_cli"
+            : "standard",
+      availableModels,
+    };
+  }
+
+  if (appId === "grokbuild") {
+    const configText = nonEmpty(settings.config);
+    const formatHint =
+      nonEmpty(meta?.apiFormat) || extractTomlApiBackend(configText) || "responses";
+    const protocol: ModelConnectivityProtocol = isCodexAnthropicWireApi(
+      formatHint,
+    )
+      ? "anthropic"
+      : isCodexChatWireApi(formatHint)
+        ? "openai_chat"
+        : "openai_responses";
+    const defaultModel = extractTomlModel(configText);
+    return {
+      protocol,
+      defaultModel,
+      defaultPreset:
+        protocol === "anthropic" && meta?.impersonateClaudeCode
+          ? "claude_code"
+          : protocol === "openai_responses"
+            ? "codex_cli"
+            : "standard",
+      availableModels: uniqueModels([defaultModel]),
     };
   }
 
   if (appId === "gemini" || appId === "agy") {
     const env = asRecord(settings.env);
     const cfg = asRecord(settings.config);
+    const cfgModel = asRecord(cfg?.model);
+    const defaultModel =
+      nonEmpty(env?.GEMINI_MODEL) ||
+      nonEmpty(cfgModel?.name) ||
+      nonEmpty(cfg?.model) ||
+      "";
     return {
       protocol: "gemini",
-      defaultModel: nonEmpty(env?.GEMINI_MODEL) || nonEmpty(cfg?.model) || "",
+      defaultModel,
       defaultPreset: "standard",
+      availableModels: uniqueModels([defaultModel]),
     };
   }
 
   if (appId === "opencode") {
     const pkg = nonEmpty(settings.package) || nonEmpty(settings.npm);
-    const protocol = inferProtocolFromHint(pkg);
+    const protocol = inferModelTestProtocolFromHint(pkg);
     const models = asRecord(settings.models);
-    const firstKey = models ? Object.keys(models)[0] : "";
-    const firstModelObj = firstKey ? asRecord(models?.[firstKey]) : undefined;
-    const defaultModel = nonEmpty(firstModelObj?.modelID) || firstKey || "";
-    return { protocol, defaultModel, defaultPreset: "standard" };
+    const availableModels = uniqueModels(
+      models
+        ? Object.entries(models).map(
+            ([key, val]) => nonEmpty(asRecord(val)?.modelID) || key,
+          )
+        : [],
+    );
+    return {
+      protocol,
+      defaultModel: availableModels[0] ?? "",
+      defaultPreset: "standard",
+      availableModels,
+    };
+  }
+
+  if (appId === "mcode" || appId === "dsh") {
+    const protocol = inferModelTestProtocolFromHint(nonEmpty(settings.api));
+    const models = asRecord(settings.models);
+    const availableModels = uniqueModels(
+      models
+        ? Object.entries(models).map(
+            ([key, val]) => nonEmpty(asRecord(val)?.id) || key,
+          )
+        : [],
+    );
+    return {
+      protocol,
+      defaultModel: availableModels[0] ?? "",
+      defaultPreset: "standard",
+      availableModels,
+    };
+  }
+
+  if (appId === "kimi") {
+    const providerNode = asRecord(settings.provider);
+    const protocol = inferModelTestProtocolFromHint(
+      nonEmpty(providerNode?.type),
+    );
+    const models = asRecord(settings.models);
+    const availableModels = uniqueModels(
+      models
+        ? Object.entries(models).map(
+            ([key, val]) => nonEmpty(asRecord(val)?.model) || key,
+          )
+        : [],
+    );
+    return {
+      protocol,
+      defaultModel: availableModels[0] ?? "",
+      defaultPreset: "standard",
+      availableModels,
+    };
+  }
+
+  if (appId === "copilot") {
+    const providerNode = asRecord(settings.provider);
+    const kind = nonEmpty(providerNode?.type);
+    const wireApi = nonEmpty(providerNode?.wireApi);
+    const protocol: ModelConnectivityProtocol = kind.toLowerCase() === "anthropic"
+      ? "anthropic"
+      : wireApi.toLowerCase() === "responses"
+        ? "openai_responses"
+        : inferModelTestProtocolFromHint(kind);
+    const models = Array.isArray(settings.models) ? settings.models : [];
+    const availableModels = uniqueModels(
+      models.map((item) => {
+        const rec = asRecord(item);
+        return nonEmpty(rec?.wireModel) || nonEmpty(rec?.id);
+      }),
+    );
+    return {
+      protocol,
+      defaultModel: availableModels[0] ?? "",
+      defaultPreset: "standard",
+      availableModels,
+    };
   }
 
   if (appId === "openclaw" || appId === "pi" || appId === "omp") {
-    const protocol = inferProtocolFromHint(nonEmpty(settings.api));
+    const protocol = inferModelTestProtocolFromHint(nonEmpty(settings.api));
     const models = Array.isArray(settings.models) ? settings.models : [];
-    const firstModel = nonEmpty(asRecord(models[0])?.id);
-    return { protocol, defaultModel: firstModel, defaultPreset: "standard" };
+    const availableModels = uniqueModels(
+      models.map((item) => nonEmpty(asRecord(item)?.id)),
+    );
+    return {
+      protocol,
+      defaultModel: availableModels[0] ?? "",
+      defaultPreset: "standard",
+      availableModels,
+    };
   }
 
   if (appId === "hermes") {
-    const protocol = inferProtocolFromHint(nonEmpty(settings.api_mode));
+    const protocol = inferModelTestProtocolFromHint(
+      nonEmpty(settings.api_mode),
+    );
+    const models = Array.isArray(settings.models) ? settings.models : [];
+    const availableModels = uniqueModels([
+      nonEmpty(settings.model),
+      ...models.map((item) => nonEmpty(asRecord(item)?.id)),
+    ]);
     return {
       protocol,
-      defaultModel: nonEmpty(settings.model),
+      defaultModel: availableModels[0] ?? "",
       defaultPreset: "standard",
+      availableModels,
     };
   }
 
   const providerNode = asRecord(settings.provider);
   const models = Array.isArray(settings.models) ? settings.models : [];
-  const defaultModel =
-    nonEmpty(asRecord(models[0])?.id) || nonEmpty(settings.model);
+  const availableModels = uniqueModels([
+    ...models.map((item) => nonEmpty(asRecord(item)?.id)),
+    nonEmpty(settings.model),
+  ]);
   return {
-    protocol: inferProtocolFromHint(
+    protocol: inferModelTestProtocolFromHint(
       nonEmpty(providerNode?.type) || nonEmpty(settings.api),
     ),
-    defaultModel,
+    defaultModel: availableModels[0] ?? "",
     defaultPreset: "standard",
+    availableModels,
   };
 }

@@ -8,6 +8,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 
 interface RawConfigCollapsibleProps {
   /** Short badge indicating which raw file(s) are edited, e.g. `settings.json` or `config.toml`. */
@@ -44,7 +45,8 @@ export function RawConfigCollapsible({
       open={open}
       onOpenChange={setOpen}
       className={cn(
-        "rounded-lg border border-border px-4 py-3",
+        SURFACE_CARD_CLASS,
+        "px-4 py-3",
         hasError && "border-danger-text/50",
         className,
       )}

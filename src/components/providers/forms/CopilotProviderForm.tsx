@@ -29,9 +29,11 @@ import { BasicFormFields, REQUIRED_LABEL } from "./BasicFormFields";
 import {
   ApiKeySection,
   EndpointField,
+  FormSectionCard,
   ModelInputWithFetch,
   NativeConfigEditor,
 } from "./shared";
+import { InlineModelConnectivityTest } from "../ModelConnectivityTest";
 import { RequestHeadersEditor } from "./RequestHeadersEditor";
 import { ProviderPresetSelector } from "./ProviderPresetSelector";
 import type { ProviderFormProps } from "./providerFormTypes";
@@ -235,14 +237,16 @@ export function CopilotProviderForm({
         </Notice>
         <fieldset
           disabled={busy || (!isOfficial && Boolean(textError))}
-          className="min-w-0 space-y-6 border-0 p-0 disabled:opacity-50"
+          className="min-w-0 space-y-4 border-0 p-0 disabled:opacity-50"
         >
-          <BasicFormFields
-            form={form}
-            beforeNameSlot={isOfficial ? undefined : providerIdField}
-          />
+          <FormSectionCard>
+            <BasicFormFields
+              form={form}
+              beforeNameSlot={isOfficial ? undefined : providerIdField}
+            />
+          </FormSectionCard>
           {isOfficial ? (
-            <>
+            <FormSectionCard>
               <div className="space-y-2">
                 <div className="flex items-center gap-0.5">
                   <FormLabel htmlFor="copilot-model">
@@ -262,98 +266,128 @@ export function CopilotProviderForm({
                 />
               </div>
               {reasoningEffortField}
-            </>
+            </FormSectionCard>
           ) : (
             <>
-              <div className="space-y-2">
-                <Label htmlFor="copilot-api-format">
-                  {t("copilot.form.apiFormat")}
-                </Label>
-                <Select
-                  value={apiFormat}
-                  onValueChange={(value) =>
-                    updateConnection({
-                      ...connectionRef.current,
-                      provider: applyCopilotApiFormat(
-                        connectionRef.current.provider,
-                        value as CopilotApiFormatId,
-                      ),
-                    })
-                  }
-                >
-                  <SelectTrigger id="copilot-api-format" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {COPILOT_API_FORMATS.map((format) => (
-                      <SelectItem key={format.id} value={format.id}>
-                        {format.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {providerType === "azure" && (
+              <FormSectionCard>
                 <div className="space-y-2">
-                  <Label htmlFor="copilot-azure-api-version">
-                    {t("copilot.form.azureApiVersion")}
+                  <Label htmlFor="copilot-api-format">
+                    {t("copilot.form.apiFormat")}
                   </Label>
-                  <Input
-                    id="copilot-azure-api-version"
-                    value={
-                      typeof provider.azure?.apiVersion === "string"
-                        ? provider.azure.apiVersion
-                        : ""
-                    }
-                    onChange={(e) =>
-                      updateProvider({
-                        azure: {
-                          ...(provider.azure ?? {}),
-                          apiVersion: e.target.value,
-                        },
+                  <Select
+                    value={apiFormat}
+                    onValueChange={(value) =>
+                      updateConnection({
+                        ...connectionRef.current,
+                        provider: applyCopilotApiFormat(
+                          connectionRef.current.provider,
+                          value as CopilotApiFormatId,
+                        ),
                       })
                     }
-                    placeholder="2025-04-01-preview"
-                  />
+                  >
+                    <SelectTrigger id="copilot-api-format" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {COPILOT_API_FORMATS.map((format) => (
+                        <SelectItem key={format.id} value={format.id}>
+                          {format.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-              )}
-              <ApiKeySection
-                id="copilot-api-key"
-                value={apiKey}
-                onChange={(value) => updateProvider({ apiKey: value })}
-                category={category}
-                shouldShowLink={Boolean(preset?.apiKeyUrl)}
-                websiteUrl={preset?.apiKeyUrl ?? ""}
-                isPartner={preset?.isPartner}
-                partnerPromotionKey={preset?.partnerPromotionKey}
-                required={category !== "local" && !provider.bearerToken}
-              />
-              <EndpointField
-                id="copilot-base-url"
-                label={t("copilot.form.baseUrl")}
-                value={baseUrl}
-                onChange={(value) => updateProvider({ baseUrl: value })}
-                placeholder="https://api.example.com/v1"
-                help={t("copilot.form.baseUrlHint")}
-                showManageButton={false}
-              />
-              <RequestHeadersEditor
-                headers={headers}
-                onHeadersChange={(next) => {
-                  setHeaders(next);
-                  const normalized = normalizeRequestHeaders(next);
-                  const nextProvider = { ...connectionRef.current.provider };
-                  if (Object.keys(normalized).length)
-                    nextProvider.headers = normalized;
-                  else delete nextProvider.headers;
-                  updateConnection({
-                    ...connectionRef.current,
-                    provider: nextProvider,
-                  });
-                }}
-              />
+                {providerType === "azure" && (
+                  <div className="space-y-2">
+                    <Label htmlFor="copilot-azure-api-version">
+                      {t("copilot.form.azureApiVersion")}
+                    </Label>
+                    <Input
+                      id="copilot-azure-api-version"
+                      value={
+                        typeof provider.azure?.apiVersion === "string"
+                          ? provider.azure.apiVersion
+                          : ""
+                      }
+                      onChange={(e) =>
+                        updateProvider({
+                          azure: {
+                            ...(provider.azure ?? {}),
+                            apiVersion: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder="2025-04-01-preview"
+                    />
+                  </div>
+                )}
+                <ApiKeySection
+                  id="copilot-api-key"
+                  value={apiKey}
+                  onChange={(value) => updateProvider({ apiKey: value })}
+                  category={category}
+                  shouldShowLink={Boolean(preset?.apiKeyUrl)}
+                  websiteUrl={preset?.apiKeyUrl ?? ""}
+                  isPartner={preset?.isPartner}
+                  partnerPromotionKey={preset?.partnerPromotionKey}
+                  required={category !== "local" && !provider.bearerToken}
+                />
+                <EndpointField
+                  id="copilot-base-url"
+                  label={t("copilot.form.baseUrl")}
+                  value={baseUrl}
+                  onChange={(value) => updateProvider({ baseUrl: value })}
+                  placeholder="https://api.example.com/v1"
+                  help={t("copilot.form.baseUrlHint")}
+                  showManageButton={false}
+                />
+                <RequestHeadersEditor
+                  headers={headers}
+                  onHeadersChange={(next) => {
+                    setHeaders(next);
+                    const normalized = normalizeRequestHeaders(next);
+                    const nextProvider = { ...connectionRef.current.provider };
+                    if (Object.keys(normalized).length)
+                      nextProvider.headers = normalized;
+                    else delete nextProvider.headers;
+                    updateConnection({
+                      ...connectionRef.current,
+                      provider: nextProvider,
+                    });
+                  }}
+                />
+              </FormSectionCard>
               {modelList}
-              {reasoningEffortField}
+              <FormSectionCard>{reasoningEffortField}</FormSectionCard>
+              <InlineModelConnectivityTest
+                target={{
+                  protocol:
+                    providerType === "anthropic"
+                      ? "anthropic"
+                      : provider.wireApi === "responses"
+                        ? "openai_responses"
+                        : "openai_chat",
+                  baseUrl,
+                  apiKey: apiKey || provider.bearerToken || "",
+                  authScheme:
+                    providerType === "anthropic" ? "api_key" : "bearer",
+                  defaultModel:
+                    (typeof draft.models[0]?.wireModel === "string" &&
+                      draft.models[0].wireModel.trim()) ||
+                    draft.models[0]?.id?.trim() ||
+                    "",
+                  modelOptions: draft.models
+                    .map((m) =>
+                      (typeof m.wireModel === "string" && m.wireModel.trim()) ||
+                      m.id.trim(),
+                    )
+                    .filter(Boolean),
+                  extraHeaders:
+                    Object.keys(headers).length > 0 ? headers : undefined,
+                }}
+                scopeKey={`copilot:${providerId ?? "new"}:${presetId}`}
+              />
             </>
           )}
         </fieldset>

@@ -215,6 +215,44 @@ impl StreamCheckService {
                         )
                     })
             }
+            AppType::Kimi => {
+                if crate::kimi_config::is_official_provider(&provider.settings_config) {
+                    return Err(AppError::Message(
+                        "Official providers do not expose a reachability-check target".to_string(),
+                    ));
+                }
+                let (base_url, _) = provider.resolve_usage_credentials(app_type);
+                if base_url.trim().is_empty() {
+                    return Err(AppError::Message(
+                        "Kimi provider is missing `provider.base_url`".to_string(),
+                    ));
+                }
+                Ok(base_url)
+            }
+            AppType::Mcode | AppType::Dsh => {
+                let (base_url, _) = provider.resolve_usage_credentials(app_type);
+                if base_url.trim().is_empty() {
+                    return Err(AppError::Message(format!(
+                        "{} provider is missing `options.baseURL`",
+                        app_type.as_str()
+                    )));
+                }
+                Ok(base_url)
+            }
+            AppType::WorkBuddy => {
+                if crate::workbuddy_config::is_official_provider(provider) {
+                    return Err(AppError::Message(
+                        "Official providers do not expose a reachability-check target".to_string(),
+                    ));
+                }
+                let (base_url, _) = provider.resolve_usage_credentials(app_type);
+                if base_url.trim().is_empty() {
+                    return Err(AppError::Message(
+                        "WorkBuddy provider is missing `url`".to_string(),
+                    ));
+                }
+                Ok(base_url)
+            }
             _ => get_adapter(app_type)
                 .ok_or_else(|| {
                     AppError::InvalidInput(format!(

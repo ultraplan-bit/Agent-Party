@@ -7,7 +7,16 @@ import { ImeSafeInput } from "@/components/ui/ime-safe-input";
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { Plus, Trash2, ChevronRight } from "lucide-react";
-import { GptContextWindowHint, ModelDropdown } from "../shared";
+import {
+  CONTEXT_WINDOW_PRESETS,
+  FormSectionCard,
+  GptContextWindowHint,
+  MAX_OUTPUT_TOKEN_PRESETS,
+  MODEL_DETAIL_PANEL_CLASS,
+  ModelDropdown,
+  TokenPresetChips,
+  formatTokenCountShort,
+} from "../shared";
 import { cn } from "@/lib/utils";
 import { isPlainObject } from "@/lib/requestOverrides";
 import {
@@ -84,12 +93,14 @@ export function OpenCodeModelList({
     handleModelExtraFieldValueChange,
   } = editor;
   return (
-    <div className="space-y-3 border-l border-border pl-3">
-      <div className="flex items-center justify-between">
+    <FormSectionCard
+      title={
         <FormLabel>
           {t("opencode.models", { defaultValue: "Models" })}
         </FormLabel>
-        <div className="flex gap-1">
+      }
+      actions={
+        <>
           <FetchedModelPicker
             models={fetchedModels}
             configuredModelIds={Object.keys(models)}
@@ -108,9 +119,10 @@ export function OpenCodeModelList({
             <Plus className="h-3.5 w-3.5" />
             {t("opencode.addModel", { defaultValue: "Add manually" })}
           </Button>
-        </div>
-      </div>
-
+        </>
+      }
+      bodyClassName="space-y-3"
+    >
       {Object.keys(models).length === 0 ? (
         <p className="text-sm text-fg-2 py-2">
           {t("opencode.noModels", {
@@ -129,7 +141,19 @@ export function OpenCodeModelList({
             </span>
             <span className="w-9" />
           </div>
-          {Object.entries(models).map(([key, model]) => (
+          {Object.entries(models).map(([key, model]) => {
+            const isExpanded = expandedModels.has(key);
+            const ctxShort = formatTokenCountShort(model.limit?.context);
+            const outShort = formatTokenCountShort(model.limit?.output);
+            const collapsedTags = [
+              ctxShort ? `${ctxShort} ctx` : null,
+              outShort ? `${outShort} out` : null,
+              modelSupportsReasoning(model, modelDialect)
+                ? t("pi.form.reasoning")
+                : null,
+              modelSupportsImageInput(model) ? t("pi.form.imageInput") : null,
+            ].filter(Boolean);
+            return (
             <div key={key} className="space-y-2">
               {/* Model row */}
               <div className="flex items-center gap-2">
@@ -146,7 +170,7 @@ export function OpenCodeModelList({
                   <ChevronRight
                     className={cn(
                       "h-4 w-4 transition-transform",
-                      expandedModels.has(key) && "rotate-90",
+                      isExpanded && "rotate-90",
                     )}
                   />
                 </Button>
@@ -190,9 +214,22 @@ export function OpenCodeModelList({
                 </HoverTip>
               </div>
 
+              {!isExpanded && collapsedTags.length > 0 && (
+                <div className="ml-11 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-3">
+                  {collapsedTags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded bg-subtle px-1.5 py-0.5 tabular-nums"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+
               {/* Expanded model details */}
-              {expandedModels.has(key) && (
-                <div className="ml-9 grid gap-3 border-l-2 border-muted pl-4 sm:grid-cols-2">
+              {isExpanded && (
+                <div className={MODEL_DETAIL_PANEL_CLASS}>
                   <div className="flex min-h-9 flex-wrap items-center gap-x-8 gap-y-2 sm:col-span-2">
                     <div className="flex items-center gap-2.5">
                       <Label
@@ -243,6 +280,13 @@ export function OpenCodeModelList({
                       }
                       placeholder="1048576"
                     />
+                    <TokenPresetChips
+                      presets={CONTEXT_WINDOW_PRESETS}
+                      value={model.limit?.context}
+                      onSelect={(value) =>
+                        handleModelLimitChange(key, "context", String(value))
+                      }
+                    />
                     <GptContextWindowHint
                       modelId={key}
                       contextWindow={model.limit?.context}
@@ -262,6 +306,13 @@ export function OpenCodeModelList({
                         handleModelLimitChange(key, "output", e.target.value)
                       }
                       placeholder="131072"
+                    />
+                    <TokenPresetChips
+                      presets={MAX_OUTPUT_TOKEN_PRESETS}
+                      value={model.limit?.output}
+                      onSelect={(value) =>
+                        handleModelLimitChange(key, "output", String(value))
+                      }
                     />
                   </div>
 
@@ -458,9 +509,10 @@ export function OpenCodeModelList({
                 </div>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
-    </div>
+    </FormSectionCard>
   );
 }

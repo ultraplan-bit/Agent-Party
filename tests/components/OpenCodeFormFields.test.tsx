@@ -750,11 +750,35 @@ describe("OpenCodeFormFields", () => {
     expect(keyInput).toHaveValue("source");
   });
 
-  it("uses the family section divider for model configuration", () => {
+  it("uses the unified macOS grouped card surface for model configuration", () => {
     renderOpenCodeForm();
 
-    const section = screen.getByText("Models").closest("div.border-l");
-    expect(section).toHaveClass("border-border", "pl-3");
+    const section = screen.getByText("Models").closest("section");
+    expect(section).toHaveClass("rounded-panel", "bg-surface");
+  });
+
+  it("fills context window and max output tokens from quick preset chips", () => {
+    const onModelsChange = vi.fn();
+    renderOpenCodeForm({ onModelsChange });
+
+    expandFirstModel();
+    fireEvent.click(screen.getByRole("button", { name: "200K" }));
+    expect(onModelsChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        "kimi-k2": expect.objectContaining({
+          limit: expect.objectContaining({ context: 200000 }),
+        }),
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "16K" }));
+    expect(onModelsChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        "kimi-k2": expect.objectContaining({
+          limit: expect.objectContaining({ output: 16384 }),
+        }),
+      }),
+    );
   });
 
   it("surfaces existing model token limits", () => {

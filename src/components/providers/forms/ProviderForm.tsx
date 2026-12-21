@@ -35,7 +35,7 @@ import { type ProviderFormData } from "@/lib/schemas/provider";
 import { useDarkMode } from "@/hooks/useDarkMode";
 import { ProviderPresetSelector } from "./ProviderPresetSelector";
 import { BasicFormFields } from "./BasicFormFields";
-import type { DirectModeFormatNotice } from "./shared";
+import { FormSectionCard, type DirectModeFormatNotice } from "./shared";
 import { useAppMode } from "@/lib/query/proxy";
 import { ClaudeDesktopProviderForm } from "./ClaudeDesktopProviderForm";
 import { GrokBuildProviderForm } from "./GrokBuildProviderForm";
@@ -365,14 +365,17 @@ function ProviderFormFull({
     if (appId === "claude") {
       const protocol =
         normalizeModelTestProtocol(metadata.localApiFormat) ?? "anthropic";
-      const defaultModel =
-        claudeEditor.claudeModel ||
-        claudeEditor.defaultSonnetModel ||
-        claudeEditor.defaultOpusModel ||
-        claudeEditor.defaultHaikuModel ||
-        claudeEditor.defaultFableModel ||
-        shownClaudeStackRows[0]?.model ||
-        "";
+      const claudeModels = [
+        claudeEditor.claudeModel,
+        claudeEditor.defaultSonnetModel,
+        claudeEditor.defaultOpusModel,
+        claudeEditor.defaultHaikuModel,
+        claudeEditor.defaultFableModel,
+        ...shownClaudeStackRows.map((row) => row.model),
+      ]
+        .map((m) => (m ?? "").trim())
+        .filter(Boolean);
+      const defaultModel = claudeModels[0] ?? "";
       return {
         protocol,
         baseUrl,
@@ -387,6 +390,7 @@ function ProviderFormFull({
               : "bearer",
         isFullUrl: metadata.localIsFullUrl,
         defaultModel,
+        modelOptions: claudeModels,
         customUserAgent: metadata.customUserAgent,
         extraHeaders: parsedHeaders,
         extraBody: parsedBody,
@@ -399,6 +403,12 @@ function ProviderFormFull({
           : localCodexApiFormat === "openai_chat"
             ? "openai_chat"
             : "openai_responses";
+      const codexModels = [
+        codexEditor.codexModel,
+        ...codexEditor.codexCatalogModels.map((row) => row.model),
+      ]
+        .map((m) => (m ?? "").trim())
+        .filter(Boolean);
       return {
         protocol,
         baseUrl: codexBaseUrl,
@@ -409,11 +419,14 @@ function ProviderFormFull({
             ? "api_key"
             : "bearer",
         isFullUrl: metadata.localIsFullUrl,
-        defaultModel: codexEditor.codexModel,
+        defaultModel: codexModels[0] ?? "",
+        modelOptions: codexModels,
         defaultPreset:
           protocol === "anthropic" && codexEditor.localCodexImpersonateClaudeCode
             ? "claude_code"
-            : "standard",
+            : protocol === "openai_responses"
+              ? "codex_cli"
+              : "standard",
         customUserAgent: metadata.customUserAgent,
         extraHeaders: parsedHeaders,
         extraBody: parsedBody,
@@ -439,14 +452,13 @@ function ProviderFormFull({
           : npm.includes("responses")
             ? "openai_responses"
             : "openai_chat";
-      const firstModelKey = Object.keys(opencodeForm.opencodeModels)[0];
-      const firstModelEntry = firstModelKey
-        ? opencodeForm.opencodeModels[firstModelKey]
-        : undefined;
-      const defaultModel =
-        (firstModelEntry as { modelID?: string } | undefined)?.modelID?.trim() ||
-        firstModelKey ||
-        "";
+      const opencodeModelOptions = Object.entries(opencodeForm.opencodeModels)
+        .map(
+          ([key, entry]) =>
+            (entry as { modelID?: string } | undefined)?.modelID?.trim() ||
+            key.trim(),
+        )
+        .filter(Boolean);
       return {
         protocol,
         baseUrl: opencodeForm.opencodeBaseUrl,
@@ -457,7 +469,8 @@ function ProviderFormFull({
             : protocol === "gemini"
               ? "google_api_key"
               : "bearer",
-        defaultModel,
+        defaultModel: opencodeModelOptions[0] ?? "",
+        modelOptions: opencodeModelOptions,
         extraHeaders:
           Object.keys(opencodeForm.opencodeHeaders).length > 0
             ? opencodeForm.opencodeHeaders
@@ -467,7 +480,9 @@ function ProviderFormFull({
     if (appId === "openclaw") {
       const protocol =
         normalizeModelTestProtocol(openclawForm.openclawApi) ?? "openai_chat";
-      const defaultModel = openclawForm.openclawModels[0]?.id?.trim() || "";
+      const openclawModelOptions = openclawForm.openclawModels
+        .map((m) => m.id.trim())
+        .filter(Boolean);
       return {
         protocol,
         baseUrl: openclawForm.openclawBaseUrl,
@@ -478,13 +493,16 @@ function ProviderFormFull({
             : protocol === "gemini"
               ? "google_api_key"
               : "bearer",
-        defaultModel,
+        defaultModel: openclawModelOptions[0] ?? "",
+        modelOptions: openclawModelOptions,
       };
     }
     if (appId === "hermes") {
       const protocol =
         normalizeModelTestProtocol(hermesForm.hermesApiMode) ?? "openai_chat";
-      const defaultModel = hermesForm.hermesModels[0]?.id?.trim() || "";
+      const hermesModelOptions = hermesForm.hermesModels
+        .map((m) => m.id.trim())
+        .filter(Boolean);
       return {
         protocol,
         baseUrl: hermesForm.hermesBaseUrl,
@@ -495,7 +513,8 @@ function ProviderFormFull({
             : protocol === "gemini"
               ? "google_api_key"
               : "bearer",
-        defaultModel,
+        defaultModel: hermesModelOptions[0] ?? "",
+        modelOptions: hermesModelOptions,
       };
     }
     return null;
@@ -620,7 +639,7 @@ function ProviderFormFull({
             (values) => handleSubmit(values),
             inlineEdit?.showDetails,
           )}
-          className={inlineEdit ? "space-y-3" : "space-y-6"}
+          className={inlineEdit ? "space-y-3" : "space-y-4"}
         >
           {!initialData && (
             <ProviderPresetSelector
@@ -633,27 +652,55 @@ function ProviderFormFull({
             />
           )}
 
-          {(!inlineEdit || inlineEdit.detailsOpen) && (
-            <BasicFormFields
-              inline={Boolean(inlineEdit)}
-              form={form}
-              beforeNameSlot={
-                <ProviderKeyField
-                  appId={appId}
-                  control={form.control}
-                  isEditMode={isEditMode}
-                  isAnyOmoCategory={isAnyOmoCategory}
-                  opencodeForm={opencodeForm}
-                  openclawForm={openclawForm}
-                  hermesForm={hermesForm}
-                  isProviderKeyLocked={isProviderKeyLocked}
-                  isProviderKeyLockStateLoading={isProviderKeyLockStateLoading}
-                  additiveExistingProviderKeys={additiveExistingProviderKeys}
-                  isOpencodeProviderKeyInvalid={isOpencodeProviderKeyInvalid}
+          {(!inlineEdit || inlineEdit.detailsOpen) &&
+            (inlineEdit ? (
+              <BasicFormFields
+                inline
+                form={form}
+                beforeNameSlot={
+                  <ProviderKeyField
+                    appId={appId}
+                    control={form.control}
+                    isEditMode={isEditMode}
+                    isAnyOmoCategory={isAnyOmoCategory}
+                    opencodeForm={opencodeForm}
+                    openclawForm={openclawForm}
+                    hermesForm={hermesForm}
+                    isProviderKeyLocked={isProviderKeyLocked}
+                    isProviderKeyLockStateLoading={isProviderKeyLockStateLoading}
+                    additiveExistingProviderKeys={additiveExistingProviderKeys}
+                    isOpencodeProviderKeyInvalid={isOpencodeProviderKeyInvalid}
+                  />
+                }
+              />
+            ) : (
+              <FormSectionCard>
+                <BasicFormFields
+                  form={form}
+                  beforeNameSlot={
+                    <ProviderKeyField
+                      appId={appId}
+                      control={form.control}
+                      isEditMode={isEditMode}
+                      isAnyOmoCategory={isAnyOmoCategory}
+                      opencodeForm={opencodeForm}
+                      openclawForm={openclawForm}
+                      hermesForm={hermesForm}
+                      isProviderKeyLocked={isProviderKeyLocked}
+                      isProviderKeyLockStateLoading={
+                        isProviderKeyLockStateLoading
+                      }
+                      additiveExistingProviderKeys={
+                        additiveExistingProviderKeys
+                      }
+                      isOpencodeProviderKeyInvalid={
+                        isOpencodeProviderKeyInvalid
+                      }
+                    />
+                  }
                 />
-              }
-            />
-          )}
+              </FormSectionCard>
+            ))}
 
           <ProviderAgentFields
             inlineDetailsOpen={inlineEdit?.detailsOpen}

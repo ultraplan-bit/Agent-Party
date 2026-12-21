@@ -558,7 +558,11 @@ export function EditProviderDialog({
       }
       backLabel={t("provider.backToList")}
       onClose={handlePanelClose}
-      contentClassName={appId === "pi" ? "pb-0 pt-4" : "pt-4"}
+      contentClassName={
+        appId === "pi"
+          ? "mx-auto max-w-[920px] pb-8 pt-5"
+          : "mx-auto max-w-[920px] pb-8 pt-5"
+      }
       footer={buttons}
     >
       {currentNotice}

@@ -4,6 +4,7 @@ import {
   InlineModelConnectivityTest,
   ModelConnectivityTestDialog,
 } from "@/components/providers/ModelConnectivityTest";
+import { extractProviderModelTestContext } from "@/utils/modelConnectivity";
 import type { Provider } from "@/types";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -195,5 +196,138 @@ describe("ModelConnectivityTestDialog", () => {
     expect(closeButtons.length).toBeGreaterThanOrEqual(1);
     fireEvent.click(closeButtons[0]);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("lets the user pick among multiple configured models and displays tested endpoint URL", async () => {
+    invoke.mockResolvedValueOnce({
+      success: true,
+      httpStatus: 200,
+      ttfbMs: 120,
+      totalMs: 190,
+      endpointUrl: "https://haloplove.eu.cc/v1/chat/completions",
+      protocol: "openai_chat",
+      preset: "standard",
+      model: "deepseek-reasoner",
+      replyPreview: "OK",
+      testedAt: 1700000003,
+    });
+
+    const provider: Provider = {
+      id: "cpa-gateway",
+      name: "CPA Gateway",
+      category: "custom",
+      settingsConfig: {
+        api: "openai-completions",
+        baseUrl: "https://haloplove.eu.cc/v1",
+        apiKey: "sk-cpa",
+        models: [
+          { id: "deepseek-flash", name: "deepseek-flash" },
+          { id: "deepseek-reasoner", name: "deepseek-reasoner" },
+        ],
+      },
+    };
+
+    render(
+      <ModelConnectivityTestDialog
+        open
+        onOpenChange={vi.fn()}
+        appId="pi"
+        provider={provider}
+      />,
+    );
+
+    expect(screen.getByLabelText("modelTest.modelLabel")).toHaveValue(
+      "deepseek-flash",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "deepseek-reasoner" }));
+    expect(screen.getByLabelText("modelTest.modelLabel")).toHaveValue(
+      "deepseek-reasoner",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "modelTest.runTest" }));
+
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("test_provider_model_connectivity", {
+        appType: "pi",
+        providerId: "cpa-gateway",
+        model: "deepseek-reasoner",
+        preset: "standard",
+        prompt: "Reply with OK.",
+      }),
+    );
+    expect(
+      await screen.findByText(
+        "openai_chat · https://haloplove.eu.cc/v1/chat/completions",
+      ),
+    ).toBeVisible();
+  });
+});
+
+describe("extractProviderModelTestContext", () => {
+  it("extracts protocol, default model, and available models across all agent schemas", () => {
+    const dshCtx = extractProviderModelTestContext("dsh", {
+      id: "cpa-gateway",
+      name: "CPA Gateway",
+      settingsConfig: {
+        api: "openai-completions",
+        options: { baseURL: "https://cpa.example/v1", apiKey: "sk-1" },
+        models: {
+          "deepseek-chat": { name: "DeepSeek Chat" },
+          "deepseek-reasoner": { name: "DeepSeek Reasoner" },
+        },
+      },
+    });
+    expect(dshCtx).toEqual({
+      protocol: "openai_chat",
+      defaultModel: "deepseek-chat",
+      defaultPreset: "standard",
+      availableModels: ["deepseek-chat", "deepseek-reasoner"],
+    });
+
+    const hermesCtx = extractProviderModelTestContext("hermes", {
+      id: "cpa-gateway",
+      name: "CPA Gateway",
+      settingsConfig: {
+        api_mode: "chat_completions",
+        base_url: "https://cpa.example/v1",
+        api_key: "sk-1",
+        models: [{ id: "deepseek-flash" }],
+      },
+    });
+    expect(hermesCtx.defaultModel).toBe("deepseek-flash");
+    expect(hermesCtx.availableModels).toEqual(["deepseek-flash"]);
+
+    const kimiCtx = extractProviderModelTestContext("kimi", {
+      id: "k1",
+      name: "Kimi",
+      settingsConfig: {
+        provider: { type: "anthropic", base_url: "https://kimi.example", api_key: "sk-k" },
+        models: { "k1/m1": { model: "kimi-k2", max_context_size: 262144 } },
+      },
+    });
+    expect(kimiCtx.protocol).toBe("anthropic");
+    expect(kimiCtx.defaultModel).toBe("kimi-k2");
+
+    const copilotCtx = extractProviderModelTestContext("copilot", {
+      id: "cp1",
+      name: "Copilot BYOK",
+      settingsConfig: {
+        provider: { type: "openai", wireApi: "responses", baseUrl: "https://byok.example/v1", apiKey: "sk-cp" },
+        models: [{ id: "gpt-5.4" }],
+      },
+    });
+    expect(copilotCtx.protocol).toBe("openai_responses");
+    expect(copilotCtx.defaultModel).toBe("gpt-5.4");
+
+    const grokCtx = extractProviderModelTestContext("grokbuild", {
+      id: "gr1",
+      name: "Grok",
+      settingsConfig: {
+        config: 'model = "grok-4.7"\napi_backend = "responses"\n',
+      },
+    });
+    expect(grokCtx.protocol).toBe("openai_responses");
+    expect(grokCtx.defaultModel).toBe("grok-4.7");
+    expect(grokCtx.defaultPreset).toBe("codex_cli");
   });
 });

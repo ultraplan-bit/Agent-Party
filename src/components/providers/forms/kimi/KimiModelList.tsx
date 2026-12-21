@@ -11,7 +11,15 @@ import { cn } from "@/lib/utils";
 import { KIMI_CAPABILITIES } from "@/config/kimiProviderPresets";
 import { kimiPresetModelSources } from "@/config/presetModelMetadata";
 import { REQUIRED_LABEL } from "../BasicFormFields";
-import { GptContextWindowHint, ModelDropdown } from "../shared";
+import {
+  CONTEXT_WINDOW_PRESETS,
+  FormSectionCard,
+  GptContextWindowHint,
+  MODEL_DETAIL_PANEL_CLASS,
+  ModelDropdown,
+  TokenPresetChips,
+  formatTokenCountShort,
+} from "../shared";
 import { FetchedModelPicker } from "../FetchedModelPicker";
 import {
   PLACEHOLDER_CONTEXT_SIZE,
@@ -57,15 +65,17 @@ export function KimiModelList({
     updateModel,
   } = draft;
   return (
-    <div className="space-y-3 border-l border-border pl-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1">
+    <FormSectionCard
+      title={
+        <>
           <FormLabel>{t("opencode.models")}</FormLabel>
           <HelpTip title={t("opencode.models")}>
             {t("kimi.modelSelectionHint")}
           </HelpTip>
-        </div>
-        <div className="flex gap-1">
+        </>
+      }
+      actions={
+        <>
           <FetchedModelPicker
             models={fetchedModels}
             configuredModelIds={Object.values(config.models).map(
@@ -102,8 +112,10 @@ export function KimiModelList({
             <Plus className="h-3.5 w-3.5" />
             {t("opencode.addModel")}
           </Button>
-        </div>
-      </div>
+        </>
+      }
+      bodyClassName="space-y-3"
+    >
       {Object.keys(config.models).length === 0 ? (
         <p className="py-2 text-sm text-fg-2">{t("opencode.noModels")}</p>
       ) : (
@@ -116,159 +128,189 @@ export function KimiModelList({
             <span className="flex-1">{t("opencode.modelName")}</span>
             <span className="w-9" />
           </div>
-          {Object.entries(config.models).map(([key, model]) => (
-            <div key={key} className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => toggleModelExpand(key)}
-                  aria-label={t("opencode.toggleModelDetails")}
-                  aria-expanded={expandedModels.has(key)}
-                  className="h-9 w-9 shrink-0"
-                >
-                  <ChevronRight
-                    className={cn(
-                      "h-4 w-4 transition-transform motion-reduce:transition-none",
-                      expandedModels.has(key) && "rotate-90",
-                    )}
-                  />
-                </Button>
-                <div className="flex min-w-0 flex-1 gap-1">
-                  <Input
-                    id={`kimi-model-${key}`}
-                    value={model.model}
-                    onChange={(e) =>
-                      updateModel(key, { model: e.target.value })
-                    }
-                    placeholder="model-id"
-                    aria-label={t("opencode.modelId")}
-                    className="min-w-0 flex-1"
-                  />
-                  {fetchedModels.length > 0 && (
-                    <ModelDropdown
-                      models={fetchedModels}
-                      onSelect={(id) => {
-                        updateModel(key, { model: id });
-                        fillModelMetadataFor(key, id);
-                      }}
-                    />
-                  )}
-                </div>
-                <Input
-                  id={`kimi-model-name-${key}`}
-                  value={model.display_name ?? ""}
-                  onChange={(e) =>
-                    updateModel(key, {
-                      display_name: e.target.value || undefined,
-                    })
-                  }
-                  placeholder={t("opencode.modelName")}
-                  aria-label={t("opencode.modelName")}
-                  className="min-w-0 flex-1"
-                />
-                <HoverTip content={t("common.delete")}>
+          {Object.entries(config.models).map(([key, model]) => {
+            const isExpanded = expandedModels.has(key);
+            const ctxShort = formatTokenCountShort(model.max_context_size);
+            const collapsedTags = [
+              ctxShort ? `${ctxShort} ctx` : null,
+              ...(model.capabilities ?? []).map((cap) =>
+                t(`kimi.capabilities.${cap}`),
+              ),
+            ].filter(Boolean);
+            return (
+              <div key={key} className="space-y-2">
+                <div className="flex items-center gap-2">
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    aria-label={t("common.delete")}
-                    className="h-9 w-9 shrink-0 text-fg-2 hover:text-destructive"
-                    onClick={() => {
-                      const models = { ...config.models };
-                      delete models[key];
-                      placeholderContextKeys.current.delete(key);
-                      setExpandedModels((current) => {
-                        const next = new Set(current);
-                        next.delete(key);
-                        return next;
-                      });
-                      update({ ...config, models });
-                    }}
+                    onClick={() => toggleModelExpand(key)}
+                    aria-label={t("opencode.toggleModelDetails")}
+                    aria-expanded={isExpanded}
+                    className="h-9 w-9 shrink-0"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <ChevronRight
+                      className={cn(
+                        "h-4 w-4 transition-transform motion-reduce:transition-none",
+                        isExpanded && "rotate-90",
+                      )}
+                    />
                   </Button>
-                </HoverTip>
-              </div>
-              {expandedModels.has(key) && (
-                <div className="ml-9 grid gap-3 border-l-2 border-muted pl-4 sm:grid-cols-2">
-                  <div className="flex min-h-9 flex-wrap items-center gap-x-8 gap-y-2 sm:col-span-2">
-                    {KIMI_CAPABILITIES.map((capability) => (
-                      <div
-                        key={capability}
-                        className="flex items-center gap-2.5"
+                  <div className="flex min-w-0 flex-1 gap-1">
+                    <Input
+                      id={`kimi-model-${key}`}
+                      value={model.model}
+                      onChange={(e) =>
+                        updateModel(key, { model: e.target.value })
+                      }
+                      placeholder="model-id"
+                      aria-label={t("opencode.modelId")}
+                      className="min-w-0 flex-1"
+                    />
+                    {fetchedModels.length > 0 && (
+                      <ModelDropdown
+                        models={fetchedModels}
+                        onSelect={(id) => {
+                          updateModel(key, { model: id });
+                          fillModelMetadataFor(key, id);
+                        }}
+                      />
+                    )}
+                  </div>
+                  <Input
+                    id={`kimi-model-name-${key}`}
+                    value={model.display_name ?? ""}
+                    onChange={(e) =>
+                      updateModel(key, {
+                        display_name: e.target.value || undefined,
+                      })
+                    }
+                    placeholder={t("opencode.modelName")}
+                    aria-label={t("opencode.modelName")}
+                    className="min-w-0 flex-1"
+                  />
+                  <HoverTip content={t("common.delete")}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={t("common.delete")}
+                      className="h-9 w-9 shrink-0 text-fg-2 hover:text-destructive"
+                      onClick={() => {
+                        const models = { ...config.models };
+                        delete models[key];
+                        placeholderContextKeys.current.delete(key);
+                        setExpandedModels((current) => {
+                          const next = new Set(current);
+                          next.delete(key);
+                          return next;
+                        });
+                        update({ ...config, models });
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </HoverTip>
+                </div>
+                {!isExpanded && collapsedTags.length > 0 && (
+                  <div className="ml-11 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-3">
+                    {collapsedTags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded bg-subtle px-1.5 py-0.5 tabular-nums"
                       >
-                        <div className="flex items-center gap-0.5">
-                          <Label
-                            htmlFor={`kimi-model-${capability}-${key}`}
-                            className="cursor-pointer"
-                          >
-                            {t(`kimi.capabilities.${capability}`)}
-                          </Label>
-                          {CAPABILITIES_WITH_HELP.has(capability) && (
-                            <HelpTip
-                              title={t(`kimi.capabilities.${capability}`)}
-                            >
-                              {t(`kimi.capabilityHints.${capability}`)}
-                            </HelpTip>
-                          )}
-                        </div>
-                        <Switch
-                          id={`kimi-model-${capability}-${key}`}
-                          checked={
-                            model.capabilities?.includes(capability) ?? false
-                          }
-                          onCheckedChange={(checked) =>
-                            updateModel(key, {
-                              capabilities: checked
-                                ? [
-                                    ...new Set([
-                                      ...(model.capabilities ?? []),
-                                      capability,
-                                    ]),
-                                  ]
-                                : (model.capabilities ?? []).filter(
-                                    (item) => item !== capability,
-                                  ),
-                            })
-                          }
-                        />
-                      </div>
+                        {tag}
+                      </span>
                     ))}
                   </div>
-                  <div className="space-y-2">
-                    <Label
-                      htmlFor={`kimi-context-${key}`}
-                      className={REQUIRED_LABEL}
-                    >
-                      {t("kimi.contextSize")}
-                    </Label>
-                    <Input
-                      id={`kimi-context-${key}`}
-                      type="number"
-                      min={1}
-                      step={1}
-                      value={model.max_context_size}
-                      onChange={(e) => {
-                        placeholderContextKeys.current.delete(key);
-                        updateModel(key, {
-                          max_context_size: Number(e.target.value),
-                        });
-                      }}
-                      placeholder="262144"
-                    />
-                    <GptContextWindowHint
-                      modelId={model.model}
-                      contextWindow={model.max_context_size}
-                    />
+                )}
+                {isExpanded && (
+                  <div className={MODEL_DETAIL_PANEL_CLASS}>
+                    <div className="flex min-h-9 flex-wrap items-center gap-x-8 gap-y-2 sm:col-span-2">
+                      {KIMI_CAPABILITIES.map((capability) => (
+                        <div
+                          key={capability}
+                          className="flex items-center gap-2.5"
+                        >
+                          <div className="flex items-center gap-0.5">
+                            <Label
+                              htmlFor={`kimi-model-${capability}-${key}`}
+                              className="cursor-pointer"
+                            >
+                              {t(`kimi.capabilities.${capability}`)}
+                            </Label>
+                            {CAPABILITIES_WITH_HELP.has(capability) && (
+                              <HelpTip
+                                title={t(`kimi.capabilities.${capability}`)}
+                              >
+                                {t(`kimi.capabilityHints.${capability}`)}
+                              </HelpTip>
+                            )}
+                          </div>
+                          <Switch
+                            id={`kimi-model-${capability}-${key}`}
+                            checked={
+                              model.capabilities?.includes(capability) ?? false
+                            }
+                            onCheckedChange={(checked) =>
+                              updateModel(key, {
+                                capabilities: checked
+                                  ? [
+                                      ...new Set([
+                                        ...(model.capabilities ?? []),
+                                        capability,
+                                      ]),
+                                    ]
+                                  : (model.capabilities ?? []).filter(
+                                      (item) => item !== capability,
+                                    ),
+                              })
+                            }
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    <div className="space-y-2 sm:col-span-2">
+                      <Label
+                        htmlFor={`kimi-context-${key}`}
+                        className={REQUIRED_LABEL}
+                      >
+                        {t("kimi.contextSize")}
+                      </Label>
+                      <Input
+                        id={`kimi-context-${key}`}
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={model.max_context_size}
+                        onChange={(e) => {
+                          placeholderContextKeys.current.delete(key);
+                          updateModel(key, {
+                            max_context_size: Number(e.target.value),
+                          });
+                        }}
+                        placeholder="262144"
+                      />
+                      <TokenPresetChips
+                        presets={CONTEXT_WINDOW_PRESETS}
+                        value={model.max_context_size}
+                        onSelect={(value) => {
+                          placeholderContextKeys.current.delete(key);
+                          updateModel(key, { max_context_size: value });
+                        }}
+                      />
+                      <GptContextWindowHint
+                        modelId={model.model}
+                        contextWindow={model.max_context_size}
+                      />
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
-          ))}
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
-    </div>
+    </FormSectionCard>
   );
 }

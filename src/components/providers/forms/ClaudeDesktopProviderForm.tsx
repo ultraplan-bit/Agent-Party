@@ -9,6 +9,9 @@ import {
 } from "@/components/ui/form";
 import { BasicFormFields } from "./BasicFormFields";
 import { ProviderPresetSelector } from "./ProviderPresetSelector";
+import { FormSectionCard } from "./shared";
+import { InlineModelConnectivityTest } from "../ModelConnectivityTest";
+import { normalizeModelTestProtocol } from "@/utils/modelConnectivity";
 import { ClaudeDesktopProviderFormProps } from "./claude-desktop/desktopFormState";
 export type { ClaudeDesktopProviderFormProps } from "./claude-desktop/desktopFormState";
 import { useDesktopProviderDraft } from "./claude-desktop/useDesktopProviderDraft";
@@ -34,16 +37,29 @@ export function ClaudeDesktopProviderForm({
     presetEntries,
     presetCategoryLabels,
     isOfficial,
+    apiFormat,
+    effectiveMode,
+    baseUrl,
+    apiKey,
+    apiKeyField,
+    routes,
     handlePresetChange,
   } = draft;
   const { handleSubmit } = actions;
   const connectionFields = <DesktopConnectionFields draft={draft} />;
+  const desktopProtocol =
+    normalizeModelTestProtocol(
+      effectiveMode === "proxy" ? apiFormat : "anthropic",
+    ) ?? "anthropic";
+  const desktopModels = routes
+    .map((route) => route.model.trim())
+    .filter(Boolean);
   return (
     <Form {...form}>
       <form
         id="provider-form"
         onSubmit={form.handleSubmit(handleSubmit, inlineEdit?.showDetails)}
-        className={inlineEdit ? "space-y-3" : "space-y-6"}
+        className={inlineEdit ? "space-y-3" : "space-y-4"}
       >
         {!initialData && (
           <ProviderPresetSelector
@@ -55,9 +71,14 @@ export function ClaudeDesktopProviderForm({
           />
         )}
 
-        {(!inlineEdit || inlineEdit.detailsOpen) && (
-          <BasicFormFields form={form} inline={Boolean(inlineEdit)} />
-        )}
+        {(!inlineEdit || inlineEdit.detailsOpen) &&
+          (inlineEdit ? (
+            <BasicFormFields form={form} inline />
+          ) : (
+            <FormSectionCard>
+              <BasicFormFields form={form} />
+            </FormSectionCard>
+          ))}
 
         {isOfficial && (
           <div className="rounded-lg border border-border bg-subtle p-3 text-sm text-fg-2">
@@ -75,10 +96,35 @@ export function ClaudeDesktopProviderForm({
                 {connectionFields}
               </div>
             ) : (
-              connectionFields
+              <FormSectionCard>{connectionFields}</FormSectionCard>
             )}
-            {(!inlineEdit || inlineEdit.detailsOpen) && (
-              <DesktopModelRoutes draft={draft} actions={actions} />
+            {(!inlineEdit || inlineEdit.detailsOpen) &&
+              (inlineEdit ? (
+                <DesktopModelRoutes draft={draft} actions={actions} />
+              ) : (
+                <FormSectionCard>
+                  <DesktopModelRoutes draft={draft} actions={actions} />
+                </FormSectionCard>
+              ))}
+            {!inlineEdit && (
+              <InlineModelConnectivityTest
+                target={{
+                  protocol: desktopProtocol,
+                  baseUrl,
+                  apiKey,
+                  authScheme:
+                    desktopProtocol === "anthropic"
+                      ? apiKeyField === "ANTHROPIC_API_KEY"
+                        ? "api_key"
+                        : "bearer"
+                      : desktopProtocol === "gemini"
+                        ? "google_api_key"
+                        : "bearer",
+                  defaultModel: desktopModels[0] ?? "",
+                  modelOptions: desktopModels,
+                }}
+                scopeKey={`claude-desktop:${selectedPresetId ?? "edit"}`}
+              />
             )}
 
             <FormField

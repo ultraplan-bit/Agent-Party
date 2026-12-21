@@ -588,9 +588,7 @@ export function AddProviderDialog({
       contentClassName={
         step === "pick"
           ? "flex h-full flex-col space-y-0 p-0"
-          : appHas(appId, "piFamily")
-            ? "pb-0 pt-4"
-            : "pt-4"
+          : "mx-auto max-w-[920px] pb-8 pt-5"
       }
     >
       {inline && (

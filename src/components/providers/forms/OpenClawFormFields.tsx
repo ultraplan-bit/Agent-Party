@@ -16,7 +16,17 @@ import {
 import { toast } from "@/lib/toast";
 import { Download, Plus, Trash2, ChevronRight, Loader2 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ApiKeySection, GptContextWindowHint, ModelDropdown } from "./shared";
+import {
+  ApiKeySection,
+  CONTEXT_WINDOW_PRESETS,
+  FormSectionCard,
+  GptContextWindowHint,
+  MAX_OUTPUT_TOKEN_PRESETS,
+  MODEL_DETAIL_PANEL_CLASS,
+  ModelDropdown,
+  TokenPresetChips,
+  formatTokenCountShort,
+} from "./shared";
 import {
   fetchModelsForConfig,
   showFetchModelsError,
@@ -227,85 +237,89 @@ export function OpenClawFormFields({
 
   return (
     <>
-      {/* API Protocol Selector */}
-      <div className="space-y-2">
-        <FormLabel htmlFor="openclaw-api">
-          {t("openclaw.apiProtocol", {
-            defaultValue: "API 协议",
-          })}
-        </FormLabel>
-        <Select value={api} onValueChange={onApiChange}>
-          <SelectTrigger id="openclaw-api">
-            <SelectValue
-              placeholder={t("openclaw.selectProtocol", {
-                defaultValue: "选择 API 协议",
-              })}
-            />
-          </SelectTrigger>
-          <SelectContent>
-            {openclawApiProtocols.map((protocol) => (
-              <SelectItem key={protocol.value} value={protocol.value}>
-                {protocol.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <p className="text-xs text-fg-2">
-          {t("openclaw.apiProtocolHint", {
-            defaultValue:
-              "选择与供应商 API 兼容的协议类型。大多数供应商使用 OpenAI Completions 格式。",
-          })}
-        </p>
-      </div>
-
-      {/* Base URL */}
-      <div className="space-y-2">
-        <FormLabel htmlFor="openclaw-baseurl">
-          {t("openclaw.baseUrl", { defaultValue: "API 端点" })}
-        </FormLabel>
-        <ImeSafeInput
-          id="openclaw-baseurl"
-          value={baseUrl}
-          onValueChange={onBaseUrlChange}
-          placeholder="https://api.example.com/v1"
-        />
-      </div>
-
-      {/* API Key */}
-      <ApiKeySection
-        value={apiKey}
-        onChange={onApiKeyChange}
-        // OpenClaw 的 API key 始终由用户自填，没有 OAuth-only 的免 key 官方供应商，
-        // 故不让 official 禁用输入框（与 Hermes 对齐）。
-        category={category === "official" ? undefined : category}
-        shouldShowLink={shouldShowApiKeyLink}
-        websiteUrl={websiteUrl}
-        isPartner={isPartner}
-        partnerPromotionKey={partnerPromotionKey}
-      />
-
-      {/* User-Agent */}
-      <div className="flex items-center justify-between border-l border-border pl-3">
-        <div className="space-y-0.5">
-          <FormLabel>
-            {t("openclaw.userAgent", { defaultValue: "发送 User-Agent" })}
+      <FormSectionCard>
+        {/* API Protocol Selector */}
+        <div className="space-y-2">
+          <FormLabel htmlFor="openclaw-api">
+            {t("openclaw.apiProtocol", {
+              defaultValue: "API 协议",
+            })}
           </FormLabel>
+          <Select value={api} onValueChange={onApiChange}>
+            <SelectTrigger id="openclaw-api">
+              <SelectValue
+                placeholder={t("openclaw.selectProtocol", {
+                  defaultValue: "选择 API 协议",
+                })}
+              />
+            </SelectTrigger>
+            <SelectContent>
+              {openclawApiProtocols.map((protocol) => (
+                <SelectItem key={protocol.value} value={protocol.value}>
+                  {protocol.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <p className="text-xs text-fg-2">
-            {t("openclaw.userAgentHint", {
-              defaultValue: "部分供应商需要浏览器 User-Agent 才能正常访问。",
+            {t("openclaw.apiProtocolHint", {
+              defaultValue:
+                "选择与供应商 API 兼容的协议类型。大多数供应商使用 OpenAI Completions 格式。",
             })}
           </p>
         </div>
-        <Switch checked={userAgent} onCheckedChange={onUserAgentChange} />
-      </div>
+
+        {/* Base URL */}
+        <div className="space-y-2">
+          <FormLabel htmlFor="openclaw-baseurl">
+            {t("openclaw.baseUrl", { defaultValue: "API 端点" })}
+          </FormLabel>
+          <ImeSafeInput
+            id="openclaw-baseurl"
+            value={baseUrl}
+            onValueChange={onBaseUrlChange}
+            placeholder="https://api.example.com/v1"
+          />
+        </div>
+
+        {/* API Key */}
+        <ApiKeySection
+          value={apiKey}
+          onChange={onApiKeyChange}
+          // OpenClaw 的 API key 始终由用户自填，没有 OAuth-only 的免 key 官方供应商，
+          // 故不让 official 禁用输入框（与 Hermes 对齐）。
+          category={category === "official" ? undefined : category}
+          shouldShowLink={shouldShowApiKeyLink}
+          websiteUrl={websiteUrl}
+          isPartner={isPartner}
+          partnerPromotionKey={partnerPromotionKey}
+        />
+
+        {/* User-Agent */}
+        <div className="flex items-center justify-between border-t border-border/70 pt-3">
+          <div className="space-y-0.5">
+            <FormLabel>
+              {t("openclaw.userAgent", { defaultValue: "发送 User-Agent" })}
+            </FormLabel>
+            <p className="text-xs text-fg-2">
+              {t("openclaw.userAgentHint", {
+                defaultValue: "部分供应商需要浏览器 User-Agent 才能正常访问。",
+              })}
+            </p>
+          </div>
+          <Switch checked={userAgent} onCheckedChange={onUserAgentChange} />
+        </div>
+      </FormSectionCard>
 
       {/* Models Editor */}
-      <div className="space-y-3 border-l border-border pl-3">
-        <div className="flex items-center justify-between gap-3">
+      <FormSectionCard
+        title={
           <FormLabel>
             {t("openclaw.models", { defaultValue: "模型配置" })}
           </FormLabel>
-          <div className="flex gap-1">
+        }
+        actions={
+          <>
             <Button
               type="button"
               variant="outline"
@@ -331,9 +345,10 @@ export function OpenClawFormFields({
               <Plus className="h-3.5 w-3.5" />
               {t("openclaw.addModel", { defaultValue: "添加模型" })}
             </Button>
-          </div>
-        </div>
-
+          </>
+        }
+        bodyClassName="space-y-3"
+      >
         {models.length === 0 ? (
           <p role="status" className="py-2 text-sm text-fg-2">
             {t("openclaw.noModels", {
@@ -355,6 +370,18 @@ export function OpenClawFormFields({
             {models.map((model, index) => {
               const modelKey = modelKeys[index];
               const isExpanded = expandedModels.has(modelKey);
+              const ctxShort = formatTokenCountShort(model.contextWindow);
+              const outShort = formatTokenCountShort(model.maxTokens);
+              const collapsedTags = [
+                ctxShort ? `${ctxShort} ctx` : null,
+                outShort ? `${outShort} out` : null,
+                model.reasoning
+                  ? t("openclaw.reasoning", { defaultValue: "支持扩展思考" })
+                  : null,
+                (model.input ?? []).includes("image")
+                  ? t("pi.form.imageInput")
+                  : null,
+              ].filter(Boolean);
               return (
                 <div key={modelKey} className="space-y-2">
                   <div className="flex items-center gap-2">
@@ -429,8 +456,23 @@ export function OpenClawFormFields({
                     </HoverTip>
                   </div>
 
+                  {!isExpanded && collapsedTags.length > 0 && (
+                    <div className="ml-11 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-3">
+                      {collapsedTags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded bg-subtle px-1.5 py-0.5 tabular-nums"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
                   {isExpanded && (
-                    <div className="ml-9 grid gap-3 border-l-2 border-muted pl-4 sm:grid-cols-2 animate-in fade-in-0 slide-in-from-top-1 duration-200 motion-reduce:animate-none">
+                    <div
+                      className={`${MODEL_DETAIL_PANEL_CLASS} animate-in fade-in-0 slide-in-from-top-1 duration-200 motion-reduce:animate-none`}
+                    >
                       <div className="flex min-h-9 flex-wrap items-center gap-x-8 gap-y-2 sm:col-span-2">
                         <div className="flex items-center gap-2.5">
                           <FormLabel
@@ -504,6 +546,13 @@ export function OpenClawFormFields({
                           }
                           placeholder="200000"
                         />
+                        <TokenPresetChips
+                          presets={CONTEXT_WINDOW_PRESETS}
+                          value={model.contextWindow}
+                          onSelect={(value) =>
+                            handleModelChange(index, "contextWindow", value)
+                          }
+                        />
                         <GptContextWindowHint
                           modelId={model.id}
                           contextWindow={model.contextWindow}
@@ -534,6 +583,13 @@ export function OpenClawFormFields({
                             )
                           }
                           placeholder="32000"
+                        />
+                        <TokenPresetChips
+                          presets={MAX_OUTPUT_TOKEN_PRESETS}
+                          value={model.maxTokens}
+                          onSelect={(value) =>
+                            handleModelChange(index, "maxTokens", value)
+                          }
                         />
                       </div>
 
@@ -653,7 +709,7 @@ export function OpenClawFormFields({
             })}
           </div>
         )}
-      </div>
+      </FormSectionCard>
     </>
   );
 }

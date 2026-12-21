@@ -11,11 +11,15 @@
 //! - 通过预设（`standard` / `claude_code` / `codex_cli` / `gemini_cli`）提供贴近真实客户端的
 //!   请求头与最小请求体模板，降低用户心智负担，同时允许自由修改测试模型与测试内容。
 
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT, AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
+use reqwest::header::{
+    HeaderMap, HeaderName, HeaderValue, ACCEPT, ACCEPT_ENCODING, AUTHORIZATION, CONTENT_ENCODING,
+    CONTENT_TYPE, USER_AGENT,
+};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::io::Read;
 use std::time::{Duration, Instant};
 
 use crate::app_config::AppType;
@@ -26,13 +30,15 @@ use crate::proxy::providers::{
     ClaudeAdapter, CodexAdapter, GeminiAdapter, ProviderAdapter,
 };
 
-const DEFAULT_TIMEOUT_SECS: u64 = 20;
+const DEFAULT_TIMEOUT_SECS: u64 = 30;
 const MIN_TIMEOUT_SECS: u64 = 5;
 const MAX_TIMEOUT_SECS: u64 = 60;
 const DEFAULT_PROMPT: &str = "Reply with OK.";
+const DEFAULT_TEST_MAX_TOKENS: u32 = 128;
 const MAX_REPLY_PREVIEW_CHARS: usize = 160;
 const MAX_ERROR_BODY_CHARS: usize = 512;
 const MAX_STREAM_BYTES: usize = 64 * 1024;
+const MAX_DECOMPRESSED_BYTES: usize = 128 * 1024;
 
 const CLAUDE_CODE_UA: &str = "claude-cli/2.1.161 (external, cli)";
 const CLAUDE_CODE_SYSTEM_PROMPT: &str = "You are Claude Code, Anthropic's official CLI for Claude.";
@@ -239,15 +245,74 @@ impl ModelConnectivityService {
             .unwrap_or(DEFAULT_TIMEOUT_SECS)
             .clamp(MIN_TIMEOUT_SECS, MAX_TIMEOUT_SECS);
         let deadline = Duration::from_secs(timeout_secs);
-        let client = crate::proxy::http_client::get_for_url(&endpoint_url);
+        let has_extra_body = req
+            .extra_body
+            .as_ref()
+            .and_then(Value::as_object)
+            .is_some_and(|obj| !obj.is_empty());
+
+        let first = Self::execute_once(
+            &endpoint_url,
+            &headers,
+            &body,
+            protocol,
+            preset,
+            &model,
+            deadline,
+            &known_secrets,
+        )
+        .await;
+
+        // 部分上游对默认探测参数有兼容性差异（如 OpenAI 推理模型拒收 max_tokens 要求
+        // max_completion_tokens、Codex Responses 拒收 max_output_tokens/store 或网关禁用 stream）。
+        // 仅在 HTTP 400 且未显式提供 extra_body 时自动调整一次参数重试。
+        if !first.success && first.http_status == Some(400) && !has_extra_body {
+            if let Some((retry_url, retry_body)) = build_compatibility_retry(
+                protocol,
+                &endpoint_url,
+                &body,
+                first.error_message.as_deref().unwrap_or(""),
+            ) {
+                let retry_result = Self::execute_once(
+                    &retry_url,
+                    &headers,
+                    &retry_body,
+                    protocol,
+                    preset,
+                    &model,
+                    deadline,
+                    &known_secrets,
+                )
+                .await;
+                if retry_result.success || retry_result.http_status != Some(400) {
+                    return Ok(retry_result);
+                }
+            }
+        }
+
+        Ok(first)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn execute_once(
+        endpoint_url: &str,
+        headers: &HeaderMap,
+        body: &Value,
+        protocol: ModelConnectivityProtocol,
+        preset: ModelConnectivityPreset,
+        model: &str,
+        deadline: Duration,
+        known_secrets: &[String],
+    ) -> ModelConnectivityTestResult {
+        let client = crate::proxy::http_client::get_for_url(endpoint_url);
         let started = Instant::now();
         let tested_at = chrono::Utc::now().timestamp();
-        let display_url = crate::url_for_log_with_secrets(&endpoint_url, &known_secrets).to_string();
+        let display_url = crate::url_for_log_with_secrets(endpoint_url, known_secrets).to_string();
 
         let response = match client
-            .post(&endpoint_url)
-            .headers(headers)
-            .json(&body)
+            .post(endpoint_url)
+            .headers(headers.clone())
+            .json(body)
             .timeout(deadline)
             .send()
             .await
@@ -255,8 +320,8 @@ impl ModelConnectivityService {
             Ok(resp) => resp,
             Err(err) => {
                 let total_ms = started.elapsed().as_millis() as u64;
-                let msg = map_request_error(err, &known_secrets);
-                return Ok(ModelConnectivityTestResult {
+                let msg = map_request_error(err, known_secrets);
+                return ModelConnectivityTestResult {
                     success: false,
                     http_status: None,
                     ttfb_ms: None,
@@ -264,11 +329,11 @@ impl ModelConnectivityService {
                     endpoint_url: display_url,
                     protocol: protocol.as_str().to_string(),
                     preset: preset.as_str().to_string(),
-                    model,
+                    model: model.to_string(),
                     reply_preview: None,
                     error_message: Some(msg),
                     tested_at,
-                });
+                };
             }
         };
 
@@ -280,12 +345,19 @@ impl ModelConnectivityService {
             .and_then(|v| v.to_str().ok())
             .unwrap_or("")
             .to_ascii_lowercase();
+        let content_encoding = response
+            .headers()
+            .get(CONTENT_ENCODING)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_ascii_lowercase();
 
         if !response.status().is_success() {
             let remaining = deadline.saturating_sub(started.elapsed());
-            let raw_body = read_bounded_text(response, remaining, 8 * 1024).await;
-            let error_message = extract_error_summary(&raw_body, status, &known_secrets);
-            return Ok(ModelConnectivityTestResult {
+            let raw_bytes = read_bounded_bytes(response, remaining, 16 * 1024).await;
+            let raw_body = decode_response_text(&raw_bytes, &content_encoding);
+            let error_message = extract_error_summary(&raw_body, status, known_secrets);
+            return ModelConnectivityTestResult {
                 success: false,
                 http_status: Some(status),
                 ttfb_ms: Some(ttfb_ms),
@@ -293,26 +365,27 @@ impl ModelConnectivityService {
                 endpoint_url: display_url,
                 protocol: protocol.as_str().to_string(),
                 preset: preset.as_str().to_string(),
-                model,
+                model: model.to_string(),
                 reply_preview: None,
                 error_message: Some(error_message),
                 tested_at,
-            });
+            };
         }
 
         let outcome = read_success_response(
             response,
             protocol,
             &content_type,
+            &content_encoding,
             started,
             deadline,
-            &known_secrets,
+            known_secrets,
         )
         .await;
         let total_ms = started.elapsed().as_millis() as u64;
 
         match outcome {
-            Ok(reply_preview) => Ok(ModelConnectivityTestResult {
+            Ok(reply_preview) => ModelConnectivityTestResult {
                 success: true,
                 http_status: Some(status),
                 ttfb_ms: Some(ttfb_ms),
@@ -320,12 +393,12 @@ impl ModelConnectivityService {
                 endpoint_url: display_url,
                 protocol: protocol.as_str().to_string(),
                 preset: preset.as_str().to_string(),
-                model,
+                model: model.to_string(),
                 reply_preview: reply_preview.filter(|s| !s.trim().is_empty()),
                 error_message: None,
                 tested_at,
-            }),
-            Err(err_msg) => Ok(ModelConnectivityTestResult {
+            },
+            Err(err_msg) => ModelConnectivityTestResult {
                 success: false,
                 http_status: Some(status),
                 ttfb_ms: Some(ttfb_ms),
@@ -333,11 +406,11 @@ impl ModelConnectivityService {
                 endpoint_url: display_url,
                 protocol: protocol.as_str().to_string(),
                 preset: preset.as_str().to_string(),
-                model,
+                model: model.to_string(),
                 reply_preview: None,
                 error_message: Some(err_msg),
                 tested_at,
-            }),
+            },
         }
     }
 
@@ -369,15 +442,17 @@ impl ModelConnectivityService {
         let meta = provider.meta.as_ref();
         let is_full_url = meta.and_then(|m| m.is_full_url);
         let custom_user_agent = meta.and_then(|m| m.custom_user_agent.clone());
-        let (extra_headers, extra_body) = match meta
-            .and_then(|m| m.local_proxy_request_overrides.as_ref())
-        {
-            Some(overrides) if !overrides.is_empty() => (
-                (!overrides.headers.is_empty()).then(|| overrides.headers.clone()),
-                overrides.body.clone(),
-            ),
-            _ => (None, None),
+        let mut merged_headers = extract_native_provider_headers(app_type, provider);
+        let extra_body = match meta.and_then(|m| m.local_proxy_request_overrides.as_ref()) {
+            Some(overrides) if !overrides.is_empty() => {
+                for (k, v) in &overrides.headers {
+                    merged_headers.insert(k.clone(), v.clone());
+                }
+                overrides.body.clone()
+            }
+            _ => None,
         };
+        let extra_headers = (!merged_headers.is_empty()).then_some(merged_headers);
 
         Ok(ModelConnectivityTestRequest {
             protocol: protocol.as_str().to_string(),
@@ -405,8 +480,45 @@ fn is_official_provider_for_test(app_type: &AppType, provider: &Provider) -> boo
         AppType::GrokBuild => crate::services::provider::grok_direct::is_official(provider),
         AppType::Agy => crate::services::provider::agy_direct::is_official(provider),
         AppType::Copilot => crate::services::provider::copilot_direct::is_official(provider),
+        AppType::Kimi => crate::kimi_config::is_official_provider(&provider.settings_config),
         AppType::WorkBuddy => crate::workbuddy_config::is_official_provider(provider),
         _ => false,
+    }
+}
+
+fn extract_string_header_map(value: Option<&Value>) -> HashMap<String, String> {
+    let Some(obj) = value.and_then(Value::as_object) else {
+        return HashMap::new();
+    };
+    obj.iter()
+        .filter_map(|(k, v)| {
+            let key = k.trim();
+            let val = v.as_str()?.trim();
+            (!key.is_empty() && !val.is_empty()).then(|| (key.to_string(), val.to_string()))
+        })
+        .collect()
+}
+
+fn extract_native_provider_headers(
+    app_type: &AppType,
+    provider: &Provider,
+) -> HashMap<String, String> {
+    let settings = &provider.settings_config;
+    match app_type {
+        AppType::OpenCode => {
+            let mut out = extract_string_header_map(settings.pointer("/options/headers"));
+            for (k, v) in extract_string_header_map(settings.pointer("/settings/headers")) {
+                out.insert(k, v);
+            }
+            out
+        }
+        AppType::Mcode | AppType::Dsh => {
+            extract_string_header_map(settings.pointer("/options/headers"))
+        }
+        AppType::Pi | AppType::Omp => extract_string_header_map(settings.get("headers")),
+        AppType::Kimi => extract_string_header_map(settings.pointer("/provider/custom_headers")),
+        AppType::Copilot => extract_string_header_map(settings.pointer("/provider/headers")),
+        _ => HashMap::new(),
     }
 }
 
@@ -631,7 +743,17 @@ fn extract_provider_connection(
                 .and_then(Value::as_str)
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .map(str::to_string);
+                .map(str::to_string)
+                .or_else(|| {
+                    settings
+                        .get("models")
+                        .and_then(Value::as_array)
+                        .and_then(|arr| arr.first())
+                        .and_then(|m| m.get("id").and_then(Value::as_str))
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string)
+                });
             let auth_scheme = default_auth_scheme(protocol);
             Ok((protocol, base_url, api_key, auth_scheme, model))
         }
@@ -896,7 +1018,7 @@ pub(crate) fn build_endpoint_url(
             ModelConnectivityProtocol::OpenAiChat => {
                 if base.ends_with("/chat/completions") {
                     base.to_string()
-                } else if ends_with_version_segment(base) {
+                } else if ends_with_openai_ready_segment(base) {
                     format!("{base}/chat/completions")
                 } else {
                     format!("{base}/v1/chat/completions")
@@ -905,7 +1027,7 @@ pub(crate) fn build_endpoint_url(
             ModelConnectivityProtocol::OpenAiResponses => {
                 if base.ends_with("/responses") {
                     base.to_string()
-                } else if ends_with_version_segment(base) || base.ends_with("/codex") {
+                } else if ends_with_openai_ready_segment(base) || base.ends_with("/codex") {
                     format!("{base}/responses")
                 } else {
                     format!("{base}/v1/responses")
@@ -944,6 +1066,14 @@ fn ends_with_version_segment(url: &str) -> bool {
         .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
 }
 
+fn ends_with_openai_ready_segment(url: &str) -> bool {
+    if ends_with_version_segment(url) {
+        return true;
+    }
+    let last = url.rsplit('/').next().unwrap_or("").to_ascii_lowercase();
+    matches!(last.as_str(), "openai" | "beta" | "v1beta")
+}
+
 fn encode_path_segment(segment: &str) -> String {
     let mut out = String::with_capacity(segment.len());
     for byte in segment.bytes() {
@@ -969,7 +1099,12 @@ pub(crate) fn build_request_headers(
 ) -> Result<HeaderMap, AppError> {
     let mut headers = HeaderMap::new();
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-    headers.insert(ACCEPT, HeaderValue::from_static("text/event-stream"));
+    headers.insert(
+        ACCEPT,
+        HeaderValue::from_static("text/event-stream, application/json"),
+    );
+    // 全局 HTTP 客户端默认关闭自动解压；优先要求明文响应，同时对仍返回压缩体的网关做手动解压。
+    headers.insert(ACCEPT_ENCODING, HeaderValue::from_static("identity"));
 
     if protocol == ModelConnectivityProtocol::Anthropic {
         headers.insert(
@@ -1085,7 +1220,7 @@ pub(crate) fn build_request_body(
         ModelConnectivityProtocol::Anthropic => {
             let mut obj = json!({
                 "model": model,
-                "max_tokens": 32,
+                "max_tokens": DEFAULT_TEST_MAX_TOKENS,
                 "stream": true,
                 "messages": [
                     { "role": "user", "content": prompt }
@@ -1112,7 +1247,7 @@ pub(crate) fn build_request_body(
             messages.push(json!({ "role": "user", "content": prompt }));
             json!({
                 "model": model,
-                "max_tokens": 32,
+                "max_tokens": DEFAULT_TEST_MAX_TOKENS,
                 "stream": true,
                 "messages": messages
             })
@@ -1122,6 +1257,7 @@ pub(crate) fn build_request_body(
                 "model": model,
                 "stream": true,
                 "store": false,
+                "instructions": CODEX_CLI_INSTRUCTIONS,
                 "input": [
                     {
                         "type": "message",
@@ -1138,10 +1274,10 @@ pub(crate) fn build_request_body(
                 }
                 ModelConnectivityPreset::ClaudeCode => {
                     obj["instructions"] = json!(CLAUDE_CODE_SYSTEM_PROMPT);
-                    obj["max_output_tokens"] = json!(32);
+                    obj["max_output_tokens"] = json!(DEFAULT_TEST_MAX_TOKENS);
                 }
                 _ => {
-                    obj["max_output_tokens"] = json!(32);
+                    obj["max_output_tokens"] = json!(DEFAULT_TEST_MAX_TOKENS);
                 }
             }
             obj
@@ -1155,11 +1291,87 @@ pub(crate) fn build_request_body(
                     }
                 ],
                 "generationConfig": {
-                    "maxOutputTokens": 32
+                    "maxOutputTokens": DEFAULT_TEST_MAX_TOKENS
                 }
             })
         }
     }
+}
+
+/// 针对常见 HTTP 400 参数兼容性差异构造一次降级重试请求（仅替换被上游拒收的默认探测参数）。
+fn build_compatibility_retry(
+    protocol: ModelConnectivityProtocol,
+    endpoint_url: &str,
+    original_body: &Value,
+    error_message: &str,
+) -> Option<(String, Value)> {
+    let lower = error_message.to_ascii_lowercase();
+    let mut next_body = original_body.clone();
+    let mut next_url = endpoint_url.to_string();
+    let mut changed = false;
+
+    if let Some(obj) = next_body.as_object_mut() {
+        match protocol {
+            ModelConnectivityProtocol::OpenAiChat => {
+                if obj.contains_key("max_tokens")
+                    && (lower.contains("max_completion_tokens")
+                        || (lower.contains("max_tokens")
+                            && (lower.contains("unsupported")
+                                || lower.contains("not supported")
+                                || lower.contains("invalid")
+                                || lower.contains("unknown"))))
+                {
+                    if let Some(val) = obj.remove("max_tokens") {
+                        if lower.contains("max_completion_tokens") {
+                            obj.insert("max_completion_tokens".to_string(), val);
+                        }
+                        changed = true;
+                    }
+                }
+            }
+            ModelConnectivityProtocol::OpenAiResponses => {
+                if obj.contains_key("max_output_tokens") && lower.contains("max_output_tokens") {
+                    obj.remove("max_output_tokens");
+                    changed = true;
+                }
+                if obj.contains_key("store") && lower.contains("store") {
+                    obj.remove("store");
+                    changed = true;
+                }
+                if !obj.contains_key("instructions") && lower.contains("instructions") {
+                    obj.insert("instructions".to_string(), json!(CODEX_CLI_INSTRUCTIONS));
+                    changed = true;
+                }
+            }
+            _ => {}
+        }
+
+        if lower.contains("stream")
+            && (lower.contains("not support")
+                || lower.contains("unsupported")
+                || lower.contains("disabled")
+                || lower.contains("false"))
+        {
+            match protocol {
+                ModelConnectivityProtocol::Gemini => {
+                    if next_url.contains(":streamGenerateContent") {
+                        next_url = next_url
+                            .replace(":streamGenerateContent?alt=sse", ":generateContent")
+                            .replace(":streamGenerateContent", ":generateContent");
+                        changed = true;
+                    }
+                }
+                _ => {
+                    if obj.get("stream").and_then(Value::as_bool) == Some(true) {
+                        obj.insert("stream".to_string(), json!(false));
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+
+    changed.then_some((next_url, next_body))
 }
 
 fn merge_json_value(target: &mut Value, overlay: &Value) {
@@ -1180,11 +1392,11 @@ fn merge_json_value(target: &mut Value, overlay: &Value) {
     }
 }
 
-async fn read_bounded_text(
+async fn read_bounded_bytes(
     mut response: reqwest::Response,
     budget: Duration,
     max_bytes: usize,
-) -> String {
+) -> Vec<u8> {
     let mut buf = Vec::new();
     let started = Instant::now();
     while buf.len() < max_bytes {
@@ -1203,23 +1415,78 @@ async fn read_bounded_text(
             _ => break,
         }
     }
-    String::from_utf8_lossy(&buf).into_owned()
+    buf
+}
+
+fn has_compressed_encoding(content_encoding: &str) -> bool {
+    content_encoding
+        .split(',')
+        .map(str::trim)
+        .any(|enc| !enc.is_empty() && !enc.eq_ignore_ascii_case("identity"))
+}
+
+fn read_limited<R: Read>(reader: R, max_bytes: usize) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut limited = reader.take(max_bytes as u64);
+    match limited.read_to_end(&mut out) {
+        Ok(_) if !out.is_empty() => Some(out),
+        _ => None,
+    }
+}
+
+fn decode_response_text(raw: &[u8], content_encoding: &str) -> String {
+    if raw.is_empty() {
+        return String::new();
+    }
+    let encoding = content_encoding
+        .split(',')
+        .next()
+        .map(str::trim)
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let decoded = match encoding.as_str() {
+        "gzip" | "x-gzip" => read_limited(flate2::read::GzDecoder::new(raw), MAX_DECOMPRESSED_BYTES),
+        "deflate" => read_limited(flate2::read::ZlibDecoder::new(raw), MAX_DECOMPRESSED_BYTES)
+            .or_else(|| {
+                read_limited(
+                    flate2::read::DeflateDecoder::new(raw),
+                    MAX_DECOMPRESSED_BYTES,
+                )
+            }),
+        "br" => read_limited(
+            brotli::Decompressor::new(raw, 4096),
+            MAX_DECOMPRESSED_BYTES,
+        ),
+        "zstd" => zstd::stream::read::Decoder::new(raw)
+            .ok()
+            .and_then(|d| read_limited(d, MAX_DECOMPRESSED_BYTES)),
+        _ => None,
+    };
+    match decoded {
+        Some(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+        None => String::from_utf8_lossy(raw).into_owned(),
+    }
 }
 
 async fn read_success_response(
     mut response: reqwest::Response,
     protocol: ModelConnectivityProtocol,
     content_type: &str,
+    content_encoding: &str,
     started: Instant,
     deadline: Duration,
     known_secrets: &[String],
 ) -> Result<Option<String>, String> {
     let is_json_direct =
         content_type.contains("application/json") && !content_type.contains("text/event-stream");
-    if is_json_direct {
+    if is_json_direct || has_compressed_encoding(content_encoding) {
         let remaining = deadline.saturating_sub(started.elapsed());
-        let raw = read_bounded_text(response, remaining, MAX_STREAM_BYTES).await;
-        return parse_non_stream_json(&raw, protocol, known_secrets);
+        let raw_bytes = read_bounded_bytes(response, remaining, MAX_STREAM_BYTES).await;
+        let raw_text = decode_response_text(&raw_bytes, content_encoding);
+        if is_json_direct {
+            return parse_non_stream_json(&raw_text, protocol, known_secrets);
+        }
+        return parse_sse_or_json_text(&raw_text, protocol, known_secrets);
     }
 
     let mut line_buf: Vec<u8> = Vec::new();
@@ -1228,6 +1495,7 @@ async fn read_success_response(
     let mut text_preview = String::new();
     let mut reasoning_preview = String::new();
     let mut saw_sse_data = false;
+    let mut current_event = String::new();
 
     loop {
         let remaining = deadline.saturating_sub(started.elapsed());
@@ -1267,6 +1535,14 @@ async fn read_success_response(
             let raw_line: Vec<u8> = line_buf.drain(..=pos).collect();
             let line = String::from_utf8_lossy(&raw_line);
             let trimmed = line.trim();
+            if trimmed.is_empty() {
+                current_event.clear();
+                continue;
+            }
+            if let Some(ev) = trimmed.strip_prefix("event:") {
+                current_event = ev.trim().to_ascii_lowercase();
+                continue;
+            }
             if let Some(payload) = trimmed.strip_prefix("data:") {
                 saw_sse_data = true;
                 let data = payload.trim();
@@ -1277,22 +1553,13 @@ async fn read_success_response(
                     done = true;
                     break;
                 }
-                if let Ok(val) = serde_json::from_str::<Value>(data) {
-                    if let Some(err_msg) = extract_sse_error(&val, known_secrets) {
-                        return Err(err_msg);
-                    }
-                    let (chunk_text, chunk_reasoning, terminal) =
-                        extract_sse_delta(&val, protocol);
-                    if let Some(t) = chunk_text {
-                        append_preview(&mut text_preview, &t);
-                    }
-                    if let Some(r) = chunk_reasoning {
-                        append_preview(&mut reasoning_preview, &r);
-                    }
-                    if terminal || text_preview.chars().count() >= MAX_REPLY_PREVIEW_CHARS {
-                        done = true;
-                        break;
-                    }
+                if let Some(err_msg) =
+                    check_sse_data_line(data, &current_event, protocol, known_secrets, &mut text_preview, &mut reasoning_preview, &mut done)
+                {
+                    return Err(err_msg);
+                }
+                if done {
+                    break;
                 }
             }
         }
@@ -1310,17 +1577,17 @@ async fn read_success_response(
             saw_sse_data = true;
             let data = payload.trim();
             if data != "[DONE]" && !data.is_empty() {
-                if let Ok(val) = serde_json::from_str::<Value>(data) {
-                    if let Some(err_msg) = extract_sse_error(&val, known_secrets) {
-                        return Err(err_msg);
-                    }
-                    let (chunk_text, chunk_reasoning, _) = extract_sse_delta(&val, protocol);
-                    if let Some(t) = chunk_text {
-                        append_preview(&mut text_preview, &t);
-                    }
-                    if let Some(r) = chunk_reasoning {
-                        append_preview(&mut reasoning_preview, &r);
-                    }
+                let mut _done = false;
+                if let Some(err_msg) = check_sse_data_line(
+                    data,
+                    &current_event,
+                    protocol,
+                    known_secrets,
+                    &mut text_preview,
+                    &mut reasoning_preview,
+                    &mut _done,
+                ) {
+                    return Err(err_msg);
                 }
             }
         }
@@ -1331,6 +1598,114 @@ async fn read_success_response(
         if !raw_text.trim().is_empty() {
             return parse_non_stream_json(&raw_text, protocol, known_secrets);
         }
+    }
+
+    let preview = if !text_preview.trim().is_empty() {
+        Some(text_preview.trim().to_string())
+    } else if !reasoning_preview.trim().is_empty() {
+        Some(reasoning_preview.trim().to_string())
+    } else {
+        None
+    };
+    Ok(preview)
+}
+
+fn check_sse_data_line(
+    data: &str,
+    current_event: &str,
+    protocol: ModelConnectivityProtocol,
+    known_secrets: &[String],
+    text_preview: &mut String,
+    reasoning_preview: &mut String,
+    done: &mut bool,
+) -> Option<String> {
+    match serde_json::from_str::<Value>(data) {
+        Ok(val) => {
+            if let Some(err_msg) = extract_sse_error(&val, known_secrets) {
+                return Some(err_msg);
+            }
+            if current_event == "error" || current_event == "response.failed" {
+                let raw = val
+                    .pointer("/error/message")
+                    .or_else(|| val.get("message"))
+                    .or_else(|| val.get("msg"))
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| val.to_string());
+                return Some(truncate_chars(
+                    crate::redact_known_secrets_strict(&raw, known_secrets),
+                    MAX_ERROR_BODY_CHARS,
+                ));
+            }
+            let (chunk_text, chunk_reasoning, terminal) = extract_sse_delta(&val, protocol);
+            if let Some(t) = chunk_text {
+                append_preview(text_preview, &t);
+            }
+            if let Some(r) = chunk_reasoning {
+                append_preview(reasoning_preview, &r);
+            }
+            if terminal || text_preview.chars().count() >= MAX_REPLY_PREVIEW_CHARS {
+                *done = true;
+            }
+            None
+        }
+        Err(_) if current_event == "error" => Some(truncate_chars(
+            crate::redact_known_secrets_strict(data, known_secrets),
+            MAX_ERROR_BODY_CHARS,
+        )),
+        Err(_) => None,
+    }
+}
+
+fn parse_sse_or_json_text(
+    raw_text: &str,
+    protocol: ModelConnectivityProtocol,
+    known_secrets: &[String],
+) -> Result<Option<String>, String> {
+    let mut text_preview = String::new();
+    let mut reasoning_preview = String::new();
+    let mut saw_sse_data = false;
+    let mut current_event = String::new();
+    let mut done = false;
+
+    for line in raw_text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            current_event.clear();
+            continue;
+        }
+        if let Some(ev) = trimmed.strip_prefix("event:") {
+            current_event = ev.trim().to_ascii_lowercase();
+            continue;
+        }
+        if let Some(payload) = trimmed.strip_prefix("data:") {
+            saw_sse_data = true;
+            let data = payload.trim();
+            if data.is_empty() {
+                continue;
+            }
+            if data == "[DONE]" {
+                break;
+            }
+            if let Some(err_msg) = check_sse_data_line(
+                data,
+                &current_event,
+                protocol,
+                known_secrets,
+                &mut text_preview,
+                &mut reasoning_preview,
+                &mut done,
+            ) {
+                return Err(err_msg);
+            }
+            if done {
+                break;
+            }
+        }
+    }
+
+    if !saw_sse_data {
+        return parse_non_stream_json(raw_text, protocol, known_secrets);
     }
 
     let preview = if !text_preview.trim().is_empty() {
@@ -1369,27 +1744,39 @@ fn parse_non_stream_json(
     }
 
     let mut preview = String::new();
+    let mut thought_preview = String::new();
     match protocol {
         ModelConnectivityProtocol::Anthropic => {
             if let Some(blocks) = val.get("content").and_then(Value::as_array) {
                 for block in blocks {
                     if let Some(t) = block.get("text").and_then(Value::as_str) {
                         append_preview(&mut preview, t);
+                    } else if let Some(t) = block.get("thinking").and_then(Value::as_str) {
+                        append_preview(&mut thought_preview, t);
                     }
                 }
             }
         }
         ModelConnectivityProtocol::OpenAiChat => {
-            if let Some(content) = val
-                .pointer("/choices/0/message/content")
-                .and_then(Value::as_str)
-            {
-                append_preview(&mut preview, content);
-            } else if let Some(reasoning) = val
-                .pointer("/choices/0/message/reasoning_content")
-                .and_then(Value::as_str)
-            {
-                append_preview(&mut preview, reasoning);
+            if let Some(content) = val.pointer("/choices/0/message/content") {
+                if let Some(s) = content.as_str() {
+                    append_preview(&mut preview, s);
+                } else if let Some(arr) = content.as_array() {
+                    for part in arr {
+                        if let Some(t) = part.get("text").and_then(Value::as_str) {
+                            append_preview(&mut preview, t);
+                        }
+                    }
+                }
+            }
+            if preview.trim().is_empty() {
+                if let Some(reasoning) = val
+                    .pointer("/choices/0/message/reasoning_content")
+                    .or_else(|| val.pointer("/choices/0/message/reasoning"))
+                    .and_then(Value::as_str)
+                {
+                    append_preview(&mut thought_preview, reasoning);
+                }
             }
         }
         ModelConnectivityProtocol::OpenAiResponses => {
@@ -1418,11 +1805,12 @@ fn parse_non_stream_json(
                     .and_then(Value::as_array)
                 {
                     for part in parts {
-                        if part.get("thought").and_then(Value::as_bool) == Some(true) {
-                            continue;
-                        }
                         if let Some(t) = part.get("text").and_then(Value::as_str) {
-                            append_preview(&mut preview, t);
+                            if part.get("thought").and_then(Value::as_bool) == Some(true) {
+                                append_preview(&mut thought_preview, t);
+                            } else {
+                                append_preview(&mut preview, t);
+                            }
                         }
                     }
                 }
@@ -1430,8 +1818,46 @@ fn parse_non_stream_json(
         }
     }
 
-    let cleaned = preview.trim().to_string();
+    let cleaned = if !preview.trim().is_empty() {
+        preview.trim().to_string()
+    } else {
+        thought_preview.trim().to_string()
+    };
+
+    if cleaned.is_empty() {
+        // 某些中转站用 HTTP 200 返回业务错误 JSON，如 {"success":false,"message":"..."} 或 {"code":401,"msg":"..."}
+        if let Some(gateway_err) = extract_gateway_http200_error(&val, known_secrets) {
+            return Err(gateway_err);
+        }
+    }
+
     Ok((!cleaned.is_empty()).then_some(cleaned))
+}
+
+fn extract_gateway_http200_error(val: &Value, known_secrets: &[String]) -> Option<String> {
+    let explicit_failure = val.get("success").and_then(Value::as_bool) == Some(false)
+        || val
+            .get("status")
+            .and_then(Value::as_str)
+            .is_some_and(|s| s.eq_ignore_ascii_case("error") || s.eq_ignore_ascii_case("failed"))
+        || val
+            .get("code")
+            .and_then(Value::as_i64)
+            .is_some_and(|code| code != 0 && code != 200);
+    if !explicit_failure {
+        return None;
+    }
+    let raw = val
+        .get("message")
+        .or_else(|| val.get("msg"))
+        .or_else(|| val.get("detail"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .unwrap_or_else(|| val.to_string());
+    Some(truncate_chars(
+        crate::redact_known_secrets_strict(&raw, known_secrets),
+        MAX_ERROR_BODY_CHARS,
+    ))
 }
 
 fn extract_sse_error(val: &Value, known_secrets: &[String]) -> Option<String> {
@@ -1501,7 +1927,8 @@ fn extract_sse_delta(
                 .map(str::to_string);
             let finish = val
                 .pointer("/choices/0/finish_reason")
-                .is_some_and(|v| !v.is_null());
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.is_empty());
             (text, reasoning, finish)
         }
         ModelConnectivityProtocol::OpenAiResponses => {
@@ -1540,7 +1967,8 @@ fn extract_sse_delta(
             }
             let finish = val
                 .pointer("/candidates/0/finishReason")
-                .is_some_and(|v| !v.is_null());
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.is_empty());
             (
                 (!text.is_empty()).then_some(text),
                 (!thought.is_empty()).then_some(thought),
@@ -2009,5 +2437,185 @@ mod tests {
         assert_eq!(url, "https://mcode.example/v1");
         assert_eq!(key, "sk-mc");
         assert_eq!(model.as_deref(), Some("gpt-5-codex"));
+
+        let hermes = Provider::with_id(
+            "h1".into(),
+            "Hermes CPA".into(),
+            json!({
+                "base_url": "https://cpa.example/v1",
+                "api_key": "sk-hermes",
+                "api_mode": "chat_completions",
+                "models": [{ "id": "deepseek-flash" }]
+            }),
+            None,
+        );
+        let (proto, url, key, _, model) =
+            extract_provider_connection(&AppType::Hermes, &hermes).unwrap();
+        assert_eq!(proto, ModelConnectivityProtocol::OpenAiChat);
+        assert_eq!(url, "https://cpa.example/v1");
+        assert_eq!(key, "sk-hermes");
+        assert_eq!(model.as_deref(), Some("deepseek-flash"));
+    }
+
+    #[test]
+    fn test_build_endpoint_url_openai_and_beta_paths() {
+        assert_eq!(
+            build_endpoint_url(
+                ModelConnectivityProtocol::OpenAiChat,
+                "https://generativelanguage.googleapis.com/v1beta/openai",
+                "gemini-2.5-pro",
+                false
+            )
+            .unwrap(),
+            "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+        );
+        assert_eq!(
+            build_endpoint_url(
+                ModelConnectivityProtocol::OpenAiChat,
+                "https://api.deepseek.com/beta",
+                "deepseek-chat",
+                false
+            )
+            .unwrap(),
+            "https://api.deepseek.com/beta/chat/completions"
+        );
+    }
+
+    #[test]
+    fn test_resolve_provider_request_preserves_native_headers() {
+        let pi = Provider::with_id(
+            "pi1".into(),
+            "Pi Custom".into(),
+            json!({
+                "baseUrl": "https://relay.example/v1",
+                "apiKey": "sk-pi",
+                "api": "openai-completions",
+                "headers": { "X-Custom-Tenant": "team-a" },
+                "models": [{ "id": "deepseek-flash" }]
+            }),
+            None,
+        );
+        let req = ModelConnectivityService::resolve_provider_request(
+            &AppType::Pi,
+            &pi,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(req.model, "deepseek-flash");
+        assert_eq!(
+            req.extra_headers
+                .as_ref()
+                .and_then(|h| h.get("X-Custom-Tenant"))
+                .map(String::as_str),
+            Some("team-a")
+        );
+    }
+
+    #[tokio::test]
+    async fn test_run_test_openai_chat_ignores_empty_finish_reason_and_handles_gzip() {
+        use flate2::write::GzEncoder;
+        use flate2::Compression;
+        use std::io::Write;
+
+        let sse_body = concat!(
+            "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":\"\"}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"OK\"},\"finish_reason\":null}]}\n\n",
+            "data: [DONE]\n\n"
+        );
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(sse_body.as_bytes()).unwrap();
+        let gz = encoder.finish().unwrap();
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            if let Ok((mut socket, _)) = listener.accept().await {
+                let mut buf = vec![0u8; 4096];
+                let _ = socket.read(&mut buf).await;
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-encoding: gzip\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                    gz.len()
+                );
+                let _ = socket.write_all(head.as_bytes()).await;
+                let _ = socket.write_all(&gz).await;
+                let _ = socket.shutdown().await;
+            }
+        });
+
+        let result = ModelConnectivityService::run_test(ModelConnectivityTestRequest {
+            protocol: "openai_chat".into(),
+            base_url: format!("http://{addr}/v1"),
+            api_key: "sk-test".into(),
+            auth_scheme: Some("bearer".into()),
+            is_full_url: Some(false),
+            model: "deepseek-flash".into(),
+            preset: Some("standard".into()),
+            prompt: None,
+            custom_user_agent: None,
+            extra_headers: None,
+            extra_body: None,
+            timeout_secs: Some(5),
+        })
+        .await
+        .unwrap();
+
+        assert!(result.success, "{:?}", result.error_message);
+        assert_eq!(result.reply_preview.as_deref(), Some("OK"));
+    }
+
+    #[tokio::test]
+    async fn test_run_test_retries_openai_chat_max_completion_tokens_on_400() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            for attempt in 0..2 {
+                if let Ok((mut socket, _)) = listener.accept().await {
+                    let mut buf = vec![0u8; 8192];
+                    let n = socket.read(&mut buf).await.unwrap_or(0);
+                    let req_str = String::from_utf8_lossy(&buf[..n]);
+                    let resp = if attempt == 0 {
+                        assert!(req_str.contains("\"max_tokens\""));
+                        concat!(
+                            "HTTP/1.1 400 Bad Request\r\n",
+                            "content-type: application/json\r\n",
+                            "connection: close\r\n\r\n",
+                            "{\"error\":{\"message\":\"Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead.\"}}"
+                        )
+                    } else {
+                        assert!(req_str.contains("\"max_completion_tokens\""));
+                        concat!(
+                            "HTTP/1.1 200 OK\r\n",
+                            "content-type: application/json\r\n",
+                            "connection: close\r\n\r\n",
+                            "{\"choices\":[{\"message\":{\"content\":\"OK\"}}]}"
+                        )
+                    };
+                    let _ = socket.write_all(resp.as_bytes()).await;
+                    let _ = socket.shutdown().await;
+                }
+            }
+        });
+
+        let result = ModelConnectivityService::run_test(ModelConnectivityTestRequest {
+            protocol: "openai_chat".into(),
+            base_url: format!("http://{addr}/v1"),
+            api_key: "sk-o3".into(),
+            auth_scheme: Some("bearer".into()),
+            is_full_url: Some(false),
+            model: "o3".into(),
+            preset: Some("standard".into()),
+            prompt: None,
+            custom_user_agent: None,
+            extra_headers: None,
+            extra_body: None,
+            timeout_secs: Some(5),
+        })
+        .await
+        .unwrap();
+
+        assert!(result.success, "{:?}", result.error_message);
+        assert_eq!(result.reply_preview.as_deref(), Some("OK"));
     }
 }

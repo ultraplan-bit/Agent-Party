@@ -25,7 +25,13 @@ import {
   yamlNodeToText,
   type YamlNodeError,
 } from "./helpers/yamlNode";
-import { NativeConfigEditor, RawConfigCollapsible } from "./shared";
+import {
+  FormSectionCard,
+  NativeConfigEditor,
+  RawConfigCollapsible,
+} from "./shared";
+import { InlineModelConnectivityTest } from "../ModelConnectivityTest";
+import { inferModelTestProtocolFromHint } from "@/utils/modelConnectivity";
 import {
   mergeOpencodeExtraOptionRows,
   toOpencodeExtraOptions,
@@ -251,50 +257,54 @@ export function McodeProviderForm({
         )}
         <fieldset
           disabled={busy || !jsonValid}
-          className="min-w-0 space-y-6 border-0 p-0 disabled:opacity-50"
+          className="min-w-0 space-y-4 border-0 p-0 disabled:opacity-50"
         >
-          <BasicFormFields
-            form={form}
-            beforeNameSlot={
-              <div className="space-y-2">
-                <Label htmlFor="mcode-provider-key">
-                  {t("opencode.providerKey")}
-                  <span aria-hidden="true" className="text-destructive ml-1">
-                    *
-                  </span>
-                </Label>
-                <ImeSafeInput
-                  id="mcode-provider-key"
-                  value={providerKey}
-                  onValueChange={(next) => {
-                    setProviderKey(next);
-                    // 编辑器里的 custom_provider.<标识> 跟着改
-                    if (isNative) update(config, next);
-                  }}
-                  normalize={normalizeKey}
-                  disabled={isEdit}
-                  placeholder={t("opencode.providerKeyPlaceholder")}
-                  autoComplete="off"
-                  className={keyTaken || keyInvalid ? "border-destructive" : ""}
-                />
-                <p
-                  className={
-                    keyTaken || keyInvalid
-                      ? "text-xs text-destructive"
-                      : "text-xs text-fg-2"
-                  }
-                >
-                  {keyTaken
-                    ? t("opencode.providerKeyDuplicate")
-                    : keyInvalid
-                      ? t("opencode.providerKeyInvalid")
-                      : isEdit
-                        ? t("opencode.providerKeyLockedHint")
-                        : t("opencode.providerKeyHint")}
-                </p>
-              </div>
-            }
-          />
+          <FormSectionCard>
+            <BasicFormFields
+              form={form}
+              beforeNameSlot={
+                <div className="space-y-2">
+                  <Label htmlFor="mcode-provider-key">
+                    {t("opencode.providerKey")}
+                    <span aria-hidden="true" className="text-destructive ml-1">
+                      *
+                    </span>
+                  </Label>
+                  <ImeSafeInput
+                    id="mcode-provider-key"
+                    value={providerKey}
+                    onValueChange={(next) => {
+                      setProviderKey(next);
+                      // 编辑器里的 custom_provider.<标识> 跟着改
+                      if (isNative) update(config, next);
+                    }}
+                    normalize={normalizeKey}
+                    disabled={isEdit}
+                    placeholder={t("opencode.providerKeyPlaceholder")}
+                    autoComplete="off"
+                    className={
+                      keyTaken || keyInvalid ? "border-destructive" : ""
+                    }
+                  />
+                  <p
+                    className={
+                      keyTaken || keyInvalid
+                        ? "text-xs text-destructive"
+                        : "text-xs text-fg-2"
+                    }
+                  >
+                    {keyTaken
+                      ? t("opencode.providerKeyDuplicate")
+                      : keyInvalid
+                        ? t("opencode.providerKeyInvalid")
+                        : isEdit
+                          ? t("opencode.providerKeyLockedHint")
+                          : t("opencode.providerKeyHint")}
+                  </p>
+                </div>
+              }
+            />
+          </FormSectionCard>
           <OpenCodeFormFields
             modelDialect={appId === "dsh" ? "dsh" : "opencode"}
             apiFormats={API_FORMATS}
@@ -324,6 +334,31 @@ export function McodeProviderForm({
               update({ ...config, options });
             }}
           />
+          {category !== "official" && (
+            <InlineModelConnectivityTest
+              target={{
+                protocol: inferModelTestProtocolFromHint(
+                  config.api ?? "anthropic-messages",
+                ),
+                baseUrl: config.options?.baseURL ?? "",
+                apiKey: config.options?.apiKey ?? "",
+                authScheme:
+                  inferModelTestProtocolFromHint(
+                    config.api ?? "anthropic-messages",
+                  ) === "anthropic"
+                    ? "api_key"
+                    : "bearer",
+                defaultModel: Object.keys(config.models ?? {})[0] ?? "",
+                modelOptions: Object.keys(config.models ?? {}),
+                extraHeaders:
+                  config.options?.headers &&
+                  Object.keys(config.options.headers).length > 0
+                    ? config.options.headers
+                    : undefined,
+              }}
+              scopeKey={`${appId}:${providerId ?? "new"}:${presetId}`}
+            />
+          )}
         </fieldset>
         {isNative ? (
           <NativeConfigEditor

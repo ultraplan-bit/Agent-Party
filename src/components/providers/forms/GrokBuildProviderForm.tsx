@@ -36,7 +36,11 @@ import { BasicFormFields } from "./BasicFormFields";
 import { CodexFormFields } from "./CodexFormFields";
 import { isValidBillingMultiplier } from "./BillingMultiplierField";
 import { ProviderPresetSelector } from "./ProviderPresetSelector";
-import { RawConfigCollapsible } from "./shared";
+import {
+  CONTEXT_WINDOW_PRESETS,
+  RawConfigCollapsible,
+  TokenPresetChips,
+} from "./shared";
 import { InactiveFieldsPanel } from "./InactiveFieldsPanel";
 import {
   grokBuildOfficialPreset,
@@ -558,6 +562,14 @@ export function GrokBuildProviderForm({
                   });
                 }}
               />
+              <TokenPresetChips
+                presets={CONTEXT_WINDOW_PRESETS}
+                value={contextWindow}
+                onSelect={(value) => {
+                  setContextWindow(String(value));
+                  syncStructuredConfig({ contextWindow: value });
+                }}
+              />
             </FormItem>
 
             <InlineModelConnectivityTest
@@ -580,7 +592,9 @@ export function GrokBuildProviderForm({
                 defaultPreset:
                   apiFormat === "anthropic" && impersonateClaudeCode
                     ? "claude_code"
-                    : "standard",
+                    : apiFormat === "openai_responses"
+                      ? "codex_cli"
+                      : "standard",
                 customUserAgent,
                 extraHeaders: parseHeaderOverrideJson(headersOverride).headers,
                 extraBody: parseBodyOverrideJson(bodyOverride).value,

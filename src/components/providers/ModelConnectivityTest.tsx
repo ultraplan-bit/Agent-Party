@@ -1,8 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  Activity,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Loader2,
   Play,
   XCircle,
@@ -28,6 +30,7 @@ import {
 } from "@/lib/api/connectivity-check";
 import type { AppId } from "@/lib/api";
 import type { Provider } from "@/types";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_MODEL_TEST_PROMPT,
@@ -45,6 +48,7 @@ export interface ModelConnectivityDraftTarget {
   authScheme?: string;
   isFullUrl?: boolean;
   defaultModel?: string;
+  modelOptions?: string[];
   defaultPreset?: ModelConnectivityPreset;
   customUserAgent?: string;
   extraHeaders?: Record<string, string>;
@@ -54,6 +58,7 @@ export interface ModelConnectivityDraftTarget {
 interface ModelConnectivityTestBodyProps {
   protocol: ModelConnectivityProtocol;
   defaultModel: string;
+  modelOptions?: string[];
   defaultPreset?: ModelConnectivityPreset;
   canRun: boolean;
   disabledReason?: string;
@@ -70,6 +75,7 @@ interface ModelConnectivityTestBodyProps {
 function ModelConnectivityTestBody({
   protocol,
   defaultModel,
+  modelOptions,
   defaultPreset = "standard",
   canRun,
   disabledReason,
@@ -81,6 +87,18 @@ function ModelConnectivityTestBody({
   const { t } = useTranslation();
   const baseId = useId();
   const presets = useMemo(() => getModelTestPresets(protocol), [protocol]);
+  const quickModels = useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const candidate of modelOptions ?? []) {
+      const trimmed = candidate.trim();
+      if (trimmed && !seen.has(trimmed)) {
+        seen.add(trimmed);
+        out.push(trimmed);
+      }
+    }
+    return out;
+  }, [modelOptions]);
 
   const [model, setModel] = useState(defaultModel);
   const [modelDirty, setModelDirty] = useState(false);
@@ -173,6 +191,7 @@ function ModelConnectivityTestBody({
           </label>
           <Input
             id={`${baseId}-model`}
+            list={quickModels.length > 0 ? `${baseId}-model-options` : undefined}
             value={model}
             placeholder={
               protocol === "anthropic"
@@ -187,6 +206,40 @@ function ModelConnectivityTestBody({
               setClientError("");
             }}
           />
+          {quickModels.length > 0 && (
+            <datalist id={`${baseId}-model-options`}>
+              {quickModels.map((item) => (
+                <option key={item} value={item} />
+              ))}
+            </datalist>
+          )}
+          {quickModels.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1 pt-0.5">
+              {quickModels.slice(0, 6).map((item) => {
+                const selected = model.trim() === item;
+                return (
+                  <button
+                    key={item}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => {
+                      setModel(item);
+                      setModelDirty(true);
+                      setClientError("");
+                    }}
+                    className={cn(
+                      "inline-flex max-w-[180px] truncate rounded-md border px-2 py-0.5 font-mono text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      selected
+                        ? "border-primary/45 bg-primary/10 text-fg-1"
+                        : "border-border/80 bg-surface text-fg-2 hover:bg-subtle hover:text-fg-1",
+                    )}
+                  >
+                    {item}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="space-y-1">
@@ -322,6 +375,16 @@ function ModelTestResultBox({
       {!result.success && result.errorMessage && (
         <p className="break-words font-mono text-xs">{result.errorMessage}</p>
       )}
+      {result.endpointUrl && (
+        <p
+          className={cn(
+            "break-all font-mono text-[11px]",
+            result.success ? "text-fg-3" : "text-danger-text/80",
+          )}
+        >
+          {result.protocol} · {result.endpointUrl}
+        </p>
+      )}
     </div>
   );
 }
@@ -389,19 +452,24 @@ export function InlineModelConnectivityTest({
   };
 
   return (
-    <div className="space-y-2 border-t border-border pt-2">
+    <div className={cn(SURFACE_CARD_CLASS, "px-4 py-3")}>
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
-          size="compact"
-          variant="ghost"
-          className="me-auto px-1"
+          size="sm"
+          variant={null}
+          className="h-8 me-auto flex-1 justify-start gap-1.5 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
           aria-expanded={expanded}
           onClick={() => setExpanded((prev) => !prev)}
         >
-          <ChevronDown
+          {expanded ? (
+            <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" />
+          ) : (
+            <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+          )}
+          <Activity
             aria-hidden="true"
-            className={expanded ? "h-4 w-4" : "h-4 w-4 -rotate-90"}
+            className="h-3.5 w-3.5 shrink-0 text-fg-2"
           />
           {t("modelTest.title")}
         </Button>
@@ -421,10 +489,11 @@ export function InlineModelConnectivityTest({
       </div>
 
       {expanded && (
-        <div className="rounded-control border border-border bg-subtle/30 p-3">
+        <div className="mt-3 border-t border-border/70 pt-3">
           <ModelConnectivityTestBody
             protocol={target.protocol}
             defaultModel={target.defaultModel ?? ""}
+            modelOptions={target.modelOptions}
             defaultPreset={target.defaultPreset}
             canRun={canRun}
             disabledReason={disabledReason}
@@ -493,6 +562,7 @@ export function ModelConnectivityTestDialog({
           <ModelConnectivityTestBody
             protocol={context.protocol}
             defaultModel={context.defaultModel}
+            modelOptions={context.availableModels}
             defaultPreset={context.defaultPreset}
             canRun={true}
             scopeKey={`${appId}:${provider.id}:${open ? "open" : "closed"}`}

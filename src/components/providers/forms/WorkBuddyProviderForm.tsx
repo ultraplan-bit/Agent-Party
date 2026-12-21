@@ -7,7 +7,13 @@ import JsonEditor from "@/components/JsonEditor";
 import { type WorkBuddySettingsConfig } from "@/config/workbuddyProviderPresets";
 import { BasicFormFields, REQUIRED_LABEL } from "./BasicFormFields";
 import { ProviderPresetSelector } from "./ProviderPresetSelector";
-import { ApiKeySection, EndpointField, RawConfigCollapsible } from "./shared";
+import {
+  ApiKeySection,
+  EndpointField,
+  FormSectionCard,
+  RawConfigCollapsible,
+} from "./shared";
+import { InlineModelConnectivityTest } from "../ModelConnectivityTest";
 import type { ProviderFormProps } from "./providerFormTypes";
 import {
   PRESET_ENTRIES,
@@ -132,94 +138,112 @@ export function WorkBuddyProviderForm({
         )}
         <fieldset
           disabled={busy || !jsonValid}
-          className="min-w-0 space-y-6 border-0 p-0 disabled:opacity-50"
+          className="min-w-0 space-y-4 border-0 p-0 disabled:opacity-50"
         >
-          <BasicFormFields
-            form={form}
-            beforeNameSlot={
-              isOfficial ? undefined : (
-                <div className="space-y-2">
-                  <Label
-                    htmlFor="workbuddy-provider-key"
-                    className={REQUIRED_LABEL}
-                  >
-                    {t("opencode.providerKey")}
-                  </Label>
-                  <Input
-                    id="workbuddy-provider-key"
-                    value={providerKey}
-                    onChange={(event) =>
-                      setProviderKey(normalizeKey(event.target.value))
-                    }
-                    disabled={isEdit}
-                    placeholder={t("opencode.providerKeyPlaceholder")}
-                    autoComplete="off"
-                    aria-required
-                    aria-invalid={keyTaken || keyInvalid || undefined}
-                    className={
-                      keyTaken || keyInvalid ? "border-destructive" : ""
-                    }
-                  />
-                  <p
-                    className={
-                      keyTaken || keyInvalid
-                        ? "text-xs text-destructive"
-                        : "text-xs text-fg-2"
-                    }
-                  >
-                    {keyTaken
-                      ? t("opencode.providerKeyDuplicate")
-                      : keyInvalid
-                        ? t("opencode.providerKeyInvalid")
-                        : isEdit
-                          ? t("workbuddy.form.providerKeyLockedHint")
-                          : t("workbuddy.form.providerKeyHint")}
-                  </p>
-                </div>
-              )
-            }
-          />
+          <FormSectionCard>
+            <BasicFormFields
+              form={form}
+              beforeNameSlot={
+                isOfficial ? undefined : (
+                  <div className="space-y-2">
+                    <Label
+                      htmlFor="workbuddy-provider-key"
+                      className={REQUIRED_LABEL}
+                    >
+                      {t("opencode.providerKey")}
+                    </Label>
+                    <Input
+                      id="workbuddy-provider-key"
+                      value={providerKey}
+                      onChange={(event) =>
+                        setProviderKey(normalizeKey(event.target.value))
+                      }
+                      disabled={isEdit}
+                      placeholder={t("opencode.providerKeyPlaceholder")}
+                      autoComplete="off"
+                      aria-required
+                      aria-invalid={keyTaken || keyInvalid || undefined}
+                      className={
+                        keyTaken || keyInvalid ? "border-destructive" : ""
+                      }
+                    />
+                    <p
+                      className={
+                        keyTaken || keyInvalid
+                          ? "text-xs text-destructive"
+                          : "text-xs text-fg-2"
+                      }
+                    >
+                      {keyTaken
+                        ? t("opencode.providerKeyDuplicate")
+                        : keyInvalid
+                          ? t("opencode.providerKeyInvalid")
+                          : isEdit
+                            ? t("workbuddy.form.providerKeyLockedHint")
+                            : t("workbuddy.form.providerKeyHint")}
+                    </p>
+                  </div>
+                )
+              }
+            />
+          </FormSectionCard>
 
           {!isOfficial && (
             <>
-              <ApiKeySection
-                id="workbuddy-api-key"
-                value={config.apiKey}
-                onChange={(apiKey) => update({ ...config, apiKey })}
-                category={category}
-                shouldShowLink={Boolean(preset?.apiKeyUrl)}
-                websiteUrl={preset?.apiKeyUrl ?? ""}
-                isPartner={preset?.isPartner}
-                partnerPromotionKey={preset?.partnerPromotionKey}
-                hint={t("workbuddy.form.apiKeyHint")}
-              />
-
-              <EndpointField
-                id="workbuddy-url"
-                label={t("workbuddy.form.url")}
-                value={config.url}
-                onChange={(url) => update({ ...config, url })}
-                placeholder="https://api.example.com/v1/chat/completions"
-                hint={t("workbuddy.form.urlHint")}
-                showManageButton={false}
-              />
-
-              <div className="space-y-2">
-                <Label htmlFor="workbuddy-vendor">
-                  {t("workbuddy.form.vendor")}
-                </Label>
-                <Input
-                  id="workbuddy-vendor"
-                  value={config.vendor ?? ""}
-                  onChange={(event) =>
-                    update({ ...config, vendor: event.target.value })
-                  }
-                  placeholder="Custom"
-                  autoComplete="off"
+              <FormSectionCard>
+                <ApiKeySection
+                  id="workbuddy-api-key"
+                  value={config.apiKey}
+                  onChange={(apiKey) => update({ ...config, apiKey })}
+                  category={category}
+                  shouldShowLink={Boolean(preset?.apiKeyUrl)}
+                  websiteUrl={preset?.apiKeyUrl ?? ""}
+                  isPartner={preset?.isPartner}
+                  partnerPromotionKey={preset?.partnerPromotionKey}
+                  hint={t("workbuddy.form.apiKeyHint")}
                 />
-              </div>
+
+                <EndpointField
+                  id="workbuddy-url"
+                  label={t("workbuddy.form.url")}
+                  value={config.url}
+                  onChange={(url) => update({ ...config, url })}
+                  placeholder="https://api.example.com/v1/chat/completions"
+                  hint={t("workbuddy.form.urlHint")}
+                  showManageButton={false}
+                />
+
+                <div className="space-y-2">
+                  <Label htmlFor="workbuddy-vendor">
+                    {t("workbuddy.form.vendor")}
+                  </Label>
+                  <Input
+                    id="workbuddy-vendor"
+                    value={config.vendor ?? ""}
+                    onChange={(event) =>
+                      update({ ...config, vendor: event.target.value })
+                    }
+                    placeholder="Custom"
+                    autoComplete="off"
+                  />
+                </div>
+              </FormSectionCard>
 
               <WorkBuddyModelList draft={draft} />
+
+              <InlineModelConnectivityTest
+                target={{
+                  protocol: "openai_chat",
+                  baseUrl: config.url,
+                  apiKey: config.apiKey,
+                  authScheme: "bearer",
+                  defaultModel: models[0]?.id?.trim() || "",
+                  modelOptions: models
+                    .map((m) => m.id.trim())
+                    .filter(Boolean),
+                }}
+                scopeKey={`workbuddy:${providerId ?? "new"}:${presetId}`}
+              />
             </>
           )}
         </fieldset>

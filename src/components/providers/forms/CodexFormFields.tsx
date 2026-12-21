@@ -7,7 +7,8 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { FullUrlToggle } from "./shared";
+import { FormSectionCard, FullUrlToggle } from "./shared";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import {
   codexFieldValues,
@@ -248,20 +249,26 @@ export function CodexFormFields(props: CodexFormFieldsProps) {
       userAgentAndOverrides !== null;
     return (
       <>
-        {oauthSections}
-        {showFormatFields && upstreamFormatSelect}
-        {apiKeySection}
-        {showFormatFields && isAnthropicFormat && anthropicAuthFieldSelect}
-        {endpointSection}
+        <FormSectionCard>
+          {oauthSections}
+          {showFormatFields && upstreamFormatSelect}
+          {apiKeySection}
+          {showFormatFields && isAnthropicFormat && anthropicAuthFieldSelect}
+          {endpointSection}
+        </FormSectionCard>
 
-        {canEditCatalog && catalogSection}
-        {defaultModelField}
+        {(canEditCatalog || defaultModelField) && (
+          <FormSectionCard>
+            {canEditCatalog && catalogSection}
+            {defaultModelField}
+          </FormSectionCard>
+        )}
 
         {hasStackAdvancedContent && (
           <Collapsible
             open={stackAdvancedExpanded}
             onOpenChange={setStackAdvancedExpanded}
-            className="rounded-lg border border-border p-4"
+            className={cn(SURFACE_CARD_CLASS, "px-4 py-3")}
           >
             <CollapsibleTrigger asChild>
               <Button
@@ -335,21 +342,28 @@ export function CodexFormFields(props: CodexFormFieldsProps) {
   return (
     <>
       {variant !== "models" && (
-        <>
+        <FormSectionCard>
           {oauthSections}
           {apiKeySection}
           {endpointSection}
-        </>
+        </FormSectionCard>
       )}
 
       {/* 模型列表 —— 生成 Codex 的模型目录（model_catalog_json）：/model 菜单列哪些模型，
           各自的窗口和思考等级。留空不生成。第一行是默认模型，子代理也从这里选。 */}
-      {firstRowIsDefault && catalogSection}
+      {(firstRowIsDefault || defaultModelField) && (
+        <FormSectionCard>
+          {firstRowIsDefault && catalogSection}
 
-      {/* 默认模型：列表为空（或没有列表）时才显示 */}
-      {defaultModelField}
+          {/* 默认模型：列表为空（或没有列表）时才显示 */}
+          {defaultModelField}
 
-      <CodexSecondaryModelFields {...fields} catalog={catalog} />
+          <CodexSecondaryModelFields {...fields} catalog={catalog} />
+        </FormSectionCard>
+      )}
+      {!firstRowIsDefault && !defaultModelField && (
+        <CodexSecondaryModelFields {...fields} catalog={catalog} />
+      )}
 
       {/* 高级选项 —— 上游格式/思考能力/自定义 UA；预设供应商通常无需展开 */}
       {variant === "models" && officialSpeedTiersToggle}
@@ -357,7 +371,7 @@ export function CodexFormFields(props: CodexFormFieldsProps) {
         <Collapsible
           open={advancedExpanded}
           onOpenChange={setAdvancedExpanded}
-          className="rounded-lg border border-border p-4"
+          className={cn(SURFACE_CARD_CLASS, "px-4 py-3")}
         >
           <CollapsibleTrigger asChild>
             <Button

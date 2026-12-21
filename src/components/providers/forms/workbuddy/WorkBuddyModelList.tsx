@@ -16,7 +16,15 @@ import {
 } from "@/config/workbuddyProviderPresets";
 import { REQUIRED_LABEL } from "../BasicFormFields";
 import { FetchedModelPicker } from "../FetchedModelPicker";
-import { ModelDropdown } from "../shared";
+import {
+  CONTEXT_WINDOW_PRESETS,
+  FormSectionCard,
+  MAX_OUTPUT_TOKEN_PRESETS,
+  MODEL_DETAIL_PANEL_CLASS,
+  ModelDropdown,
+  TokenPresetChips,
+  formatTokenCountShort,
+} from "../shared";
 import { CAPABILITIES, parseTokens } from "./workbuddyFormData";
 import type { WorkBuddyProviderDraft } from "./useWorkBuddyProviderDraft";
 export function WorkBuddyModelList({
@@ -68,15 +76,17 @@ export function WorkBuddyModelList({
     applyFetchedModels,
   } = draft;
   return (
-    <div className="space-y-3 border-l border-border pl-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1">
+    <FormSectionCard
+      title={
+        <>
           <FormLabel>{t("opencode.models")}</FormLabel>
           <HelpTip title={t("opencode.models")}>
             {t("workbuddy.form.modelsHint")}
           </HelpTip>
-        </div>
-        <div className="flex gap-1">
+        </>
+      }
+      actions={
+        <>
           <FetchedModelPicker
             models={fetchedModels}
             configuredModelIds={modelIds}
@@ -107,8 +117,10 @@ export function WorkBuddyModelList({
             <Plus className="h-3.5 w-3.5" />
             {t("opencode.addModel")}
           </Button>
-        </div>
-      </div>
+        </>
+      }
+      bodyClassName="space-y-3"
+    >
       {skippedModels.length > 0 && (
         <p role="status" className="text-xs text-fg-2">
           {t("workbuddy.form.presetModelsSkipped", {
@@ -132,6 +144,15 @@ export function WorkBuddyModelList({
           </div>
           {models.map((model, index) => {
             const taken = takenBy(model.id.trim());
+            const isExpanded = expandedModels.has(index);
+            const ctxShort = formatTokenCountShort(model.maxInputTokens);
+            const outShort = formatTokenCountShort(model.maxOutputTokens);
+            const collapsedTags = [
+              ctxShort ? `${ctxShort} ctx` : null,
+              outShort ? `${outShort} out` : null,
+              model.supportsReasoning ? t("pi.form.reasoning") : null,
+              model.supportsImages ? t("pi.form.imageInput") : null,
+            ].filter(Boolean);
             return (
               <div key={index} className="space-y-2">
                 <div className="flex items-center gap-2">
@@ -141,13 +162,13 @@ export function WorkBuddyModelList({
                     size="icon"
                     onClick={() => toggleModelExpand(index)}
                     aria-label={t("opencode.toggleModelDetails")}
-                    aria-expanded={expandedModels.has(index)}
+                    aria-expanded={isExpanded}
                     className="h-9 w-9 shrink-0"
                   >
                     <ChevronRight
                       className={cn(
                         "h-4 w-4 transition-transform motion-reduce:transition-none",
-                        expandedModels.has(index) && "rotate-90",
+                        isExpanded && "rotate-90",
                       )}
                     />
                   </Button>
@@ -220,8 +241,20 @@ export function WorkBuddyModelList({
                     })}
                   </p>
                 )}
-                {expandedModels.has(index) && (
-                  <div className="ml-9 grid gap-3 border-l-2 border-muted pl-4 sm:grid-cols-2">
+                {!isExpanded && collapsedTags.length > 0 && (
+                  <div className="ml-11 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-3">
+                    {collapsedTags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded bg-subtle px-1.5 py-0.5 tabular-nums"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {isExpanded && (
+                  <div className={MODEL_DETAIL_PANEL_CLASS}>
                     <div className="flex min-h-9 flex-wrap items-center gap-x-8 gap-y-2 sm:col-span-2">
                       {CAPABILITIES.map(([capability, label]) => (
                         <div
@@ -333,6 +366,13 @@ export function WorkBuddyModelList({
                         }
                         placeholder="128000"
                       />
+                      <TokenPresetChips
+                        presets={CONTEXT_WINDOW_PRESETS}
+                        value={model.maxInputTokens}
+                        onSelect={(value) =>
+                          updateModel(index, { maxInputTokens: value })
+                        }
+                      />
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor={`workbuddy-model-output-${index}`}>
@@ -351,6 +391,13 @@ export function WorkBuddyModelList({
                         }
                         placeholder="16384"
                       />
+                      <TokenPresetChips
+                        presets={MAX_OUTPUT_TOKEN_PRESETS}
+                        value={model.maxOutputTokens}
+                        onSelect={(value) =>
+                          updateModel(index, { maxOutputTokens: value })
+                        }
+                      />
                     </div>
                   </div>
                 )}
@@ -359,6 +406,6 @@ export function WorkBuddyModelList({
           })}
         </div>
       )}
-    </div>
+    </FormSectionCard>
   );
 }

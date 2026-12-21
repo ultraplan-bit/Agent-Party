@@ -8,7 +8,9 @@ import {
 } from "@/components/ui/collapsible";
 import { HelpTip } from "@/components/ui/help-tip";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { FullUrlToggle } from "./shared";
+import { FormSectionCard, FullUrlToggle } from "./shared";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
+import { cn } from "@/lib/utils";
 import { type FetchedModel } from "@/lib/api/model-fetch";
 import { ClaudeStackModelsField } from "./ClaudeStackModelsField";
 import { CLAUDE_COMPAT_TOGGLES } from "./CommonConfigEditor";
@@ -234,27 +236,31 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
 
     return (
       <>
-        {oauthSections}
-        {copilotRoutingNotice}
-        {apiFormatField}
-        {apiKeySection}
-        {showAuthField && authFieldSelect}
-        {templateSection}
-        {endpointSection}
+        <FormSectionCard>
+          {oauthSections}
+          {copilotRoutingNotice}
+          {apiFormatField}
+          {apiKeySection}
+          {showAuthField && authFieldSelect}
+          {templateSection}
+          {endpointSection}
+        </FormSectionCard>
         {speedTestModal}
 
         {onStackModelRowsChange && (
-          <ClaudeStackModelsField
-            rows={stackModelRows}
-            onRowsChange={onStackModelRowsChange}
-            fetchedModels={stackFetchedModels}
-            onFetchModels={handleModelFetchClick}
-            isFetchingModels={modelFetchLoading}
-            fetchUnavailable={
-              modelFetch.fetchUnavailable && stackFetchedModels.length === 0
-            }
-            baseUrl={baseUrl}
-          />
+          <FormSectionCard>
+            <ClaudeStackModelsField
+              rows={stackModelRows}
+              onRowsChange={onStackModelRowsChange}
+              fetchedModels={stackFetchedModels}
+              onFetchModels={handleModelFetchClick}
+              isFetchingModels={modelFetchLoading}
+              fetchUnavailable={
+                modelFetch.fetchUnavailable && stackFetchedModels.length === 0
+              }
+              baseUrl={baseUrl}
+            />
+          </FormSectionCard>
         )}
 
         {/* 高级区只有 UA 和请求覆盖；Copilot 的转发会跳过这两项，整块不显示 */}
@@ -262,7 +268,7 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
           <Collapsible
             open={stackAdvancedExpanded}
             onOpenChange={setStackAdvancedExpanded}
-            className="rounded-lg border border-border p-4"
+            className={cn(SURFACE_CARD_CLASS, "px-4 py-3")}
           >
             <CollapsibleTrigger asChild>
               <Button
@@ -305,11 +311,13 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
     <>
       {variant !== "models" && (
         <>
-          {oauthSections}
-          {copilotRoutingNotice}
-          {apiKeySection}
-          {templateSection}
-          {endpointSection}
+          <FormSectionCard>
+            {oauthSections}
+            {copilotRoutingNotice}
+            {apiKeySection}
+            {templateSection}
+            {endpointSection}
+          </FormSectionCard>
           {speedTestModal}
         </>
       )}
@@ -318,7 +326,7 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
         <Collapsible
           open={advancedExpanded}
           onOpenChange={setAdvancedExpanded}
-          className="rounded-lg border border-border p-4"
+          className={cn(SURFACE_CARD_CLASS, "px-4 py-3")}
         >
           <CollapsibleTrigger asChild>
             <Button

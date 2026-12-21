@@ -102,16 +102,9 @@ export function supportsFailover(
 }
 
 export function supportsConnectivityCheck(
-  appId: AppId,
+  _appId: AppId,
   provider: Pick<Provider, "category">,
 ): boolean {
-  if (
-    appId === "mcode" ||
-    appId === "dsh" ||
-    appId === "kimi" ||
-    appId === "workbuddy"
-  )
-    return false;
   return (
     provider.category !== "official" &&
     provider.category !== "omo" &&

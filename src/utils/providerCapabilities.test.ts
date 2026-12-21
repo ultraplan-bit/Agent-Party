@@ -335,9 +335,9 @@ describe("supportsConnectivityCheck", () => {
   );
 
   it.each(["mcode", "dsh", "kimi", "workbuddy"] as const)(
-    "%s 不支持连通检测",
+    "%s 第三方供应商支持连通检测",
     (appId) => {
-      expect(supportsConnectivityCheck(appId, mkProvider())).toBe(false);
+      expect(supportsConnectivityCheck(appId, mkProvider())).toBe(true);
     },
   );
 });

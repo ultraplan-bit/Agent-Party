@@ -16,7 +16,16 @@ import {
 } from "@/components/ui/select";
 import { toast } from "@/lib/toast";
 import { Download, Plus, Trash2, ChevronRight, Loader2 } from "lucide-react";
-import { ApiKeySection, GptContextWindowHint, ModelDropdown } from "./shared";
+import {
+  ApiKeySection,
+  CONTEXT_WINDOW_PRESETS,
+  FormSectionCard,
+  GptContextWindowHint,
+  MODEL_DETAIL_PANEL_CLASS,
+  ModelDropdown,
+  TokenPresetChips,
+  formatTokenCountShort,
+} from "./shared";
 import {
   fetchModelsForConfig,
   showFetchModelsError,
@@ -222,67 +231,71 @@ export function HermesFormFields({
 
   return (
     <>
-      <div className="space-y-2">
-        <FormLabel htmlFor="hermes-api-mode">
-          {t("hermes.form.apiMode", { defaultValue: "API 模式" })}
-        </FormLabel>
-        <Select
-          value={apiMode}
-          onValueChange={(v) => onApiModeChange(v as HermesApiMode)}
-        >
-          <SelectTrigger id="hermes-api-mode">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {hermesApiModes.map((mode) => (
-              <SelectItem key={mode.value} value={mode.value}>
-                {t(mode.labelKey)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <FormSectionCard>
+        <div className="space-y-2">
+          <FormLabel htmlFor="hermes-api-mode">
+            {t("hermes.form.apiMode", { defaultValue: "API 模式" })}
+          </FormLabel>
+          <Select
+            value={apiMode}
+            onValueChange={(v) => onApiModeChange(v as HermesApiMode)}
+          >
+            <SelectTrigger id="hermes-api-mode">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {hermesApiModes.map((mode) => (
+                <SelectItem key={mode.value} value={mode.value}>
+                  {t(mode.labelKey)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
-      <div className="space-y-2">
-        <FormLabel htmlFor="hermes-baseurl">
-          {t("hermes.form.baseUrl", { defaultValue: "API 端点" })}
-        </FormLabel>
-        <ImeSafeInput
-          id="hermes-baseurl"
-          value={baseUrl}
-          onValueChange={onBaseUrlChange}
-          onBlur={() => setBaseUrlTouched(true)}
-          placeholder="https://api.example.com/v1"
-          aria-invalid={showBaseUrlError}
-          className={
-            showBaseUrlError
-              ? "border-destructive focus-visible:ring-destructive"
-              : undefined
-          }
+        <div className="space-y-2">
+          <FormLabel htmlFor="hermes-baseurl">
+            {t("hermes.form.baseUrl", { defaultValue: "API 端点" })}
+          </FormLabel>
+          <ImeSafeInput
+            id="hermes-baseurl"
+            value={baseUrl}
+            onValueChange={onBaseUrlChange}
+            onBlur={() => setBaseUrlTouched(true)}
+            placeholder="https://api.example.com/v1"
+            aria-invalid={showBaseUrlError}
+            className={
+              showBaseUrlError
+                ? "border-destructive focus-visible:ring-destructive"
+                : undefined
+            }
+          />
+          {showBaseUrlError && (
+            <p className="text-xs text-destructive">{baseUrlErrorMessage}</p>
+          )}
+        </div>
+
+        <ApiKeySection
+          value={apiKey}
+          onChange={onApiKeyChange}
+          // Hermes 没有 OAuth-only 的免 key 官方供应商：即便是 official 预设
+          // （如 Nous Research）也需用户自填 key，故不让 official 禁用输入框。
+          category={category === "official" ? undefined : category}
+          shouldShowLink={shouldShowApiKeyLink}
+          websiteUrl={websiteUrl}
+          isPartner={isPartner}
+          partnerPromotionKey={partnerPromotionKey}
         />
-        {showBaseUrlError && (
-          <p className="text-xs text-destructive">{baseUrlErrorMessage}</p>
-        )}
-      </div>
+      </FormSectionCard>
 
-      <ApiKeySection
-        value={apiKey}
-        onChange={onApiKeyChange}
-        // Hermes 没有 OAuth-only 的免 key 官方供应商：即便是 official 预设
-        // （如 Nous Research）也需用户自填 key，故不让 official 禁用输入框。
-        category={category === "official" ? undefined : category}
-        shouldShowLink={shouldShowApiKeyLink}
-        websiteUrl={websiteUrl}
-        isPartner={isPartner}
-        partnerPromotionKey={partnerPromotionKey}
-      />
-
-      <div className="space-y-3 border-l border-border pl-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-normal leading-5">
+      <FormSectionCard
+        title={
+          <h3 className="text-sm font-medium leading-5">
             {t("hermes.form.models", { defaultValue: "模型列表" })}
           </h3>
-          <div className="flex gap-1">
+        }
+        actions={
+          <>
             <Button
               type="button"
               variant="outline"
@@ -308,9 +321,10 @@ export function HermesFormFields({
               <Plus className="h-3.5 w-3.5" />
               {t("hermes.form.addModel", { defaultValue: "添加模型" })}
             </Button>
-          </div>
-        </div>
-
+          </>
+        }
+        bodyClassName="space-y-3"
+      >
         {models.length === 0 ? (
           <p className="text-sm text-fg-2 py-2">
             {t("hermes.form.noModels", {
@@ -333,6 +347,15 @@ export function HermesFormFields({
               const modelKey = modelKeys[index];
               const isExpanded = expandedModelKeys.has(modelKey);
               const detailsId = `hermes-model-details-${modelKey}`;
+              const ctxShort = formatTokenCountShort(model.context_length);
+              const collapsedTags = [
+                ctxShort ? `${ctxShort} ctx` : null,
+                model.supports_vision === true
+                  ? t("hermes.form.supportsVision", {
+                      defaultValue: "支持图片输入",
+                    })
+                  : null,
+              ].filter(Boolean);
               return (
                 <div key={modelKey} className="space-y-2">
                   <div className="flex items-center gap-2">
@@ -410,11 +433,21 @@ export function HermesFormFields({
                     </HoverTip>
                   </div>
 
+                  {!isExpanded && collapsedTags.length > 0 && (
+                    <div className="ml-11 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-3">
+                      {collapsedTags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded bg-subtle px-1.5 py-0.5 tabular-nums"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
                   {isExpanded && (
-                    <div
-                      id={detailsId}
-                      className="ml-9 grid gap-3 border-l border-border pl-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.25rem]"
-                    >
+                    <div id={detailsId} className={MODEL_DETAIL_PANEL_CLASS}>
                       <div className="space-y-1">
                         <Label
                           htmlFor={`hermes-model-context-${modelKey}`}
@@ -440,12 +473,19 @@ export function HermesFormFields({
                           }}
                           placeholder="200000"
                         />
+                        <TokenPresetChips
+                          presets={CONTEXT_WINDOW_PRESETS}
+                          value={model.context_length}
+                          onSelect={(value) =>
+                            handleModelChange(index, "context_length", value)
+                          }
+                        />
                         <GptContextWindowHint
                           modelId={model.id}
                           contextWindow={model.context_length}
                         />
                       </div>
-                      <div className="flex h-9 items-center gap-2.5 self-end">
+                      <div className="flex h-9 items-center gap-2.5 self-start sm:mt-5">
                         <Label
                           htmlFor={`hermes-model-vision-${modelKey}`}
                           className="cursor-pointer text-xs font-normal text-fg-2"
@@ -481,9 +521,9 @@ export function HermesFormFields({
               "启用为当前供应商时，第一个模型会设为 Hermes 默认模型。",
           })}
         </p>
-      </div>
+      </FormSectionCard>
 
-      <div className="space-y-2 border-l border-border pl-3">
+      <FormSectionCard bodyClassName="space-y-2">
         <Label htmlFor="hermes-rate-limit-delay">
           {t("hermes.form.rateLimitDelay", {
             defaultValue: "请求间隔（秒）",
@@ -513,7 +553,7 @@ export function HermesFormFields({
             defaultValue: "连续请求间的最小间隔秒数（可选）。留空表示无限制。",
           })}
         </p>
-      </div>
+      </FormSectionCard>
     </>
   );
 }

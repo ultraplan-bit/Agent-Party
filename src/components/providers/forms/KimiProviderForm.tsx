@@ -20,7 +20,14 @@ import {
 import { normalizeRequestHeaders } from "./helpers/requestHeaders";
 import { kimiConfigFromToml } from "./helpers/kimiToml";
 import { BasicFormFields, REQUIRED_LABEL } from "./BasicFormFields";
-import { ApiKeySection, EndpointField, NativeConfigEditor } from "./shared";
+import {
+  ApiKeySection,
+  EndpointField,
+  FormSectionCard,
+  NativeConfigEditor,
+} from "./shared";
+import { InlineModelConnectivityTest } from "../ModelConnectivityTest";
+import { inferModelTestProtocolFromHint } from "@/utils/modelConnectivity";
 import { RequestHeadersEditor } from "./RequestHeadersEditor";
 import { ProviderPresetSelector } from "./ProviderPresetSelector";
 import type { ProviderFormProps } from "./providerFormTypes";
@@ -168,62 +175,66 @@ export function KimiProviderForm({
         )}
         <fieldset
           disabled={busy || Boolean(textError)}
-          className="min-w-0 space-y-6 border-0 p-0 disabled:opacity-50"
+          className="min-w-0 space-y-4 border-0 p-0 disabled:opacity-50"
         >
-          <BasicFormFields
-            form={form}
-            beforeNameSlot={
-              <div className="space-y-2">
-                <Label htmlFor="kimi-provider-key" className={REQUIRED_LABEL}>
-                  {t("opencode.providerKey")}
-                </Label>
-                <ImeSafeInput
-                  id="kimi-provider-key"
-                  value={providerKey}
-                  disabled={isEdit}
-                  normalize={normalizeProviderKey}
-                  onValueChange={(next) => {
-                    const rename = (key: string) =>
-                      key.startsWith(`${modelKeyPrefix}/`)
-                        ? `${next || "custom"}/${key.slice(modelKeyPrefix.length + 1)}`
-                        : key;
-                    const models = Object.fromEntries(
-                      Object.entries(config.models).map(([key, model]) => [
-                        rename(key),
-                        model,
-                      ]),
-                    );
-                    placeholderContextKeys.current = new Set(
-                      [...placeholderContextKeys.current].map(rename),
-                    );
-                    setExpandedModels(
-                      (current) => new Set([...current].map(rename)),
-                    );
-                    setProviderKey(next);
-                    update({ ...config, models }, next || "custom");
-                  }}
-                  placeholder={t("opencode.providerKeyPlaceholder")}
-                />
-                <p
-                  className={
-                    duplicate ? "text-xs text-destructive" : "text-xs text-fg-2"
-                  }
-                >
-                  {duplicate
-                    ? t("opencode.providerKeyDuplicate")
-                    : isEdit
-                      ? t("opencode.providerKeyLockedHint")
-                      : t("opencode.providerKeyHint")}
-                </p>
-              </div>
-            }
-          />
+          <FormSectionCard>
+            <BasicFormFields
+              form={form}
+              beforeNameSlot={
+                <div className="space-y-2">
+                  <Label htmlFor="kimi-provider-key" className={REQUIRED_LABEL}>
+                    {t("opencode.providerKey")}
+                  </Label>
+                  <ImeSafeInput
+                    id="kimi-provider-key"
+                    value={providerKey}
+                    disabled={isEdit}
+                    normalize={normalizeProviderKey}
+                    onValueChange={(next) => {
+                      const rename = (key: string) =>
+                        key.startsWith(`${modelKeyPrefix}/`)
+                          ? `${next || "custom"}/${key.slice(modelKeyPrefix.length + 1)}`
+                          : key;
+                      const models = Object.fromEntries(
+                        Object.entries(config.models).map(([key, model]) => [
+                          rename(key),
+                          model,
+                        ]),
+                      );
+                      placeholderContextKeys.current = new Set(
+                        [...placeholderContextKeys.current].map(rename),
+                      );
+                      setExpandedModels(
+                        (current) => new Set([...current].map(rename)),
+                      );
+                      setProviderKey(next);
+                      update({ ...config, models }, next || "custom");
+                    }}
+                    placeholder={t("opencode.providerKeyPlaceholder")}
+                  />
+                  <p
+                    className={
+                      duplicate ? "text-xs text-destructive" : "text-xs text-fg-2"
+                    }
+                  >
+                    {duplicate
+                      ? t("opencode.providerKeyDuplicate")
+                      : isEdit
+                        ? t("opencode.providerKeyLockedHint")
+                        : t("opencode.providerKeyHint")}
+                  </p>
+                </div>
+              }
+            />
+          </FormSectionCard>
           {isOfficial ? (
-            <p className="text-sm text-fg-2">
-              {t("kimi.oauth.connectionManaged")}
-            </p>
+            <FormSectionCard>
+              <p className="text-sm text-fg-2">
+                {t("kimi.oauth.connectionManaged")}
+              </p>
+            </FormSectionCard>
           ) : (
-            <>
+            <FormSectionCard>
               <div className="space-y-2">
                 <FormLabel htmlFor="kimi-provider-type">
                   {t("opencode.npmPackage")}
@@ -272,9 +283,37 @@ export function KimiProviderForm({
                   updateProvider({ custom_headers })
                 }
               />
-            </>
+            </FormSectionCard>
           )}
           <KimiModelList draft={draft} />
+          {!isOfficial && (
+            <InlineModelConnectivityTest
+              target={{
+                protocol: inferModelTestProtocolFromHint(config.provider.type),
+                baseUrl: config.provider.base_url ?? "",
+                apiKey: config.provider.api_key ?? "",
+                authScheme:
+                  inferModelTestProtocolFromHint(config.provider.type) ===
+                  "anthropic"
+                    ? "api_key"
+                    : inferModelTestProtocolFromHint(config.provider.type) ===
+                        "gemini"
+                      ? "google_api_key"
+                      : "bearer",
+                defaultModel:
+                  Object.values(config.models)[0]?.model?.trim() || "",
+                modelOptions: Object.values(config.models)
+                  .map((m) => m.model.trim())
+                  .filter(Boolean),
+                extraHeaders:
+                  config.provider.custom_headers &&
+                  Object.keys(config.provider.custom_headers).length > 0
+                    ? config.provider.custom_headers
+                    : undefined,
+              }}
+              scopeKey={`kimi:${providerId ?? "new"}:${presetId}`}
+            />
+          )}
         </fieldset>
         <NativeConfigEditor
           appId="kimi"

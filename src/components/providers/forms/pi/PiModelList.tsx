@@ -9,7 +9,16 @@ import { Switch } from "@/components/ui/switch";
 import { REQUIRED_LABEL } from "../BasicFormFields";
 import { cn } from "@/lib/utils";
 import { FetchedModelPicker } from "../FetchedModelPicker";
-import { GptContextWindowHint, ModelDropdown } from "../shared";
+import {
+  CONTEXT_WINDOW_PRESETS,
+  FormSectionCard,
+  MAX_OUTPUT_TOKEN_PRESETS,
+  MODEL_DETAIL_PANEL_CLASS,
+  ModelDropdown,
+  TokenPresetChips,
+  formatTokenCountShort,
+  GptContextWindowHint,
+} from "../shared";
 import { piPresetModelSources } from "@/config/presetModelMetadata";
 import { supportsImageInput, withImageInput } from "./piFormData";
 import type { PiProviderDraft } from "./usePiProviderDraft";
@@ -67,16 +76,16 @@ export function PiModelList({
   >) {
   const { t } = useTranslation();
   return (
-    <div
+    <FormSectionCard
       id="pi-models-section"
       tabIndex={-1}
-      className="space-y-3 border-l border-border pl-3 outline-none"
-    >
-      <div className="flex items-center justify-between gap-3">
+      title={
         <FormLabel>
           {t("opencode.models", { defaultValue: "模型配置" })}
         </FormLabel>
-        <div className="flex gap-1">
+      }
+      actions={
+        <>
           <FetchedModelPicker
             models={fetchedModels}
             configuredModelIds={models.map((model) => model.id)}
@@ -96,9 +105,10 @@ export function PiModelList({
             <Plus className="h-3.5 w-3.5" />
             {t("pi.form.addModel")}
           </Button>
-        </div>
-      </div>
-
+        </>
+      }
+      bodyClassName="space-y-3"
+    >
       {models.length === 0 ? (
         <p role="status" className="py-2 text-sm text-fg-2">
           {t("pi.form.noModels", {
@@ -119,6 +129,14 @@ export function PiModelList({
           </div>
           {models.map((model) => {
             const isExpanded = expandedModelKeys.has(model.key);
+            const ctxShort = formatTokenCountShort(model.contextWindow);
+            const outShort = formatTokenCountShort(model.maxTokens);
+            const collapsedTags = [
+              ctxShort ? `${ctxShort} ctx` : null,
+              outShort ? `${outShort} out` : null,
+              model.reasoning === true ? t("pi.form.reasoning") : null,
+              supportsImageInput(model.input) ? t("pi.form.imageInput") : null,
+            ].filter(Boolean);
             return (
               <div key={model.key} className="space-y-2">
                 <div className="flex items-center gap-2">
@@ -185,8 +203,21 @@ export function PiModelList({
                   </HoverTip>
                 </div>
 
+                {!isExpanded && collapsedTags.length > 0 && (
+                  <div className="ml-11 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-3">
+                    {collapsedTags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded bg-subtle px-1.5 py-0.5 tabular-nums"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 {isExpanded && (
-                  <div className="ml-9 grid gap-3 border-l-2 border-muted pl-4 sm:grid-cols-2">
+                  <div className={MODEL_DETAIL_PANEL_CLASS}>
                     <div className="flex min-h-9 flex-wrap items-center gap-x-8 gap-y-2 sm:col-span-2">
                       <div className="flex items-center gap-2.5">
                         <Label
@@ -247,6 +278,16 @@ export function PiModelList({
                         }
                         placeholder="128000"
                       />
+                      <TokenPresetChips
+                        presets={CONTEXT_WINDOW_PRESETS}
+                        value={model.contextWindow}
+                        onSelect={(value) =>
+                          updateModelOverride(model.key, {
+                            contextWindow: String(value),
+                            hasContextWindow: true,
+                          })
+                        }
+                      />
                       <GptContextWindowHint
                         modelId={model.id}
                         contextWindow={model.contextWindow}
@@ -274,6 +315,16 @@ export function PiModelList({
                         }
                         placeholder="16384"
                       />
+                      <TokenPresetChips
+                        presets={MAX_OUTPUT_TOKEN_PRESETS}
+                        value={model.maxTokens}
+                        onSelect={(value) =>
+                          updateModelOverride(model.key, {
+                            maxTokens: String(value),
+                            hasMaxTokens: true,
+                          })
+                        }
+                      />
                     </Field>
                     {!isOmp && model.reasoning === true && (
                       <PiThinkingLevelsEditor
@@ -293,6 +344,6 @@ export function PiModelList({
           })}
         </div>
       )}
-    </div>
+    </FormSectionCard>
   );
 }

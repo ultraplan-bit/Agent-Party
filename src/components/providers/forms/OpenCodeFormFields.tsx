@@ -16,7 +16,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ApiKeySection } from "./shared";
+import { ApiKeySection, FormSectionCard } from "./shared";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
+import { cn } from "@/lib/utils";
 import { opencodeNpmPackages } from "@/config/opencodeProviderPresets";
 import { RequestHeadersEditor } from "./RequestHeadersEditor";
 import { opencodePresetModelSources } from "@/config/presetModelMetadata";
@@ -88,65 +90,67 @@ export function OpenCodeFormFields({
 
   return (
     <>
-      {/* NPM Package Selector */}
-      <div className="space-y-2">
-        <FormLabel htmlFor="opencode-npm">
-          {t("opencode.npmPackage", {
-            defaultValue: "接口格式",
-          })}
-        </FormLabel>
-        <Select value={npm} onValueChange={onNpmChange}>
-          <SelectTrigger id="opencode-npm">
-            <SelectValue
-              placeholder={
-                allowBuiltinDefaults
-                  ? t("opencode.builtinDefaults")
-                  : t("opencode.selectPackage", {
-                      defaultValue: "Select a package",
-                    })
-              }
-            />
-          </SelectTrigger>
-          <SelectContent>
-            {apiFormats.map((pkg) => (
-              <SelectItem key={pkg.value} value={pkg.value}>
-                {pkg.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <FormSectionCard>
+        {/* NPM Package Selector */}
+        <div className="space-y-2">
+          <FormLabel htmlFor="opencode-npm">
+            {t("opencode.npmPackage", {
+              defaultValue: "接口格式",
+            })}
+          </FormLabel>
+          <Select value={npm} onValueChange={onNpmChange}>
+            <SelectTrigger id="opencode-npm">
+              <SelectValue
+                placeholder={
+                  allowBuiltinDefaults
+                    ? t("opencode.builtinDefaults")
+                    : t("opencode.selectPackage", {
+                        defaultValue: "Select a package",
+                      })
+                }
+              />
+            </SelectTrigger>
+            <SelectContent>
+              {apiFormats.map((pkg) => (
+                <SelectItem key={pkg.value} value={pkg.value}>
+                  {pkg.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
-      {/* API Key */}
-      <ApiKeySection
-        value={apiKey}
-        onChange={onApiKeyChange}
-        category={category}
-        shouldShowLink={shouldShowApiKeyLink}
-        websiteUrl={websiteUrl}
-        isPartner={isPartner}
-        partnerPromotionKey={partnerPromotionKey}
-      />
-
-      {/* Base URL */}
-      <div className="space-y-2">
-        <FormLabel htmlFor="opencode-baseurl">
-          {t("opencode.baseUrl", { defaultValue: "Base URL" })}
-        </FormLabel>
-        <ImeSafeInput
-          id="opencode-baseurl"
-          value={baseUrl}
-          onValueChange={onBaseUrlChange}
-          placeholder="https://api.example.com/v1"
+        {/* API Key */}
+        <ApiKeySection
+          value={apiKey}
+          onChange={onApiKeyChange}
+          category={category}
+          shouldShowLink={shouldShowApiKeyLink}
+          websiteUrl={websiteUrl}
+          isPartner={isPartner}
+          partnerPromotionKey={partnerPromotionKey}
         />
-      </div>
+
+        {/* Base URL */}
+        <div className="space-y-2">
+          <FormLabel htmlFor="opencode-baseurl">
+            {t("opencode.baseUrl", { defaultValue: "Base URL" })}
+          </FormLabel>
+          <ImeSafeInput
+            id="opencode-baseurl"
+            value={baseUrl}
+            onValueChange={onBaseUrlChange}
+            placeholder="https://api.example.com/v1"
+          />
+        </div>
+      </FormSectionCard>
 
       <OpenCodeModelList fields={fields} editor={editor} />
 
       <Collapsible
         open={advancedOpen}
         onOpenChange={setAdvancedOpen}
-        className="rounded-lg border border-border p-4"
+        className={cn(SURFACE_CARD_CLASS, "px-4 py-3")}
       >
         <CollapsibleTrigger asChild>
           <Button

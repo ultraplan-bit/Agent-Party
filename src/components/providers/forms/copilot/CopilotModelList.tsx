@@ -9,7 +9,15 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { piPresetModelSources } from "@/config/presetModelMetadata";
 import { REQUIRED_LABEL } from "../BasicFormFields";
-import { ModelDropdown } from "../shared";
+import {
+  CONTEXT_WINDOW_PRESETS,
+  FormSectionCard,
+  MAX_OUTPUT_TOKEN_PRESETS,
+  MODEL_DETAIL_PANEL_CLASS,
+  ModelDropdown,
+  TokenPresetChips,
+  formatTokenCountShort,
+} from "../shared";
 import { FetchedModelPicker } from "../FetchedModelPicker";
 import {
   NUMBER_FIELDS,
@@ -63,17 +71,19 @@ export function CopilotModelList({
     toggleExpanded,
   } = draft;
   return (
-    <div className="space-y-3 border-l border-border pl-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1">
+    <FormSectionCard
+      title={
+        <>
           <FormLabel className={REQUIRED_LABEL}>
             {t("opencode.models")}
           </FormLabel>
           <HelpTip title={t("opencode.models")}>
             {t("copilot.form.byokModelsHint", { id: textId })}
           </HelpTip>
-        </div>
-        <div className="flex gap-1">
+        </>
+      }
+      actions={
+        <>
           <FetchedModelPicker
             models={fetchedModels}
             configuredModelIds={modelIds.filter(Boolean)}
@@ -100,8 +110,10 @@ export function CopilotModelList({
             <Plus className="h-3.5 w-3.5" />
             {t("opencode.addModel")}
           </Button>
-        </div>
-      </div>
+        </>
+      }
+      bodyClassName="space-y-3"
+    >
       {models.length === 0 ? (
         <p className="py-2 text-sm text-fg-2">{t("opencode.noModels")}</p>
       ) : (
@@ -117,6 +129,12 @@ export function CopilotModelList({
           {models.map((model, index) => {
             const key = rowKeys[index] ?? `row-fallback-${index}`;
             const isOpen = expanded.has(key);
+            const ctxShort = formatTokenCountShort(
+              model.maxContextWindowTokens ?? model.maxPromptTokens,
+            );
+            const collapsedTags = [
+              ctxShort ? `${ctxShort} ctx` : null,
+            ].filter(Boolean);
             return (
               <div key={key} className="space-y-2">
                 <div className="flex items-center gap-2">
@@ -191,8 +209,20 @@ export function CopilotModelList({
                     </Button>
                   </HoverTip>
                 </div>
+                {!isOpen && collapsedTags.length > 0 && (
+                  <div className="ml-11 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-3">
+                    {collapsedTags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded bg-subtle px-1.5 py-0.5 tabular-nums"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {isOpen && (
-                  <div className="ml-9 grid gap-3 border-l-2 border-muted pl-4 sm:grid-cols-2">
+                  <div className={MODEL_DETAIL_PANEL_CLASS}>
                     <div className="space-y-2 sm:col-span-2">
                       <div className="flex items-center gap-0.5">
                         <Label htmlFor={`copilot-wire-model-${key}`}>
@@ -240,6 +270,17 @@ export function CopilotModelList({
                             })
                           }
                         />
+                        <TokenPresetChips
+                          presets={
+                            field.toLowerCase().includes("output")
+                              ? MAX_OUTPUT_TOKEN_PRESETS
+                              : CONTEXT_WINDOW_PRESETS
+                          }
+                          value={model[field]}
+                          onSelect={(value) =>
+                            updateModel(index, { [field]: value })
+                          }
+                        />
                       </div>
                     ))}
                   </div>
@@ -256,6 +297,6 @@ export function CopilotModelList({
           )}
         </div>
       )}
-    </div>
+    </FormSectionCard>
   );
 }

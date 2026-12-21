@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/select";
 import { RequestHeadersEditor } from "../RequestHeadersEditor";
 import { StructuredOptionsEditor } from "../StructuredOptionsEditor";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
+import { cn } from "@/lib/utils";
 import { OMP_DISCOVERY_TYPES, OMP_DISCOVERY_OFF } from "./piFormData";
 import type { PiProviderDraft } from "./usePiProviderDraft";
 import { PiField as Field } from "./PiField";
@@ -45,7 +47,7 @@ export function PiAdvancedFields({
     <Collapsible
       open={advancedExpanded}
       onOpenChange={setAdvancedExpanded}
-      className="rounded-lg border border-border p-4"
+      className={cn(SURFACE_CARD_CLASS, "px-4 py-3")}
     >
       <CollapsibleTrigger asChild>
         <Button

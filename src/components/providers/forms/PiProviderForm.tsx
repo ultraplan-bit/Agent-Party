@@ -18,9 +18,12 @@ import { ProviderPresetSelector } from "./ProviderPresetSelector";
 import {
   ApiKeySection,
   EndpointField,
+  FormSectionCard,
   NativeConfigEditor,
   RawConfigCollapsible,
 } from "./shared";
+import { InlineModelConnectivityTest } from "../ModelConnectivityTest";
+import { inferModelTestProtocolFromHint } from "@/utils/modelConnectivity";
 import { OMP_API_FORMATS } from "@/config/ompProviderPresets";
 import { useDarkMode } from "@/hooks/useDarkMode";
 import { usePiProviderDraft } from "./pi/usePiProviderDraft";
@@ -72,6 +75,8 @@ export function PiProviderForm({
     selectedPreset,
     baseUrl,
     handleBaseUrlChange,
+    models,
+    providerHeaders,
     settingsConfigText,
     handleSettingsConfigChange,
     isSubmitReady,
@@ -147,94 +152,123 @@ export function PiProviderForm({
         {hasConfigurationSelection && (
           <fieldset
             disabled={!isSettingsConfigValid || Boolean(ompError)}
-            className="min-w-0 space-y-6 border-0 p-0 disabled:opacity-50"
+            className="min-w-0 space-y-4 border-0 p-0 disabled:opacity-50"
           >
-            <BasicFormFields
-              form={form}
-              beforeNameSlot={
-                <div className="space-y-2">
-                  <Label htmlFor="pi-provider-key" className={REQUIRED_LABEL}>
-                    {t("pi.form.providerKey")}
-                  </Label>
-                  <Input
-                    id="pi-provider-key"
-                    value={providerKey}
-                    onChange={(event) =>
-                      handleProviderKeyChange(event.target.value)
-                    }
-                    disabled={isEdit}
-                    placeholder="my-provider"
-                    autoComplete="off"
-                  />
-                  <p
-                    className={
-                      isDuplicateProviderKey
-                        ? "text-xs text-destructive"
-                        : "text-xs text-fg-2"
-                    }
-                  >
-                    {isDuplicateProviderKey
-                      ? t("pi.form.providerKeyDuplicate")
-                      : isEdit
-                        ? t("opencode.providerKeyLockedHint", {
-                            defaultValue:
-                              "该供应商已添加到应用配置中，供应商标识不可修改",
-                          })
-                        : t("opencode.providerKeyHint", {
-                            defaultValue:
-                              "配置文件中的唯一标识符，只能使用小写字母、数字和连字符",
-                          })}
-                  </p>
-                </div>
-              }
-            />
-
-            <Field
-              label={t("opencode.npmPackage", {
-                defaultValue: "接口格式",
-              })}
-              htmlFor="pi-provider-api-select"
-            >
-              <Select value={api} onValueChange={handleApiChange}>
-                <SelectTrigger id="pi-provider-api-select" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {apiFormats.map((format) => (
-                    <SelectItem key={format.value} value={format.value}>
-                      {format.label}
-                    </SelectItem>
-                  ))}
-                  {!isKnownApiFormat && api && (
-                    <SelectItem value={api}>{api}</SelectItem>
-                  )}
-                </SelectContent>
-              </Select>
-            </Field>
-
-            <ApiKeySection
-              id="pi-api-key"
-              label={t("pi.form.credential")}
-              value={apiKey}
-              onChange={handleApiKeyChange}
-              category={category}
-              shouldShowLink={Boolean(selectedPreset?.apiKeyUrl)}
-              websiteUrl={selectedPreset?.apiKeyUrl ?? ""}
-              isPartner={selectedPreset?.isPartner}
-              partnerPromotionKey={selectedPreset?.partnerPromotionKey}
-            />
-
-            <div className="space-y-2">
-              <EndpointField
-                id="pi-provider-base-url"
-                label={t("opencode.baseUrl", { defaultValue: "Base URL" })}
-                value={baseUrl}
-                onChange={handleBaseUrlChange}
-                placeholder="https://api.example.com/v1"
+            <FormSectionCard>
+              <BasicFormFields
+                form={form}
+                beforeNameSlot={
+                  <div className="space-y-2">
+                    <Label htmlFor="pi-provider-key" className={REQUIRED_LABEL}>
+                      {t("pi.form.providerKey")}
+                    </Label>
+                    <Input
+                      id="pi-provider-key"
+                      value={providerKey}
+                      onChange={(event) =>
+                        handleProviderKeyChange(event.target.value)
+                      }
+                      disabled={isEdit}
+                      placeholder="my-provider"
+                      autoComplete="off"
+                    />
+                    <p
+                      className={
+                        isDuplicateProviderKey
+                          ? "text-xs text-destructive"
+                          : "text-xs text-fg-2"
+                      }
+                    >
+                      {isDuplicateProviderKey
+                        ? t("pi.form.providerKeyDuplicate")
+                        : isEdit
+                          ? t("opencode.providerKeyLockedHint", {
+                              defaultValue:
+                                "该供应商已添加到应用配置中，供应商标识不可修改",
+                            })
+                          : t("opencode.providerKeyHint", {
+                              defaultValue:
+                                "配置文件中的唯一标识符，只能使用小写字母、数字和连字符",
+                            })}
+                    </p>
+                  </div>
+                }
               />
-            </div>
+            </FormSectionCard>
+
+            <FormSectionCard>
+              <Field
+                label={t("opencode.npmPackage", {
+                  defaultValue: "接口格式",
+                })}
+                htmlFor="pi-provider-api-select"
+              >
+                <Select value={api} onValueChange={handleApiChange}>
+                  <SelectTrigger id="pi-provider-api-select" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {apiFormats.map((format) => (
+                      <SelectItem key={format.value} value={format.value}>
+                        {format.label}
+                      </SelectItem>
+                    ))}
+                    {!isKnownApiFormat && api && (
+                      <SelectItem value={api}>{api}</SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+              </Field>
+
+              <ApiKeySection
+                id="pi-api-key"
+                label={t("pi.form.credential")}
+                value={apiKey}
+                onChange={handleApiKeyChange}
+                category={category}
+                shouldShowLink={Boolean(selectedPreset?.apiKeyUrl)}
+                websiteUrl={selectedPreset?.apiKeyUrl ?? ""}
+                isPartner={selectedPreset?.isPartner}
+                partnerPromotionKey={selectedPreset?.partnerPromotionKey}
+              />
+
+              <div className="space-y-2">
+                <EndpointField
+                  id="pi-provider-base-url"
+                  label={t("opencode.baseUrl", { defaultValue: "Base URL" })}
+                  value={baseUrl}
+                  onChange={handleBaseUrlChange}
+                  placeholder="https://api.example.com/v1"
+                />
+              </div>
+            </FormSectionCard>
 
             <PiModelList {...draft} {...modelActions} />
+
+            {category !== "official" && (
+              <InlineModelConnectivityTest
+                target={{
+                  protocol: inferModelTestProtocolFromHint(api),
+                  baseUrl,
+                  apiKey,
+                  authScheme:
+                    inferModelTestProtocolFromHint(api) === "anthropic"
+                      ? "api_key"
+                      : inferModelTestProtocolFromHint(api) === "gemini"
+                        ? "google_api_key"
+                        : "bearer",
+                  defaultModel: models[0]?.id?.trim() || "",
+                  modelOptions: models
+                    .map((item) => item.id.trim())
+                    .filter(Boolean),
+                  extraHeaders:
+                    Object.keys(providerHeaders).length > 0
+                      ? providerHeaders
+                      : undefined,
+                }}
+                scopeKey={`${appId}:${providerId ?? "new"}:${selectedPresetId ?? "edit"}`}
+              />
+            )}
 
             <PiAdvancedFields {...draft} />
           </fieldset>

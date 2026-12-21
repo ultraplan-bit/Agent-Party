@@ -163,9 +163,9 @@ describe("HermesFormFields", () => {
   it("uses the clean Pi-style model rows without role badges", () => {
     renderHermesForm();
 
-    expect(screen.getByText("模型列表").closest("div.border-l")).toHaveClass(
-      "border-border",
-      "pl-3",
+    expect(screen.getByText("模型列表").closest("section")).toHaveClass(
+      "rounded-panel",
+      "bg-surface",
     );
     expect(screen.queryByText("默认模型")).not.toBeInTheDocument();
     expect(screen.queryByText("备选模型")).not.toBeInTheDocument();
@@ -192,9 +192,9 @@ describe("HermesFormFields", () => {
       "font-normal",
       "text-fg-2",
     );
-    expect(contextLength.closest("div.border-l")).toHaveClass(
-      "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.25rem]",
-    );
+    expect(
+      document.getElementById(detailsButton.getAttribute("aria-controls")!),
+    ).toHaveClass("rounded-control", "bg-subtle/40", "sm:grid-cols-2");
     expect(screen.getByText(/第一个模型/)).toBeInTheDocument();
   });
 
@@ -261,7 +261,10 @@ describe("HermesFormFields", () => {
       "font-medium",
       "leading-none",
     );
-    expect(input.closest("div.border-l")).toHaveClass("border-border", "pl-3");
+    expect(input.closest("section")).toHaveClass(
+      "rounded-panel",
+      "bg-surface",
+    );
     expect(
       screen.queryByRole("button", { name: "供应商高级选项" }),
     ).not.toBeInTheDocument();
