@@ -194,7 +194,7 @@ function BillingDefaultsPage({
       onClose={() => {
         if (!isSaving) onClose();
       }}
-      trackUnsavedChanges
+      trackUnsavedChanges={isDirty}
       contentClassName="mx-auto max-w-[780px]"
       footer={
         <>

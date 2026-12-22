@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { ClipboardPaste, CopyPlus, Search, X } from "lucide-react";
+import { ClipboardPaste, CopyPlus, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
 import type { AppId } from "@/lib/api";
 import { toast } from "@/lib/toast";
@@ -247,39 +248,15 @@ export function PresetPicker({
     <div className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 space-y-2.5 px-6 pb-3 pt-4">
         <div className="flex items-center gap-2">
-          <div className="relative flex-1">
-            <Search
-              className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3"
-              strokeWidth={1.5}
-            />
-            <Input
-              ref={searchRef}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape" && query) {
-                  event.preventDefault();
-                  setQuery("");
-                }
-              }}
-              placeholder={t("providerPreset.searchPlaceholder")}
-              aria-label={t("providerPreset.searchAriaLabel")}
-              className="pe-9 ps-9"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery("");
-                  searchRef.current?.focus();
-                }}
-                aria-label={t("providerPreset.clearSearch")}
-                className="absolute end-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-control text-fg-3 hover:bg-subtle hover:text-fg-1"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+          <SearchField
+            ref={searchRef}
+            value={query}
+            onValueChange={setQuery}
+            clearLabel={t("providerPreset.clearSearch")}
+            placeholder={t("providerPreset.searchPlaceholder")}
+            aria-label={t("providerPreset.searchAriaLabel")}
+            containerClassName="flex-1"
+          />
           {onSmartFill && (
             <Button
               type="button"
@@ -292,8 +269,45 @@ export function PresetPicker({
             </Button>
           )}
         </div>
+        {onSmartFill && !pasteOpen && (
+          <div className="flex items-center gap-2 rounded-panel border border-action-border/55 bg-action-soft/35 px-3 py-2">
+            <Sparkles
+              className="h-3.5 w-3.5 shrink-0 text-action-text"
+              aria-hidden="true"
+            />
+            <Input
+              value={pasteText}
+              onChange={(event) => setPasteText(event.target.value)}
+              onPaste={(event) => {
+                const text = event.clipboardData.getData("text");
+                if (text && parseProviderPaste(text).detectedFields.length > 0) {
+                  event.preventDefault();
+                  handleSmartPasteApply(text);
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && pasteText.trim()) {
+                  event.preventDefault();
+                  handleSmartPasteApply(pasteText);
+                }
+              }}
+              placeholder={t("providerForm.smartPasteQuickBarPlaceholder")}
+              className="h-control-sm border-transparent bg-transparent px-1 text-caption shadow-none focus:border-transparent focus:ring-0"
+            />
+            {pasteText.trim() && (
+              <Button
+                type="button"
+                variant="solid"
+                size="compact"
+                onClick={() => handleSmartPasteApply(pasteText)}
+              >
+                {t("providerForm.smartPasteApply")}
+              </Button>
+            )}
+          </div>
+        )}
         {pasteOpen && onSmartFill && (
-          <div className="rounded-panel border border-border bg-subtle p-3 space-y-2">
+          <div className="space-y-2 rounded-panel border border-action-border/60 bg-action-soft/30 p-3">
             <textarea
               value={pasteText}
               onChange={(event) => setPasteText(event.target.value)}
@@ -306,7 +320,7 @@ export function PresetPicker({
               }}
               rows={3}
               placeholder={t("providerForm.smartPastePlaceholder")}
-              className="w-full rounded-control border border-border bg-surface px-3 py-2 font-mono text-xs text-fg-1 placeholder:text-fg-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="w-full rounded-control border border-border bg-surface px-3 py-2 font-mono text-caption text-fg-1 placeholder:text-fg-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             <div className="flex items-center justify-between gap-2">
               <span className="text-caption text-fg-2">

@@ -1,10 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, Loader2 } from "lucide-react";
+import { ChevronDown, Loader2, Maximize2, Minimize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { HoverTip } from "@/components/ui/hover-tip";
 import { Notice } from "@/components/ui/notice";
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { FullScreenPanel } from "@/components/common/FullScreenPanel";
+import { useUnsavedChangesTracker } from "@/lib/unsavedChanges";
 import type { Provider } from "@/types";
 import type { AppMode } from "@/types/proxy";
 import {
@@ -90,6 +101,14 @@ export function EditProviderDialog({
   );
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [stackLayout, setStackLayout] = useState(false);
+  const [expandedFullScreen, setExpandedFullScreen] = useState(false);
+  const inspectorUnsavedHandlers = useUnsavedChangesTracker(
+    open && !inline && !expandedFullScreen,
+  );
+
+  useEffect(() => {
+    if (!open) setExpandedFullScreen(false);
+  }, [open, provider?.id]);
 
   const formSessionSequence = useRef(0);
   const formSessionToken = useMemo(
@@ -541,6 +560,64 @@ export function EditProviderDialog({
     />
   ) : null;
 
+  const subtitleText = stackLayout
+    ? t("provider.formSubtitleStack", {
+        app: APP_DISPLAY_NAME[appId],
+        defaultValue: "{{app}}（聚合模式）",
+      })
+    : APP_DISPLAY_NAME[appId];
+
+  if (!expandedFullScreen) {
+    return (
+      <>
+        <Sheet
+          open={open && !waitingForEditorView}
+          modal={false}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) handlePanelClose();
+          }}
+        >
+          <SheetContent
+            width={560}
+            closeLabel={t("common.close")}
+            dismissOnOutsideClick
+          >
+            <SheetHeader className="border-b border-border/70 pb-3">
+              <div className="flex items-start justify-between gap-2 pe-6">
+                <div className="min-w-0">
+                  <SheetTitle className="truncate">
+                    {t("provider.editProviderNamed", { name: provider.name })}
+                  </SheetTitle>
+                  <SheetDescription>{subtitleText}</SheetDescription>
+                </div>
+                <HoverTip content={t("provider.expandFullEditor")}>
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    size="icon-compact"
+                    aria-label={t("provider.expandFullEditor")}
+                    onClick={() => setExpandedFullScreen(true)}
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </Button>
+                </HoverTip>
+              </div>
+            </SheetHeader>
+            <SheetBody
+              className="space-y-4 px-5 py-4"
+              {...inspectorUnsavedHandlers}
+            >
+              {currentNotice}
+              {providerForm}
+            </SheetBody>
+            <SheetFooter>{buttons}</SheetFooter>
+          </SheetContent>
+        </Sheet>
+        {conflictDialog}
+      </>
+    );
+  }
+
   return (
     <FullScreenPanel
       // Keep the list visible until the initial projection is ready.
@@ -548,21 +625,23 @@ export function EditProviderDialog({
       isOpen={open && !waitingForEditorView}
       trackUnsavedChanges
       title={t("provider.editProviderNamed", { name: provider.name })}
-      subtitle={
-        stackLayout
-          ? t("provider.formSubtitleStack", {
-              app: APP_DISPLAY_NAME[appId],
-              defaultValue: "{{app}}（聚合模式）",
-            })
-          : APP_DISPLAY_NAME[appId]
-      }
+      subtitle={subtitleText}
       backLabel={t("provider.backToList")}
-      onClose={handlePanelClose}
-      contentClassName={
-        appId === "pi"
-          ? "mx-auto max-w-[920px] pb-8 pt-5"
-          : "mx-auto max-w-[920px] pb-8 pt-5"
+      actions={
+        <HoverTip content={t("provider.collapseToInspector")}>
+          <Button
+            type="button"
+            variant="quiet"
+            size="icon-compact"
+            aria-label={t("provider.collapseToInspector")}
+            onClick={() => setExpandedFullScreen(false)}
+          >
+            <Minimize2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+          </Button>
+        </HoverTip>
       }
+      onClose={handlePanelClose}
+      contentClassName="mx-auto max-w-[920px] pb-8 pt-5"
       footer={buttons}
     >
       {currentNotice}

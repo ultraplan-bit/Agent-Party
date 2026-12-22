@@ -128,7 +128,8 @@
     "retry": "重試",
     "required": "必填",
     "expand": "展开",
-    "undo": "復原"
+    "undo": "復原",
+    "saveAndLeave": "儲存並切換"
   },
   "guidedPermissions": {
     "sandbox_mode": "檔案存取範圍",
@@ -157,7 +158,22 @@
     "title": "歡迎使用 Agent Party",
     "bodyDefault": "Agent Party 幫你在一個介面統一管理已安裝 AI 程式設計工具的供應商、配置方案、MCP、Skills、提示詞與外掛。",
     "bodyOfficial": "你可以從常用預設快速新增，或匯入本機已有配置。支援直連一鍵切換，也可開啟「本地代理」獲得自動故障轉移與多供應商模型聚合。",
-    "confirm": "我了解了"
+    "confirm": "我了解了",
+    "step1Subtitle": "已自動掃描你電腦上的 AI 程式設計工具。",
+    "step2Subtitle": "選一種最順手的方式，快速接入第一個模型。",
+    "step3Subtitle": "一切就緒，立即開始使用。",
+    "detectedCount": "已偵測到 {{count}} 個已安裝工具",
+    "noAppsDetected": "尚未偵測到本機安裝的 AI 程式設計工具，可前往一鍵安裝。",
+    "goManageApps": "安裝或管理工具",
+    "pathPasteTitle": "貼上 API Key 或設定片段",
+    "pathPasteDesc": "直接貼上中轉站位址、金鑰或 export 指令，自動辨識廠商與欄位。",
+    "pathOAuthTitle": "登入官方訂閱帳號",
+    "pathOAuthDesc": "接入 Claude、Codex、Gemini 官方 OAuth，支援多帳號輪詢與自動切換。",
+    "pathLibraryTitle": "前往統一資源庫管理",
+    "pathLibraryDesc": "統一維護供應商、MCP、Skills 與提示詞，一鍵編譯分發給各個 Agent。",
+    "shortcutTip": "小技巧：隨時按 {{shortcut}} 喚起指令面板，快速切換工具與設定。",
+    "skip": "略過",
+    "next": "下一步"
   },
   "apiKeyInput": {
     "placeholder": "請輸入 API Key",
@@ -311,7 +327,8 @@
       "agyUseCurrentLogin": "本次使用 agy 目前的登入帳號",
       "agySwitchBody": "開啟前把 agy 的登入切換到 {{account}}，之後新開的 agy 都用這個帳號。",
       "agySwitchRunning": "偵測到 agy 正在執行：已開啟的 agy 仍使用原帳號，還可能把原帳號寫回去，最好先結束它們。",
-      "isolationBodyCopilot": "這個終端機裡的 copilot 以 --model 選中「{{name}}」的第一個模型，只對這次工作階段生效；位址和 Key 讀自 Copilot 的 providers.json，在別的終端機裡也能用 /model 選到它。"
+      "isolationBodyCopilot": "這個終端機裡的 copilot 以 --model 選中「{{name}}」的第一個模型，只對這次工作階段生效；位址和 Key 讀自 Copilot 的 providers.json，在別的終端機裡也能用 /model 選到它。",
+      "advancedOptions": "進階啟動參數"
     },
     "name": "名稱",
     "namePlaceholder": "例如：Claude 官方",
@@ -394,7 +411,9 @@
     "quickStartTitle": "或從常用供應商快速開始",
     "connectionProviderSavedNotice": "已儲存 API 與預設模型，一般啟用供應商時生效；方案中的模型設定可另外覆寫。",
     "connectionProviderConfigHint": "可編輯 API、端點、模型預設值與連線參數。Agent 行為與模型覆寫仍由方案管理。",
-    "connectionProviderConfigOnly": "此處僅支援編輯 API、端點、模型預設值與連線參數；Agent 行為設定由方案管理。"
+    "connectionProviderConfigOnly": "此處僅支援編輯 API、端點、模型預設值與連線參數；Agent 行為設定由方案管理。",
+    "expandFullEditor": "展開全螢幕編輯",
+    "collapseToInspector": "收合為右側檢視器"
   },
   "claudeCode": {
     "needsRouting": "需要路由"
@@ -2043,7 +2062,8 @@
     "smartPasteHint": "自動識別對應預設並填入 Base URL、API Key 與模型。",
     "smartPasteApply": "識別並填入",
     "smartPasteNoMatch": "未在貼上內容中識別到 Base URL、API Key 或 .env 欄位。",
-    "smartFillApplied": "已自動識別並填入連線資訊"
+    "smartFillApplied": "已自動識別並填入連線資訊",
+    "smartPasteQuickBarPlaceholder": "直接貼上 API Key、中轉站位址或 export 指令，自動辨識填入…"
   },
   "copilot": {
     "automaticFormat": "由路由依模型自動選擇",
@@ -4764,7 +4784,9 @@
     "plugins": "外掛",
     "providerLibrary": "供應商庫",
     "cpaPlugins": "CPA 插件",
-    "librariesGroup": "共用資源庫"
+    "librariesGroup": "共用資源庫",
+    "resourceHub": "資源庫",
+    "gatewayHub": "帳號與閘道"
   },
   "appsPage": {
     "showInSidebar": "在側欄顯示 {{name}}",
@@ -6067,7 +6089,11 @@
       "coolingInherit": "继承全局冷却设置",
       "coolingPolicy": "故障冷却策略（disable-cooling）"
     },
-    "authHeaderScheme": "金鑰傳遞方式"
+    "authHeaderScheme": "金鑰傳遞方式",
+    "applyToAgent": "套用到 Agent",
+    "applyToAgentMenuLabel": "按原生格式編譯並啟用到",
+    "appliedToAgent": "已編譯並套用「{{name}}」到 {{app}}",
+    "openAgentAction": "前往查看"
   },
   "cpaAuth": {
     "title": "账号与凭证中心",
@@ -6519,5 +6545,22 @@
     "groupActions": "快速操作",
     "activeBadge": "使用中",
     "addProvider": "為 {{app}} 新增供應商"
+  },
+  "resourceHub": {
+    "subtitle": "統一維護設定，按目標 Agent 格式編譯分發",
+    "tabs": {
+      "providers": "供應商"
+    }
+  },
+  "gatewayHub": {
+    "subtitle": "官方訂閱登入、多帳號輪詢與擴充外掛",
+    "tabs": {
+      "accounts": "授權帳號",
+      "plugins": "擴充外掛"
+    }
+  },
+  "cpaGateway": {
+    "advancedOptions": "進階模型與路由選項",
+    "advancedOptionsHint": "渠道前綴、檔位覆寫、1M 上下文"
   }
 }

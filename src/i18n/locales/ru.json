@@ -128,7 +128,8 @@
     "retry": "Повторить",
     "required": "обязательно",
     "expand": "Expand",
-    "undo": "Отменить"
+    "undo": "Отменить",
+    "saveAndLeave": "Сохранить и перейти"
   },
   "guidedPermissions": {
     "sandbox_mode": "Доступ к файлам",
@@ -157,7 +158,22 @@
     "title": "Добро пожаловать в Agent Party",
     "bodyDefault": "Agent Party позволяет в одном месте управлять провайдерами, профилями, MCP-серверами, навыками, промптами и плагинами для ваших AI-агентов.",
     "bodyOfficial": "Начните с готового шаблона или импорта существующих настроек. Доступно прямое переключение или локальный прокси с автопереключением при сбоях и агрегацией моделей.",
-    "confirm": "Понятно"
+    "confirm": "Понятно",
+    "step1Subtitle": "Мы проверили установленные на компьютере AI-инструменты.",
+    "step2Subtitle": "Выберите удобный способ подключить первую модель.",
+    "step3Subtitle": "Всё готово к работе.",
+    "detectedCount": "Обнаружено установленных инструментов: {{count}}",
+    "noAppsDetected": "Локальные AI CLI пока не обнаружены. Их можно установить в один клик.",
+    "goManageApps": "Установить или управлять",
+    "pathPasteTitle": "Вставить API Key или фрагмент конфигурации",
+    "pathPasteDesc": "Вставьте URL, ключ или export-команду — поля заполнятся автоматически.",
+    "pathOAuthTitle": "Войти через официальную подписку",
+    "pathOAuthDesc": "Подключите OAuth-аккаунты Claude, Codex или Gemini для пула аккаунтов.",
+    "pathLibraryTitle": "Управлять в Единой библиотеке ресурсов",
+    "pathLibraryDesc": "Настройте провайдеры, MCP, Skills и промпты один раз и распределите по Agent.",
+    "shortcutTip": "Совет: нажмите {{shortcut}} в любой момент для быстрого переключения.",
+    "skip": "Пропустить",
+    "next": "Далее"
   },
   "apiKeyInput": {
     "placeholder": "Введите API-ключ",
@@ -311,7 +327,8 @@
       "agyUseCurrentLogin": "Использовать текущий аккаунт agy для этого запуска",
       "agySwitchBody": "Перед открытием вход agy переключится на {{account}}, и запущенные после этого сессии agy будут использовать этот аккаунт.",
       "agySwitchRunning": "agy запущен: открытые сессии agy останутся на прежнем аккаунте и могут записать его обратно. По возможности сначала закройте их.",
-      "isolationBodyCopilot": "copilot в этом терминале запускается с --model на первой модели «{{name}}» только для этого сеанса. Адрес и ключ берутся из providers.json Copilot, поэтому в других терминалах её тоже можно выбрать через /model."
+      "isolationBodyCopilot": "copilot в этом терминале запускается с --model на первой модели «{{name}}» только для этого сеанса. Адрес и ключ берутся из providers.json Copilot, поэтому в других терминалах её тоже можно выбрать через /model.",
+      "advancedOptions": "Дополнительные параметры запуска"
     },
     "name": "Название",
     "namePlaceholder": "например, Claude Official",
@@ -394,7 +411,9 @@
     "quickStartTitle": "Или начните с популярного шаблона",
     "connectionProviderSavedNotice": "API и модели по умолчанию сохранены и применяются при обычной активации; настройки модели в профиле могут их переопределить.",
     "connectionProviderConfigHint": "Здесь можно изменить API, конечные точки, модели по умолчанию и параметры подключения. Поведение Agent и переопределения моделей задаются в профилях.",
-    "connectionProviderConfigOnly": "Здесь можно редактировать только API, конечную точку, модели по умолчанию и поля подключения; поведение Agent задаётся в профилях."
+    "connectionProviderConfigOnly": "Здесь можно редактировать только API, конечную точку, модели по умолчанию и поля подключения; поведение Agent задаётся в профилях.",
+    "expandFullEditor": "Развернуть на весь экран",
+    "collapseToInspector": "Свернуть в боковую панель"
   },
   "claudeCode": {
     "needsRouting": "Требуется маршрутизация"
@@ -2043,7 +2062,8 @@
     "smartPasteHint": "Автоматически определяет шаблон, Base URL, API-ключ и модель.",
     "smartPasteApply": "Распознать и заполнить",
     "smartPasteNoMatch": "Не удалось распознать Base URL, API-ключ или поля .env во вставленном тексте.",
-    "smartFillApplied": "Параметры подключения заполнены автоматически"
+    "smartFillApplied": "Параметры подключения заполнены автоматически",
+    "smartPasteQuickBarPlaceholder": "Вставьте API Key, URL или команду export для автозаполнения…"
   },
   "copilot": {
     "automaticFormat": "Выбирается маршрутизацией автоматически",
@@ -4762,7 +4782,9 @@
     "plugins": "Плагины",
     "providerLibrary": "Providers",
     "cpaPlugins": "CPA Plugins",
-    "librariesGroup": "Общие библиотеки"
+    "librariesGroup": "Общие библиотеки",
+    "resourceHub": "Библиотека ресурсов",
+    "gatewayHub": "Аккаунты и шлюз"
   },
   "appsPage": {
     "showInSidebar": "Показывать {{name}} в боковой панели",
@@ -6065,7 +6087,11 @@
       "coolingInherit": "Inherit global cooldown policy",
       "coolingPolicy": "Failure cooldown policy (disable-cooling)"
     },
-    "authHeaderScheme": "Формат заголовка авторизации"
+    "authHeaderScheme": "Формат заголовка авторизации",
+    "applyToAgent": "Применить к Agent",
+    "applyToAgentMenuLabel": "Скомпилировать и включить для",
+    "appliedToAgent": "{{name}} скомпилирован и применён к {{app}}",
+    "openAgentAction": "Открыть"
   },
   "cpaAuth": {
     "title": "Accounts & Credentials",
@@ -6517,5 +6543,22 @@
     "groupActions": "Быстрые действия",
     "activeBadge": "Активен",
     "addProvider": "Добавить провайдера для {{app}}"
+  },
+  "resourceHub": {
+    "subtitle": "Единое управление с компиляцией и распределением по форматам Agent",
+    "tabs": {
+      "providers": "Провайдеры"
+    }
+  },
+  "gatewayHub": {
+    "subtitle": "Официальные OAuth-аккаунты, маршрутизация и плагины",
+    "tabs": {
+      "accounts": "OAuth-аккаунты",
+      "plugins": "Плагины"
+    }
+  },
+  "cpaGateway": {
+    "advancedOptions": "Расширенные параметры модели и маршрутизации",
+    "advancedOptionsHint": "Префикс канала, уровни моделей, контекст 1M"
   }
 }

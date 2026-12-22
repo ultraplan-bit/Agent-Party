@@ -88,6 +88,7 @@ export function ProviderWorkspaceList({
   const toolbarActions = (
     <ProviderToolbarActions
       searchOpen={providerSearchOpen}
+      hideSearchToggle={Object.keys(providers).length >= 4}
       onToggleSearch={() => setProviderSearchOpen((open) => !open)}
       onCreate={listCallbacks.onCreate}
     />

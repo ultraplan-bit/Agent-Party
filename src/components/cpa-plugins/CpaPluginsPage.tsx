@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
+import { PageSubHeader } from "@/components/ui/page-sub-header";
 import { PageTabs } from "@/components/ui/page-tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -43,6 +44,8 @@ import { CpaPluginStoreTab } from "./CpaPluginStoreTab";
 import { CpaPluginPageDialog } from "./CpaPluginPageDialog";
 
 interface CpaPluginsPageProps {
+  /** 嵌入「账号与网关」聚合页时省略重复页头，把操作放入子页签行右侧。 */
+  embedded?: boolean;
   onOpenAuth?: () => void;
   onOpenRoutingSettings?: () => void;
 }
@@ -50,6 +53,7 @@ interface CpaPluginsPageProps {
 type PluginsTab = "installed" | "store";
 
 export function CpaPluginsPage({
+  embedded = false,
   onOpenAuth,
   onOpenRoutingSettings,
 }: CpaPluginsPageProps) {
@@ -143,85 +147,89 @@ export function CpaPluginsPage({
     }
   };
 
+  const pluginActions = (
+    <div className="flex items-center gap-1.5">
+      {!embedded && onOpenAuth && (
+        <Button variant="quiet" size="regular" onClick={onOpenAuth}>
+          <KeyRound className="h-3.5 w-3.5" strokeWidth={1.75} />
+          {t("nav.auth")}
+        </Button>
+      )}
+      <Button
+        variant="quiet"
+        size={embedded ? "compact" : "regular"}
+        disabled={!residentRunning || pluginsQuery.isFetching}
+        onClick={() => void pluginsQuery.refetch()}
+      >
+        {pluginsQuery.isFetching ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+        )}
+        {t("common.refresh")}
+      </Button>
+      {canLocalInstall && (
+        <Button
+          variant="solid"
+          size={embedded ? "compact" : "regular"}
+          disabled={!residentRunning || installLocal.isPending}
+          onClick={() => void handleImportLocalPlugin()}
+        >
+          {installLocal.isPending ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <FolderUp className="h-3.5 w-3.5" strokeWidth={1.75} />
+          )}
+          {t("cpaPlugins.importLocal")}
+        </Button>
+      )}
+    </div>
+  );
+
   return (
     <>
-      <AppPageHeader
-        icon={<Puzzle className="h-[18px] w-[18px]" strokeWidth={1.75} />}
-        title={t("cpaPlugins.title")}
-        titleExtra={
-          <HelpTip title={t("cpaPlugins.title")}>
-            {t("cpaPlugins.description")}
-          </HelpTip>
-        }
-        actions={
-          <div className="flex items-center gap-2">
-            {onOpenAuth && (
-              <Button variant="quiet" size="regular" onClick={onOpenAuth}>
-                <KeyRound className="h-3.5 w-3.5" strokeWidth={1.75} />
-                {t("nav.auth")}
-              </Button>
-            )}
-            <Button
-              variant="quiet"
-              size="regular"
-              disabled={!residentRunning || pluginsQuery.isFetching}
-              onClick={() => void pluginsQuery.refetch()}
-            >
-              {pluginsQuery.isFetching ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
-              )}
-              {t("common.refresh")}
-            </Button>
-            {canLocalInstall && (
-              <Button
-                variant="solid"
-                size="regular"
-                disabled={!residentRunning || installLocal.isPending}
-                onClick={() => void handleImportLocalPlugin()}
-              >
-                {installLocal.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <FolderUp className="h-3.5 w-3.5" strokeWidth={1.75} />
-                )}
-                {t("cpaPlugins.importLocal")}
-              </Button>
-            )}
-          </div>
-        }
-      />
+      {!embedded && (
+        <AppPageHeader
+          icon={<Puzzle className="h-[18px] w-[18px]" strokeWidth={1.75} />}
+          title={t("cpaPlugins.title")}
+          titleExtra={
+            <HelpTip title={t("cpaPlugins.title")}>
+              {t("cpaPlugins.description")}
+            </HelpTip>
+          }
+          actions={pluginActions}
+        />
+      )}
 
-      <div className="shrink-0 border-b border-border/60">
-        <div className={cn(WORKSPACE_CONTAINER_CLASS, "pb-2 pt-1")}>
-          <PageTabs
-            aria-label={t("cpaPlugins.title")}
-            value={tab}
-            onValueChange={setTab}
-            items={[
-              {
-                value: "installed",
-                label: (
-                  <span className="inline-flex items-center gap-1.5">
-                    <span>{t("cpaPlugins.tabs.installed")}</span>
-                    <Badge variant="neutral" className="h-4 px-1.5">
-                      {installedPlugins.length}
-                    </Badge>
+      <PageSubHeader bordered={!embedded}>
+        <PageTabs
+          size={embedded ? "sm" : undefined}
+          aria-label={t("cpaPlugins.title")}
+          value={tab}
+          onValueChange={setTab}
+          trailing={embedded ? pluginActions : undefined}
+          items={[
+            {
+              value: "installed",
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  <span>{t("cpaPlugins.tabs.installed")}</span>
+                  <span className="tabular-nums text-caption text-fg-3">
+                    {installedPlugins.length}
                   </span>
-                ),
-              },
-              {
-                value: "store",
-                label: t("cpaPlugins.tabs.store"),
-              },
-            ]}
-          />
-        </div>
-      </div>
+                </span>
+              ),
+            },
+            {
+              value: "store",
+              label: t("cpaPlugins.tabs.store"),
+            },
+          ]}
+        />
+      </PageSubHeader>
 
       <div
-        id="main-content"
+        id={embedded ? undefined : "main-content"}
         className="min-h-0 flex-1 overflow-y-auto scroll-stable"
       >
         <div className={cn(WORKSPACE_CONTAINER_CLASS, "space-y-4 pb-10 pt-4")}>

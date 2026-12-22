@@ -148,7 +148,6 @@ export function ModelsDevPickerDialog({
       onClose={() => {
         if (!updatePricing.isPending) onClose();
       }}
-      trackUnsavedChanges
       contentClassName="flex h-full min-h-0 flex-col gap-4 space-y-0"
       footer={
         <>

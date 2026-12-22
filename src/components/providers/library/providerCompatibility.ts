@@ -1,3 +1,4 @@
+import type { AppId } from "@/lib/api";
 import type { ProviderAuth, ProviderProtocol, UnifiedProvider } from "@/types";
 
 export const PROTOCOL_LABELS: Record<ProviderProtocol, string> = {
@@ -102,4 +103,78 @@ export function formatAuthBadge(
     return "Auth Token";
   }
   return t("providerLibrary.authNativeLogin", { defaultValue: "原生登录" });
+}
+
+/** 根据统一供应商的协议与鉴权方式，返回可直接编译分发的兼容 Agent 列表。 */
+export function compatibleAppsForProvider(provider: UnifiedProvider): AppId[] {
+  const { protocol, connection } = provider;
+  if (connection.officialApp) {
+    return [connection.officialApp as AppId];
+  }
+  if (connection.auth.type !== "static_key") {
+    return [];
+  }
+  const apps = new Set<AppId>();
+  switch (protocol) {
+    case "anthropic":
+      if (!connection.isFullUrl) {
+        apps.add("claude");
+        apps.add("claude-desktop");
+      }
+      apps.add("opencode");
+      apps.add("openclaw");
+      apps.add("hermes");
+      apps.add("pi");
+      apps.add("omp");
+      apps.add("mcode");
+      apps.add("dsh");
+      apps.add("kimi");
+      apps.add("workbuddy");
+      break;
+    case "openai_responses":
+      apps.add("codex");
+      apps.add("grokbuild");
+      apps.add("opencode");
+      apps.add("openclaw");
+      apps.add("hermes");
+      apps.add("pi");
+      apps.add("omp");
+      break;
+    case "openai_chat":
+      apps.add("grokbuild");
+      apps.add("opencode");
+      apps.add("openclaw");
+      apps.add("hermes");
+      apps.add("pi");
+      apps.add("omp");
+      apps.add("mcode");
+      apps.add("dsh");
+      apps.add("kimi");
+      apps.add("copilot");
+      apps.add("workbuddy");
+      break;
+    case "gemini":
+      apps.add("gemini");
+      apps.add("opencode");
+      apps.add("openclaw");
+      apps.add("hermes");
+      apps.add("pi");
+      apps.add("omp");
+      break;
+    case "bedrock":
+    case "vertex":
+    case "azure":
+      apps.add("claude");
+      apps.add("opencode");
+      apps.add("openclaw");
+      break;
+    case "mistral":
+      apps.add("opencode");
+      apps.add("openclaw");
+      apps.add("hermes");
+      break;
+    default:
+      break;
+  }
+  return Array.from(apps);
 }

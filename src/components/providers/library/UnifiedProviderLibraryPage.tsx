@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
+  ChevronDown,
   ChevronLeft,
   ClipboardPaste,
   Link2,
   Loader2,
   Plug,
   Plus,
+  Send,
   Sparkles,
   Trash2,
   Unlink,
@@ -13,19 +16,31 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ProviderIcon } from "@/components/ProviderIcon";
-import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
+import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { PageSubHeader } from "@/components/ui/page-sub-header";
 import { PageTabs } from "@/components/ui/page-tabs";
 import { SearchField } from "@/components/ui/search-field";
 import { ListSkeleton } from "@/components/ui/skeleton";
-import type { AppId } from "@/lib/api";
+import { providersApi, type AppId } from "@/lib/api";
+import { appHas } from "@/config/appSpecs";
+import { useVisibleAppIds } from "@/components/mcp/useVisibleAppIds";
+import { APP_IDS } from "@/config/appSpecs";
 import type { CpaApiKeyBucket } from "@/lib/api/cpa";
 import { useCpaResidentStatus, useSaveCpaApiKeyGroup } from "@/lib/query/cpa";
 import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import {
+  unifiedProviderKeys,
   useDeleteUnifiedProviderMutation,
   useDetachProviderRuntimeReferenceMutation,
   useProviderReferencesQuery,
@@ -41,6 +56,7 @@ import { UnifiedProviderForm } from "./UnifiedProviderForm";
 import { CpaApiKeyProvidersTab } from "./CpaApiKeyProvidersTab";
 import {
   PROTOCOL_LABELS,
+  compatibleAppsForProvider,
   formatAuthBadge,
   providerCompatibilityBadges,
 } from "./providerCompatibility";
@@ -207,6 +223,9 @@ function ProviderDetailWorkspace({
   onCopyToCpa,
   copyingToCpa,
   cpaRunning,
+  onApplyToApp,
+  applyingToApp,
+  visibleApps,
   onBackMobile,
 }: {
   provider: UnifiedProvider;
@@ -220,6 +239,9 @@ function ProviderDetailWorkspace({
   onCopyToCpa?: (provider: UnifiedProvider) => Promise<void>;
   copyingToCpa?: boolean;
   cpaRunning?: boolean;
+  onApplyToApp?: (provider: UnifiedProvider, targetApp: AppId) => Promise<void>;
+  applyingToApp?: AppId | null;
+  visibleApps?: AppId[];
   onBackMobile: () => void;
 }) {
   const { t } = useTranslation();
@@ -249,6 +271,12 @@ function ProviderDetailWorkspace({
   );
   const caps = providerCompatibilityBadges(provider);
   const authLabel = formatAuthBadge(provider.connection.auth, t);
+  const compatibleApps = useMemo(() => {
+    const all = compatibleAppsForProvider(provider);
+    if (!visibleApps || visibleApps.length === 0) return all;
+    const installed = all.filter((app) => visibleApps.includes(app));
+    return installed.length > 0 ? installed : all;
+  }, [provider, visibleApps]);
   const canCopyToCpa =
     Boolean(onCopyToCpa) &&
     Boolean(cpaRunning) &&
@@ -300,27 +328,72 @@ function ProviderDetailWorkspace({
                 </p>
               )}
             </div>
-            {canCopyToCpa && onCopyToCpa && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={copyingToCpa}
-                onClick={() => void onCopyToCpa(provider)}
-              >
-                {copyingToCpa ? (
-                  <Loader2
-                    className="h-3.5 w-3.5 animate-spin"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                {t("providerLibrary.copyToCpa", {
-                  defaultValue: "复制到 CPA 渠道",
-                })}
-              </Button>
-            )}
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {onApplyToApp && compatibleApps.length > 0 && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      size="compact"
+                      variant="solid"
+                      disabled={Boolean(applyingToApp)}
+                    >
+                      {applyingToApp ? (
+                        <Loader2
+                          className="h-3.5 w-3.5 animate-spin"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      {t("providerLibrary.applyToAgent")}
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="min-w-[200px]">
+                    <DropdownMenuLabel>
+                      {t("providerLibrary.applyToAgentMenuLabel")}
+                    </DropdownMenuLabel>
+                    {compatibleApps.map((targetApp) => (
+                      <DropdownMenuItem
+                        key={targetApp}
+                        onSelect={() => void onApplyToApp(provider, targetApp)}
+                      >
+                        <AppGlyph
+                          app={targetApp}
+                          size={16}
+                          badgeClassName="bg-surface"
+                        />
+                        <span className="truncate">
+                          {APP_DISPLAY_NAME[targetApp]}
+                        </span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              {canCopyToCpa && onCopyToCpa && (
+                <Button
+                  type="button"
+                  size="compact"
+                  variant="neutral"
+                  disabled={copyingToCpa}
+                  onClick={() => void onCopyToCpa(provider)}
+                >
+                  {copyingToCpa ? (
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {t("providerLibrary.copyToCpa", {
+                    defaultValue: "复制到 CPA 渠道",
+                  })}
+                </Button>
+              )}
+            </div>
           </div>
 
           {caps.length > 0 && (
@@ -473,13 +546,69 @@ function ProviderDetailWorkspace({
   );
 }
 
-export function UnifiedProviderLibraryPage() {
+export interface UnifiedProviderLibraryPageProps {
+  /** 嵌入统一资源库（ResourceHubPage）时省略重复页头，把主操作按钮放入二级页签行右侧。 */
+  embedded?: boolean;
+  /** 分发到目标 Agent 后允许一键跳转查看。 */
+  onOpenApp?: (app: AppId) => void;
+}
+
+export function UnifiedProviderLibraryPage({
+  embedded = false,
+  onOpenApp,
+}: UnifiedProviderLibraryPageProps = {}) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const visibleApps = useVisibleAppIds(APP_IDS);
   const query = useUnifiedProvidersQuery();
   const saveMutation = useSaveUnifiedProviderMutation();
   const deleteMutation = useDeleteUnifiedProviderMutation();
   const cpaResident = useCpaResidentStatus(true);
   const saveCpaGroupMutation = useSaveCpaApiKeyGroup();
+  const [applyingToApp, setApplyingToApp] = useState<AppId | null>(null);
+
+  const handleApplyToApp = async (
+    provider: UnifiedProvider,
+    targetApp: AppId,
+  ) => {
+    setApplyingToApp(targetApp);
+    try {
+      if (
+        (targetApp === "kimi" || targetApp === "copilot") &&
+        appHas(targetApp, "additive")
+      ) {
+        await providersApi.addToLiveConfig(provider.id, targetApp);
+      } else {
+        await providersApi.switch(provider.id, targetApp);
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["providers"] }),
+        queryClient.invalidateQueries({
+          queryKey: unifiedProviderKeys.references(provider.id),
+        }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
+      ]);
+      void providersApi.updateTrayMenu().catch(() => undefined);
+      toast.success(
+        t("providerLibrary.appliedToAgent", {
+          name: provider.name,
+          app: APP_DISPLAY_NAME[targetApp],
+        }),
+        onOpenApp
+          ? {
+              action: {
+                label: t("providerLibrary.openAgentAction"),
+                onClick: () => onOpenApp(targetApp),
+              },
+            }
+          : undefined,
+      );
+    } catch (err) {
+      toast.error(extractErrorMessage(err) || t("common.error"));
+    } finally {
+      setApplyingToApp(null);
+    }
+  };
 
   const handleCopyToCpa = async (provider: UnifiedProvider) => {
     const bucket = protocolToCpaBucket(provider.protocol);
@@ -627,83 +756,88 @@ export function UnifiedProviderLibraryPage() {
       : []),
   ];
 
+  const primaryHeaderAction =
+    tab === "cpa" ? (
+      <Button
+        type="button"
+        variant="solid"
+        size={embedded ? "compact" : "regular"}
+        onClick={() => setCpaCreateSignal((n) => n + 1)}
+      >
+        <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+        {t("providerLibrary.cpaTab.newChannel", {
+          defaultValue: "新建 CPA 渠道",
+        })}
+      </Button>
+    ) : (
+      <Button
+        type="button"
+        variant="solid"
+        size={embedded ? "compact" : "regular"}
+        onClick={() => openCatalog()}
+      >
+        <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+        {t("providerLibrary.add", { defaultValue: "新建供应商" })}
+      </Button>
+    );
+
   return (
     <>
-      <AppPageHeader
-        icon={<Plug className="h-[18px] w-[18px]" strokeWidth={1.75} />}
-        title={t("nav.providerLibrary", { defaultValue: "供应商库" })}
-        actions={
-          tab === "cpa" ? (
-            <Button
-              type="button"
-              variant="solid"
-              size="regular"
-              onClick={() => setCpaCreateSignal((n) => n + 1)}
-            >
-              <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              {t("providerLibrary.cpaTab.newChannel", {
-                defaultValue: "新建 CPA 渠道",
-              })}
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="solid"
-              size="regular"
-              onClick={() => openCatalog()}
-            >
-              <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              {t("providerLibrary.add", { defaultValue: "新建供应商" })}
-            </Button>
-          )
-        }
-      />
+      {!embedded && (
+        <AppPageHeader
+          icon={<Plug className="h-[18px] w-[18px]" strokeWidth={1.75} />}
+          title={t("nav.providerLibrary", { defaultValue: "供应商库" })}
+          actions={primaryHeaderAction}
+        />
+      )}
 
-      <div id="main-content" className="flex min-h-0 flex-1 flex-col">
+      <div
+        id={embedded ? undefined : "main-content"}
+        className="flex min-h-0 flex-1 flex-col"
+      >
         {/* Top PageTabs aligned to workspace width consistent with MCP / Skills / Prompts */}
-        <div className="shrink-0 border-b border-border/60">
-          <div className={cn(WORKSPACE_CONTAINER_CLASS, "pt-1")}>
-            <PageTabs<LibraryTab>
-              aria-label={t("providerLibrary.viewAria", {
-                defaultValue: "供应商库视图切换",
-              })}
-              idPrefix="provider-library-view"
-              className="h-11"
-              value={tab}
-              onValueChange={(next) => {
-                setTab(next);
-                if (next === "catalog") {
-                  setCatalogPasteOpen(false);
-                }
-              }}
-              items={[
-                {
-                  value: "library",
-                  label: query.isPending
-                    ? t("providerLibrary.tabMine", {
-                        defaultValue: "我的供应商",
-                      })
-                    : t("providerLibrary.tabMineCount", {
-                        count: providers.length,
-                        defaultValue: `我的供应商 (${providers.length})`,
-                      }),
-                },
-                {
-                  value: "cpa",
-                  label: t("providerLibrary.tabCpa", {
-                    defaultValue: "CPA 渠道",
-                  }),
-                },
-                {
-                  value: "catalog",
-                  label: t("providerLibrary.tabCatalog", {
-                    defaultValue: "预设目录",
-                  }),
-                },
-              ]}
-            />
-          </div>
-        </div>
+        <PageSubHeader bordered={!embedded}>
+          <PageTabs<LibraryTab>
+            size={embedded ? "sm" : undefined}
+            aria-label={t("providerLibrary.viewAria", {
+              defaultValue: "供应商库视图切换",
+            })}
+            idPrefix="provider-library-view"
+            value={tab}
+            onValueChange={(next) => {
+              setTab(next);
+              if (next === "catalog") {
+                setCatalogPasteOpen(false);
+              }
+            }}
+            trailing={embedded ? primaryHeaderAction : undefined}
+            items={[
+              {
+                value: "library",
+                label: query.isPending
+                  ? t("providerLibrary.tabMine", {
+                      defaultValue: "我的供应商",
+                    })
+                  : t("providerLibrary.tabMineCount", {
+                      count: providers.length,
+                      defaultValue: `我的供应商 (${providers.length})`,
+                    }),
+              },
+              {
+                value: "cpa",
+                label: t("providerLibrary.tabCpa", {
+                  defaultValue: "CPA 渠道",
+                }),
+              },
+              {
+                value: "catalog",
+                label: t("providerLibrary.tabCatalog", {
+                  defaultValue: "预设目录",
+                }),
+              },
+            ]}
+          />
+        </PageSubHeader>
 
         {tab === "cpa" ? (
           <CpaApiKeyProvidersTab
@@ -951,6 +1085,9 @@ export function UnifiedProviderLibraryPage() {
                   cpaRunning={cpaResident.data?.running === true}
                   copyingToCpa={saveCpaGroupMutation.isPending}
                   onCopyToCpa={handleCopyToCpa}
+                  onApplyToApp={handleApplyToApp}
+                  applyingToApp={applyingToApp}
+                  visibleApps={visibleApps}
                   onBackMobile={() => setMobileDetailOpen(false)}
                   onSave={async (next, endpointChanges) => {
                     await saveMutation.mutateAsync({

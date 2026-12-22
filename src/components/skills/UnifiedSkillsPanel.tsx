@@ -10,7 +10,10 @@ import { SkillsView, UnifiedSkillsPanelProps } from "./panel/types";
 import { useSkillsPanelState } from "./panel/useSkillsPanelState";
 import { useSkillWriteActions } from "./panel/useSkillWriteActions";
 import { useSkillTransferActions } from "./panel/useSkillTransferActions";
-import { SkillsPanelHeader } from "./panel/SkillsPanelHeader";
+import {
+  SkillsHeaderActions,
+  SkillsPanelHeader,
+} from "./panel/SkillsPanelHeader";
 import { InstalledSkillsView } from "./panel/InstalledSkillsView";
 import { InstalledSkillsList } from "./panel/InstalledSkillsList";
 import { SkillsPanelDialogs } from "./panel/SkillsPanelDialogs";
@@ -22,6 +25,7 @@ import { SkillsPanelDialogs } from "./panel/SkillsPanelDialogs";
 const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
   agentApp,
   libraryOnly = false,
+  inHub = false,
   onOpenProfiles,
   initialView = "installed",
   onInteractionBlockedChange,
@@ -63,10 +67,9 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
       : null;
   const viewTabs = (
     <PageTabs<SkillsView>
-      size={agentApp ? "sm" : undefined}
+      size={agentApp || inHub ? "sm" : undefined}
       aria-label={t("skillsPage.viewAria")}
       idPrefix="skills-view"
-      className="h-11"
       value={view}
       onValueChange={(next) => {
         if (next === "discover" && navigationBlocked) return;
@@ -84,13 +87,25 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
           label: t("skillsPage.viewDiscover"),
         },
       ]}
-      trailing={<div ref={setTabsTrailingSlot} className="flex items-center" />}
+      trailing={
+        <div className="flex items-center gap-2">
+          <div ref={setTabsTrailingSlot} className="flex items-center" />
+          {inHub && (
+            <SkillsHeaderActions
+              state={state}
+              writes={writes}
+              transfers={transfers}
+              compact
+            />
+          )}
+        </div>
+      }
     />
   );
 
   return (
     <>
-      {!agentApp && (
+      {!agentApp && !inHub && (
         <SkillsPanelHeader
           state={state}
           writes={writes}
@@ -98,7 +113,7 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
         />
       )}
       <div
-        id={agentApp ? undefined : "main-content"}
+        id={agentApp || inHub ? undefined : "main-content"}
         className={cn(WORKSPACE_FRAME_CLASS, "flex min-h-0 flex-1 flex-col")}
       >
         {agentApp && (
@@ -108,7 +123,7 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
             className="px-6 pt-3 empty:hidden"
           />
         )}
-        <div className="shrink-0 px-6 pt-1">{viewTabs}</div>
+        <div className="shrink-0 px-6 py-1.5">{viewTabs}</div>
         {/* 两段打开过就一直挂着，切回来不重新加载；不在看的那段只是隐藏 */}
         {discoverMounted && (
           <div

@@ -31,6 +31,8 @@ interface AppPageHeaderProps {
   subtitle?: ReactNode;
   /** 标题后面的「?」、Beta 徽标、计数等 */
   titleExtra?: ReactNode;
+  /** 标题旁的轻量上下文控件（例如 Agent 的全局/项目配置方案选择器） */
+  context?: ReactNode;
   /** 右侧操作区：主按钮放最后一个、⋯ 放它后面 */
   actions?: ReactNode;
   /** 标题可能很长（如会话阅读页的会话名）：标题占满剩余宽度，放不下就截断 */
@@ -48,6 +50,7 @@ export function AppPageHeader({
   variant = "page",
   subtitle,
   titleExtra,
+  context,
   actions,
   truncateTitle = false,
   className,
@@ -157,7 +160,7 @@ export function AppPageHeader({
         {icon && (
           <span
             aria-hidden="true"
-            className="pointer-events-none flex h-[22px] w-[22px] shrink-0 items-center justify-center text-fg-1"
+            className="pointer-events-none flex h-[22px] w-[22px] shrink-0 items-center justify-center text-fg-1 [&>svg]:h-[18px] [&>svg]:w-[18px]"
           >
             {icon}
           </span>
@@ -172,13 +175,14 @@ export function AppPageHeader({
         >
           {title}
         </h1>
-        {(subtitle || titleExtra) && (
-          <div className="flex min-w-0 items-center gap-1" style={NO_DRAG}>
+        {(subtitle || titleExtra || context) && (
+          <div className="flex min-w-0 items-center gap-1.5" style={NO_DRAG}>
             {subtitle && (
               <span className="whitespace-nowrap text-body text-fg-3">
                 {subtitle}
               </span>
             )}
+            {context}
             {titleExtra}
           </div>
         )}

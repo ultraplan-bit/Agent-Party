@@ -30,11 +30,7 @@ import { ProviderList } from "@/components/providers/ProviderList";
 import { blockedFromRouting } from "@/components/providers/presentation";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { ModeTabs, type ConnectionMode } from "./ModeTabs";
-import {
-  ModeDialog,
-  readSkipModeConfirm,
-  type ModeDialogState,
-} from "./ModeDialog";
+import { ModeDialog, type ModeDialogState } from "./ModeDialog";
 import { CpaGatewayRoutePanel } from "./CpaGatewayRoutePanel";
 import { useCodexPauseOfficialLogin } from "./CodexPauseOfficialLogin";
 import { useDesktopConfigMessages } from "./useDesktopConfigMessages";
@@ -382,7 +378,8 @@ export function SwitchModePanel({
   }
 
   const handleModeSelect = (next: ConnectionMode) => {
-    const canInstantSwitch = app !== "claude-desktop" && readSkipModeConfirm();
+    // 除 Claude Desktop（切换需重启桌面端）外，直接执行切换并在 Toast 中提供撤销，消除打断心流的确认弹窗。
+    const canInstantSwitch = app !== "claude-desktop";
     if (!canInstantSwitch) {
       setDialog(next === "proxy" ? { kind: "enter" } : { kind: "exit" });
       return;

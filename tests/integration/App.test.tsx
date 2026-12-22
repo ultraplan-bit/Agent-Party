@@ -490,10 +490,14 @@ describe("App integration with MSW", () => {
       isPending: false,
     };
     rerenderApp();
-    expect(await screen.findByTestId("confirm-message")).toHaveTextContent(
-      "common.unsavedLeaveMessage",
+    expect(
+      await screen.findByRole("alertdialog", {
+        name: "common.unsavedLeaveTitle",
+      }),
+    ).toHaveTextContent("common.unsavedLeaveMessage");
+    fireEvent.click(
+      screen.getByRole("button", { name: "common.unsavedLeaveCancel" }),
     );
-    fireEvent.click(screen.getByText("cancel-delete"));
     availabilityMocks.state = {
       installedApps: {
         claude: false,
@@ -504,7 +508,9 @@ describe("App integration with MSW", () => {
       isPending: false,
     };
     rerenderApp();
-    expect(screen.queryByTestId("confirm-dialog")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("alertdialog", { name: "common.unsavedLeaveTitle" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByLabelText("edit-field")).toHaveValue("draft");
     expect(screen.getByTestId("provider-list")).toHaveTextContent("claude-1");
 
@@ -513,7 +519,9 @@ describe("App integration with MSW", () => {
       expect(getProviders("claude")["claude-1"].name).toMatch(/-edited$/),
     );
     expect(getProviders("codex")).toEqual(originalCodex);
-    expect(screen.queryByTestId("confirm-dialog")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("alertdialog", { name: "common.unsavedLeaveTitle" }),
+    ).not.toBeInTheDocument();
   });
 
   it("covers basic provider flows via real hooks", async () => {
@@ -632,21 +640,13 @@ describe("App integration with MSW", () => {
         within(header).getByRole("heading", { name: appName }),
       ).toBeVisible();
       expect(
-        within(header).queryByRole("button", {
-          name: /mode.status.directLead/,
-        }),
-      ).toBeNull();
-      expect(
-        within(header).queryByRole("button", { name: "provider.addProvider" }),
-      ).toBeNull();
+        within(header).getByRole("button", { name: "provider.addProvider" }),
+      ).toBeVisible();
 
       const modeControls = screen.getByRole("group", {
         name: "mode.tabsLabel",
       });
       const toolbar = within(modeControls.parentElement!);
-      expect(
-        toolbar.getByRole("button", { name: "provider.addProvider" }),
-      ).toBeVisible();
       fireEvent.click(
         toolbar.getByRole("button", { name: "provider.searchAriaLabel" }),
       );
@@ -679,11 +679,8 @@ describe("App integration with MSW", () => {
 
       fireEvent.click(screen.getByRole("tab", { name: /^appPage.providers/ }));
       expect(await screen.findByTestId("provider-list")).toBeVisible();
-      const providerToolbar = within(
-        screen.getByRole("group", { name: "mode.tabsLabel" }).parentElement!,
-      );
       fireEvent.click(
-        providerToolbar.getByRole("button", { name: "provider.addProvider" }),
+        within(header).getByRole("button", { name: "provider.addProvider" }),
       );
       expect(await screen.findByTestId("add-provider-dialog")).toBeVisible();
     },
@@ -746,9 +743,11 @@ describe("App integration with MSW", () => {
     renderApp(App);
     expect(await screen.findByTestId("provider-list")).toBeInTheDocument();
     expect(screen.queryByTestId("profile-context")).toBeNull();
-    expect(
-      screen.getByRole("region", { name: "profiles.context.title" }),
-    ).toBeInTheDocument();
+    const profileTrigger = screen.getByRole("button", {
+      name: "profiles.context.title",
+    });
+    expect(profileTrigger).toBeInTheDocument();
+    fireEvent.click(profileTrigger);
     expect(
       screen.getByRole("button", { name: "profiles.createFromCurrent" }),
     ).toBeInTheDocument();
@@ -763,11 +762,11 @@ describe("App integration with MSW", () => {
       await screen.findByText("profiles.context.projectProfileRequired"),
     ).toBeVisible();
     fireEvent.click(
-      screen.getByRole("button", { name: "profiles.scope.global" }),
+      screen.getAllByRole("button", { name: "profiles.scope.global" })[0],
     );
     expect(await screen.findByTestId("provider-list")).toBeInTheDocument();
 
-    // 支持 Profile 的 Claude Code 在插件/设置页签显示「仅全局」标记
+    // 页签文字保持简洁统一，不再塞入冗余的「仅全局」小字
     const claudeTabs = screen.getByRole("tablist", { name: "Claude Code" });
     expect(
       within(claudeTabs)
@@ -778,8 +777,8 @@ describe("App integration with MSW", () => {
       "MCP",
       "nav.skills",
       "nav.prompts",
-      "nav.pluginsagentWorkspace.globalOnly",
-      "nav.settingsagentWorkspace.globalOnly",
+      "nav.plugins",
+      "nav.settings",
     ]);
     const manage = sidebarApp("nav.apps");
     expect(manage.closest("[data-agent-management-nav]")).not.toBeNull();
@@ -791,7 +790,7 @@ describe("App integration with MSW", () => {
     fireEvent.click(sidebarApp("Claude Code"));
     expect(await screen.findByTestId("provider-list")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "profiles.createFromCurrent" }),
+      screen.getByRole("button", { name: "profiles.context.title" }),
     ).toBeInTheDocument();
     expect(getSettings().visibleApps).toEqual(originalVisibility);
   });
@@ -800,6 +799,10 @@ describe("App integration with MSW", () => {
     setSettings({ firstRunNoticeConfirmed: true });
     renderApp(App);
     await screen.findByTestId("provider-list");
+    const trigger = () =>
+      screen.getByRole("button", { name: "profiles.context.title" });
+    await waitFor(() => expect(trigger()).toBeEnabled());
+    fireEvent.click(trigger());
     const create = () =>
       screen.getByRole("button", { name: "profiles.createFromCurrent" });
     await waitFor(() => expect(create()).toBeEnabled());
@@ -817,7 +820,7 @@ describe("App integration with MSW", () => {
       within(form).getByRole("button", { name: "common.cancel" }),
     );
 
-    await waitFor(() => expect(create()).toHaveFocus());
+    await waitFor(() => expect(trigger()).toHaveFocus());
     expect(screen.getByTestId("provider-list")).toBeVisible();
   });
 
@@ -825,6 +828,11 @@ describe("App integration with MSW", () => {
     setSettings({ firstRunNoticeConfirmed: true });
     renderApp(App);
     await screen.findByTestId("provider-list");
+    const trigger = screen.getByRole("button", {
+      name: "profiles.context.title",
+    });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    fireEvent.click(trigger);
     const create = screen.getByRole("button", {
       name: "profiles.createFromCurrent",
     });
@@ -833,11 +841,15 @@ describe("App integration with MSW", () => {
     const name = screen.getByLabelText("profiles.editor.name");
     fireEvent.change(name, { target: { value: "Claude draft" } });
     fireEvent.click(sidebarApp("Codex"));
-    fireEvent.click(await screen.findByText("cancel-delete"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "common.unsavedLeaveCancel" }),
+    );
     expect(name).toHaveValue("Claude draft");
 
     fireEvent.click(sidebarApp("Codex"));
-    fireEvent.click(await screen.findByText("confirm-delete"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "common.unsavedLeaveConfirm" }),
+    );
     expect(await screen.findByRole("heading", { name: "Codex" })).toBeVisible();
     expect(
       screen.queryByRole("form", { name: "profiles.createFromCurrent" }),
@@ -855,14 +867,20 @@ describe("App integration with MSW", () => {
       target: { value: "draft" },
     });
     fireEvent.click(sidebarApp("nav.apps"));
-    expect(await screen.findByTestId("confirm-message")).toHaveTextContent(
-      "common.unsavedLeaveMessage",
+    expect(
+      await screen.findByRole("alertdialog", {
+        name: "common.unsavedLeaveTitle",
+      }),
+    ).toHaveTextContent("common.unsavedLeaveMessage");
+    fireEvent.click(
+      screen.getByRole("button", { name: "common.unsavedLeaveCancel" }),
     );
-    fireEvent.click(screen.getByText("cancel-delete"));
     expect(screen.getByLabelText("edit-field")).toHaveValue("draft");
     expect(screen.queryByTestId("agent-management-page")).toBeNull();
     fireEvent.click(sidebarApp("nav.apps"));
-    fireEvent.click(await screen.findByText("confirm-delete"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "common.unsavedLeaveConfirm" }),
+    );
     expect(
       await screen.findByTestId("agent-management-page"),
     ).toBeInTheDocument();
@@ -990,14 +1008,14 @@ describe("App integration with MSW", () => {
     );
     fireEvent.click(screen.getByText("terminal"));
     expect(
-      await screen.findByRole("region", {
+      await screen.findByRole("dialog", {
         name: "provider.openTerminalDialog.title",
       }),
     ).toBeInTheDocument();
     fireEvent.click(sidebarApp("Codex"));
     await waitFor(() =>
       expect(
-        screen.queryByRole("region", {
+        screen.queryByRole("dialog", {
           name: "provider.openTerminalDialog.title",
         }),
       ).not.toBeInTheDocument(),
@@ -1025,17 +1043,20 @@ describe("App integration with MSW", () => {
     );
     expect(screen.queryByTestId("confirm-dialog")).not.toBeInTheDocument();
 
-    // 改过：先问；继续编辑就留在原页
-    // （ConfirmDialog 在这个文件里是 mock：只渲染消息和 confirm-delete / cancel-delete）
+    // 改过：浮起轻量离开确认条；继续编辑就留在原页
     fireEvent.click(screen.getByText("edit"));
     fireEvent.input(screen.getByLabelText("edit-field"), {
       target: { value: "draft" },
     });
     fireEvent.click(sidebarApp("Claude Code"));
-    expect(await screen.findByTestId("confirm-message")).toHaveTextContent(
-      "common.unsavedLeaveMessage",
+    expect(
+      await screen.findByRole("alertdialog", {
+        name: "common.unsavedLeaveTitle",
+      }),
+    ).toHaveTextContent("common.unsavedLeaveMessage");
+    fireEvent.click(
+      screen.getByRole("button", { name: "common.unsavedLeaveCancel" }),
     );
-    fireEvent.click(screen.getByText("cancel-delete"));
     expect(
       await screen.findByTestId("edit-provider-dialog"),
     ).toBeInTheDocument();
@@ -1045,10 +1066,14 @@ describe("App integration with MSW", () => {
 
     // ⌘, 也问；放弃后才离开
     fireEvent.keyDown(window, { key: ",", metaKey: true });
-    expect(await screen.findByTestId("confirm-message")).toHaveTextContent(
-      "common.unsavedLeaveMessage",
+    expect(
+      await screen.findByRole("alertdialog", {
+        name: "common.unsavedLeaveTitle",
+      }),
+    ).toHaveTextContent("common.unsavedLeaveMessage");
+    fireEvent.click(
+      screen.getByRole("button", { name: "common.unsavedLeaveConfirm" }),
     );
-    fireEvent.click(screen.getByText("confirm-delete"));
     expect(await screen.findByTestId("settings-page")).toBeInTheDocument();
     expect(
       screen.queryByTestId("edit-provider-dialog"),
@@ -1066,22 +1091,29 @@ describe("App integration with MSW", () => {
       ),
     );
 
-    fireEvent.click(sidebarApp("nav.mcpLibrary"));
+    fireEvent.click(sidebarApp("nav.resourceHub"));
+    fireEvent.click(await screen.findByRole("tab", { name: "MCP" }));
     fireEvent.input(await screen.findByLabelText("mcp-field"), {
       target: { value: "draft" },
     });
 
     // 再点当前页：不离开，所以不问，也不能把未保存登记清掉
-    fireEvent.click(sidebarApp("nav.mcpLibrary"));
-    expect(screen.queryByTestId("confirm-dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "MCP" }));
+    expect(
+      screen.queryByRole("alertdialog", { name: "common.unsavedLeaveTitle" }),
+    ).not.toBeInTheDocument();
     expect(await screen.findByTestId("mcp-editor")).toBeInTheDocument();
 
     // 之后真的离开时照样要问
     fireEvent.click(sidebarApp("nav.usage"));
-    expect(await screen.findByTestId("confirm-message")).toHaveTextContent(
-      "common.unsavedLeaveMessage",
+    expect(
+      await screen.findByRole("alertdialog", {
+        name: "common.unsavedLeaveTitle",
+      }),
+    ).toHaveTextContent("common.unsavedLeaveMessage");
+    fireEvent.click(
+      screen.getByRole("button", { name: "common.unsavedLeaveCancel" }),
     );
-    fireEvent.click(screen.getByText("cancel-delete"));
     expect(await screen.findByTestId("mcp-editor")).toBeInTheDocument();
   }, 10_000);
 

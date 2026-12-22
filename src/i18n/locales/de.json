@@ -128,7 +128,8 @@
     "retry": "Erneut versuchen",
     "required": "erforderlich",
     "expand": "Expand",
-    "undo": "Rückgängig"
+    "undo": "Rückgängig",
+    "saveAndLeave": "Speichern & wechseln"
   },
   "guidedPermissions": {
     "sandbox_mode": "Dateizugriff",
@@ -157,7 +158,22 @@
     "title": "Willkommen bei Agent Party",
     "bodyDefault": "Agent Party verwaltet Anbieter, Profile, MCP-Server, Skills, Prompts und Plugins für alle installierten KI-Coding-Agenten an einem Ort.",
     "bodyOfficial": "Starten Sie mit einer Anbieter-Vorlage oder importieren Sie bestehende Konfigurationen. Nutzen Sie den Direktmodus oder aktivieren Sie den lokalen Proxy für Failover und Modell-Aggregation.",
-    "confirm": "Verstanden"
+    "confirm": "Verstanden",
+    "step1Subtitle": "Wir haben nach installierten KI-Coding-Tools gesucht.",
+    "step2Subtitle": "Wähle den einfachsten Weg für dein erstes Modell.",
+    "step3Subtitle": "Alles bereit zum Loslegen.",
+    "detectedCount": "{{count}} installierte Tools erkannt",
+    "noAppsDetected": "Noch keine KI-Coding-CLIs erkannt. Du kannst sie mit einem Klick installieren.",
+    "goManageApps": "Tools installieren oder verwalten",
+    "pathPasteTitle": "API-Key oder Konfiguration einfügen",
+    "pathPasteDesc": "URL, API-Key oder export-Befehl einfügen – alles wird automatisch erkannt.",
+    "pathOAuthTitle": "Mit offiziellem Abo anmelden",
+    "pathOAuthDesc": "Verbinde Claude-, Codex- oder Gemini-OAuth-Konten für Multi-Account-Routing.",
+    "pathLibraryTitle": "In der Ressourcenbibliothek verwalten",
+    "pathLibraryDesc": "Anbieter, MCP, Skills und Prompts einmal pflegen und an Agents verteilen.",
+    "shortcutTip": "Tipp: Mit {{shortcut}} öffnest du jederzeit die Befehlspalette.",
+    "skip": "Überspringen",
+    "next": "Weiter"
   },
   "apiKeyInput": {
     "placeholder": "API-Schlüssel eingeben",
@@ -311,7 +327,8 @@
       "agyUseCurrentLogin": "Aktuelle agy-Anmeldung für diesen Start verwenden",
       "agySwitchBody": "Vor dem Öffnen wechselt die Anmeldung von agy zu {{account}}; danach gestartete agy-Sitzungen verwenden dieses Konto.",
       "agySwitchRunning": "agy läuft: Geöffnete agy-Sitzungen behalten das vorherige Konto und schreiben es möglicherweise zurück. Beenden Sie sie nach Möglichkeit zuerst.",
-      "isolationBodyCopilot": "copilot startet in diesem Terminal mit --model auf das erste Modell von „{{name}}“, nur für diese Sitzung. Endpunkt und Schlüssel stammen aus der providers.json von Copilot, daher können andere Terminals es ebenfalls mit /model auswählen."
+      "isolationBodyCopilot": "copilot startet in diesem Terminal mit --model auf das erste Modell von „{{name}}“, nur für diese Sitzung. Endpunkt und Schlüssel stammen aus der providers.json von Copilot, daher können andere Terminals es ebenfalls mit /model auswählen.",
+      "advancedOptions": "Erweiterte Startoptionen"
     },
     "name": "Name",
     "namePlaceholder": "z. B. Claude Official",
@@ -394,7 +411,9 @@
     "quickStartTitle": "Oder schnell mit einer beliebten Vorlage starten",
     "connectionProviderSavedNotice": "API und Standardmodelle wurden gespeichert und werden bei normaler Aktivierung angewendet; Profileinstellungen für Modelle können sie überschreiben.",
     "connectionProviderConfigHint": "Bearbeiten Sie hier API, Endpunkte, Modellvorgaben und Verbindungseinstellungen. Agent-Verhalten und Modellüberschreibungen werden in Profilen verwaltet.",
-    "connectionProviderConfigOnly": "Hier können nur API, Endpunkt, Modellvorgaben und Verbindungsfelder bearbeitet werden; Agent-Verhalten wird in Profilen verwaltet."
+    "connectionProviderConfigOnly": "Hier können nur API, Endpunkt, Modellvorgaben und Verbindungsfelder bearbeitet werden; Agent-Verhalten wird in Profilen verwaltet.",
+    "expandFullEditor": "Vollbild-Editor öffnen",
+    "collapseToInspector": "Zur Seitenleiste einklappen"
   },
   "claudeCode": {
     "needsRouting": "Routing erforderlich"
@@ -2043,7 +2062,8 @@
     "smartPasteHint": "Erkennt Vorlage, Base-URL, API-Key und Modell automatisch.",
     "smartPasteApply": "Erkennen & ausfüllen",
     "smartPasteNoMatch": "Keine Base-URL, API-Key oder .env-Felder im eingefügten Text erkannt.",
-    "smartFillApplied": "Verbindungsdaten automatisch ausgefüllt"
+    "smartFillApplied": "Verbindungsdaten automatisch ausgefüllt",
+    "smartPasteQuickBarPlaceholder": "API-Key, URL oder export-Befehl hier einfügen zum automatischen Ausfüllen…"
   },
   "copilot": {
     "automaticFormat": "Wird automatisch vom Routing gewählt",
@@ -4764,7 +4784,9 @@
     "plugins": "Plugins",
     "providerLibrary": "Providers",
     "cpaPlugins": "CPA Plugins",
-    "librariesGroup": "Geteilte Bibliotheken"
+    "librariesGroup": "Geteilte Bibliotheken",
+    "resourceHub": "Ressourcenbibliothek",
+    "gatewayHub": "Konten & Gateway"
   },
   "appsPage": {
     "showInSidebar": "{{name}} in der Seitenleiste anzeigen",
@@ -6067,7 +6089,11 @@
       "coolingInherit": "Inherit global cooldown policy",
       "coolingPolicy": "Failure cooldown policy (disable-cooling)"
     },
-    "authHeaderScheme": "Auth-Header"
+    "authHeaderScheme": "Auth-Header",
+    "applyToAgent": "Auf Agent anwenden",
+    "applyToAgentMenuLabel": "Kompilieren & aktivieren für",
+    "appliedToAgent": "{{name}} wurde für {{app}} kompiliert und aktiviert",
+    "openAgentAction": "Anzeigen"
   },
   "cpaAuth": {
     "title": "Accounts & Credentials",
@@ -6519,5 +6545,22 @@
     "groupActions": "Schnellaktionen",
     "activeBadge": "Aktiv",
     "addProvider": "Anbieter für {{app}} hinzufügen"
+  },
+  "resourceHub": {
+    "subtitle": "Zentral verwalten und im nativen Format an jeden Agent verteilen",
+    "tabs": {
+      "providers": "Anbieter"
+    }
+  },
+  "gatewayHub": {
+    "subtitle": "Offizielle OAuth-Konten, Multi-Account-Routing & Plugins",
+    "tabs": {
+      "accounts": "OAuth-Konten",
+      "plugins": "Plugins"
+    }
+  },
+  "cpaGateway": {
+    "advancedOptions": "Erweiterte Modell- & Routing-Optionen",
+    "advancedOptionsHint": "Kanal-Präfix, Tier-Überschreibungen, 1M-Kontext"
   }
 }

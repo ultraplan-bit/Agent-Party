@@ -245,7 +245,7 @@ describe("Sidebar app status pills", () => {
     );
   }
 
-  it("keeps unified proxy pills visible for both selected and unselected apps across pages", async () => {
+  it("keeps semantic proxy status dots visible for both selected and unselected apps across pages", async () => {
     renderSidebarWith(
       makeResidentStatus({ state: "running", running: true }),
       "claude",
@@ -260,14 +260,14 @@ describe("Sidebar app status pills", () => {
     });
 
     expect(claudeBtn).toHaveAttribute("aria-current", "page");
-    expect(claudeBtn).toHaveTextContent("nav.mode.proxy");
-    expect(codexBtn).toHaveTextContent("nav.mode.proxy");
+    expect(claudeBtn.querySelector('[data-status-dot="running"]')).toBeInTheDocument();
+    expect(codexBtn.querySelector('[data-status-dot="running"]')).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "OpenCode" }),
-    ).not.toHaveTextContent("nav.mode.proxy");
+      screen.getByRole("button", { name: "OpenCode" }).querySelector("[data-status-dot]"),
+    ).toBeNull();
   });
 
-  it("shows unified offline proxy pill with hover tooltip instead of a bare red dot", async () => {
+  it("shows offline status dot with hover tooltip explaining the error", async () => {
     renderSidebarWith(
       makeResidentStatus({
         state: "error",
@@ -281,7 +281,7 @@ describe("Sidebar app status pills", () => {
     const claudeBtn = await screen.findByRole("button", {
       name: "Claude Code · nav.proxyOffline · port busy",
     });
-    expect(claudeBtn).toHaveTextContent("nav.mode.proxy");
+    expect(claudeBtn.querySelector('[data-status-dot="offline"]')).toBeInTheDocument();
 
     await userEvent.hover(claudeBtn);
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
@@ -289,7 +289,7 @@ describe("Sidebar app status pills", () => {
     );
   });
 
-  it("shows starting pill state without offline alert while CPA is booting", async () => {
+  it("shows starting status dot without offline alert while CPA is booting", async () => {
     renderSidebarWith(
       makeResidentStatus({ state: "starting", running: false }),
       "claude",
@@ -299,7 +299,7 @@ describe("Sidebar app status pills", () => {
     const claudeBtn = await screen.findByRole("button", {
       name: "Claude Code · nav.proxyStarting",
     });
-    expect(claudeBtn).toHaveTextContent("nav.mode.proxy");
+    expect(claudeBtn.querySelector('[data-status-dot="starting"]')).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /nav\.proxyOffline/ }),
     ).not.toBeInTheDocument();

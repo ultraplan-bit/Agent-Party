@@ -157,18 +157,22 @@ export function ProviderEmptyState({
       )}
       {(onImport || onCreate) && (
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+          {onCreate && (
+            <Button variant="solid" size="regular" onClick={onCreate}>
+              <Plus className="h-4 w-4" />
+              {t("provider.addProvider")}
+            </Button>
+          )}
           {onImport && (
-            <Button variant="neutral" size="regular" onClick={onImport}>
+            <Button
+              variant={onCreate ? "neutral" : "solid"}
+              size="regular"
+              onClick={onImport}
+            >
               <Download className="h-4 w-4" />
               {appId === "claude-desktop"
                 ? t("provider.importFromClaude")
                 : t("provider.importCurrent")}
-            </Button>
-          )}
-          {onCreate && (
-            <Button variant="neutral" size="regular" onClick={onCreate}>
-              <Plus className="h-4 w-4" />
-              {t("provider.addProvider")}
             </Button>
           )}
           {!emptyCopyNs && onImport && (

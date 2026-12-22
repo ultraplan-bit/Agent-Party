@@ -72,7 +72,11 @@ export const SearchField = React.forwardRef<HTMLInputElement, SearchFieldProps>(
       return () => window.removeEventListener("keydown", onGlobalKeyDown);
     }, [pageShortcut]);
     return (
-      <div role="search" className={cn("relative min-w-0", containerClassName)}>
+      <div
+        role="search"
+        data-search-input
+        className={cn("relative min-w-0", containerClassName)}
+      >
         {busy ? (
           <Loader2
             aria-hidden="true"

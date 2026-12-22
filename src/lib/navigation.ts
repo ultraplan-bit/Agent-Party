@@ -79,6 +79,27 @@ const GLOBAL_PAGES: GlobalPage[] = [
 export const VIEW_STORAGE_KEY = "agent-party-last-view";
 export const APP_STORAGE_KEY = "agent-party-last-app";
 
+export const RESOURCE_LIBRARY_PAGES: readonly GlobalPage[] = [
+  "providerLibrary",
+  "mcp",
+  "skills",
+  "skillsDiscovery",
+  "prompts",
+];
+
+export const GATEWAY_HUB_PAGES: readonly GlobalPage[] = [
+  "auth",
+  "cpaPlugins",
+];
+
+export function isResourceLibraryPage(view: View): boolean {
+  return (RESOURCE_LIBRARY_PAGES as readonly string[]).includes(view);
+}
+
+export function isGatewayHubPage(view: View): boolean {
+  return (GATEWAY_HUB_PAGES as readonly string[]).includes(view);
+}
+
 export function isAppPage(view: View): view is AppPage {
   return (APP_PAGES as string[]).includes(view);
 }

@@ -55,6 +55,8 @@ export interface PromptPanelProps {
   agentApp?: AppId;
   /** Pure shared library mode inside GlobalPage. */
   libraryOnly?: boolean;
+  /** Embedded inside unified ResourceHubPage (omits duplicate AppPageHeader). */
+  inHub?: boolean;
   /** Jump to the Agent's Profiles tab from the managed-profile banner. */
   onOpenProfiles?: () => void;
   open?: boolean;
@@ -69,6 +71,7 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
   onAppChange,
   agentApp,
   libraryOnly = false,
+  inHub = false,
   onOpenProfiles,
   open = true,
   onInteractionBlockedChange,
@@ -343,7 +346,7 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
       app={effectiveApp}
       apps={apps}
       onAppChange={changeApp}
-      embedded={Boolean(agentApp)}
+      embedded={Boolean(agentApp) || inHub}
       libraryOnly={libraryOnly}
       headerTitle={libraryOnly ? t("nav.promptsLibrary") : undefined}
       appSwitchDisabled={blocked}
@@ -430,10 +433,9 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
       topTabs={
         activeTab === "library" ? (
           <PageTabs<PromptLibraryView>
-            size={agentApp ? "sm" : undefined}
+            size={agentApp || inHub ? "sm" : undefined}
             aria-label={t("prompts.discover.viewAria")}
             idPrefix="prompts-view"
-            className="h-11"
             value={libraryView}
             onValueChange={(next) => {
               if (next === "discover" && blocked) return;

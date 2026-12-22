@@ -12,10 +12,9 @@ import {
   Puzzle,
   RefreshCw,
   Settings,
-  ShieldAlert,
-  SlidersHorizontal,
 } from "lucide-react";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
+import { PageSubHeader } from "@/components/ui/page-sub-header";
 import { PageTabs } from "@/components/ui/page-tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -67,6 +66,8 @@ import {
 } from "./CpaHealthInspectionTab";
 
 interface CpaAuthCenterPageProps {
+  /** 嵌入「账号与网关」聚合页时省略重复页头，将操作放进子页签行右侧。 */
+  embedded?: boolean;
   onOpenPlugins?: () => void;
   onOpenRoutingSettings?: () => void;
 }
@@ -116,6 +117,7 @@ function OpenBrowserToggle() {
 }
 
 export function CpaAuthCenterPage({
+  embedded = false,
   onOpenPlugins,
   onOpenRoutingSettings,
 }: CpaAuthCenterPageProps) {
@@ -227,135 +229,132 @@ export function CpaAuthCenterPage({
     }
   };
 
+  const authActions = (
+    <div className="flex items-center gap-1.5">
+      <Button
+        variant="quiet"
+        size={embedded ? "compact" : "regular"}
+        disabled={
+          !residentRunning ||
+          refreshCredentials.isPending ||
+          credentialsQuery.isFetching
+        }
+        onClick={() => void handleRefreshAll()}
+      >
+        {refreshCredentials.isPending || credentialsQuery.isFetching ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+        )}
+        {t("common.refresh")}
+      </Button>
+      <Button
+        variant="solid"
+        size={embedded ? "compact" : "regular"}
+        disabled={!residentRunning}
+        onClick={() => setImportDrawerTab("json")}
+      >
+        <FileUp className="h-3.5 w-3.5" strokeWidth={1.75} />
+        {t("cpaAuth.importJson.button", { defaultValue: "导入 JSON" })}
+      </Button>
+      <DropdownMenu>
+        <HoverTip content={t("common.more")}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="quiet"
+              size="icon-compact"
+              className="h-8 w-8"
+              aria-label={t("common.more")}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+        </HoverTip>
+        <DropdownMenuContent align="end" className="min-w-[180px]">
+          <DropdownMenuItem
+            disabled={
+              !residentRunning ||
+              credentials.length === 0 ||
+              refreshAllQuotas.isPending
+            }
+            onSelect={() => void handleRefreshAllQuotas()}
+          >
+            {refreshAllQuotas.isPending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Gauge className="h-3.5 w-3.5" />
+            )}
+            {t("cpaAuth.quota.refreshAll")}
+          </DropdownMenuItem>
+          {!embedded && onOpenPlugins && (
+            <DropdownMenuItem onSelect={onOpenPlugins}>
+              <Puzzle className="h-3.5 w-3.5" />
+              {t("nav.cpaPlugins")}
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+
   return (
     <>
-      <AppPageHeader
-        icon={<KeyRound className="h-[18px] w-[18px]" strokeWidth={1.75} />}
-        title={t("cpaAuth.title")}
-        titleExtra={
-          <HelpTip title={t("cpaAuth.title")}>
-            {t("cpaAuth.description")}
-          </HelpTip>
-        }
-        actions={
-          <>
-            <Button
-              variant="quiet"
-              size="regular"
-              disabled={
-                !residentRunning ||
-                refreshCredentials.isPending ||
-                credentialsQuery.isFetching
-              }
-              onClick={() => void handleRefreshAll()}
-            >
-              {refreshCredentials.isPending || credentialsQuery.isFetching ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
-              )}
-              {t("common.refresh")}
-            </Button>
-            <Button
-              variant="solid"
-              size="regular"
-              disabled={!residentRunning}
-              onClick={() => setImportDrawerTab("json")}
-            >
-              <FileUp className="h-3.5 w-3.5" strokeWidth={1.75} />
-              {t("cpaAuth.importJson.button", { defaultValue: "导入 JSON" })}
-            </Button>
-            <DropdownMenu>
-              <HoverTip content={t("common.more")}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="quiet"
-                    size="icon-compact"
-                    className="h-8 w-8"
-                    aria-label={t("common.more")}
-                  >
-                    <MoreHorizontal className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-              </HoverTip>
-              <DropdownMenuContent align="end" className="min-w-[180px]">
-                <DropdownMenuItem
-                  disabled={
-                    !residentRunning ||
-                    credentials.length === 0 ||
-                    refreshAllQuotas.isPending
-                  }
-                  onSelect={() => void handleRefreshAllQuotas()}
-                >
-                  {refreshAllQuotas.isPending ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Gauge className="h-3.5 w-3.5" />
-                  )}
-                  {t("cpaAuth.quota.refreshAll")}
-                </DropdownMenuItem>
-                {onOpenPlugins && (
-                  <DropdownMenuItem onSelect={onOpenPlugins}>
-                    <Puzzle className="h-3.5 w-3.5" />
-                    {t("nav.cpaPlugins")}
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </>
-        }
-      />
+      {!embedded && (
+        <AppPageHeader
+          icon={<KeyRound className="h-[18px] w-[18px]" strokeWidth={1.75} />}
+          title={t("cpaAuth.title")}
+          titleExtra={
+            <HelpTip title={t("cpaAuth.title")}>
+              {t("cpaAuth.description")}
+            </HelpTip>
+          }
+          actions={authActions}
+        />
+      )}
 
-      <div className="shrink-0 border-b border-border/60">
-        <div className={cn(WORKSPACE_CONTAINER_CLASS, "pb-2 pt-1")}>
-          <PageTabs
-            aria-label={t("cpaAuth.title")}
-            value={tab}
-            onValueChange={(v) => setTab(v as AuthCenterTab)}
-            items={[
-              {
-                value: "accounts",
-                label: (
-                  <span className="inline-flex items-center gap-1.5">
-                    <KeyRound className="h-3.5 w-3.5" />
-                    <span>{t("cpaAuth.tabs.accounts")}</span>
-                    <Badge variant="neutral" className="h-4 px-1.5">
-                      {credentials.length}
+      <PageSubHeader bordered={!embedded}>
+        <PageTabs
+          size={embedded ? "sm" : undefined}
+          aria-label={t("cpaAuth.title")}
+          value={tab}
+          onValueChange={(v) => setTab(v as AuthCenterTab)}
+          trailing={embedded ? authActions : undefined}
+          items={[
+            {
+              value: "accounts",
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  <span>{t("cpaAuth.tabs.accounts")}</span>
+                  <span className="tabular-nums text-caption text-fg-3">
+                    {credentials.length}
+                  </span>
+                </span>
+              ),
+            },
+            {
+              value: "model-rules",
+              label: t("cpaAuth.tabs.modelRules"),
+            },
+            {
+              value: "inspection",
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  <span>{t("cpaAuth.tabs.inspection")}</span>
+                  {anomalyCount > 0 && (
+                    <Badge variant="danger" className="h-4 px-1.5">
+                      {anomalyCount}
                     </Badge>
-                  </span>
-                ),
-              },
-              {
-                value: "model-rules",
-                label: (
-                  <span className="inline-flex items-center gap-1.5">
-                    <SlidersHorizontal className="h-3.5 w-3.5" />
-                    <span>{t("cpaAuth.tabs.modelRules")}</span>
-                  </span>
-                ),
-              },
-              {
-                value: "inspection",
-                label: (
-                  <span className="inline-flex items-center gap-1.5">
-                    <ShieldAlert className="h-3.5 w-3.5" />
-                    <span>{t("cpaAuth.tabs.inspection")}</span>
-                    {anomalyCount > 0 && (
-                      <Badge variant="danger" className="h-4 px-1.5">
-                        {anomalyCount}
-                      </Badge>
-                    )}
-                  </span>
-                ),
-              },
-            ]}
-          />
-        </div>
-      </div>
+                  )}
+                </span>
+              ),
+            },
+          ]}
+        />
+      </PageSubHeader>
 
       <div
-        id="main-content"
+        id={embedded ? undefined : "main-content"}
         className="min-h-0 flex-1 overflow-y-auto scroll-stable"
       >
         <div

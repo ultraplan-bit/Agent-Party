@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowUpCircle,
   CheckCircle2,
+  ChevronDown,
   Cloud,
   Copy,
   Download,
@@ -32,13 +33,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   CPA_CORE_INSTALL_PROGRESS_EVENT,
   cpaApi,
@@ -242,9 +236,12 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
     }
   };
 
-  const handleOpenVersionDialog = () => {
-    setVersionDialogOpen(true);
-    void loadVersions();
+  const handleToggleVersionPanel = () => {
+    setVersionDialogOpen((open) => {
+      const next = !open;
+      if (next) void loadVersions();
+      return next;
+    });
   };
 
   const handleInstallCoreVersion = async (targetVersion: string) => {
@@ -965,19 +962,191 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
                       )}
                       <Button
                         type="button"
-                        variant="quiet"
+                        variant={versionDialogOpen ? "neutral" : "quiet"}
                         size="compact"
                         disabled={busy}
-                        onClick={handleOpenVersionDialog}
+                        aria-expanded={versionDialogOpen}
+                        onClick={handleToggleVersionPanel}
                       >
                         <Layers className="h-3.5 w-3.5" />
                         {t("cpaCore.update.chooseVersion", {
                           defaultValue: "选择版本",
                         })}
+                        <ChevronDown
+                          className={cn(
+                            "h-3.5 w-3.5 transition-transform duration-150",
+                            versionDialogOpen && "rotate-180",
+                          )}
+                        />
                       </Button>
                     </div>
                   }
                 />
+              )}
+              {!isActiveRemote && versionDialogOpen && (
+                <div
+                  role="region"
+                  aria-label={t("cpaCore.update.dialogTitle", {
+                    defaultValue: "选择本地 CPA 内核版本",
+                  })}
+                  className="space-y-2.5 border-t border-border bg-subtle/30 px-4 py-3.5 animate-in fade-in-0 slide-in-from-top-1 duration-150"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-body font-medium text-fg-1">
+                        {t("cpaCore.update.dialogTitle", {
+                          defaultValue: "选择本地 CPA 内核版本",
+                        })}
+                      </div>
+                      <p className="m-0 text-caption text-fg-2">
+                        {t("cpaCore.update.dialogDescription", {
+                          defaultValue:
+                            "仅列出与 Agent Party 兼容的 CLIProxyAPI v8 版本。安装前会自动校验官方 checksums.txt SHA-256，启动失败将自动回滚。",
+                        })}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <HoverTip content={t("common.refresh")}>
+                        <Button
+                          type="button"
+                          variant="quiet"
+                          size="icon-compact"
+                          aria-label={t("common.refresh")}
+                          disabled={listVersions.isPending || busy}
+                          onClick={() => void loadVersions()}
+                        >
+                          <RotateCw
+                            className={cn(
+                              "h-3.5 w-3.5",
+                              listVersions.isPending && "animate-spin",
+                            )}
+                          />
+                        </Button>
+                      </HoverTip>
+                      <Button
+                        type="button"
+                        variant="quiet"
+                        size="compact"
+                        aria-label={t("common.close", { defaultValue: "关闭" })}
+                        onClick={() => setVersionDialogOpen(false)}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        {t("common.close", { defaultValue: "关闭" })}
+                      </Button>
+                    </div>
+                  </div>
+
+                  {status.data?.bundled &&
+                    bundledVersion &&
+                    bundledVersion !== version && (
+                      <div className="flex items-center justify-between gap-3 rounded-control border border-border bg-surface px-3 py-2 text-caption">
+                        <span className="font-mono text-fg-1">
+                          v{bundledVersion}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="neutral"
+                          size="compact"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleInstallCoreVersion(bundledVersion)
+                          }
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          {t("cpaCore.update.installBundled", {
+                            version: bundledVersion,
+                            defaultValue: `安装随包内置版 v${bundledVersion}`,
+                          })}
+                        </Button>
+                      </div>
+                    )}
+
+                  {versionsError && (
+                    <p
+                      role="alert"
+                      className="rounded-control border border-danger/40 bg-danger/5 px-3 py-2 text-caption text-danger-text"
+                    >
+                      {versionsError}
+                    </p>
+                  )}
+
+                  {listVersions.isPending && versionOptions.length === 0 ? (
+                    <div className="flex items-center justify-center gap-2 py-6 text-caption text-fg-2">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>
+                        {t("cpaCore.update.loadingVersions", {
+                          defaultValue: "正在获取版本列表…",
+                        })}
+                      </span>
+                    </div>
+                  ) : versionOptions.length === 0 ? (
+                    <div className="py-6 text-center text-caption text-fg-3">
+                      {t("cpaCore.update.emptyVersions", {
+                        defaultValue: "暂无可用的 CPA v8 版本。",
+                      })}
+                    </div>
+                  ) : (
+                    <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                      {versionOptions.map((item) => (
+                        <div
+                          key={item.version}
+                          className="flex items-center justify-between gap-3 rounded-control border border-border/80 bg-surface px-3 py-2 text-caption transition-colors hover:border-border-strong"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono text-body font-medium text-fg-1">
+                                v{item.version}
+                              </span>
+                              {item.isCurrent && (
+                                <Badge variant="success">
+                                  {t("cpaCore.update.currentBadge", {
+                                    defaultValue: "当前",
+                                  })}
+                                </Badge>
+                              )}
+                              {item.isBundled && (
+                                <Badge variant="outline">
+                                  {t("cpaCore.update.bundledBadge", {
+                                    defaultValue: "内置",
+                                  })}
+                                </Badge>
+                              )}
+                              {item.prerelease && (
+                                <Badge variant="warning">
+                                  {t("cpaCore.update.prereleaseBadge", {
+                                    defaultValue: "预发布",
+                                  })}
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="truncate font-mono text-badge text-fg-3">
+                              {item.assetName}
+                            </div>
+                          </div>
+
+                          <Button
+                            type="button"
+                            variant={item.isCurrent ? "quiet" : "neutral"}
+                            size="compact"
+                            disabled={busy}
+                            onClick={() =>
+                              void handleInstallCoreVersion(item.version)
+                            }
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            {item.isCurrent
+                              ? t("cpaCore.update.reinstallAction", {
+                                  defaultValue: "重装",
+                                })
+                              : t("cpaCore.update.installAction", {
+                                  defaultValue: "安装",
+                                })}
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
               <SettingsRow
                 label={t("cpaCore.listenAddressLabel")}
@@ -1226,164 +1395,6 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
           </div>
         )}
       </SettingsCard>
-
-      {!isActiveRemote && (
-        <Dialog open={versionDialogOpen} onOpenChange={setVersionDialogOpen}>
-          <DialogContent
-            className="max-w-lg"
-            showCloseButton
-            dismissOnOutsideClick
-            closeLabel={t("common.close", { defaultValue: "关闭" })}
-          >
-            <DialogHeader>
-              <div className="flex items-center justify-between gap-2 pr-8">
-                <DialogTitle>
-                  {t("cpaCore.update.dialogTitle", {
-                    defaultValue: "选择本地 CPA 内核版本",
-                  })}
-                </DialogTitle>
-                <Button
-                  type="button"
-                  variant="quiet"
-                  size="icon-compact"
-                  aria-label={t("common.refresh")}
-                  disabled={listVersions.isPending || busy}
-                  onClick={() => void loadVersions()}
-                >
-                  <RotateCw
-                    className={cn(
-                      "h-3.5 w-3.5",
-                      listVersions.isPending && "animate-spin",
-                    )}
-                  />
-                </Button>
-              </div>
-              <DialogDescription>
-                {t("cpaCore.update.dialogDescription", {
-                  defaultValue:
-                    "仅列出与 Agent Party 兼容的 CLIProxyAPI v8 版本。安装前会自动校验官方 checksums.txt SHA-256，启动失败将自动回滚。",
-                })}
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-2 px-6 pb-5">
-              {status.data?.bundled &&
-                bundledVersion &&
-                bundledVersion !== version && (
-                  <div className="flex items-center justify-between gap-3 rounded-[8px] border border-border bg-subtle/40 px-3 py-2 text-caption">
-                    <span className="font-mono text-fg-1">
-                      v{bundledVersion}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="neutral"
-                      size="compact"
-                      disabled={busy}
-                      onClick={() =>
-                        void handleInstallCoreVersion(bundledVersion)
-                      }
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      {t("cpaCore.update.installBundled", {
-                        version: bundledVersion,
-                        defaultValue: `安装随包内置版 v${bundledVersion}`,
-                      })}
-                    </Button>
-                  </div>
-                )}
-
-              {versionsError && (
-                <p
-                  role="alert"
-                  className="rounded-[8px] border border-danger/40 bg-danger/5 px-3 py-2 text-caption text-danger-text"
-                >
-                  {versionsError}
-                </p>
-              )}
-
-              {listVersions.isPending && versionOptions.length === 0 ? (
-                <div className="flex items-center justify-center gap-2 py-8 text-caption text-fg-2">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>
-                    {t("cpaCore.update.loadingVersions", {
-                      defaultValue: "正在获取版本列表…",
-                    })}
-                  </span>
-                </div>
-              ) : versionOptions.length === 0 ? (
-                <div className="py-8 text-center text-caption text-fg-3">
-                  {t("cpaCore.update.emptyVersions", {
-                    defaultValue: "暂无可用的 CPA v8 版本。",
-                  })}
-                </div>
-              ) : (
-                <div className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
-                  {versionOptions.map((item) => (
-                    <div
-                      key={item.version}
-                      className="flex items-center justify-between gap-3 rounded-[8px] border border-border px-3 py-2 text-caption transition-colors hover:bg-subtle/40"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-body font-medium text-fg-1">
-                            v{item.version}
-                          </span>
-                          {item.isCurrent && (
-                            <Badge
-                              variant="outline"
-                              className="border-success/40 bg-success/10 text-[10px] text-success"
-                            >
-                              {t("cpaCore.update.currentBadge", {
-                                defaultValue: "当前",
-                              })}
-                            </Badge>
-                          )}
-                          {item.isBundled && (
-                            <Badge variant="outline" className="text-[10px]">
-                              {t("cpaCore.update.bundledBadge", {
-                                defaultValue: "内置",
-                              })}
-                            </Badge>
-                          )}
-                          {item.prerelease && (
-                            <Badge variant="warning">
-                              {t("cpaCore.update.prereleaseBadge", {
-                                defaultValue: "预发布",
-                              })}
-                            </Badge>
-                          )}
-                        </div>
-                        <div className="truncate font-mono text-[11px] text-fg-3">
-                          {item.assetName}
-                        </div>
-                      </div>
-
-                      <Button
-                        type="button"
-                        variant={item.isCurrent ? "quiet" : "neutral"}
-                        size="compact"
-                        disabled={busy}
-                        onClick={() =>
-                          void handleInstallCoreVersion(item.version)
-                        }
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        {item.isCurrent
-                          ? t("cpaCore.update.reinstallAction", {
-                              defaultValue: "重装",
-                            })
-                          : t("cpaCore.update.installAction", {
-                              defaultValue: "安装",
-                            })}
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
 
       {!onOpenLogs && (
         <FullScreenPanel

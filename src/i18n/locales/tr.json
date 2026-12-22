@@ -128,7 +128,8 @@
     "retry": "Yeniden dene",
     "required": "gerekli",
     "expand": "Expand",
-    "undo": "Geri al"
+    "undo": "Geri al",
+    "saveAndLeave": "Kaydet ve Geç"
   },
   "guidedPermissions": {
     "sandbox_mode": "Dosya erişimi",
@@ -157,7 +158,22 @@
     "title": "Agent Party’e hoş geldiniz",
     "bodyDefault": "Agent Party, kurulu AI kodlama ajanlarınız için sağlayıcıları, profilleri, MCP sunucularını, yetenekleri, istemleri ve eklentileri tek yerden yönetir.",
     "bodyOfficial": "Hazır şablonlardan ekleyin veya mevcut ayarlarınızı içe aktarın. Doğrudan geçiş yapın ya da otomatik hata devralma ve model birleştirme için Yerel Proxy kullanın.",
-    "confirm": "Anladım"
+    "confirm": "Anladım",
+    "step1Subtitle": "Bilgisayarınızdaki yapay zeka kodlama araçlarını taradık.",
+    "step2Subtitle": "İlk modelinizi bağlamak için en kolay yolu seçin.",
+    "step3Subtitle": "Başlamaya hazırsınız.",
+    "detectedCount": "{{count}} kurulu araç algılandı",
+    "noAppsDetected": "Henüz kurulu yapay zeka CLI aracı algılanmadı. Tek tıkla kurabilirsiniz.",
+    "goManageApps": "Araçları kur veya yönet",
+    "pathPasteTitle": "API Anahtarı veya Yapılandırma Yapıştır",
+    "pathPasteDesc": "URL, anahtar veya export komutunu yapıştırın, otomatik doldurulsun.",
+    "pathOAuthTitle": "Resmi Abonelik ile Giriş Yap",
+    "pathOAuthDesc": "Çoklu hesap yönlendirme için Claude, Codex veya Gemini OAuth bağlayın.",
+    "pathLibraryTitle": "Birleşik Kaynak Kütüphanesinde Yönet",
+    "pathLibraryDesc": "Sağlayıcı, MCP, Skills ve istemleri bir kez tanımlayıp tüm Agent'lara dağıtın.",
+    "shortcutTip": "İpucu: Hızlı geçiş için istediğiniz zaman {{shortcut}} tuşlarına basın.",
+    "skip": "Atla",
+    "next": "İleri"
   },
   "apiKeyInput": {
     "placeholder": "API Anahtarını Girin",
@@ -311,7 +327,8 @@
       "agyUseCurrentLogin": "Bu başlatma için agy'nin mevcut oturumunu kullan",
       "agySwitchBody": "Terminal açılmadan önce agy'nin oturumu {{account}} hesabına geçirilir; bundan sonra başlatılan agy oturumları bu hesabı kullanır.",
       "agySwitchRunning": "agy çalışıyor: açık agy oturumları önceki hesabı kullanmaya devam eder ve hesabı yeniden kaydedebilir. Mümkünse önce agy oturumlarını kapatın.",
-      "isolationBodyCopilot": "Bu terminaldeki copilot, yalnızca bu oturum için --model ile \"{{name}}\" sağlayıcısının ilk modeliyle başlar. Uç nokta ve anahtar Copilot'un providers.json dosyasından okunur; diğer terminaller de /model ile seçebilir."
+      "isolationBodyCopilot": "Bu terminaldeki copilot, yalnızca bu oturum için --model ile \"{{name}}\" sağlayıcısının ilk modeliyle başlar. Uç nokta ve anahtar Copilot'un providers.json dosyasından okunur; diğer terminaller de /model ile seçebilir.",
+      "advancedOptions": "Gelişmiş başlatma seçenekleri"
     },
     "name": "İsim",
     "namePlaceholder": "ör. Claude Resmi",
@@ -394,7 +411,9 @@
     "quickStartTitle": "Veya popüler bir şablonla hızlıca başlayın",
     "connectionProviderSavedNotice": "API ve varsayılan modeller kaydedildi ve sağlayıcı normal biçimde etkinleştirildiğinde uygulanır; profil model ayarları bunları geçersiz kılabilir.",
     "connectionProviderConfigHint": "API, uç noktalar, varsayılan modeller ve bağlantı ayarlarını burada düzenleyin. Agent davranışı ve model geçersiz kılmaları profillerde yönetilir.",
-    "connectionProviderConfigOnly": "Burada yalnızca API, uç nokta, varsayılan model ve bağlantı alanları düzenlenebilir; Agent davranış ayarları profillerde yönetilir."
+    "connectionProviderConfigOnly": "Burada yalnızca API, uç nokta, varsayılan model ve bağlantı alanları düzenlenebilir; Agent davranış ayarları profillerde yönetilir.",
+    "expandFullEditor": "Tam ekran düzenleyiciyi aç",
+    "collapseToInspector": "Yan panele daralt"
   },
   "claudeCode": {
     "needsRouting": "Yönlendirme Gerekiyor"
@@ -1972,7 +1991,8 @@
     "smartPasteHint": "Şablonu, Base URL'yi, API Anahtarını ve modeli otomatik algılar.",
     "smartPasteApply": "Tanı ve Doldur",
     "smartPasteNoMatch": "Yapıştırılan metinde Base URL, API Anahtarı veya .env alanı algılanamadı.",
-    "smartFillApplied": "Bağlantı bilgileri otomatik dolduruldu"
+    "smartFillApplied": "Bağlantı bilgileri otomatik dolduruldu",
+    "smartPasteQuickBarPlaceholder": "Otomatik doldurmak için API Key, URL veya export komutunu yapıştırın…"
   },
   "copilot": {
     "automaticFormat": "Yönlendirme tarafından otomatik seçilir",
@@ -4693,7 +4713,9 @@
     "plugins": "Eklentiler",
     "providerLibrary": "Providers",
     "cpaPlugins": "CPA Plugins",
-    "librariesGroup": "Paylaşılan Kitaplıklar"
+    "librariesGroup": "Paylaşılan Kitaplıklar",
+    "resourceHub": "Kaynak Kütüphanesi",
+    "gatewayHub": "Hesaplar ve Ağ Geçidi"
   },
   "appsPage": {
     "showInSidebar": "Kenar çubuğunda {{name}}'yi göster",
@@ -6067,7 +6089,11 @@
       "coolingInherit": "Inherit global cooldown policy",
       "coolingPolicy": "Failure cooldown policy (disable-cooling)"
     },
-    "authHeaderScheme": "Kimlik Doğrulama Başlığı"
+    "authHeaderScheme": "Kimlik Doğrulama Başlığı",
+    "applyToAgent": "Agent'a Uygula",
+    "applyToAgentMenuLabel": "Derle ve etkinleştir",
+    "appliedToAgent": "{{name}} derlendi ve {{app}} için uygulandı",
+    "openAgentAction": "Görüntüle"
   },
   "cpaAuth": {
     "title": "Accounts & Credentials",
@@ -6519,5 +6545,22 @@
     "groupActions": "Hızlı İşlemler",
     "activeBadge": "Aktif",
     "addProvider": "{{app}} için sağlayıcı ekle"
+  },
+  "resourceHub": {
+    "subtitle": "Tek yerden yönetin, her Agent formatına derleyip dağıtın",
+    "tabs": {
+      "providers": "Sağlayıcılar"
+    }
+  },
+  "gatewayHub": {
+    "subtitle": "Resmi OAuth hesapları, çoklu hesap yönlendirme ve eklentiler",
+    "tabs": {
+      "accounts": "OAuth Hesapları",
+      "plugins": "Eklentiler"
+    }
+  },
+  "cpaGateway": {
+    "advancedOptions": "Gelişmiş model ve yönlendirme seçenekleri",
+    "advancedOptionsHint": "Kanal öneki, katman geçersiz kılma, 1M bağlam"
   }
 }

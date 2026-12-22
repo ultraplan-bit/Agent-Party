@@ -14,9 +14,9 @@ const buttonVariants = cva(
         destructive:
           "border border-transparent bg-danger text-white shadow-[inset_0_0.5px_0_rgba(255,255,255,0.2),0_1px_2px_rgba(0,0,0,0.08)] hover:brightness-110",
         outline:
-          "border border-border-strong/80 bg-surface text-fg-1 shadow-[0_0.5px_1px_rgba(0,0,0,0.05)] hover:bg-subtle dark:border-white/[0.11] dark:shadow-[inset_0_0.5px_0_rgba(255,255,255,0.08)]",
-        secondary: "text-fg-2 hover:bg-subtle hover:text-fg-1",
-        ghost: "text-fg-2 hover:bg-subtle hover:text-fg-1",
+          "border border-border-strong/80 bg-surface text-fg-1 shadow-[0_0.5px_1px_rgba(0,0,0,0.05)] hover:bg-subtle dark:border-white/[0.11] dark:shadow-[inset_0_0.5px_0_rgba(255,255,255,0.08)] disabled:opacity-100 disabled:border-border disabled:bg-transparent disabled:text-fg-3 disabled:shadow-none",
+        secondary: "border border-transparent text-fg-1 hover:bg-subtle",
+        ghost: "border border-transparent text-fg-2 hover:bg-subtle hover:text-fg-1",
         mcp: "border border-transparent bg-action font-semibold text-action-fg shadow-[inset_0_0.5px_0_rgba(255,255,255,0.22),0_1px_2px_rgba(0,0,0,0.08)] hover:bg-action-hover",
         link: "text-action-text underline-offset-4 hover:underline",
         // ── v7 / macOS：一个视图只有一个实心主按钮，其余用 neutral / quiet ──

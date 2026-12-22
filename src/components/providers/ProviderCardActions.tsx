@@ -176,14 +176,7 @@ export function ProviderCardActions({
         </div>
       )}
 
-      <div
-        className={cn(
-          "flex items-center gap-1 transition-opacity duration-150",
-          menuOpen
-            ? "opacity-100"
-            : "opacity-40 group-hover:opacity-100 group-focus-within:opacity-100",
-        )}
-      >
+      <div className="flex items-center gap-0.5 text-fg-3 transition-colors duration-150 group-hover:text-fg-2 group-focus-within:text-fg-2">
         {onOpenTerminal && (
           <IconAction
             tip={t(

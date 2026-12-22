@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Layers, MoreHorizontal } from "lucide-react";
+import { ExternalLink, Layers, MoreHorizontal, Plus } from "lucide-react";
 import { settingsApi, type AppId } from "@/lib/api";
 import type { VisibleApps } from "@/types";
 import { KNOWN_APP_TYPES, type AppTypeFilter } from "@/types/usage";
@@ -27,7 +27,12 @@ import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
-import { AgentProfileBar } from "@/components/profiles/AgentProfileBar";
+import { AgentConnectionStatus } from "@/components/shell/AgentConnectionStatus";
+import {
+  AgentProfileBar,
+  AgentProfileContextTrigger,
+} from "@/components/profiles/AgentProfileBar";
+import { PageSubHeader } from "@/components/ui/page-sub-header";
 import {
   ProfileCreateForm,
   type ProfileCreateContext,
@@ -117,7 +122,8 @@ interface AgentPageProps {
   workspace: Pick<
     ProviderWorkspace,
     "openclawHealthWarnings" | "modeAppId" | "providers" | "closeProviderPanels"
-  >;
+  > &
+    Partial<Pick<ProviderWorkspace, "openAddProvider" | "currentModeView">>;
   navigation: Pick<
     AppNavigation,
     | "openPage"
@@ -200,7 +206,13 @@ export function AgentPage({
       ? profileLocation.location.project?.path
       : undefined;
   const hasProfiles = Boolean(profileScope);
-  const { openclawHealthWarnings, modeAppId, closeProviderPanels } = workspace;
+  const {
+    openclawHealthWarnings,
+    modeAppId,
+    closeProviderPanels,
+    openAddProvider,
+    currentModeView,
+  } = workspace;
   const {
     openPage,
     setUsageAppFilter,
@@ -313,8 +325,39 @@ export function AgentPage({
           ? undefined
           : appPageName
       }
+      context={
+        hasProfiles ? (
+          <AgentProfileContextTrigger
+            activeApp={activeApp}
+            providers={workspace.providers}
+            target={profileTarget}
+            selectedProfileId={selectedProfileId}
+            selectedProjectPath={selectedProjectPath}
+            selectionDisabled={profileInteractionBlocked || !profileContextReady}
+            onTargetChange={changeProfileTarget}
+            onSelectProfile={selectProfileDraft}
+            onSelectProject={selectProfileProject}
+            onAddProject={addProfileProject}
+            onCreateProfile={startProfileCreation}
+            onBeforeProfileChange={guardProfileChange}
+            projectAdding={projectMutation.isPending}
+            triggerRef={
+              !selectedProfileId && profileTarget === "global"
+                ? createButtonRef
+                : undefined
+            }
+          />
+        ) : undefined
+      }
       actions={
         <>
+          {modeAppId && currentView !== "providers" && (
+            <AgentConnectionStatus
+              app={modeAppId}
+              providers={workspace.providers}
+              onOpenProviders={() => navigateToAgentView("providers")}
+            />
+          )}
           {activeApp === "hermes" && (
             <Button
               variant="quiet"
@@ -330,6 +373,21 @@ export function AgentPage({
               <HermesMemorySaveButton />
             </Suspense>
           )}
+          {currentView === "providers" &&
+            !selectedProfile &&
+            profileTarget === "global" &&
+            openAddProvider &&
+            !appHas(activeApp, "piFamily") && (
+              <Button
+                type="button"
+                variant="solid"
+                size="regular"
+                onClick={() => openAddProvider(currentModeView)}
+              >
+                <Plus className="h-4 w-4" strokeWidth={1.75} />
+                {t("provider.addProvider")}
+              </Button>
+            )}
           {appMenu}
         </>
       }
@@ -546,7 +604,7 @@ export function AgentPage({
       ? (currentView as AppPage)
       : "providers";
     return (
-      <div className={cn(WORKSPACE_CONTAINER_CLASS, "shrink-0 pb-0.5 pt-1.5")}>
+      <PageSubHeader>
         <PageTabs<AppPage>
           aria-label={APP_DISPLAY_NAME[activeApp]}
           idPrefix="agent-configuration"
@@ -560,25 +618,14 @@ export function AgentPage({
             return {
               value: page,
               dividerBefore: isGlobalOnlyPage && page === globalPages[0],
-              label: isGlobalOnlyPage ? (
-                <span
-                  className="inline-flex items-center gap-1.5"
-                  title={t("agentWorkspace.globalOnlyHint")}
-                >
-                  {pageTabLabel(page)}
-                  <span
-                    aria-hidden="true"
-                    className="text-[10px] font-normal text-fg-3"
-                  >
-                    {t("agentWorkspace.globalOnly")}
-                  </span>
-                </span>
-              ) : (
+              label: (
                 <span
                   title={
-                    hasProfiles
-                      ? t("agentWorkspace.profileResourcesHint")
-                      : undefined
+                    isGlobalOnlyPage
+                      ? t("agentWorkspace.globalOnlyHint")
+                      : hasProfiles
+                        ? t("agentWorkspace.profileResourcesHint")
+                        : undefined
                   }
                 >
                   {pageTabLabel(page)}
@@ -587,7 +634,7 @@ export function AgentPage({
             };
           })}
         />
-      </div>
+      </PageSubHeader>
     );
   };
 
@@ -833,18 +880,9 @@ export function AgentPage({
         onBeforeProfileChange={guardProfileChange}
         projectAdding={projectMutation.isPending}
       />
-      {!hasProfiles && (
-        <div className={cn(WORKSPACE_CONTAINER_CLASS, "shrink-0 pt-2")}>
-          <p
-            className="text-caption text-fg-2"
-            title={t("agentWorkspace.globalConfigHint")}
-          >
-            {t("agentWorkspace.globalConfig")}
-          </p>
-        </div>
-      )}
       {renderAppSegments()}
       {hasProfiles &&
+        (Boolean(selectedProfile) || profileTarget === "project") &&
         (currentView === "agentPlugins" || currentView === "agentSettings") && (
           <div className={cn(WORKSPACE_CONTAINER_CLASS, "shrink-0 pt-3")}>
             <p className="rounded-control bg-subtle px-3 py-2 text-caption text-fg-2">

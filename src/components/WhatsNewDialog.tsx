@@ -79,6 +79,9 @@ export function WhatsNewDialog({
       <DialogContent
         className="max-w-md"
         zIndex="top"
+        showCloseButton
+        dismissOnOutsideClick
+        closeLabel={t("common.close")}
         {...(since ? {} : { "aria-describedby": undefined })}
       >
         <DialogHeader>

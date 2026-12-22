@@ -5,7 +5,14 @@ import type { AppId } from "@/lib/api";
 import { vscodeApi } from "@/lib/api/vscode";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { FullScreenPanel } from "@/components/common/FullScreenPanel";
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import type { CustomEndpoint, EndpointCandidate } from "@/types";
 
 // 端点测速超时配置（秒）
@@ -469,177 +476,183 @@ const EndpointSpeedTest: React.FC<EndpointSpeedTestProps> = ({
   );
 
   return (
-    <FullScreenPanel
-      isOpen={visible}
-      title={t("endpointTest.title")}
-      onClose={onClose}
-      footer={footer}
+    <Sheet
+      open={visible}
+      onOpenChange={(open) => {
+        if (!open && !isSaving) onClose();
+      }}
     >
-      <div className="glass rounded-xl p-6 border border-white/10 flex flex-col gap-6">
-        {/* 测速控制栏 */}
-        <div className="flex items-center justify-between">
-          <div className="text-sm text-fg-2">
-            {entries.length} {t("endpointTest.endpoints")}
-          </div>
-          <div className="flex items-center gap-3">
-            <label className="flex items-center gap-1.5 text-xs text-fg-2">
-              <input
-                type="checkbox"
-                checked={autoSelect}
-                onChange={(event) => {
-                  onAutoSelectChange(event.target.checked);
-                }}
-                className="ui-checkbox"
-              />
-              {t("endpointTest.autoSelect")}
-            </label>
-            <Button
-              type="button"
-              onClick={runSpeedTest}
-              disabled={isTesting || !hasEndpoints}
-              variant="neutral"
-              size="compact"
-              className="w-24 gap-1.5"
-            >
-              {isTesting ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  {t("endpointTest.testing")}
-                </>
-              ) : (
-                <>
-                  <Zap className="h-3.5 w-3.5" />
-                  {t("endpointTest.testSpeed")}
-                </>
-              )}
-            </Button>
-          </div>
-        </div>
-
-        {/* 添加输入 */}
-        <div className="space-y-1.5">
-          <div className="flex gap-2">
-            <Input
-              type="text"
-              value={customUrl}
-              placeholder={t("endpointTest.addEndpointPlaceholder")}
-              onChange={(event) => setCustomUrl(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  handleAddEndpoint();
-                }
-              }}
-              className="flex-1"
-            />
-            <Button
-              type="button"
-              onClick={handleAddEndpoint}
-              variant="outline"
-              size="icon"
-            >
-              <Plus className="h-4 w-4" />
-            </Button>
-          </div>
-          {addError && (
-            <div className="flex items-center gap-1.5 text-xs text-danger-text">
-              <AlertCircle className="h-3 w-3" />
-              {addError}
-            </div>
-          )}
-        </div>
-
-        {/* 端点列表 */}
-        {hasEndpoints ? (
-          <div className="space-y-2">
-            {sortedEntries.map((entry) => {
-              const isSelected = normalizedSelected === entry.url;
-              const latency = entry.latency;
-
-              return (
-                <div
-                  key={entry.id}
-                  onClick={() => handleSelect(entry.url)}
-                  className={`group flex cursor-pointer items-center justify-between px-3 py-2.5 rounded-lg border transition text-fg-1 ${
-                    isSelected
-                      ? "border-primary/70 bg-primary/5 shadow-sm"
-                      : "border-border bg-surface hover:bg-subtle"
-                  }`}
+      <SheetContent
+        width={480}
+        closeLabel={t("common.close")}
+        dismissOnOutsideClick={!isSaving}
+        aria-describedby={undefined}
+      >
+        <SheetHeader>
+          <SheetTitle>{t("endpointTest.title")}</SheetTitle>
+        </SheetHeader>
+        <SheetBody>
+          <div className="flex flex-col gap-5">
+            {/* 测速控制栏 */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-caption text-fg-2">
+                {entries.length} {t("endpointTest.endpoints")}
+              </div>
+              <div className="flex items-center gap-3">
+                <label className="flex items-center gap-1.5 text-caption text-fg-2">
+                  <input
+                    type="checkbox"
+                    checked={autoSelect}
+                    onChange={(event) => {
+                      onAutoSelectChange(event.target.checked);
+                    }}
+                    className="ui-checkbox"
+                  />
+                  {t("endpointTest.autoSelect")}
+                </label>
+                <Button
+                  type="button"
+                  onClick={runSpeedTest}
+                  disabled={isTesting || !hasEndpoints}
+                  variant="neutral"
+                  size="compact"
+                  className="gap-1.5"
                 >
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
-                    {/* 选择指示器 */}
+                  {isTesting ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      {t("endpointTest.testing")}
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="h-3.5 w-3.5" />
+                      {t("endpointTest.testSpeed")}
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+
+            {/* 添加输入 */}
+            <div className="space-y-1.5">
+              <div className="flex gap-2">
+                <Input
+                  type="text"
+                  value={customUrl}
+                  placeholder={t("endpointTest.addEndpointPlaceholder")}
+                  onChange={(event) => setCustomUrl(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      handleAddEndpoint();
+                    }
+                  }}
+                  className="flex-1"
+                />
+                <Button
+                  type="button"
+                  onClick={handleAddEndpoint}
+                  variant="neutral"
+                  size="icon"
+                >
+                  <Plus className="h-4 w-4" />
+                </Button>
+              </div>
+              {addError && (
+                <div className="flex items-center gap-1.5 text-caption text-danger-text">
+                  <AlertCircle className="h-3 w-3" />
+                  {addError}
+                </div>
+              )}
+            </div>
+
+            {/* 端点列表 */}
+            {hasEndpoints ? (
+              <div className="space-y-2">
+                {sortedEntries.map((entry) => {
+                  const isSelected = normalizedSelected === entry.url;
+                  const latency = entry.latency;
+
+                  return (
                     <div
-                      className={`h-1.5 w-1.5 flex-shrink-0 rounded-full transition ${
-                        isSelected ? "bg-action" : "bg-subtle"
+                      key={entry.id}
+                      onClick={() => handleSelect(entry.url)}
+                      className={`group flex cursor-pointer items-center justify-between rounded-panel border px-3 py-2.5 text-fg-1 transition ${
+                        isSelected
+                          ? "border-action-border bg-action-soft shadow-v7-card"
+                          : "border-border bg-surface hover:bg-subtle"
                       }`}
-                    />
-
-                    {/* 内容 */}
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm text-fg-1">
-                        {entry.url}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 右侧信息 */}
-                  <div className="flex items-center gap-2">
-                    {latency !== null ? (
-                      <div className="text-right">
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
                         <div
-                          className={`font-mono text-sm font-medium ${
-                            latency < 300
-                              ? "text-success-text"
-                              : latency < 500
-                                ? "text-warning-text"
-                                : latency < 800
-                                  ? "text-warning-text"
-                                  : "text-danger-text"
+                          className={`h-1.5 w-1.5 flex-shrink-0 rounded-full transition ${
+                            isSelected ? "bg-action" : "bg-subtle"
                           }`}
-                        >
-                          {latency}ms
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-mono text-caption text-fg-1">
+                            {entry.url}
+                          </div>
                         </div>
                       </div>
-                    ) : isTesting ? (
-                      <Loader2 className="h-4 w-4 animate-spin text-fg-3" />
-                    ) : entry.error ? (
-                      <div className="text-xs text-fg-3">
-                        {t("endpointTest.failed")}
+
+                      <div className="flex items-center gap-2">
+                        {latency !== null ? (
+                          <div className="text-right">
+                            <div
+                              className={`font-mono text-caption font-medium ${
+                                latency < 300
+                                  ? "text-success-text"
+                                  : latency < 800
+                                    ? "text-warning-text"
+                                    : "text-danger-text"
+                              }`}
+                            >
+                              {latency}ms
+                            </div>
+                          </div>
+                        ) : isTesting ? (
+                          <Loader2 className="h-4 w-4 animate-spin text-fg-3" />
+                        ) : entry.error ? (
+                          <div className="text-caption text-fg-3">
+                            {t("endpointTest.failed")}
+                          </div>
+                        ) : (
+                          <div className="text-caption text-fg-3">—</div>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            handleRemoveEndpoint(entry);
+                          }}
+                          className="opacity-0 transition hover:text-danger-text group-hover:opacity-100"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
                       </div>
-                    ) : (
-                      <div className="text-xs text-fg-3">—</div>
-                    )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="rounded-panel border border-dashed border-border bg-subtle/40 px-4 py-8 text-center text-body text-fg-2">
+                {t("endpointTest.empty")}
+              </div>
+            )}
 
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        handleRemoveEndpoint(entry);
-                      }}
-                      className="opacity-0 transition hover:text-danger-text group-hover:opacity-100"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+            {lastError && (
+              <div className="flex items-center gap-1.5 text-caption text-danger-text">
+                <AlertCircle className="h-3 w-3" />
+                {lastError}
+              </div>
+            )}
           </div>
-        ) : (
-          <div className="rounded-md border border-dashed border-border bg-subtle px-4 py-8 text-center text-sm text-fg-2">
-            {t("endpointTest.empty")}
-          </div>
-        )}
-
-        {/* 错误提示 */}
-        {lastError && (
-          <div className="flex items-center gap-1.5 text-xs text-danger-text">
-            <AlertCircle className="h-3 w-3" />
-            {lastError}
-          </div>
-        )}
-      </div>
-    </FullScreenPanel>
+        </SheetBody>
+        <SheetFooter>{footer}</SheetFooter>
+      </SheetContent>
+    </Sheet>
   );
 };
 

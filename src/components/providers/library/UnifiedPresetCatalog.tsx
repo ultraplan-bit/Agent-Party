@@ -3,6 +3,7 @@ import { ClipboardPaste, Plus, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ProviderIcon } from "@/components/ProviderIcon";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { SearchField } from "@/components/ui/search-field";
 import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { toast } from "@/lib/toast";
@@ -281,6 +282,47 @@ export function UnifiedPresetCatalog({
             {t("providerForm.smartPasteButton", { defaultValue: "智能粘贴" })}
           </Button>
         </div>
+
+        {!pasteOpen && (
+          <div className="flex items-center gap-2 rounded-panel border border-action-border/55 bg-action-soft/35 px-3 py-2">
+            <Sparkles
+              className="h-3.5 w-3.5 shrink-0 text-action-text"
+              aria-hidden="true"
+            />
+            <Input
+              value={pasteText}
+              onChange={(event) => setPasteText(event.target.value)}
+              onPaste={(event) => {
+                const text = event.clipboardData.getData("text");
+                if (
+                  text &&
+                  parseUnifiedProviderPaste(text).detectedFields.length > 0
+                ) {
+                  event.preventDefault();
+                  handleApplyPaste(text);
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && pasteText.trim()) {
+                  event.preventDefault();
+                  handleApplyPaste(pasteText);
+                }
+              }}
+              placeholder={t("providerForm.smartPasteQuickBarPlaceholder")}
+              className="h-control-sm border-transparent bg-transparent px-1 text-caption shadow-none focus:border-transparent focus:ring-0"
+            />
+            {pasteText.trim() && (
+              <Button
+                type="button"
+                variant="solid"
+                size="compact"
+                onClick={() => handleApplyPaste(pasteText)}
+              >
+                {t("providerForm.smartPasteApply")}
+              </Button>
+            )}
+          </div>
+        )}
 
         {pasteOpen && (
           <div className="space-y-2 rounded-panel border border-action-border bg-action-soft/35 p-3">

@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import {
   Check,
+  ChevronRight,
   Cloud,
   KeyRound,
   Laptop,
@@ -40,6 +41,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { HelpTip } from "@/components/ui/help-tip";
 import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import {
   Select,
   SelectContent,
@@ -198,6 +200,8 @@ export function CpaGatewayRoutePanel({
   const [modelAutoCompactTokenLimit, setModelAutoCompactTokenLimit] =
     useState("");
   const [dirty, setDirty] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [advancedTouched, setAdvancedTouched] = useState(false);
 
   useEffect(() => {
     if (dirty || !routeConfigQuery.data) return;
@@ -222,7 +226,16 @@ export function CpaGatewayRoutePanel({
         ? String(routeConfigQuery.data.modelAutoCompactTokenLimit)
         : "",
     );
-  }, [routeConfigQuery.data, dirty]);
+    if (!advancedTouched) {
+      const hasAdvancedConfig =
+        Boolean(routeConfigQuery.data.channelPrefix?.trim()) ||
+        Boolean(routeConfigQuery.data.modelContextWindow) ||
+        Object.values(routeConfigQuery.data.envModels ?? {}).some((v) =>
+          v?.trim(),
+        );
+      setAdvancedOpen(hasAdvancedConfig);
+    }
+  }, [routeConfigQuery.data, dirty, advancedTouched]);
 
   const isLegacyLocalRoute =
     isRouteModeApp && Boolean(routeId) && routeId !== CPA_MANAGED_ROUTE_ID;
@@ -637,51 +650,6 @@ export function CpaGatewayRoutePanel({
           )}
         </div>
 
-        {/* Channel prefix quick selector */}
-        {prefixedChannels.length > 0 && (
-          <div className="space-y-1.5">
-            <div className="text-caption font-medium text-fg-2">
-              {t("cpaGateway.channelPrefixLabel", {
-                defaultValue: "按 CPA 渠道前缀筛选 / 定向（可选）",
-              })}
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => handleSelectPrefix("")}
-                className={cn(
-                  "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
-                  channelPrefix === ""
-                    ? "border-action-border bg-action-soft text-action-text"
-                    : "border-border bg-subtle text-fg-2 hover:text-fg-1",
-                )}
-              >
-                {t("cpaGateway.autoSchedule", {
-                  defaultValue: "自动调度（不限前缀）",
-                })}
-              </button>
-              {prefixedChannels.map((ch) => (
-                <button
-                  key={ch.prefix}
-                  type="button"
-                  onClick={() => handleSelectPrefix(ch.prefix)}
-                  className={cn(
-                    "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
-                    channelPrefix === ch.prefix
-                      ? "border-action-border bg-action-soft text-action-text"
-                      : "border-border bg-surface text-fg-2 hover:text-fg-1",
-                  )}
-                >
-                  <span>{ch.label}</span>
-                  <span className="ms-1 font-mono text-[10px] opacity-75">
-                    {ch.prefix}/
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         {/* Primary model input (single-model apps) or multi-model picker (additive apps + Claude Desktop) */}
         {isMultiModelApp ? (
           <div className="space-y-3">
@@ -770,11 +738,13 @@ export function CpaGatewayRoutePanel({
                       defaultValue: "从 CPA /v1/models 勾选",
                     })}
                   </span>
-                  <Input
+                  <SearchField
                     value={modelFilter}
-                    onChange={(e) => setModelFilter(e.target.value)}
+                    onValueChange={setModelFilter}
+                    clearLabel={t("common.clear")}
                     placeholder={t("common.search", { defaultValue: "搜索模型..." })}
-                    className="h-7 w-48 text-xs"
+                    containerClassName="w-48"
+                    className="h-control-sm text-caption"
                   />
                 </div>
                 {modelsQuery.isPending ? (
@@ -942,156 +912,237 @@ export function CpaGatewayRoutePanel({
           ))}
         </datalist>
 
-        {/* Codex 1M context window quick toggle */}
-        {app === "codex" && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-4">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-caption font-medium text-fg-1">
-              <Checkbox
-                aria-label={t("codexConfig.contextWindow1M", {
-                  defaultValue: "1M 上下文窗口",
-                })}
-                checked={codexOneMEnabled}
-                onCheckedChange={(checked) =>
-                  handleToggleCodexOneM(checked === true)
-                }
-              />
-              <span>
-                {t("codexConfig.contextWindow1M", {
-                  defaultValue: "1M 上下文窗口",
-                })}
+        {/* Advanced model & routing disclosure (keeps default beginner view ultra-clean) */}
+        {(prefixedChannels.length > 0 || app === "codex" || app === "claude") && (
+          <div className="border-t border-border/80 pt-3">
+            <button
+              type="button"
+              aria-expanded={advancedOpen}
+              onClick={() => {
+                setAdvancedTouched(true);
+                setAdvancedOpen((open) => !open);
+              }}
+              className="flex w-full items-center justify-between gap-2 py-0.5 text-caption font-medium text-fg-2 transition-colors hover:text-fg-1"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <ChevronRight
+                  className={cn(
+                    "h-3.5 w-3.5 transition-transform duration-150",
+                    advancedOpen && "rotate-90",
+                  )}
+                  aria-hidden="true"
+                />
+                <span>{t("cpaGateway.advancedOptions")}</span>
               </span>
-            </label>
-            <label className="inline-flex items-center gap-2 text-caption text-fg-2">
-              <span>
-                {t("codexConfig.autoCompactLimit", {
-                  defaultValue: "自动压缩阈值",
-                })}
-                :
-              </span>
-              <Input
-                type="text"
-                inputMode="numeric"
-                value={modelAutoCompactTokenLimit}
-                disabled={!codexOneMEnabled}
-                onChange={(e) => {
-                  const digits = e.target.value.replace(/[^\d]/g, "");
-                  setModelAutoCompactTokenLimit(digits);
-                  setDirty(true);
-                }}
-                placeholder={CODEX_ONE_M_DEFAULT_COMPACT}
-                className="h-8 w-28 font-mono text-caption"
-              />
-            </label>
-          </div>
-        )}
+              {!advancedOpen && (
+                <span className="text-badge font-normal text-fg-3">
+                  {t("cpaGateway.advancedOptionsHint")}
+                </span>
+              )}
+            </button>
 
-        {/* Claude Code tier overrides */}
-        {app === "claude" && (
-          <div className="space-y-2.5 border-t border-border pt-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-caption font-medium text-fg-1">
-                {t("cpaGateway.claudeTiersTitle", {
-                  defaultValue: "Claude Code 档位模型覆盖（可选）",
-                })}
-              </div>
-              <Button
-                type="button"
-                size="compact"
-                variant={claudeAllOneM ? "secondary" : "outline"}
-                disabled={!claudeHasAnyFilled}
-                onClick={() => handleToggleAllClaudeOneM(!claudeAllOneM)}
-              >
-                {claudeAllOneM
-                  ? t("cpaGateway.disableAllOneM", {
-                      defaultValue: "全部关闭 1M",
-                    })
-                  : t("cpaGateway.enableAllOneM", {
-                      defaultValue: "一键开启 1M",
-                    })}
-              </Button>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {CLAUDE_TIER_FIELDS.map((field) => {
-                const rawVal = envModels[field.envKey] ?? "";
-                const baseVal = stripClaudeOneMMarker(rawVal);
-                const usesOneM = hasClaudeOneMMarker(rawVal);
-                return (
-                  <div key={field.envKey} className="space-y-1">
-                    <label
-                      htmlFor={`cpa-gw-${field.envKey}`}
-                      className="block text-caption text-fg-2"
-                    >
-                      {field.label}{" "}
-                      <span className="font-mono text-[10px] text-fg-3">
-                        {field.envKey}
-                      </span>
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        id={`cpa-gw-${field.envKey}`}
-                        list={datalistId}
-                        value={baseVal}
-                        onChange={(e) => {
-                          const nextVal = applyClaudeModelInput(
-                            e.target.value,
-                            rawVal,
-                          );
-                          setEnvModels((prev) => ({
-                            ...prev,
-                            [field.envKey]: nextVal,
-                          }));
-                          setDirty(true);
-                        }}
-                        placeholder={
-                          channelPrefix
-                            ? `${channelPrefix}/...`
-                            : field.placeholder
-                        }
-                        className="min-w-0 flex-1 font-mono text-caption"
-                      />
-                      <label
+            {advancedOpen && (
+              <div className="mt-3 space-y-4">
+                {prefixedChannels.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-caption font-medium text-fg-2">
+                      {t("cpaGateway.channelPrefixLabel", {
+                        defaultValue: "按 CPA 渠道前缀筛选 / 定向（可选）",
+                      })}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectPrefix("")}
                         className={cn(
-                          "flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-subtle/60 px-2.5 text-xs font-medium text-fg-2",
-                          !baseVal.trim() && "cursor-not-allowed opacity-50",
+                          "rounded-full border px-2.5 py-1 text-badge font-medium transition-colors",
+                          channelPrefix === ""
+                            ? "border-action-border bg-action-soft text-action-text"
+                            : "border-border bg-subtle text-fg-2 hover:text-fg-1",
                         )}
-                        title={
-                          baseVal.trim()
-                            ? t("providerForm.modelOneMHeader", {
-                                defaultValue: "声明支持 1M",
-                              })
-                            : t("cpaGateway.oneMNeedsModel", {
-                                defaultValue: "请先选择或输入模型",
-                              })
-                        }
                       >
-                        <Checkbox
-                          aria-label={`${field.envKey} ${t("providerForm.modelOneMLabel", { defaultValue: "1M" })}`}
-                          checked={usesOneM}
-                          disabled={!baseVal.trim()}
-                          onCheckedChange={(checked) => {
-                            const base = stripClaudeOneMMarker(rawVal).trim();
-                            if (!base) return;
-                            setEnvModels((prev) => ({
-                              ...prev,
-                              [field.envKey]: setClaudeOneMMarker(
-                                base,
-                                checked === true,
-                              ),
-                            }));
-                            setDirty(true);
-                          }}
-                        />
-                        <span>
-                          {t("providerForm.modelOneMLabel", {
-                            defaultValue: "1M",
-                          })}
-                        </span>
-                      </label>
+                        {t("cpaGateway.autoSchedule", {
+                          defaultValue: "自动调度（不限前缀）",
+                        })}
+                      </button>
+                      {prefixedChannels.map((ch) => (
+                        <button
+                          key={ch.prefix}
+                          type="button"
+                          onClick={() => handleSelectPrefix(ch.prefix)}
+                          className={cn(
+                            "rounded-full border px-2.5 py-1 text-badge font-medium transition-colors",
+                            channelPrefix === ch.prefix
+                              ? "border-action-border bg-action-soft text-action-text"
+                              : "border-border bg-surface text-fg-2 hover:text-fg-1",
+                          )}
+                        >
+                          <span>{ch.label}</span>
+                          <span className="ms-1 font-mono text-badge opacity-75">
+                            {ch.prefix}/
+                          </span>
+                        </button>
+                      ))}
                     </div>
                   </div>
-                );
-              })}
-            </div>
+                )}
+
+                {/* Codex 1M context window quick toggle */}
+                {app === "codex" && (
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-caption font-medium text-fg-1">
+                      <Checkbox
+                        aria-label={t("codexConfig.contextWindow1M", {
+                          defaultValue: "1M 上下文窗口",
+                        })}
+                        checked={codexOneMEnabled}
+                        onCheckedChange={(checked) =>
+                          handleToggleCodexOneM(checked === true)
+                        }
+                      />
+                      <span>
+                        {t("codexConfig.contextWindow1M", {
+                          defaultValue: "1M 上下文窗口",
+                        })}
+                      </span>
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-caption text-fg-2">
+                      <span>
+                        {t("codexConfig.autoCompactLimit", {
+                          defaultValue: "自动压缩阈值",
+                        })}
+                        :
+                      </span>
+                      <Input
+                        type="text"
+                        inputMode="numeric"
+                        value={modelAutoCompactTokenLimit}
+                        disabled={!codexOneMEnabled}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/[^\d]/g, "");
+                          setModelAutoCompactTokenLimit(digits);
+                          setDirty(true);
+                        }}
+                        placeholder={CODEX_ONE_M_DEFAULT_COMPACT}
+                        className="h-control-sm w-28 font-mono text-caption"
+                      />
+                    </label>
+                  </div>
+                )}
+
+                {/* Claude Code tier overrides */}
+                {app === "claude" && (
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-caption font-medium text-fg-1">
+                        {t("cpaGateway.claudeTiersTitle", {
+                          defaultValue: "Claude Code 档位模型覆盖（可选）",
+                        })}
+                      </div>
+                      <Button
+                        type="button"
+                        size="compact"
+                        variant={claudeAllOneM ? "secondary" : "neutral"}
+                        disabled={!claudeHasAnyFilled}
+                        onClick={() => handleToggleAllClaudeOneM(!claudeAllOneM)}
+                      >
+                        {claudeAllOneM
+                          ? t("cpaGateway.disableAllOneM", {
+                              defaultValue: "全部关闭 1M",
+                            })
+                          : t("cpaGateway.enableAllOneM", {
+                              defaultValue: "一键开启 1M",
+                            })}
+                      </Button>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {CLAUDE_TIER_FIELDS.map((field) => {
+                        const rawVal = envModels[field.envKey] ?? "";
+                        const baseVal = stripClaudeOneMMarker(rawVal);
+                        const usesOneM = hasClaudeOneMMarker(rawVal);
+                        return (
+                          <div key={field.envKey} className="space-y-1">
+                            <label
+                              htmlFor={`cpa-gw-${field.envKey}`}
+                              className="block text-caption text-fg-2"
+                            >
+                              {field.label}{" "}
+                              <span className="font-mono text-badge text-fg-3">
+                                {field.envKey}
+                              </span>
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <Input
+                                id={`cpa-gw-${field.envKey}`}
+                                list={datalistId}
+                                value={baseVal}
+                                onChange={(e) => {
+                                  const nextVal = applyClaudeModelInput(
+                                    e.target.value,
+                                    rawVal,
+                                  );
+                                  setEnvModels((prev) => ({
+                                    ...prev,
+                                    [field.envKey]: nextVal,
+                                  }));
+                                  setDirty(true);
+                                }}
+                                placeholder={
+                                  channelPrefix
+                                    ? `${channelPrefix}/...`
+                                    : field.placeholder
+                                }
+                                className="min-w-0 flex-1 font-mono text-caption"
+                              />
+                              <label
+                                className={cn(
+                                  "flex h-control shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-border bg-subtle/60 px-2.5 text-caption font-medium text-fg-2",
+                                  !baseVal.trim() &&
+                                    "cursor-not-allowed opacity-50",
+                                )}
+                                title={
+                                  baseVal.trim()
+                                    ? t("providerForm.modelOneMHeader", {
+                                        defaultValue: "声明支持 1M",
+                                      })
+                                    : t("cpaGateway.oneMNeedsModel", {
+                                        defaultValue: "请先选择或输入模型",
+                                      })
+                                }
+                              >
+                                <Checkbox
+                                  aria-label={`${field.envKey} ${t("providerForm.modelOneMLabel", { defaultValue: "1M" })}`}
+                                  checked={usesOneM}
+                                  disabled={!baseVal.trim()}
+                                  onCheckedChange={(checked) => {
+                                    const base =
+                                      stripClaudeOneMMarker(rawVal).trim();
+                                    if (!base) return;
+                                    setEnvModels((prev) => ({
+                                      ...prev,
+                                      [field.envKey]: setClaudeOneMMarker(
+                                        base,
+                                        checked === true,
+                                      ),
+                                    }));
+                                    setDirty(true);
+                                  }}
+                                />
+                                <span>
+                                  {t("providerForm.modelOneMLabel", {
+                                    defaultValue: "1M",
+                                  })}
+                                </span>
+                              </label>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

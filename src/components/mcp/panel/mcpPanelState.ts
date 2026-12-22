@@ -75,6 +75,8 @@ export interface UnifiedMcpPanelProps {
   agentApp?: AppIdWith<"mcp">;
   /** Pure shared library mode inside GlobalPage (no cross-app toggle matrix). */
   libraryOnly?: boolean;
+  /** Embedded inside unified ResourceHubPage (omits duplicate AppPageHeader). */
+  inHub?: boolean;
   /** Jump to the Agent's Profiles tab from the managed-profile banner. */
   onOpenProfiles?: () => void;
   onInteractionBlockedChange?: (blocked: boolean) => void;

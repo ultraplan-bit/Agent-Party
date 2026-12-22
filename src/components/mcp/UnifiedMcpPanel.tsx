@@ -7,7 +7,7 @@ import { WORKSPACE_FRAME_CLASS } from "@/lib/layout";
 import { UnifiedMcpPanelProps } from "./panel/mcpPanelState";
 import { useMcpPanelState } from "./panel/useMcpPanelState";
 import { useMcpPanelActions } from "./panel/useMcpPanelActions";
-import { McpPanelHeader } from "./panel/McpPanelHeader";
+import { McpHeaderActions, McpPanelHeader } from "./panel/McpPanelHeader";
 import { McpPanelToolbar } from "./panel/McpPanelToolbar";
 import { McpServerList } from "./panel/McpServerList";
 import { McpPanelDialogs } from "./panel/McpPanelDialogs";
@@ -20,6 +20,7 @@ import { McpDiscoverView } from "./McpDiscoverView";
 const UnifiedMcpPanel: React.FC<UnifiedMcpPanelProps> = ({
   agentApp,
   libraryOnly = false,
+  inHub = false,
   onOpenProfiles,
   onInteractionBlockedChange,
 }) => {
@@ -41,9 +42,9 @@ const UnifiedMcpPanel: React.FC<UnifiedMcpPanelProps> = ({
   const loadOk = !isLoading && !isError;
   return (
     <>
-      {!agentApp && <McpPanelHeader state={state} actions={actions} />}
+      {!agentApp && !inHub && <McpPanelHeader state={state} actions={actions} />}
       <div
-        id={agentApp ? undefined : "main-content"}
+        id={agentApp || inHub ? undefined : "main-content"}
         className={cn(WORKSPACE_FRAME_CLASS, "flex min-h-0 flex-1 flex-col")}
       >
         {agentApp && (
@@ -53,17 +54,21 @@ const UnifiedMcpPanel: React.FC<UnifiedMcpPanelProps> = ({
             className="px-6 pt-3 empty:hidden"
           />
         )}
-        <div className="shrink-0 px-6 pt-1">
+        <div className="shrink-0 px-6 py-1.5">
           <PageTabs<"installed" | "discover">
-            size={agentApp ? "sm" : undefined}
+            size={agentApp || inHub ? "sm" : undefined}
             aria-label={t("mcpPage.viewAria")}
             idPrefix="mcp-view"
-            className="h-11"
             value={view}
             onValueChange={(next) => {
               if (next === "discover" && navigationBlocked) return;
               setView(next);
             }}
+            trailing={
+              inHub ? (
+                <McpHeaderActions state={state} actions={actions} compact />
+              ) : undefined
+            }
             items={[
               {
                 value: "installed",

@@ -23,6 +23,7 @@ import {
 import { GlobalPage } from "@/components/shell/GlobalPage";
 import { ProviderWorkspaceList } from "@/components/shell/ProviderWorkspaceList";
 import { ProviderOverlays } from "@/components/shell/ProviderOverlays";
+import { UnsavedLeaveBar } from "@/components/shell/UnsavedLeaveBar";
 import { AppEnvironmentBanner } from "@/components/shell/AppEnvironmentBanner";
 import { WindowControlsContext } from "@/components/shell/AppPageHeader";
 import { WindowControls } from "@/components/shell/WindowControls";
@@ -33,7 +34,6 @@ import { FirstRunNoticeDialog } from "@/components/FirstRunNoticeDialog";
 import { WhatsNewNotice } from "@/components/WhatsNewDialog";
 import { useOpenHermesWebUI } from "@/hooks/useHermes";
 import { hermesApi } from "@/lib/api/hermes";
-import { discardUnsavedChanges } from "@/lib/unsavedChanges";
 import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
 
@@ -235,20 +235,14 @@ function App() {
       />
 
       <ProviderOverlays activeApp={activeApp} workspace={workspace} />
-      <ConfirmDialog
-        isOpen={pendingLeave !== null}
-        title={t("common.unsavedLeaveTitle")}
-        message={t("common.unsavedLeaveMessage")}
-        confirmText={t("common.unsavedLeaveConfirm")}
-        cancelText={t("common.unsavedLeaveCancel")}
-        zIndex="top"
-        onConfirm={() => {
+      <UnsavedLeaveBar
+        pendingLeave={pendingLeave}
+        onCancel={() => setPendingLeave(null)}
+        onProceed={() => {
           const proceed = pendingLeave;
           setPendingLeave(null);
-          discardUnsavedChanges();
           proceed?.();
         }}
-        onCancel={() => setPendingLeave(null)}
       />
 
       <ConfirmDialog
@@ -274,7 +268,15 @@ function App() {
       />
 
       <DeepLinkImportDialog />
-      <FirstRunNoticeDialog />
+      <FirstRunNoticeDialog
+        onOpenApps={() => openPageFromNav("apps")}
+        onOpenGatewayHub={() => openPageFromNav("auth")}
+        onOpenResourceHub={() => openPageFromNav("providerLibrary")}
+        onStartAddProvider={() => {
+          selectApp(activeApp);
+          workspace.openAddProvider(workspace.currentModeView);
+        }}
+      />
       <WhatsNewNotice />
     </WindowControlsContext.Provider>
   );

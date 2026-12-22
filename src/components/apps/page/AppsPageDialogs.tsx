@@ -39,7 +39,12 @@ export function AppsPageDialogs({
   return (
     <>
       <Dialog open={showCommands} onOpenChange={setShowCommands}>
-        <DialogContent className="max-w-2xl" dismissOnOutsideClick>
+        <DialogContent
+          className="max-w-2xl"
+          showCloseButton
+          dismissOnOutsideClick
+          closeLabel={t("common.close")}
+        >
           <DialogHeader>
             <DialogTitle>{t("settings.manualInstallCommands")}</DialogTitle>
           </DialogHeader>

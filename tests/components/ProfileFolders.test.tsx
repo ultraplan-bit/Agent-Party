@@ -410,8 +410,21 @@ function Workspace({ activeApp }: { activeApp: ProfileScope }) {
   );
 }
 
-const profileSelect = () =>
-  screen.getByRole("combobox", { name: "profiles.context.switcherAria" });
+const openProfileContextPopover = () => {
+  if (
+    !screen.queryByRole("combobox", { name: "profiles.context.switcherAria" })
+  ) {
+    fireEvent.click(
+      screen.getByRole("button", { name: "profiles.context.title" }),
+    );
+  }
+};
+const profileSelect = () => {
+  openProfileContextPopover();
+  return screen.getByRole("combobox", {
+    name: "profiles.context.switcherAria",
+  });
+};
 async function selectRadixOption(
   combobox: HTMLElement,
   optionName: string | RegExp,
@@ -424,6 +437,12 @@ async function openWorkspace(
   target: Profile["target"] = "global",
 ) {
   const view = renderWithQueryClient(<Workspace activeApp={activeApp} />);
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "profiles.context.title" }),
+    ).toBeEnabled(),
+  );
+  openProfileContextPopover();
   await waitFor(() => expect(profileSelect()).toBeEnabled());
   if (
     target === "project" &&

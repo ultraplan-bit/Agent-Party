@@ -128,7 +128,8 @@
     "retry": "再試行",
     "required": "必須",
     "expand": "Expand",
-    "undo": "元に戻す"
+    "undo": "元に戻す",
+    "saveAndLeave": "保存して切替"
   },
   "guidedPermissions": {
     "sandbox_mode": "ファイルアクセス",
@@ -157,7 +158,22 @@
     "title": "Agent Party へようこそ",
     "bodyDefault": "Agent Party は、インストール済みの AI コーディングエージェントのサプライヤー、プロファイル、MCP、Skills、プロンプト、プラグインを一元管理します。",
     "bodyOfficial": "プリセットから追加するか既存設定をインポートして始められます。ダイレクト切替のほか、ローカルプロキシを有効にすると自動フェイルオーバーやモデル集約も利用できます。",
-    "confirm": "了解しました"
+    "confirm": "了解しました",
+    "step1Subtitle": "PC にインストール済みの AI コーディングツールを確認しました。",
+    "step2Subtitle": "最初のモデルを接続する方法を選んでください。",
+    "step3Subtitle": "準備完了です。すぐに始められます。",
+    "detectedCount": "{{count}} 個のインストール済みツールを検出",
+    "noAppsDetected": "AI コーディング CLI がまだ検出されていません。ここから簡単にインストールできます。",
+    "goManageApps": "ツールをインストール・管理",
+    "pathPasteTitle": "API Key や設定スニペットを貼り付け",
+    "pathPasteDesc": "URL・API Key・export コマンドを貼るだけで自動認識して入力します。",
+    "pathOAuthTitle": "公式サブスクリプションでログイン",
+    "pathOAuthDesc": "Claude・Codex・Gemini の OAuth アカウントを連携してマルチアカウント運用。",
+    "pathLibraryTitle": "統合リソースライブラリで管理",
+    "pathLibraryDesc": "プロバイダー・MCP・Skills・プロンプトを一元管理し各 Agent へ配布。",
+    "shortcutTip": "ヒント: {{shortcut}} でいつでもコマンドパレットを開き素早く切り替えられます。",
+    "skip": "スキップ",
+    "next": "次へ"
   },
   "apiKeyInput": {
     "placeholder": "API Key を入力",
@@ -311,7 +327,8 @@
       "agyUseCurrentLogin": "今回の起動には agy の現在のログインを使用する",
       "agySwitchBody": "開く前に agy のログインを {{account}} に切り替えます。以降に起動する agy はこのアカウントを使います。",
       "agySwitchRunning": "agy が実行中です。開いている agy は元のアカウントのままで、元のアカウントを書き戻す可能性があります。できれば先に終了してください。",
-      "isolationBodyCopilot": "このターミナルの copilot は --model で「{{name}}」の先頭モデルを選んで起動し、このセッションにのみ有効です。エンドポイントとキーは Copilot の providers.json から読むので、ほかのターミナルでも /model で選べます。"
+      "isolationBodyCopilot": "このターミナルの copilot は --model で「{{name}}」の先頭モデルを選んで起動し、このセッションにのみ有効です。エンドポイントとキーは Copilot の providers.json から読むので、ほかのターミナルでも /model で選べます。",
+      "advancedOptions": "詳細な起動オプション"
     },
     "name": "名前",
     "namePlaceholder": "例: Claude Official",
@@ -394,7 +411,9 @@
     "quickStartTitle": "または人気のプリセットからすぐに開始",
     "connectionProviderSavedNotice": "APIと既定モデルを保存しました。通常の有効化時に適用され、プロファイルのモデル設定で個別に上書きできます。",
     "connectionProviderConfigHint": "API、エンドポイント、モデルの既定値、接続設定を編集します。Agentの動作とモデルの上書きはプロファイルで管理します。",
-    "connectionProviderConfigOnly": "ここではAPI、エンドポイント、モデルの既定値、接続項目のみ編集できます。Agentの動作設定はプロファイルで管理します。"
+    "connectionProviderConfigOnly": "ここではAPI、エンドポイント、モデルの既定値、接続項目のみ編集できます。Agentの動作設定はプロファイルで管理します。",
+    "expandFullEditor": "全画面エディタに展開",
+    "collapseToInspector": "サイドインスペクタに戻す"
   },
   "claudeCode": {
     "needsRouting": "ルーティングが必要"
@@ -2043,7 +2062,8 @@
     "smartPasteHint": "プリセット・Base URL・API Key・モデルを自動検出して入力します。",
     "smartPasteApply": "認識して入力",
     "smartPasteNoMatch": "貼り付けたテキストから Base URL・API Key・.env 項目を検出できませんでした。",
-    "smartFillApplied": "接続情報を自動入力しました"
+    "smartFillApplied": "接続情報を自動入力しました",
+    "smartPasteQuickBarPlaceholder": "API Key・URL・export コマンドを貼り付けて自動入力…"
   },
   "copilot": {
     "automaticFormat": "モデルに応じてルーティングが自動選択",
@@ -4764,7 +4784,9 @@
     "plugins": "プラグイン",
     "providerLibrary": "Providers",
     "cpaPlugins": "CPA Plugins",
-    "librariesGroup": "共有ライブラリ"
+    "librariesGroup": "共有ライブラリ",
+    "resourceHub": "リソースライブラリ",
+    "gatewayHub": "アカウントとゲートウェイ"
   },
   "appsPage": {
     "showInSidebar": "{{name}} をサイドバーに表示",
@@ -6067,7 +6089,11 @@
       "coolingInherit": "Inherit global cooldown policy",
       "coolingPolicy": "Failure cooldown policy (disable-cooling)"
     },
-    "authHeaderScheme": "認証ヘッダー形式"
+    "authHeaderScheme": "認証ヘッダー形式",
+    "applyToAgent": "Agent に適用",
+    "applyToAgentMenuLabel": "形式変換して有効化",
+    "appliedToAgent": "{{name}} を {{app}} にコンパイルして適用しました",
+    "openAgentAction": "表示"
   },
   "cpaAuth": {
     "title": "Accounts & Credentials",
@@ -6519,5 +6545,22 @@
     "groupActions": "クイックアクション",
     "activeBadge": "使用中",
     "addProvider": "{{app}} にプロバイダーを追加"
+  },
+  "resourceHub": {
+    "subtitle": "一元管理し、各 Agent の形式にコンパイルして配布",
+    "tabs": {
+      "providers": "プロバイダー"
+    }
+  },
+  "gatewayHub": {
+    "subtitle": "公式 OAuth アカウント、マルチアカウント切替とプラグイン",
+    "tabs": {
+      "accounts": "認証アカウント",
+      "plugins": "プラグイン"
+    }
+  },
+  "cpaGateway": {
+    "advancedOptions": "高度なモデル・ルーティング設定",
+    "advancedOptionsHint": "チャネル接頭辞、ティア上書き、1M コンテキスト"
   }
 }

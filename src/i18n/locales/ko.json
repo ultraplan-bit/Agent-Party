@@ -128,7 +128,8 @@
     "retry": "다시 시도",
     "required": "필수",
     "expand": "Expand",
-    "undo": "실행 취소"
+    "undo": "실행 취소",
+    "saveAndLeave": "저장 후 이동"
   },
   "guidedPermissions": {
     "sandbox_mode": "파일 접근 범위",
@@ -157,7 +158,22 @@
     "title": "Agent Party에 오신 것을 환영합니다",
     "bodyDefault": "Agent Party는 설치된 AI 코딩 에이전트의 공급자, 프로필, MCP, Skills, 프롬프트, 플러그인을 한곳에서 통합 관리합니다.",
     "bodyOfficial": "프리셋에서 빠르게 추가하거나 기존 설정을 가져와 시작하세요. 직접 전환은 물론 로컬 프록시를 켜면 자동 장애 조치와 다중 공급자 모델 통합도 사용할 수 있습니다.",
-    "confirm": "알겠습니다"
+    "confirm": "알겠습니다",
+    "step1Subtitle": "컴퓨터에 설치된 AI 코딩 도구를 확인했습니다.",
+    "step2Subtitle": "첫 번째 모델을 연결할 가장 편한 방법을 선택하세요.",
+    "step3Subtitle": "모든 준비가 완료되었습니다.",
+    "detectedCount": "설치된 도구 {{count}}개 감지됨",
+    "noAppsDetected": "설치된 AI 코딩 CLI가 아직 감지되지 않았습니다. 원클릭으로 설치할 수 있습니다.",
+    "goManageApps": "도구 설치 또는 관리",
+    "pathPasteTitle": "API Key 또는 설정 스니펫 붙여넣기",
+    "pathPasteDesc": "URL, 키 또는 export 명령을 붙여넣으면 자동으로 인식해 채워줍니다.",
+    "pathOAuthTitle": "공식 구독 계정 로그인",
+    "pathOAuthDesc": "Claude, Codex, Gemini OAuth 계정을 연결해 다중 계정 라우팅을 사용하세요.",
+    "pathLibraryTitle": "통합 리소스 라이브러리에서 관리",
+    "pathLibraryDesc": "공급자, MCP, Skills, 프롬프트를 한 번 설정하고 모든 Agent에 배포하세요.",
+    "shortcutTip": "팁: 언제든 {{shortcut}}를 눌러 도구와 공급자를 빠르게 전환할 수 있습니다.",
+    "skip": "건너뛰기",
+    "next": "다음"
   },
   "apiKeyInput": {
     "placeholder": "API 키를 입력하세요",
@@ -309,7 +325,8 @@
       "skipPermissions": "권한 확인 건너뛰기",
       "extraArgs": "추가 인수(선택 사항)",
       "extraArgsPlaceholder": "예: --debug --append-system-prompt \"간결하게 답변하세요\"",
-      "extraArgsHint": "실행 명령 뒤에 추가되며, 이번에 여는 터미널에만 적용됩니다. 인수는 공백으로 구분하고, 공백이 포함된 값은 따옴표로 묶으세요."
+      "extraArgsHint": "실행 명령 뒤에 추가되며, 이번에 여는 터미널에만 적용됩니다. 인수는 공백으로 구분하고, 공백이 포함된 값은 따옴표로 묶으세요.",
+      "advancedOptions": "고급 실행 옵션"
     },
     "name": "이름",
     "namePlaceholder": "예: Claude 공식",
@@ -394,7 +411,9 @@
     "quickStartTitle": "또는 인기 프리셋으로 빠르게 시작",
     "connectionProviderSavedNotice": "API와 기본 모델이 저장되었으며 일반 활성화 시 적용됩니다. 프로필의 모델 설정으로 덮어쓸 수 있습니다.",
     "connectionProviderConfigHint": "여기에서 API, 엔드포인트, 모델 기본값과 연결 설정을 편집합니다. Agent 동작과 모델 재정의는 프로필에서 관리합니다.",
-    "connectionProviderConfigOnly": "여기서는 API, 엔드포인트, 모델 기본값 및 연결 항목만 편집할 수 있습니다. Agent 동작 설정은 프로필에서 관리합니다."
+    "connectionProviderConfigOnly": "여기서는 API, 엔드포인트, 모델 기본값 및 연결 항목만 편집할 수 있습니다. Agent 동작 설정은 프로필에서 관리합니다.",
+    "expandFullEditor": "전체 화면 편집기로 확장",
+    "collapseToInspector": "사이드 인스펙터로 접기"
   },
   "claudeCode": {
     "needsRouting": "라우팅 필요"
@@ -2043,7 +2062,8 @@
     "smartPasteHint": "프리셋, Base URL, API Key, 모델을 자동으로 인식해 채웁니다.",
     "smartPasteApply": "인식 및 채우기",
     "smartPasteNoMatch": "붙여넣은 텍스트에서 Base URL, API Key 또는 .env 항목을 찾지 못했습니다.",
-    "smartFillApplied": "연결 정보가 자동으로 채워졌습니다"
+    "smartFillApplied": "연결 정보가 자동으로 채워졌습니다",
+    "smartPasteQuickBarPlaceholder": "API Key, 중계 URL 또는 export 명령을 붙여넣어 자동 입력…"
   },
   "copilot": {
     "automaticFormat": "모델에 따라 자동 선택",
@@ -4764,7 +4784,9 @@
     "plugins": "플러그인",
     "providerLibrary": "Providers",
     "cpaPlugins": "CPA Plugins",
-    "librariesGroup": "공유 라이브러리"
+    "librariesGroup": "공유 라이브러리",
+    "resourceHub": "리소스 라이브러리",
+    "gatewayHub": "계정 및 게이트웨이"
   },
   "appsPage": {
     "showInSidebar": "사이드바에 {{name}} 표시",
@@ -6067,7 +6089,11 @@
       "coolingInherit": "Inherit global cooldown policy",
       "coolingPolicy": "Failure cooldown policy (disable-cooling)"
     },
-    "authHeaderScheme": "인증 헤더 방식"
+    "authHeaderScheme": "인증 헤더 방식",
+    "applyToAgent": "Agent에 적용",
+    "applyToAgentMenuLabel": "네이티브 형식으로 컴파일 및 활성화",
+    "appliedToAgent": "{{name}}을(를) {{app}}에 컴파일하여 적용했습니다",
+    "openAgentAction": "보기"
   },
   "cpaAuth": {
     "title": "Accounts & Credentials",
@@ -6519,5 +6545,22 @@
     "groupActions": "빠른 작업",
     "activeBadge": "사용 중",
     "addProvider": "{{app}} 공급자 추가"
+  },
+  "resourceHub": {
+    "subtitle": "한곳에서 통합 관리하고 각 Agent 형식에 맞게 컴파일 배포",
+    "tabs": {
+      "providers": "공급자"
+    }
+  },
+  "gatewayHub": {
+    "subtitle": "공식 OAuth 계정, 다중 계정 라우팅 및 플러그인",
+    "tabs": {
+      "accounts": "인증 계정",
+      "plugins": "플러그인"
+    }
+  },
+  "cpaGateway": {
+    "advancedOptions": "고급 모델 및 라우팅 옵션",
+    "advancedOptionsHint": "채널 접두사, 티어 재정의, 1M 컨텍스트"
   }
 }

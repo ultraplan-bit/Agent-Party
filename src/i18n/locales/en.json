@@ -163,7 +163,8 @@
     "retry": "Retry",
     "required": "required",
     "expand": "Expand",
-    "undo": "Undo"
+    "undo": "Undo",
+    "saveAndLeave": "Save & Switch"
   },
   "guidedPermissions": {
     "sandbox_mode": "File access",
@@ -192,7 +193,22 @@
     "title": "Welcome to Agent Party",
     "bodyDefault": "Agent Party helps you manage providers, profiles, MCP servers, skills, prompts, and plugins across your installed AI coding agents in one place.",
     "bodyOfficial": "Start by picking a preset provider or importing your existing config. Switch directly between providers, or enable Local Proxy for automatic failover and multi-provider model aggregation.",
-    "confirm": "Got it"
+    "confirm": "Got it",
+    "step1Subtitle": "Let us see which AI coding tools are ready on your computer.",
+    "step2Subtitle": "Pick the easiest way to connect your first model.",
+    "step3Subtitle": "You are all set to start coding.",
+    "detectedCount": "Detected {{count}} installed tools",
+    "noAppsDetected": "No AI coding CLI tools were detected yet. You can install them with one click.",
+    "goManageApps": "Install or manage tools",
+    "pathPasteTitle": "Paste API Key or Config Snippet",
+    "pathPasteDesc": "Paste a relay URL, API key, or export command to auto-fill everything.",
+    "pathOAuthTitle": "Sign in with Official Subscription",
+    "pathOAuthDesc": "Connect Claude, Codex, or Gemini OAuth accounts for multi-account routing.",
+    "pathLibraryTitle": "Manage in Unified Resource Library",
+    "pathLibraryDesc": "Configure providers, MCP, Skills, and prompts once, then distribute to any Agent.",
+    "shortcutTip": "Tip: Press {{shortcut}} anytime to jump between Agents, switch providers, or open settings.",
+    "skip": "Skip",
+    "next": "Next"
   },
   "apiKeyInput": {
     "placeholder": "Enter API Key",
@@ -346,7 +362,8 @@
       "agyUseCurrentLogin": "Use agy's current sign-in for this launch",
       "agySwitchBody": "Before opening, agy's sign-in switches to {{account}}, and agy sessions started afterwards use this account.",
       "agySwitchRunning": "agy is running: open agy sessions keep the previous account and may write it back. Quit them first if you can.",
-      "isolationBodyCopilot": "copilot in this terminal starts with --model set to the first model of \"{{name}}\", for this session only. The endpoint and key come from Copilot's providers.json, so other terminals can pick it with /model too."
+      "isolationBodyCopilot": "copilot in this terminal starts with --model set to the first model of \"{{name}}\", for this session only. The endpoint and key come from Copilot's providers.json, so other terminals can pick it with /model too.",
+      "advancedOptions": "Advanced launch options"
     },
     "name": "Name",
     "namePlaceholder": "e.g., Claude Official",
@@ -429,7 +446,9 @@
     "quickStartTitle": "Or start quickly with a popular preset",
     "connectionProviderSavedNotice": "API and default models are saved and applied on regular activation; profile model settings can override them.",
     "connectionProviderConfigHint": "Edit API, endpoints, model defaults, and connection settings here. Agent behavior and model overrides remain in profiles.",
-    "connectionProviderConfigOnly": "Only API, endpoint, model defaults, and connection fields can be edited here; Agent behavior settings are managed by profiles."
+    "connectionProviderConfigOnly": "Only API, endpoint, model defaults, and connection fields can be edited here; Agent behavior settings are managed by profiles.",
+    "expandFullEditor": "Expand to full editor",
+    "collapseToInspector": "Collapse to side inspector"
   },
   "claudeCode": {
     "needsRouting": "Needs Routing"
@@ -2135,7 +2154,8 @@
     "smartPasteHint": "Automatically detects preset, Base URL, API Key, and model.",
     "smartPasteApply": "Recognize & Fill",
     "smartPasteNoMatch": "No Base URL, API Key, or .env fields detected in pasted text.",
-    "smartFillApplied": "Connection details filled automatically"
+    "smartFillApplied": "Connection details filled automatically",
+    "smartPasteQuickBarPlaceholder": "Paste API key, relay URL, or export command here to auto-fill..."
   },
   "copilot": {
     "automaticFormat": "Selected automatically by routing",
@@ -4856,7 +4876,9 @@
     "plugins": "Plugins",
     "providerLibrary": "Providers",
     "cpaPlugins": "CPA Plugins",
-    "librariesGroup": "Shared Libraries"
+    "librariesGroup": "Shared Libraries",
+    "resourceHub": "Resource Library",
+    "gatewayHub": "Accounts & Gateway"
   },
   "appsPage": {
     "showInSidebar": "Show {{name}} in the sidebar",
@@ -6282,7 +6304,11 @@
       "showErrorBody": "Show response details",
       "hideErrorBody": "Hide response details"
     },
-    "authHeaderScheme": "Auth Header"
+    "authHeaderScheme": "Auth Header",
+    "applyToAgent": "Apply to Agent",
+    "applyToAgentMenuLabel": "Compile & activate for",
+    "appliedToAgent": "Compiled and applied {{name}} to {{app}}",
+    "openAgentAction": "View"
   },
   "cpaAuth": {
     "title": "Accounts & Credentials",
@@ -6734,5 +6760,22 @@
     "groupActions": "Quick Actions",
     "activeBadge": "Active",
     "addProvider": "Add provider for {{app}}"
+  },
+  "resourceHub": {
+    "subtitle": "Manage once, compile and distribute to each Agent format",
+    "tabs": {
+      "providers": "Providers"
+    }
+  },
+  "gatewayHub": {
+    "subtitle": "Official OAuth accounts, multi-account routing & plugins",
+    "tabs": {
+      "accounts": "OAuth Accounts",
+      "plugins": "Plugins"
+    }
+  },
+  "cpaGateway": {
+    "advancedOptions": "Advanced model & routing options",
+    "advancedOptionsHint": "Channel prefix, tier overrides, 1M context"
   }
 }

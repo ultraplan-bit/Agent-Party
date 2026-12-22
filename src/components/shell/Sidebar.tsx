@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { getVersion } from "@tauri-apps/api/app";
 import {
   ArrowLeft,
-  BookOpen,
   ChartColumn,
   Database,
   Globe,
@@ -15,11 +14,8 @@ import {
   LayoutGrid,
   PanelLeftClose,
   PanelLeftOpen,
-  Plug,
-  Puzzle,
   Route,
   Search,
-  Server,
   Settings,
   SlidersHorizontal,
 } from "lucide-react";
@@ -27,8 +23,11 @@ import type { AppId } from "@/lib/api";
 import type { VisibleApps } from "@/types";
 import { orderAppIds } from "@/config/appConfig";
 import type { GlobalPage, SettingsSection, View } from "@/lib/navigation";
-import { isAppPage } from "@/lib/navigation";
-import { SkillsIcon } from "@/components/BrandIcons";
+import {
+  isAppPage,
+  isGatewayHubPage,
+  isResourceLibraryPage,
+} from "@/lib/navigation";
 import { useUpdate } from "@/contexts/UpdateContext";
 import { sidebarWidth, useSidebarCollapsed } from "@/hooks/useSidebarCollapsed";
 import { useMoneyFormat } from "@/hooks/useMoneyFormat";
@@ -336,24 +335,16 @@ function MainDirectory({
   }[] = [
     {
       page: "providerLibrary",
-      label: t("nav.providerLibrary", { defaultValue: "供应商库" }),
-      icon: Plug,
+      label: t("nav.resourceHub"),
+      icon: Layers,
     },
-    { page: "mcp", label: t("nav.mcpLibrary"), icon: Server },
-    { page: "skills", label: t("nav.skillsLibrary"), icon: SkillsIcon },
-    { page: "prompts", label: t("nav.promptsLibrary"), icon: BookOpen },
-    { page: "sessions", label: t("nav.sessions"), icon: History },
     {
       page: "auth",
-      label: t("nav.auth"),
+      label: t("nav.gatewayHub"),
       icon: KeyRound,
       alert: authNeedsAttention ? t("nav.authNeedsReauth") : undefined,
     },
-    {
-      page: "cpaPlugins",
-      label: t("nav.cpaPlugins", { defaultValue: "CPA 插件" }),
-      icon: Puzzle,
-    },
+    { page: "sessions", label: t("nav.sessions"), icon: History },
     {
       page: "usage",
       label: t("nav.usage"),
@@ -363,8 +354,11 @@ function MainDirectory({
     },
   ];
 
-  const isGlobalSelected = (page: GlobalPage) =>
-    view === page || (page === "skills" && view === "skillsDiscovery");
+  const isGlobalSelected = (page: GlobalPage) => {
+    if (page === "providerLibrary") return isResourceLibraryPage(view);
+    if (page === "auth") return isGatewayHubPage(view);
+    return view === page;
+  };
 
   return (
     <>
@@ -599,18 +593,15 @@ function AppNavItem({
         {badge && (
           <span
             aria-hidden="true"
-            className={cn(
-              "inline-flex h-[18px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 text-badge font-medium leading-[18px] transition-colors",
-              badge.pillClass,
-            )}
+            className="inline-flex shrink-0 items-center pe-1"
           >
             <span
+              data-status-dot={health}
               className={cn(
-                "h-1.5 w-1.5 shrink-0 rounded-full",
+                "h-2 w-2 shrink-0 rounded-full",
                 badge.dotClass,
               )}
             />
-            {badge.label}
           </span>
         )}
       </button>
