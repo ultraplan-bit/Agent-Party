@@ -1,13 +1,44 @@
+mod app_store;
+mod app_update;
+mod commands;
+mod cpa_commands;
+#[cfg(test)]
+mod frontend_parity_tests;
+mod host_open;
 mod ipc;
-mod log_redaction;
+mod lightweight;
+#[cfg(target_os = "linux")]
+mod linux_fix;
+#[cfg(target_os = "macos")]
+mod macos_tray_window;
 mod shutdown;
 mod startup;
-#[cfg(test)]
-pub(crate) use log_redaction::redact_url_origin_for_log;
-pub(crate) use log_redaction::{
-    error_for_log, redact_known_secrets_strict, redact_url_for_log, url_for_log,
-    url_for_log_with_secrets,
+mod tray;
+#[cfg(target_os = "windows")]
+mod tray_compat;
+mod tray_panel;
+mod window_fit;
+
+// Re-export pure headless modules from `agent-party-core` so desktop commands,
+// tray, startup, and integration tests keep their module paths intact.
+pub use agent_party_core::{
+    agent_runtime, agy_config, app_config, auto_launch, claude_desktop_config, claude_mcp,
+    claude_plugin, codex_config, codex_history, codex_rollout_file, codex_state_db, config,
+    control, copilot_config, cpa, database, deeplink, dsh_config, error, events, gemini_config,
+    gemini_mcp, grok_config, hermes_config, init_status, json_config, jsonc_document, kimi_config,
+    kimi_session, launch, live, log_redaction, mcode_config, mcp, mode, model_capabilities,
+    omp_config, openclaw_config, opencode_config, panic_hook, pi_config, prompt, prompt_files,
+    provider, proxy, runtime, services, session_manager, settings, store, sync_utils, tool_runtime,
+    usage_events, usage_script, workbuddy_config,
 };
+#[cfg(any(test, feature = "test-hooks"))]
+pub use agent_party_core::test_support;
+
+#[cfg(test)]
+pub(crate) use log_redaction::{
+    error_for_log, redact_url_for_log, redact_url_origin_for_log,
+};
+pub(crate) use log_redaction::url_for_log;
 pub(crate) use shutdown::remove_tray_icon_before_exit;
 use shutdown::window_state_flags;
 #[cfg(test)]
@@ -16,77 +47,6 @@ pub use shutdown::{
     cleanup_before_exit, destroy_single_instance_lock, restart_process,
     save_window_state_before_exit,
 };
-pub mod agent_runtime;
-mod agy_config;
-#[cfg(all(test, unix))]
-mod agy_smoke_tests;
-mod app_config;
-mod app_store;
-mod app_update;
-mod auto_launch;
-mod claude_desktop_config;
-mod claude_mcp;
-mod claude_plugin;
-mod codex_config;
-mod codex_history;
-mod codex_rollout_file;
-mod codex_state_db;
-mod commands;
-mod config;
-mod copilot_config;
-pub mod cpa;
-mod database;
-mod deeplink;
-mod dsh_config;
-mod error;
-#[cfg(test)]
-mod frontend_parity_tests;
-mod gemini_config;
-mod gemini_mcp;
-mod grok_config;
-pub mod hermes_config;
-mod host_open;
-mod init_status;
-mod json_config;
-mod jsonc_document;
-mod kimi_config;
-mod kimi_session;
-mod lightweight;
-#[cfg(target_os = "linux")]
-mod linux_fix;
-pub mod live;
-#[cfg(target_os = "macos")]
-mod macos_tray_window;
-mod mcode_config;
-mod mcp;
-pub mod mode;
-mod model_capabilities;
-mod omp_config;
-mod openclaw_config;
-mod opencode_config;
-mod panic_hook;
-mod pi_config;
-mod prompt;
-mod prompt_files;
-mod provider;
-mod proxy;
-mod services;
-mod session_manager;
-mod settings;
-mod store;
-mod sync_utils;
-#[cfg(test)]
-mod test_support;
-pub(crate) mod tool_runtime;
-
-mod tray;
-#[cfg(target_os = "windows")]
-mod tray_compat;
-mod tray_panel;
-mod usage_events;
-mod usage_script;
-mod window_fit;
-mod workbuddy_config;
 
 use crate::sync_utils::MutexExt;
 pub use app_config::{AppType, InstalledSkill, McpApps, McpServer, MultiAppConfig, SkillApps};
@@ -742,5 +702,50 @@ mod tests {
             classify_exit_request(Some(1)),
             ExitRequestAction::CleanupAndExit
         );
+    }
+
+    #[test]
+    fn command_error_payload_is_the_message_string() {
+        use super::AppError;
+        use tauri::ipc::InvokeError;
+
+        let io = || std::io::Error::new(std::io::ErrorKind::NotFound, "missing");
+        let json = || serde_json::from_str::<serde_json::Value>("{").unwrap_err();
+        let variants = vec![
+            AppError::Config("c".into()),
+            AppError::InvalidInput("i".into()),
+            AppError::Conflict("x".into()),
+            AppError::io("/tmp/a", io()),
+            AppError::IoContext {
+                context: "ctx".into(),
+                source: io(),
+            },
+            AppError::json("/tmp/a.json", json()),
+            AppError::JsonSerialize { source: json() },
+            AppError::toml(
+                "/tmp/a.toml",
+                toml::from_str::<toml::Value>("=").unwrap_err(),
+            ),
+            AppError::Lock("l".into()),
+            AppError::McpValidation("m".into()),
+            AppError::Message("{\"code\":\"SKILL_NOT_FOUND\"}".into()),
+            AppError::HttpStatus {
+                status: 502,
+                body: "bad".into(),
+            },
+            AppError::localized("k", "中文", "english"),
+            AppError::Database("d".into()),
+            AppError::OmoConfigNotFound,
+            AppError::AllProvidersCircuitOpen,
+            AppError::NoProvidersConfigured,
+        ];
+        for err in variants {
+            let message = err.to_string();
+            assert_eq!(
+                InvokeError::from(err).0,
+                InvokeError::from(message.clone()).0,
+                "{message}"
+            );
+        }
     }
 }

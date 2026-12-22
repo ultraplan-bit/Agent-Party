@@ -5,7 +5,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const roots = ["src", "src-tauri/src", "tests", "src-tauri/tests", "scripts", ".github"];
+const roots = [
+  "src",
+  "src-tauri/src",
+  "crates/agent-party-core/src",
+  "crates/agent-party-cli/src",
+  "tests",
+  "src-tauri/tests",
+  "crates/agent-party-cli/tests",
+  "scripts",
+  ".github",
+];
 const code = /\.(?:rs|tsx?|[cm]?js|py)$/;
 const isTest = (file) =>
   file.split("/").includes("tests") || /(?:\.test\.|\.spec\.|(?:^|[_/])tests\.rs$)/.test(file);
@@ -13,7 +23,7 @@ const isCatalog = (file) =>
   /^src\/config\/.*(?:Presets|Templates)\.[jt]s$/.test(file) ||
   file === "src/config/piModelCatalog.ts" ||
   file.startsWith("src/icons/extracted/") ||
-  file.startsWith("src-tauri/src/database/model_pricing/");
+  file.startsWith("crates/agent-party-core/src/database/model_pricing/");
 
 async function filesIn(directory) {
   const entries = await readdir(path.join(root, directory), { withFileTypes: true });

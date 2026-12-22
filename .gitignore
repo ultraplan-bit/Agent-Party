@@ -1,5 +1,6 @@
 node_modules/
 dist/
+/target/
 # Local installer and portable-package output
 release/
 .DS_Store

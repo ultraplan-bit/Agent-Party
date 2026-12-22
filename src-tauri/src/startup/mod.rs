@@ -5,7 +5,7 @@ use crate::linux_fix;
 use crate::raise_open_file_limit;
 use crate::{
     app_store, panic_hook, runtime_log_level_allows, settings, show_database_init_error_dialog,
-    tray, tray_panel, usage_events, window_fit, AppState,
+    tray, tray_panel, window_fit, AppState,
 };
 #[cfg(target_os = "windows")]
 use crate::{set_windows_app_user_model_id, tray_compat};
@@ -17,6 +17,26 @@ mod background;
 mod links;
 mod providers;
 mod services;
+
+struct TauriHostEventSink {
+    app: tauri::AppHandle,
+}
+
+impl crate::events::HostEventSink for TauriHostEventSink {
+    fn emit(&self, event: &str, payload: serde_json::Value) {
+        if let Err(err) = self.app.emit(event, payload) {
+            log::warn!("发送宿主事件 {event} 失败: {err}");
+        }
+    }
+
+    fn schedule_tray_status_check(&self) {
+        tray::schedule_tray_status_check(&self.app);
+    }
+
+    fn refresh_tray_menu(&self) {
+        tray::refresh_tray_menu(&self.app);
+    }
+}
 pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let _ = rustls::crypto::ring::default_provider().install_default();
 
@@ -96,10 +116,12 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
         }
     }
 
-    // 注入 AppHandle 给 usage_events，让无 AppHandle 持有的写日志路径
-    // 也能向前端推送 `usage-log-recorded`。
-    // 放在日志系统初始化之后，确保 init 的日志能正常输出。
-    usage_events::init(app.handle().clone());
+    // 注册 Tokio 运行时句柄与无头事件总线桥接，让 `agent-party-core` 的事件
+    // （usage_events、ProxyService、auto_sync、CPA 更新与 CLI Control Server）直达前端与托盘。
+    crate::runtime::set_handle(tauri::async_runtime::handle().inner().clone());
+    crate::events::set_sink(Arc::new(TauriHostEventSink {
+        app: app.handle().clone(),
+    }));
 
     // 初始化数据库
     let app_config_dir = crate::config::get_app_config_dir();
@@ -170,8 +192,21 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
 
     let app_state = AppState::new(db);
 
-    // 设置 AppHandle 用于代理故障转移时的 UI 更新
-    app_state.proxy_service.set_app_handle(app.handle().clone());
+    // 启动本地 Host Control Plane（127.0.0.1:0 + ~/.agent-party/host.json），
+    // 让 `ap` CLI 探测运行中的桌面实例并在写入配置后实时刷新 GUI 与托盘。
+    {
+        let control_state = app_state.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(err) = crate::control::server::start_global(
+                control_state,
+                crate::control::HostRole::Desktop,
+            )
+            .await
+            {
+                log::warn!("[ControlServer] 桌面端本地控制服务启动失败: {err}");
+            }
+        });
+    }
 
     // 补完上次崩溃时写到一半的客户端文件（写前意图在 ~/.agent-party/live-state.json），
     // 要在任何写客户端文件的启动步骤之前。
@@ -221,11 +256,9 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     tray_compat::install(app.handle());
     crate::services::auto_sync::start_worker::<crate::services::webdav_auto_sync::WebDavAutoSync>(
         app_state.db.clone(),
-        app.handle().clone(),
     );
     crate::services::auto_sync::start_worker::<crate::services::s3_auto_sync::S3AutoSync>(
         app_state.db.clone(),
-        app.handle().clone(),
     );
     // 将同一个实例注入到全局状态，避免重复创建导致的不一致
     app.manage(app_state);

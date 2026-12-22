@@ -1,0 +1,45 @@
+[package]
+name = "agent-party-cli"
+version = "4.0.39"
+description = "Official headless CLI for Agent Party (ap)"
+authors = ["ultraplan-bit"]
+license = "MIT"
+repository = "https://github.com/ultraplan-bit/cc-switch"
+edition = "2021"
+rust-version = "1.85.0"
+
+[lib]
+name = "agent_party_cli"
+path = "src/lib.rs"
+doctest = false
+
+[[bin]]
+name = "ap"
+path = "src/main.rs"
+test = false
+
+[features]
+default = []
+test-hooks = ["agent-party-core/test-hooks"]
+
+[dependencies]
+agent-party-core = { path = "../agent-party-core" }
+clap = { version = "4.5", features = ["derive", "env", "wrap_help"] }
+clap_complete = "4.5"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync", "process", "signal"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["preserve_order"] }
+chrono = { version = "0.4", features = ["serde"] }
+arboard = "3.6"
+log = "0.4"
+rustls = "0.23"
+uuid = { version = "1.11", features = ["v4"] }
+
+[target.'cfg(not(target_os = "windows"))'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+agent-party-core = { path = "../agent-party-core", features = ["test-hooks"] }
+serial_test = "3"
+tempfile = "3"
+tokio = { version = "1", features = ["test-util"] }

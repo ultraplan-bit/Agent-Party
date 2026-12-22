@@ -1,19 +1,11 @@
 use serde_json::Value;
 use std::path::PathBuf;
-use std::sync::OnceLock;
 use tauri_plugin_store::StoreExt;
 
 use crate::error::AppError;
 
 /// Store 中的键名
 const STORE_KEY_APP_CONFIG_DIR: &str = "app_config_dir_override";
-
-/// 缓存当前的 app_config_dir 覆盖路径，避免存储 AppHandle
-static APP_CONFIG_DIR_OVERRIDE: OnceLock<Option<PathBuf>> = OnceLock::new();
-
-pub fn get_app_config_dir_override() -> Option<PathBuf> {
-    APP_CONFIG_DIR_OVERRIDE.get().cloned().flatten()
-}
 
 pub(crate) fn read_override_from_store(app: &tauri::AppHandle) -> Option<PathBuf> {
     let store = match app.store_builder("app_paths.json").build() {
@@ -54,7 +46,7 @@ pub(crate) fn read_override_from_store(app: &tauri::AppHandle) -> Option<PathBuf
 
 /// Pin the active directory before opening the database.
 pub(crate) fn init_app_config_dir_override(app: &tauri::AppHandle) {
-    APP_CONFIG_DIR_OVERRIDE.get_or_init(|| read_override_from_store(app));
+    crate::config::init_app_config_dir_override(read_override_from_store(app));
 }
 
 /// 写入 app_config_dir 到 Tauri Store

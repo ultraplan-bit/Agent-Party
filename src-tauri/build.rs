@@ -33,7 +33,13 @@ fn main() {
 fn generate_windows_cpa_wix_fragment(manifest_dir: &std::path::Path) {
     use std::fs;
 
-    let cpa_mod_path = manifest_dir.join("src").join("cpa").join("mod.rs");
+    let cpa_mod_path = manifest_dir
+        .join("..")
+        .join("crates")
+        .join("agent-party-core")
+        .join("src")
+        .join("cpa")
+        .join("mod.rs");
     println!("cargo:rerun-if-changed={}", cpa_mod_path.display());
     let cpa_core_dir = manifest_dir.join("resources").join("cpa-core");
     println!("cargo:rerun-if-changed={}", cpa_core_dir.display());

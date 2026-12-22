@@ -231,7 +231,7 @@ fn get_model_pricing_blocking(
     db.ensure_model_pricing_seeded()?;
     crate::services::model_pricing::sync_local_model_pricing(db)?;
 
-    let conn = crate::database::lock_conn!(db.conn);
+    let conn = crate::database::lock_recovering(&db.conn)?;
 
     // 检查表是否存在
     let table_exists: bool = conn

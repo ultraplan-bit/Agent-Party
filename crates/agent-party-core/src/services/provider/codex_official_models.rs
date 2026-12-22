@@ -1,0 +1,546 @@
+#![cfg_attr(not(test), allow(dead_code))]
+//! Codex 官方做路由、又发布了 Stack 模型时，目录里的官方模型行。
+//!
+//! 写了 `model_catalog_json` 之后 Codex 只认文件里的模型，也不再刷新自己的模型列表
+//! （codex-rs `StaticModelsManager` 忽略刷新策略），所以要把官方模型写全。来源依次是：
+//!
+//! 1. 自己拉的官方列表（`chatgpt.com/backend-api/codex/models`）：唯一在写了目录之后还能
+//!    更新的来源，身份和版本都能核对。按「工作区 ID + 用户身份」分条缓存在
+//!    `~/.agent-party/codex-official-models.json`；
+//! 2. 本机 Codex 自带的列表（`codex debug models --bundled`）：和账号无关，可能缺账号专属
+//!    的模型。
+//!
+//! 不用 `~/.codex/models_cache.json` 里的模型：它是哪个账号写的，Agent Party 证明不了。只取
+//! 它记下的 `client_version`，当作「最近跑过的 Codex 是哪个版本」。
+//!
+//! 服务端按 `client_version` 裁剪列表（报旧了拉不到新模型，GPT-6.2 就是），版本取本机在用的
+//! Codex 里最新的那个（见 [`sources::newest_codex_version`]）。一个来源里没有一条能在模型选择器里选的模型（`visibility`
+//! 都不是 `list`）就不算合格：照写的话官方模型全被藏起来，选择器里只剩第三方的（#8014）。
+//!
+//! 凭据取自操作之后 Codex 实际会用的登录（目标登录，见 `codex_direct`）。托管账号的
+//! token 归 Agent Party 管，照常取；其余登录只读、绝不刷新：refresh token 会轮换，Agent Party
+//! 刷新了，Codex 手里那份就作废，用户会被登出。token 过期或被拒时退回自带列表，等 Codex
+//! 自己刷新。
+//!
+//! 缓存分两个问题：**能不能用**看身份和本机 Codex 版本；**新不新**看 `fetched_at` 是否在
+//! 1 小时内。切换时能用而过期的条目先照用，同时在后台刷新，不在切换锁里等网络；后台另有
+//! 启动时和每 15 分钟一次的检查（`controller::check_codex_official_models`）。
+//!
+//! 刷新存进了变化的列表之后，客户端文件要按它重写。重写可能失败（登录恰好变了、
+//! `config.toml` 暂时解析不了），而缓存这时已经是新的，之后的刷新只会得到 304 或同样的
+//! 列表。所以「客户端落后于缓存」单独记一个标记，重写成功才清掉，每个检查点都看它。
+
+mod sources;
+
+use crate::sync_utils::MutexExt;
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::codex_config::{extract_codex_auth_user_identity, normalize_codex_native_rows};
+use crate::live::engine::DeviceStore;
+use crate::services::subscription::{parse_codex_credentials_json, CredentialStatus};
+
+pub const CACHE_FILENAME: &str = "codex-official-models.json";
+/// 离 `fetched_at` 不到这么久算新的。目录只在 Codex 启动时读，刷新得再勤也要重启才看得到；
+/// 但新模型分批开放时，过期之前拉到的列表一直缺它，用户只能关掉聚合才看得到（GPT-6.2）。
+/// 刷新带 `If-None-Match`，没变时服务端只回 304，短一点代价很小。
+const FRESH_FOR: Duration = Duration::from_secs(60 * 60);
+/// 后台检查的间隔（只读缓存文件；过期了才联网）。
+pub const CHECK_EVERY: Duration = Duration::from_secs(15 * 60);
+/// 取官方列表用的登录。
+#[derive(Clone)]
+pub struct OfficialLogin {
+    /// `<工作区 ID>|<用户身份>`。`tokens.account_id` 是 ChatGPT 工作区 ID，同一工作区的
+    /// 不同用户共用它，单靠它分不出人；用户身份取 id_token 的 `sub`，跨 token 刷新不变。
+    pub identity: String,
+    access_token: String,
+    account_id: String,
+}
+
+impl OfficialLogin {
+    /// 从登录 JSON 取：要有有效的 access token、工作区 ID 和稳定的用户身份。取不到稳定
+    /// 用户身份（没有 id_token，或里面没有 `sub`）时不拉取，和 Codex「身份不可用就不复用
+    /// 缓存」同一取向。
+    pub fn of(auth: &Value) -> Result<Self, OfficialSkip> {
+        let (access_token, account_id, status, _) = parse_codex_credentials_json(&auth.to_string());
+        match status {
+            CredentialStatus::Valid => {}
+            CredentialStatus::Expired => return Err(OfficialSkip::LoginStale),
+            _ => return Err(OfficialSkip::NoLogin),
+        }
+        let access_token = access_token
+            .filter(|token| !token.trim().is_empty())
+            .ok_or(OfficialSkip::NoLogin)?;
+        let account_id = account_id
+            .map(|id| id.trim().to_string())
+            .filter(|id| !id.is_empty())
+            .ok_or(OfficialSkip::LoginIncomplete)?;
+        let user = extract_codex_auth_user_identity(auth).ok_or(OfficialSkip::LoginIncomplete)?;
+        Ok(Self {
+            identity: format!("{account_id}|{user}"),
+            access_token,
+            account_id,
+        })
+    }
+}
+
+/// 一次拉取的结果。
+pub enum Fetch {
+    Models {
+        models: Vec<Value>,
+        etag: Option<String>,
+    },
+    /// 304：列表没变。
+    NotModified,
+    Failed(String),
+}
+
+/// 拉一次官方列表：登录、Codex 版本、上次的 etag。
+pub type FetchFn = dyn Fn(&OfficialLogin, &str, Option<&str>) -> Fetch + Send + Sync;
+
+/// 外部依赖：本机 Codex 版本、官方接口、Codex 自带的列表、时钟。测试里换成假的。
+pub struct Env {
+    pub codex_version: Box<dyn Fn() -> Option<String> + Send + Sync>,
+    pub fetch: Box<FetchFn>,
+    pub bundled: Box<dyn Fn() -> Result<Vec<Value>, BundledSkip> + Send + Sync>,
+    /// Unix 秒。
+    pub now: Box<dyn Fn() -> u64 + Send + Sync>,
+}
+
+fn env_slot() -> &'static Mutex<Option<Arc<Env>>> {
+    static SLOT: OnceLock<Mutex<Option<Arc<Env>>>> = OnceLock::new();
+    SLOT.get_or_init(|| Mutex::new(None))
+}
+
+fn env() -> Arc<Env> {
+    let mut slot = env_slot().lock_recover();
+    slot.get_or_insert_with(|| Arc::new(Env::real())).clone()
+}
+
+#[cfg(test)]
+pub fn set_test_env(env: Env) {
+    *env_slot().lock_recover() = Some(Arc::new(env));
+}
+
+#[cfg(test)]
+pub fn reset_test_env() {
+    *env_slot().lock_recover() = None;
+    CLIENT_BEHIND.store(false, Ordering::SeqCst);
+    *last_source_slot().lock_recover() = None;
+}
+
+/// 缓存里一个身份的条目。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Entry {
+    /// Unix 秒：只按数据本身的年龄判断新旧，和 Agent Party 运行了多久无关。
+    fetched_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    etag: Option<String>,
+    client_version: String,
+    /// 服务端返回的原样（用的时候再补字段、校验）。
+    models: Vec<Value>,
+}
+
+type Cache = BTreeMap<String, Entry>;
+
+/// 缓存文件的读改写只在一个线程里做（切换和后台刷新会同时写）。
+fn cache_lock() -> &'static Mutex<()> {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(()))
+}
+
+fn read_cache() -> Cache {
+    let path = DeviceStore::for_device().file(CACHE_FILENAME);
+    let Ok(bytes) = std::fs::read(&path) else {
+        return Cache::new();
+    };
+    serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+        log::warn!(
+            "Codex 官方模型缓存 {} 无法解析，当作空的: {error}",
+            path.display()
+        );
+        Cache::new()
+    })
+}
+
+fn store_entry(identity: &str, entry: Entry) {
+    let _guard = cache_lock().lock_recover();
+    let mut cache = read_cache();
+    cache.insert(identity.to_string(), entry);
+    let path = DeviceStore::for_device().file(CACHE_FILENAME);
+    if let Err(error) = crate::config::write_json_file_private(&path, &cache) {
+        log::warn!("写入 Codex 官方模型缓存失败: {error}");
+    }
+}
+
+/// 这个身份、这个版本能用的条目。
+fn usable_entry(identity: &str, version: &str) -> Option<Entry> {
+    read_cache()
+        .remove(identity)
+        .filter(|entry| entry.client_version == version)
+}
+
+fn is_fresh(entry: &Entry, now: u64) -> bool {
+    now.saturating_sub(entry.fetched_at) < FRESH_FOR.as_secs()
+}
+
+/// 目录里官方行的来源。
+#[derive(Debug, Clone, PartialEq)]
+pub enum NativeRows {
+    /// 官方列表。`identity` 是取它用的登录：拿写锁后要和实际的目标登录核对。
+    Fetched { identity: String, rows: Vec<Value> },
+    /// Codex 自带的列表：官方列表暂未取到。
+    Bundled { rows: Vec<Value> },
+    /// 两个来源都没有合格数据：不写目录，Stack 模型暂不可用。
+    Unavailable,
+}
+
+impl NativeRows {
+    pub fn rows(&self) -> Option<&[Value]> {
+        match self {
+            Self::Fetched { rows, .. } | Self::Bundled { rows } => Some(rows),
+            Self::Unavailable => None,
+        }
+    }
+
+    pub fn identity(&self) -> Option<&str> {
+        match self {
+            Self::Fetched { identity, .. } => Some(identity),
+            _ => None,
+        }
+    }
+}
+
+/// 没用上官方列表的原因（界面提示和日志用）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OfficialSkip {
+    /// 操作之后 Codex 没有能用的 ChatGPT 登录（没登录、用 API Key 登录、钥匙串读不出、
+    /// 登录只存在内存里）。
+    NoLogin,
+    /// 登录超过 8 天没刷新，access token 多半已过期，等 Codex 自己刷新。
+    LoginStale,
+    /// 登录里缺工作区 ID 或用户身份（`sub`）。
+    LoginIncomplete,
+    /// 拿不到本机 Codex 的版本（PATH 上没有 `codex`，也还没有线程记录）。
+    NoVersion,
+    /// 联网拉取失败（网络、HTTP 错误、被重定向）。
+    FetchFailed,
+    /// 拉到了，但列表不合格（缺必填字段或指令字段）。
+    InvalidList,
+}
+
+impl std::fmt::Display for OfficialSkip {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::NoLogin => "没有能用的 ChatGPT 登录",
+            Self::LoginStale => "登录超过 8 天没有刷新",
+            Self::LoginIncomplete => "登录里缺工作区 ID 或用户身份",
+            Self::NoVersion => "拿不到本机 Codex 的版本",
+            Self::FetchFailed => "拉取失败",
+            Self::InvalidList => "列表不合格",
+        })
+    }
+}
+
+/// 没用上 Codex 自带列表的原因。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BundledSkip {
+    /// 本机找不到 Codex 命令行。
+    NoCli,
+    /// 找到了命令行，但没跑出列表。
+    CliFailed,
+    /// 跑出来了，但不合格或者没有一条能选的模型。
+    NothingUsable,
+}
+
+impl std::fmt::Display for BundledSkip {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::NoCli => "找不到 Codex 命令行",
+            Self::CliFailed => "Codex 命令行没有输出列表",
+            Self::NothingUsable => "列表里没有能用的模型",
+        })
+    }
+}
+
+/// 最近一次切换用的是哪种来源（界面提示用）。没用上的来源带着原因。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NativeSource {
+    Fetched,
+    Bundled(OfficialSkip),
+    Unavailable {
+        official: OfficialSkip,
+        bundled: BundledSkip,
+    },
+    /// 拉到的官方列表里没有一条能选的模型：本机 Codex 太旧，服务端只回了隐藏条目。官方
+    /// 行退回自带列表（也没有能选的就不写目录），界面提示升级 Codex。
+    Outdated,
+}
+
+fn last_source_slot() -> &'static Mutex<Option<NativeSource>> {
+    static SLOT: OnceLock<Mutex<Option<NativeSource>>> = OnceLock::new();
+    SLOT.get_or_init(|| Mutex::new(None))
+}
+
+pub fn last_source() -> Option<NativeSource> {
+    *last_source_slot().lock_recover()
+}
+
+/// 最近一次写目录时官方列表没用上（登录过期、拿不到版本、拉取失败……）。
+fn fell_back_from_official() -> bool {
+    matches!(
+        last_source(),
+        Some(NativeSource::Bundled(_) | NativeSource::Unavailable { .. })
+    )
+}
+
+/// 切换时（拿着切换锁、在写锁之前）按目标登录取官方行。能用而新的条目直接用；能用而
+/// 过期的先照用、后台刷新；没有能用的就联网拉一次（10 秒），拉不到退回自带列表。
+/// `login` 取不到时带着原因，和自带列表的失败原因一起记进 [`last_source`]。
+pub fn rows_for_switch(login: &Result<OfficialLogin, OfficialSkip>) -> NativeRows {
+    let env = env();
+    let official = match login {
+        Ok(login) => official_rows(&env, login),
+        Err(skip) => Err(*skip),
+    };
+    let (rows, source) = match official {
+        Ok(Official::Listed(rows)) => (rows, NativeSource::Fetched),
+        Ok(Official::NothingListed) => (
+            bundled_rows(&env).unwrap_or(NativeRows::Unavailable),
+            NativeSource::Outdated,
+        ),
+        Err(official) => match bundled_rows(&env) {
+            Ok(rows) => {
+                log::warn!("没用上 Codex 官方模型列表（{official}），改用自带列表");
+                (rows, NativeSource::Bundled(official))
+            }
+            Err(bundled) => {
+                log::warn!(
+                    "Codex 模型列表都没取到，聚合的模型暂不可用：官方列表{official}，自带列表{bundled}"
+                );
+                (
+                    NativeRows::Unavailable,
+                    NativeSource::Unavailable { official, bundled },
+                )
+            }
+        },
+    };
+    *last_source_slot().lock_recover() = Some(source);
+    rows
+}
+
+/// 能用的官方列表。
+enum Official {
+    Listed(NativeRows),
+    /// 列表合格，但没有一条能在模型选择器里选（版本太旧时服务端只回隐藏条目）。
+    NothingListed,
+}
+
+/// 至少有一行能在模型选择器里选（Codex 的 `show_in_picker` 就是 `visibility == list`）。
+/// 全是隐藏行的列表写进目录，官方模型在选择器里一个都看不到。
+fn has_listed_model(rows: &[Value]) -> bool {
+    rows.iter()
+        .any(|row| row.get("visibility").and_then(Value::as_str) == Some("list"))
+}
+
+fn official_rows(env: &Env, login: &OfficialLogin) -> Result<Official, OfficialSkip> {
+    let version = (env.codex_version)().ok_or(OfficialSkip::NoVersion)?;
+    let now = (env.now)();
+    let listed = |rows: Vec<Value>| {
+        if has_listed_model(&rows) {
+            Official::Listed(NativeRows::Fetched {
+                identity: login.identity.clone(),
+                rows,
+            })
+        } else {
+            log::warn!("Codex {version} 拉到的官方模型列表里没有可选的模型（Codex 版本过旧），改用自带列表");
+            Official::NothingListed
+        }
+    };
+    if let Some(entry) = usable_entry(&login.identity, &version) {
+        let fresh = is_fresh(&entry, now);
+        if let Some(rows) = normalize_codex_native_rows(entry.models) {
+            if !fresh {
+                // 同一身份、同一版本的旧列表最多少几个新模型，比自带列表准。刷新带的是
+                // 这次的目标登录：切换还没落定，事后重新预测会得到切换前的登录。
+                spawn_refresh(login.clone(), version.clone());
+            }
+            return Ok(listed(rows));
+        }
+        log::warn!("Codex 官方模型缓存里的列表不合格，重新拉取");
+    }
+    match (env.fetch)(login, &version, None) {
+        Fetch::Models { models, etag } => {
+            let rows = normalize_codex_native_rows(models.clone()).ok_or_else(|| {
+                log::warn!("Codex 官方模型列表不合格（缺必填字段或指令字段），改用自带列表");
+                OfficialSkip::InvalidList
+            })?;
+            // 没有可选模型的列表也存：同一版本再拉还是这样，不必每次切换都等网络。
+            store_entry(
+                &login.identity,
+                Entry {
+                    fetched_at: now,
+                    etag,
+                    client_version: version.clone(),
+                    models,
+                },
+            );
+            Ok(listed(rows))
+        }
+        // 没带 etag，不该收到 304。
+        Fetch::NotModified => Err(OfficialSkip::FetchFailed),
+        Fetch::Failed(error) => {
+            log::warn!("拉取 Codex 官方模型列表失败，改用自带列表: {error}");
+            Err(OfficialSkip::FetchFailed)
+        }
+    }
+}
+
+fn bundled_rows(env: &Env) -> Result<NativeRows, BundledSkip> {
+    let rows = (env.bundled)()?;
+    normalize_codex_native_rows(rows)
+        .filter(|rows| has_listed_model(rows))
+        .map(|rows| NativeRows::Bundled { rows })
+        .ok_or(BundledSkip::NothingUsable)
+}
+
+/// 刷新一个身份的条目：一定联网，带 `If-None-Match`。304 只更新 `fetched_at`；失败保留
+/// 旧条目和旧的 `fetched_at`，等下一个检查点再试。返回列表有没有变；变了同时记下客户端
+/// 落后于缓存（见 [`take_client_behind`]）。
+///
+/// 上次写目录时官方列表没用上，这次又取到了，列表没变也记下落后：比如当时 Codex 的登录
+/// 过期，之后它自己刷新了登录，缓存里的旧列表照样是 304，不这样客户端会一直停在自带列表上。
+pub fn refresh(login: &OfficialLogin, version: &str) -> Result<bool, String> {
+    let env = env();
+    let now = (env.now)();
+    let current = usable_entry(&login.identity, version);
+    let etag = current.as_ref().and_then(|entry| entry.etag.clone());
+    match (env.fetch)(login, version, etag.as_deref()) {
+        Fetch::NotModified => {
+            if let Some(entry) = current {
+                store_entry(
+                    &login.identity,
+                    Entry {
+                        fetched_at: now,
+                        ..entry
+                    },
+                );
+                if fell_back_from_official() {
+                    mark_client_behind();
+                }
+            }
+            Ok(false)
+        }
+        Fetch::Models { models, etag } => {
+            if normalize_codex_native_rows(models.clone()).is_none() {
+                return Err("官方模型列表不合格".to_string());
+            }
+            let changed = current.as_ref().map(|entry| &entry.models) != Some(&models);
+            store_entry(
+                &login.identity,
+                Entry {
+                    fetched_at: now,
+                    etag,
+                    client_version: version.to_string(),
+                    models,
+                },
+            );
+            if changed || fell_back_from_official() {
+                mark_client_behind();
+            }
+            Ok(changed)
+        }
+        Fetch::Failed(error) => Err(error),
+    }
+}
+
+/// 后台检查要不要刷新：没有能用的条目，或者条目过期了。只读文件，不联网。
+pub fn needs_refresh(login: &OfficialLogin) -> Option<String> {
+    let env = env();
+    let version = (env.codex_version)()?;
+    match usable_entry(&login.identity, &version) {
+        Some(entry) if is_fresh(&entry, (env.now)()) => None,
+        _ => Some(version),
+    }
+}
+
+/// 后台检查不用刷新时（条目还新，或拿不到版本）调：上次写目录时官方列表没用上，而这个
+/// 登录现在有能用的条目，就记下客户端落后，让检查按它重写。不联网。不补的话要等条目过了
+/// 新鲜期、刷新拿到 304 才重写（见 [`refresh`]），最多晚 1 小时：比如写目录那一刻钥匙串没读
+/// 出来，过一会儿又读得出了。
+pub fn catch_up_after_fallback(login: &OfficialLogin) {
+    if !fell_back_from_official() {
+        return;
+    }
+    let Some(version) = (env().codex_version)() else {
+        return;
+    };
+    let usable = usable_entry(&login.identity, &version)
+        .and_then(|entry| normalize_codex_native_rows(entry.models))
+        .is_some();
+    if usable {
+        mark_client_behind();
+    }
+}
+
+/// 切换时发现条目过期：后台刷新，列表变了就重写 Codex 的客户端文件。
+fn spawn_refresh(login: OfficialLogin, version: String) {
+    std::thread::spawn(move || match refresh(&login, &version) {
+        Ok(true) => after_refresh(),
+        Ok(false) => {}
+        Err(error) => log::warn!("后台刷新 Codex 官方模型列表失败: {error}"),
+    });
+}
+
+fn state_slot() -> &'static OnceLock<crate::store::AppState> {
+    static SLOT: OnceLock<crate::store::AppState> = OnceLock::new();
+    &SLOT
+}
+
+/// 刷新存进了变化的列表，客户端文件还没按它重写成功。只记在进程里：Agent Party 重启时
+/// 接上会强制重写，用的就是新缓存。
+static CLIENT_BEHIND: AtomicBool = AtomicBool::new(false);
+
+pub fn mark_client_behind() {
+    CLIENT_BEHIND.store(true, Ordering::SeqCst);
+}
+
+/// 取走「客户端落后于缓存」的标记。取走后重写失败，用 [`mark_client_behind`] 放回去，
+/// 下一个检查点再试；重写期间又刷新出新列表时标记重新立起，不会丢。
+pub fn take_client_behind() -> bool {
+    CLIENT_BEHIND.swap(false, Ordering::SeqCst)
+}
+
+/// 列表变了：按新列表重算契约，变了就重写目录（用户重启 Codex 后看到新模型）。后台检查
+/// 还没开始时（Agent Party 正在启动）先不写，标记留给第一次检查。
+pub fn after_refresh() {
+    let Some(state) = state_slot().get().cloned() else {
+        return;
+    };
+    crate::runtime::spawn(async move {
+        crate::mode::controller::resync_codex_if_behind(&state).await;
+    });
+}
+
+/// Agent Party 启动时开始后台检查：先查一次，之后每 15 分钟一次。不是「每 1 小时」的
+/// 定时器：从进程启动开始计时的话，每次只运行几小时的用户永远等不到刷新。
+pub fn start_background_checks(state: crate::store::AppState) {
+    let _ = state_slot().set(state.clone());
+    crate::runtime::spawn(async move {
+        loop {
+            crate::mode::controller::check_codex_official_models(&state).await;
+            tokio::time::sleep(CHECK_EVERY).await;
+        }
+    });
+}
+
+#[cfg(test)]
+pub mod testing;
+
+#[cfg(test)]
+mod tests;

@@ -12,6 +12,8 @@ use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 /// 把接上代理的客户端都指回直连（模式和代理路由保留，下次启动再接上），再停止代理。
 /// 客户端不能一直指着代理：开机自启默认关闭，Agent Party 一关客户端就连不上了。
 pub async fn cleanup_before_exit(app_handle: &tauri::AppHandle) {
+    crate::control::server::stop_global();
+    crate::events::clear_sink();
     if let Some(state) = app_handle.try_state::<store::AppState>() {
         crate::mode::controller::detach_all(state.inner()).await;
         if let Err(error) = state.resident_cpa.stop().await {

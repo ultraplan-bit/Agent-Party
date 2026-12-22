@@ -136,8 +136,7 @@ pub async fn set_proxy_client_host(
 }
 
 pub(crate) async fn save_proxy_client_host(state: &AppState, host: &str) -> Result<(), String> {
-    crate::settings::set_proxy_client_host(host)?;
-    crate::mode::controller::resync_routes(state).await
+    crate::mode::controller::save_proxy_client_host(state, host).await
 }
 
 async fn get_pricing_model_source_internal(

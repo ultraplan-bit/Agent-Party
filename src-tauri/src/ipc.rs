@@ -1,15 +1,15 @@
 //! Tauri command registration. Keep command names and order stable.
-use crate::{commands, cpa, tray, tray_panel};
+use crate::{commands, cpa_commands, tray, tray_panel};
 
 pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder.invoke_handler(tauri::generate_handler![
-        cpa::install::get_cpa_core_status,
-        cpa::install::reinstall_cpa_core,
-        cpa::updater::check_latest_cpa_core,
-        cpa::updater::list_cpa_core_versions,
-        cpa::updater::get_cpa_core_install_task,
-        cpa::updater::cancel_cpa_core_install,
-        cpa::updater::install_cpa_core_version,
+        cpa_commands::get_cpa_core_status,
+        cpa_commands::reinstall_cpa_core,
+        cpa_commands::check_latest_cpa_core,
+        cpa_commands::list_cpa_core_versions,
+        cpa_commands::get_cpa_core_install_task,
+        cpa_commands::cancel_cpa_core_install,
+        cpa_commands::install_cpa_core_version,
         commands::get_cpa_resident_status,
         commands::restart_cpa_resident,
         commands::get_cpa_resident_logs,
