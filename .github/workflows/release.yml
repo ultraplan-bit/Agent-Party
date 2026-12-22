@@ -227,7 +227,7 @@ jobs:
           # e.g., v3.5.0；手动干跑时是分支名，斜杠会被当成目录，换成 -
           $VERSION = $env:GITHUB_REF_NAME -replace '/', '-'
           $isArm64 = $env:WINDOWS_RELEASE_ARCH -eq 'arm64'
-          $targetRoot = if ($isArm64) { 'src-tauri/target/aarch64-pc-windows-msvc/release' } else { 'src-tauri/target/release' }
+          $targetRoot = if ($isArm64) { 'target/aarch64-pc-windows-msvc/release' } else { 'target/release' }
           $assetSuffix = if ($isArm64) { '-arm64' } else { '' }
 
           # 仅打包 MSI 安装器 + .sig（用于 Updater）
@@ -267,11 +267,11 @@ jobs:
 
           # 绿色版（portable）：仅可执行文件打 zip（不参与 Updater）
           $exeCandidates = if ($isArm64) {
-            @('src-tauri/target/aarch64-pc-windows-msvc/release/agent-party.exe')
+            @('target/aarch64-pc-windows-msvc/release/agent-party.exe')
           } else {
             @(
-              'src-tauri/target/release/agent-party.exe',
-              'src-tauri/target/x86_64-pc-windows-msvc/release/agent-party.exe'
+              'target/release/agent-party.exe',
+              'target/x86_64-pc-windows-msvc/release/agent-party.exe'
             )
           }
           $exePath = $exeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -316,7 +316,7 @@ jobs:
           VERSION="${GITHUB_REF_NAME//\//-}"
           ARCH="${{ matrix.arch || 'x86_64' }}"
           # Updater artifact: AppImage（含对应 .sig）
-          APPIMAGE=$(find src-tauri/target/release/bundle -name "*.AppImage" | head -1 || true)
+          APPIMAGE=$(find target/release/bundle -name "*.AppImage" | head -1 || true)
           if [ -z "$APPIMAGE" ]; then
             echo "❌ No AppImage found under target/release/bundle" >&2
             exit 1
@@ -330,7 +330,7 @@ jobs:
           cp "$APPIMAGE.sig" "release-assets/$NEW_APPIMAGE.sig"
           echo "AppImage copied: $NEW_APPIMAGE"
           # 额外上传 .deb（用于 Debian/Ubuntu 自动更新）
-          DEB=$(find src-tauri/target/release/bundle -name "*.deb" | head -1 || true)
+          DEB=$(find target/release/bundle -name "*.deb" | head -1 || true)
           if [ -z "$DEB" ]; then
             echo "❌ No .deb found under target/release/bundle" >&2
             exit 1
@@ -344,7 +344,7 @@ jobs:
           cp "$DEB.sig" "release-assets/$NEW_DEB.sig"
           echo "Deb package copied: $NEW_DEB"
           # 额外上传 .rpm（用于 Fedora/RHEL/openSUSE 等自动更新）
-          RPM=$(find src-tauri/target/release/bundle -name "*.rpm" | head -1 || true)
+          RPM=$(find target/release/bundle -name "*.rpm" | head -1 || true)
           if [ -z "$RPM" ]; then
             echo "❌ No .rpm found under target/release/bundle" >&2
             exit 1
@@ -381,8 +381,8 @@ jobs:
         if: always()
         shell: bash
         run: |
-          echo "Listing bundles in src-tauri/target..."
-          find src-tauri/target -maxdepth 4 -type f -name "*.*" 2>/dev/null || true
+          echo "Listing bundles in target..."
+          find target -maxdepth 4 -type f -name "*.*" 2>/dev/null || true
 
   # macOS 两个架构分两台机器同时编译（以前在一台机器上串行），再由 macos-release 合并签名。
   # 编译不需要任何 secret；挂 release environment 只是为了和其它平台在开头一起批准一次。
@@ -446,7 +446,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: macos-binary-${{ matrix.target }}
-          path: src-tauri/target/${{ matrix.target }}/release/agent-party
+          path: target/${{ matrix.target }}/release/agent-party
           if-no-files-found: error
           retention-days: 1
 
@@ -557,7 +557,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          out=src-tauri/target/universal-apple-darwin/release
+          out=target/universal-apple-darwin/release
           mkdir -p "$out"
           lipo -create -output "$out/agent-party" \
             macos-binaries/macos-binary-aarch64-apple-darwin/agent-party \
@@ -694,10 +694,10 @@ jobs:
           # Locate bundle artifacts
           TAR_GZ=""; APP_PATH=""
           for path in \
-            "src-tauri/target/universal-apple-darwin/release/bundle/macos" \
-            "src-tauri/target/aarch64-apple-darwin/release/bundle/macos" \
-            "src-tauri/target/x86_64-apple-darwin/release/bundle/macos" \
-            "src-tauri/target/release/bundle/macos"; do
+            "target/universal-apple-darwin/release/bundle/macos" \
+            "target/aarch64-apple-darwin/release/bundle/macos" \
+            "target/x86_64-apple-darwin/release/bundle/macos" \
+            "target/release/bundle/macos"; do
             if [ -d "$path" ]; then
               [ -z "$TAR_GZ" ]   && TAR_GZ=$(find "$path" -maxdepth 1 -name "*.tar.gz" -type f | head -1 || true)
               [ -z "$APP_PATH" ] && APP_PATH=$(find "$path" -maxdepth 1 -name "*.app" -type d | head -1 || true)
@@ -853,10 +853,10 @@ jobs:
           # Verify .app (from Tauri bundle)
           APP_PATH=""
           for path in \
-            "src-tauri/target/universal-apple-darwin/release/bundle/macos" \
-            "src-tauri/target/aarch64-apple-darwin/release/bundle/macos" \
-            "src-tauri/target/x86_64-apple-darwin/release/bundle/macos" \
-            "src-tauri/target/release/bundle/macos"; do
+            "target/universal-apple-darwin/release/bundle/macos" \
+            "target/aarch64-apple-darwin/release/bundle/macos" \
+            "target/x86_64-apple-darwin/release/bundle/macos" \
+            "target/release/bundle/macos"; do
             if [ -d "$path" ]; then
               [ -z "$APP_PATH" ] && APP_PATH=$(find "$path" -maxdepth 1 -name "*.app" -type d | head -1 || true)
             fi
@@ -905,8 +905,8 @@ jobs:
         if: always()
         shell: bash
         run: |
-          echo "Listing bundles in src-tauri/target..."
-          find src-tauri/target -maxdepth 4 -type f -name "*.*" 2>/dev/null || true
+          echo "Listing bundles in target..."
+          find target -maxdepth 4 -type f -name "*.*" 2>/dev/null || true
 
       - name: Clean up Apple signing keychain
         if: always()
