@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useId,
   useMemo,
   useState,
   type Dispatch,
@@ -15,23 +14,17 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import type { FetchedModel } from "@/lib/api/model-fetch";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { HelpTip } from "@/components/ui/help-tip";
-import { Input } from "@/components/ui/input";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  hasClaudeOneMMarker,
-  setClaudeOneMMarker,
-  stripClaudeOneMMarker,
-} from "@/components/providers/forms/hooks/useModelState";
+  buildUnifiedClaudeUpdate,
+  CPA_CLAUDE_ENV_KEYS,
+  CPA_CLAUDE_ROLE_MODEL_KEYS,
+  CpaClaudeRoleModels,
+  isClaudeUnifiedModelConfig,
+} from "@/components/providers/mode/CpaClaudeRoleModels";
 import type { ProfileConfig } from "@/lib/api/profiles";
 import {
   useCpaApiKeyGroups,
@@ -42,38 +35,6 @@ import {
 } from "@/lib/query/cpa";
 import { cn } from "@/lib/utils";
 import { SURFACE_CARD_CLASS } from "@/lib/layout";
-
-const PROJECT_CLAUDE_TIER_FIELDS: ReadonlyArray<{
-  envKey: string;
-  label: string;
-  placeholder: string;
-}> = [
-  {
-    envKey: "ANTHROPIC_DEFAULT_OPUS_MODEL",
-    label: "Opus 档位",
-    placeholder: "例如 claude-opus-4-6",
-  },
-  {
-    envKey: "ANTHROPIC_DEFAULT_SONNET_MODEL",
-    label: "Sonnet 档位",
-    placeholder: "例如 claude-sonnet-4-6",
-  },
-  {
-    envKey: "ANTHROPIC_DEFAULT_HAIKU_MODEL",
-    label: "Haiku 档位",
-    placeholder: "例如 claude-haiku-4-5",
-  },
-  {
-    envKey: "ANTHROPIC_DEFAULT_FABLE_MODEL",
-    label: "Fable 档位",
-    placeholder: "例如 claude-fable-5-2",
-  },
-  {
-    envKey: "CLAUDE_CODE_SUBAGENT_MODEL",
-    label: "子代理模型",
-    placeholder: "可选，用于子代理任务",
-  },
-];
 
 interface ProjectCpaGatewaySectionProps {
   config: ProfileConfig;
@@ -89,7 +50,6 @@ export function ProjectCpaGatewaySection({
   setConfig,
 }: ProjectCpaGatewaySectionProps) {
   const { t } = useTranslation();
-  const datalistId = useId();
 
   const resident = useCpaResidentStatus(true);
   const serverConfig = useCpaResidentServerConfig(true);
@@ -102,6 +62,7 @@ export function ProjectCpaGatewaySection({
 
   const [channelPrefix, setChannelPrefix] = useState("");
   const [prefixTouched, setPrefixTouched] = useState(false);
+  const [syncVersion, setSyncVersion] = useState(0);
 
   const targetAddressLabel = isRemote
     ? resident.data?.remoteUrl ||
@@ -140,8 +101,8 @@ export function ProjectCpaGatewaySection({
     if (prefixTouched || prefixedChannels.length === 0) return;
     const candidates = [
       config.model,
-      ...PROJECT_CLAUDE_TIER_FIELDS.map(
-        (field) => config.modelSettings[field.envKey] ?? "",
+      ...CPA_CLAUDE_ROLE_MODEL_KEYS.map(
+        (envKey) => config.modelSettings[envKey] ?? "",
       ),
     ];
     for (const raw of candidates) {
@@ -184,6 +145,15 @@ export function ProjectCpaGatewaySection({
     return allModels;
   }, [allModels, channelPrefix]);
 
+  const fetchedModels = useMemo<FetchedModel[]>(
+    () =>
+      filteredModels.map((item) => ({
+        id: item.id,
+        ownedBy: item.ownedBy ?? null,
+      })),
+    [filteredModels],
+  );
+
   const applyPrefixToModel = (rawModel: string, prefix: string): string => {
     const trimmed = rawModel.trim();
     if (!trimmed) return "";
@@ -201,9 +171,21 @@ export function ProjectCpaGatewaySection({
     setChannelPrefix(nextPrefix);
     setConfig((current) => {
       if (!current.model.trim()) return current;
+      const nextModel = applyPrefixToModel(current.model, nextPrefix);
+      if (isClaudeUnifiedModelConfig(current.model, current.modelSettings)) {
+        const updated = buildUnifiedClaudeUpdate(
+          nextModel,
+          current.modelSettings,
+        );
+        return {
+          ...current,
+          model: updated.model,
+          modelSettings: updated.envModels,
+        };
+      }
       return {
         ...current,
-        model: applyPrefixToModel(current.model, nextPrefix),
+        model: nextModel,
       };
     });
   };
@@ -211,10 +193,11 @@ export function ProjectCpaGatewaySection({
   const handleClearModels = () => {
     setPrefixTouched(true);
     setChannelPrefix("");
+    setSyncVersion((v) => v + 1);
     setConfig((current) => {
       const nextSettings = { ...current.modelSettings };
-      for (const field of PROJECT_CLAUDE_TIER_FIELDS) {
-        nextSettings[field.envKey] = "";
+      for (const envKey of CPA_CLAUDE_ENV_KEYS) {
+        nextSettings[envKey] = "";
       }
       return {
         ...current,
@@ -227,53 +210,9 @@ export function ProjectCpaGatewaySection({
   const hasAnyModelOverride =
     Boolean(config.model.trim()) ||
     Boolean(channelPrefix.trim()) ||
-    PROJECT_CLAUDE_TIER_FIELDS.some((field) =>
-      Boolean((config.modelSettings[field.envKey] ?? "").trim()),
+    CPA_CLAUDE_ENV_KEYS.some((envKey) =>
+      Boolean((config.modelSettings[envKey] ?? "").trim()),
     );
-
-  const applyClaudeModelInput = (nextText: string, prevValue: string): string => {
-    if (hasClaudeOneMMarker(nextText)) {
-      return setClaudeOneMMarker(nextText, true);
-    }
-    if (hasClaudeOneMMarker(prevValue)) {
-      return nextText.trim() ? setClaudeOneMMarker(nextText, true) : "";
-    }
-    return nextText;
-  };
-
-  const primaryModelBase = stripClaudeOneMMarker(config.model);
-  const primaryUsesOneM = hasClaudeOneMMarker(config.model);
-
-  const filledProjectModels = [
-    config.model,
-    ...PROJECT_CLAUDE_TIER_FIELDS.map(
-      (field) => config.modelSettings[field.envKey] ?? "",
-    ),
-  ].filter((value) => stripClaudeOneMMarker(value).trim().length > 0);
-  const projectHasAnyFilled = filledProjectModels.length > 0;
-  const projectAllOneM =
-    projectHasAnyFilled &&
-    filledProjectModels.every((value) => hasClaudeOneMMarker(value));
-
-  const handleToggleAllOneM = (enable: boolean) => {
-    setConfig((current) => {
-      const nextModel = stripClaudeOneMMarker(current.model).trim()
-        ? setClaudeOneMMarker(current.model, enable)
-        : current.model;
-      const nextSettings = { ...current.modelSettings };
-      for (const field of PROJECT_CLAUDE_TIER_FIELDS) {
-        const val = current.modelSettings[field.envKey] ?? "";
-        if (stripClaudeOneMMarker(val).trim()) {
-          nextSettings[field.envKey] = setClaudeOneMMarker(val, enable);
-        }
-      }
-      return {
-        ...current,
-        model: nextModel,
-        modelSettings: nextSettings,
-      };
-    });
-  };
 
   return (
     <div className="space-y-4">
@@ -380,16 +319,30 @@ export function ProjectCpaGatewaySection({
               })}
             </HelpTip>
           </div>
-          {residentRunning && (
-            <Badge variant="secondary" className="text-badge">
-              {modelsQuery.isPending
-                ? t("common.loading")
-                : t("cpaGateway.modelCount", {
-                    count: allModels.length,
-                    defaultValue: `CPA 可用模型：${allModels.length}`,
-                  })}
-            </Badge>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {residentRunning && (
+              <Badge variant="secondary" className="text-badge">
+                {modelsQuery.isPending
+                  ? t("common.loading")
+                  : t("cpaGateway.modelCount", {
+                      count: allModels.length,
+                      defaultValue: `CPA 可用模型：${allModels.length}`,
+                    })}
+              </Badge>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={!hasAnyModelOverride}
+              onClick={handleClearModels}
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("cpaGateway.clearModels", {
+                defaultValue: "清空覆盖（走默认）",
+              })}
+            </Button>
+          </div>
         </div>
 
         {/* Channel prefix quick selector */}
@@ -437,252 +390,25 @@ export function ProjectCpaGatewaySection({
           </div>
         )}
 
-        {/* Primary model input + live CPA model selector */}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <label
-              htmlFor="project-cpa-model"
-              className="block text-caption font-medium text-fg-1"
-            >
-              {t("cpaGateway.defaultModelLabel", {
-                defaultValue: "默认模型（留空跟随客户端默认）",
-              })}
-            </label>
-            <div className="flex items-center gap-2">
-              <Input
-                id="project-cpa-model"
-                list={datalistId}
-                value={primaryModelBase}
-                onChange={(e) => {
-                  const rawInput = e.target.value;
-                  setConfig((current) => ({
-                    ...current,
-                    model: applyClaudeModelInput(rawInput, current.model),
-                  }));
-                }}
-                placeholder={
-                  channelPrefix
-                    ? `${channelPrefix}/claude-sonnet-4-6`
-                    : t("cpaGateway.defaultModelPlaceholder", {
-                        defaultValue: "例如 claude-sonnet-4-6 或 prefix/model",
-                      })
-                }
-                className="min-w-0 flex-1 font-mono"
-              />
-              <label
-                className={cn(
-                  "flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-subtle/60 px-2.5 text-xs font-medium text-fg-2",
-                  !primaryModelBase.trim() && "cursor-not-allowed opacity-50",
-                )}
-                title={
-                  primaryModelBase.trim()
-                    ? t("providerForm.modelOneMHeader", {
-                        defaultValue: "声明支持 1M",
-                      })
-                    : t("cpaGateway.oneMNeedsModel", {
-                        defaultValue: "请先选择或输入模型",
-                      })
-                }
-              >
-                <Checkbox
-                  aria-label={`ANTHROPIC_MODEL ${t("providerForm.modelOneMLabel", { defaultValue: "1M" })}`}
-                  checked={primaryUsesOneM}
-                  disabled={!primaryModelBase.trim()}
-                  onCheckedChange={(checked) => {
-                    const base = stripClaudeOneMMarker(config.model).trim();
-                    if (!base) return;
-                    setConfig((current) => ({
-                      ...current,
-                      model: setClaudeOneMMarker(base, checked === true),
-                    }));
-                  }}
-                />
-                <span>
-                  {t("providerForm.modelOneMLabel", { defaultValue: "1M" })}
-                </span>
-              </label>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor="project-cpa-model-pick"
-              className="block text-caption font-medium text-fg-1"
-            >
-              {t("cpaGateway.quickPickModel", {
-                defaultValue: "从 CPA /v1/models 快速填入",
-              })}
-            </label>
-            <Select
-              value=""
-              disabled={!residentRunning || filteredModels.length === 0}
-              onValueChange={(picked) => {
-                if (!picked) return;
-                setConfig((current) => ({
-                  ...current,
-                  model: hasClaudeOneMMarker(current.model)
-                    ? setClaudeOneMMarker(picked, true)
-                    : picked,
-                }));
-              }}
-            >
-              <SelectTrigger id="project-cpa-model-pick">
-                <SelectValue
-                  placeholder={
-                    modelsQuery.isPending
-                      ? t("common.loading")
-                      : filteredModels.length > 0
-                        ? t("cpaGateway.pickFromList", {
-                            count: filteredModels.length,
-                            defaultValue: `选择可用模型（${filteredModels.length} 个）...`,
-                          })
-                        : t("cpaGateway.noModelsYet", {
-                            defaultValue:
-                              "暂无可用模型（请先在 CPA 添加并启用渠道或 OAuth 账号）",
-                          })
-                  }
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {filteredModels.map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
-                    {item.ownedBy ? `${item.id} (${item.ownedBy})` : item.id}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        <datalist id={datalistId}>
-          {filteredModels.map((item) => (
-            <option key={item.id} value={item.id} />
-          ))}
-        </datalist>
-
-        {/* Claude Code tier overrides */}
-        <div className="space-y-2.5 border-t border-border pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-caption font-medium text-fg-1">
-              {t("cpaGateway.claudeTiersTitle", {
-                defaultValue: "Claude Code 档位模型覆盖（可选）",
-              })}
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button
-                type="button"
-                size="compact"
-                variant={projectAllOneM ? "secondary" : "outline"}
-                disabled={!projectHasAnyFilled}
-                onClick={() => handleToggleAllOneM(!projectAllOneM)}
-              >
-                {projectAllOneM
-                  ? t("cpaGateway.disableAllOneM", {
-                      defaultValue: "全部关闭 1M",
-                    })
-                  : t("cpaGateway.enableAllOneM", {
-                      defaultValue: "一键开启 1M",
-                    })}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={!hasAnyModelOverride}
-                onClick={handleClearModels}
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("cpaGateway.clearModels", {
-                  defaultValue: "清空覆盖（走默认）",
-                })}
-              </Button>
-            </div>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {PROJECT_CLAUDE_TIER_FIELDS.map((field) => {
-              const rawVal = config.modelSettings[field.envKey] ?? "";
-              const baseVal = stripClaudeOneMMarker(rawVal);
-              const usesOneM = hasClaudeOneMMarker(rawVal);
-              return (
-                <div key={field.envKey} className="space-y-1">
-                  <label
-                    htmlFor={`project-cpa-${field.envKey}`}
-                    className="block text-caption text-fg-2"
-                  >
-                    {field.label}{" "}
-                    <span className="font-mono text-[10px] text-fg-3">
-                      {field.envKey}
-                    </span>
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      id={`project-cpa-${field.envKey}`}
-                      list={datalistId}
-                      value={baseVal}
-                      onChange={(e) => {
-                        const rawInput = e.target.value;
-                        setConfig((current) => ({
-                          ...current,
-                          modelSettings: {
-                            ...current.modelSettings,
-                            [field.envKey]: applyClaudeModelInput(
-                              rawInput,
-                              current.modelSettings[field.envKey] ?? "",
-                            ),
-                          },
-                        }));
-                      }}
-                      placeholder={
-                        channelPrefix ? `${channelPrefix}/...` : field.placeholder
-                      }
-                      className="min-w-0 flex-1 font-mono text-caption"
-                    />
-                    <label
-                      className={cn(
-                        "flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-subtle/60 px-2.5 text-xs font-medium text-fg-2",
-                        !baseVal.trim() && "cursor-not-allowed opacity-50",
-                      )}
-                      title={
-                        baseVal.trim()
-                          ? t("providerForm.modelOneMHeader", {
-                              defaultValue: "声明支持 1M",
-                            })
-                          : t("cpaGateway.oneMNeedsModel", {
-                              defaultValue: "请先选择或输入模型",
-                            })
-                      }
-                    >
-                      <Checkbox
-                        aria-label={`${field.envKey} ${t("providerForm.modelOneMLabel", { defaultValue: "1M" })}`}
-                        checked={usesOneM}
-                        disabled={!baseVal.trim()}
-                        onCheckedChange={(checked) => {
-                          const base = stripClaudeOneMMarker(rawVal).trim();
-                          if (!base) return;
-                          setConfig((current) => ({
-                            ...current,
-                            modelSettings: {
-                              ...current.modelSettings,
-                              [field.envKey]: setClaudeOneMMarker(
-                                base,
-                                checked === true,
-                              ),
-                            },
-                          }));
-                        }}
-                      />
-                      <span>
-                        {t("providerForm.modelOneMLabel", {
-                          defaultValue: "1M",
-                        })}
-                      </span>
-                    </label>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <CpaClaudeRoleModels
+          idPrefix="project-cpa"
+          primaryModel={config.model}
+          envModels={config.modelSettings}
+          channelPrefix={channelPrefix}
+          fetchedModels={fetchedModels}
+          isLoadingModels={residentRunning && modelsQuery.isPending}
+          syncVersion={syncVersion}
+          onUpdate={(next) => {
+            setConfig((current) => ({
+              ...current,
+              model: next.model,
+              modelSettings: {
+                ...current.modelSettings,
+                ...next.envModels,
+              },
+            }));
+          }}
+        />
       </div>
 
       {/* Read-only CPA Upstream Pool Overview */}

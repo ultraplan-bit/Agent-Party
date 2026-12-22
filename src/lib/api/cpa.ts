@@ -254,6 +254,9 @@ export interface CpaAgentRouteConfig {
   envModels?: Record<string, string>;
   modelContextWindow?: number | null;
   modelAutoCompactTokenLimit?: number | null;
+  modelReasoningEffort?: string | null;
+  planModeReasoningEffort?: string | null;
+  reviewModel?: string | null;
 }
 
 export interface CpaApiKeyEntry {

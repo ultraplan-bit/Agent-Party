@@ -28,9 +28,13 @@ const SETTING_KEY_PREFIX: &str = "cpa_agent_route_config:";
 
 const ALLOWED_CLAUDE_ENV_MODEL_KEYS: &[&str] = &[
     "ANTHROPIC_DEFAULT_OPUS_MODEL",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME",
     "ANTHROPIC_DEFAULT_SONNET_MODEL",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME",
     "ANTHROPIC_DEFAULT_FABLE_MODEL",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME",
     "ANTHROPIC_SMALL_FAST_MODEL",
     "CLAUDE_CODE_SUBAGENT_MODEL",
 ];
@@ -64,6 +68,15 @@ pub struct CpaAgentRouteConfig {
     /// Optional Codex auto-compact token limit (`model_auto_compact_token_limit`, e.g. `900000`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_auto_compact_token_limit: Option<u64>,
+    /// Optional Codex main reasoning effort (`model_reasoning_effort`, e.g. `low`, `medium`, `high`, `xhigh`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_reasoning_effort: Option<String>,
+    /// Optional Codex Plan mode reasoning effort (`plan_mode_reasoning_effort`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan_mode_reasoning_effort: Option<String>,
+    /// Optional Codex auto-review model (`review_model`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_model: Option<String>,
 }
 
 fn non_empty_trimmed(raw: Option<String>) -> Option<String> {
@@ -93,6 +106,9 @@ impl CpaAgentRouteConfig {
         }
         let model_context_window = self.model_context_window.filter(|&v| v > 0);
         let model_auto_compact_token_limit = self.model_auto_compact_token_limit.filter(|&v| v > 0);
+        let model_reasoning_effort = non_empty_trimmed(self.model_reasoning_effort);
+        let plan_mode_reasoning_effort = non_empty_trimmed(self.plan_mode_reasoning_effort);
+        let review_model = non_empty_trimmed(self.review_model);
         Self {
             model,
             models,
@@ -100,6 +116,9 @@ impl CpaAgentRouteConfig {
             env_models,
             model_context_window,
             model_auto_compact_token_limit,
+            model_reasoning_effort,
+            plan_mode_reasoning_effort,
+            review_model,
         }
     }
 
@@ -193,6 +212,21 @@ pub fn build_cpa_managed_provider(app: &AppType, cfg: &CpaAgentRouteConfig) -> P
             if let Some(model) = cfg.model.as_deref() {
                 if let Ok(escaped) = serde_json::to_string(model) {
                     toml.push_str(&format!("model = {escaped}\n"));
+                }
+            }
+            if let Some(review) = cfg.review_model.as_deref() {
+                if let Ok(escaped) = serde_json::to_string(review) {
+                    toml.push_str(&format!("review_model = {escaped}\n"));
+                }
+            }
+            if let Some(effort) = cfg.model_reasoning_effort.as_deref() {
+                if let Ok(escaped) = serde_json::to_string(effort) {
+                    toml.push_str(&format!("model_reasoning_effort = {escaped}\n"));
+                }
+            }
+            if let Some(plan_effort) = cfg.plan_mode_reasoning_effort.as_deref() {
+                if let Ok(escaped) = serde_json::to_string(plan_effort) {
+                    toml.push_str(&format!("plan_mode_reasoning_effort = {escaped}\n"));
                 }
             }
             if let Some(window) = cfg.model_context_window {
@@ -604,11 +638,16 @@ mod tests {
                         "ANTHROPIC_DEFAULT_OPUS_MODEL".into(),
                         " team/claude-opus-4-6[1m] ".into(),
                     ),
+                    (
+                        "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME".into(),
+                        " Claude Opus ".into(),
+                    ),
                     ("ANTHROPIC_BASE_URL".into(), "https://evil.example".into()),
                     ("ANTHROPIC_DEFAULT_HAIKU_MODEL".into(), "   ".into()),
                 ]),
                 model_context_window: Some(0),
                 model_auto_compact_token_limit: Some(0),
+                ..Default::default()
             },
         )
         .unwrap();
@@ -621,10 +660,16 @@ mod tests {
         assert_eq!(saved.channel_prefix.as_deref(), Some("team"));
         assert_eq!(
             saved.env_models,
-            BTreeMap::from([(
-                "ANTHROPIC_DEFAULT_OPUS_MODEL".into(),
-                "team/claude-opus-4-6[1m]".into()
-            )])
+            BTreeMap::from([
+                (
+                    "ANTHROPIC_DEFAULT_OPUS_MODEL".into(),
+                    "team/claude-opus-4-6[1m]".into()
+                ),
+                (
+                    "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME".into(),
+                    "Claude Opus".into()
+                ),
+            ])
         );
         assert_eq!(saved.model_context_window, None);
         assert_eq!(saved.model_auto_compact_token_limit, None);
@@ -683,16 +728,28 @@ mod tests {
                 model: Some("gpt-5.4".into()),
                 model_context_window: Some(1_000_000),
                 model_auto_compact_token_limit: Some(900_000),
+                model_reasoning_effort: Some("high".into()),
+                plan_mode_reasoning_effort: Some("xhigh".into()),
+                review_model: Some("gpt-5.4-mini".into()),
                 ..Default::default()
             },
         )
         .unwrap();
         assert_eq!(saved.model_context_window, Some(1_000_000));
         assert_eq!(saved.model_auto_compact_token_limit, Some(900_000));
+        assert_eq!(saved.model_reasoning_effort.as_deref(), Some("high"));
+        assert_eq!(saved.plan_mode_reasoning_effort.as_deref(), Some("xhigh"));
+        assert_eq!(saved.review_model.as_deref(), Some("gpt-5.4-mini"));
 
         let provider = build_cpa_managed_provider(&AppType::Codex, &saved);
         let toml = provider.settings_config["config"].as_str().unwrap();
         assert!(toml.contains("model = \"gpt-5.4\""), "{toml}");
+        assert!(toml.contains("review_model = \"gpt-5.4-mini\""), "{toml}");
+        assert!(toml.contains("model_reasoning_effort = \"high\""), "{toml}");
+        assert!(
+            toml.contains("plan_mode_reasoning_effort = \"xhigh\""),
+            "{toml}"
+        );
         assert!(toml.contains("model_context_window = 1000000"), "{toml}");
         assert!(
             toml.contains("model_auto_compact_token_limit = 900000"),

@@ -28,10 +28,7 @@ import { extractErrorMessage } from "@/utils/errorUtils";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
 import { AgentConnectionStatus } from "@/components/shell/AgentConnectionStatus";
-import {
-  AgentProfileBar,
-  AgentProfileContextTrigger,
-} from "@/components/profiles/AgentProfileBar";
+import { AgentProfileBar } from "@/components/profiles/AgentProfileBar";
 import { PageSubHeader } from "@/components/ui/page-sub-header";
 import {
   ProfileCreateForm,
@@ -324,30 +321,6 @@ export function AgentPage({
         activeApp === "openclaw" || activeApp === "hermes" || modeAppId
           ? undefined
           : appPageName
-      }
-      context={
-        hasProfiles ? (
-          <AgentProfileContextTrigger
-            activeApp={activeApp}
-            providers={workspace.providers}
-            target={profileTarget}
-            selectedProfileId={selectedProfileId}
-            selectedProjectPath={selectedProjectPath}
-            selectionDisabled={profileInteractionBlocked || !profileContextReady}
-            onTargetChange={changeProfileTarget}
-            onSelectProfile={selectProfileDraft}
-            onSelectProject={selectProfileProject}
-            onAddProject={addProfileProject}
-            onCreateProfile={startProfileCreation}
-            onBeforeProfileChange={guardProfileChange}
-            projectAdding={projectMutation.isPending}
-            triggerRef={
-              !selectedProfileId && profileTarget === "global"
-                ? createButtonRef
-                : undefined
-            }
-          />
-        ) : undefined
       }
       actions={
         <>
@@ -880,6 +853,28 @@ export function AgentPage({
         onBeforeProfileChange={guardProfileChange}
         projectAdding={projectMutation.isPending}
       />
+      {!hasProfiles && (
+        <div className={cn(WORKSPACE_CONTAINER_CLASS, "shrink-0 pt-1.5")}>
+          <div
+            role="region"
+            aria-label={t("agentWorkspace.globalConfig")}
+            title={t("agentWorkspace.globalConfigHint")}
+            className="flex min-h-8 flex-wrap items-center gap-2 rounded-[9px] border border-border/55 bg-subtle/45 px-2.5 py-1 text-body dark:border-white/[0.06]"
+          >
+            <span className="flex items-center gap-1.5 text-caption font-medium text-fg-2">
+              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("agentWorkspace.globalConfig")}
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-caption text-fg-2">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 shrink-0 rounded-full bg-success"
+              />
+              {t("profiles.context.liveGlobal")}
+            </span>
+          </div>
+        </div>
+      )}
       {renderAppSegments()}
       {hasProfiles &&
         (Boolean(selectedProfile) || profileTarget === "project") &&

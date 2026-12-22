@@ -743,11 +743,9 @@ describe("App integration with MSW", () => {
     renderApp(App);
     expect(await screen.findByTestId("provider-list")).toBeInTheDocument();
     expect(screen.queryByTestId("profile-context")).toBeNull();
-    const profileTrigger = screen.getByRole("button", {
-      name: "profiles.context.title",
-    });
-    expect(profileTrigger).toBeInTheDocument();
-    fireEvent.click(profileTrigger);
+    expect(
+      screen.getByRole("region", { name: "profiles.context.title" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "profiles.createFromCurrent" }),
     ).toBeInTheDocument();
@@ -762,7 +760,7 @@ describe("App integration with MSW", () => {
       await screen.findByText("profiles.context.projectProfileRequired"),
     ).toBeVisible();
     fireEvent.click(
-      screen.getAllByRole("button", { name: "profiles.scope.global" })[0],
+      screen.getByRole("button", { name: "profiles.scope.global" }),
     );
     expect(await screen.findByTestId("provider-list")).toBeInTheDocument();
 
@@ -790,7 +788,7 @@ describe("App integration with MSW", () => {
     fireEvent.click(sidebarApp("Claude Code"));
     expect(await screen.findByTestId("provider-list")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "profiles.context.title" }),
+      screen.getByRole("button", { name: "profiles.createFromCurrent" }),
     ).toBeInTheDocument();
     expect(getSettings().visibleApps).toEqual(originalVisibility);
   });
@@ -799,10 +797,6 @@ describe("App integration with MSW", () => {
     setSettings({ firstRunNoticeConfirmed: true });
     renderApp(App);
     await screen.findByTestId("provider-list");
-    const trigger = () =>
-      screen.getByRole("button", { name: "profiles.context.title" });
-    await waitFor(() => expect(trigger()).toBeEnabled());
-    fireEvent.click(trigger());
     const create = () =>
       screen.getByRole("button", { name: "profiles.createFromCurrent" });
     await waitFor(() => expect(create()).toBeEnabled());
@@ -820,7 +814,7 @@ describe("App integration with MSW", () => {
       within(form).getByRole("button", { name: "common.cancel" }),
     );
 
-    await waitFor(() => expect(trigger()).toHaveFocus());
+    await waitFor(() => expect(create()).toHaveFocus());
     expect(screen.getByTestId("provider-list")).toBeVisible();
   });
 
@@ -828,11 +822,6 @@ describe("App integration with MSW", () => {
     setSettings({ firstRunNoticeConfirmed: true });
     renderApp(App);
     await screen.findByTestId("provider-list");
-    const trigger = screen.getByRole("button", {
-      name: "profiles.context.title",
-    });
-    await waitFor(() => expect(trigger).toBeEnabled());
-    fireEvent.click(trigger);
     const create = screen.getByRole("button", {
       name: "profiles.createFromCurrent",
     });
