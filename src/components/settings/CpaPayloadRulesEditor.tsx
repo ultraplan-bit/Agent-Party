@@ -14,6 +14,13 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { HelpTip } from "@/components/ui/help-tip";
 import { PageTabs } from "@/components/ui/page-tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type {
   CpaPayloadConfig,
   CpaPayloadFilterRule,
@@ -688,24 +695,35 @@ export function CpaPayloadRulesEditor({
                           placeholder="claude-* / gpt-5* / *"
                           className="h-7 min-w-[140px] flex-1 font-mono text-xs"
                         />
-                        <select
-                          aria-label="Protocol"
-                          value={matcher.protocol}
+                        <Select
+                          value={matcher.protocol || "__any__"}
                           disabled={disabled}
-                          onChange={(e) =>
+                          onValueChange={(value) =>
                             updateMatcher(ruleIdx, mIdx, (m) => ({
                               ...m,
-                              protocol: e.target.value,
+                              protocol: value === "__any__" ? "" : value,
                             }))
                           }
-                          className="h-7 rounded-control border border-border-strong bg-surface px-2 font-mono text-xs text-fg-1"
                         >
-                          {PROTOCOLS.map((proto) => (
-                            <option key={proto || "any"} value={proto}>
-                              {proto || "任意协议"}
-                            </option>
-                          ))}
-                        </select>
+                          <SelectTrigger
+                            size="sm"
+                            aria-label="Protocol"
+                            className="h-7 w-[124px] shrink-0 font-mono"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {PROTOCOLS.map((proto) => (
+                              <SelectItem
+                                key={proto || "__any__"}
+                                value={proto || "__any__"}
+                                className="font-mono"
+                              >
+                                {proto || "任意协议"}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                         <Button
                           variant="ghost"
                           size="compact"
@@ -766,27 +784,39 @@ export function CpaPayloadRulesEditor({
                       {advExpanded && (
                         <div className="space-y-2.5 border-t border-border/60 pt-2 text-[11px]">
                           <div className="grid gap-2 sm:grid-cols-3">
-                            <label className="space-y-1 text-fg-3">
-                              <span>from-protocol</span>
-                              <select
-                                aria-label="From Protocol"
-                                value={matcher.fromProtocol ?? ""}
+                            <div className="space-y-1 text-fg-3">
+                              <span className="block">from-protocol</span>
+                              <Select
+                                value={matcher.fromProtocol || "__any__"}
                                 disabled={disabled}
-                                onChange={(e) =>
+                                onValueChange={(value) =>
                                   updateMatcher(ruleIdx, mIdx, (m) => ({
                                     ...m,
-                                    fromProtocol: e.target.value,
+                                    fromProtocol:
+                                      value === "__any__" ? "" : value,
                                   }))
                                 }
-                                className="h-7 w-full rounded-control border border-border-strong bg-surface px-2 font-mono text-xs text-fg-1"
                               >
-                                {PROTOCOLS.map((proto) => (
-                                  <option key={proto || "any"} value={proto}>
-                                    {proto || "不限来源协议"}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
+                                <SelectTrigger
+                                  size="sm"
+                                  aria-label="From Protocol"
+                                  className="h-7 font-mono"
+                                >
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {PROTOCOLS.map((proto) => (
+                                    <SelectItem
+                                      key={proto || "__any__"}
+                                      value={proto || "__any__"}
+                                      className="font-mono"
+                                    >
+                                      {proto || "不限来源协议"}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
                             <label className="space-y-1 text-fg-3">
                               <span>exist (必须存在路径，逗号分隔)</span>
                               <Input
@@ -956,31 +986,45 @@ export function CpaPayloadRulesEditor({
                                       placeholder="stream"
                                       className="h-7 min-w-[120px] flex-1 font-mono text-xs"
                                     />
-                                    <select
-                                      aria-label={`${field} Value Type`}
+                                    <Select
                                       value={cond.kind}
                                       disabled={disabled}
-                                      onChange={(e) =>
+                                      onValueChange={(value) =>
                                         updateMatcher(ruleIdx, mIdx, (m) => ({
                                           ...m,
                                           [field]: (m[field] ?? []).map((x, k) =>
                                             k === cIdx
                                               ? {
                                                   ...x,
-                                                  kind: e.target
-                                                    .value as ValueKind,
+                                                  kind: value as ValueKind,
                                                 }
                                               : x,
                                           ),
                                         }))
                                       }
-                                      className="h-7 rounded-control border border-border-strong bg-surface px-2 font-mono text-xs text-fg-1"
                                     >
-                                      <option value="string">string</option>
-                                      <option value="number">number</option>
-                                      <option value="boolean">boolean</option>
-                                      <option value="json">json</option>
-                                    </select>
+                                      <SelectTrigger
+                                        size="sm"
+                                        aria-label={`${field} Value Type`}
+                                        className="h-7 w-[96px] shrink-0 font-mono"
+                                      >
+                                        <SelectValue />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="string" className="font-mono">
+                                          string
+                                        </SelectItem>
+                                        <SelectItem value="number" className="font-mono">
+                                          number
+                                        </SelectItem>
+                                        <SelectItem value="boolean" className="font-mono">
+                                          boolean
+                                        </SelectItem>
+                                        <SelectItem value="json" className="font-mono">
+                                          json
+                                        </SelectItem>
+                                      </SelectContent>
+                                    </Select>
                                     <Input
                                       value={cond.value}
                                       disabled={disabled}
@@ -1121,11 +1165,10 @@ export function CpaPayloadRulesEditor({
                         className="h-7 min-w-[140px] flex-1 font-mono text-xs"
                       />
                       {!isRawSection && (
-                        <select
-                          aria-label="Value Type"
+                        <Select
                           value={param.kind}
                           disabled={disabled}
-                          onChange={(e) =>
+                          onValueChange={(value) =>
                             updateCurrentRules((prev) =>
                               prev.map((r, i) =>
                                 i === ruleIdx
@@ -1135,7 +1178,7 @@ export function CpaPayloadRulesEditor({
                                         j === pIdx
                                           ? {
                                               ...p,
-                                              kind: e.target.value as ValueKind,
+                                              kind: value as ValueKind,
                                             }
                                           : p,
                                       ),
@@ -1144,13 +1187,29 @@ export function CpaPayloadRulesEditor({
                               ),
                             )
                           }
-                          className="h-7 rounded-control border border-border-strong bg-surface px-2 font-mono text-xs text-fg-1"
                         >
-                          <option value="string">string</option>
-                          <option value="number">number</option>
-                          <option value="boolean">boolean</option>
-                          <option value="json">json</option>
-                        </select>
+                          <SelectTrigger
+                            size="sm"
+                            aria-label="Value Type"
+                            className="h-7 w-[96px] shrink-0 font-mono"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="string" className="font-mono">
+                              string
+                            </SelectItem>
+                            <SelectItem value="number" className="font-mono">
+                              number
+                            </SelectItem>
+                            <SelectItem value="boolean" className="font-mono">
+                              boolean
+                            </SelectItem>
+                            <SelectItem value="json" className="font-mono">
+                              json
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
                       )}
                       <Input
                         value={param.value}

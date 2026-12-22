@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
   ExternalLink,
@@ -13,7 +13,14 @@ import { InlineEndpoints } from "@/components/providers/forms/InlineEndpoints";
 import { InlineModelConnectivityTest } from "@/components/providers/ModelConnectivityTest";
 import { normalizeModelTestProtocol } from "@/utils/modelConnectivity";
 import { Button } from "@/components/ui/button";
-import { Input, fieldClass } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { EndpointChanges } from "@/lib/api/providers";
 import { cn } from "@/lib/utils";
@@ -502,8 +509,30 @@ export function UnifiedProviderForm({
         ]
       : PROTOCOL_SELECT_OPTIONS;
 
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isSaving) return;
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "s"
+      ) {
+        const form = formRef.current;
+        if (!form || form.offsetParent === null) return;
+        event.preventDefault();
+        form.requestSubmit();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isSaving]);
+
   return (
     <form
+      ref={formRef}
       noValidate
       aria-labelledby={titleId}
       className="space-y-5"
@@ -677,29 +706,37 @@ export function UnifiedProviderForm({
                   })}
                 </div>
               ) : (
-                <label className="flex items-center gap-2 text-caption text-fg-2">
+                <div className="flex items-center gap-2 text-caption text-fg-2">
                   <span>
                     {t("providerLibrary.versionLabel", {
                       defaultValue: "版本",
                     })}
                   </span>
-                  <select
-                    className={`${fieldClass} h-8 max-w-xs`}
+                  <Select
                     value={activePreset.id}
-                    onChange={(e) => {
-                      const found = familyVersions.find(
-                        (v) => v.id === e.target.value,
-                      );
+                    onValueChange={(value) => {
+                      const found = familyVersions.find((v) => v.id === value);
                       if (found) applyPresetSelection(found);
                     }}
                   >
-                    {familyVersions.map((ver) => (
-                      <option key={ver.id} value={ver.id}>
-                        {unifiedVersionLabel(ver, t)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    <SelectTrigger
+                      size="sm"
+                      aria-label={t("providerLibrary.versionLabel", {
+                        defaultValue: "版本",
+                      })}
+                      className="max-w-xs"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {familyVersions.map((ver) => (
+                        <SelectItem key={ver.id} value={ver.id}>
+                          {unifiedVersionLabel(ver, t)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               )}
             </div>
           )}
@@ -818,53 +855,69 @@ export function UnifiedProviderForm({
           />
         </label>
 
-        <label className="space-y-1.5 text-caption font-medium">
-          <span>
+        <div className="space-y-1.5 text-caption font-medium">
+          <span className="block">
             {t("providerLibrary.protocol", { defaultValue: "上游协议" })}
           </span>
-          <select
-            className={`${fieldClass} h-control`}
+          <Select
             value={protocol}
-            onChange={(e) => {
-              const next = e.target.value as ProviderProtocol;
+            onValueChange={(value) => {
+              const next = value as ProviderProtocol;
               setProtocol(next);
               if (next === "gemini" && authType === "static_key") {
                 setAuthScheme("google_api_key");
               }
             }}
           >
-            {protocolOptionsList.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </label>
+            <SelectTrigger
+              aria-label={t("providerLibrary.protocol", {
+                defaultValue: "上游协议",
+              })}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {protocolOptionsList.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
         {authType === "native_login" && (
-          <label className="space-y-1.5 text-caption font-medium">
-            <span>
+          <div className="space-y-1.5 text-caption font-medium">
+            <span className="block">
               {t("providerLibrary.authType", { defaultValue: "认证方式" })}
             </span>
-            <select
-              className={`${fieldClass} h-control`}
+            <Select
               value={authType}
-              onChange={(e) =>
-                setAuthType(e.target.value as ProviderAuth["type"])
+              onValueChange={(value) =>
+                setAuthType(value as ProviderAuth["type"])
               }
             >
-              <option value="static_key">
-                {t("providerLibrary.authStaticKey", {
-                  defaultValue: "静态 API Key / Token",
+              <SelectTrigger
+                aria-label={t("providerLibrary.authType", {
+                  defaultValue: "认证方式",
                 })}
-              </option>
-              <option value="native_login">
-                {t("providerLibrary.authNativeLogin", {
-                  defaultValue: "官方客户端原生登录",
-                })}
-              </option>
-            </select>
-          </label>
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="static_key">
+                  {t("providerLibrary.authStaticKey", {
+                    defaultValue: "静态 API Key / Token",
+                  })}
+                </SelectItem>
+                <SelectItem value="native_login">
+                  {t("providerLibrary.authNativeLogin", {
+                    defaultValue: "官方客户端原生登录",
+                  })}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         )}
 
         {authType === "static_key" && protocol === "anthropic" && (

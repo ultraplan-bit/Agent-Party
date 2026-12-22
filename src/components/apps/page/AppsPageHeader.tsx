@@ -135,7 +135,7 @@ export function AppsPageHeader({
                 {t("appsPage.manualCommands")}
               </DropdownMenuItem>
               <DropdownMenuItem
-                className="text-red-500 focus:text-red-500 dark:text-red-400 dark:focus:text-red-400"
+                className="text-danger-text focus:text-danger-text"
                 onSelect={() => setShowUninstallCommands(true)}
               >
                 {t("settings.manualUninstallCommands")}

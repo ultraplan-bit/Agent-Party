@@ -18,7 +18,6 @@ import {
   Plus,
   RefreshCw,
   Save,
-  Search,
   Server,
   SlidersHorizontal,
   Sparkles,
@@ -31,6 +30,14 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { HelpTip } from "@/components/ui/help-tip";
 import { Input, fieldClass } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import {
   CPA_API_KEY_BUCKETS,
@@ -1211,18 +1218,21 @@ function CpaApiKeyGroupForm({
                   defaultValue: "协议桶 (Bucket)",
                 })}
               </label>
-              <select
-                id="cpa-group-bucket"
+              <Select
                 value={bucket}
-                onChange={(e) => setBucket(e.target.value as CpaApiKeyBucket)}
-                className={fieldClass}
+                onValueChange={(value) => setBucket(value as CpaApiKeyBucket)}
               >
-                {CPA_API_KEY_BUCKETS.map((b) => (
-                  <option key={b} value={b}>
-                    {BUCKET_LABELS[b] ?? b}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id="cpa-group-bucket">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CPA_API_KEY_BUCKETS.map((b) => (
+                    <SelectItem key={b} value={b}>
+                      {BUCKET_LABELS[b] ?? b}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-1.5">
@@ -1529,30 +1539,33 @@ function CpaApiKeyGroupForm({
                   defaultValue: "冷却策略",
                 })}
               </label>
-              <select
-                id="cpa-group-cooling"
+              <Select
                 value={coolingPolicy}
-                onChange={(e) =>
-                  setCoolingPolicy(e.target.value as CoolingSelectValue)
+                onValueChange={(value) =>
+                  setCoolingPolicy(value as CoolingSelectValue)
                 }
-                className={fieldClass}
               >
-                <option value="inherit">
-                  {t("providerLibrary.cpaPool.coolingInherit", {
-                    defaultValue: "继承 CPA 全局冷却设置",
-                  })}
-                </option>
-                <option value="enable">
-                  {t("providerLibrary.cpaPool.coolingForceEnable", {
-                    defaultValue: "强制启用失败冷却",
-                  })}
-                </option>
-                <option value="disable">
-                  {t("providerLibrary.cpaPool.coolingForceDisable", {
-                    defaultValue: "禁用该分组冷却",
-                  })}
-                </option>
-              </select>
+                <SelectTrigger id="cpa-group-cooling">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="inherit">
+                    {t("providerLibrary.cpaPool.coolingInherit", {
+                      defaultValue: "继承 CPA 全局冷却设置",
+                    })}
+                  </SelectItem>
+                  <SelectItem value="enable">
+                    {t("providerLibrary.cpaPool.coolingForceEnable", {
+                      defaultValue: "强制启用失败冷却",
+                    })}
+                  </SelectItem>
+                  <SelectItem value="disable">
+                    {t("providerLibrary.cpaPool.coolingForceDisable", {
+                      defaultValue: "禁用该分组冷却",
+                    })}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             {!isOpenAiCompat ? (
@@ -1666,23 +1679,28 @@ function CpaApiKeyGroupForm({
                               defaultValue: "请求指纹配置",
                             })}
                           </label>
-                          <select
-                            id="cpa-claude-fingerprint"
-                            value={fingerprintProfile}
-                            onChange={(e) =>
-                              setFingerprintProfile(e.target.value)
+                          <Select
+                            value={fingerprintProfile || "__default__"}
+                            onValueChange={(value) =>
+                              setFingerprintProfile(
+                                value === "__default__" ? "" : value,
+                              )
                             }
-                            className={fieldClass}
                           >
-                            <option value="">
-                              {t("providerLibrary.cpaTab.fingerprintDefault", {
-                                defaultValue: "默认（透传调用方指纹）",
-                              })}
-                            </option>
-                            <option value="claude-code-cli">
-                              Claude Code CLI (claude-code-cli)
-                            </option>
-                          </select>
+                            <SelectTrigger id="cpa-claude-fingerprint">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__default__">
+                                {t("providerLibrary.cpaTab.fingerprintDefault", {
+                                  defaultValue: "默认（透传调用方指纹）",
+                                })}
+                              </SelectItem>
+                              <SelectItem value="claude-code-cli">
+                                Claude Code CLI (claude-code-cli)
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
                         </div>
 
                         <div className="flex items-center justify-between gap-3 rounded-control border border-border bg-surface px-3 py-2">
@@ -1748,16 +1766,19 @@ function CpaApiKeyGroupForm({
                                     defaultValue: "伪装模式",
                                   })}
                                 </label>
-                                <select
-                                  id="cpa-claude-cloak-mode"
+                                <Select
                                   value={cloakMode}
-                                  onChange={(e) => setCloakMode(e.target.value)}
-                                  className={fieldClass}
+                                  onValueChange={setCloakMode}
                                 >
-                                  <option value="auto">auto</option>
-                                  <option value="always">always</option>
-                                  <option value="never">never</option>
-                                </select>
+                                  <SelectTrigger id="cpa-claude-cloak-mode">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="auto">auto</SelectItem>
+                                    <SelectItem value="always">always</SelectItem>
+                                    <SelectItem value="never">never</SelectItem>
+                                  </SelectContent>
+                                </Select>
                               </div>
 
                               <label className="flex items-center justify-between gap-2 rounded-control border border-border px-2.5 py-2 text-caption text-fg-1">
@@ -1905,26 +1926,21 @@ function CpaApiKeyGroupForm({
             )}
 
             {(models.length > 5 || modelFilter.trim().length > 0) && (
-              <div className="relative">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-3"
-                />
-                <Input
-                  value={modelFilter}
-                  onChange={(e) => setModelFilter(e.target.value)}
-                  aria-label={t("providerLibrary.cpaTab.filterModelsAria", {
-                    defaultValue: "筛选已配置模型",
-                  })}
-                  placeholder={t(
-                    "providerLibrary.cpaTab.filterModelsPlaceholder",
-                    {
-                      defaultValue: "筛选已配置的模型名或别名...",
-                    },
-                  )}
-                  className="h-8 ps-8 text-caption"
-                />
-              </div>
+              <SearchField
+                value={modelFilter}
+                onValueChange={setModelFilter}
+                clearLabel={t("common.clear", { defaultValue: "清除" })}
+                aria-label={t("providerLibrary.cpaTab.filterModelsAria", {
+                  defaultValue: "筛选已配置模型",
+                })}
+                placeholder={t(
+                  "providerLibrary.cpaTab.filterModelsPlaceholder",
+                  {
+                    defaultValue: "筛选已配置的模型名或别名...",
+                  },
+                )}
+                className="h-control-sm text-caption"
+              />
             )}
 
             {models.length > 0 && (
@@ -2453,8 +2469,8 @@ function CpaApiKeyGroupForm({
                   className={cn(
                     "space-y-1.5 rounded-control border px-3 py-2 text-caption",
                     probeResult.ok
-                      ? "border-emerald-500/35 bg-emerald-500/[0.06] text-emerald-700 dark:text-emerald-300"
-                      : "border-danger-border bg-danger-soft text-danger-text",
+                      ? "border-success/35 bg-success-soft text-success-text"
+                      : "border-danger/35 bg-danger-soft text-danger-text",
                   )}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2957,23 +2973,19 @@ export function CpaApiKeyProvidersTab({
             )}
           >
             <div className="shrink-0 space-y-2.5 border-b border-border px-4 py-3">
-              <div className="relative">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-3"
-                />
-                <Input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  aria-label={t("providerLibrary.cpaTab.searchAria", {
-                    defaultValue: "搜索 CPA 渠道",
-                  })}
-                  placeholder={t("providerLibrary.cpaTab.searchPlaceholder", {
-                    defaultValue: "搜索名称、地址、前缀或模型...",
-                  })}
-                  className="h-8 ps-8 text-caption"
-                />
-              </div>
+              <SearchField
+                value={search}
+                onValueChange={setSearch}
+                clearLabel={t("common.clear", { defaultValue: "清除" })}
+                aria-label={t("providerLibrary.cpaTab.searchAria", {
+                  defaultValue: "搜索 CPA 渠道",
+                })}
+                placeholder={t("providerLibrary.cpaTab.searchPlaceholder", {
+                  defaultValue: "搜索名称、地址、前缀或模型...",
+                })}
+                className="h-control-sm text-caption"
+                pageShortcut
+              />
 
               {/* Status filter */}
               <div className="flex flex-wrap gap-1">
@@ -3074,8 +3086,8 @@ export function CpaApiKeyProvidersTab({
                           className={cn(
                             "flex w-full items-start gap-2.5 rounded-panel border px-3 py-2.5 transition-colors",
                             selected
-                              ? "border-action-border bg-action-soft/45"
-                              : "border-border bg-surface hover:border-border-strong hover:bg-subtle/40",
+                              ? "border-action-border/80 bg-selected shadow-v7-card"
+                              : "border-transparent bg-transparent hover:bg-subtle/75",
                             group.disabled && "opacity-65",
                           )}
                         >

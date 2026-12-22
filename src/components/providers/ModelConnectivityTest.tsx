@@ -21,6 +21,13 @@ import {
 } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   testModelConnectivity,
   testProviderModelConnectivity,
   type ModelConnectivityPreset,
@@ -37,9 +44,6 @@ import {
   extractProviderModelTestContext,
   getModelTestPresets,
 } from "@/utils/modelConnectivity";
-
-const selectClass =
-  "h-9 w-full rounded-control border border-border bg-surface px-2.5 text-sm text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
 
 export interface ModelConnectivityDraftTarget {
   protocol: ModelConnectivityProtocol;
@@ -249,20 +253,23 @@ function ModelConnectivityTestBody({
           >
             {t("modelTest.presetLabel")}
           </label>
-          <select
-            id={`${baseId}-preset`}
-            className={selectClass}
+          <Select
             value={activePreset.id}
-            onChange={(event) =>
-              setPreset(event.target.value as ModelConnectivityPreset)
+            onValueChange={(value) =>
+              setPreset(value as ModelConnectivityPreset)
             }
           >
-            {presets.map((option) => (
-              <option key={option.id} value={option.id}>
-                {t(option.labelKey)}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger id={`${baseId}-preset`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {presets.map((option) => (
+                <SelectItem key={option.id} value={option.id}>
+                  {t(option.labelKey)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="space-y-1 sm:col-span-2">

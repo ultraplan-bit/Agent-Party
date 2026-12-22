@@ -1,4 +1,5 @@
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AppId } from "@/lib/api";
 import { APP_IDS } from "@/config/appSpecs";
@@ -47,9 +48,10 @@ function PageLoading() {
   return (
     <div
       role="status"
-      className="flex flex-1 items-center justify-center text-sm text-fg-2"
+      className="flex flex-1 items-center justify-center gap-2 text-body text-fg-2"
     >
-      {t("common.loading")}
+      <Loader2 className="h-4 w-4 animate-spin text-fg-3 motion-reduce:animate-none" />
+      <span>{t("common.loading")}</span>
     </div>
   );
 }
@@ -221,6 +223,13 @@ function App() {
         }}
         visibleApps={startup.sidebarVisibleApps}
         onSelectApp={selectApp}
+        onSelectAgentPage={(page) => {
+          const navigate = () => {
+            workspace.closeProviderPanels();
+            setCurrentView(page);
+          };
+          if (!navigation.confirmLeave(navigate)) navigate();
+        }}
         onSelectPage={openPageFromNav}
         onOpenSettings={navigation.openSettings}
       />

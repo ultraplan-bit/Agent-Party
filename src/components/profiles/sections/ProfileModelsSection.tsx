@@ -5,6 +5,13 @@ import { ChevronDown, Pencil, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/utils";
 import { SURFACE_CARD_CLASS } from "@/lib/layout";
@@ -47,9 +54,9 @@ interface ProfileModelsSectionProps {
   codexFetchProvider?: Provider;
   /** Optional live CPA model fetcher when Codex global connection is CPA Gateway. */
   codexCustomModelFetcher?: () => Promise<FetchedModel[]>;
-  providerSelect: RefObject<HTMLSelectElement>;
+  providerSelect: RefObject<HTMLButtonElement>;
   connectionStatus: ProfileConnectionStatus;
-  selectClass: string;
+  selectClass?: string;
   onProjectConnectionChange: (mode: ClaudeProjectConnection) => void;
   onAddProvider: () => void;
   onEditProvider: (provider: Provider) => void;
@@ -79,7 +86,6 @@ export function ProfileModelsSection({
   codexCustomModelFetcher,
   providerSelect,
   connectionStatus,
-  selectClass,
   onProjectConnectionChange,
   onAddProvider,
   onEditProvider,
@@ -257,18 +263,11 @@ export function ProfileModelsSection({
                 : t("profiles.editor.provider")}
             </label>
             <div className="flex flex-wrap items-start gap-2">
-              <select
-                id={`${id}-provider`}
-                ref={providerSelect}
+              <Select
                 disabled={editing}
-                className={`${selectClass} min-w-0 flex-1 basis-full sm:basis-40`}
-                value={config.providerId ?? ""}
-                aria-invalid={missingProjectProvider || undefined}
-                aria-describedby={
-                  missingProjectProvider ? `${id}-provider-error` : undefined
-                }
-                onChange={(event) => {
-                  const providerId = event.target.value || null;
+                value={config.providerId ?? "__inherit__"}
+                onValueChange={(raw) => {
+                  const providerId = raw === "__inherit__" ? null : raw;
                   const selected = providers[providerId ?? ""];
                   setConfig((current) =>
                     applyProviderModelDefaults(
@@ -279,24 +278,37 @@ export function ProfileModelsSection({
                   );
                 }}
               >
-                <option value="">
-                  {t(
-                    projectManaged
-                      ? "profiles.editor.projectConnectionProviderPlaceholder"
-                      : "profiles.editor.inheritProvider",
+                <SelectTrigger
+                  id={`${id}-provider`}
+                  ref={providerSelect}
+                  className="min-w-0 flex-1 basis-full sm:basis-40"
+                  aria-invalid={missingProjectProvider || undefined}
+                  aria-describedby={
+                    missingProjectProvider ? `${id}-provider-error` : undefined
+                  }
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__inherit__">
+                    {t(
+                      projectManaged
+                        ? "profiles.editor.projectConnectionProviderPlaceholder"
+                        : "profiles.editor.inheritProvider",
+                    )}
+                  </SelectItem>
+                  {config.providerId && !providers[config.providerId] && (
+                    <SelectItem value={config.providerId}>
+                      {t("profiles.editor.missing", { id: config.providerId })}
+                    </SelectItem>
                   )}
-                </option>
-                {config.providerId && !providers[config.providerId] && (
-                  <option value={config.providerId}>
-                    {t("profiles.editor.missing", { id: config.providerId })}
-                  </option>
-                )}
-                {providerList.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
+                  {providerList.map((item) => (
+                    <SelectItem key={item.id} value={item.id}>
+                      {item.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               {provider && (
                 <Button
                   type="button"

@@ -50,12 +50,12 @@ export function FormSectionCard({
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 space-y-0.5">
             {title && (
-              <div className="flex items-center gap-1.5 text-sm font-medium text-fg-1">
+              <div className="flex items-center gap-1.5 text-strong font-medium text-fg-1">
                 {title}
               </div>
             )}
             {description && (
-              <p className="text-xs text-fg-2">{description}</p>
+              <p className="text-caption text-fg-2">{description}</p>
             )}
           </div>
           {actions && (

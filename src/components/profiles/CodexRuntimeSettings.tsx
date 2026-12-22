@@ -1,5 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { PositiveIntegerInput } from "@/components/providers/forms/shared/PositiveIntegerInput";
@@ -124,32 +131,38 @@ export function CodexRuntimeSettings({
               ],
             ] as const
           ).map(([key, label]) => (
-            <label key={key} className="min-w-0 space-y-2 text-sm">
-              <span>{t(label)}</span>
-              <select
-                className="h-9 w-full rounded-control border border-border bg-surface px-2"
-                value={settings[key] ?? ""}
-                onChange={(event) => onChange({ [key]: event.target.value })}
+            <div key={key} className="min-w-0 space-y-2 text-body">
+              <span className="block font-medium text-fg-1">{t(label)}</span>
+              <Select
+                value={settings[key] || "__default__"}
+                onValueChange={(value) =>
+                  onChange({ [key]: value === "__default__" ? "" : value })
+                }
               >
-                <option value="">
-                  {t("codexConfig.subagentReasoningEffortDefault")}
-                </option>
-                {[
-                  ...new Set([
-                    ...(settings[key] ? [settings[key]] : []),
-                    ...levels,
-                  ]),
-                ].map((level) => (
-                  <option key={level} value={level}>
-                    {(CODEX_REASONING_LEVELS as readonly string[]).includes(
-                      level,
-                    )
-                      ? t("guidedModels.effort." + level) + " · " + level
-                      : level}
-                  </option>
-                ))}
-              </select>
-            </label>
+                <SelectTrigger aria-label={t(label)}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__default__">
+                    {t("codexConfig.subagentReasoningEffortDefault")}
+                  </SelectItem>
+                  {[
+                    ...new Set([
+                      ...(settings[key] ? [settings[key]] : []),
+                      ...levels,
+                    ]),
+                  ].map((level) => (
+                    <SelectItem key={level} value={level}>
+                      {(CODEX_REASONING_LEVELS as readonly string[]).includes(
+                        level,
+                      )
+                        ? t("guidedModels.effort." + level) + " · " + level
+                        : level}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           ))}
         </div>
         <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">

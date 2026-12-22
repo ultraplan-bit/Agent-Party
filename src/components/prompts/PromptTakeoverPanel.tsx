@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, Loader2, Pencil, Plus, RefreshCw } from "lucide-react";
+import { AlertTriangle, Pencil, Plus, RefreshCw } from "lucide-react";
 import type {
   AgentPromptTakeoverConfig,
   AgentPromptTakeoverStatus,
@@ -16,6 +16,7 @@ import {
   SettingsSwitchRow,
 } from "@/components/settings/SettingsLayout";
 import { Button } from "@/components/ui/button";
+import { ListSkeleton } from "@/components/ui/skeleton";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -66,11 +67,7 @@ export function PromptTakeoverPanel({
   );
 
   if (isLoading && !status) {
-    return (
-      <div className="flex items-center justify-center py-12 text-fg-3">
-        <Loader2 className="h-5 w-5 animate-spin" />
-      </div>
-    );
+    return <ListSkeleton rows={3} label={t("common.loading")} />;
   }
 
   if (isError && !status) {

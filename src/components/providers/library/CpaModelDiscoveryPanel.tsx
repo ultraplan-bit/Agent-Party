@@ -4,7 +4,6 @@ import {
   Check,
   Loader2,
   RefreshCw,
-  Search,
   Trash2,
   X,
 } from "lucide-react";
@@ -12,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import {
   buildChannelModelsEndpoint,
   discoverCpaChannelModels,
@@ -343,7 +342,7 @@ export function CpaModelDiscoveryPanel({
       {missingModels.length > 0 && (
         <div
           data-testid="cpa-missing-models-panel"
-          className="space-y-2 rounded-control border border-amber-500/35 bg-amber-500/[0.06] p-2.5"
+          className="space-y-2 rounded-control border border-warning/35 bg-warning-soft/75 p-2.5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
@@ -453,36 +452,22 @@ export function CpaModelDiscoveryPanel({
 
       {/* Search + selection controls */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[180px] flex-1">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-3"
-          />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label={t("providerLibrary.cpaTab.searchDiscoveredModels", {
-              defaultValue: "筛选获取到的模型",
-            })}
-            placeholder={t(
-              "providerLibrary.cpaTab.searchDiscoveredPlaceholder",
-              {
-                defaultValue: "筛选模型名称、别名或描述...",
-              },
-            )}
-            className="h-8 pe-7 ps-8 text-caption"
-          />
-          {search && (
-            <button
-              type="button"
-              aria-label={t("common.clear", { defaultValue: "清除" })}
-              onClick={() => setSearch("")}
-              className="absolute inset-y-0 end-0 flex items-center px-2 text-fg-3 hover:text-fg-1"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+        <SearchField
+          value={search}
+          onValueChange={setSearch}
+          clearLabel={t("common.clear", { defaultValue: "清除" })}
+          aria-label={t("providerLibrary.cpaTab.searchDiscoveredModels", {
+            defaultValue: "筛选获取到的模型",
+          })}
+          placeholder={t(
+            "providerLibrary.cpaTab.searchDiscoveredPlaceholder",
+            {
+              defaultValue: "筛选模型名称、别名或描述...",
+            },
           )}
-        </div>
+          containerClassName="min-w-[180px] flex-1"
+          className="h-control-sm text-caption"
+        />
 
         <div className="flex items-center gap-1.5">
           {visibleSelectableNames.length > 0 && (

@@ -221,7 +221,7 @@ function ProfileEditForm({
   const id = useId();
   const project = profile.target === "project";
   const saving = useRef(false);
-  const providerSelect = useRef<HTMLSelectElement>(null);
+  const providerSelect = useRef<HTMLButtonElement>(null);
   const updateProvider = useUpdateProviderMutation(scope, { notify: false });
   const [editingProvider, setEditingProvider] = useState<Provider | null>(null);
   const [providerSearch, setProviderSearch] = useState<string | null>(null);

@@ -158,12 +158,12 @@ export function AgentProfileBar({
 
   return (
     <>
-      <div className={cn(WORKSPACE_CONTAINER_CLASS, "shrink-0 pt-2")}>
+      <div className={cn(WORKSPACE_CONTAINER_CLASS, "shrink-0 pt-1.5")}>
         <div
           role="region"
           aria-label={t("profiles.context.title")}
           className={cn(
-            "flex min-h-9 flex-wrap items-center gap-2 rounded-[9px] border px-2.5 py-1 text-body transition-colors duration-150",
+            "flex min-h-8 flex-wrap items-center gap-2 rounded-[9px] border px-2.5 py-1 text-body transition-colors duration-150",
             isStaleDraft
               ? "border-warning/35 bg-warning-soft/75"
               : isEditingDraft

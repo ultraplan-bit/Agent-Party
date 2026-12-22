@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ListSkeleton } from "@/components/ui/skeleton";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
 import { SURFACE_CARD_CLASS } from "@/lib/layout";
@@ -96,11 +97,7 @@ export function InstalledSkillsList({
   const { updateIds, writeOne } = writes;
   const { handleOpenImport, openDocs, copyName, openDirectory } = transfers;
   if (isLoading) {
-    return (
-      <div className="py-12 text-center text-body text-fg-2">
-        {t("skills.loading")}
-      </div>
-    );
+    return <ListSkeleton rows={4} label={t("skills.loading")} />;
   }
   if (isError) {
     return (

@@ -17,6 +17,8 @@ export interface SearchFieldProps
   containerClassName?: string;
   /** 正在查询：放大镜换成转圈 */
   busy?: boolean;
+  /** 注册 ⌘F / Ctrl+F 聚焦此搜索框（页内主搜索用，避免与弹窗/阅读页冲突） */
+  pageShortcut?: boolean;
 }
 
 /**
@@ -31,6 +33,7 @@ export const SearchField = React.forwardRef<HTMLInputElement, SearchFieldProps>(
       clearLabel,
       containerClassName,
       busy = false,
+      pageShortcut = false,
       className,
       onKeyDown,
       ...props
@@ -39,6 +42,35 @@ export const SearchField = React.forwardRef<HTMLInputElement, SearchFieldProps>(
   ) => {
     const inputRef = React.useRef<HTMLInputElement>(null);
     React.useImperativeHandle(ref, () => inputRef.current as HTMLInputElement);
+
+    React.useEffect(() => {
+      if (!pageShortcut) return;
+      const onGlobalKeyDown = (event: KeyboardEvent) => {
+        if (event.defaultPrevented) return;
+        if (
+          !(event.metaKey || event.ctrlKey) ||
+          event.altKey ||
+          event.shiftKey ||
+          event.key.toLowerCase() !== "f"
+        ) {
+          return;
+        }
+        const input = inputRef.current;
+        if (!input || input.disabled) return;
+        // Skip if hidden (e.g. inactive tab kept mounted with display:none)
+        if (input.offsetParent === null) return;
+        // Skip if a modal dialog is currently open outside this input
+        const openModal = document.querySelector(
+          '[role="dialog"][aria-modal="true"]',
+        );
+        if (openModal && !openModal.contains(input)) return;
+        event.preventDefault();
+        input.focus();
+        input.select();
+      };
+      window.addEventListener("keydown", onGlobalKeyDown);
+      return () => window.removeEventListener("keydown", onGlobalKeyDown);
+    }, [pageShortcut]);
     return (
       <div role="search" className={cn("relative min-w-0", containerClassName)}>
         {busy ? (

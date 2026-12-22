@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Loader2, Plus, Save, Search, Trash2, X } from "lucide-react";
+import { Loader2, Plus, Save, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { HelpTip } from "@/components/ui/help-tip";
@@ -254,17 +255,17 @@ export function CpaChannelModelRulesSection({
           })}
         </div>
 
-        <div className="relative w-56">
-          <Search className="pointer-events-none absolute start-2.5 top-2 h-3.5 w-3.5 text-fg-3" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t("cpaAuth.channelRules.searchPlaceholder", {
-              defaultValue: "搜索规则 / 模型名…",
-            })}
-            className="h-8 ps-8 text-xs"
-          />
-        </div>
+        <SearchField
+          value={search}
+          onValueChange={setSearch}
+          clearLabel={t("common.clear", { defaultValue: "清除" })}
+          placeholder={t("cpaAuth.channelRules.searchPlaceholder", {
+            defaultValue: "搜索规则 / 模型名…",
+          })}
+          containerClassName="w-56"
+          className="h-control-sm text-caption"
+          pageShortcut
+        />
       </div>
 
       {/* Candidate models hint */}

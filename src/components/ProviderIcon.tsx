@@ -145,8 +145,8 @@ export const ProviderIcon: React.FC<ProviderIconProps> = ({
     return (
       <span
         className={cn(
-          "inline-flex items-center justify-center flex-shrink-0 rounded-lg whitespace-nowrap",
-          "bg-muted text-muted-foreground font-semibold",
+          "inline-flex items-center justify-center flex-shrink-0 rounded-control whitespace-nowrap",
+          "bg-subtle text-fg-2 font-semibold",
           className,
           fallbackClassName,
         )}

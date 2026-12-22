@@ -6,7 +6,6 @@ import {
   Loader2,
   Plug,
   Plus,
-  Search,
   Sparkles,
   Trash2,
   Unlink,
@@ -18,8 +17,9 @@ import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { PageTabs } from "@/components/ui/page-tabs";
+import { SearchField } from "@/components/ui/search-field";
+import { ListSkeleton } from "@/components/ui/skeleton";
 import type { AppId } from "@/lib/api";
 import type { CpaApiKeyBucket } from "@/lib/api/cpa";
 import { useCpaResidentStatus, useSaveCpaApiKeyGroup } from "@/lib/query/cpa";
@@ -33,7 +33,8 @@ import {
   useUnifiedProvidersQuery,
 } from "@/lib/query/providerLibrary";
 import { cn } from "@/lib/utils";
-import { SURFACE_CARD_CLASS } from "@/lib/layout";
+import { SURFACE_CARD_CLASS, WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
+import { PROVIDER_FORM_CONTAINER_CLASS } from "@/components/providers/forms/shared/FormSectionCard";
 import type { ProviderReference, UnifiedProvider } from "@/types";
 import { UnifiedPresetCatalog } from "./UnifiedPresetCatalog";
 import { UnifiedProviderForm } from "./UnifiedProviderForm";
@@ -98,11 +99,11 @@ function MasterProviderItem({
         className={cn(
           "flex w-full items-start gap-3 rounded-panel border px-3 py-2.5 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           selected
-            ? "border-action-border bg-action-soft/45"
-            : "border-border bg-surface hover:border-border-strong hover:bg-subtle/40",
+            ? "border-action-border/80 bg-selected shadow-v7-card"
+            : "border-transparent bg-transparent hover:bg-subtle/75",
         )}
       >
-        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-border bg-surface">
+        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-border/70 bg-surface shadow-v7-card">
           <ProviderIcon icon={provider.icon} name={provider.name} size={20} />
         </div>
         <div className="min-w-0 flex-1 space-y-1">
@@ -112,20 +113,18 @@ function MasterProviderItem({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1">
-            <span className="rounded-full border border-border bg-surface px-1.5 py-0.5 text-[10px] leading-none text-fg-2">
+            <Badge variant="outline">
               {PROTOCOL_LABELS[provider.protocol] ?? provider.protocol}
-            </span>
-            <span className="rounded-full bg-subtle px-1.5 py-0.5 text-[10px] leading-none text-fg-2">
-              {authLabel}
-            </span>
+            </Badge>
+            <Badge variant="neutral">{authLabel}</Badge>
             {endpointCount > 0 && (
-              <span className="rounded-full border border-border px-1.5 py-0.5 text-[10px] leading-none text-fg-3">
+              <Badge variant="outline" className="text-fg-3">
                 +{endpointCount}
-              </span>
+              </Badge>
             )}
           </div>
           {(provider.connection.baseUrl || provider.notes) && (
-            <p className="truncate font-mono text-[11px] text-fg-3">
+            <p className="truncate font-mono text-caption text-fg-3">
               {provider.connection.baseUrl
                 ? compactHost(provider.connection.baseUrl)
                 : provider.notes}
@@ -631,23 +630,29 @@ export function UnifiedProviderLibraryPage() {
   return (
     <>
       <AppPageHeader
-        icon={<Plug className="h-5 w-5" strokeWidth={1.5} />}
+        icon={<Plug className="h-[18px] w-[18px]" strokeWidth={1.75} />}
         title={t("nav.providerLibrary", { defaultValue: "供应商库" })}
         actions={
           tab === "cpa" ? (
             <Button
               type="button"
-              size="sm"
+              variant="solid"
+              size="regular"
               onClick={() => setCpaCreateSignal((n) => n + 1)}
             >
-              <Plus className="h-4 w-4" aria-hidden="true" />
+              <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               {t("providerLibrary.cpaTab.newChannel", {
                 defaultValue: "新建 CPA 渠道",
               })}
             </Button>
           ) : (
-            <Button type="button" size="sm" onClick={() => openCatalog()}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
+            <Button
+              type="button"
+              variant="solid"
+              size="regular"
+              onClick={() => openCatalog()}
+            >
+              <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               {t("providerLibrary.add", { defaultValue: "新建供应商" })}
             </Button>
           )
@@ -655,45 +660,49 @@ export function UnifiedProviderLibraryPage() {
       />
 
       <div id="main-content" className="flex min-h-0 flex-1 flex-col">
-        {/* Top PageTabs consistent with MCP / Skills / Prompts libraries */}
-        <div className="shrink-0 px-6 pt-1">
-          <PageTabs<LibraryTab>
-            aria-label={t("providerLibrary.viewAria", {
-              defaultValue: "供应商库视图切换",
-            })}
-            idPrefix="provider-library-view"
-            className="h-11"
-            value={tab}
-            onValueChange={(next) => {
-              setTab(next);
-              if (next === "catalog") {
-                setCatalogPasteOpen(false);
-              }
-            }}
-            items={[
-              {
-                value: "library",
-                label: query.isPending
-                  ? t("providerLibrary.tabMine", { defaultValue: "我的供应商" })
-                  : t("providerLibrary.tabMineCount", {
-                      count: providers.length,
-                      defaultValue: `我的供应商 (${providers.length})`,
-                    }),
-              },
-              {
-                value: "cpa",
-                label: t("providerLibrary.tabCpa", {
-                  defaultValue: "CPA 渠道",
-                }),
-              },
-              {
-                value: "catalog",
-                label: t("providerLibrary.tabCatalog", {
-                  defaultValue: "预设目录",
-                }),
-              },
-            ]}
-          />
+        {/* Top PageTabs aligned to workspace width consistent with MCP / Skills / Prompts */}
+        <div className="shrink-0 border-b border-border/60">
+          <div className={cn(WORKSPACE_CONTAINER_CLASS, "pt-1")}>
+            <PageTabs<LibraryTab>
+              aria-label={t("providerLibrary.viewAria", {
+                defaultValue: "供应商库视图切换",
+              })}
+              idPrefix="provider-library-view"
+              className="h-11"
+              value={tab}
+              onValueChange={(next) => {
+                setTab(next);
+                if (next === "catalog") {
+                  setCatalogPasteOpen(false);
+                }
+              }}
+              items={[
+                {
+                  value: "library",
+                  label: query.isPending
+                    ? t("providerLibrary.tabMine", {
+                        defaultValue: "我的供应商",
+                      })
+                    : t("providerLibrary.tabMineCount", {
+                        count: providers.length,
+                        defaultValue: `我的供应商 (${providers.length})`,
+                      }),
+                },
+                {
+                  value: "cpa",
+                  label: t("providerLibrary.tabCpa", {
+                    defaultValue: "CPA 渠道",
+                  }),
+                },
+                {
+                  value: "catalog",
+                  label: t("providerLibrary.tabCatalog", {
+                    defaultValue: "预设目录",
+                  }),
+                },
+              ]}
+            />
+          </div>
         </div>
 
         {tab === "cpa" ? (
@@ -714,7 +723,7 @@ export function UnifiedProviderLibraryPage() {
         ) : tab === "catalog" ? (
           createDraft ? (
             <div className="min-h-0 flex-1 overflow-y-auto scroll-stable px-6 pb-10 pt-4">
-              <div className="mx-auto max-w-3xl">
+              <div className={PROVIDER_FORM_CONTAINER_CLASS}>
                 <UnifiedProviderForm
                   key={
                     createDraft.preset?.id ??
@@ -752,15 +761,13 @@ export function UnifiedProviderLibraryPage() {
             />
           )
         ) : query.isPending ? (
-          <div className="flex flex-1 items-center justify-center p-8">
-            <p role="status" className="text-sm text-fg-2">
-              {t("common.loading")}
-            </p>
+          <div className={cn(WORKSPACE_CONTAINER_CLASS, "py-6")}>
+            <ListSkeleton rows={5} label={t("common.loading")} />
           </div>
         ) : providers.length === 0 ? (
           /* Clean empty state with quick-start vendor cards & smart paste */
           <div className="min-h-0 flex-1 overflow-y-auto scroll-stable px-6 pb-10 pt-5">
-            <div className="mx-auto max-w-3xl space-y-5">
+            <div className={cn(PROVIDER_FORM_CONTAINER_CLASS, "space-y-5")}>
               <div className={cn("p-6 text-center", SURFACE_CARD_CLASS)}>
                 <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full border border-action-border bg-action-soft text-action-text">
                   <Plug className="h-5 w-5" aria-hidden="true" />
@@ -863,20 +870,14 @@ export function UnifiedProviderLibraryPage() {
               )}
             >
               <div className="shrink-0 space-y-2.5 border-b border-border px-4 py-3">
-                <div className="relative">
-                  <Search
-                    aria-hidden="true"
-                    className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3"
-                  />
-                  <Input
-                    type="search"
-                    className="ps-9"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder={t("provider.searchPlaceholder")}
-                    aria-label={t("provider.searchAriaLabel")}
-                  />
-                </div>
+                <SearchField
+                  value={search}
+                  onValueChange={setSearch}
+                  clearLabel={t("common.clear", { defaultValue: "清除" })}
+                  placeholder={t("provider.searchPlaceholder")}
+                  aria-label={t("provider.searchAriaLabel")}
+                  pageShortcut
+                />
                 <div
                   role="group"
                   aria-label={t("providerLibrary.filterAria", {
@@ -906,13 +907,16 @@ export function UnifiedProviderLibraryPage() {
                 </div>
               </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto scroll-stable p-3">
+              <div
+                data-local-scroll
+                className="min-h-0 flex-1 overflow-y-auto scroll-stable p-2.5"
+              >
                 {filtered.length === 0 ? (
                   <div className="rounded-panel border border-dashed border-border bg-subtle/40 px-4 py-8 text-center text-caption text-fg-2">
                     {t("provider.noSearchResults")}
                   </div>
                 ) : (
-                  <ul className="space-y-2">
+                  <ul className="space-y-1">
                     {filtered.map((item) => (
                       <MasterProviderItem
                         key={item.id}

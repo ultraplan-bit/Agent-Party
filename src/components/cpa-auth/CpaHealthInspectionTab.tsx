@@ -118,23 +118,23 @@ interface CpaHealthInspectionTabProps {
 const ANOMALY_BADGE: Record<AnomalyKind, { label: string; className: string }> = {
   tos_banned: {
     label: "TOS 限制 / 封禁",
-    className: "border-danger/50 bg-danger/15 text-danger-text",
+    className: "border-danger/45 bg-danger-soft text-danger-text",
   },
   needs_relogin: {
     label: "需重登",
-    className: "border-danger/40 bg-danger/10 text-danger-text",
+    className: "border-danger/35 bg-danger-soft text-danger-text",
   },
   auth_failed: {
     label: "持续认证失败",
-    className: "border-danger/40 bg-danger/10 text-danger-text",
+    className: "border-danger/35 bg-danger-soft text-danger-text",
   },
   quota_blocked: {
     label: "额度耗尽",
-    className: "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    className: "border-warning/35 bg-warning-soft text-warning-text",
   },
   cooling_abnormal: {
     label: "冷却异常",
-    className: "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    className: "border-warning/35 bg-warning-soft text-warning-text",
   },
 };
 
@@ -238,9 +238,9 @@ export function CpaHealthInspectionTab({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-amber-500/30 bg-amber-500/5 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-warning/35 bg-warning-soft/80 px-4 py-3">
         <div className="flex items-center gap-2 text-body text-fg-1">
-          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          <AlertTriangle className="h-4 w-4 shrink-0 text-warning-text" />
           <span>
             {t("cpaAuth.inspection.summary", {
               count: anomalies.length,

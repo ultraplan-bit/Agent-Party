@@ -19,6 +19,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { HelpTip } from "@/components/ui/help-tip";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ListSkeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { SURFACE_CARD_CLASS, WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -144,7 +146,7 @@ export function CpaPluginsPage({
   return (
     <>
       <AppPageHeader
-        icon={<Puzzle className="h-5 w-5" strokeWidth={1.5} />}
+        icon={<Puzzle className="h-[18px] w-[18px]" strokeWidth={1.75} />}
         title={t("cpaPlugins.title")}
         titleExtra={
           <HelpTip title={t("cpaPlugins.title")}>
@@ -154,28 +156,13 @@ export function CpaPluginsPage({
         actions={
           <div className="flex items-center gap-2">
             {onOpenAuth && (
-              <Button variant="neutral" size="regular" onClick={onOpenAuth}>
-                <KeyRound className="h-3.5 w-3.5" />
+              <Button variant="quiet" size="regular" onClick={onOpenAuth}>
+                <KeyRound className="h-3.5 w-3.5" strokeWidth={1.75} />
                 {t("nav.auth")}
               </Button>
             )}
-            {canLocalInstall && (
-              <Button
-                variant="neutral"
-                size="regular"
-                disabled={!residentRunning || installLocal.isPending}
-                onClick={() => void handleImportLocalPlugin()}
-              >
-                {installLocal.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <FolderUp className="h-3.5 w-3.5" />
-                )}
-                {t("cpaPlugins.importLocal")}
-              </Button>
-            )}
             <Button
-              variant="neutral"
+              variant="quiet"
               size="regular"
               disabled={!residentRunning || pluginsQuery.isFetching}
               onClick={() => void pluginsQuery.refetch()}
@@ -183,15 +170,30 @@ export function CpaPluginsPage({
               {pluginsQuery.isFetching ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <RefreshCw className="h-3.5 w-3.5" />
+                <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
               )}
               {t("common.refresh")}
             </Button>
+            {canLocalInstall && (
+              <Button
+                variant="solid"
+                size="regular"
+                disabled={!residentRunning || installLocal.isPending}
+                onClick={() => void handleImportLocalPlugin()}
+              >
+                {installLocal.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <FolderUp className="h-3.5 w-3.5" strokeWidth={1.75} />
+                )}
+                {t("cpaPlugins.importLocal")}
+              </Button>
+            )}
           </div>
         }
       />
 
-      <div className="shrink-0 border-b border-border">
+      <div className="shrink-0 border-b border-border/60">
         <div className={cn(WORKSPACE_CONTAINER_CLASS, "pb-2 pt-1")}>
           <PageTabs
             aria-label={t("cpaPlugins.title")}
@@ -203,10 +205,7 @@ export function CpaPluginsPage({
                 label: (
                   <span className="inline-flex items-center gap-1.5">
                     <span>{t("cpaPlugins.tabs.installed")}</span>
-                    <Badge
-                      variant="secondary"
-                      className="h-4 px-1.5 text-[10px]"
-                    >
+                    <Badge variant="neutral" className="h-4 px-1.5">
                       {installedPlugins.length}
                     </Badge>
                   </span>
@@ -229,10 +228,10 @@ export function CpaPluginsPage({
           {!residentRunning && (
             <div
               role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-amber-500/40 bg-amber-500/10 px-4 py-3"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-warning/35 bg-warning-soft px-4 py-3"
             >
               <div className="flex items-center gap-2 text-body text-fg-1">
-                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <AlertTriangle className="h-4 w-4 shrink-0 text-warning-text" />
                 <span>{t("cpaAuth.residentNotRunning")}</span>
               </div>
               {onOpenRoutingSettings && (
@@ -250,14 +249,14 @@ export function CpaPluginsPage({
           {residentRunning && !pluginSupport && (
             <div
               role="alert"
-              className="rounded-panel border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-caption text-fg-2"
+              className="rounded-panel border border-warning/35 bg-warning-soft px-4 py-3 text-caption text-fg-2"
             >
               {t("cpaPlugins.unsupportedEngine")}
             </div>
           )}
 
           {restartNeeded && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-amber-500/40 bg-amber-500/10 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-warning/35 bg-warning-soft px-4 py-3">
               <span className="text-body text-fg-1">
                 {canRestart
                   ? t("cpaPlugins.restartRequiredHint")
@@ -281,39 +280,33 @@ export function CpaPluginsPage({
 
           {tab === "installed" ? (
             pluginsQuery.isPending && residentRunning ? (
-              <div
-                className={cn(
-                  "flex items-center justify-center py-12 text-body text-fg-2",
-                  SURFACE_CARD_CLASS,
-                )}
-              >
-                <Loader2 className="me-2 h-4 w-4 animate-spin" />
-                {t("common.loading")}
-              </div>
+              <ListSkeleton rows={3} label={t("common.loading")} />
             ) : installedPlugins.length === 0 ? (
-              <div className="rounded-panel border border-dashed border-border bg-surface p-8 text-center space-y-3">
-                <p className="m-0 text-body text-fg-2">
-                  {t("cpaPlugins.installedEmpty")}
-                </p>
-                <div className="flex items-center justify-center gap-2">
-                  <Button
-                    variant="solid"
-                    size="compact"
-                    onClick={() => setTab("store")}
-                  >
-                    {t("cpaPlugins.browseStore")}
-                  </Button>
-                  <Button
-                    variant="neutral"
-                    size="compact"
-                    disabled={!residentRunning}
-                    onClick={() => void handleImportLocalPlugin()}
-                  >
-                    <FolderUp className="h-3.5 w-3.5" />
-                    {t("cpaPlugins.importLocal")}
-                  </Button>
-                </div>
-              </div>
+              <EmptyState
+                variant="dashed"
+                icon={<Puzzle className="h-5 w-5" strokeWidth={1.6} />}
+                title={t("cpaPlugins.installedEmpty")}
+                actions={
+                  <>
+                    <Button
+                      variant="solid"
+                      size="compact"
+                      onClick={() => setTab("store")}
+                    >
+                      {t("cpaPlugins.browseStore")}
+                    </Button>
+                    <Button
+                      variant="neutral"
+                      size="compact"
+                      disabled={!residentRunning}
+                      onClick={() => void handleImportLocalPlugin()}
+                    >
+                      <FolderUp className="h-3.5 w-3.5" />
+                      {t("cpaPlugins.importLocal")}
+                    </Button>
+                  </>
+                }
+              />
             ) : (
               <div className="space-y-3">
                 {installedPlugins.map((plugin) => {
@@ -333,22 +326,18 @@ export function CpaPluginsPage({
                               {plugin.metadata?.name || plugin.id}
                             </span>
                             {plugin.metadata?.version && (
-                              <Badge
-                                variant="outline"
-                                className="font-mono text-[10px]"
-                              >
+                              <Badge variant="outline" className="font-mono">
                                 v{plugin.metadata.version}
                               </Badge>
                             )}
                             <Badge
-                              variant="outline"
-                              className={
+                              variant={
                                 plugin.fused
-                                  ? "border-danger/40 bg-danger/10 text-danger-text text-[10px]"
+                                  ? "danger"
                                   : plugin.effective_enabled &&
                                       plugin.registered
-                                    ? "border-success/40 bg-success/10 text-success text-[10px]"
-                                    : "text-[10px] text-fg-3"
+                                    ? "success"
+                                    : "neutral"
                               }
                             >
                               {plugin.fused
@@ -360,20 +349,10 @@ export function CpaPluginsPage({
                                     : t("cpaPlugins.status.disabled")}
                             </Badge>
                             {plugin.supports_oauth && (
-                              <Badge
-                                variant="secondary"
-                                className="text-[10px]"
-                              >
-                                OAuth
-                              </Badge>
+                              <Badge variant="neutral">OAuth</Badge>
                             )}
                             {plugin.supports_quota && (
-                              <Badge
-                                variant="secondary"
-                                className="text-[10px]"
-                              >
-                                Quota
-                              </Badge>
+                              <Badge variant="neutral">Quota</Badge>
                             )}
                             {drawerTabCount > 0 && (
                               <Badge

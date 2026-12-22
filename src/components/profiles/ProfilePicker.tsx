@@ -14,6 +14,13 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type { Profile, ProfileScope, ProfileTarget } from "@/lib/api/profiles";
 import type { Provider } from "@/types";
 
@@ -46,20 +53,27 @@ export function ProfilePicker({
   );
   if (profiles.length <= 5) {
     return (
-      <select
-        aria-label={label}
-        value={selected?.id ?? ""}
+      <Select
+        value={selected?.id ?? "__live__"}
         disabled={disabled}
-        onChange={(event) => onSelect(event.target.value || null)}
-        className="h-control-sm min-w-[140px] max-w-[240px] rounded-control border border-border-strong/80 bg-surface px-2.5 text-body font-medium text-fg-1 shadow-[0_0.5px_1px_rgba(0,0,0,0.05)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 dark:border-white/[0.11]"
+        onValueChange={(value) => onSelect(value === "__live__" ? null : value)}
       >
-        <option value="">{empty}</option>
-        {profiles.map((profile) => (
-          <option key={profile.id} value={profile.id}>
-            {profile.name}
-          </option>
-        ))}
-      </select>
+        <SelectTrigger
+          size="sm"
+          aria-label={label}
+          className="w-auto min-w-[140px] max-w-[240px] border-border-strong/80 font-medium shadow-[0_0.5px_1px_rgba(0,0,0,0.05)] dark:border-white/[0.11]"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__live__">{empty}</SelectItem>
+          {profiles.map((profile) => (
+            <SelectItem key={profile.id} value={profile.id}>
+              {profile.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     );
   }
   const choose = (id: string | null) => {

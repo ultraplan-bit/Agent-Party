@@ -3,6 +3,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -52,19 +53,75 @@ export function AppPageHeader({
   className,
 }: AppPageHeaderProps) {
   const windowControls = useContext(WindowControlsContext);
+  const headerRef = useRef<HTMLElement>(null);
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    const area = document.getElementById("content-area");
-    if (!area) return;
+    setScrolled(false);
+  }, [title, subtitle]);
+
+  useEffect(() => {
+    const header = headerRef.current;
+    const scope =
+      header?.parentElement ?? document.getElementById("content-area");
+    if (!scope) return;
+
+    const isPageScrollTarget = (target: HTMLElement): boolean => {
+      if (target.closest("[data-local-scroll]")) return false;
+      if (
+        target.matches(
+          'textarea, pre, code, [role="listbox"], [role="menu"], [role="dialog"]',
+        )
+      ) {
+        return false;
+      }
+      if (target.scrollHeight <= target.clientHeight) return false;
+      // Ignore small inner widgets (e.g. narrow side columns or compact boxes)
+      if (target.clientHeight < 180) return false;
+      const scopeWidth = scope.clientWidth;
+      if (scopeWidth > 640 && target.clientWidth < scopeWidth * 0.45) {
+        return false;
+      }
+      return true;
+    };
+
     const onScroll = (event: Event) => {
       const target = event.target;
-      if (target instanceof HTMLElement) {
-        setScrolled(target.scrollTop > 4);
+      if (!(target instanceof HTMLElement)) return;
+      if (!isPageScrollTarget(target)) return;
+      setScrolled(target.scrollTop > 4);
+    };
+
+    // When a tab inside the page is clicked, re-evaluate scroll state on the next frame
+    // so switching from a scrolled tab to a top-aligned tab clears the divider immediately.
+    const onTabClick = (event: Event) => {
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        target.closest('[role="tab"], [aria-pressed]')
+      ) {
+        window.requestAnimationFrame(() => {
+          const candidates = scope.querySelectorAll<HTMLElement>(
+            ".overflow-y-auto, .scroll-stable",
+          );
+          let anyScrolled = false;
+          for (const el of candidates) {
+            if (el.offsetParent !== null && isPageScrollTarget(el) && el.scrollTop > 4) {
+              anyScrolled = true;
+              break;
+            }
+          }
+          setScrolled(anyScrolled);
+        });
       }
     };
-    area.addEventListener("scroll", onScroll, true);
-    return () => area.removeEventListener("scroll", onScroll, true);
+
+    scope.addEventListener("scroll", onScroll, true);
+    scope.addEventListener("click", onTabClick, true);
+    return () => {
+      scope.removeEventListener("scroll", onScroll, true);
+      scope.removeEventListener("click", onTabClick, true);
+    };
   }, []);
 
   // 自绘窗口按钮启用时没有系统标题栏，页头必须同时提供拖动入口。
@@ -73,6 +130,7 @@ export function AppPageHeader({
     : DRAG_REGION_ATTR;
   return (
     <header
+      ref={headerRef}
       className={cn(
         "flex h-[52px] shrink-0 items-center gap-5 border-b bg-app/85 pe-4 ps-6 backdrop-blur-md transition-[border-color,box-shadow] duration-150",
         scrolled

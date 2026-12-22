@@ -3,6 +3,13 @@ import { Activity, Download, Plus, Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Notice, NoticeSlot } from "@/components/ui/notice";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { mcpApi } from "@/lib/api/mcp";
 import { UnreadableEntriesNotice } from "@/components/common/UnreadableEntriesNotice";
@@ -250,21 +257,28 @@ export function McpPanelToolbar({
           {!libraryOnly && (
             <>
               {!agentApp && (
-                <select
-                  value={selectedApp ?? ""}
-                  aria-label={t("resourceUsage.globalTarget")}
+                <Select
+                  value={selectedApp ?? undefined}
                   disabled={controlsDisabled || appIds.length === 0}
-                  className="h-8 max-w-full rounded-control border border-border bg-surface px-2 text-caption outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  onChange={(event) =>
-                    setBatchApp(event.target.value as AppIdWith<"mcp">)
+                  onValueChange={(value) =>
+                    setBatchApp(value as AppIdWith<"mcp">)
                   }
                 >
-                  {appIds.map((app) => (
-                    <option key={app} value={app}>
-                      {APP_DISPLAY_NAME[app]}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger
+                    size="sm"
+                    aria-label={t("resourceUsage.globalTarget")}
+                    className="w-auto min-w-[130px] max-w-full"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {appIds.map((app) => (
+                      <SelectItem key={app} value={app}>
+                        {APP_DISPLAY_NAME[app]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               )}
               <Button
                 type="button"

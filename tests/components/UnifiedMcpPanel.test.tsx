@@ -159,15 +159,22 @@ async function openUsage(index = 0) {
 }
 
 async function startBulk(app = "codex") {
+  const labelMap: Record<string, string> = {
+    claude: "Claude Code",
+    codex: "Codex",
+    gemini: "Gemini CLI",
+  };
   await userEvent.click(
     screen.getByRole("button", { name: "resourceUsage.batch" }),
   );
   await userEvent.click(
     screen.getByRole("checkbox", { name: "resourceUsage.selectAll" }),
   );
-  await userEvent.selectOptions(
+  await userEvent.click(
     screen.getByRole("combobox", { name: "resourceUsage.globalTarget" }),
-    app,
+  );
+  await userEvent.click(
+    await screen.findByRole("option", { name: labelMap[app] ?? app }),
   );
 }
 
@@ -408,9 +415,11 @@ describe("UnifiedMcpPanel", () => {
         name: "resourceUsage.selectResource",
       })[1],
     );
-    await userEvent.selectOptions(
+    await userEvent.click(
       screen.getByRole("combobox", { name: "resourceUsage.globalTarget" }),
-      "codex",
+    );
+    await userEvent.click(
+      await screen.findByRole("option", { name: "Codex" }),
     );
     await userEvent.click(
       screen.getByRole("button", { name: "resourceUsage.enableGlobal" }),

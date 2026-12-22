@@ -136,29 +136,27 @@ function CredentialSummaryCard({
       case "disabled":
         return {
           label: t("cpaAuth.status.disabled"),
-          className: "border-border bg-subtle text-fg-3",
+          variant: "neutral" as const,
         };
       case "needs_relogin":
         return {
           label: t("cpaAuth.status.needsRelogin"),
-          className: "border-danger/40 bg-danger/10 text-danger-text",
+          variant: "danger" as const,
         };
       case "quota_blocked":
         return {
           label: t("cpaAuth.status.quotaBlocked"),
-          className:
-            "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+          variant: "warning" as const,
         };
       case "cooling":
         return {
           label: t("cpaAuth.status.coolingDown"),
-          className:
-            "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+          variant: "warning" as const,
         };
       default:
         return {
           label: t("cpaAuth.status.active"),
-          className: "border-success/40 bg-success/10 text-success",
+          variant: "success" as const,
         };
     }
   })();
@@ -178,8 +176,8 @@ function CredentialSummaryCard({
   return (
     <div
       className={cn(
-        "flex items-center gap-3 rounded-panel border bg-surface px-3.5 py-3 transition-colors hover:border-border-strong",
-        selected ? "border-action bg-action-subtle/20" : "border-border",
+        "flex items-center gap-3 rounded-panel border bg-surface px-3.5 py-3 shadow-v7-card transition-colors hover:border-border-strong",
+        selected ? "border-action-border bg-action-soft/45" : "border-black/[0.07] dark:border-white/[0.08]",
       )}
     >
       <Checkbox
@@ -197,31 +195,27 @@ function CredentialSummaryCard({
           <span className="truncate text-body font-semibold text-fg-1">
             {displayName}
           </span>
-          <Badge variant="outline" className="text-[10px] uppercase">
+          <Badge variant="outline" className="uppercase">
             {credential.provider}
           </Badge>
-          <Badge
-            variant="outline"
-            className={cn("text-[10px]", statusBadge.className)}
-          >
+          <Badge variant={statusBadge.variant}>
             {statusBadge.label}
           </Badge>
           {quotaSnapshot?.plan && (
-            <Badge variant="secondary" className="text-[10px]">
+            <Badge variant="neutral">
               {quotaSnapshot.plan}
             </Badge>
           )}
           {minQuotaPct != null && (
             <Badge
-              variant="outline"
-              className={cn(
-                "gap-1 text-[10px] tabular-nums",
+              variant={
                 minQuotaPct <= 15
-                  ? "border-danger/40 text-danger-text"
+                  ? "danger"
                   : minQuotaPct <= 40
-                    ? "border-amber-500/40 text-amber-600 dark:text-amber-400"
-                    : "border-success/40 text-success",
-              )}
+                    ? "warning"
+                    : "success"
+              }
+              className="tabular-nums"
             >
               <Gauge className="h-2.5 w-2.5" />
               {minQuotaPct}%
@@ -234,7 +228,7 @@ function CredentialSummaryCard({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-fg-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-fg-3">
           <span className="inline-flex items-center gap-1 tabular-nums">
             <Activity className="h-3 w-3" />
             {t("cpaAuth.stats.requests", {
@@ -249,7 +243,7 @@ function CredentialSummaryCard({
             <span className="tabular-nums">W{credential.weight}</span>
           )}
           {credential.next_retry_after && (
-            <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
+            <span className="inline-flex items-center gap-1 text-warning-text">
               <Clock className="h-3 w-3" />
               {formatShortTime(credential.next_retry_after)}
             </span>

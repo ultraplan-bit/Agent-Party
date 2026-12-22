@@ -2,7 +2,13 @@ import { useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { CommonConfigEditor } from "@/components/providers/forms/CommonConfigEditor";
 import { CodexConfigSection } from "@/components/providers/forms/CodexConfigSections";
-import { fieldClass } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import type { ProfileConfig, ProfileScope } from "@/lib/api/profiles";
@@ -39,48 +45,70 @@ export function ProfileBehaviorSection({
       </p>
       {fields.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2">
-          {fields.map((field) => (
-            <div key={field.key} className="min-w-0 space-y-2">
-              <label className="block space-y-2 text-body font-medium">
-                <span>{t(field.label)}</span>
-                <select
-                  className={cn(fieldClass, "h-control font-normal disabled:text-fg-2")}
-                  disabled={!field.editable}
-                  value={field.value ?? "advanced"}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setConfig((current) => ({
-                      ...current,
-                      nativeConfig: changePermission(
-                        scope,
-                        current.nativeConfig,
-                        field.key,
-                        value,
-                      ),
-                    }));
-                  }}
-                >
-                  {field.value === null && (
-                    <option value="advanced">
-                      {t("guidedPermissions.advanced")}
-                    </option>
-                  )}
-                  {field.options.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {t(option.label)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p className="text-xs leading-relaxed text-fg-2">
+          {fields.map((field) => {
+            const fieldId = `profile-behavior-${field.key}`;
+            const currentVal =
+              field.value === null
+                ? "advanced"
+                : field.value === ""
+                  ? "__empty__"
+                  : field.value;
+            return (
+              <div key={field.key} className="min-w-0 space-y-2">
+                <div className="space-y-2 text-body font-medium">
+                  <label htmlFor={fieldId} className="block">
+                    {t(field.label)}
+                  </label>
+                  <Select
+                    disabled={!field.editable}
+                    value={currentVal}
+                    onValueChange={(raw) => {
+                      const value = raw === "__empty__" ? "" : raw;
+                      setConfig((current) => ({
+                        ...current,
+                        nativeConfig: changePermission(
+                          scope,
+                          current.nativeConfig,
+                          field.key,
+                          value,
+                        ),
+                      }));
+                    }}
+                  >
+                    <SelectTrigger
+                      id={fieldId}
+                      aria-label={t(field.label)}
+                      className="font-normal disabled:text-fg-2"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {field.value === null && (
+                        <SelectItem value="advanced">
+                          {t("guidedPermissions.advanced")}
+                        </SelectItem>
+                      )}
+                      {field.options.map((option) => (
+                        <SelectItem
+                          key={option.value || "__empty__"}
+                          value={option.value || "__empty__"}
+                        >
+                          {t(option.label)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <p className="text-caption leading-relaxed text-fg-2">
                 {t(
                   field.editable
                     ? field.selectedLabel + "Hint"
                     : "guidedPermissions.advancedHint",
                 )}
               </p>
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </div>
       )}
       <details open={initiallyExpanded}>

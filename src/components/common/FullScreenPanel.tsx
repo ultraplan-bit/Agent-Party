@@ -292,7 +292,7 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
           }
           className={cn(
             isDialog
-              ? "absolute inset-0 z-[60] flex items-center justify-center bg-overlay/50 p-5 outline-none"
+              ? "absolute inset-0 z-[60] flex items-center justify-center bg-overlay backdrop-blur-[2px] p-5 outline-none"
               : "inset-0 z-[60] flex flex-col bg-app outline-none",
             host ? "absolute" : "fixed",
           )}
@@ -302,7 +302,7 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
               className={cn(
                 "flex min-h-0 flex-col",
                 isDialog
-                  ? "max-h-[85vh] w-[90vw] max-w-[860px] overflow-hidden rounded-dialog border border-border bg-surface shadow-v7-lg"
+                  ? "max-h-[85vh] w-[90vw] max-w-[860px] overflow-hidden rounded-dialog border border-black/[0.08] bg-surface shadow-v7-lg dark:border-white/[0.11]"
                   : "h-full w-full",
               )}
             >

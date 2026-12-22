@@ -143,10 +143,10 @@ export const SessionHandoffDialog = memo(function SessionHandoffDialog({
                     type="button"
                     onClick={() => onTargetChange(id)}
                     className={cn(
-                      "inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-caption transition-colors",
+                      "inline-flex items-center gap-1.5 rounded-control border px-2.5 py-1 text-caption transition-colors",
                       selected
-                        ? "border-fg-1 bg-selected font-medium text-fg-1"
-                        : "border-border bg-surface text-fg-2 hover:bg-hover hover:text-fg-1",
+                        ? "border-action-border bg-action-soft font-medium text-fg-1"
+                        : "border-border bg-surface text-fg-2 hover:bg-subtle hover:text-fg-1",
                     )}
                   >
                     <AppGlyph
@@ -200,15 +200,15 @@ export const SessionHandoffDialog = memo(function SessionHandoffDialog({
 
         {/* 切回原 Agent 增量同步提示（Paseo Ferry 机制） */}
         {switchBack && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-caption">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-success/30 bg-success-soft px-3 py-2 text-caption">
             <label className="inline-flex cursor-pointer items-center gap-2 text-fg-1">
               <input
                 type="checkbox"
                 checked={preferSwitchBack}
                 onChange={(e) => onPreferSwitchBackChange(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-border accent-action"
+                className="ui-checkbox"
               />
-              <History className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              <History className="h-3.5 w-3.5 text-success-text" />
               <span>
                 {t("sessionManager.handoff.switchBackHint", {
                   defaultValue:
@@ -225,14 +225,14 @@ export const SessionHandoffDialog = memo(function SessionHandoffDialog({
         )}
 
         {/* 选项开关 + 统计摘要 */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-border bg-subtle/50 px-3 py-2 text-caption">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-border bg-subtle/50 px-3 py-2 text-caption">
           <div className="flex flex-wrap items-center gap-4">
             <label className="inline-flex cursor-pointer items-center gap-1.5 text-fg-1">
               <input
                 type="checkbox"
                 checked={includeGitSnapshot}
                 onChange={(e) => onIncludeGitSnapshotChange(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-border accent-action"
+                className="ui-checkbox"
               />
               <GitBranch className="h-3.5 w-3.5 text-fg-2" />
               {t("sessionManager.handoff.includeGit", {
@@ -244,7 +244,7 @@ export const SessionHandoffDialog = memo(function SessionHandoffDialog({
                 type="checkbox"
                 checked={redactSecrets}
                 onChange={(e) => onRedactSecretsChange(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-border accent-action"
+                className="ui-checkbox"
               />
               <ShieldCheck className="h-3.5 w-3.5 text-fg-2" />
               {t("sessionManager.handoff.redactSecrets", {
@@ -262,7 +262,7 @@ export const SessionHandoffDialog = memo(function SessionHandoffDialog({
                 {t("sessionManager.handoff.turnsUnit", { defaultValue: "轮" })}
               </span>
               {omittedText && (
-                <span className="text-amber-600 dark:text-amber-400">
+                <span className="text-warning-text">
                   {t("sessionManager.handoff.omittedLabel", {
                     defaultValue: "已省略 {{ranges}}",
                     ranges: omittedText,
@@ -350,7 +350,7 @@ export const SessionHandoffDialog = memo(function SessionHandoffDialog({
         </div>
 
         {capability && !canProtocolDeliver && capability.reason && (
-          <p className="m-0 text-caption text-amber-600 dark:text-amber-400">
+          <p className="m-0 text-caption text-warning-text">
             {capability.reason}
           </p>
         )}

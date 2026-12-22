@@ -19,7 +19,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { HelpTip } from "@/components/ui/help-tip";
-import { Input, fieldClass } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   hasClaudeOneMMarker,
   setClaudeOneMMarker,
@@ -506,12 +513,10 @@ export function ProjectCpaGatewaySection({
                 defaultValue: "从 CPA /v1/models 快速填入",
               })}
             </label>
-            <select
-              id="project-cpa-model-pick"
+            <Select
               value=""
               disabled={!residentRunning || filteredModels.length === 0}
-              onChange={(e) => {
-                const picked = e.target.value;
+              onValueChange={(picked) => {
                 if (!picked) return;
                 setConfig((current) => ({
                   ...current,
@@ -520,27 +525,32 @@ export function ProjectCpaGatewaySection({
                     : picked,
                 }));
               }}
-              className={fieldClass}
             >
-              <option value="">
-                {modelsQuery.isPending
-                  ? t("common.loading")
-                  : filteredModels.length > 0
-                    ? t("cpaGateway.pickFromList", {
-                        count: filteredModels.length,
-                        defaultValue: `选择可用模型（${filteredModels.length} 个）...`,
-                      })
-                    : t("cpaGateway.noModelsYet", {
-                        defaultValue:
-                          "暂无可用模型（请先在 CPA 添加并启用渠道或 OAuth 账号）",
-                      })}
-              </option>
-              {filteredModels.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.ownedBy ? `${item.id} (${item.ownedBy})` : item.id}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id="project-cpa-model-pick">
+                <SelectValue
+                  placeholder={
+                    modelsQuery.isPending
+                      ? t("common.loading")
+                      : filteredModels.length > 0
+                        ? t("cpaGateway.pickFromList", {
+                            count: filteredModels.length,
+                            defaultValue: `选择可用模型（${filteredModels.length} 个）...`,
+                          })
+                        : t("cpaGateway.noModelsYet", {
+                            defaultValue:
+                              "暂无可用模型（请先在 CPA 添加并启用渠道或 OAuth 账号）",
+                          })
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent>
+                {filteredModels.map((item) => (
+                  <SelectItem key={item.id} value={item.id}>
+                    {item.ownedBy ? `${item.id} (${item.ownedBy})` : item.id}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </div>
 

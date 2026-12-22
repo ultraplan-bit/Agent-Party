@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from "react";
-import { ClipboardPaste, Plus, Search, Sparkles, X } from "lucide-react";
+import { ClipboardPaste, Plus, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ProviderIcon } from "@/components/ProviderIcon";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
+import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { PROTOCOL_LABELS } from "./providerCompatibility";
@@ -251,49 +252,25 @@ export function UnifiedPresetCatalog({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Search & inline Smart Paste bar */}
-      <div className="shrink-0 space-y-2.5 px-6 pb-3 pt-3">
+      <div className={cn(WORKSPACE_CONTAINER_CLASS, "shrink-0 space-y-2.5 pb-3 pt-3")}>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-52 flex-1">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3"
-            />
-            <Input
-              ref={searchRef}
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape" && query) {
-                  event.preventDefault();
-                  setQuery("");
-                }
-              }}
-              placeholder={t("providerLibrary.catalogSearchPlaceholder", {
-                defaultValue:
-                  "搜索厂商、云服务或域名，例如 deepseek、智谱、bedrock、ollama",
-              })}
-              aria-label={t("providerPreset.searchAriaLabel", {
-                defaultValue: "搜索预设供应商",
-              })}
-              className="pe-9 ps-9"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery("");
-                  searchRef.current?.focus();
-                }}
-                aria-label={t("providerPreset.clearSearch", {
-                  defaultValue: "清空搜索",
-                })}
-                className="absolute end-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-control text-fg-3 hover:bg-subtle hover:text-fg-1"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+          <SearchField
+            ref={searchRef}
+            value={query}
+            onValueChange={setQuery}
+            clearLabel={t("providerPreset.clearSearch", {
+              defaultValue: "清空搜索",
+            })}
+            placeholder={t("providerLibrary.catalogSearchPlaceholder", {
+              defaultValue:
+                "搜索厂商、云服务或域名，例如 deepseek、智谱、bedrock、ollama",
+            })}
+            aria-label={t("providerPreset.searchAriaLabel", {
+              defaultValue: "搜索预设供应商",
+            })}
+            containerClassName="min-w-52 flex-1"
+            pageShortcut
+          />
           <Button
             type="button"
             variant={pasteOpen ? "solid" : "neutral"}
@@ -376,7 +353,7 @@ export function UnifiedPresetCatalog({
       </div>
 
       {/* Left category rail + right preset grid */}
-      <div className="flex min-h-0 flex-1 gap-4 px-6 pb-6">
+      <div className={cn(WORKSPACE_CONTAINER_CLASS, "flex min-h-0 flex-1 gap-4 pb-6")}>
         <div
           role="group"
           aria-label={t("providerPreset.categoriesLabel", {

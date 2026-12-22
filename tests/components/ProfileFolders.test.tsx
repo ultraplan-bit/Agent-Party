@@ -412,6 +412,13 @@ function Workspace({ activeApp }: { activeApp: ProfileScope }) {
 
 const profileSelect = () =>
   screen.getByRole("combobox", { name: "profiles.context.switcherAria" });
+async function selectRadixOption(
+  combobox: HTMLElement,
+  optionName: string | RegExp,
+) {
+  fireEvent.click(combobox);
+  fireEvent.click(await screen.findByRole("option", { name: optionName }));
+}
 async function openWorkspace(
   activeApp: ProfileScope = "claude",
   target: Profile["target"] = "global",
@@ -429,7 +436,9 @@ async function openWorkspace(
   return view;
 }
 async function editProfile(id = "demo") {
-  fireEvent.change(profileSelect(), { target: { value: id } });
+  const target = profiles.find((item) => item.id === id);
+  const label = target?.name ?? id;
+  await selectRadixOption(profileSelect(), label);
   await screen.findByLabelText("profiles.editor.name");
 }
 async function reviewAndDeploy() {
@@ -450,7 +459,9 @@ describe("Agent workspace profiles", () => {
     async (activeApp) => {
       await openWorkspace(activeApp);
       expect(screen.getByText("live configuration")).toBeVisible();
-      expect(within(profileSelect()).getAllByRole("option")).toHaveLength(1);
+      fireEvent.click(profileSelect());
+      expect(await screen.findAllByRole("option")).toHaveLength(1);
+      fireEvent.keyDown(document.body, { key: "Escape" });
       expect(profiles).toEqual([]);
       expect(mocks.invoke).toHaveBeenCalledWith("list_profiles");
       expect(
@@ -484,9 +495,8 @@ describe("Agent workspace profiles", () => {
       { path: "/second", available: true, deployed: {} },
     ];
     await openWorkspace();
-    expect(profileSelect()).toHaveValue("demo");
+    expect(profileSelect()).toHaveTextContent("Demo");
     expect(screen.queryByText("Codex only")).toBeNull();
-    expect(screen.queryByRole("option", { name: "Project" })).toBeNull();
     expect(screen.queryByText("Codex project")).toBeNull();
     expect(screen.getByText("profiles.pendingApply")).toHaveAttribute(
       "title",
@@ -507,8 +517,7 @@ describe("Agent workspace profiles", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "profiles.scope.project" }),
     );
-    expect(profileSelect()).toHaveValue("project");
-    expect(screen.queryByRole("option", { name: "Demo" })).toBeNull();
+    expect(profileSelect()).toHaveTextContent("Project");
     expect(screen.queryByText("Codex project")).toBeNull();
     expect(screen.getByText("profiles.projectDeploy.current")).toBeVisible();
     await userEvent.click(
@@ -584,7 +593,11 @@ describe("Agent workspace profiles", () => {
     expect(mocks.removeProject).toHaveBeenCalledWith({
       path: "/projects/demo",
     });
-    expect(screen.getByRole("option", { name: "Demo" })).toBeInTheDocument();
+    fireEvent.click(profileSelect());
+    expect(
+      await screen.findByRole("option", { name: "Demo" }),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "Escape" });
     expect(mocks.updateTrayMenu).not.toHaveBeenCalled();
     expect(mocks.apply).not.toHaveBeenCalled();
     expect(mocks.deploy).not.toHaveBeenCalled();
@@ -669,7 +682,9 @@ describe("Agent workspace profiles", () => {
         target: { value: "Independent copy" },
       });
       fireEvent.click(dialog.getByRole("button", { name: "common.confirm" }));
-      await waitFor(() => expect(profileSelect()).toHaveValue("copy"));
+      await waitFor(() =>
+        expect(profileSelect()).toHaveTextContent("Independent copy"),
+      );
       const model = await screen.findByLabelText("profiles.editor.model", {
         selector: "input",
       });
@@ -702,10 +717,13 @@ describe("Agent workspace profiles", () => {
         target: destination,
         payload: { models: { claude: "copy-model" } },
       });
+      expect(profileSelect()).toHaveTextContent("Independent copy");
+      fireEvent.click(profileSelect());
       expect(
-        screen.getByRole("option", { name: "Independent copy" }),
+        await screen.findByRole("option", { name: "Independent copy" }),
       ).toBeInTheDocument();
       expect(screen.queryByRole("option", { name: "Demo" })).toBeNull();
+      fireEvent.keyDown(document.body, { key: "Escape" });
       expect(mocks.apply).not.toHaveBeenCalled();
       expect(mocks.deploy).not.toHaveBeenCalled();
       expect(mocks.update).not.toHaveBeenCalled();
@@ -923,7 +941,7 @@ describe("Agent workspace profiles", () => {
     expect(await screen.findByLabelText("profiles.editor.name")).toHaveValue(
       "Review",
     );
-    expect(profileSelect()).toHaveValue("demo");
+    expect(profileSelect()).toHaveTextContent("Review");
     expect(mocks.updateTrayMenu).not.toHaveBeenCalled();
     expect(mocks.create).toHaveBeenCalledTimes(2);
     expect(hasUnsavedChanges()).toBe(false);
@@ -1002,8 +1020,8 @@ describe("Agent workspace profiles", () => {
       ).not.toBeInTheDocument(),
     );
     const added = Object.values(availableProviders)[0];
-    expect(screen.getByLabelText("profiles.editor.provider")).toHaveValue(
-      added.id,
+    expect(screen.getByLabelText("profiles.editor.provider")).toHaveTextContent(
+      added.name,
     );
     expect(
       screen.getByLabelText("profiles.editor.model", { selector: "input" }),
@@ -1087,9 +1105,10 @@ describe("Agent workspace profiles", () => {
     expect(
       screen.getByText("profiles.editor.projectConnectionDirect"),
     ).toBeVisible();
-    fireEvent.change(screen.getByLabelText("profiles.editor.provider"), {
-      target: { value: "provider-a" },
-    });
+    await selectRadixOption(
+      screen.getByLabelText("profiles.editor.provider"),
+      "Provider A",
+    );
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     await waitFor(() =>
       expect(mocks.saveConfig).toHaveBeenCalledWith(
@@ -1107,8 +1126,9 @@ describe("Agent workspace profiles", () => {
       name: "Profile " + i,
     }));
     const first = await openWorkspace();
+    fireEvent.click(profileSelect());
     expect(
-      screen.getByRole("option", { name: "Profile 0" }),
+      await screen.findByRole("option", { name: "Profile 0" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByPlaceholderText("profiles.searchPlaceholder"),
@@ -1160,13 +1180,14 @@ describe("direct profile configuration editing", () => {
         screen.queryByRole("dialog", { name: "add-provider-direct" }),
       ).not.toBeInTheDocument(),
     );
-    expect(screen.getByLabelText("profiles.editor.provider")).not.toHaveValue(
-      "",
-    );
+    expect(
+      screen.getByLabelText("profiles.editor.provider"),
+    ).not.toHaveTextContent("profiles.editor.inheritProvider");
     expect(hasUnsavedChanges()).toBe(true);
-    fireEvent.change(screen.getByLabelText("profiles.editor.provider"), {
-      target: { value: "" },
-    });
+    await selectRadixOption(
+      screen.getByLabelText("profiles.editor.provider"),
+      "profiles.editor.inheritProvider",
+    );
     await waitFor(() => expect(hasUnsavedChanges()).toBe(false));
     unmount();
     expect(hasUnsavedChanges()).toBe(false);
@@ -1353,9 +1374,9 @@ describe("direct profile configuration editing", () => {
           name: "profiles.editor.instructionsTab",
         }),
       );
-      expect(screen.getByLabelText("profiles.editor.prompt")).toHaveValue(
-        "prompt-a",
-      );
+      expect(
+        screen.getByRole("combobox", { name: "profiles.editor.prompt" }),
+      ).toHaveTextContent("Instructions A");
       expect(screen.getByText("Project instruction")).toBeVisible();
       expect(
         mocks.invoke.mock.calls.filter(
@@ -1403,7 +1424,7 @@ describe("direct profile configuration editing", () => {
           name: /profiles\.editor\.(provider|projectModelProvider)$/,
         });
       if (existing) {
-        fireEvent.change(providerSelect(), { target: { value: "provider-a" } });
+        await selectRadixOption(providerSelect(), "Provider A");
       }
       if (scope !== "claude-desktop") {
         fireEvent.change(
@@ -1418,9 +1439,10 @@ describe("direct profile configuration editing", () => {
         fireEvent.click(
           screen.getByRole("tab", { name: "profiles.editor.instructionsTab" }),
         );
-        fireEvent.change(screen.getByLabelText("profiles.editor.prompt"), {
-          target: { value: "prompt-a" },
-        });
+        await selectRadixOption(
+          screen.getByRole("combobox", { name: "profiles.editor.prompt" }),
+          "Instructions A",
+        );
       }
       fireEvent.click(
         screen.getByRole("tab", { name: "profiles.editor.behaviorTab" }),
@@ -1449,7 +1471,9 @@ describe("direct profile configuration editing", () => {
       expect(screen.getByLabelText("profiles.editor.name")).toHaveValue(
         "Unsaved profile",
       );
-      expect(providerSelect()).toHaveValue(existing ? "provider-a" : "");
+      expect(providerSelect()).toHaveTextContent(
+        existing ? "Provider A" : "profiles.editor.inheritProvider",
+      );
 
       expect(
         screen.queryByRole("option", { name: "+ profiles.editor.newProvider" }),
@@ -1468,10 +1492,7 @@ describe("direct profile configuration editing", () => {
       const created = Object.values(availableProviders).find(
         (provider) => provider.name === "New project provider",
       )!;
-      expect(providerSelect()).toHaveValue(created.id);
-      expect(
-        screen.getByRole("option", { name: "New project provider" }),
-      ).toBeInTheDocument();
+      expect(providerSelect()).toHaveTextContent(created.name);
       expect(screen.getByLabelText("profiles.editor.name")).toHaveValue(
         "Unsaved profile",
       );
@@ -1487,9 +1508,9 @@ describe("direct profile configuration editing", () => {
         fireEvent.click(
           screen.getByRole("tab", { name: "profiles.editor.instructionsTab" }),
         );
-        expect(screen.getByLabelText("profiles.editor.prompt")).toHaveValue(
-          "prompt-a",
-        );
+        expect(
+          screen.getByRole("combobox", { name: "profiles.editor.prompt" }),
+        ).toHaveTextContent("Instructions A");
       }
       fireEvent.click(
         screen.getByRole("tab", { name: "profiles.editor.behaviorTab" }),
@@ -1558,8 +1579,7 @@ describe("direct profile configuration editing", () => {
       const source = screen.getByLabelText(
         "profiles.editor.projectModelProvider",
       );
-      if (existing)
-        fireEvent.change(source, { target: { value: "provider-a" } });
+      if (existing) await selectRadixOption(source, "Provider A");
       if (existing) {
         expect(
           screen.getByRole("button", { name: "provider.editProvider" }),
@@ -1582,8 +1602,10 @@ describe("direct profile configuration editing", () => {
       });
       fireEvent.change(model, { target: { value: "draft-model" } });
       fireEvent.click(screen.getByRole("button", { name: "项目独立直连" }));
-      expect(screen.getByLabelText("profiles.editor.provider")).toHaveValue(
-        existing ? "provider-a" : "",
+      expect(screen.getByLabelText("profiles.editor.provider")).toHaveTextContent(
+        existing
+          ? "Provider A"
+          : "profiles.editor.projectConnectionProviderPlaceholder",
       );
       expect(
         screen.getByRole("button", {
@@ -1593,7 +1615,9 @@ describe("direct profile configuration editing", () => {
       fireEvent.click(screen.getByRole("button", { name: "继承全局连接" }));
       expect(
         screen.getByLabelText("profiles.editor.projectModelProvider"),
-      ).toHaveValue(existing ? "provider-a" : "");
+      ).toHaveTextContent(
+        existing ? "Provider A" : "profiles.editor.inheritProvider",
+      );
       expect(
         screen.getByLabelText("profiles.editor.model", { selector: "input" }),
       ).toHaveValue("draft-model");
@@ -1633,9 +1657,10 @@ describe("direct profile configuration editing", () => {
       screen.getByText("profiles.editor.projectConnectionDirect"),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "common.save" })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("profiles.editor.provider"), {
-      target: { value: "provider-b" },
-    });
+    await selectRadixOption(
+      screen.getByLabelText("profiles.editor.provider"),
+      "Provider B",
+    );
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     await waitFor(() => expect(mocks.saveConfig).toHaveBeenCalledOnce());
     expect(profiles[0]).toMatchObject({
@@ -1785,11 +1810,9 @@ describe("direct profile configuration editing", () => {
     expect(
       await screen.findByText("profiles.editor.projectConnectionInherit"),
     ).toBeVisible();
-    fireEvent.change(
+    await selectRadixOption(
       screen.getByLabelText("profiles.editor.projectModelProvider"),
-      {
-        target: { value: "provider-b" },
-      },
+      "Provider B",
     );
     expect(
       screen.getByText("profiles.editor.projectConnectionInherit"),
@@ -1820,10 +1843,7 @@ describe("direct profile configuration editing", () => {
     await waitFor(() =>
       expect(
         screen.getByLabelText("profiles.editor.provider"),
-      ).toHaveDisplayValue("Provider B"),
-    );
-    expect(screen.getByLabelText("profiles.editor.provider")).toHaveValue(
-      "provider-b",
+      ).toHaveTextContent("Provider B"),
     );
     expect(
       mocks.invoke.mock.calls.filter(([command]) => command === "list_profiles")
@@ -2189,11 +2209,9 @@ describe("direct profile configuration editing", () => {
         selector: "input",
       }),
     ).toHaveValue("independent-a");
-    fireEvent.change(
+    await selectRadixOption(
       screen.getByLabelText("profiles.editor.projectModelProvider"),
-      {
-        target: { value: "provider-b" },
-      },
+      "Provider B",
     );
     expect(
       screen.getByLabelText("profiles.editor.model", { selector: "input" }),
@@ -2218,9 +2236,10 @@ describe("direct profile configuration editing", () => {
     fireEvent.click(screen.getByRole("tab", { name: "nav.skills" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Skill B" }));
     fireEvent.click(screen.getByRole("tab", { name: "nav.prompts" }));
-    fireEvent.change(screen.getByLabelText("profiles.editor.prompt"), {
-      target: { value: "prompt-a" },
-    });
+    await selectRadixOption(
+      screen.getByRole("combobox", { name: "profiles.editor.prompt" }),
+      "Instructions A",
+    );
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     await waitFor(() =>
       expect(mocks.saveConfig).toHaveBeenCalledWith({
@@ -2457,17 +2476,14 @@ describe("direct profile configuration editing", () => {
     fireEvent.click(
       screen.getByRole("tab", { name: "profiles.editor.instructionsTab" }),
     );
-    expect(
-      screen.getByRole("option", { name: /Team instructions.*deleted-prompt/ }),
-    ).toBeInTheDocument();
+    const prompt = screen.getByRole("combobox", {
+      name: "profiles.editor.prompt",
+    });
+    expect(prompt).toHaveTextContent(/Team instructions.*deleted-prompt/);
     expect(screen.queryByText("Different agent name")).not.toBeInTheDocument();
-    const prompt = screen.getByLabelText("profiles.editor.prompt");
-    fireEvent.change(prompt, { target: { value: "" } });
-    expect(
-      screen.getByRole("option", { name: /Team instructions.*deleted-prompt/ }),
-    ).toBeInTheDocument();
-    fireEvent.change(prompt, { target: { value: "deleted-prompt" } });
-    expect(prompt).toHaveValue("deleted-prompt");
+    await selectRadixOption(prompt, "profiles.editor.noPrompt");
+    await selectRadixOption(prompt, /Team instructions.*deleted-prompt/);
+    expect(prompt).toHaveTextContent(/Team instructions.*deleted-prompt/);
     fireEvent.click(
       screen.getByRole("tab", { name: /profiles.editor.resourcesTab/ }),
     );
@@ -2536,7 +2552,10 @@ describe("direct profile configuration editing", () => {
     };
     profiles = [item];
     await openWorkspace("codex");
-    expect(screen.getByRole("option", { name: "Demo" })).toBeInTheDocument();
+    fireEvent.click(profileSelect());
+    expect(
+      await screen.findByRole("option", { name: "Demo" }),
+    ).toBeInTheDocument();
   });
 
   it("shows only project-capable tabs and renames the first tab for Codex project mode", async () => {

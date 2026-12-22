@@ -93,16 +93,18 @@ describe("AgentProfileBar", () => {
     const choice = await screen.findByRole("combobox", {
       name: "profiles.context.switcherAria",
     });
-    await screen.findByRole("option", { name: "Work" });
-    expect(choice).toHaveValue("g1");
-    expect(
-      screen.getAllByRole("option").map((item) => item.textContent),
-    ).toEqual(["profiles.context.liveConfiguration", "Work", "Review"]);
+    await waitFor(() => expect(choice).toHaveTextContent("Work"));
     expect(screen.getByRole("status")).toHaveTextContent(
       "profiles.pendingApply",
     );
 
-    fireEvent.change(choice, { target: { value: "g2" } });
+    fireEvent.click(choice);
+    await screen.findByRole("option", { name: "Work" });
+    expect(
+      screen.getAllByRole("option").map((item) => item.textContent),
+    ).toEqual(["profiles.context.liveConfiguration", "Work", "Review"]);
+
+    fireEvent.click(screen.getByRole("option", { name: "Review" }));
     expect(selectProfile).toHaveBeenCalledWith("g2");
     expect(
       screen.getByRole("button", { name: "profiles.createFromCurrent" }),
@@ -194,13 +196,17 @@ describe("AgentProfileBar", () => {
       ),
     );
     renderWithQueryClient(<AgentProfileBar {...baseProps("claude")} />);
-    expect(
-      await screen.findByRole("option", { name: "Work" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("combobox")).toHaveValue("");
+    const choice = await screen.findByRole("combobox", {
+      name: "profiles.context.switcherAria",
+    });
+    expect(choice).toHaveTextContent("profiles.context.liveConfiguration");
     expect(screen.getByRole("status")).toHaveTextContent(
       "profiles.context.liveGlobal",
     );
+    fireEvent.click(choice);
+    expect(
+      await screen.findByRole("option", { name: "Work" }),
+    ).toBeInTheDocument();
   });
 
   it("keeps Claude Desktop global-only", async () => {
@@ -219,6 +225,10 @@ describe("AgentProfileBar", () => {
       ),
     );
     renderWithQueryClient(<AgentProfileBar {...baseProps("claude-desktop")} />);
+    const choice = await screen.findByRole("combobox", {
+      name: "profiles.context.switcherAria",
+    });
+    fireEvent.click(choice);
     expect(
       await screen.findByRole("option", { name: "Desktop" }),
     ).toBeInTheDocument();

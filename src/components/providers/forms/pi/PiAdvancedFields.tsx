@@ -101,7 +101,7 @@ export function PiAdvancedFields({
                   )}
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-caption text-fg-2">
               {t("omp.form.discoveryHint")}
             </p>
           </Field>

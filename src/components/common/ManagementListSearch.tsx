@@ -26,6 +26,7 @@ export function ManagementListSearch({
       placeholder={placeholder}
       aria-label={ariaLabel}
       clearLabel={clearLabel}
+      pageShortcut
       containerClassName={cn("mb-4 flex-shrink-0", className)}
     />
   );

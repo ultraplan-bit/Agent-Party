@@ -18,6 +18,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ListSkeleton } from "@/components/ui/skeleton";
+import { SearchField } from "@/components/ui/search-field";
 import {
   Sheet,
   SheetBody,
@@ -292,11 +295,14 @@ export function CpaPluginStoreTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Input
+          <SearchField
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onValueChange={setSearch}
+            clearLabel={t("common.clear", { defaultValue: "清除" })}
             placeholder={t("cpaPlugins.store.searchPlaceholder")}
-            className="h-8 w-52 text-xs"
+            containerClassName="w-56"
+            className="h-control-sm text-caption"
+            pageShortcut
           />
           <Button
             variant="neutral"
@@ -330,10 +336,10 @@ export function CpaPluginStoreTab({
       </div>
 
       {sourceErrors.length > 0 && (
-        <div className="space-y-1 rounded-panel border border-amber-500/40 bg-amber-500/10 p-3 text-caption text-fg-2">
+        <div className="space-y-1 rounded-panel border border-warning/35 bg-warning-soft p-3 text-caption text-fg-2">
           {sourceErrors.map((err) => (
             <div key={err.source_id} className="flex items-center gap-2">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning-text" />
               <span>
                 {err.source_name || err.source_id}: {err.message}
               </span>
@@ -343,26 +349,21 @@ export function CpaPluginStoreTab({
       )}
 
       {storeQuery.isPending ? (
-        <div
-          className={cn(
-            "flex items-center justify-center py-12 text-body text-fg-2",
-            SURFACE_CARD_CLASS,
-          )}
-        >
-          <Loader2 className="me-2 h-4 w-4 animate-spin" />
-          {t("common.loading")}
-        </div>
+        <ListSkeleton rows={4} label={t("common.loading")} />
       ) : storeQuery.error ? (
         <div
           role="alert"
-          className="rounded-panel border border-danger/40 bg-danger/5 p-4 text-caption text-danger-text"
+          className="rounded-panel border border-danger/35 bg-danger-soft p-4 text-caption text-danger-text"
         >
           {extractErrorMessage(storeQuery.error)}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-panel border border-dashed border-border bg-surface p-8 text-center text-body text-fg-2">
-          {t("cpaPlugins.store.empty")}
-        </div>
+        <EmptyState
+          variant="dashed"
+          compact
+          icon={<Globe className="h-5 w-5" strokeWidth={1.6} />}
+          title={t("cpaPlugins.store.empty")}
+        />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {filtered.map((item) => {
@@ -395,32 +396,23 @@ export function CpaPluginStoreTab({
                           {item.name || item.id}
                         </span>
                         {item.version && (
-                          <Badge
-                            variant="outline"
-                            className="font-mono text-[10px]"
-                          >
+                          <Badge variant="outline" className="font-mono">
                             v{item.version}
                           </Badge>
                         )}
                         {item.auth_required && (
-                          <Badge
-                            variant="outline"
-                            className="gap-1 text-[10px]"
-                          >
+                          <Badge variant="outline">
                             <Lock className="h-2.5 w-2.5" />
                             {item.auth_configured ? "已认证" : "需认证"}
                           </Badge>
                         )}
                         {item.installed && !item.update_available && (
-                          <Badge variant="secondary" className="text-[10px]">
+                          <Badge variant="neutral">
                             {t("cpaPlugins.store.installed")}
                           </Badge>
                         )}
                         {item.update_available && (
-                          <Badge
-                            variant="outline"
-                            className="border-amber-500/40 bg-amber-500/10 text-[10px] text-amber-600 dark:text-amber-400"
-                          >
+                          <Badge variant="warning">
                             {t("cpaPlugins.store.updateAvailable")}
                           </Badge>
                         )}
@@ -463,23 +455,15 @@ export function CpaPluginStoreTab({
                         return (
                           <Badge
                             key={`${plat.goos}-${plat.goarch}`}
-                            variant="outline"
-                            className={cn(
-                              "font-mono text-[10px]",
-                              isCurrent
-                                ? "border-success/40 bg-success/10 text-success"
-                                : "text-fg-3",
-                            )}
+                            variant={isCurrent ? "success" : "outline"}
+                            className={cn("font-mono", !isCurrent && "text-fg-3")}
                           >
                             {plat.goos}/{plat.goarch}
                           </Badge>
                         );
                       })}
                       {!platformMatches && (
-                        <Badge
-                          variant="outline"
-                          className="border-amber-500/40 bg-amber-500/10 text-[10px] text-amber-600 dark:text-amber-400"
-                        >
+                        <Badge variant="warning">
                           {t("cpaPlugins.store.platformMismatch")}
                         </Badge>
                       )}
@@ -492,7 +476,7 @@ export function CpaPluginStoreTab({
                         <Badge
                           key={tag}
                           variant="outline"
-                          className="text-[10px] text-fg-3"
+                          className="text-fg-3"
                         >
                           {tag}
                         </Badge>

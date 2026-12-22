@@ -52,7 +52,7 @@ function Draft({
 }
 
 describe("Profile permission controls", () => {
-  it("synchronizes TOML in both directions and keeps comments and nested keys", () => {
+  it("synchronizes TOML in both directions and keeps comments and nested keys", async () => {
     const suffix = "[worker]\nsandbox_mode = 'workspace-write'\n";
     render(
       <Draft
@@ -60,36 +60,62 @@ describe("Profile permission controls", () => {
         nativeConfig={"sandbox_mode = 'read-only' # local\n" + suffix}
       />,
     );
-    const control = screen.getByLabelText("guidedPermissions.sandbox_mode");
+    const control = screen.getByRole("combobox", {
+      name: "guidedPermissions.sandbox_mode",
+    });
     const source = screen.getByLabelText("source");
-    expect(control).toHaveValue("read-only");
-    fireEvent.change(control, { target: { value: "workspace-write" } });
+    expect(control).toHaveTextContent("guidedPermissions.read");
+    fireEvent.click(control);
+    fireEvent.click(
+      await screen.findByRole("option", {
+        name: "guidedPermissions.write",
+      }),
+    );
     expect(source).toHaveValue(
       "sandbox_mode = 'workspace-write' # local\n" + suffix,
     );
-    fireEvent.change(control, { target: { value: "" } });
+    fireEvent.click(control);
+    fireEvent.click(
+      await screen.findByRole("option", {
+        name: "guidedPermissions.inherit",
+      }),
+    );
     expect(source).toHaveValue("# local\n" + suffix);
     fireEvent.change(source, {
       target: { value: "approval_policy = 'untrusted'" },
     });
     expect(
-      screen.getByLabelText("guidedPermissions.approval_policy"),
-    ).toHaveValue("untrusted");
+      screen.getByRole("combobox", {
+        name: "guidedPermissions.approval_policy",
+      }),
+    ).toHaveTextContent("guidedPermissions.ask");
     fireEvent.change(source, { target: { value: "[broken" } });
     expect(control).toBeDisabled();
   });
-  it("edits Claude permissions while preserving rules, hooks, and unrelated values", () => {
+  it("edits Claude permissions while preserving rules, hooks, and unrelated values", async () => {
     const root = { permissions: { allow: ["Read"] }, hooks: {}, other: "A B" };
     render(<Draft scope="claude" nativeConfig={JSON.stringify(root)} />);
-    const mode = screen.getByLabelText("guidedPermissions.defaultMode");
-    expect(mode).toHaveValue("");
-    fireEvent.change(mode, { target: { value: "plan" } });
+    const mode = screen.getByRole("combobox", {
+      name: "guidedPermissions.defaultMode",
+    });
+    expect(mode).toHaveTextContent("guidedPermissions.inherit");
+    fireEvent.click(mode);
+    fireEvent.click(
+      await screen.findByRole("option", {
+        name: "guidedPermissions.plan",
+      }),
+    );
     const source = screen.getByLabelText("source") as HTMLTextAreaElement;
     expect(JSON.parse(source.value)).toEqual({
       ...root,
       permissions: { ...root.permissions, defaultMode: "plan" },
     });
-    fireEvent.change(mode, { target: { value: "" } });
+    fireEvent.click(mode);
+    fireEvent.click(
+      await screen.findByRole("option", {
+        name: "guidedPermissions.inherit",
+      }),
+    );
     expect(JSON.parse(source.value)).toEqual(root);
     expect(readPermissionFields("claude-desktop", "{}")).toEqual([]);
   });

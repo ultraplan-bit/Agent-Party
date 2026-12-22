@@ -17,10 +17,10 @@ import {
   Terminal,
   Trash2,
   WrapText,
-  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { HelpTip } from "@/components/ui/help-tip";
@@ -449,27 +449,17 @@ export function CpaLogsPanel({
       {tab === "live" && (
         <div className="flex min-h-0 flex-1 flex-col gap-2.5">
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <div className="relative min-w-[200px] flex-1">
-              <Search className="pointer-events-none absolute start-2.5 top-2 h-3.5 w-3.5 text-fg-3" />
-              <Input
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                placeholder={t("cpaLogs.filterPlaceholder", {
-                  defaultValue: "按关键词过滤日志行（如 429 / error / model）",
-                })}
-                className="h-8 pe-7 ps-8 text-xs"
-              />
-              {keyword && (
-                <button
-                  type="button"
-                  aria-label={t("common.clear", { defaultValue: "清除" })}
-                  onClick={() => setKeyword("")}
-                  className="absolute end-2 top-2 text-fg-3 hover:text-fg-1"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
+            <SearchField
+              value={keyword}
+              onValueChange={setKeyword}
+              clearLabel={t("common.clear", { defaultValue: "清除" })}
+              placeholder={t("cpaLogs.filterPlaceholder", {
+                defaultValue: "按关键词过滤日志行（如 429 / error / model）",
+              })}
+              containerClassName="min-w-[200px] flex-1"
+              className="h-control-sm text-caption"
+              pageShortcut
+            />
 
             <SegmentedControl
               size="sm"
@@ -603,9 +593,9 @@ export function CpaLogsPanel({
                     className={cn(
                       "flex px-3 py-0.5 hover:bg-surface/70",
                       line.level === "error" &&
-                        "bg-danger/10 text-danger-text",
+                        "bg-danger-soft text-danger-text",
                       line.level === "warn" &&
-                        "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+                        "bg-warning-soft text-warning-text",
                       line.level === "debug" && "text-fg-3",
                       line.level === "info" && "text-fg-1",
                     )}

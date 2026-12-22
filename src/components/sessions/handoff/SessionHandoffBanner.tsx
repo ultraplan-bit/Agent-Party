@@ -90,7 +90,7 @@ export const SessionHandoffBanner = memo(function SessionHandoffBanner({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2 text-fg-1">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-success-text" />
             <span className="font-medium">
               {result.usedSwitchBack
                 ? t("sessionManager.handoff.switchBackCompletedTitle", {
@@ -164,14 +164,14 @@ export const SessionHandoffBanner = memo(function SessionHandoffBanner({
               type="button"
               onClick={onDismiss}
               aria-label={t("common.close", { defaultValue: "关闭" })}
-              className="rounded p-1 text-fg-3 hover:bg-hover hover:text-fg-1"
+              className="rounded-control p-1 text-fg-3 transition-colors hover:bg-subtle hover:text-fg-1"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
         {result.replyPreview && (
-          <pre className="m-0 max-h-28 overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-border bg-surface px-3 py-2 font-sans text-caption text-fg-1">
+          <pre className="m-0 max-h-28 overflow-y-auto whitespace-pre-wrap rounded-control border border-border bg-surface px-3 py-2 font-sans text-caption text-fg-1">
             {result.replyPreview}
           </pre>
         )}
@@ -183,11 +183,11 @@ export const SessionHandoffBanner = memo(function SessionHandoffBanner({
   return (
     <div
       role="alert"
-      className="flex shrink-0 flex-col gap-2 border-b border-border bg-warning-soft/40 px-6 py-2.5 text-caption"
+      className="flex shrink-0 flex-col gap-2 border-b border-border bg-warning-soft/50 px-6 py-2.5 text-caption"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2 text-fg-1">
-          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          <AlertTriangle className="h-4 w-4 shrink-0 text-warning-text" />
           <span className="font-medium">
             {state.cancelled
               ? t("sessionManager.handoff.cancelledTitle", {
@@ -230,7 +230,7 @@ export const SessionHandoffBanner = memo(function SessionHandoffBanner({
             type="button"
             onClick={onDismiss}
             aria-label={t("common.close", { defaultValue: "关闭" })}
-            className="rounded p-1 text-fg-3 hover:bg-hover hover:text-fg-1"
+            className="rounded-control p-1 text-fg-3 transition-colors hover:bg-subtle hover:text-fg-1"
           >
             <X className="h-3.5 w-3.5" />
           </button>

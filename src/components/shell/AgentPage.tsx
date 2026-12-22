@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, MoreHorizontal } from "lucide-react";
+import { ExternalLink, Layers, MoreHorizontal } from "lucide-react";
 import { settingsApi, type AppId } from "@/lib/api";
 import type { VisibleApps } from "@/types";
 import { KNOWN_APP_TYPES, type AppTypeFilter } from "@/types/usage";
@@ -55,6 +55,7 @@ import OpenClawHealthBanner from "@/components/openclaw/OpenClawHealthBanner";
 import type { ProviderWorkspace } from "@/hooks/useProviderWorkspace";
 import type { AppNavigation } from "@/hooks/useAppNavigation";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { PageTabs } from "@/components/ui/page-tabs";
 import {
@@ -545,7 +546,7 @@ export function AgentPage({
       ? (currentView as AppPage)
       : "providers";
     return (
-      <div className={cn(WORKSPACE_CONTAINER_CLASS, "shrink-0 pb-1 pt-2")}>
+      <div className={cn(WORKSPACE_CONTAINER_CLASS, "shrink-0 pb-0.5 pt-1.5")}>
         <PageTabs<AppPage>
           aria-label={APP_DISPLAY_NAME[activeApp]}
           idPrefix="agent-configuration"
@@ -627,11 +628,11 @@ export function AgentPage({
         />
       ) : (
         <div className={cn(WORKSPACE_CONTAINER_CLASS, "py-6")}>
-          <div className="rounded-panel border border-dashed border-border px-6 py-10 text-center">
-            <p className="mx-auto max-w-xl text-sm text-fg-2">
-              {t("profiles.context.projectProfileRequired")}
-            </p>
-          </div>
+          <EmptyState
+            variant="dashed"
+            icon={<Layers className="h-5 w-5" strokeWidth={1.6} />}
+            title={t("profiles.context.projectProfileRequired")}
+          />
         </div>
       )}
     </div>

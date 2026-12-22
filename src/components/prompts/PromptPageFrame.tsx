@@ -163,7 +163,7 @@ export function PromptPageFrame({
     <>
       {!embedded && (
         <AppPageHeader
-          icon={<BookOpen className="h-[18px] w-[18px]" strokeWidth={2} />}
+          icon={<BookOpen className="h-[18px] w-[18px]" strokeWidth={1.75} />}
           title={headerTitle ?? t("nav.prompts")}
           titleExtra={
             <HelpTip title={help.title}>{renderSegs(help.text)}</HelpTip>

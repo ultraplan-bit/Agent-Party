@@ -136,10 +136,10 @@ const SheetPageContent = React.forwardRef<
   if (presentation === "dialog") {
     return (
       <DialogPrimitive.Portal container={parentContainer}>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-overlay" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-overlay backdrop-blur-[2px] duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
           ref={ref}
-          className="fixed inset-0 z-[60] m-auto flex h-[min(760px,88vh)] w-[min(920px,calc(100vw-48px))] flex-col overflow-hidden rounded-dialog border border-border bg-surface text-fg-1 shadow-v7-lg outline-none pointer-events-auto"
+          className="fixed inset-0 z-[60] m-auto flex h-[min(760px,88vh)] w-[min(920px,calc(100vw-48px))] flex-col overflow-hidden rounded-dialog border border-black/[0.08] bg-surface text-fg-1 shadow-v7-lg outline-none pointer-events-auto duration-150 macos-ease-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 dark:border-white/[0.11]"
           onInteractOutside={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => {
             event.preventDefault();

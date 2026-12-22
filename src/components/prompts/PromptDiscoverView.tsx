@@ -31,6 +31,13 @@ import { BUILTIN_PROMPT_TEMPLATES } from "@/config/promptTemplates";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SearchField } from "@/components/ui/search-field";
 import {
@@ -472,27 +479,34 @@ export function PromptDiscoverView({
                 placeholder={t("prompts.discover.searchPlaceholder")}
               />
             </div>
-            {!onImportCandidates && <label className="flex items-center gap-1.5 text-caption text-fg-2">
-              <span>{t("prompts.discover.conflictLabel")}</span>
-              <select
-                aria-label={t("prompts.discover.conflictLabel")}
-                value={strategy}
-                disabled={disabled || importing}
-                onChange={(event) =>
-                  setStrategy(
-                    event.target.value as PromptImportConflictStrategy,
-                  )
-                }
-                className="h-8 rounded-control border border-border bg-surface px-2 text-caption text-fg-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <option value="skip">
-                  {t("prompts.discover.conflictSkip")}
-                </option>
-                <option value="overwrite">
-                  {t("prompts.discover.conflictOverwrite")}
-                </option>
-              </select>
-            </label>}
+            {!onImportCandidates && (
+              <div className="flex items-center gap-1.5 text-caption text-fg-2">
+                <span>{t("prompts.discover.conflictLabel")}</span>
+                <Select
+                  value={strategy}
+                  disabled={disabled || importing}
+                  onValueChange={(value) =>
+                    setStrategy(value as PromptImportConflictStrategy)
+                  }
+                >
+                  <SelectTrigger
+                    size="sm"
+                    aria-label={t("prompts.discover.conflictLabel")}
+                    className="w-auto min-w-[116px]"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="skip">
+                      {t("prompts.discover.conflictSkip")}
+                    </SelectItem>
+                    <SelectItem value="overwrite">
+                      {t("prompts.discover.conflictOverwrite")}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <Button
               type="button"
               variant="solid"

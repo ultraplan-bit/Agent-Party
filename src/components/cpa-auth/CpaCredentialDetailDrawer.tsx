@@ -15,7 +15,6 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
-  Search,
   ShieldCheck,
   Sparkles,
   Stethoscope,
@@ -34,6 +33,14 @@ import { PageTabs } from "@/components/ui/page-tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -150,7 +157,7 @@ function formatCountdown(iso?: string | null): string | null {
 function barTone(remainingPercent: number | null): string {
   if (remainingPercent == null) return "bg-fg-3";
   if (remainingPercent <= 15) return "bg-danger";
-  if (remainingPercent <= 40) return "bg-amber-500";
+  if (remainingPercent <= 40) return "bg-warning";
   return "bg-success";
 }
 
@@ -818,7 +825,7 @@ export function CpaCredentialDetailDrawer({
                 )}
 
                 {credential.tos_appeal_url && (
-                  <div className="flex items-center justify-between gap-2 rounded-panel border border-amber-500/40 bg-amber-500/10 p-3 text-caption">
+                  <div className="flex items-center justify-between gap-2 rounded-panel border border-warning/35 bg-warning-soft p-3 text-caption">
                     <span className="text-fg-1">
                       {credential.tos_appeal_url_text ||
                         t("cpaAuth.drawer.tosAppealHint")}
@@ -869,7 +876,7 @@ export function CpaCredentialDetailDrawer({
                           <span className="truncate font-mono text-fg-1">
                             {cd.model}
                           </span>
-                          <span className="shrink-0 text-amber-600 dark:text-amber-400">
+                          <span className="shrink-0 text-warning-text">
                             {formatCountdown(cd.until) ||
                               formatDateTime(cd.until)}
                           </span>
@@ -1140,7 +1147,7 @@ export function CpaCredentialDetailDrawer({
                     </div>
 
                     {claudePending && (
-                      <div className="rounded-control border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+                      <div className="rounded-control border border-warning/35 bg-warning-soft px-2.5 py-1.5 text-caption text-warning-text">
                         {t("cpaAuth.drawer.pendingIdempotent", {
                           id: claudePending.requestId.slice(0, 8),
                         })}
@@ -1225,7 +1232,7 @@ export function CpaCredentialDetailDrawer({
                     </div>
 
                     {codexPending && (
-                      <div className="rounded-control border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+                      <div className="rounded-control border border-warning/35 bg-warning-soft px-2.5 py-1.5 text-caption text-warning-text">
                         {t("cpaAuth.drawer.pendingIdempotent", {
                           id: codexPending.redeemRequestId.slice(0, 8),
                         })}
@@ -1292,15 +1299,13 @@ export function CpaCredentialDetailDrawer({
             {/* TAB 3: MODELS */}
             {tab === "models" && (
               <div className="space-y-3">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute start-2.5 top-2 h-3.5 w-3.5 text-fg-3" />
-                  <Input
-                    value={modelSearch}
-                    onChange={(e) => setModelSearch(e.target.value)}
-                    placeholder={t("cpaAuth.models.searchPlaceholder")}
-                    className="h-8 ps-8 text-xs"
-                  />
-                </div>
+                <SearchField
+                  value={modelSearch}
+                  onValueChange={setModelSearch}
+                  clearLabel={t("common.clear", { defaultValue: "清除" })}
+                  placeholder={t("cpaAuth.models.searchPlaceholder")}
+                  className="h-control-sm text-caption"
+                />
 
                 {quickAliasModel && (
                   <div className="flex flex-wrap items-center gap-2 rounded-panel border border-border bg-subtle p-2.5 text-caption">
@@ -1468,32 +1473,36 @@ export function CpaCredentialDetailDrawer({
                           className="h-8 font-mono text-xs"
                         />
                       </label>
-                      <label className="space-y-1 text-caption font-medium text-fg-2">
+                      <div className="space-y-1 text-caption font-medium text-fg-2">
                         <span>{t("cpaAuth.settings.disableCooling")}</span>
-                        <select
+                        <Select
                           value={disableCoolingMode}
                           disabled={!canSaveConfig}
-                          onChange={(e) =>
+                          onValueChange={(value) =>
                             setDisableCoolingMode(
-                              e.target.value as
-                                | "inherit"
-                                | "enable"
-                                | "disable",
+                              value as "inherit" | "enable" | "disable",
                             )
                           }
-                          className="h-8 w-full rounded-control border border-border-strong bg-surface px-2 text-xs text-fg-1"
                         >
-                          <option value="inherit">
-                            {t("providerLibrary.cpaPool.coolingInherit")}
-                          </option>
-                          <option value="enable">
-                            {t("providerLibrary.cpaPool.coolingForceEnable")}
-                          </option>
-                          <option value="disable">
-                            {t("providerLibrary.cpaPool.coolingForceDisable")}
-                          </option>
-                        </select>
-                      </label>
+                          <SelectTrigger
+                            size="sm"
+                            aria-label={t("cpaAuth.settings.disableCooling")}
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="inherit">
+                              {t("providerLibrary.cpaPool.coolingInherit")}
+                            </SelectItem>
+                            <SelectItem value="enable">
+                              {t("providerLibrary.cpaPool.coolingForceEnable")}
+                            </SelectItem>
+                            <SelectItem value="disable">
+                              {t("providerLibrary.cpaPool.coolingForceDisable")}
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
                     </div>
 
                     <label className="block space-y-1 text-caption font-medium text-fg-2">
@@ -1717,8 +1726,8 @@ export function CpaCredentialDetailDrawer({
                     </div>
 
                     {diagnosticAdvice && (
-                      <div className="flex items-start gap-2 rounded-panel border border-amber-500/40 bg-amber-500/10 p-3 text-caption text-fg-1">
-                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <div className="flex items-start gap-2 rounded-panel border border-warning/35 bg-warning-soft p-3 text-caption text-fg-1">
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning-text" />
                         <span>{diagnosticAdvice}</span>
                       </div>
                     )}

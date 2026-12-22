@@ -460,22 +460,29 @@ export function CpaPluginDetailDrawer({
               )}
 
               <div className="flex items-center gap-2">
-                <select
-                  aria-label="HTTP Method"
+                <Select
                   value={selectedMethod}
-                  onChange={(e) =>
-                    setSelectedMethod(e.target.value as CpaHttpMethod)
+                  onValueChange={(value) =>
+                    setSelectedMethod(value as CpaHttpMethod)
                   }
-                  className="h-8 rounded-control border border-border-strong bg-surface px-2 font-mono text-xs text-fg-1"
                 >
-                  {(
-                    ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"] as const
-                  ).map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger
+                    size="sm"
+                    aria-label="HTTP Method"
+                    className="w-[104px] shrink-0 font-mono"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(
+                      ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"] as const
+                    ).map((m) => (
+                      <SelectItem key={m} value={m} className="font-mono">
+                        {m}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <Input
                   value={subpath}
                   onChange={(e) => setSubpath(e.target.value)}

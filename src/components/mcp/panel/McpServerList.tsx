@@ -3,6 +3,7 @@ import { Compass, Download, MoreHorizontal, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { HelpTip } from "@/components/ui/help-tip";
+import { ListSkeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
   DropdownMenu,
@@ -107,9 +108,7 @@ export function McpServerList({
   return (
     <div className="flex min-h-0 flex-1 flex-col px-6 pb-5">
       {isLoading ? (
-        <div className="py-12 text-center text-body text-fg-2">
-          {t("mcp.loading")}
-        </div>
+        <ListSkeleton rows={4} label={t("mcp.loading")} />
       ) : isError ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-10 pb-12 text-center">
           <h2 className="m-0 text-section">{t("mcpPage.loadFailed")}</h2>

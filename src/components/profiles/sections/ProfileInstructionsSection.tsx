@@ -3,6 +3,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Compass, Copy, Download, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import PromptFormPanel from "@/components/prompts/PromptFormPanel";
@@ -31,7 +38,7 @@ interface ProfileInstructionsSectionProps {
 /** Select shared instructions, or save a new document/copy into the draft. */
 export function ProfileInstructionsSection({
   hidden, config, setConfig, prompts, selectedPrompt, missingPromptId,
-  missingPromptName, selectClass, profileName, onInteractionBlockedChange,
+  missingPromptName, profileName, onInteractionBlockedChange,
 }: ProfileInstructionsSectionProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -92,35 +99,41 @@ export function ProfileInstructionsSection({
     <div hidden={hidden} className="space-y-4">
       <div className={cn("space-y-4 p-5", SURFACE_CARD_CLASS)}>
         <div className="flex flex-wrap items-end gap-3">
-          <label className="min-w-[220px] flex-1 space-y-1.5 text-body">
-            <span className="font-medium text-fg-1">
+          <div className="min-w-[220px] flex-1 space-y-1.5 text-body">
+            <span className="block font-medium text-fg-1">
               {t("profiles.editor.prompt")}
             </span>
-            <select
-              className={selectClass}
-              value={config.promptId ?? ""}
-              onChange={(event) =>
+            <Select
+              value={config.promptId ?? "__none__"}
+              onValueChange={(value) =>
                 setConfig((current) => ({
                   ...current,
-                  promptId: event.target.value || null,
+                  promptId: value === "__none__" ? null : value,
                 }))
               }
             >
-              <option value="">{t("profiles.editor.noPrompt")}</option>
-              {missingPromptId && !available[missingPromptId] && (
-                <option value={missingPromptId}>
-                  {missingPromptName
-                    ? `${missingPromptName} (${missingPromptId}) · ${t("profiles.editor.unavailable")}`
-                    : t("profiles.editor.missing", { id: missingPromptId })}
-                </option>
-              )}
-              {Object.values(available).map((prompt) => (
-                <option key={prompt.id} value={prompt.id}>
-                  {prompt.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              <SelectTrigger aria-label={t("profiles.editor.prompt")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">
+                  {t("profiles.editor.noPrompt")}
+                </SelectItem>
+                {missingPromptId && !available[missingPromptId] && (
+                  <SelectItem value={missingPromptId}>
+                    {missingPromptName
+                      ? `${missingPromptName} (${missingPromptId}) · ${t("profiles.editor.unavailable")}`
+                      : t("profiles.editor.missing", { id: missingPromptId })}
+                  </SelectItem>
+                )}
+                {Object.values(available).map((prompt) => (
+                  <SelectItem key={prompt.id} value={prompt.id}>
+                    {prompt.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div className="flex flex-wrap items-center gap-1.5" data-unsaved-ignore>
             {currentPrompt && (
               <Button

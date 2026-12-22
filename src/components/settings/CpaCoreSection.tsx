@@ -1143,7 +1143,7 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
                       defaultValue: "消费远程 CPA 用量队列到本机 SQLite",
                     })}
                   </div>
-                  <div className="flex items-start gap-1.5 text-[11px] text-amber-600 dark:text-amber-400">
+                  <div className="flex items-start gap-1.5 text-caption text-warning-text">
                     <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
                     <span>
                       {t("cpaCore.remote.drainUsageQueueWarning", {
@@ -1346,10 +1346,7 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
                             </Badge>
                           )}
                           {item.prerelease && (
-                            <Badge
-                              variant="outline"
-                              className="border-amber-500/40 text-[10px] text-amber-600 dark:text-amber-400"
-                            >
+                            <Badge variant="warning">
                               {t("cpaCore.update.prereleaseBadge", {
                                 defaultValue: "预发布",
                               })}

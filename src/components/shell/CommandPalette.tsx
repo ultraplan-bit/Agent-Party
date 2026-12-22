@@ -15,13 +15,24 @@ import {
   Plus,
   Puzzle,
   Route,
+  Rows3,
   Server,
   SlidersHorizontal,
   Sun,
 } from "lucide-react";
 import type { AppId } from "@/lib/api";
 import type { Provider, VisibleApps } from "@/types";
-import type { GlobalPage, SettingsSection } from "@/lib/navigation";
+import {
+  agentPagesFor,
+  type AppPage,
+  type GlobalPage,
+  type SettingsSection,
+} from "@/lib/navigation";
+import {
+  setDensity,
+  useInterfacePrefs,
+  type Density,
+} from "@/lib/interfacePrefs";
 import { orderAppIds } from "@/config/appConfig";
 import { useSettingsQuery } from "@/lib/query";
 import { useOptionalTheme } from "@/components/theme-provider";
@@ -53,6 +64,7 @@ interface CommandPaletteProps {
   onCreateProvider?: () => void;
   visibleApps: VisibleApps;
   onSelectApp: (app: AppId) => void;
+  onSelectAgentPage?: (page: AppPage) => void;
   onSelectPage: (page: GlobalPage | "settings") => void;
   onOpenSettings: (section: SettingsSection) => void;
 }
@@ -94,12 +106,14 @@ export function CommandPalette({
   onCreateProvider,
   visibleApps,
   onSelectApp,
+  onSelectAgentPage,
   onSelectPage,
   onOpenSettings,
 }: CommandPaletteProps) {
   const { t } = useTranslation();
   const { data: settings } = useSettingsQuery();
   const themeContext = useOptionalTheme();
+  const { density } = useInterfacePrefs();
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -187,17 +201,56 @@ export function CommandPalette({
               </CommandGroup>
             )}
 
-            {onCreateProvider && activeAppName && (
+            {(onCreateProvider || onSelectAgentPage) && activeApp && activeAppName && (
               <CommandGroup heading={t("commandPalette.groupActions")}>
-                <CommandItem
-                  value={`${t("commandPalette.addProvider", { app: activeAppName })} add create new`}
-                  onSelect={() => run(onCreateProvider)}
-                >
-                  <Plus className="text-fg-2" />
-                  <span>
-                    {t("commandPalette.addProvider", { app: activeAppName })}
-                  </span>
-                </CommandItem>
+                {onCreateProvider && (
+                  <CommandItem
+                    value={`${t("commandPalette.addProvider", { app: activeAppName })} add create new`}
+                    onSelect={() => run(onCreateProvider)}
+                  >
+                    <Plus className="text-fg-2" />
+                    <span>
+                      {t("commandPalette.addProvider", { app: activeAppName })}
+                    </span>
+                  </CommandItem>
+                )}
+                {onSelectAgentPage &&
+                  agentPagesFor(activeApp)
+                    .filter((page) => page !== "providers")
+                    .map((page) => {
+                      const label =
+                        page === "agentMcp"
+                          ? "MCP"
+                          : page === "agentSkills"
+                            ? t("nav.skills")
+                            : page === "agentPrompts"
+                              ? t("nav.prompts")
+                              : page === "agentPlugins"
+                                ? t("nav.plugins")
+                                : page === "workspace"
+                                  ? t("appPage.workspace")
+                                  : page === "openclawConfig"
+                                    ? t("appPage.openclawConfig")
+                                    : page === "hermesMemory"
+                                      ? t("appPage.memory")
+                                      : t("nav.settings");
+                      return (
+                        <CommandItem
+                          key={page}
+                          value={`${activeAppName} ${label} ${page}`}
+                          onSelect={() => run(() => onSelectAgentPage(page))}
+                        >
+                          <AppGlyph
+                            app={activeApp}
+                            size={15}
+                            badgeClassName="bg-transparent"
+                          />
+                          <span>
+                            {activeAppName} · {label}
+                          </span>
+                        </CommandItem>
+                      );
+                    })}
               </CommandGroup>
             )}
 
@@ -290,6 +343,39 @@ export function CommandPalette({
                       {t("settings.theme")} · {label}
                     </span>
                     {themeContext.theme === value && (
+                      <span className="ms-auto text-caption text-fg-3">✓</span>
+                    )}
+                  </CommandItem>
+                ))}
+                {(
+                  [
+                    {
+                      value: "compact" as Density,
+                      label: t("settings.general.densityCompact", {
+                        defaultValue: "紧凑",
+                      }),
+                    },
+                    {
+                      value: "comfortable" as Density,
+                      label: t("settings.general.densityComfortable", {
+                        defaultValue: "舒适",
+                      }),
+                    },
+                  ] as const
+                ).map(({ value, label }) => (
+                  <CommandItem
+                    key={`density-${value}`}
+                    value={`${t("settings.general.density", { defaultValue: "界面密度" })} ${label} ${value}`}
+                    onSelect={() => run(() => setDensity(value))}
+                  >
+                    <Rows3 className="text-fg-2" />
+                    <span>
+                      {t("settings.general.density", {
+                        defaultValue: "界面密度",
+                      })}{" "}
+                      · {label}
+                    </span>
+                    {density === value && (
                       <span className="ms-auto text-caption text-fg-3">✓</span>
                     )}
                   </CommandItem>

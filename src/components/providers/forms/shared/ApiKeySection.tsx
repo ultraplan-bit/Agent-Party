@@ -76,7 +76,7 @@ export function ApiKeySection({
             href={websiteUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-caption text-blue-400 dark:text-blue-500 hover:text-blue-500 dark:hover:text-blue-400 transition-colors"
+            className="text-caption text-action-text hover:underline transition-colors"
           >
             {t("providerForm.getApiKey", { defaultValue: "获取 API Key" })} ↗
           </a>

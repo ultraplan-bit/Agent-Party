@@ -33,7 +33,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
+import { DirtySaveBar } from "@/components/ui/dirty-save-bar";
+import { EmptyState } from "@/components/ui/empty-state";
 import { HelpTip } from "@/components/ui/help-tip";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   SettingsBlock,
@@ -231,16 +240,19 @@ export function CpaVisualConfigPanel({
   if (!residentRunning) {
     return (
       <div className={cn(WORKSPACE_CONTAINER_CLASS, "flex flex-1 pb-5 pt-4")}>
-        <div className="flex flex-1 items-center justify-center rounded-panel border border-dashed border-border bg-surface p-8 text-body text-fg-2">
-          {t("cpaAuth.residentNotRunning", { defaultValue: "CPA 未运行" })}
-        </div>
+        <EmptyState
+          variant="dashed"
+          icon={<Server className="h-5 w-5" strokeWidth={1.6} />}
+          title={t("cpaAuth.residentNotRunning", { defaultValue: "CPA 未运行" })}
+          className="flex-1"
+        />
       </div>
     );
   }
 
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       {...unsavedHandlers}
     >
       {/* Sticky Quick Jump & Action Toolbar */}
@@ -1337,6 +1349,30 @@ export function CpaVisualConfigPanel({
           </div>
         </div>
       </div>
+
+      {isDirty && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20">
+          <div className={WORKSPACE_CONTAINER_CLASS}>
+            <DirtySaveBar
+              dirty={isDirty}
+              saving={patchConfig.isPending}
+              disabled={hasValidationErrors}
+              message={t("cpaVisualConfig.unsavedHint", {
+                defaultValue: "有尚未保存的 CPA 可视化配置更改",
+              })}
+              errorMessage={
+                hasValidationErrors
+                  ? Object.values(validationErrors)[0]
+                  : null
+              }
+              resetLabel={t("common.reset", { defaultValue: "还原" })}
+              saveLabel={t("common.save")}
+              onReset={handleReset}
+              onSave={() => void handleSave()}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1387,26 +1423,33 @@ function PluginStoreAuthRuleCard({
           />
         </label>
 
-        <label className="space-y-1 text-fg-2">
-          <span>鉴权类型（type）</span>
-          <select
-            aria-label="Plugin Store Auth Type"
+        <div className="space-y-1 text-fg-2">
+          <span className="block">鉴权类型（type）</span>
+          <Select
             value={rule.type}
-            onChange={(e) =>
+            onValueChange={(value) =>
               onChange({
                 ...rule,
-                type: e.target.value as CpaPluginStoreAuthType,
+                type: value as CpaPluginStoreAuthType,
               })
             }
-            className="h-8 w-full rounded-control border border-border-strong bg-surface px-2 font-mono text-xs text-fg-1"
           >
-            {PLUGIN_STORE_AUTH_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </label>
+            <SelectTrigger
+              size="sm"
+              aria-label="Plugin Store Auth Type"
+              className="font-mono"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PLUGIN_STORE_AUTH_TYPES.map((t) => (
+                <SelectItem key={t} value={t} className="font-mono">
+                  {t}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-4 text-[11px] text-fg-2">

@@ -495,7 +495,10 @@ html[data-window-active="false"] nav [aria-current="page"] {
   opacity: 0.72;
 }
 
-html[data-window-active="false"] .bg-action {
+html[data-window-active="false"] .bg-action,
+html[data-window-active="false"] .bg-direct-solid,
+html[data-window-active="false"] .bg-route-solid,
+html[data-window-active="false"] .bg-stack-solid {
   filter: saturate(0.42);
 }
 

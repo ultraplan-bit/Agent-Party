@@ -54,8 +54,10 @@ export function ConfirmDialog({
   }, [isOpen, checkboxDefaultChecked]);
 
   const IconComponent = variant === "info" ? Info : AlertTriangle;
-  const iconClass =
-    variant === "info" ? "h-5 w-5 text-fg-1" : "h-5 w-5 text-destructive";
+  const iconWrapClass =
+    variant === "info"
+      ? "bg-action-soft text-action-text"
+      : "bg-danger-soft text-danger-text";
 
   return (
     <Dialog
@@ -67,12 +69,17 @@ export function ConfirmDialog({
       }}
     >
       <DialogContent className="max-w-sm" zIndex={zIndex}>
-        <DialogHeader className="space-y-3 border-b-0 bg-transparent pb-0">
-          <DialogTitle className="flex items-center gap-2 text-lg font-semibold">
-            <IconComponent className={iconClass} />
-            {title}
+        <DialogHeader className="space-y-2.5 border-b-0 bg-transparent pb-0">
+          <DialogTitle className="flex items-center gap-2.5 text-title font-semibold text-fg-1">
+            <span
+              aria-hidden="true"
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${iconWrapClass}`}
+            >
+              <IconComponent className="h-4 w-4" strokeWidth={1.75} />
+            </span>
+            <span className="min-w-0">{title}</span>
           </DialogTitle>
-          <DialogDescription className="whitespace-pre-line text-sm leading-relaxed">
+          <DialogDescription className="whitespace-pre-line text-body leading-relaxed text-fg-2">
             {message}
           </DialogDescription>
         </DialogHeader>
@@ -84,15 +91,23 @@ export function ConfirmDialog({
               onCheckedChange={(value) => setCheckboxChecked(value === true)}
               className="mt-0.5"
             />
-            <span className="text-sm leading-relaxed">{checkboxLabel}</span>
+            <span className="text-body leading-relaxed text-fg-1">
+              {checkboxLabel}
+            </span>
           </label>
         ) : null}
         <DialogFooter className="flex gap-2 border-t-0 bg-transparent pt-2 sm:justify-end">
-          <Button variant="outline" onClick={onCancel} disabled={pending}>
+          <Button
+            variant="neutral"
+            size="regular"
+            onClick={onCancel}
+            disabled={pending}
+          >
             {cancelText || t("common.cancel")}
           </Button>
           <Button
-            variant={variant === "info" ? "default" : "destructive"}
+            variant={variant === "info" ? "solid" : "destructive"}
+            size="regular"
             disabled={pending}
             onClick={() =>
               // 未渲染勾选框时不得回传 defaultChecked 残留值

@@ -44,7 +44,7 @@ export function McpPanelHeader({
   const { handleResyncAll, openAdd, handleImport, copyJson } = actions;
   return (
     <AppPageHeader
-      icon={<Server className="h-5 w-5" strokeWidth={1.5} />}
+      icon={<Server className="h-[18px] w-[18px]" strokeWidth={1.75} />}
       title={libraryOnly ? t("nav.mcpLibrary") : "MCP"}
       titleExtra={
         <HelpTip title={t("mcpPage.helpTitle")}>{t("mcpPage.help")}</HelpTip>
@@ -58,7 +58,7 @@ export function McpPanelHeader({
             disabled={!connectivity.canCheck || connectivity.checking}
             onClick={connectivity.checkAll}
           >
-            <Activity className="h-4 w-4" strokeWidth={2} />
+            <Activity className="h-3.5 w-3.5" strokeWidth={1.75} />
             {t("mcpPage.checkConnectivity")}
           </Button>
           <Button
@@ -68,7 +68,7 @@ export function McpPanelHeader({
             disabled={controlsDisabled || appIds.length === 0}
             onClick={() => void handleImport()}
           >
-            <Download className="h-4 w-4" strokeWidth={2} />
+            <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
             {t("mcpPage.importFromApps")}
           </Button>
           <Button
@@ -78,7 +78,7 @@ export function McpPanelHeader({
             disabled={controlsDisabled}
             onClick={openAdd}
           >
-            <Plus className="h-4 w-4" strokeWidth={2} />
+            <Plus className="h-4 w-4" strokeWidth={1.75} />
             {t("mcpPage.add")}
           </Button>
           <DropdownMenu>

@@ -221,9 +221,10 @@ describe("UnifiedProviderLibraryPage", () => {
     fireEvent.change(screen.getByLabelText("providerForm.supplierName"), {
       target: { value: "Gemini Gateway" },
     });
-    fireEvent.change(screen.getByLabelText("上游协议"), {
-      target: { value: "gemini" },
-    });
+    fireEvent.click(screen.getByRole("combobox", { name: "上游协议" }));
+    fireEvent.click(
+      await screen.findByRole("option", { name: "Google Gemini" }),
+    );
     fireEvent.change(screen.getByLabelText("providerForm.apiEndpoint"), {
       target: { value: "https://gemini.gateway.example" },
     });
