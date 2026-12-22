@@ -2696,7 +2696,11 @@
       "realTotalHelpTitle": "真實消耗 Tokens 怎麼算",
       "realTotalHelp": "新增輸入 + 輸出 + 快取寫入 + 快取命中。新增輸入不含快取；部分協定（如 Gemini）不上報快取寫入，這一項可能偏低。",
       "hitRateHelpTitle": "快取命中率怎麼算",
-      "hitRateHelp": "快取命中 ÷（新增輸入 + 快取寫入 + 快取命中）。"
+      "hitRateHelp": "快取命中 ÷（新增輸入 + 快取寫入 + 快取命中）。",
+      "vsPrevious": "上期",
+      "unpricedTip": "{{count}} 筆成功請求尚未匹配模型定價，點擊設定定價",
+      "appBreakdown": "依應用",
+      "tokenComposition": "Token 組成比例"
     },
     "heatmap": {
       "title": "用量熱力圖",
@@ -2752,7 +2756,9 @@
     "prevPage": "上一頁",
     "nextPage": "下一頁",
     "statusFilter": {
-      "all": "全部狀態碼"
+      "all": "全部狀態碼",
+      "errors": "僅看失敗",
+      "unpriced": "僅看未定價"
     },
     "detail": {
       "tokensTitle": "Tokens 用量",
@@ -2771,7 +2777,9 @@
       "noFirstToken": "沒有首字計時，不算速度",
       "providerId": "供應商 ID",
       "copyRequestId": "複製請求 ID",
-      "requestIdCopied": "已複製請求 ID"
+      "requestIdCopied": "已複製請求 ID",
+      "prevRequest": "上一筆 (↑)",
+      "nextRequest": "下一筆 (↓)"
     },
     "sources": {
       "scanTitle": "自動掃描工作階段日誌",
@@ -2823,6 +2831,19 @@
       "title": "用量設定",
       "pricingSummary": "依模型設定每百萬 Tokens 的價格，可從 models.dev 同步",
       "managePricing": "管理定價…"
+    },
+    "drilldown": {
+      "clickToFilter": "點擊篩選該時段明細",
+      "clickToClear": "再次點擊取消時段篩選",
+      "clear": "清除時段鑽取"
+    },
+    "filters": {
+      "reset": "重設"
+    },
+    "logSearch": {
+      "placeholder": "搜尋模型 / ID / 錯誤…",
+      "label": "搜尋請求日誌",
+      "clear": "清除搜尋"
     }
   },
   "usageScript": {

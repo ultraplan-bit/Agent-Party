@@ -155,6 +155,48 @@ pub async fn get_model_stats(
 }
 
 #[tauri::command]
+pub async fn get_usage_provider_options(
+    state: State<'_, AppState>,
+    start_date: Option<i64>,
+    end_date: Option<i64>,
+    app_type: Option<String>,
+    provider_name: Option<String>,
+    model: Option<String>,
+) -> Result<Vec<UsageOptionCount>, AppError> {
+    run_db_query(&state, move |db| {
+        db.get_usage_provider_options(
+            start_date,
+            end_date,
+            app_type.as_deref(),
+            provider_name.as_deref(),
+            model.as_deref(),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn get_usage_model_options(
+    state: State<'_, AppState>,
+    start_date: Option<i64>,
+    end_date: Option<i64>,
+    app_type: Option<String>,
+    provider_name: Option<String>,
+    model: Option<String>,
+) -> Result<Vec<UsageOptionCount>, AppError> {
+    run_db_query(&state, move |db| {
+        db.get_usage_model_options(
+            start_date,
+            end_date,
+            app_type.as_deref(),
+            provider_name.as_deref(),
+            model.as_deref(),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn get_request_logs(
     state: State<'_, AppState>,
     filters: LogFilters,

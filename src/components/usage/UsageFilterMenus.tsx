@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Check,
@@ -6,6 +6,8 @@ import {
   ChevronRight,
   ListFilter,
   ListTree,
+  Search,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,15 +15,20 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuPortal,
+  DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useModelStats } from "@/lib/query/usage";
+import { useUsageModelOptions } from "@/lib/query/usage";
 import { cn } from "@/lib/utils";
 import type { UsageDisplaySettings } from "@/types";
-import type { AppTypeFilter, UsageRangeSelection } from "@/types/usage";
+import type {
+  AppTypeFilter,
+  LogStatusFilter,
+  UsageRangeSelection,
+} from "@/types/usage";
 import { fmtInt } from "./format";
 import { getUsageProviderLabel, usageProviderTitle } from "./providerLabel";
 import { RequestLogColumnsMenu } from "./RequestLogColumnsMenu";
@@ -53,7 +60,7 @@ function MenuMeta({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** 级联菜单第二级：某个供应商（或全部供应商）名下的模型，展开时才查 */
+/** 级联菜单第二级：某个供应商（或全部供应商）名下的模型，展开时才查（走轻量 options 查询） */
 function ScopeModelItems({
   range,
   appType,
@@ -75,15 +82,15 @@ function ScopeModelItems({
   onPick: (model: string | undefined) => void;
 }) {
   const { t } = useTranslation();
-  const { data } = useModelStats(
+  const { data } = useUsageModelOptions(
     range,
     { appType, providerName },
     { refetchInterval: false },
   );
   const options = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const stat of data ?? []) {
-      counts.set(stat.model, (counts.get(stat.model) ?? 0) + stat.requestCount);
+    for (const item of data ?? []) {
+      counts.set(item.name, (counts.get(item.name) ?? 0) + item.count);
     }
     // 数据刷新后选中项可能掉出列表（如改了时间范围）；补回去保证看得见、能清除
     if (selectedModel && !counts.has(selectedModel)) {
@@ -157,6 +164,7 @@ export function UsageScopeMenu({
       ? usageProviderTitle(getUsageProviderLabel(providerName, t))
       : t("usage.providerFilter.all")
   } / ${model ?? t("usage.allModels")}`;
+  const isFiltered = providerName != null || model != null;
 
   return (
     <DropdownMenu open={scopeMenuOpen} onOpenChange={setScopeMenuOpen}>
@@ -165,10 +173,19 @@ export function UsageScopeMenu({
           type="button"
           variant="neutral"
           size="regular"
-          className="min-w-0 max-w-[260px] shrink gap-1.5 pe-2 ps-2.5"
+          className={cn(
+            "min-w-0 max-w-[260px] shrink gap-1.5 pe-2 ps-2.5",
+            isFiltered && "border-action-border bg-action-soft/45",
+          )}
           title={scopeTitle}
         >
-          <ListTree aria-hidden="true" className="h-4 w-4 shrink-0 text-fg-3" />
+          <ListTree
+            aria-hidden="true"
+            className={cn(
+              "h-4 w-4 shrink-0",
+              isFiltered ? "text-action-text" : "text-fg-3",
+            )}
+          />
           <span className="min-w-0 truncate">{scopeLabel}</span>
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-fg-2" />
         </Button>
@@ -233,28 +250,107 @@ export function UsageScopeMenu({
   );
 }
 
-/** 日志工具栏：状态码决定看哪些行，列选择决定怎样显示。 */
+/** 日志工具栏：搜索 + 快捷状态/错误/未定价筛选 + 列选择。 */
 export function UsageLogToolbar({
   statusCode,
   onStatusCodeChange: setStatusCode,
+  statusFilter,
+  onStatusFilterChange,
+  search = "",
+  onSearchChange,
   usageDisplay,
   onUsageDisplayChange,
 }: {
   statusCode: number | undefined;
   onStatusCodeChange: (code: number | undefined) => void;
+  statusFilter?: LogStatusFilter;
+  onStatusFilterChange?: (filter: LogStatusFilter | undefined) => void;
+  search?: string;
+  onSearchChange?: (next: string) => void;
   usageDisplay?: UsageDisplaySettings;
   onUsageDisplayChange?: (
     next: UsageDisplaySettings,
   ) => Promise<boolean> | boolean | void;
 }) {
   const { t } = useTranslation();
-  const statusLabel =
-    statusCode == null
-      ? t("usage.statusFilter.all")
-      : `${t("usage.statusCode")} ${statusCode}`;
+  const [searchDraft, setSearchDraft] = useState(search);
+
+  useEffect(() => {
+    setSearchDraft(search);
+  }, [search]);
+
+  useEffect(() => {
+    if (!onSearchChange) return;
+    if (searchDraft === search) return;
+    const timer = window.setTimeout(() => {
+      onSearchChange(searchDraft);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [onSearchChange, search, searchDraft]);
+
+  const errorsLabel = t("usage.statusFilter.errors", {
+    defaultValue: "仅看失败",
+  });
+  const unpricedLabel = t("usage.statusFilter.unpriced", {
+    defaultValue: "仅看未定价",
+  });
+
+  const activeStatusText =
+    statusCode != null
+      ? `${t("usage.statusCode")} · ${statusCode}`
+      : statusFilter === "errors"
+        ? errorsLabel
+        : statusFilter === "unpriced"
+          ? unpricedLabel
+          : t("usage.statusCode");
+
+  const statusActive = statusCode != null || statusFilter != null;
+  const statusAriaLabel =
+    statusCode != null
+      ? `${t("usage.statusCode")}: ${t("usage.statusCode")} ${statusCode}`
+      : statusFilter === "errors"
+        ? `${t("usage.statusCode")}: ${errorsLabel}`
+        : statusFilter === "unpriced"
+          ? `${t("usage.statusCode")}: ${unpricedLabel}`
+          : `${t("usage.statusCode")}: ${t("usage.statusFilter.all")}`;
 
   return (
     <div className="flex items-center gap-2">
+      {onSearchChange && (
+        <div className="relative flex items-center">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute start-2 h-3.5 w-3.5 text-fg-3"
+          />
+          <input
+            type="text"
+            value={searchDraft}
+            onChange={(event) => setSearchDraft(event.target.value)}
+            placeholder={t("usage.logSearch.placeholder", {
+              defaultValue: "搜索模型 / ID / 错误…",
+            })}
+            aria-label={t("usage.logSearch.label", {
+              defaultValue: "搜索请求日志",
+            })}
+            className="h-7 w-[176px] rounded-control border border-border bg-subtle/50 pe-6 ps-7 text-caption text-fg-1 placeholder:text-fg-3 transition-[border-color,background-color,width] focus:w-[220px] focus:border-ring focus:bg-surface focus:outline-none"
+          />
+          {searchDraft && (
+            <button
+              type="button"
+              aria-label={t("usage.logSearch.clear", {
+                defaultValue: "清空搜索",
+              })}
+              onClick={() => {
+                setSearchDraft("");
+                onSearchChange("");
+              }}
+              className="absolute end-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full text-fg-3 hover:bg-subtle hover:text-fg-1"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
@@ -263,35 +359,68 @@ export function UsageLogToolbar({
             size="compact"
             className={cn(
               "gap-1.5 pe-1.5 ps-2 text-caption",
-              statusCode == null
+              !statusActive
                 ? "text-fg-2"
-                : "bg-subtle font-medium text-fg-1",
+                : "bg-action-soft/60 font-medium text-action-text",
             )}
-            aria-label={`${t("usage.statusCode")}: ${statusLabel}`}
+            aria-label={statusAriaLabel}
           >
             <ListFilter aria-hidden="true" className="h-3.5 w-3.5" />
-            {statusCode == null
-              ? t("usage.statusCode")
-              : `${t("usage.statusCode")} · ${statusCode}`}
+            {activeStatusText}
             <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
-          className={cn(menuContentClass, "min-w-[160px]")}
+          className={cn(menuContentClass, "min-w-[172px]")}
         >
           <DropdownMenuItem
             className={menuItemClass}
-            onSelect={() => setStatusCode(undefined)}
+            onSelect={() => {
+              setStatusCode(undefined);
+              onStatusFilterChange?.(undefined);
+            }}
           >
-            <MenuCheck checked={statusCode == null} />
+            <MenuCheck checked={!statusActive} />
             {t("usage.statusFilter.all")}
           </DropdownMenuItem>
+          {onStatusFilterChange && (
+            <>
+              <DropdownMenuItem
+                className={menuItemClass}
+                onSelect={() => {
+                  setStatusCode(undefined);
+                  onStatusFilterChange("errors");
+                }}
+              >
+                <MenuCheck
+                  checked={statusCode == null && statusFilter === "errors"}
+                />
+                {errorsLabel}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className={menuItemClass}
+                onSelect={() => {
+                  setStatusCode(undefined);
+                  onStatusFilterChange("unpriced");
+                }}
+              >
+                <MenuCheck
+                  checked={statusCode == null && statusFilter === "unpriced"}
+                />
+                {unpricedLabel}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           {STATUS_CODE_OPTIONS.map((code) => (
             <DropdownMenuItem
               key={code}
               className={menuItemClass}
-              onSelect={() => setStatusCode(code)}
+              onSelect={() => {
+                onStatusFilterChange?.(undefined);
+                setStatusCode(code);
+              }}
             >
               <MenuCheck checked={statusCode === code} />
               <span className="tabular-nums">{code}</span>

@@ -29,6 +29,11 @@ interface UsageDateRangePickerProps {
   selection: UsageRangeSelection;
   onApply: (selection: UsageRangeSelection) => void;
   triggerLabel: string;
+  /**
+   * `default`: 完整按钮（图标 + 文案 + 下拉箭头，包含预置快捷键）。
+   * `attached`: 接在分段预设条后的紧凑自定义按钮（预设态只显日历图标，自定义态显日期段）。
+   */
+  triggerVariant?: "default" | "attached";
 }
 
 /* ── helpers ── */
@@ -144,6 +149,7 @@ export function UsageDateRangePicker({
   selection,
   onApply,
   triggerLabel,
+  triggerVariant = "default",
 }: UsageDateRangePickerProps) {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -179,7 +185,9 @@ export function UsageDateRangePicker({
   // 选到 1905 年这种起点会一次画四万多根柱子把界面卡死（#9691）。
   // 最早日期没查到之前不知道下界，先不让确认；查到 null（没有记录）时页面是空状态、不画图，不设下界。
   // 查询失败时不能让确认一直点不了：放开下界，只保留「不晚于今天」
+  // 仅打开日历弹窗时才查询最早日期，避免页面初次加载时无谓扫全表
   const firstUsageDateQuery = useUsageFirstDate(undefined, {
+    enabled: open,
     refetchInterval: false,
   });
   const boundsReady =
@@ -389,23 +397,69 @@ export function UsageDateRangePicker({
     );
   };
 
+  const isCustomActive = selection.preset === "custom";
+  const attachedTrigger = (
+    <Button
+      type="button"
+      variant="neutral"
+      size="regular"
+      aria-pressed={isCustomActive}
+      aria-label={
+        isCustomActive
+          ? `${t("usage.timeRange")}: ${triggerLabel}`
+          : t("usage.customRange", { defaultValue: "自定义时间" })
+      }
+      className={cn(
+        "shrink-0 gap-1.5",
+        isCustomActive
+          ? "max-w-[230px] border-action-border bg-action-soft/60 pe-2 ps-2.5 text-fg-1"
+          : "w-8 justify-center px-0 text-fg-2 hover:text-fg-1",
+      )}
+      title={
+        isCustomActive
+          ? `${t("usage.timeRange")}: ${triggerLabel}`
+          : t("usage.customRange", { defaultValue: "自定义时间" })
+      }
+    >
+      <CalendarDays
+        aria-hidden="true"
+        className={cn(
+          "h-3.5 w-3.5 shrink-0",
+          isCustomActive ? "text-action-text" : "text-fg-2",
+        )}
+      />
+      {isCustomActive && (
+        <>
+          <span className="min-w-0 truncate text-caption font-medium tabular-nums">
+            {triggerLabel}
+          </span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-fg-2" />
+        </>
+      )}
+    </Button>
+  );
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="neutral"
-          size="regular"
-          className="max-w-[220px] shrink-0 gap-1.5 pe-2 ps-2.5"
-          title={`${t("usage.timeRange")}: ${triggerLabel}`}
-        >
-          <CalendarDays
-            aria-hidden="true"
-            className="h-4 w-4 shrink-0 text-fg-3"
-          />
-          <span className="min-w-0 truncate">{triggerLabel}</span>
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-fg-2" />
-        </Button>
+        {triggerVariant === "attached" ? (
+          attachedTrigger
+        ) : (
+          <Button
+            type="button"
+            variant="neutral"
+            size="regular"
+            className="max-w-[220px] shrink-0 gap-1.5 pe-2 ps-2.5"
+            title={`${t("usage.timeRange")}: ${triggerLabel}`}
+          >
+            <CalendarDays
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 text-fg-3"
+            />
+            <span className="min-w-0 truncate">{triggerLabel}</span>
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-fg-2" />
+          </Button>
+        )}
       </PopoverTrigger>
       <PopoverContent
         className="usage-range-popover w-[620px] max-w-[calc(100vw-2rem)] rounded-panel border-border bg-surface p-3 shadow-v7-md"

@@ -138,4 +138,23 @@ describe("UsageTrendChart styles", () => {
     expect(container.querySelector(".recharts-bar-rectangle")).not.toBeNull();
     expect(container.querySelector(".recharts-area")).toBeNull();
   });
+
+  it("shows quick bar/area style switcher when onChartTypeChange is provided", () => {
+    const onChartTypeChange = vi.fn();
+    render(
+      <UsageTrendChart
+        range={{ preset: "7d" }}
+        metric="tokens"
+        refreshIntervalMs={0}
+        chartType="bar"
+        onChartTypeChange={onChartTypeChange}
+      />,
+    );
+    const areaBtn = screen.getByRole("button", {
+      name: "usage.display.trendChartTypes.area",
+    });
+    expect(areaBtn).toHaveAttribute("aria-pressed", "false");
+    areaBtn.click();
+    expect(onChartTypeChange).toHaveBeenCalledWith("area");
+  });
 });

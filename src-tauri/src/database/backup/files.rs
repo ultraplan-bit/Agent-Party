@@ -465,6 +465,10 @@ impl Database {
         // the safety file exactly represents the state being replaced.
         let safety_backup = {
             let mut main_conn = lock_conn!(self.conn);
+            let _read_guard = match &self.usage_read_conn {
+                Some(read_conn) => Some(lock_conn!(*read_conn)),
+                None => None,
+            };
             let safety_backup = Self::backup_database_file_from_conn(
                 &backup_file_guard,
                 &main_conn,

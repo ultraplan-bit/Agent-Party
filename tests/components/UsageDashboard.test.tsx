@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,14 +22,16 @@ vi.mock("@/hooks/useAgentAvailability", () => ({
   }),
 }));
 
-const useProviderStatsMock = vi.hoisted(() => vi.fn());
-const useModelStatsMock = vi.hoisted(() => vi.fn());
+const useProviderOptionsMock = vi.hoisted(() => vi.fn());
+const useModelOptionsMock = vi.hoisted(() => vi.fn());
 const useSummaryByAppMock = vi.hoisted(() => vi.fn());
 const usageHeroMock = vi.hoisted(() => vi.fn());
 const requestLogTableMock = vi.hoisted(() => vi.fn());
 const detailPanelMock = vi.hoisted(() => vi.fn());
 const usageApiMock = vi.hoisted(() => ({
   getUsageSummary: vi.fn(),
+  getUsageProviderOptions: vi.fn(),
+  getUsageModelOptions: vi.fn(),
   syncSessionUsage: vi.fn(),
   getSessionUsageLastSync: vi.fn(),
   rebuildCodexUsage: vi.fn(),
@@ -71,8 +73,9 @@ vi.mock("@/lib/query/usage", async () => {
     );
   return {
     ...actual,
-    useProviderStats: (...args: unknown[]) => useProviderStatsMock(...args),
-    useModelStats: (...args: unknown[]) => useModelStatsMock(...args),
+    useUsageProviderOptions: (...args: unknown[]) =>
+      useProviderOptionsMock(...args),
+    useUsageModelOptions: (...args: unknown[]) => useModelOptionsMock(...args),
     useUsageSummaryByApp: (...args: unknown[]) => useSummaryByAppMock(...args),
   };
 });
@@ -133,7 +136,9 @@ vi.mock("@/components/usage/UsageDateRangePicker", () => ({
     onApply: (selection: UsageRangeSelection) => void;
   }) => (
     <>
-      <button type="button">{triggerLabel}</button>
+      <button type="button" data-testid="custom-range-trigger">
+        {triggerLabel}
+      </button>
       <button type="button" onClick={() => onApply({ preset: "all" })}>
         pick-all
       </button>
@@ -197,29 +202,22 @@ describe("UsageDashboard", () => {
       APP_IDS.map((app) => [app, true]),
     );
     resetUsageSyncClockForTests();
-    useProviderStatsMock.mockReset();
-    useModelStatsMock.mockReset();
+    useProviderOptionsMock.mockReset();
+    useModelOptionsMock.mockReset();
     useSummaryByAppMock.mockReset();
     usageHeroMock.mockReset();
     requestLogTableMock.mockReset();
     detailPanelMock.mockReset();
-    useProviderStatsMock.mockReturnValue({
-      data: [
-        {
-          providerId: "p1",
-          appType: "claude",
-          providerName: "DeepSeek",
-          requestCount: 12,
-          totalTokens: 100,
-          totalCost: "1",
-          successRate: 100,
-          avgLatencyMs: 0,
-        },
-      ],
+    useProviderOptionsMock.mockReturnValue({
+      data: [{ name: "DeepSeek", count: 12 }],
     });
-    useModelStatsMock.mockReturnValue({ data: [] });
+    useModelOptionsMock.mockReturnValue({ data: [] });
     useSummaryByAppMock.mockReturnValue({ data: [] });
     usageApiMock.getUsageSummary.mockResolvedValue({ totalRequests: 5 });
+    usageApiMock.getUsageProviderOptions.mockResolvedValue([
+      { name: "DeepSeek", count: 12 },
+    ]);
+    usageApiMock.getUsageModelOptions.mockResolvedValue([]);
     usageApiMock.getSessionUsageLastSync.mockReset().mockResolvedValue(null);
     usageApiMock.syncSessionUsage.mockResolvedValue({
       imported: 2,
@@ -317,7 +315,7 @@ describe("UsageDashboard", () => {
       expect.objectContaining({ metric: "tokens" }),
     );
     expect(
-      screen.getByRole("button", { name: "usage.presetToday" }),
+      screen.getByRole("button", { name: "usage.presetToday", pressed: true }),
     ).toBeInTheDocument();
     expect(usageHeroMock).toHaveBeenLastCalledWith(
       expect.objectContaining({ range: { preset: "today" } }),
@@ -331,15 +329,15 @@ describe("UsageDashboard", () => {
     await user.click(await screen.findByRole("button", { name: "Pi" }));
 
     await waitFor(() =>
-      expect(useProviderStatsMock).toHaveBeenLastCalledWith(
+      expect(useProviderOptionsMock).toHaveBeenLastCalledWith(
         expect.anything(),
-        { appType: "pi" },
+        { appType: "pi", providerName: undefined, model: undefined },
         expect.anything(),
       ),
     );
-    expect(useModelStatsMock).toHaveBeenLastCalledWith(
+    expect(useModelOptionsMock).toHaveBeenLastCalledWith(
       expect.anything(),
-      { appType: "pi", providerName: undefined },
+      { appType: "pi", providerName: undefined, model: undefined },
       expect.anything(),
     );
     expect(usageHeroMock).toHaveBeenLastCalledWith(
@@ -360,9 +358,9 @@ describe("UsageDashboard", () => {
     await user.click(await screen.findByRole("button", { name: "Oh My Pi" }));
 
     await waitFor(() =>
-      expect(useProviderStatsMock).toHaveBeenLastCalledWith(
+      expect(useProviderOptionsMock).toHaveBeenLastCalledWith(
         expect.anything(),
-        { appType: "omp" },
+        { appType: "omp", providerName: undefined, model: undefined },
         expect.anything(),
       ),
     );
@@ -466,11 +464,11 @@ describe("UsageDashboard", () => {
 
   it("picks a model from the provider's submenu", async () => {
     const user = userEvent.setup();
-    useModelStatsMock.mockImplementation(
+    useModelOptionsMock.mockImplementation(
       (_range: unknown, filters: { providerName?: string }) => ({
         data:
           filters.providerName === "DeepSeek"
-            ? [{ model: "deepseek-chat", requestCount: 7 }]
+            ? [{ name: "deepseek-chat", count: 7 }]
             : [],
       }),
     );
@@ -674,9 +672,10 @@ describe("UsageDashboard", () => {
 
     await openSettings(user);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("region", { name: "usage.settings.title" }),
-    ).toBeInTheDocument();
+    const settingsRegion = screen.getByRole("region", {
+      name: "usage.settings.title",
+    });
+    expect(settingsRegion).toBeInTheDocument();
     const display = await screen.findByRole("heading", {
       name: "usage.display.title",
     });
@@ -685,7 +684,7 @@ describe("UsageDashboard", () => {
       display.compareDocumentPosition(pricing) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(screen.getByRole("textbox")).toHaveValue("6.8");
+    expect(within(settingsRegion).getByRole("textbox")).toHaveValue("6.8");
 
     // 定价表是单独的二级页，打开时先离开设置页
     expect(

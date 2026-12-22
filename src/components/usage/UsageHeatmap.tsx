@@ -4,7 +4,10 @@ import { ChevronDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useUsageFirstDate, useUsageTrends } from "@/lib/query/usage";
 import { cn } from "@/lib/utils";
-import type { UsageRangeSelection } from "@/types/usage";
+import type {
+  UsageBucketDrilldown,
+  UsageRangeSelection,
+} from "@/types/usage";
 import {
   formatTokensShort,
   getLocaleFromLanguage,
@@ -27,6 +30,10 @@ interface UsageHeatmapProps {
   providerName?: string;
   model?: string;
   refreshIntervalMs: number;
+  /** 当前下钻选中的日期键（dayKey），用于高亮格子 */
+  selectedBucketKey?: string | null;
+  /** 点击某天格子下钻/取消下钻 */
+  onSelectBucket?: (bucket: UsageBucketDrilldown | null) => void;
 }
 
 interface DayCell {
@@ -250,6 +257,8 @@ export function UsageHeatmap({
   providerName,
   model,
   refreshIntervalMs,
+  selectedBucketKey,
+  onSelectBucket,
 }: UsageHeatmapProps) {
   const { t, i18n } = useTranslation();
   const { money } = useMoneyFormat();
@@ -383,9 +392,44 @@ export function UsageHeatmap({
                   {span.weeks.map((column) => {
                     const cell = column[d];
                     const level = levelOf(cell.value, heat.thresholds);
+                    const isSelected = selectedBucketKey === cell.key;
+                    const clickable = !cell.future && !!onSelectBucket;
+                    const handleCellClick = () => {
+                      if (!onSelectBucket || cell.future) return;
+                      if (isSelected) {
+                        onSelectBucket(null);
+                        return;
+                      }
+                      const startDate = Math.floor(cell.date.getTime() / 1000);
+                      const endDate =
+                        Math.floor(addDays(cell.date, 1).getTime() / 1000) - 1;
+                      onSelectBucket({
+                        startDate,
+                        endDate,
+                        label: formatDay(cell.date),
+                        xKey: cell.key,
+                      });
+                    };
                     return (
                       <div
                         key={cell.key}
+                        role={clickable ? "button" : undefined}
+                        tabIndex={clickable ? 0 : undefined}
+                        aria-pressed={clickable ? isSelected : undefined}
+                        aria-label={
+                          clickable ? formatDay(cell.date) : undefined
+                        }
+                        onClick={clickable ? handleCellClick : undefined}
+                        onKeyDown={
+                          clickable
+                            ? (event) => {
+                                if (event.key === "Enter" || event.key === " ") {
+                                  event.preventDefault();
+                                  handleCellClick();
+                                }
+                              }
+                            : undefined
+                        }
                         onMouseEnter={
                           cell.future
                             ? undefined
@@ -393,8 +437,11 @@ export function UsageHeatmap({
                         }
                         onMouseLeave={() => setHover(null)}
                         className={cn(
-                          "aspect-square w-full rounded-[3px]",
+                          "aspect-square w-full rounded-[3px] transition-transform duration-100",
                           !cell.future && level === 0 && "bg-subtle",
+                          clickable && "cursor-pointer hover:scale-125",
+                          isSelected &&
+                            "ring-2 ring-ring ring-offset-1 ring-offset-surface",
                         )}
                         style={cell.future ? undefined : cellStyle(level)}
                       />
@@ -434,7 +481,19 @@ export function UsageHeatmap({
             tokens={hover.cell.tokens}
             requests={hover.cell.requests}
             cost={hover.cell.cost}
-            hitRate={metric === "hitRate" ? hover.cell.hitRate : undefined}
+            hitRate={hover.cell.hitRate}
+            activeMetric={metric}
+            hint={
+              onSelectBucket
+                ? selectedBucketKey === hover.cell.key
+                  ? t("usage.drilldown.clickToClear", {
+                      defaultValue: "再次点击取消时段筛选",
+                    })
+                  : t("usage.drilldown.clickToFilter", {
+                      defaultValue: "点击筛选该时段明细",
+                    })
+                : undefined
+            }
           />
         </div>
       )}

@@ -243,6 +243,10 @@ impl Database {
         // device-local rows can miss writes that arrived during staging.
         let backup_path = {
             let mut main_conn = lock_conn!(self.conn);
+            let _read_guard = match &self.usage_read_conn {
+                Some(read_conn) => Some(lock_conn!(*read_conn)),
+                None => None,
+            };
             let backup_path =
                 Self::backup_database_file_from_conn(&backup_file_guard, &main_conn, &[])?;
             if !preserve_tables.is_empty() {

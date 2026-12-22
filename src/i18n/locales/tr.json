@@ -2625,7 +2625,11 @@
       "realTotalHelpTitle": "Toplam tokenlar nasıl sayılır?",
       "realTotalHelp": "Yeni giriş + çıkış + önbellek yazma + önbellek isabetleri. Yeni giriş önbelleği hariç tutar; bazı protokoller (Gemini gibi) önbellek yazma işlemlerini raporlamaz, dolayısıyla bu kısım düşük olabilir.",
       "hitRateHelpTitle": "Önbellek isabet oranı nasıl hesaplanır?",
-      "hitRateHelp": "Önbellek isabetleri ÷ (yeni girdi + önbellek yazmaları + önbellek isabetleri)."
+      "hitRateHelp": "Önbellek isabetleri ÷ (yeni girdi + önbellek yazmaları + önbellek isabetleri).",
+      "vsPrevious": "Önceki",
+      "unpricedTip": "{{count}} başarılı istek için model fiyatlandırması eşleşmedi — yapılandırmak için tıklayın",
+      "appBreakdown": "Uygulamaya göre",
+      "tokenComposition": "Token dağılımı"
     },
     "heatmap": {
       "title": "Kullanım ısı haritası",
@@ -2681,7 +2685,9 @@
     "prevPage": "Önceki sayfa",
     "nextPage": "Sonraki sayfa",
     "statusFilter": {
-      "all": "Tüm durum kodları"
+      "all": "Tüm durum kodları",
+      "errors": "Yalnızca hatalar",
+      "unpriced": "Yalnızca fiyatlandırılmamış"
     },
     "detail": {
       "tokensTitle": "Token kullanımı",
@@ -2700,7 +2706,9 @@
       "noFirstToken": "İlk token zamanlaması yok, dolayısıyla hız yok",
       "providerId": "Sağlayıcı kimliği",
       "copyRequestId": "Talep kimliğini kopyala",
-      "requestIdCopied": "Talep kimliği kopyalandı"
+      "requestIdCopied": "Talep kimliği kopyalandı",
+      "prevRequest": "Önceki (↑)",
+      "nextRequest": "Sonraki (↓)"
     },
     "sources": {
       "scanTitle": "Oturum günlüklerini otomatik olarak tara",
@@ -2752,6 +2760,19 @@
       "title": "Kullanım ayarları",
       "pricingSummary": "Milyon token başına model fiyatlarını belirleyin veya models.dev üzerinden eşitleyin.",
       "managePricing": "Fiyatlandırmayı yönet…"
+    },
+    "drilldown": {
+      "clickToFilter": "Ayrıntıları bu aralığa filtrelemek için tıklayın",
+      "clickToClear": "Aralık filtresini kaldırmak için tekrar tıklayın",
+      "clear": "Aralık filtresini temizle"
+    },
+    "filters": {
+      "reset": "Sıfırla"
+    },
+    "logSearch": {
+      "placeholder": "Model, ID, hata ara…",
+      "label": "İstek günlüklerinde ara",
+      "clear": "Aramayı temizle"
     }
   },
   "usageScript": {

@@ -11,7 +11,7 @@ mod request_logs;
 mod summary;
 mod trends;
 
-pub use breakdown::{ModelStats, ProviderStats};
+pub use breakdown::{ModelStats, ProviderStats, UsageOptionCount};
 pub(crate) use dedup::{
     effective_usage_log_filter, has_matching_proxy_usage_log, has_recent_grokbuild_proxy_activity,
     has_suspected_codex_session_duplicate, should_skip_session_insert, DedupKey,

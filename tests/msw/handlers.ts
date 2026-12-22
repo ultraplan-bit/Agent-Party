@@ -515,8 +515,11 @@ export const handlers = [
       successRate: 0,
       realTotalTokens: 0,
       cacheHitRate: 0,
+      unpricedRequestCount: 0,
     }),
   ),
+  http.post(`${TAURI_ENDPOINT}/get_usage_provider_options`, () => success([])),
+  http.post(`${TAURI_ENDPOINT}/get_usage_model_options`, () => success([])),
   // 会话阅读页头部：没有导入过用量时不显示
   http.post(`${TAURI_ENDPOINT}/get_session_usage_summary`, () =>
     success({

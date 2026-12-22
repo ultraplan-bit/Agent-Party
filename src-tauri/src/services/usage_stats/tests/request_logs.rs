@@ -184,3 +184,141 @@ fn test_get_request_detail_reads_proxy_and_session_rows() -> Result<(), AppError
 
     Ok(())
 }
+
+#[test]
+fn test_request_logs_status_filter_search_and_lightweight_options() -> Result<(), AppError> {
+    let db = Database::memory()?;
+    let ts = local_ts(2026, 6, 10, 12, 0, 0);
+
+    {
+        let conn = lock_conn!(db.conn);
+        conn.execute(
+            "INSERT INTO providers (id, name, connection_config, created_at) VALUES
+                 ('prov-a', 'Packy', '{}', 1),
+                 ('prov-b', 'OpenRouter', '{}', 2)",
+            [],
+        )?;
+        // 1. Priced 200
+        insert_usage_log(
+            &conn,
+            "req-priced",
+            "claude",
+            "prov-a",
+            "claude-sonnet-4-6",
+            "proxy",
+            ts,
+            500,
+            100,
+            0,
+            0,
+            200,
+            "0.05",
+        )?;
+        // 2. Unpriced 200 (cost = 0, tokens > 0)
+        insert_usage_log(
+            &conn,
+            "req-unpriced",
+            "claude",
+            "prov-a",
+            "custom-unpriced-model",
+            "proxy",
+            ts + 10,
+            300,
+            50,
+            0,
+            0,
+            200,
+            "0",
+        )?;
+        // 3. Error 429
+        insert_usage_log(
+            &conn,
+            "req-rate-limit",
+            "codex",
+            "prov-b",
+            "gpt-5.4",
+            "proxy",
+            ts + 20,
+            0,
+            0,
+            0,
+            0,
+            429,
+            "0",
+        )?;
+        conn.execute(
+            "UPDATE proxy_request_logs SET error_message = 'Rate limit exceeded' WHERE request_id = 'req-rate-limit'",
+            [],
+        )?;
+    }
+
+    // Summary reports unpriced_request_count accurately without counting 429 error rows
+    let summary = db.get_usage_summary(None, None, None, None, None)?;
+    assert_eq!(summary.total_requests, 3);
+    assert_eq!(summary.unpriced_request_count, 1);
+
+    let by_app = db.get_usage_summary_by_app(None, None, None, None)?;
+    let claude = by_app.iter().find(|a| a.app_type == "claude").unwrap();
+    assert_eq!(claude.summary.unpriced_request_count, 1);
+    let codex = by_app.iter().find(|a| a.app_type == "codex").unwrap();
+    assert_eq!(codex.summary.unpriced_request_count, 0);
+
+    // status_filter = "errors"
+    let errors = db.get_request_logs(
+        &LogFilters {
+            status_filter: Some("errors".into()),
+            ..LogFilters::default()
+        },
+        0,
+        10,
+    )?;
+    assert_eq!(errors.total, 1);
+    assert_eq!(errors.data[0].request_id, "req-rate-limit");
+
+    // status_filter = "unpriced"
+    let unpriced = db.get_request_logs(
+        &LogFilters {
+            status_filter: Some("unpriced".into()),
+            ..LogFilters::default()
+        },
+        0,
+        10,
+    )?;
+    assert_eq!(unpriced.total, 1);
+    assert_eq!(unpriced.data[0].request_id, "req-unpriced");
+
+    // search matches model, provider name, request_id, error_message (case-insensitive)
+    let by_error_text = db.get_request_logs(
+        &LogFilters {
+            search: Some("RATE LIMIT".into()),
+            ..LogFilters::default()
+        },
+        0,
+        10,
+    )?;
+    assert_eq!(by_error_text.total, 1);
+    assert_eq!(by_error_text.data[0].request_id, "req-rate-limit");
+
+    let by_provider = db.get_request_logs(
+        &LogFilters {
+            search: Some("packy".into()),
+            ..LogFilters::default()
+        },
+        0,
+        10,
+    )?;
+    assert_eq!(by_provider.total, 2);
+
+    // Lightweight options queries
+    let providers = db.get_usage_provider_options(None, None, None, None, None)?;
+    assert_eq!(providers.len(), 2);
+    assert_eq!(providers[0].name, "Packy");
+    assert_eq!(providers[0].count, 2);
+    assert_eq!(providers[1].name, "OpenRouter");
+    assert_eq!(providers[1].count, 1);
+
+    let models = db.get_usage_model_options(None, None, Some("claude"), Some("Packy"), None)?;
+    assert_eq!(models.len(), 2);
+
+    Ok(())
+}

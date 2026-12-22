@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { resolveUsageRange } from "@/lib/usageRange";
+import { resolvePreviousUsageRange, resolveUsageRange } from "@/lib/usageRange";
 
 function localStart(nowMs: number, preset: "7d" | "14d" | "30d"): string {
   const { startDate } = resolveUsageRange({ preset }, nowMs);
@@ -48,5 +48,24 @@ describe("resolveUsageRange multi-day presets across DST", () => {
     const now = new Date(2026, 2, 9, 0, 30).getTime();
     const { startDate, endDate } = resolveUsageRange({ preset: "1d" }, now);
     expect(endDate - startDate).toBe(24 * 60 * 60);
+  });
+
+  it("computes fair previous-period ranges and returns null for all-time", () => {
+    const now = new Date(2026, 5, 10, 14, 30, 0).getTime();
+    expect(resolvePreviousUsageRange({ preset: "all" }, now)).toBeNull();
+
+    const todayCur = resolveUsageRange({ preset: "today" }, now);
+    const todayPrev = resolvePreviousUsageRange({ preset: "today" }, now)!;
+    expect(todayPrev.endDate - todayPrev.startDate).toBe(
+      todayCur.endDate - todayCur.startDate,
+    );
+    expect(todayPrev.startDate).toBeLessThan(todayCur.startDate);
+
+    const d7Cur = resolveUsageRange({ preset: "7d" }, now);
+    const d7Prev = resolvePreviousUsageRange({ preset: "7d" }, now)!;
+    expect(d7Prev.endDate).toBe(d7Cur.startDate - 1);
+    expect(d7Prev.endDate - d7Prev.startDate).toBe(
+      d7Cur.endDate - d7Cur.startDate,
+    );
   });
 });

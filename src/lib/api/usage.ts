@@ -5,6 +5,7 @@ import type {
   DailyStats,
   ProviderStats,
   ModelStats,
+  UsageOptionCount,
   RequestLog,
   LogFilters,
   ModelPricing,
@@ -138,6 +139,38 @@ export const usageApi = {
     model?: string,
   ): Promise<ModelStats[]> => {
     return invoke("get_model_stats", {
+      startDate,
+      endDate,
+      appType,
+      providerName,
+      model,
+    });
+  },
+
+  getUsageProviderOptions: async (
+    startDate?: number,
+    endDate?: number,
+    appType?: string,
+    providerName?: string,
+    model?: string,
+  ): Promise<UsageOptionCount[]> => {
+    return invoke("get_usage_provider_options", {
+      startDate,
+      endDate,
+      appType,
+      providerName,
+      model,
+    });
+  },
+
+  getUsageModelOptions: async (
+    startDate?: number,
+    endDate?: number,
+    appType?: string,
+    providerName?: string,
+    model?: string,
+  ): Promise<UsageOptionCount[]> => {
+    return invoke("get_usage_model_options", {
       startDate,
       endDate,
       appType,

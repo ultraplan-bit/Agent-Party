@@ -2,11 +2,33 @@
 
 use super::dedup::data_source_expr;
 use super::filters::{compute_rollup_date_bounds, folded_app_type_sql, UsageFilter};
-use crate::database::{lock_conn, Database};
+use crate::database::Database;
 use crate::error::AppError;
 use crate::services::sql_helpers::fresh_input_sql;
 use serde::{Deserialize, Serialize};
 use std::cell::OnceCell;
+
+/// 明细行未定价判定（与前端 `isUnpricedUsage` 同口径）：
+/// 成功（2xx）、存在任意 token、总成本为 0 且倍率非 0。
+pub(super) fn unpriced_detail_sql(alias: &str) -> String {
+    format!(
+        "({alias}.status_code >= 200 AND {alias}.status_code < 300 \
+         AND ({alias}.input_tokens > 0 OR {alias}.output_tokens > 0 \
+              OR {alias}.cache_read_tokens > 0 OR {alias}.cache_creation_tokens > 0) \
+         AND CAST({alias}.total_cost_usd AS REAL) = 0 \
+         AND CAST(COALESCE(NULLIF({alias}.cost_multiplier, ''), '1') AS REAL) <> 0)"
+    )
+}
+
+/// 日汇总行未定价请求数估算：总成本为 0 且存在 token 时计入成功请求数。
+fn unpriced_rollup_sql(alias: &str) -> String {
+    format!(
+        "CASE WHEN CAST({alias}.total_cost_usd AS REAL) = 0 \
+         AND ({alias}.input_tokens > 0 OR {alias}.output_tokens > 0 \
+              OR {alias}.cache_read_tokens > 0 OR {alias}.cache_creation_tokens > 0) \
+         THEN {alias}.success_count ELSE 0 END"
+    )
+}
 
 /// 使用量汇总
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -26,6 +48,9 @@ pub struct UsageSummary {
     /// cache_read / (input + cache_creation + cache_read). Range 0.0–1.0.
     /// Reported as a fraction; multiply by 100 in UI for percentage display.
     pub cache_hit_rate: f64,
+    /// 未定价的成功请求数（用于成本区轻量内联提醒，零额外查询开销）
+    #[serde(default)]
+    pub unpriced_request_count: u64,
 }
 
 /// Per-app-type usage summary used by the dashboard breakdown rail.
@@ -54,7 +79,7 @@ fn derive_real_total_and_hit_rate(
     (real_total, hit_rate)
 }
 
-/// 汇总查询的一行（请求数、花费、四类 Token、成功数）转成 [`UsageSummary`]。
+/// 汇总查询的一行（请求数、花费、四类 Token、成功数、未定价数）转成 [`UsageSummary`]。
 /// 列顺序须与 `get_usage_summary` / `get_session_usage_summary` 的 SELECT 一致。
 fn usage_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<UsageSummary> {
     let total_requests: i64 = row.get(0)?;
@@ -64,6 +89,7 @@ fn usage_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<UsageSumm
     let total_cache_creation_tokens: i64 = row.get(4)?;
     let total_cache_read_tokens: i64 = row.get(5)?;
     let success_count: i64 = row.get(6)?;
+    let unpriced_request_count: i64 = row.get(7)?;
 
     let success_rate = if total_requests > 0 {
         (success_count as f32 / total_requests as f32) * 100.0
@@ -88,6 +114,7 @@ fn usage_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<UsageSumm
         success_rate,
         real_total_tokens,
         cache_hit_rate,
+        unpriced_request_count: unpriced_request_count.max(0) as u64,
     })
 }
 
@@ -101,7 +128,7 @@ impl Database {
         provider_name: Option<&str>,
         model: Option<&str>,
     ) -> Result<UsageSummary, AppError> {
-        let conn = lock_conn!(self.conn);
+        let conn = self.lock_read_conn()?;
 
         let filter = UsageFilter {
             app_type,
@@ -122,6 +149,8 @@ impl Database {
 
         let fresh_input_detail = fresh_input_sql("l");
         let fresh_input_rollup = fresh_input_sql("r");
+        let unpriced_detail = unpriced_detail_sql("l");
+        let unpriced_rollup = unpriced_rollup_sql("r");
         let sql = format!(
             "SELECT
                 COALESCE(d.total_requests, 0) + COALESCE(r.total_requests, 0),
@@ -130,7 +159,8 @@ impl Database {
                 COALESCE(d.total_output_tokens, 0) + COALESCE(r.total_output_tokens, 0),
                 COALESCE(d.total_cache_creation_tokens, 0) + COALESCE(r.total_cache_creation_tokens, 0),
                 COALESCE(d.total_cache_read_tokens, 0) + COALESCE(r.total_cache_read_tokens, 0),
-                COALESCE(d.success_count, 0) + COALESCE(r.success_count, 0)
+                COALESCE(d.success_count, 0) + COALESCE(r.success_count, 0),
+                COALESCE(d.unpriced_count, 0) + COALESCE(r.unpriced_count, 0)
             FROM
                 (SELECT
                     COUNT(*) as total_requests,
@@ -139,7 +169,8 @@ impl Database {
                     COALESCE(SUM(l.output_tokens), 0) as total_output_tokens,
                     COALESCE(SUM(l.cache_creation_tokens), 0) as total_cache_creation_tokens,
                     COALESCE(SUM(l.cache_read_tokens), 0) as total_cache_read_tokens,
-                    COALESCE(SUM(CASE WHEN l.status_code >= 200 AND l.status_code < 300 THEN 1 ELSE 0 END), 0) as success_count
+                    COALESCE(SUM(CASE WHEN l.status_code >= 200 AND l.status_code < 300 THEN 1 ELSE 0 END), 0) as success_count,
+                    COALESCE(SUM(CASE WHEN {unpriced_detail} THEN 1 ELSE 0 END), 0) as unpriced_count
                  FROM proxy_request_logs l {detail_join} {where_clause}) d,
                 (SELECT
                     COALESCE(SUM(r.request_count), 0) as total_requests,
@@ -148,7 +179,8 @@ impl Database {
                     COALESCE(SUM(r.output_tokens), 0) as total_output_tokens,
                     COALESCE(SUM(r.cache_creation_tokens), 0) as total_cache_creation_tokens,
                     COALESCE(SUM(r.cache_read_tokens), 0) as total_cache_read_tokens,
-                    COALESCE(SUM(r.success_count), 0) as success_count
+                    COALESCE(SUM(r.success_count), 0) as success_count,
+                    COALESCE(SUM({unpriced_rollup}), 0) as unpriced_count
                  FROM usage_daily_rollups r {rollup_join} {rollup_where}) r"
         );
 
@@ -172,10 +204,11 @@ impl Database {
         app_type: &str,
         session_id: &str,
     ) -> Result<UsageSummary, AppError> {
-        let conn = lock_conn!(self.conn);
+        let conn = self.lock_read_conn()?;
         let fresh_input = fresh_input_sql("l");
         let app_type_expr = folded_app_type_sql("l.app_type");
         let data_source = data_source_expr("l");
+        let unpriced_detail = unpriced_detail_sql("l");
         let sql = format!(
             "SELECT
                 COUNT(*),
@@ -184,7 +217,8 @@ impl Database {
                 COALESCE(SUM(l.output_tokens), 0),
                 COALESCE(SUM(l.cache_creation_tokens), 0),
                 COALESCE(SUM(l.cache_read_tokens), 0),
-                COALESCE(SUM(CASE WHEN l.status_code >= 200 AND l.status_code < 300 THEN 1 ELSE 0 END), 0)
+                COALESCE(SUM(CASE WHEN l.status_code >= 200 AND l.status_code < 300 THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN {unpriced_detail} THEN 1 ELSE 0 END), 0)
              FROM proxy_request_logs l
              WHERE l.session_id = ?1 AND {app_type_expr} = ?2 AND {data_source} <> 'proxy'"
         );
@@ -210,7 +244,7 @@ impl Database {
         provider_name: Option<&str>,
         model: Option<&str>,
     ) -> Result<Vec<UsageSummaryByApp>, AppError> {
-        let conn = lock_conn!(self.conn);
+        let conn = self.lock_read_conn()?;
 
         let filter = UsageFilter {
             app_type: None,
@@ -230,6 +264,8 @@ impl Database {
 
         let fresh_input_detail = fresh_input_sql("l");
         let fresh_input_rollup = fresh_input_sql("r");
+        let unpriced_detail = unpriced_detail_sql("l");
+        let unpriced_rollup = unpriced_rollup_sql("r");
         // 折叠 claude-desktop → claude：内层投影成同一桶名，外层 GROUP BY 自然合并。
         let detail_app_type = folded_app_type_sql("l.app_type");
         let rollup_app_type = folded_app_type_sql("r.app_type");
@@ -242,7 +278,8 @@ impl Database {
                 SUM(output_t) as output_t,
                 SUM(cache_create_t) as cache_create_t,
                 SUM(cache_read_t) as cache_read_t,
-                SUM(success_count) as success_count
+                SUM(success_count) as success_count,
+                SUM(unpriced_count) as unpriced_count
             FROM (
                 SELECT {detail_app_type} as app_type,
                     COUNT(*) as req_count,
@@ -251,7 +288,8 @@ impl Database {
                     COALESCE(SUM(l.output_tokens), 0) as output_t,
                     COALESCE(SUM(l.cache_creation_tokens), 0) as cache_create_t,
                     COALESCE(SUM(l.cache_read_tokens), 0) as cache_read_t,
-                    COALESCE(SUM(CASE WHEN l.status_code >= 200 AND l.status_code < 300 THEN 1 ELSE 0 END), 0) as success_count
+                    COALESCE(SUM(CASE WHEN l.status_code >= 200 AND l.status_code < 300 THEN 1 ELSE 0 END), 0) as success_count,
+                    COALESCE(SUM(CASE WHEN {unpriced_detail} THEN 1 ELSE 0 END), 0) as unpriced_count
                 FROM proxy_request_logs l {detail_join} {detail_where}
                 GROUP BY l.app_type
                 UNION ALL
@@ -262,7 +300,8 @@ impl Database {
                     COALESCE(SUM(r.output_tokens), 0),
                     COALESCE(SUM(r.cache_creation_tokens), 0),
                     COALESCE(SUM(r.cache_read_tokens), 0),
-                    COALESCE(SUM(r.success_count), 0)
+                    COALESCE(SUM(r.success_count), 0),
+                    COALESCE(SUM({unpriced_rollup}), 0)
                 FROM usage_daily_rollups r {rollup_join} {rollup_where}
                 GROUP BY r.app_type
             )
@@ -283,6 +322,7 @@ impl Database {
             let total_cache_creation_tokens: i64 = row.get(5)?;
             let total_cache_read_tokens: i64 = row.get(6)?;
             let success_count: i64 = row.get(7)?;
+            let unpriced_request_count: i64 = row.get(8)?;
 
             let success_rate = if total_requests > 0 {
                 (success_count as f32 / total_requests as f32) * 100.0
@@ -308,6 +348,7 @@ impl Database {
                     success_rate,
                     real_total_tokens,
                     cache_hit_rate,
+                    unpriced_request_count: unpriced_request_count.max(0) as u64,
                 },
             })
         })?;

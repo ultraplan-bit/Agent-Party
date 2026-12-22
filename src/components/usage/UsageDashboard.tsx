@@ -1,9 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import { SURFACE_CARD_CLASS, WIDE_CONTAINER_CLASS } from "@/lib/layout";
-import { ChartColumn, Loader2, RefreshCw, Settings2 } from "lucide-react";
+import {
+  ChartColumn,
+  Clock,
+  Loader2,
+  RefreshCw,
+  RotateCcw,
+  Settings2,
+  X,
+} from "lucide-react";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { AppGlyph, APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { HelpTip } from "@/components/ui/help-tip";
@@ -19,15 +27,17 @@ import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import {
   KNOWN_APP_TYPES,
   type AppTypeFilter,
+  type LogStatusFilter,
+  type UsageBucketDrilldown,
   type UsageRangePreset,
   type UsageRangeSelection,
 } from "@/types/usage";
 import {
   usageKeys,
-  useModelStats,
-  useProviderStats,
   useRequestLogs,
   useSessionUsageLastSync,
+  useUsageModelOptions,
+  useUsageProviderOptions,
 } from "@/lib/query/usage";
 import { useVisibleAppIds } from "@/components/mcp/useVisibleAppIds";
 import { useUsageEventBridge } from "@/hooks/useUsageEventBridge";
@@ -57,7 +67,13 @@ import {
   useRememberedChoice,
   writeRememberedChoice,
 } from "./rememberedChoice";
-import { fmtInt, formatRelativeTime, getLocaleFromLanguage } from "./format";
+import {
+  fmtInt,
+  formatRelativeTime,
+  getLocaleFromLanguage,
+  resolveTrendChartType,
+  type TrendChartType,
+} from "./format";
 import { UsageLogToolbar, UsageScopeMenu } from "./UsageFilterMenus";
 import { useElementWidth } from "./usageTable";
 
@@ -131,7 +147,7 @@ interface UsageDashboardProps {
 }
 
 /**
- * 用量统计全局页：页头 → 范围栏 → 概览面板（指标条 + 趋势图 / 热力图）→ 明细面板（请求日志 / 供应商 / 模型）。
+ * 用量统计全局页：页头 → macOS 分段工具栏 → 概览面板（指标条 + 应用分布 + 趋势图 / 热力图）→ 明细面板（请求日志 / 供应商 / 模型）。
  */
 export function UsageDashboard({
   refreshIntervalMs: savedRefreshIntervalMs,
@@ -153,8 +169,13 @@ export function UsageDashboard({
       "today",
     ),
   }));
+  // 点击趋势柱 / 热力图格子临时下钻某时间桶：只作用在下方明细面板，上方图表保留完整上下文并高亮选中桶
+  const [bucketDrilldown, setBucketDrilldown] =
+    useState<UsageBucketDrilldown | null>(null);
+
   const applyRange = (next: UsageRangeSelection) => {
     setRange(next);
+    setBucketDrilldown(null);
     if (next.preset !== "custom") {
       writeRememberedChoice(USAGE_CHOICE_KEYS.range, next.preset);
     }
@@ -170,8 +191,12 @@ export function UsageDashboard({
   );
   const [model, setModel] = useState<string | undefined>(undefined);
   const [statusCode, setStatusCode] = useState<number | undefined>(undefined);
+  const [statusFilter, setStatusFilter] = useState<LogStatusFilter | undefined>(
+    undefined,
+  );
+  const [logSearch, setLogSearch] = useState("");
 
-  // 请求日志显示哪些列在「设置」页签里改，这里只按设置画
+  // 请求日志显示哪些列在工具栏里改，这里只按设置画
   const logColumns = resolveRequestLogColumns(usageDisplay?.requestLogColumns);
   const [tab, setTab] = useRememberedChoice<UsageTab>(
     USAGE_CHOICE_KEYS.tab,
@@ -184,6 +209,23 @@ export function UsageDashboard({
     USAGE_METRICS,
     "tokens",
   );
+  // 趋势图样式的乐观态：支持图表右上角 1 次点击快切并写回设备设置
+  const savedChartType = resolveTrendChartType(usageDisplay);
+  const [chartType, setChartType] = useState<TrendChartType>(savedChartType);
+  useEffect(() => setChartType(savedChartType), [savedChartType]);
+  const handleChartTypeChange = async (next: TrendChartType) => {
+    if (next === chartType) return;
+    const prev = chartType;
+    setChartType(next);
+    if (onUsageDisplayChange) {
+      const saved = await onUsageDisplayChange({
+        ...usageDisplay,
+        trendChartType: next,
+      });
+      if (saved === false) setChartType(prev);
+    }
+  };
+
   // 请求日志每页几条：记在本机；页签计数的查询也用它，和表格合并成一次请求
   const [logPageSizeChoice, setLogPageSizeChoice] =
     useRememberedChoice<LogPageSize>(
@@ -192,12 +234,20 @@ export function UsageDashboard({
       "20",
     );
   const logPageSize = Number(logPageSizeChoice);
-  // 定价对话框：抽屉里和空状态都能打开，新装的人往往先配好 models.dev 同步再开始用
+  // 定价对话框：抽屉里、成本未定价徽标和空状态都能打开
   const [pricingOpen, setPricingOpen] = useState(false);
   const [refreshIntervalMs, setRefreshIntervalMs] = useState(() =>
     normalizeRefreshInterval(savedRefreshIntervalMs),
   );
   const [detailRequestId, setDetailRequestId] = useState<string | null>(null);
+  const [visibleLogIds, setVisibleLogIds] = useState<string[]>([]);
+  const handleVisibleLogIdsChange = useCallback((ids: string[]) => {
+    setVisibleLogIds((prev) =>
+      prev.length === ids.length && prev.every((id, i) => id === ids[i])
+        ? prev
+        : ids,
+    );
+  }, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [showRebuildConfirm, setShowRebuildConfirm] = useState(false);
   const [rebuildingCodex, setRebuildingCodex] = useState(false);
@@ -231,6 +281,7 @@ export function UsageDashboard({
     setAppType(initialAppType);
     setProviderName(undefined);
     setModel(undefined);
+    setBucketDrilldown(null);
   }, [initialAppType]);
 
   // 切应用时清掉下游筛选，避免留下一个在新范围内查无数据的"幽灵"组合；
@@ -251,6 +302,36 @@ export function UsageDashboard({
     setProviderName(nextProvider);
     setModel(nextModel);
     setScopeMenuOpen(false);
+  };
+
+  // 从供应商 / 模型统计行点击直达该维度的请求日志
+  const drillToProviderLogs = (name: string) => {
+    setProviderName(name);
+    setModel(undefined);
+    setTab("logs");
+  };
+  const drillToModelLogs = (name: string) => {
+    setModel(name);
+    setTab("logs");
+  };
+
+  const hasActiveFilters =
+    appType !== "all" ||
+    providerName != null ||
+    model != null ||
+    statusCode != null ||
+    statusFilter != null ||
+    logSearch.trim().length > 0 ||
+    bucketDrilldown != null;
+
+  const resetAllFilters = () => {
+    setAppType("all");
+    setProviderName(undefined);
+    setModel(undefined);
+    setStatusCode(undefined);
+    setStatusFilter(undefined);
+    setLogSearch("");
+    setBucketDrilldown(null);
   };
 
   // 后端写入新日志时 emit `usage-log-recorded`，立刻 invalidate 所有 usage 查询
@@ -342,13 +423,24 @@ export function UsageDashboard({
     return `${startStr} - ${endStr}`;
   }, [locale, range, resolvedRange.endDate, resolvedRange.startDate, t]);
 
-  // 筛选下拉的选项池：供应商列表只跟应用/时间范围走（不受自身选中值影响），
-  // 模型列表随所选供应商级联。所有查询（含子组件）都不轮询：会话用量由
-  // useUsageAutoRefresh 按间隔导入，导入或路由写入后由 useUsageEventBridge 刷新。
+  // 下方明细区时间范围：点击图表时间桶下钻时收窄到该桶，否则跟顶部范围走
+  const detailRange = useMemo<UsageRangeSelection>(
+    () =>
+      bucketDrilldown
+        ? {
+            preset: "custom",
+            customStartDate: bucketDrilldown.startDate,
+            customEndDate: bucketDrilldown.endDate,
+          }
+        : range,
+    [bucketDrilldown, range],
+  );
+
+  // 所有查询均不轮询；使用轻量 options 查询替代重型 stats 查询（跳过首字中位数扫描）
   const refetch = {
     refetchInterval: false as const,
   };
-  const { data: providerOptionsData } = useProviderStats(
+  const { data: providerOptionsData } = useUsageProviderOptions(
     range,
     { appType },
     refetch,
@@ -357,17 +449,15 @@ export function UsageDashboard({
   const { data: allTimeSummary } = useQuery({
     queryKey: [...usageKeys.all, "all-time-summary"],
     queryFn: () => usageApi.getUsageSummary(),
+    staleTime: 60_000,
     refetchInterval: refetch.refetchInterval,
   });
   const isEmpty = allTimeSummary != null && allTimeSummary.totalRequests === 0;
 
   const providerOptions = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const stat of providerOptionsData ?? []) {
-      counts.set(
-        stat.providerName,
-        (counts.get(stat.providerName) ?? 0) + stat.requestCount,
-      );
+    for (const item of providerOptionsData ?? []) {
+      counts.set(item.name, (counts.get(item.name) ?? 0) + item.count);
     }
     // 数据刷新后选中项可能掉出列表（如改了时间范围）；补回去保证用户看得见、能清除
     if (providerName && !counts.has(providerName)) counts.set(providerName, 0);
@@ -377,7 +467,6 @@ export function UsageDashboard({
   }, [providerOptionsData, providerName]);
 
   // ── 页头 ─────────────────────────────────────────────────────────────
-  // 同步按钮只说一件事：最近一次同步是什么时候；自动扫描关着时悬停提示里说明
   const syncedLabel = useMemo(() => {
     if (lastSyncAt == null) return undefined;
     const minutes = Math.max(0, Math.floor((now - lastSyncAt) / 60_000));
@@ -434,7 +523,10 @@ export function UsageDashboard({
   );
 
   // ── 筛选行 ───────────────────────────────────────────────────────────
-  // 选中块是单独的滑块（SegmentThumb），切换应用时滑过去
+  const rangeIndicator = useSlidingIndicator<HTMLDivElement>(
+    '[aria-pressed="true"]',
+    range.preset,
+  );
   const appFilterIndicator = useSlidingIndicator<HTMLDivElement>(
     '[aria-pressed="true"]',
     appType,
@@ -447,7 +539,7 @@ export function UsageDashboard({
         : "font-medium text-fg-2 hover:text-fg-1",
     );
 
-  // 范围栏：决定下面所有数据的四个条件放一组、左对齐；时间排第一，图表和指标都跟着它
+  // macOS 风格工具栏：时间范围分段直达 + 自定义日历按钮 + 应用图标分段 + 供应商/模型级联 + 下钻胶囊/重置
   const filterRow = (
     <div
       className={cn(
@@ -455,12 +547,41 @@ export function UsageDashboard({
         "flex min-h-12 shrink-0 flex-wrap items-center gap-2 py-2",
       )}
     >
-      <UsageDateRangePicker
-        selection={range}
-        triggerLabel={rangeLabel}
-        onApply={applyRange}
-      />
-      <span aria-hidden="true" className="mx-1 h-4 w-px bg-border" />
+      <div className="flex shrink-0 items-center gap-1.5">
+        <div
+          ref={rangeIndicator.ref}
+          role="group"
+          aria-label={t("usage.timeRange")}
+          className="relative flex h-8 shrink-0 items-center gap-0.5 rounded-[8px] border border-border-strong bg-surface p-[2px]"
+        >
+          <SegmentThumb
+            rect={rangeIndicator.rect}
+            animate={rangeIndicator.animate}
+            className="rounded-[5px] bg-subtle shadow-none"
+          />
+          {REMEMBERED_RANGE_PRESETS.map((preset) => {
+            const pressed = range.preset === preset;
+            return (
+              <button
+                key={preset}
+                type="button"
+                aria-pressed={pressed}
+                className={cn(chipClass(pressed), "px-2.5 text-caption")}
+                onClick={() => applyRange({ preset })}
+              >
+                {getUsageRangePresetLabel(preset, t)}
+              </button>
+            );
+          })}
+        </div>
+        <UsageDateRangePicker
+          selection={range}
+          triggerLabel={rangeLabel}
+          triggerVariant="attached"
+          onApply={applyRange}
+        />
+      </div>
+      <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
       <div
         ref={appFilterIndicator.ref}
         role="group"
@@ -470,8 +591,6 @@ export function UsageDashboard({
         <SegmentThumb
           rect={appFilterIndicator.rect}
           animate={appFilterIndicator.animate}
-          // 和旁边的按钮同一套（卡片底 + 描边），选中项是按钮里凹下去的一块；
-          // 不用共用的 bg-subtle 底槽：暗色下它比页面亮、比按钮暗，成了第三种亮度
           className="rounded-[5px] bg-subtle shadow-none"
         />
         <button
@@ -504,8 +623,6 @@ export function UsageDashboard({
           </HoverTip>
         ))}
       </div>
-      {/* 供应商 / 模型是上下级：级联菜单，悬停供应商展开它名下的模型；
-          点供应商本身＝只按供应商筛（全部模型） */}
       <UsageScopeMenu
         range={range}
         appType={appType}
@@ -517,29 +634,64 @@ export function UsageDashboard({
         onOpenChange={setScopeMenuOpen}
         onPick={pickScope}
       />
+      {bucketDrilldown && (
+        <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-action-border bg-action-soft/60 pe-1.5 ps-2.5 text-caption font-medium tabular-nums text-action-text">
+          <Clock aria-hidden="true" className="h-3 w-3 shrink-0" />
+          <span>{bucketDrilldown.label}</span>
+          <button
+            type="button"
+            aria-label={t("usage.drilldown.clear", {
+              defaultValue: "清除时段钻取",
+            })}
+            onClick={() => setBucketDrilldown(null)}
+            className="inline-flex h-4 w-4 items-center justify-center rounded-full hover:bg-action-soft"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </span>
+      )}
+      {hasActiveFilters && (
+        <Button
+          type="button"
+          variant="quiet"
+          size="compact"
+          onClick={resetAllFilters}
+          className="gap-1 text-caption text-fg-2 hover:text-fg-1"
+        >
+          <RotateCcw aria-hidden="true" className="h-3 w-3" />
+          {t("usage.filters.reset", { defaultValue: "重置" })}
+        </Button>
+      )}
     </div>
   );
 
   // ── 明细面板 ─────────────────────────────────────────────────────────
   const scopedAppType = appType === "all" ? undefined : appType;
+  const trimmedLogSearch = logSearch.trim() || undefined;
 
-  // 页签上的计数：和各表格同样的查询参数，react-query 会合并成一次请求。
-  // 三个页签都查（只查当前页签时，没点过的页签一直没有数字）；换筛选时沿用上一份
-  // 数据直到新数到达，三个数字原地更新，不会先整体消失再冒出来把页签栏挤得抖一下
+  // 页签计数走轻量查询：日志复用表格查询；供应商 / 模型只查轻量 options（完全跳过首字中位数扫描），
+  // 只有真正切换到对应页签时才加载完整的 ProviderStatsTable / ModelStatsTable。
   const logCount = useRequestLogs({
-    filters: { appType: scopedAppType, providerName, model, statusCode },
-    range,
+    filters: {
+      appType: scopedAppType,
+      providerName,
+      model,
+      statusCode,
+      statusFilter,
+      search: trimmedLogSearch,
+    },
+    range: detailRange,
     page: 0,
     pageSize: logPageSize,
     options: refetch,
   });
-  const providerCount = useProviderStats(
-    range,
+  const providerCount = useUsageProviderOptions(
+    detailRange,
     { appType, providerName, model },
     refetch,
   );
-  const modelCount = useModelStats(
-    range,
+  const modelCount = useUsageModelOptions(
+    detailRange,
     { appType, providerName, model },
     refetch,
   );
@@ -553,13 +705,16 @@ export function UsageDashboard({
     providers: t("usage.tabs.providers"),
     models: t("usage.tabs.models"),
   };
-  // 工具栏两类入口：左边「筛选」（漏斗图标 + 当前条件，生效时实心底）改的是看哪些行；
-  // 竖线右边「显示的列」（纯图标）改的是表怎么显示，是存下来的偏好
+
   const tabTrailing =
     tab === "logs" ? (
       <UsageLogToolbar
         statusCode={statusCode}
         onStatusCodeChange={setStatusCode}
+        statusFilter={statusFilter}
+        onStatusFilterChange={setStatusFilter}
+        search={logSearch}
+        onSearchChange={setLogSearch}
         usageDisplay={usageDisplay}
         onUsageDisplayChange={onUsageDisplayChange}
       />
@@ -602,11 +757,15 @@ export function UsageDashboard({
       >
         {tab === "logs" && (
           <RequestLogTable
-            range={range}
+            range={detailRange}
             appType={appType}
             providerName={providerName}
             model={model}
             statusCode={statusCode}
+            statusFilter={statusFilter}
+            search={trimmedLogSearch}
+            selectedRequestId={detailRequestId}
+            onVisibleRequestIdsChange={handleVisibleLogIdsChange}
             refreshIntervalMs={0}
             onOpenDetail={setDetailRequestId}
             columns={logColumns}
@@ -619,20 +778,22 @@ export function UsageDashboard({
         )}
         {tab === "providers" && (
           <ProviderStatsTable
-            range={range}
+            range={detailRange}
             appType={appType}
             providerName={providerName}
             model={model}
             refreshIntervalMs={0}
+            onSelectProvider={drillToProviderLogs}
           />
         )}
         {tab === "models" && (
           <ModelStatsTable
-            range={range}
+            range={detailRange}
             appType={appType}
             providerName={providerName}
             model={model}
             refreshIntervalMs={0}
+            onSelectModel={drillToModelLogs}
           />
         )}
       </div>
@@ -651,6 +812,8 @@ export function UsageDashboard({
         compact={compact}
         metric={metric}
         onMetricChange={setMetric}
+        onSelectApp={changeAppType}
+        onOpenPricing={() => setPricingOpen(true)}
       />
       {/* 「全部」看长期分布用热力图；24 小时到 30 天这类短范围用趋势图 */}
       {range.preset === "all" ? (
@@ -660,6 +823,8 @@ export function UsageDashboard({
           providerName={providerName}
           model={model}
           refreshIntervalMs={0}
+          selectedBucketKey={bucketDrilldown?.xKey ?? null}
+          onSelectBucket={setBucketDrilldown}
         />
       ) : (
         <UsageTrendChart
@@ -669,6 +834,14 @@ export function UsageDashboard({
           providerName={providerName}
           model={model}
           refreshIntervalMs={0}
+          chartType={chartType}
+          onChartTypeChange={
+            onUsageDisplayChange
+              ? (next) => void handleChartTypeChange(next)
+              : undefined
+          }
+          selectedBucketKey={bucketDrilldown?.xKey ?? null}
+          onSelectBucket={setBucketDrilldown}
         />
       )}
     </section>
@@ -737,6 +910,8 @@ export function UsageDashboard({
       <RequestDetailPanel
         requestId={detailRequestId}
         onClose={() => setDetailRequestId(null)}
+        requestIds={visibleLogIds}
+        onSelectRequest={setDetailRequestId}
       />
       <UsageSettingsSheet
         open={settingsOpen}

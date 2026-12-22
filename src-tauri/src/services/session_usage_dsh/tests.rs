@@ -536,6 +536,7 @@ fn dsh_usage_preserves_timing_across_syncs_and_database_reopen() {
     let open_db = |path: &Path| {
         let db = Database {
             conn: std::sync::Mutex::new(rusqlite::Connection::open(path).unwrap()),
+            usage_read_conn: None,
             log_count_cache: std::sync::Mutex::new(None),
         };
         db.create_tables().unwrap();

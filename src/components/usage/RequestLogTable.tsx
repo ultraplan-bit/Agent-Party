@@ -17,6 +17,7 @@ import {
   isUnpricedUsage,
   omitsCacheWrites,
   type LogFilters,
+  type LogStatusFilter,
   type RequestLog,
   type UsageRangeSelection,
 } from "@/types/usage";
@@ -56,6 +57,14 @@ interface RequestLogTableProps {
   model?: string;
   /** 状态码筛选（页签行右侧的下拉） */
   statusCode?: number;
+  /** 快捷状态筛选（errors / unpriced） */
+  statusFilter?: LogStatusFilter;
+  /** 搜索关键字 */
+  search?: string;
+  /** 当前正在右侧 Inspector 查看的请求 ID，用于高亮对应行 */
+  selectedRequestId?: string | null;
+  /** 当前页可见请求 ID 列表回传，供详情抽屉支持 ↑/↓ 快速翻阅 */
+  onVisibleRequestIdsChange?: (ids: string[]) => void;
   refreshIntervalMs: number;
   /** 点一行打开请求详情 */
   onOpenDetail?: (requestId: string) => void;
@@ -135,6 +144,7 @@ export function appShortName(appType: string): string {
 const isSuccessStatus = (code: number) => code >= 200 && code < 300;
 
 const DEFAULT_COLUMNS = resolveRequestLogColumns(undefined);
+const EMPTY_LOGS: RequestLog[] = [];
 
 /**
  * 单条请求的缓存命中率，口径与用量页「缓存命中率」相同：
@@ -184,6 +194,10 @@ export function RequestLogTable({
   providerName,
   model,
   statusCode,
+  statusFilter,
+  search,
+  selectedRequestId,
+  onVisibleRequestIdsChange,
   refreshIntervalMs,
   onOpenDetail,
   columns = DEFAULT_COLUMNS,
@@ -194,6 +208,7 @@ export function RequestLogTable({
   const { t, i18n } = useTranslation();
   const { money, usdHint } = useMoneyFormat();
   const [page, setPage] = useState(0);
+  const trimmedSearch = search?.trim() || undefined;
 
   const effectiveFilters: LogFilters = {
     appType:
@@ -203,6 +218,8 @@ export function RequestLogTable({
     providerName,
     model,
     statusCode,
+    statusFilter,
+    search: trimmedSearch,
   };
 
   const {
@@ -223,9 +240,16 @@ export function RequestLogTable({
   const [scrollRef, scrolled] = useScrolledFromStart<HTMLDivElement>();
   const [firstHeadRef, firstWidth] = useElementWidth<HTMLTableCellElement>();
 
-  const logs = result?.data ?? [];
+  const logs = result?.data ?? EMPTY_LOGS;
   const total = result?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  // 回传当前页可见请求 ID 供右侧 Inspector 支持 ↑/↓ 连续翻阅（按内容键去重，避免无变化重渲染）
+  const visibleIdsKey = logs.map((log) => log.requestId).join("\u001f");
+  useEffect(() => {
+    if (!onVisibleRequestIdsChange || isPlaceholderData) return;
+    onVisibleRequestIdsChange(visibleIdsKey ? visibleIdsKey.split("\u001f") : []);
+  }, [visibleIdsKey, isPlaceholderData, onVisibleRequestIdsChange]);
 
   // 停在后面的页时总数变少了（「今天」跨日、重建 Codex 用量）：收回到最后一页。
   // 只剩一页时翻页条不画，不收回就只剩一张空表、也翻不回去
@@ -235,7 +259,8 @@ export function RequestLogTable({
   }, [pageOutOfRange, totalPages]);
 
   // 刷新带来新请求时：旧行从原位置滑到新位置，新行淡入并留一段渐隐的底色，
-  // 看着的那行往哪走了一眼就能跟上。只在第一页、筛选没变时做；减少动态效果时只留底色
+  // 看着的那行往哪走了一眼就能跟上。只在第一页、筛选没变、且新增 <= 5 行时做，
+  // 避免批量同步导入几十条日志时逐格读 getComputedStyle 触发布局回流。
   const tbodyRef = useRef<HTMLTableSectionElement>(null);
   const shownRef = useRef<{ view: string; ids: string[] } | null>(null);
   // 翻页、换每页条数、换筛选都算换了一屏：多出来的行不是「新来的」，不播进场动画
@@ -246,6 +271,8 @@ export function RequestLogTable({
     providerName,
     model,
     statusCode,
+    statusFilter,
+    trimmedSearch,
     range.preset,
     range.customStartDate,
     range.customEndDate,
@@ -266,35 +293,49 @@ export function RequestLogTable({
       return;
     }
     const before = new Map(shown.ids.map((id, index) => [id, index]));
+    const newCount = ids.reduce(
+      (count, id) => (before.has(id) ? count : count + 1),
+      0,
+    );
+    if (newCount === 0 || newCount > 5) return;
+
     const reduceMotion = window.matchMedia?.(
       "(prefers-reduced-motion: reduce)",
     ).matches;
     const highlight = getComputedStyle(tbody)
       .getPropertyValue("--action-soft")
       .trim();
+    // 先读后写，避免读写交替引起强制同步布局（Layout Thrashing）
+    const pendingHighlights: Array<{ cell: HTMLTableCellElement; keep: string }> =
+      [];
+    ids.forEach((id, index) => {
+      const row = tbody.rows[index];
+      if (!row || before.has(id)) return;
+      for (const cell of Array.from(row.cells)) {
+        const own = getComputedStyle(cell).boxShadow;
+        const keep = own && own !== "none" ? `, ${own}` : "";
+        pendingHighlights.push({ cell, keep });
+      }
+    });
+    for (const { cell, keep } of pendingHighlights) {
+      cell.animate(
+        [
+          { boxShadow: `inset 0 0 0 100vmax ${highlight}${keep}` },
+          { boxShadow: `inset 0 0 0 100vmax transparent${keep}` },
+        ],
+        {
+          duration: 1200,
+          delay: 300,
+          easing: "ease-in",
+          fill: "backwards",
+        },
+      );
+    }
     ids.forEach((id, index) => {
       const row = tbody.rows[index];
       const from = before.get(id);
       if (!row) return;
       if (from === undefined) {
-        // 底色画在每个单元格上（盖得住固定列自己的底色）；
-        // 叠在格子原有的阴影上（贴左列滚动后的分隔线），动画期间不把它冲掉
-        for (const cell of Array.from(row.cells)) {
-          const own = getComputedStyle(cell).boxShadow;
-          const keep = own && own !== "none" ? `, ${own}` : "";
-          cell.animate(
-            [
-              { boxShadow: `inset 0 0 0 100vmax ${highlight}${keep}` },
-              { boxShadow: `inset 0 0 0 100vmax transparent${keep}` },
-            ],
-            {
-              duration: 1200,
-              delay: 300,
-              easing: "ease-in",
-              fill: "backwards",
-            },
-          );
-        }
         if (!reduceMotion) {
           row.animate([{ opacity: 0 }, { opacity: 1 }], {
             duration: 240,
@@ -323,6 +364,8 @@ export function RequestLogTable({
     providerName,
     model,
     statusCode,
+    statusFilter,
+    trimmedSearch,
     range.customEndDate,
     range.customStartDate,
     range.preset,
@@ -610,10 +653,14 @@ export function RequestLogTable({
       ),
     };
 
+    const isInspected = selectedRequestId === log.requestId;
     return (
       <tr
         key={log.requestId}
-        className={onOpenDetail ? usageTable.rowInteractive : usageTable.row}
+        className={cn(
+          onOpenDetail ? usageTable.rowInteractive : usageTable.row,
+          isInspected && "bg-action-soft/40",
+        )}
         onClick={() => onOpenDetail?.(log.requestId)}
       >
         {columns.map((id) => {

@@ -2,6 +2,7 @@
 
 use super::dedup::effective_usage_log_filter_for_range;
 use super::filters::{provider_name_coalesce, SqlWhere, UsageFilter};
+use super::summary::unpriced_detail_sql;
 use crate::database::{lock_conn, Database};
 use crate::error::AppError;
 use crate::services::sql_helpers::fresh_input_sql;
@@ -18,6 +19,12 @@ pub struct LogFilters {
     pub provider_name: Option<String>,
     pub model: Option<String>,
     pub status_code: Option<u16>,
+    /// 快捷状态过滤：`"errors"`（非 2xx）或 `"unpriced"`（未定价成功请求）
+    #[serde(default)]
+    pub status_filter: Option<String>,
+    /// 关键字搜索（匹配模型、请求模型、供应商名、请求 ID、错误信息，大小写不敏感）
+    #[serde(default)]
+    pub search: Option<String>,
     pub start_date: Option<i64>,
     pub end_date: Option<i64>,
 }
@@ -140,11 +147,13 @@ fn connection_total_changes(conn: &Connection) -> Result<u64, AppError> {
 
 fn log_count_cache_key(filters: &LogFilters) -> String {
     format!(
-        "{:?}|{:?}|{:?}|{:?}|{:?}",
+        "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
         filters.app_type,
         filters.provider_name,
         filters.model,
         filters.status_code,
+        filters.status_filter,
+        filters.search,
         filters.start_date
     )
 }
@@ -209,6 +218,43 @@ impl Database {
         filter.push_to(&conn, &mut conditions, "l", "p")?;
         if let Some(status) = filters.status_code {
             conditions.push("l.status_code = ?", status as i64);
+        } else if let Some(kind) = filters.status_filter.as_deref() {
+            match kind {
+                "errors" => {
+                    conditions.push_condition("(l.status_code < 200 OR l.status_code >= 300)");
+                }
+                "unpriced" => {
+                    conditions.push_condition(unpriced_detail_sql("l"));
+                }
+                _ => {}
+            }
+        }
+        if let Some(query) = filters
+            .search
+            .as_deref()
+            .map(str::trim)
+            .filter(|q| !q.is_empty())
+        {
+            let needle = query.to_lowercase();
+            let pname = provider_name_coalesce("l", "p");
+            conditions.push_many(
+                format!(
+                    "(INSTR(LOWER(l.model), ?) > 0 \
+                     OR INSTR(LOWER(COALESCE(l.request_model, '')), ?) > 0 \
+                     OR INSTR(LOWER(COALESCE(l.pricing_model, '')), ?) > 0 \
+                     OR INSTR(LOWER({pname}), ?) > 0 \
+                     OR INSTR(LOWER(l.request_id), ?) > 0 \
+                     OR INSTR(LOWER(COALESCE(l.error_message, '')), ?) > 0)"
+                ),
+                vec![
+                    Box::new(needle.clone()),
+                    Box::new(needle.clone()),
+                    Box::new(needle.clone()),
+                    Box::new(needle.clone()),
+                    Box::new(needle.clone()),
+                    Box::new(needle),
+                ],
+            );
         }
         if let Some(start) = filters.start_date {
             conditions.push("l.created_at >= ?", start);

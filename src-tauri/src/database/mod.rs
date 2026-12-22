@@ -122,8 +122,12 @@ impl RecoverPoisoned for Option<crate::services::usage_stats::LogCountCache> {
 ///
 /// 使用 Mutex 包装 Connection 以支持在多线程环境（如 Tauri State）中共享。
 /// rusqlite::Connection 本身不是 Sync 的，因此需要这层包装。
+/// 文件数据库启用 WAL 模式并附带一条独立只读连接供用量统计聚合查询，
+/// 避免用量面板重型查询与主连接上的写入 / 代理日志记录互相阻塞。
 pub struct Database {
     pub(crate) conn: Mutex<Connection>,
+    /// 独立只读连接（仅文件数据库可用；内存测试库为 None，回落到 `conn`）
+    pub(crate) usage_read_conn: Option<Mutex<Connection>>,
     /// 请求日志总数缓存，见 `services::usage_stats::LogCountCache`
     pub(crate) log_count_cache: Mutex<Option<crate::services::usage_stats::LogCountCache>>,
 }
@@ -174,9 +178,14 @@ impl Database {
             }
         }
 
-        // 启用外键约束
+        // 启用外键约束与 WAL 并发读模式
         conn.execute("PRAGMA foreign_keys = ON;", [])
             .map_err(|e| AppError::Database(e.to_string()))?;
+        let _ = conn.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;
+             PRAGMA busy_timeout = 5000;",
+        );
         if !db_exists {
             // For a brand-new database, configure incremental auto-vacuum
             // before creating any tables so no rebuild is needed later.
@@ -185,8 +194,9 @@ impl Database {
         }
         register_db_change_hook(&conn);
 
-        let db = Self {
+        let mut db = Self {
             conn: Mutex::new(conn),
+            usage_read_conn: None,
             log_count_cache: Mutex::new(None),
         };
         db.create_tables()?;
@@ -199,11 +209,31 @@ impl Database {
             log::warn!("Failed to sync local model pricing file: {e}");
         }
 
+        // 在建表与初始化完成后打开只读连接供用量统计使用
+        if let Ok(read_conn) = Connection::open_with_flags(
+            &db_path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        ) {
+            let _ = read_conn.execute_batch(
+                "PRAGMA query_only = ON;
+                 PRAGMA busy_timeout = 5000;",
+            );
+            db.usage_read_conn = Some(Mutex::new(read_conn));
+        }
+
         // Log rollup/pruning and vacuum run in periodic_backup_if_needed after
         // startup recovery, on a blocking worker. Doing them here holds up the
         // main window and repeats the same maintenance during startup.
 
         Ok(db)
+    }
+
+    /// 获取用于纯只读用量统计的连接锁；文件库走独立 WAL 只读连接，内存库回落到主连接。
+    pub(crate) fn lock_read_conn(&self) -> Result<MutexGuard<'_, Connection>, AppError> {
+        match &self.usage_read_conn {
+            Some(read_conn) => lock_recovering(read_conn),
+            None => lock_recovering(&self.conn),
+        }
     }
 
     /// 读取磁盘上数据库的 `user_version`；仅当它比应用支持的 [`SCHEMA_VERSION`]
@@ -235,6 +265,7 @@ impl Database {
 
         let db = Self {
             conn: Mutex::new(conn),
+            usage_read_conn: None,
             log_count_cache: Mutex::new(None),
         };
         db.create_tables()?;

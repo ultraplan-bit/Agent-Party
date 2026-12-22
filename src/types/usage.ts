@@ -82,6 +82,21 @@ export interface UsageSummary {
   realTotalTokens: number;
   /** cache_read / (input + cache_creation + cache_read), range 0–1 */
   cacheHitRate: number;
+  /** 未定价的成功请求数（用于成本区轻量内联提醒） */
+  unpricedRequestCount?: number;
+}
+
+export interface UsageOptionCount {
+  name: string;
+  count: number;
+}
+
+export interface UsageBucketDrilldown {
+  startDate: number;
+  endDate: number;
+  label: string;
+  /** 对应趋势图 xKey 或热力图 dayKey，用于高亮选中柱 / 格子 */
+  xKey: string;
 }
 
 export interface UsageSummaryByApp {
@@ -150,11 +165,15 @@ export interface ModelStats {
   estFirstTokenMedianMs?: number | null;
 }
 
+export type LogStatusFilter = "errors" | "unpriced";
+
 export interface LogFilters {
   appType?: string;
   providerName?: string;
   model?: string;
   statusCode?: number;
+  statusFilter?: LogStatusFilter;
+  search?: string;
   startDate?: number;
   endDate?: number;
 }

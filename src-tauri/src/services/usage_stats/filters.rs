@@ -87,6 +87,15 @@ impl SqlWhere {
         self.params.push(Box::new(param));
     }
 
+    pub(super) fn push_many(
+        &mut self,
+        condition: impl Into<String>,
+        params: Vec<Box<dyn rusqlite::ToSql>>,
+    ) {
+        self.conditions.push(condition.into());
+        self.params.extend(params);
+    }
+
     /// `WHERE a AND b`；没有条件时是空串。
     pub(super) fn into_where(self) -> (String, Vec<Box<dyn rusqlite::ToSql>>) {
         let clause = if self.conditions.is_empty() {

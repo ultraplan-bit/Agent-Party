@@ -5,7 +5,7 @@ use super::filters::{
     compute_rollup_date_bounds, local_datetime_from_timestamp, local_day_start_rfc3339, SqlWhere,
     UsageFilter,
 };
-use crate::database::{lock_conn, Database};
+use crate::database::Database;
 use crate::error::AppError;
 use crate::services::sql_helpers::fresh_input_sql;
 use chrono::{Local, NaiveDate};
@@ -37,7 +37,7 @@ impl Database {
         provider_name: Option<&str>,
         model: Option<&str>,
     ) -> Result<Vec<DailyStats>, AppError> {
-        let conn = lock_conn!(self.conn);
+        let conn = self.lock_read_conn()?;
         let filter = UsageFilter {
             app_type,
             provider_name,
@@ -312,7 +312,7 @@ impl Database {
         provider_name: Option<&str>,
         model: Option<&str>,
     ) -> Result<Option<String>, AppError> {
-        let conn = lock_conn!(self.conn);
+        let conn = self.lock_read_conn()?;
 
         let filter = UsageFilter {
             app_type,

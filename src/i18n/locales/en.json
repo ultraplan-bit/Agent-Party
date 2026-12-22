@@ -2788,7 +2788,11 @@
       "realTotalHelpTitle": "How total tokens are counted",
       "realTotalHelp": "Fresh input + output + cache writes + cache hits. Fresh input excludes cache; some protocols (such as Gemini) don't report cache writes, so that part may be low.",
       "hitRateHelpTitle": "How the cache hit rate is calculated",
-      "hitRateHelp": "Cache hits ÷ (fresh input + cache writes + cache hits)."
+      "hitRateHelp": "Cache hits ÷ (fresh input + cache writes + cache hits).",
+      "vsPrevious": "Prev",
+      "unpricedTip": "{{count}} successful requests have no matching model pricing — click to configure",
+      "appBreakdown": "By app",
+      "tokenComposition": "Token composition"
     },
     "heatmap": {
       "title": "Usage heatmap",
@@ -2844,7 +2848,9 @@
     "prevPage": "Previous page",
     "nextPage": "Next page",
     "statusFilter": {
-      "all": "All status codes"
+      "all": "All status codes",
+      "errors": "Errors only",
+      "unpriced": "Unpriced only"
     },
     "detail": {
       "tokensTitle": "Token usage",
@@ -2863,7 +2869,9 @@
       "noFirstToken": "No first-token timing, so no speed",
       "providerId": "Provider ID",
       "copyRequestId": "Copy request ID",
-      "requestIdCopied": "Request ID copied"
+      "requestIdCopied": "Request ID copied",
+      "prevRequest": "Previous (↑)",
+      "nextRequest": "Next (↓)"
     },
     "sources": {
       "scanTitle": "Scan session logs automatically",
@@ -2915,6 +2923,19 @@
       "title": "Usage settings",
       "pricingSummary": "Set per-model prices per million tokens, or sync them from models.dev",
       "managePricing": "Manage pricing…"
+    },
+    "drilldown": {
+      "clickToFilter": "Click to filter details to this bucket",
+      "clickToClear": "Click again to clear bucket filter",
+      "clear": "Clear bucket filter"
+    },
+    "filters": {
+      "reset": "Reset"
+    },
+    "logSearch": {
+      "placeholder": "Search model, ID, error…",
+      "label": "Search request logs",
+      "clear": "Clear search"
     }
   },
   "usageScript": {

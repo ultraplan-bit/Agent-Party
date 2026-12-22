@@ -5,12 +5,20 @@ use super::filters::{
 };
 use super::metrics::{first_token_medians, speed_eligible_sql, speed_estimate_eligible_sql};
 use super::pricing::statistics_model_with;
-use crate::database::{lock_conn, Database};
+use crate::database::Database;
 use crate::error::AppError;
 use crate::services::sql_helpers::{fresh_input_sql, real_total_tokens_sql};
 use serde::{Deserialize, Serialize};
 use std::cell::OnceCell;
 use std::collections::HashMap;
+
+/// 筛选下拉与页签计数用的轻量聚合项（不扫首字中位数与速度样本）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageOptionCount {
+    pub name: String,
+    pub count: u64,
+}
 
 /// Provider 统计
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -82,7 +90,7 @@ impl Database {
         provider_name: Option<&str>,
         model: Option<&str>,
     ) -> Result<Vec<ProviderStats>, AppError> {
-        let conn = lock_conn!(self.conn);
+        let conn = self.lock_read_conn()?;
 
         let filter = UsageFilter {
             app_type,
@@ -235,7 +243,7 @@ impl Database {
         provider_name: Option<&str>,
         model: Option<&str>,
     ) -> Result<Vec<ModelStats>, AppError> {
-        let conn = lock_conn!(self.conn);
+        let conn = self.lock_read_conn()?;
 
         let filter = UsageFilter {
             app_type,
@@ -429,5 +437,139 @@ impl Database {
         let stats = stats.into_iter().map(|(stat, _)| stat).collect();
 
         Ok(stats)
+    }
+
+    /// 轻量供应商选项与请求数（供范围下拉与页签计数，跳过首字中位数与速度扫描）。
+    pub fn get_usage_provider_options(
+        &self,
+        start_date: Option<i64>,
+        end_date: Option<i64>,
+        app_type: Option<&str>,
+        provider_name: Option<&str>,
+        model: Option<&str>,
+    ) -> Result<Vec<UsageOptionCount>, AppError> {
+        let conn = self.lock_read_conn()?;
+
+        let filter = UsageFilter {
+            app_type,
+            provider_name,
+            model,
+            pricing: OnceCell::new(),
+        };
+        let (detail_where, detail_params) = filter
+            .detail_where(&conn, start_date, end_date)?
+            .into_where();
+        let rollup_bounds = compute_rollup_date_bounds(start_date, end_date)?;
+        let (rollup_where, rollup_params) =
+            filter.rollup_where(&conn, &rollup_bounds)?.into_where();
+
+        let detail_pname = provider_name_coalesce("l", "p");
+        let rollup_pname = provider_name_coalesce("r", "p2");
+        let sql = format!(
+            "SELECT provider_name, SUM(request_count) as request_count
+            FROM (
+                SELECT {detail_pname} as provider_name, COUNT(*) as request_count
+                FROM proxy_request_logs l
+                LEFT JOIN providers p ON l.provider_id = p.id
+                {detail_where}
+                GROUP BY provider_name
+                UNION ALL
+                SELECT {rollup_pname} as provider_name, COALESCE(SUM(r.request_count), 0) as request_count
+                FROM usage_daily_rollups r
+                LEFT JOIN providers p2 ON r.provider_id = p2.id
+                {rollup_where}
+                GROUP BY provider_name
+            )
+            GROUP BY provider_name
+            HAVING SUM(request_count) > 0
+            ORDER BY request_count DESC, provider_name ASC"
+        );
+
+        let mut params: Vec<Box<dyn rusqlite::ToSql>> = detail_params;
+        params.extend(rollup_params);
+        let param_refs: Vec<&dyn rusqlite::ToSql> = params.iter().map(|p| p.as_ref()).collect();
+
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(param_refs.as_slice(), |row| {
+            Ok(UsageOptionCount {
+                name: row.get(0)?,
+                count: row.get::<_, i64>(1)?.max(0) as u64,
+            })
+        })?;
+        let mut options = Vec::new();
+        for row in rows {
+            options.push(row?);
+        }
+        Ok(options)
+    }
+
+    /// 轻量模型选项与请求数（按定价展示口径合并推理后缀，跳过首字中位数与速度扫描）。
+    pub fn get_usage_model_options(
+        &self,
+        start_date: Option<i64>,
+        end_date: Option<i64>,
+        app_type: Option<&str>,
+        provider_name: Option<&str>,
+        model: Option<&str>,
+    ) -> Result<Vec<UsageOptionCount>, AppError> {
+        let conn = self.lock_read_conn()?;
+
+        let filter = UsageFilter {
+            app_type,
+            provider_name,
+            model,
+            pricing: OnceCell::new(),
+        };
+        let (detail_where, detail_params) = filter
+            .detail_where(&conn, start_date, end_date)?
+            .into_where();
+        let detail_join = filter.join("l", "p");
+
+        let rollup_bounds = compute_rollup_date_bounds(start_date, end_date)?;
+        let (rollup_where, rollup_params) =
+            filter.rollup_where(&conn, &rollup_bounds)?.into_where();
+        let rollup_join = filter.join("r", "p2");
+
+        let detail_model = effective_model_sql("l");
+        let rollup_model = effective_model_sql("r");
+        let sql = format!(
+            "SELECT model, SUM(request_count) as request_count
+            FROM (
+                SELECT {detail_model} as model, COUNT(*) as request_count
+                FROM proxy_request_logs l
+                {detail_join}
+                {detail_where}
+                GROUP BY {detail_model}
+                UNION ALL
+                SELECT {rollup_model} as model, COALESCE(SUM(r.request_count), 0) as request_count
+                FROM usage_daily_rollups r
+                {rollup_join}
+                {rollup_where}
+                GROUP BY {rollup_model}
+            )
+            GROUP BY model
+            HAVING SUM(request_count) > 0"
+        );
+
+        let mut params: Vec<Box<dyn rusqlite::ToSql>> = detail_params;
+        params.extend(rollup_params);
+        let param_refs: Vec<&dyn rusqlite::ToSql> = params.iter().map(|p| p.as_ref()).collect();
+
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(param_refs.as_slice(), |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?.max(0) as u64))
+        })?;
+        let mut counts: HashMap<String, u64> = HashMap::new();
+        for row in rows {
+            let (raw, count) = row?;
+            let normalized = statistics_model_with(filter.pricing(&conn)?, &raw)?;
+            *counts.entry(normalized).or_insert(0) += count;
+        }
+        let mut options: Vec<UsageOptionCount> = counts
+            .into_iter()
+            .map(|(name, count)| UsageOptionCount { name, count })
+            .collect();
+        options.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
+        Ok(options)
     }
 }

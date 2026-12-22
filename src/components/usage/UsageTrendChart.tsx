@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -7,23 +7,29 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
+import { Activity, BarChart3, Loader2 } from "lucide-react";
 import { useUsageTrends } from "@/lib/query/usage";
-import { Loader2 } from "lucide-react";
+import { HoverTip } from "@/components/ui/hover-tip";
+import { cn } from "@/lib/utils";
 import {
-  fmtInt,
-  formatHitRatePercent,
   getLocaleFromLanguage,
   parseFiniteNumber,
   resolveTrendChartType,
+  type TrendChartType,
 } from "./format";
 import { resolveUsageRange } from "@/lib/usageRange";
-import type { UsageRangeSelection } from "@/types/usage";
+import type {
+  UsageBucketDrilldown,
+  UsageRangeSelection,
+} from "@/types/usage";
 import { useMoneyFormat } from "@/hooks/useMoneyFormat";
 import { useSettingsQuery } from "@/lib/query";
+import { UsageTooltipCard } from "./UsageTooltipCard";
 import type { UsageMetric } from "./rememberedChoice";
 
 interface UsageTrendChartProps {
@@ -34,6 +40,13 @@ interface UsageTrendChartProps {
   providerName?: string;
   model?: string;
   refreshIntervalMs: number;
+  /** 覆盖或同步外部图表样式（提供 onChartTypeChange 时右上角展示柱/线快切） */
+  chartType?: TrendChartType;
+  onChartTypeChange?: (next: TrendChartType) => void;
+  /** 当前下钻选中的时间桶 xKey */
+  selectedBucketKey?: string | null;
+  /** 点击某根柱子 / 曲线点下钻到该时间桶 */
+  onSelectBucket?: (bucket: UsageBucketDrilldown | null) => void;
 }
 
 export interface UsageTrendStatLike {
@@ -255,6 +268,34 @@ export function formatUsageTrendTokenTickLabel(
   return formatter.format(num);
 }
 
+/** 计算被点击的趋势时间桶对应的 unix 秒级起止边界 */
+function resolveBucketBounds(
+  point: UsageTrendChartPoint,
+  isHourly: boolean,
+): UsageBucketDrilldown | null {
+  const startMs = Date.parse(point.rawDate);
+  if (!Number.isFinite(startMs)) return null;
+  const startDate = Math.floor(startMs / 1000);
+  let endDate: number;
+  if (isHourly) {
+    endDate = startDate + 3600 - 1;
+  } else {
+    const startLocal = new Date(startMs);
+    const nextDay = new Date(
+      startLocal.getFullYear(),
+      startLocal.getMonth(),
+      startLocal.getDate() + 1,
+    );
+    endDate = Math.floor(nextDay.getTime() / 1000) - 1;
+  }
+  return {
+    startDate,
+    endDate,
+    label: point.tooltipLabel,
+    xKey: point.xKey,
+  };
+}
+
 const AXIS_TICK = { fill: "var(--text-3)", fontSize: 11 };
 
 /**
@@ -286,12 +327,18 @@ export function UsageTrendChart({
   providerName,
   model,
   refreshIntervalMs,
+  chartType: chartTypeOverride,
+  onChartTypeChange,
+  selectedBucketKey,
+  onSelectBucket,
 }: UsageTrendChartProps) {
   const { t, i18n } = useTranslation();
-  const { money, moneyTick, rate } = useMoneyFormat();
-  // 柱形图 / 曲线面积图在用量「设置」里选
+  const { moneyTick, rate } = useMoneyFormat();
+  const gradientId = useId();
+  // 柱形图 / 曲线面积图：支持直接由 props 切换，或回退到全局设置
   const { data: settings } = useSettingsQuery();
-  const chartType = resolveTrendChartType(settings?.usageDisplay);
+  const chartType =
+    chartTypeOverride ?? resolveTrendChartType(settings?.usageDisplay);
   const { startDate, endDate } = resolveUsageRange(range);
   const { data: trends, isLoading } = useUsageTrends(
     range,
@@ -321,7 +368,7 @@ export function UsageTrendChart({
     [trends, isHourly, dateLocale, startDate, endDate],
   );
 
-  // 单指标：图只画指标条选中的那一个，单 Y 轴，标题和 tooltip 跟着走。
+  // 单指标：图只画指标条选中的那一个，单 Y 轴，标题跟着走；Tooltip 展示完整四维并高亮主指标。
   const metricLabel = {
     cost: t("usage.trend.cost"),
     requests: t("usage.trend.requestsLegend"),
@@ -329,14 +376,6 @@ export function UsageTrendChart({
     hitRate: t("usage.cacheHitRate"),
   }[metric];
 
-  const formatMetric = (value: unknown) => {
-    if (metric === "cost") return money(value, 4);
-    if (metric === "hitRate") {
-      const rate = parseFiniteNumber(value);
-      return rate == null ? "—" : formatHitRatePercent(rate);
-    }
-    return fmtInt(value, dateLocale);
-  };
   const formatYTick = (value: unknown) => {
     if (metric === "cost") return moneyTick(value);
     // 下限常是 95% 这类，中间刻度会落在 97.5%，留一位小数
@@ -359,42 +398,103 @@ export function UsageTrendChart({
           point.cost == null ? null : point.cost * rate
       : metric;
 
+  const handlePointSelect = (point: UsageTrendChartPoint | undefined) => {
+    if (!onSelectBucket || !point) return;
+    if (selectedBucketKey === point.xKey) {
+      onSelectBucket(null);
+      return;
+    }
+    const bucket = resolveBucketBounds(point, isHourly);
+    if (bucket) onSelectBucket(bucket);
+  };
+
   const renderTooltip = ({ active, payload }: any) => {
     if (!active || !payload || payload.length === 0) return null;
     const point = payload[0]?.payload as UsageTrendChartPoint | undefined;
-    const heading = point?.tooltipLabel ?? point?.label ?? "";
+    if (!point) return null;
     return (
-      <div className="rounded-[8px] border border-border bg-surface px-3 py-2 text-caption text-fg-1 shadow-v7-md">
-        <p className="mb-1 font-semibold">{heading}</p>
-        <div className="flex items-center gap-2 tabular-nums">
-          <span
-            aria-hidden="true"
-            className="h-2 w-2 rounded-[2px] bg-chart-usage"
-          />
-          <span className="text-fg-2">{metricLabel}</span>
-          <span className="ms-auto ps-3">
-            {formatMetric(point ? point[metric] : payload[0]?.value)}
-          </span>
-        </div>
-      </div>
+      <UsageTooltipCard
+        heading={point.tooltipLabel || point.label}
+        tokens={point.tokens}
+        requests={point.requests}
+        cost={point.cost}
+        hitRate={point.hitRate}
+        activeMetric={metric}
+        hint={
+          onSelectBucket
+            ? selectedBucketKey === point.xKey
+              ? t("usage.drilldown.clickToClear", {
+                  defaultValue: "再次点击取消时段筛选",
+                })
+              : t("usage.drilldown.clickToFilter", {
+                  defaultValue: "点击筛选该时段明细",
+                })
+            : undefined
+        }
+      />
     );
   };
 
   return (
-    <section aria-labelledby="usage-trend-title" className="px-4 pb-2.5 pt-5">
-      <h2
-        id="usage-trend-title"
-        className="m-0 min-h-7 whitespace-nowrap text-caption font-semibold leading-7 text-fg-2"
-      >
-        {t("usage.trend.titleMetric", {
-          metric: metricLabel,
-          granularity: isHourly
-            ? t("usage.trend.hourly")
-            : t("usage.trend.daily"),
-        })}
-      </h2>
+    <section aria-labelledby="usage-trend-title" className="px-4 pb-3 pt-5">
+      <div className="flex items-center justify-between gap-2">
+        <h2
+          id="usage-trend-title"
+          className="m-0 min-h-7 whitespace-nowrap text-caption font-semibold leading-7 text-fg-2"
+        >
+          {t("usage.trend.titleMetric", {
+            metric: metricLabel,
+            granularity: isHourly
+              ? t("usage.trend.hourly")
+              : t("usage.trend.daily"),
+          })}
+        </h2>
+        {onChartTypeChange && (
+          <div
+            role="group"
+            aria-label={t("usage.display.trendChartType")}
+            className="inline-flex h-7 items-center gap-0.5 rounded-[7px] border border-border bg-subtle/60 p-0.5"
+          >
+            <HoverTip content={t("usage.display.trendChartTypes.bar")}>
+              <button
+                type="button"
+                aria-label={t("usage.display.trendChartTypes.bar")}
+                aria-pressed={chartType === "bar"}
+                onClick={() => onChartTypeChange("bar")}
+                className={cn(
+                  "inline-flex h-5 w-6 items-center justify-center rounded-[5px] transition-colors",
+                  chartType === "bar"
+                    ? "bg-surface text-fg-1 shadow-v7-sm"
+                    : "text-fg-3 hover:text-fg-1",
+                )}
+              >
+                <BarChart3 aria-hidden="true" className="h-3.5 w-3.5" />
+              </button>
+            </HoverTip>
+            <HoverTip content={t("usage.display.trendChartTypes.area")}>
+              <button
+                type="button"
+                aria-label={t("usage.display.trendChartTypes.area")}
+                aria-pressed={chartType === "area"}
+                onClick={() => onChartTypeChange("area")}
+                className={cn(
+                  "inline-flex h-5 w-6 items-center justify-center rounded-[5px] transition-colors",
+                  chartType === "area"
+                    ? "bg-surface text-fg-1 shadow-v7-sm"
+                    : "text-fg-3 hover:text-fg-1",
+                )}
+              >
+                <Activity aria-hidden="true" className="h-3.5 w-3.5" />
+              </button>
+            </HoverTip>
+          </div>
+        )}
+      </div>
 
-      <div ref={chartBoxRef} className="mt-1 h-[132px] w-full">
+      <div
+        ref={chartBoxRef}
+        className={cn("mt-1 h-[144px] w-full", onSelectBucket && "cursor-pointer")}
+      >
         {isLoading ? (
           <div className="flex h-full items-center justify-center">
             <Loader2 className="h-5 w-5 animate-spin text-fg-3" />
@@ -402,13 +502,39 @@ export function UsageTrendChart({
         ) : (
           <Chart
             width={chartWidth}
-            height={132}
+            height={144}
             data={chartData}
             margin={{ top: 6, right: 0, left: 0, bottom: 0 }}
+            onClick={(state: any) => {
+              const idx =
+                typeof state?.activeTooltipIndex === "number"
+                  ? state.activeTooltipIndex
+                  : -1;
+              if (idx >= 0 && idx < chartData.length) {
+                handlePointSelect(chartData[idx]);
+              }
+            }}
           >
+            {chartType === "area" && (
+              <defs>
+                <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                  <stop
+                    offset="0%"
+                    stopColor="var(--chart-usage)"
+                    stopOpacity={0.26}
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor="var(--chart-usage)"
+                    stopOpacity={0.01}
+                  />
+                </linearGradient>
+              </defs>
+            )}
             <CartesianGrid
               vertical={false}
               stroke="var(--chart-grid)"
+              strokeDasharray="2 3"
               strokeWidth={1}
             />
             {/* 🔴 分类键必须是后端 RFC3339 桶时间戳（xKey），不能用显示文字，否则跨年错位 */}
@@ -437,7 +563,7 @@ export function UsageTrendChart({
               content={renderTooltip}
               cursor={
                 chartType === "bar"
-                  ? { fill: "var(--bg-subtle)" }
+                  ? { fill: "var(--bg-subtle)", radius: 4 }
                   : { stroke: "var(--text-3)", strokeDasharray: "3 3" }
               }
             />
@@ -446,10 +572,24 @@ export function UsageTrendChart({
                 dataKey={dataKey}
                 name={metricLabel}
                 fill="var(--chart-usage)"
-                radius={[3, 3, 0, 0]}
+                radius={[4, 4, 0, 0]}
                 maxBarSize={36}
                 isAnimationActive={false}
-              />
+              >
+                {chartData.map((entry) => {
+                  const hasSelection = selectedBucketKey != null;
+                  const isSelected = selectedBucketKey === entry.xKey;
+                  return (
+                    <Cell
+                      key={entry.xKey}
+                      fill={
+                        isSelected ? "var(--action-bg)" : "var(--chart-usage)"
+                      }
+                      fillOpacity={hasSelection && !isSelected ? 0.32 : 1}
+                    />
+                  );
+                })}
+              </Bar>
             ) : (
               <Area
                 type="monotone"
@@ -457,10 +597,14 @@ export function UsageTrendChart({
                 name={metricLabel}
                 stroke="var(--chart-usage)"
                 strokeWidth={2}
-                fill="var(--chart-usage)"
-                fillOpacity={0.16}
+                fill={`url(#${gradientId})`}
+                fillOpacity={1}
                 dot={chartData.length === 1 ? { r: 3 } : false}
-                activeDot={{ r: 4 }}
+                activeDot={{
+                  r: 4,
+                  stroke: "var(--bg-card)",
+                  strokeWidth: 2,
+                }}
                 isAnimationActive={false}
               />
             )}

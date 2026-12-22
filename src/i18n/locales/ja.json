@@ -2696,7 +2696,11 @@
       "realTotalHelpTitle": "実消費 Tokens の計算方法",
       "realTotalHelp": "新規入力 + 出力 + キャッシュ書き込み + キャッシュヒット。新規入力にキャッシュは含みません。一部のプロトコル（Gemini など）はキャッシュ書き込みを報告しないため、その分が少なく出ることがあります。",
       "hitRateHelpTitle": "キャッシュヒット率の計算方法",
-      "hitRateHelp": "キャッシュヒット ÷（新規入力 + キャッシュ書き込み + キャッシュヒット）。"
+      "hitRateHelp": "キャッシュヒット ÷（新規入力 + キャッシュ書き込み + キャッシュヒット）。",
+      "vsPrevious": "前期",
+      "unpricedTip": "{{count}} 件の成功リクエストに料金設定がありません（クリックして設定）",
+      "appBreakdown": "アプリ別",
+      "tokenComposition": "トークン構成比"
     },
     "heatmap": {
       "title": "使用量ヒートマップ",
@@ -2752,7 +2756,9 @@
     "prevPage": "前のページ",
     "nextPage": "次のページ",
     "statusFilter": {
-      "all": "すべてのステータス"
+      "all": "すべてのステータス",
+      "errors": "エラーのみ",
+      "unpriced": "未設定のみ"
     },
     "detail": {
       "tokensTitle": "トークン使用量",
@@ -2771,7 +2777,9 @@
       "noFirstToken": "最初のトークンの計測がないため速度は出しません",
       "providerId": "プロバイダー ID",
       "copyRequestId": "リクエスト ID をコピー",
-      "requestIdCopied": "リクエスト ID をコピーしました"
+      "requestIdCopied": "リクエスト ID をコピーしました",
+      "prevRequest": "前へ (↑)",
+      "nextRequest": "次へ (↓)"
     },
     "sources": {
       "scanTitle": "セッションログを自動スキャン",
@@ -2823,6 +2831,19 @@
       "title": "使用量の設定",
       "pricingSummary": "モデルごとに 100 万トークンあたりの料金を設定します。models.dev から同期することもできます",
       "managePricing": "料金を管理…"
+    },
+    "drilldown": {
+      "clickToFilter": "クリックしてこの時間帯の詳細を絞り込む",
+      "clickToClear": "もう一度クリックして時間帯フィルターを解除",
+      "clear": "時間帯フィルターを解除"
+    },
+    "filters": {
+      "reset": "リセット"
+    },
+    "logSearch": {
+      "placeholder": "モデル・ID・エラーを検索…",
+      "label": "リクエストログを検索",
+      "clear": "検索をクリア"
     }
   },
   "usageScript": {

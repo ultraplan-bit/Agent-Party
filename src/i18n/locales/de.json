@@ -2696,7 +2696,11 @@
       "realTotalHelpTitle": "Wie die Token-Gesamtzahl berechnet wird",
       "realTotalHelp": "Neue Eingabe + Ausgabe + Cache-Schreibvorgänge + Cache-Treffer. Die neue Eingabe schließt den Cache aus; einige Protokolle (etwa Gemini) melden keine Cache-Schreibvorgänge, daher kann dieser Anteil zu niedrig ausfallen.",
       "hitRateHelpTitle": "Wie die Cache-Trefferquote berechnet wird",
-      "hitRateHelp": "Cache-Treffer ÷ (neue Eingabe + Cache-Schreibvorgänge + Cache-Treffer)."
+      "hitRateHelp": "Cache-Treffer ÷ (neue Eingabe + Cache-Schreibvorgänge + Cache-Treffer).",
+      "vsPrevious": "Vorperiode",
+      "unpricedTip": "{{count}} erfolgreiche Anfragen ohne hinterlegten Modellpreis – zum Konfigurieren klicken",
+      "appBreakdown": "Nach App",
+      "tokenComposition": "Token-Zusammensetzung"
     },
     "heatmap": {
       "title": "Nutzungs-Heatmap",
@@ -2752,7 +2756,9 @@
     "prevPage": "Vorherige Seite",
     "nextPage": "Nächste Seite",
     "statusFilter": {
-      "all": "Alle Statuscodes"
+      "all": "Alle Statuscodes",
+      "errors": "Nur Fehler",
+      "unpriced": "Nur ohne Preis"
     },
     "detail": {
       "tokensTitle": "Token-Nutzung",
@@ -2771,7 +2777,9 @@
       "noFirstToken": "Keine Zeit bis zum ersten Token, daher keine Geschwindigkeit",
       "providerId": "Anbieter-ID",
       "copyRequestId": "Anfrage-ID kopieren",
-      "requestIdCopied": "Anfrage-ID kopiert"
+      "requestIdCopied": "Anfrage-ID kopiert",
+      "prevRequest": "Vorherige (↑)",
+      "nextRequest": "Nächste (↓)"
     },
     "sources": {
       "scanTitle": "Sitzungsprotokolle automatisch scannen",
@@ -2823,6 +2831,19 @@
       "title": "Nutzungseinstellungen",
       "pricingSummary": "Preise pro Million Token je Modell festlegen oder von models.dev synchronisieren",
       "managePricing": "Preise verwalten …"
+    },
+    "drilldown": {
+      "clickToFilter": "Klicken, um Details auf diesen Zeitraum zu filtern",
+      "clickToClear": "Erneut klicken, um den Zeitraumfilter zu entfernen",
+      "clear": "Zeitraumfilter entfernen"
+    },
+    "filters": {
+      "reset": "Zurücksetzen"
+    },
+    "logSearch": {
+      "placeholder": "Modell, ID, Fehler suchen…",
+      "label": "Anfrageprotokolle durchsuchen",
+      "clear": "Suche leeren"
     }
   },
   "usageScript": {

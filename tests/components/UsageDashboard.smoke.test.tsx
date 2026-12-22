@@ -24,6 +24,8 @@ const usageApiMock = vi.hoisted(() => ({
   getUsageTrends: vi.fn(),
   getProviderStats: vi.fn(),
   getModelStats: vi.fn(),
+  getUsageProviderOptions: vi.fn(),
+  getUsageModelOptions: vi.fn(),
   getRequestLogs: vi.fn(),
   getRequestDetail: vi.fn(),
   getModelPricing: vi.fn(),
@@ -120,6 +122,12 @@ describe("UsageDashboard (smoke)", () => {
         cacheableInputTokens: 5_000_000,
       },
     ]);
+    usageApiMock.getUsageProviderOptions.mockResolvedValue([
+      { name: "DeepSeek", count: 720 },
+    ]);
+    usageApiMock.getUsageModelOptions.mockResolvedValue([
+      { name: "kimi-k2.6", count: 980 },
+    ]);
     usageApiMock.getRequestLogs.mockResolvedValue({
       data: [],
       total: 0,
@@ -196,20 +204,21 @@ describe("UsageDashboard (smoke)", () => {
       usageApiMock.getUsageSummary,
       usageApiMock.getUsageSummaryByApp,
       usageApiMock.getUsageTrends,
-      usageApiMock.getProviderStats,
-      usageApiMock.getModelStats,
+      usageApiMock.getUsageProviderOptions,
+      usageApiMock.getUsageModelOptions,
       usageApiMock.getRequestLogs,
     ];
     const counts = queries.map((query) => query.mock.calls.length);
-    // 三个页签的计数都查，没打开的页签也有数字
+    // 三个页签的计数都查，没打开的页签走轻量 options 查询（不触发重型中位数统计）
     expect(counts.every((count) => count > 0)).toBe(true);
+    expect(usageApiMock.getProviderStats).not.toHaveBeenCalled();
+    expect(usageApiMock.getModelStats).not.toHaveBeenCalled();
     // 没有新用量：扫描不触发重查，只有「今天」这类范围每分钟重算一次
     await act(() => vi.advanceTimersByTimeAsync(59000));
     expect(queries.map((query) => query.mock.calls.length)).toEqual(counts);
     await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(queries.map((query) => query.mock.calls.length)).toEqual(
-      counts.map((count) => count + 1),
-    );
+    const afterMinute = queries.map((query) => query.mock.calls.length);
+    expect(afterMinute.every((count, idx) => count > counts[idx])).toBe(true);
     expect(usageApiMock.syncSessionUsage).toHaveBeenCalledTimes(13);
     client.clear();
   });

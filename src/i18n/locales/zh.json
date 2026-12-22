@@ -2788,7 +2788,11 @@
       "realTotalHelpTitle": "真实消耗 Tokens 怎么算",
       "realTotalHelp": "新增输入 + 输出 + 缓存写入 + 缓存命中。新增输入不含缓存；部分协议（如 Gemini）不上报缓存写入，这一项可能偏低。",
       "hitRateHelpTitle": "缓存命中率怎么算",
-      "hitRateHelp": "缓存命中 ÷（新增输入 + 缓存写入 + 缓存命中）。"
+      "hitRateHelp": "缓存命中 ÷（新增输入 + 缓存写入 + 缓存命中）。",
+      "vsPrevious": "上期",
+      "unpricedTip": "{{count}} 条成功请求尚未匹配模型定价，点击配置定价",
+      "appBreakdown": "按应用",
+      "tokenComposition": "Token 构成比例"
     },
     "heatmap": {
       "title": "用量热力图",
@@ -2844,7 +2848,9 @@
     "prevPage": "上一页",
     "nextPage": "下一页",
     "statusFilter": {
-      "all": "全部状态码"
+      "all": "全部状态码",
+      "errors": "仅看失败",
+      "unpriced": "仅看未定价"
     },
     "detail": {
       "tokensTitle": "Tokens 用量",
@@ -2863,7 +2869,9 @@
       "noFirstToken": "没有首字计时，不算速度",
       "providerId": "供应商 ID",
       "copyRequestId": "复制请求 ID",
-      "requestIdCopied": "已复制请求 ID"
+      "requestIdCopied": "已复制请求 ID",
+      "prevRequest": "上一条 (↑)",
+      "nextRequest": "下一条 (↓)"
     },
     "sources": {
       "scanTitle": "自动扫描会话日志",
@@ -2915,6 +2923,19 @@
       "title": "用量设置",
       "pricingSummary": "按模型设置每百万 Tokens 的价格，可从 models.dev 同步",
       "managePricing": "管理定价…"
+    },
+    "drilldown": {
+      "clickToFilter": "点击筛选该时段明细",
+      "clickToClear": "再次点击取消时段筛选",
+      "clear": "清除时段钻取"
+    },
+    "filters": {
+      "reset": "重置"
+    },
+    "logSearch": {
+      "placeholder": "搜索模型 / ID / 错误…",
+      "label": "搜索请求日志",
+      "clear": "清空搜索"
     }
   },
   "usageScript": {

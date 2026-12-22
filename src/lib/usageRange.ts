@@ -68,6 +68,42 @@ export function resolveUsageRange(
   }
 }
 
+/**
+ * 解析用于环比对比的上一周期起止时间：
+ * - `today`：昨天同时段（昨天 00:00 到昨天同一时刻），避免「今天刚过 2 小时」跟「昨天整天」对比失真；
+ * - `1d` / `7d` / `14d` / `30d` / 固定自定义范围：紧邻前一段等长区间；
+ * - `all` 或跨度 ≤ 0：无上一周期，返回 null。
+ */
+export function resolvePreviousUsageRange(
+  selection: UsageRangeSelection,
+  nowMs: number = Date.now(),
+): ResolvedUsageRange | null {
+  if (selection.preset === "all") return null;
+  const current = resolveUsageRange(selection, nowMs);
+  const span = current.endDate - current.startDate;
+  if (span <= 0) return null;
+
+  if (selection.preset === "today") {
+    const now = new Date(nowMs);
+    const yesterdayStart = Math.floor(
+      new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() - 1,
+      ).getTime() / 1000,
+    );
+    return {
+      startDate: yesterdayStart,
+      endDate: yesterdayStart + span,
+    };
+  }
+
+  return {
+    startDate: Math.max(0, current.startDate - span - 1),
+    endDate: Math.max(0, current.startDate - 1),
+  };
+}
+
 export function getUsageRangePresetLabel(
   preset: UsageRangePreset,
   t: (key: string, options?: { defaultValue?: string }) => string,
