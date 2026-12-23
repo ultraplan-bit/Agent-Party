@@ -199,4 +199,86 @@ impl SkillService {
             pi_cleanup_incomplete,
         })
     }
+
+    fn main_copy_is_missing(ssot_dir: &Path, directory: &str) -> bool {
+        Self::require_valid_directory(directory)
+            .is_ok_and(|directory| matches!(ssot_dir.join(directory).try_exists(), Ok(false)))
+    }
+
+    fn ssot_dir_matching_db(db: &Arc<Database>) -> Result<Option<PathBuf>> {
+        if crate::settings::get_skill_storage_location() == SkillStorageLocation::AgentParty {
+            let conn = crate::database::lock_conn!(db.conn);
+            let db_dir = conn
+                .path()
+                .filter(|path| !path.is_empty())
+                .and_then(|path| Path::new(path).parent());
+            if db_dir
+                .is_some_and(|dir| !Self::paths_alias(dir, &crate::config::get_app_config_dir()))
+            {
+                return Ok(None);
+            }
+        }
+        Self::get_ssot_dir().map(Some)
+    }
+
+    /// 列出「记录还在、主副本已经不在」的 Skill（用户在应用之外手动删了文件）。
+    pub fn list_missing(db: &Arc<Database>) -> Result<Vec<String>> {
+        let _state_guard = skill_state_read_guard();
+        let Some(ssot_dir) = Self::ssot_dir_matching_db(db)? else {
+            return Ok(Vec::new());
+        };
+        Ok(db
+            .get_all_installed_skills()?
+            .into_values()
+            .filter(|skill| Self::main_copy_is_missing(&ssot_dir, &skill.directory))
+            .map(|skill| skill.id)
+            .collect())
+    }
+
+    /// 移除主副本已经不在的 Skill 记录和失效链接，保留应用目录里的真实目录。
+    pub fn remove_missing(db: &Arc<Database>, ids: &[String]) -> Result<Vec<String>> {
+        let _state_guard = skill_state_write_guard();
+        let Some(ssot_dir) = Self::ssot_dir_matching_db(db)? else {
+            return Ok(Vec::new());
+        };
+        let app_dirs: Vec<(AppType, PathBuf)> = AppType::all()
+            .filter(|app| !matches!(app, AppType::ClaudeDesktop | AppType::OpenClaw))
+            .filter_map(|app| Self::get_app_skills_dir(&app).ok().map(|dir| (app, dir)))
+            .collect();
+
+        let mut removed = Vec::new();
+        for id in ids {
+            let Some(skill) = db.get_installed_skill(id)? else {
+                continue;
+            };
+            if !Self::main_copy_is_missing(&ssot_dir, &skill.directory) {
+                continue;
+            }
+
+            let source = ssot_dir.join(&skill.directory);
+            for (app, app_dir) in &app_dirs {
+                let destination = app_dir.join(&skill.directory);
+                if destination == source || !Self::is_symlink(&destination) {
+                    continue;
+                }
+                if let Ok(Some(PiSkillDeployment::Symlink { .. })) =
+                    Self::inspect_skill_destination(&source, &destination, &skill.directory, app)
+                {
+                    if let Err(err) = Self::remove_path(&destination) {
+                        log::warn!("清理 {app:?} 中失效的 Skill 链接 {id} 失败: {err}");
+                    }
+                }
+            }
+
+            if db.delete_skill(id)? {
+                for app in skill.apps.enabled_apps() {
+                    let _ = crate::services::profile::ProfileService::mark_current_stale(db, &app);
+                }
+                removed.push(id.clone());
+            }
+        }
+
+        log::info!("已移除 {} 条文件缺失的 Skill 记录", removed.len());
+        Ok(removed)
+    }
 }

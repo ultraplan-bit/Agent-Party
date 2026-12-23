@@ -79,7 +79,7 @@ pub(super) fn build_provider_command_line(
     launch_command: &str,
     cwd: Option<&Path>,
 ) -> String {
-    let command = cwd
+    let mut command = cwd
         .map(|dir| {
             format!(
                 "cd {} && {}",
@@ -88,6 +88,12 @@ pub(super) fn build_provider_command_line(
             )
         })
         .unwrap_or_else(|| launch_command.to_string());
+
+    if shell.rsplit('/').next() == Some("bash") {
+        // Bash -ic can exec its last external command. Keep Bash alive to wait
+        // for the CLI and restore the foreground process group before returning to sh.
+        command.push_str("; exit $?");
+    }
 
     format!(
         "{} {} {}",

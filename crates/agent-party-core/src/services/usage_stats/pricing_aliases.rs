@@ -24,6 +24,12 @@ pub(super) fn model_pricing_candidates(model_id: &str) -> Vec<PricingCandidate> 
         model_id: cleaned,
         allow_prefix_match: true,
     }]);
+    if let Some(joined) = rejoin_vendor_shorthand(model_id) {
+        queue.push_back(PricingCandidate {
+            model_id: joined,
+            allow_prefix_match: false,
+        });
+    }
 
     while let Some(candidate) = queue.pop_front() {
         let allow_prefix_match = candidate.allow_prefix_match;
@@ -58,6 +64,18 @@ pub(super) fn model_pricing_candidates(model_id: &str) -> Vec<PricingCandidate> 
         }
         if let Some(stripped) = strip_reasoning_effort_suffix(&candidate) {
             push_derived(&mut queue, stripped);
+        }
+        if let Some(dotted) = fireworks_version_dots(&candidate) {
+            queue.push_back(PricingCandidate {
+                model_id: dotted,
+                allow_prefix_match: false,
+            });
+        }
+        if candidate == "gemini-helium-tiered" {
+            queue.push_back(PricingCandidate {
+                model_id: "gemini-helium".to_string(),
+                allow_prefix_match: false,
+            });
         }
         // AGY's built-in subagents (such as browser) and native generations report
         // Gemini Flash thinking-level endpoints as `gemini-<ver>-flash-tiered`.
@@ -286,8 +304,10 @@ pub(super) fn strip_statistics_tiered_suffix(model_id: &str) -> Option<&str> {
     let tail = model_id.rsplit_once('/').map_or(model_id, |(_, r)| r);
     let lower_tail = tail.to_ascii_lowercase();
     let normalized_tail = strip_known_model_namespace(&lower_tail).unwrap_or(lower_tail);
-    let is_known_tiered = normalized_tail == "gemini-4-hydrogen-tiered"
-        || strip_gemini_flash_tiered_suffix(&normalized_tail).is_some();
+    let is_known_tiered = matches!(
+        normalized_tail.as_str(),
+        "gemini-4-hydrogen-tiered" | "gemini-helium-tiered"
+    ) || strip_gemini_flash_tiered_suffix(&normalized_tail).is_some();
     is_known_tiered.then_some(stripped)
 }
 
@@ -305,6 +325,43 @@ pub(super) fn reasoning_tier_merge_targets(model_id: &str) -> Vec<&str> {
         targets.push(base_after_tiered);
     }
     targets
+}
+
+const VENDOR_SHORTHAND_NAMESPACES: &[&str] = &["minimax"];
+
+fn rejoin_vendor_shorthand(model_id: &str) -> Option<String> {
+    let (namespace, rest) = model_id.trim().rsplit_once('/')?;
+    let vendor = namespace.rsplit('/').next()?.trim().to_ascii_lowercase();
+    if !VENDOR_SHORTHAND_NAMESPACES.contains(&vendor.as_str()) {
+        return None;
+    }
+    let rest = rest.trim();
+    if rest.is_empty() || rest.to_ascii_lowercase().starts_with(&vendor) {
+        return None;
+    }
+    Some(clean_model_id_for_pricing(&format!("{vendor}-{rest}")))
+}
+
+/// `glm-5p3` -> `glm-5.3`: replaces each `p` sitting between two digits.
+fn fireworks_version_dots(model_id: &str) -> Option<String> {
+    let bytes = model_id.as_bytes();
+    let mut changed = false;
+    let dotted: String = model_id
+        .char_indices()
+        .map(|(i, ch)| {
+            let is_version_dot = ch == 'p'
+                && i > 0
+                && bytes[i - 1].is_ascii_digit()
+                && bytes.get(i + 1).is_some_and(u8::is_ascii_digit);
+            if is_version_dot {
+                changed = true;
+                '.'
+            } else {
+                ch
+            }
+        })
+        .collect();
+    changed.then_some(dotted)
 }
 
 fn strip_gemini_flash_tiered_suffix(model_id: &str) -> Option<String> {
@@ -331,7 +388,10 @@ pub(super) fn strip_claude_thinking_suffix(model_id: &str) -> Option<String> {
 pub(super) fn should_try_pricing_prefix_match(model_id: &str) -> bool {
     if matches!(
         model_id,
-        "gemini-4-hydrogen-tiered" | "gemini-4-hydrogen-orchestrator" | "gemini-flash-worker-agy"
+        "gemini-4-hydrogen-tiered"
+            | "gemini-4-hydrogen-orchestrator"
+            | "gemini-flash-worker-agy"
+            | "gemini-helium-tiered"
     ) || strip_gemini_flash_tiered_suffix(model_id).is_some()
     {
         return false;

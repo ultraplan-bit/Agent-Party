@@ -59,11 +59,14 @@ export function SkillsPanelDialogs({
     | "usageSkill"
     | "applicableSkillUpdates"
     | "nUpdates"
+    | "removeMissingTargets"
     | "uninstallTargets"
+    | "nUninstallMissing"
   >;
   writes: Pick<
     SkillWriteActions,
     | "writeOne"
+    | "removeMissing"
     | "uninstallIds"
     | "updateIds"
     | "handleSaveSkillTags"
@@ -117,10 +120,13 @@ export function SkillsPanelDialogs({
     usageSkill,
     applicableSkillUpdates,
     nUpdates,
+    removeMissingTargets,
     uninstallTargets,
+    nUninstallMissing,
   } = state;
   const {
     writeOne,
+    removeMissing,
     uninstallIds,
     updateIds,
     handleSaveSkillTags,
@@ -147,7 +153,19 @@ export function SkillsPanelDialogs({
                 count: uninstallTargets.length,
               })
         }
-        body={t("skillsPage.confirm.uninstallBody", { path: BACKUP_DIR })}
+        body={
+          <>
+            {t("skillsPage.confirm.uninstallBody", { path: BACKUP_DIR })}
+            {nUninstallMissing > 0 && (
+              <>
+                {" "}
+                {t("skillsPage.missing.uninstallNote", {
+                  count: nUninstallMissing,
+                })}
+              </>
+            )}
+          </>
+        }
         confirmLabel={
           uninstallTargets.length === 1
             ? t("skills.uninstall")
@@ -158,6 +176,41 @@ export function SkillsPanelDialogs({
         pending={writePending}
         onConfirm={() =>
           confirm?.kind === "uninstall" && void uninstallIds(confirm.ids)
+        }
+        onCancel={() => setConfirm(null)}
+      />
+
+      <V7ConfirmDialog
+        open={confirm?.kind === "removeMissing"}
+        title={
+          removeMissingTargets.length === 1
+            ? t("skillsPage.missing.confirmTitleOne", {
+                name: removeMissingTargets[0].name,
+              })
+            : t("skillsPage.missing.confirmTitle", {
+                count: removeMissingTargets.length,
+              })
+        }
+        body={t("skillsPage.missing.confirmBody")}
+        details={
+          <ul
+            aria-label={t("skillsPage.missing.listAria")}
+            className="max-h-60 divide-y divide-border overflow-y-auto rounded-control border border-border"
+          >
+            {removeMissingTargets.map((skill) => (
+              <li
+                key={skill.id}
+                className="truncate px-3 py-2 text-body font-medium text-fg-1"
+              >
+                {skill.name}
+              </li>
+            ))}
+          </ul>
+        }
+        confirmLabel={t("skillsPage.missing.confirmButton")}
+        pending={writePending}
+        onConfirm={() =>
+          confirm?.kind === "removeMissing" && void removeMissing(confirm.ids)
         }
         onCancel={() => setConfirm(null)}
       />

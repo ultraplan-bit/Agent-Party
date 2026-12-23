@@ -462,7 +462,8 @@ read -r _
         std::fs::write(&bat_file, &content).map_err(|e| format!("写入批处理文件失败: {e}"))?;
 
         let bat_path = bat_file.to_string_lossy();
-        let ps_cmd = format!("& '{}'", bat_path);
+        // 单引号字符串里的 `'` 要写成 `''`：用户目录带撇号（如 `C:\Users\O'Neil`）时 %TEMP% 路径也带
+        let ps_cmd = format!("& '{}'", bat_path.replace('\'', "''"));
 
         let result = match terminal {
             "powershell" => run_windows_start_command(

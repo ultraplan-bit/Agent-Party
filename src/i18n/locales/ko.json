@@ -1773,7 +1773,8 @@
           "usageLimited": "사용 한도 도달",
           "budgetLimited": "예산 한도 도달",
           "complete": "완료"
-        }
+        },
+        "coldStorage": "OpenClaw has archived this content. View it in OpenClaw"
       },
       "injectedToggle": "주입된 컨텍스트 표시",
       "injectedRow": "컨텍스트 · {{label}} · {{chars}}자",
@@ -1845,10 +1846,12 @@
       "noChanges": "이 세션에는 파일 변경 사항이 없습니다",
       "rawMatch": "원문에서 일치하는 내용",
       "expandContent": "전체 콘텐츠 표시",
-      "collapseContent": "접기"
+      "collapseContent": "접기",
+      "outlineChaptersOnly": "Chapters only"
     },
     "copilotDeleteHint": "세션 저장소의 일관성을 유지하려면 GitHub Copilot CLI에서 이 세션을 삭제하세요.",
-    "dshMergedNote": "DeepSeek Harness의 Web과 Desktop은 동일한 세션 기록을 공유합니다. 이 기록은 여기에 통합하여 표시됩니다."
+    "dshMergedNote": "DeepSeek Harness의 Web과 Desktop은 동일한 세션 기록을 공유합니다. 이 기록은 여기에 통합하여 표시됩니다.",
+    "openclawDeleteHint": "Delete this session in OpenClaw so its database and archives stay consistent"
   },
   "console": {
     "openLinkFailed": "링크를 열지 못했습니다:",
@@ -5550,7 +5553,8 @@
       "selectionAlreadyOff": "선택한 스킬 {{count}}개 중 {{app}}에서 활성화된 항목이 없습니다",
       "disabledSelection": "{{app}}에서 {{noun}} {{count}}개를 비활성화했습니다.",
       "savedToLibrary": "{{name}}을(를) 라이브러리에 저장했습니다",
-      "savedManyToLibrary": "Skills {{count}}개를 라이브러리에 저장했습니다"
+      "savedManyToLibrary": "Skills {{count}}개를 라이브러리에 저장했습니다",
+      "missingRemoved": "Skill records removed: {{count}}"
     },
     "installTo": {
       "prefix": "설치 대상: ",
@@ -5630,7 +5634,19 @@
       "updatesBody": "이 저장소의 스킬은 확인하지 못했으므로 결과가 완전하지 않을 수 있습니다."
     },
     "updateAllCount": "모두 업데이트 ({{count}}개)",
-    "updatingProgress": "업데이트 중 {{done}}/{{total}}…"
+    "updatingProgress": "업데이트 중 {{done}}/{{total}}…",
+    "missing": {
+      "title": "Files are missing for {{count}} Skills",
+      "body": "They may have been deleted outside Agent Party. Only the records are left in the list.",
+      "review": "Review and remove",
+      "badge": "Files missing",
+      "confirmTitle": "Remove {{count}} Skill records?",
+      "confirmTitleOne": "Remove the record for {{name}}?",
+      "confirmBody": "This removes only the records in Agent Party and cleans up broken links to them in your apps. Actual files in app folders are kept, and no backup is made. Later you can import the files that were kept, or reinstall. If the disk that stores your Skills just isn't connected, cancel first.",
+      "uninstallNote": "Files are already missing for {{count}} of them: only their records are removed, and actual files in app folders are kept.",
+      "confirmButton": "Remove records",
+      "listAria": "Records to remove"
+    }
   },
   "pluginsPage": {
     "title": "플러그인",

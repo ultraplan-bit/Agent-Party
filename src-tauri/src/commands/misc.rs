@@ -550,9 +550,16 @@ fn execute_tool_lifecycle_silently(
 #[cfg(target_os = "windows")]
 fn windows_lifecycle_command(bat_file: &Path, effective_path: &str) -> std::process::Command {
     let mut command = std::process::Command::new("cmd");
+    let script_path = bat_file.to_string_lossy();
+    let script_path = script_path
+        .strip_prefix(r"\\?\")
+        .unwrap_or(script_path.as_ref());
     command
-        .arg("/C")
-        .arg(bat_file)
+        // 用户目录含空格加括号、`&`、`^` 等字符时，`cmd /C "<路径>"` 会剥掉首尾引号把路径切开。
+        // `/S` 固定只剥最外层一对，内层引号保留；路径经环境变量展开不再二次解析 `%`/`^`。
+        .args(["/D", "/V:OFF", "/S", "/C"])
+        .raw_arg("\"\"%AGENT_PARTY_LIFECYCLE_SCRIPT%\"\"")
+        .env("AGENT_PARTY_LIFECYCLE_SCRIPT", script_path)
         // MSI 自动重启可能丢失用户 PATH（#8171）。执行与探测共用补全后的 PATH，
         // 让裸 npm 兜底及工具内部启动的 node/npm 都能找到；仅设置子进程环境。
         .env("PATH", effective_path)

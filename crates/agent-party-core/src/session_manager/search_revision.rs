@@ -108,6 +108,7 @@ fn revision(
             "local_runtime_message_rows",
             "local_runtime_messages",
         ],
+        "openclaw" => &["transcript_events", "session_transcript_active_events"],
         _ => return Err(rusqlite::Error::InvalidQuery),
     };
     let tx = conn.unchecked_transaction()?;

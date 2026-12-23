@@ -2,6 +2,35 @@
 
 当前产品名为 Agent Party，独立维护者为 ultraplan-bit。仓库网址暂未改名；下文保留真实来源链接与提交位置。本文中的产品标识符已统一为当前名称，历史原文以对应提交为准。
 
+## 2026-12-23：安全依赖、MCP/Skills、Model Fetch、会话与跨平台修复已吸收
+
+- 用户授权：按本轮审阅建议直接吸收适合 Agent Party 架构的上游改进；实施分支 `feature/upstream-sync-20261223`，基于本项目 `main` 的 `53607f71566aa506ee645cd61260fe7880abd51b`。
+- 审阅范围：`3cd481c0b..04d62a086`（共 543 个上游提交，覆盖 `v4.0.44`–`v4.0.60` 及之后 13 个提交）。
+- 架构取舍：未新增额外第三方 crate（如 `dunce`/`plist`/`ring`）；未引入上游内置代理转发协议转换、CodeBuddy/ZCode/Qoder 新 Agent、上游 Auth Center、商业赞助预设或旧版本数据库迁移逻辑；继续保留本项目 CPA 内核路由、Cargo Workspace（`agent-party-core` / `agent-party-cli` / `src-tauri`）与 schema v32 统一供应商库。
+
+| 来源提交 | 已移植内容 | 本项目适配 |
+| --- | --- | --- |
+| `021eaa54a` | 升级 `rustls`（0.23.49）、`rustls-webpki`（0.103.17）、`webpki-roots`（1.0.12，吊销 eMudhra emSign CA，CVE-2026-111943）与 `quinn`/`quinn-proto`（DoS 修复）；`.node-version` 升至 `22.23.4` | 通过 `cargo update` 精准升级 `Cargo.lock`，并为 `rustls::crypto::ring::default_provider` 补 `#[allow(deprecated)]`。 |
+| `32607bfbb` | Unix 下收紧默认应用配置目录权限为 `0700`（不穿透符号链接、不改他人目录） | 适配 `~/.agent-party` 及 `DeviceStore` / `env_manager` / `settings`。 |
+| `96105c6c9` | `tauri.conf.json` 的 CSP `img-src` 允许 `blob:` 修复打包版会话图片显示 | 新增 `tests/config/tauriCsp.test.ts` 回归。 |
+| `6c5f88a71` + `073096878` | 全局与测试 HTTP 客户端统一将 `socks5://` 转为 `socks5h://` 远程 DNS 解析、隐藏不可解析 URL 凭据、导入/恢复后热重载全局代理并透传前端测试错误 | 保留保存的原代理 URL 及 CPA 常驻代理同步。 |
+| `1364f7c5e` | macOS `Info.plist` 声明 `CFBundleLocalizations` 支持 WKWebView 右键菜单多语言 | 补齐 `tests/config/languages.test.ts` 校验。 |
+| `8a4fb544a` + `2a21d899a` + `e5d83c16f` + `b5d9c48b7` | Windows 最小高度 640→560、隐藏到托盘前先存窗口几何且忽略隐藏态 1×1、关闭退出前先隐藏防白闪、仅 Windows 退出前隐藏托盘防 Linux Mint 崩溃 | 适配 `src-tauri/src/shutdown.rs`、`tray/actions.rs` 与 `window_fit.rs`。 |
+| `889e3f94b` + `7b1c88c22` + `253a49e7e` + `7f8215ee7` + `cdca31153` + `20e027f00` | Windows 生命周期脚本 `/S` 环境变量防空格括号断裂、PowerShell 路径单引号转义、Claude 临时设置文件名强制 ASCII、POSIX 路径安全字符白名单引用、Bash 退出恢复前台作业控制、Ghostty `--input=raw:` 恢复 | 落位于 `misc.rs`、`terminal_launch/`、`tool_lifecycle_command/layout.rs` 与 `session_manager/terminal/mod.rs`。 |
+| `029e6f0e3` + `c22aea215` + `c85273670` + `f22d739bc` + `07b166d95` | JSONC 删除成员不留空白行、DSH 读取剥离 UTF-8 BOM、OMP 支持 `providers: {}` 初始配置、Claude 墓碑清理退避重试、WebDAV PUT 半截断连接自动重试一次 | 落位于 `agent-party-core` 对应模块并保留现有单测。 |
+| `7f64fc268` + `d2d5744a7` + `348e90d86` | Codex 顶层整数编辑跳过多行字符串示例并支持下划线/进制字面量；`normalizeTomlText` 保留紧邻弯引号的合法 TOML 字符串 | 适配本项目 `src/utils/codex/modelConfig.ts` 与 `textNormalization.ts`。 |
+| `e752202c9` + `dfb84fd59` + `ee48eff08` + `a02c3a169` + `dc5145dab` | MCP `toolCallTimeoutMs` 换算为 Codex `tool_timeout_sec`、保留 Codex 自管 `node_repl`/`computer-use`、OpenCode v2 `mcp.servers` 读写兼容、Hermes/OpenCode 远程 MCP 导入为 `http`、保留空参数占位 | 落位于 `mcp/{codex,hermes,opencode}.rs`、`opencode_config.rs`、`codex_config/live_files.rs` 与 `mcpDraft.ts`。 |
+| `27b0a3875` + `b82ef6082` + `31ef8c3a0` + `f52aeb1b0` + `52ef598b5` + `5a6a69eab` + `3332f2938` | Skills Windows 无权限时回退 NTFS Junction、Antigravity 全平台真实复制+启动修复、`skills.sh` 查找隐藏客户端目录、跳过 Pi/OMP 未托管条目、失败只回滚单格、同仓库同名显示相对路径、缺失主副本记录检测与安全清理 | 适配本项目 `SkillStorageLocation::AgentParty`、Profile 失效标记与拆分后的 `skills/panel/` 前端组件。 |
+| `1b6355fa8` + `0db20b467` + `e10cda45e` + `9f6bd5770` | Model Fetch 支持 Anthropic `has_more`/`last_id` 翻页、`ANTHROPIC_API_KEY` 发 `x-api-key` + `anthropic-version`、Gemini 协议兼容 New API 裸 `name`、过滤图片/视频/向量/重排非对话模型 | 适配 `model_fetch.rs` 与 `useClaudeModelFetch.ts` / `useDesktopProviderActions.ts`。 |
+| `411687cdb` + `ac78878b1` + `8fb0f4bca` + `9bdb7973b` + `deb12b5c6` + `2f4ed00fa` + `4fb27701f` + `fb2a55a39` | OpenClaw 读取每 Agent SQLite 活跃会话与 zstd 事件、隐藏 DSH subagent 子会话、探测 `~/.codex/sqlite/state_5.sqlite`、恢复分叉 Claude 会话目录与标题、大纲“只看章节”开关、Markdown 复制/导出跟随当前视图并含终答图片标签、Win/Linux reveal 目录直接进入 | 保留本项目会话 handoff/fork 能力，无新增 `dunce` 依赖（手写去除 `\\?\` 前缀）。 |
+| `7946f7e8d` | 定期维护与轻量模式释放 SQLite（含只读连接）冷页、关闭空闲 FTS5 连接、清理并限流 Codex replay cache | 适配本项目双连接 `Database::shrink_memory` 与 `session_usage_codex/cache.rs`。 |
+| `80b6a0030` + `ae7cc91ee` + `874110d9f` + `12f4b6aa5` + `997108791` + `5c494729b` + `a27869569` + `310b1c6ce` + `0b7e5cba5` + `60eb38811` + `2a95eae4e` + `3cb4f67e4` + `f19c65c9f` | Pi 大体积会话按行限流导入并读取 `durationMs`、DSH 统计 `compaction/summary`、用量脚本失败脱敏日志、定价表大小写无关排序、点号 Claude / Fireworks `p` / MiniMax 简写 / Gemini Helium 匹配及最新内置模型定价更新 | 按本项目模块化 `database/model_pricing/` 更新种子价，不引入旧库迁移修补。 |
+| `84dd06389` + `c91b52a74` + `a66f88621` + `ea7bd2f57` + `c0ec2d700` + `c30eb4080` + `74b260e0e` + `2cc9b262f` | OpenClaw 编辑同步新增模型到 `/model` 目录、OpenCode 空白显示名回退模型 ID、长 DropdownMenu 滚动、Toast 保留换行、会话删除弹窗列表滚动、全屏面板屏蔽列表 `Cmd/Ctrl+F`、取消 SQL 导出静默返回、移除 `tsconfig.json` `baseUrl` | 对齐本项目现有结构与测试夹具。 |
+
+### 本轮暂缓（留待后续专项）
+
+- **WebDAV / S3 端到端加密（`103ed399a`）**、**`modelinfo.dev` 定价源切换（`8ffd326c0`）**、**MCP 未纳管发现与勾选导入（`75272b3ff`）**、**一键重启桌面端应用（`d510f7652`）**、**OpenCode Desktop 探测与保护（`04d62a086`/`c8388dd25`）**、**热力图区间选择与行内抽屉（`b00a3efb3`）**：涉及较大 UI/协议面或新增依赖，后续按产品需求单独立项。
+
 ## 2026-11-28：安全、数据保护与兼容性修复已吸收
 
 - 用户授权：选择性吸收上一轮审阅中适合本项目的修复；完成验证后，用户于 2026-11-28 明确授权合并，按项目约定提交、合入 `main` 并推送 `origin/main`。

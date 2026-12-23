@@ -88,6 +88,8 @@ export interface SessionReaderToolbarProps {
   onCloseFind: () => void;
   onFindQueryChange: (query: string) => void;
   onStepFind: (delta: number) => void;
+  /** 当前视图有没有可导出的内容 */
+  canExportMarkdown: boolean;
   /** 导出为 Markdown 文件（和查找、显示选项放在同一行） */
   onExportMarkdown: () => void;
   lineage?: SessionLineage | null;
@@ -155,6 +157,7 @@ export const SessionReaderToolbar = memo(function SessionReaderToolbar({
   onCloseFind,
   onFindQueryChange,
   onStepFind,
+  canExportMarkdown,
   onExportMarkdown,
   lineage,
   onNavigateToSession,
@@ -254,7 +257,7 @@ export const SessionReaderToolbar = memo(function SessionReaderToolbar({
               <button
                 type="button"
                 aria-label={rt("exportMarkdown")}
-                disabled={turnIndex.length === 0}
+                disabled={!canExportMarkdown}
                 onClick={onExportMarkdown}
                 className={cn(readerIconButton, "h-8 w-8")}
               >
@@ -447,7 +450,10 @@ export const SessionReaderToolbar = memo(function SessionReaderToolbar({
                   ? APP_DISPLAY_NAME[node.provider]
                   : node.provider;
                 return (
-                  <span key={node.key} className="inline-flex items-center gap-1">
+                  <span
+                    key={node.key}
+                    className="inline-flex items-center gap-1"
+                  >
                     {index > 0 && <span className="text-fg-3">→</span>}
                     {isCurrent ? (
                       <span className="font-medium text-fg-1">{label}</span>

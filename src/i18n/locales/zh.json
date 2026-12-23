@@ -1871,7 +1871,8 @@
           "usageLimited": "额度已用尽",
           "budgetLimited": "已达预算",
           "complete": "已完成"
-        }
+        },
+        "coldStorage": "对话内容已被 OpenClaw 归档，请在 OpenClaw 中查看"
       },
       "injectedToggle": "显示注入的上下文",
       "injectedRow": "上下文 · {{label}} · {{chars}} 字",
@@ -1943,9 +1944,11 @@
       "noChanges": "这个会话没有文件改动",
       "rawMatch": "原文中的匹配",
       "expandContent": "展开完整内容",
-      "collapseContent": "收起"
+      "collapseContent": "收起",
+      "outlineChaptersOnly": "只看章节"
     },
-    "copilotDeleteHint": "请在 GitHub Copilot CLI 中删除此会话，以保持会话存储一致"
+    "copilotDeleteHint": "请在 GitHub Copilot CLI 中删除此会话，以保持会话存储一致",
+    "openclawDeleteHint": "请在 OpenClaw 中删除此会话，以保持它的数据库和归档一致"
   },
   "console": {
     "openLinkFailed": "打开链接失败:",
@@ -5648,7 +5651,8 @@
       "selectionAlreadyOff": "选中的 {{count}} 个 Skill 都没有在 {{app}} 启用",
       "disabledSelection": "已在 {{app}} 停用 {{count}} 个 {{noun}}",
       "savedToLibrary": "已将 {{name}} 保存到资源库",
-      "savedManyToLibrary": "已将 {{count}} 个 Skills 保存到资源库"
+      "savedManyToLibrary": "已将 {{count}} 个 Skills 保存到资源库",
+      "missingRemoved": "已移除 {{count}} 条 Skill 记录"
     },
     "installTo": {
       "prefix": "安装到：",
@@ -5728,7 +5732,19 @@
       "updatesBody": "这些仓库里的 Skill 没有检查，更新结果可能不完整。"
     },
     "updateAllCount": "全部更新（{{count}} 个）",
-    "updatingProgress": "正在更新 {{done}}/{{total}}…"
+    "updatingProgress": "正在更新 {{done}}/{{total}}…",
+    "missing": {
+      "title": "{{count}} 个 Skill 的文件已不在",
+      "body": "文件可能在 Agent Party 之外被删掉了，列表里只剩记录。",
+      "review": "查看并移除",
+      "badge": "文件缺失",
+      "confirmTitle": "移除 {{count}} 条 Skill 记录？",
+      "confirmTitleOne": "移除 {{name}} 的记录？",
+      "confirmBody": "只移除 Agent Party 里的记录，并清理各应用中指向它们的失效链接。应用目录里的实际文件会保留，移除时不生成备份。之后可以重新导入保留下来的文件，或者重新安装。如果只是存放 Skill 的磁盘没有连接，请先取消。",
+      "uninstallNote": "其中 {{count}} 个的文件已不在，只移除记录，应用目录里的实际文件会保留。",
+      "confirmButton": "移除记录",
+      "listAria": "将要移除的记录"
+    }
   },
   "pluginsPage": {
     "title": "插件",

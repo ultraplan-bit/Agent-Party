@@ -11,7 +11,9 @@ import {
   useImportSkillsFromApps,
   useInstallSkillsFromZip,
   useInstalledSkills,
+  useMissingSkills,
   useRefreshLocalSkillMetadata,
+  useRemoveMissingSkills,
   useRestoreSkillBackup,
   useScanUnmanagedSkills,
   useSkillBackups,
@@ -105,6 +107,7 @@ export function useSkillsPanelState({
   const [dismissedUnmanaged, setDismissedUnmanaged] = useState<number | null>(
     null,
   );
+  const [dismissedMissing, setDismissedMissing] = useState<number | null>(null);
   /** 关掉的是哪一次检查的「仓库没读到」横幅（按检查时间记） */
   const [dismissedRepoFailAt, setDismissedRepoFailAt] = useState<number | null>(
     null,
@@ -139,6 +142,8 @@ export function useSkillsPanelState({
   const toggleAppMutation = useToggleSkillApp();
   const bulkToggleAppMutation = useBulkToggleSkillApp();
   const uninstallMutation = useUninstallSkill();
+  const { data: missingIds } = useMissingSkills();
+  const removeMissingMutation = useRemoveMissingSkills();
   const restoreBackupMutation = useRestoreSkillBackup();
   // 进入页面时静默扫描一次「本机已有但未管理」的 Skill
   const { data: unmanagedSkills, refetch: scanUnmanaged } =
@@ -166,6 +171,7 @@ export function useSkillsPanelState({
     toggleAppMutation.isPending ||
     bulkToggleAppMutation.isPending ||
     uninstallMutation.isPending ||
+    removeMissingMutation.isPending ||
     restoreBackupMutation.isPending ||
     importMutation.isPending ||
     installFromZipMutation.isPending ||
@@ -400,6 +406,12 @@ export function useSkillsPanelState({
     setHighlightId(skillId);
   };
 
+  const missingIdSet = useMemo(() => new Set(missingIds), [missingIds]);
+  const missingSkills = installedSkills.filter((skill) =>
+    missingIdSet.has(skill.id),
+  );
+  const nMissing = missingSkills.length;
+
   // ─── 渲染：页头 ─────────────────────────────────────────────────────
   const nInstalled = installedSkills.length;
   const nUpdates = applicableSkillUpdates.length;
@@ -410,13 +422,22 @@ export function useSkillsPanelState({
     nUnmanaged > 0 && dismissedUnmanaged !== nUnmanaged && nInstalled > 0;
   const showUpdateRepoFailBanner =
     updateRepoFailures.length > 0 && dismissedRepoFailAt !== updatesCheckedAt;
-  const showNotices = showUnmanagedBanner || showUpdateRepoFailBanner;
+  const showMissingBanner = nMissing > 0 && dismissedMissing !== nMissing;
+  const showNotices =
+    showUnmanagedBanner || showUpdateRepoFailBanner || showMissingBanner;
   const showInstalledToolbar = loadOk && nInstalled > 0;
 
+  const removeMissingTargets =
+    confirm?.kind === "removeMissing"
+      ? installedSkills.filter((skill) => confirm.ids.includes(skill.id))
+      : [];
   const uninstallTargets =
     confirm?.kind === "uninstall"
       ? installedSkills.filter((skill) => confirm.ids.includes(skill.id))
       : [];
+  const nUninstallMissing = uninstallTargets.filter((skill) =>
+    missingIdSet.has(skill.id),
+  ).length;
   return {
     agentApp,
     libraryOnly,
@@ -490,6 +511,7 @@ export function useSkillsPanelState({
     toggleAppMutation,
     bulkToggleAppMutation,
     uninstallMutation,
+    removeMissingMutation,
     restoreBackupMutation,
     unmanagedSkills,
     scanUnmanaged,
@@ -533,13 +555,20 @@ export function useSkillsPanelState({
     nInstalled,
     nUpdates,
     nUnmanaged,
+    missingIdSet,
+    missingSkills,
+    nMissing,
+    setDismissedMissing,
     loadOk,
     selectionActive,
     showUnmanagedBanner,
     showUpdateRepoFailBanner,
+    showMissingBanner,
     showNotices,
     showInstalledToolbar,
+    removeMissingTargets,
     uninstallTargets,
+    nUninstallMissing,
   };
 }
 export type SkillsPanelState = ReturnType<typeof useSkillsPanelState>;

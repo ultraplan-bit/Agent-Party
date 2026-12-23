@@ -66,6 +66,7 @@ export function SkillsPage({
     enabledAppCount,
     sourceLabel,
     repoRows,
+    ambiguousRowKeys,
     statusOf,
     normalizedQuery,
     visibleRows,
@@ -318,6 +319,7 @@ export function SkillsPage({
                     isSkillsSh={isSkillsSh}
                     enabledAppCount={enabledAppCount}
                     sourceLabel={sourceLabel}
+                    ambiguousRowKeys={ambiguousRowKeys}
                     statusOf={statusOf}
                     visibleRows={visibleRows}
                     rowVirtualizer={rowVirtualizer}

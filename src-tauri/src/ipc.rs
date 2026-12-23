@@ -218,6 +218,8 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::delete_skill_backup,
         commands::install_skill_unified,
         commands::uninstall_skill_unified,
+        commands::get_missing_skills,
+        commands::remove_missing_skills,
         commands::restore_skill_backup,
         commands::toggle_skill_app,
         commands::scan_unmanaged_skills,

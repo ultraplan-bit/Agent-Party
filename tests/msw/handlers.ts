@@ -642,6 +642,11 @@ export const handlers = [
       },
     });
   }),
+  http.post(`${TAURI_ENDPOINT}/get_missing_skills`, () => success([])),
+  http.post(`${TAURI_ENDPOINT}/remove_missing_skills`, async ({ request }) => {
+    const { ids } = await withJson<{ ids?: string[] }>(request);
+    return success(ids ?? []);
+  }),
   http.post(`${TAURI_ENDPOINT}/get_claude_desktop_status`, () =>
     success({
       supported: true,

@@ -14,11 +14,7 @@ impl AppSettings {
 
     pub(super) fn settings_path() -> Option<PathBuf> {
         // 本机设置独立于可同步的数据库。
-        Some(
-            crate::config::get_home_dir()
-                .join(".agent-party")
-                .join("settings.json"),
-        )
+        Some(crate::config::get_default_app_config_dir().join("settings.json"))
     }
 
     pub(super) fn normalize_paths(&mut self) {

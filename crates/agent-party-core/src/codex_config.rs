@@ -57,6 +57,7 @@ pub use gateway::{
 };
 pub use live_files::{
     get_codex_auth_path, get_codex_config_dir, get_codex_config_path, get_codex_model_catalog_path,
+    is_codex_unmanaged_mcp_server, preserve_codex_unmanaged_mcp_servers,
     read_and_validate_codex_config_text, read_codex_config_text, read_codex_live_settings,
     write_codex_live_atomic,
 };

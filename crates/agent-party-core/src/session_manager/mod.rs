@@ -163,6 +163,9 @@ pub fn load_messages(provider_id: &str, source_path: &str) -> Result<Vec<Session
     if provider_id == "hermes" && source_path.starts_with("sqlite:") {
         return hermes::load_messages_sqlite(source_path);
     }
+    if provider_id == "openclaw" && openclaw::is_sqlite_source(source_path) {
+        return openclaw::load_messages_sqlite(source_path);
+    }
 
     let path = Path::new(source_path);
     match provider_id {
@@ -253,6 +256,11 @@ fn delete_session_source(
         );
     }
     // SQLite sessions bypass the file-based deletion path
+    if provider_id == "openclaw" && openclaw::is_sqlite_source(source_path) {
+        return Err(
+            "Delete this session in OpenClaw so its database and archives stay consistent".into(),
+        );
+    }
     if provider_id == "opencode" && source_path.starts_with("sqlite:") {
         return opencode::delete_session_sqlite(session_id, source_path);
     }

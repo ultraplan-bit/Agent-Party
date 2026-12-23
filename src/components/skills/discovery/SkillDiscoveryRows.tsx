@@ -18,6 +18,7 @@ export function SkillDiscoveryRows({
   isSkillsSh,
   enabledAppCount,
   sourceLabel,
+  ambiguousRowKeys,
   statusOf,
   visibleRows,
   rowVirtualizer,
@@ -32,6 +33,7 @@ export function SkillDiscoveryRows({
   | "isSkillsSh"
   | "enabledAppCount"
   | "sourceLabel"
+  | "ambiguousRowKeys"
   | "statusOf"
   | "visibleRows"
   | "rowVirtualizer"
@@ -71,6 +73,14 @@ export function SkillDiscoveryRows({
                     className="min-w-0 shrink truncate font-mono text-caption text-fg-3"
                   >
                     {repo}
+                  </span>
+                )}
+                {!isSkillsSh && ambiguousRowKeys.has(row.key) && (
+                  <span
+                    title={row.directory}
+                    className="min-w-0 shrink truncate font-mono text-caption text-fg-3"
+                  >
+                    {row.directory}
                   </span>
                 )}
                 {typeof row.installs === "number" && (

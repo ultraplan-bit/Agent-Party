@@ -1703,7 +1703,8 @@
           "usageLimited": "Kullanım sınırına ulaşıldı",
           "budgetLimited": "Bütçeye ulaşıldı",
           "complete": "Tamamlandı"
-        }
+        },
+        "coldStorage": "OpenClaw has archived this content. View it in OpenClaw"
       },
       "injectedToggle": "Enjekte edilen bağlamı göster",
       "injectedRow": "Bağlam · {{label}} · {{chars}} karakterleri",
@@ -1775,9 +1776,11 @@
       "noChanges": "Bu oturumda dosya değişikliği yok",
       "rawMatch": "Kaynaktaki eşleşmeler",
       "expandContent": "İçeriğin tamamını göster",
-      "collapseContent": "Daralt"
+      "collapseContent": "Daralt",
+      "outlineChaptersOnly": "Chapters only"
     },
-    "copilotDeleteHint": "Oturum deposunun tutarlı kalması için bu oturumu GitHub Copilot CLI içinde silin"
+    "copilotDeleteHint": "Oturum deposunun tutarlı kalması için bu oturumu GitHub Copilot CLI içinde silin",
+    "openclawDeleteHint": "Delete this session in OpenClaw so its database and archives stay consistent"
   },
   "console": {
     "openLinkFailed": "Bağlantı açılamadı:",
@@ -5479,7 +5482,8 @@
       "selectionAlreadyOff": "Seçilen {{count}} Becerilerinden hiçbiri {{app}}'de etkin değil",
       "disabledSelection": "{{app}}'de {{count}} {{noun}} kapatıldı",
       "savedToLibrary": "{{name}} kitaplığa kaydedildi",
-      "savedManyToLibrary": "{{count}} Skills kitaplığa kaydedildi"
+      "savedManyToLibrary": "{{count}} Skills kitaplığa kaydedildi",
+      "missingRemoved": "Skill records removed: {{count}}"
     },
     "installTo": {
       "prefix": "Şuraya yükleyin:",
@@ -5559,7 +5563,19 @@
       "updatesBody": "Bu depolardaki beceriler kontrol edilmediğinden sonuçlar eksik olabilir."
     },
     "updateAllCount": "Tümünü güncelle ({{count}})",
-    "updatingProgress": "{{done}}/{{total}} güncelleniyor…"
+    "updatingProgress": "{{done}}/{{total}} güncelleniyor…",
+    "missing": {
+      "title": "Files are missing for {{count}} Skills",
+      "body": "They may have been deleted outside Agent Party. Only the records are left in the list.",
+      "review": "Review and remove",
+      "badge": "Files missing",
+      "confirmTitle": "Remove {{count}} Skill records?",
+      "confirmTitleOne": "Remove the record for {{name}}?",
+      "confirmBody": "This removes only the records in Agent Party and cleans up broken links to them in your apps. Actual files in app folders are kept, and no backup is made. Later you can import the files that were kept, or reinstall. If the disk that stores your Skills just isn't connected, cancel first.",
+      "uninstallNote": "Files are already missing for {{count}} of them: only their records are removed, and actual files in app folders are kept.",
+      "confirmButton": "Remove records",
+      "listAria": "Records to remove"
+    }
   },
   "pluginsPage": {
     "title": "Eklentiler",

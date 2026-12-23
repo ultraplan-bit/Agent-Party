@@ -384,6 +384,9 @@ pub fn run() {
                 } else {
                     api.prevent_close();
                     log::info!("关闭请求已处理：退出应用");
+                    // 退出清理要几百毫秒，先趁可见保存窗口状态，再隐藏窗口避免 Windows WebView 白闪。
+                    save_window_state_before_exit(window.app_handle());
+                    let _ = window.hide();
                     window.app_handle().exit(0);
                 }
             }

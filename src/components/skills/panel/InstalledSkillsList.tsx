@@ -34,7 +34,6 @@ export function InstalledSkillsList({
     | "batchMode"
     | "setUsageId"
     | "fails"
-    | "setConfirm"
     | "highlightId"
     | "setHighlightId"
     | "writeLockRef"
@@ -46,12 +45,13 @@ export function InstalledSkillsList({
     | "interactionBlocked"
     | "controlsDisabled"
     | "updatesMap"
+    | "missingIdSet"
     | "normalizedQuery"
     | "filteredSkills"
     | "nInstalled"
     | "nUnmanaged"
   >;
-  writes: Pick<SkillWriteActions, "updateIds" | "writeOne">;
+  writes: Pick<SkillWriteActions, "updateIds" | "writeOne" | "askUninstall">;
   transfers: Pick<
     SkillTransferActions,
     "handleOpenImport" | "openDocs" | "copyName" | "openDirectory"
@@ -77,7 +77,6 @@ export function InstalledSkillsList({
     batchMode,
     setUsageId,
     fails,
-    setConfirm,
     highlightId,
     setHighlightId,
     writeLockRef,
@@ -89,12 +88,13 @@ export function InstalledSkillsList({
     interactionBlocked,
     controlsDisabled,
     updatesMap,
+    missingIdSet,
     normalizedQuery,
     filteredSkills,
     nInstalled,
     nUnmanaged,
   } = state;
-  const { updateIds, writeOne } = writes;
+  const { updateIds, writeOne, askUninstall } = writes;
   const { handleOpenImport, openDocs, copyName, openDirectory } = transfers;
   if (isLoading) {
     return <ListSkeleton rows={4} label={t("skills.loading")} />;
@@ -262,6 +262,7 @@ export function InstalledSkillsList({
                 batchMode={batchMode}
                 checked={selected.has(skill.id)}
                 hasUpdate={Boolean(updatesMap[skill.id])}
+                missing={missingIdSet.has(skill.id)}
                 isUpdating={
                   updateSkillMutation.isPending &&
                   updateSkillMutation.variables === skill.id
@@ -303,7 +304,7 @@ export function InstalledSkillsList({
                 }}
                 onUninstall={() => {
                   if (writeLockRef.current || interactionBlocked) return;
-                  setConfirm({ kind: "uninstall", ids: [skill.id] });
+                  askUninstall([skill.id]);
                 }}
               />
             ))}

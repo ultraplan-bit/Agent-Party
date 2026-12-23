@@ -29,11 +29,18 @@ const CODEX_SQLITE_HOME_ENV: &str = "CODEX_SQLITE_HOME";
 pub(crate) fn codex_state_db_paths(config_dir: &Path, config_text: &str) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     push_unique_path(&mut paths, config_dir.join(CODEX_STATE_DB_FILENAME));
-    // Codex lets SQLite state move away from CODEX_HOME; config takes precedence.
-    if let Some(sqlite_home) = sqlite_home_from_codex_config(config_text) {
-        push_unique_path(&mut paths, sqlite_home.join(CODEX_STATE_DB_FILENAME));
-    } else if let Some(sqlite_home) = sqlite_home_from_env() {
-        push_unique_path(&mut paths, sqlite_home.join(CODEX_STATE_DB_FILENAME));
+    // Codex Desktop 没写 sqlite_home 时也会把状态库放在 `<CODEX_HOME>/sqlite/` 下。
+    push_unique_path(
+        &mut paths,
+        config_dir.join("sqlite").join(CODEX_STATE_DB_FILENAME),
+    );
+    // Codex lets SQLite state move away from CODEX_HOME; explicit config stays last.
+    if let Some(sqlite_home) =
+        sqlite_home_from_codex_config(config_text).or_else(sqlite_home_from_env)
+    {
+        let explicit = sqlite_home.join(CODEX_STATE_DB_FILENAME);
+        paths.retain(|path| path != &explicit);
+        paths.push(explicit);
     }
     paths
 }
@@ -148,9 +155,18 @@ mod tests {
             paths,
             vec![
                 temp.path().join(CODEX_STATE_DB_FILENAME),
+                temp.path().join("sqlite").join(CODEX_STATE_DB_FILENAME),
                 sqlite_home.join(CODEX_STATE_DB_FILENAME),
             ]
         );
+    }
+
+    #[test]
+    fn includes_default_sqlite_subdir_without_override() {
+        let temp = tempdir().expect("tempdir");
+        let paths = codex_state_db_paths(temp.path(), "");
+        assert!(paths.contains(&temp.path().join("sqlite").join(CODEX_STATE_DB_FILENAME)));
+        assert_eq!(paths[0], temp.path().join(CODEX_STATE_DB_FILENAME));
     }
 
     #[cfg(windows)]

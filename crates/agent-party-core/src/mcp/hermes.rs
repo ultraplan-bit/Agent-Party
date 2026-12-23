@@ -139,8 +139,13 @@ fn convert_from_hermes_format(id: &str, spec: &Value) -> Result<Value, AppError>
             }
         }
     } else if obj.contains_key("url") {
-        // HTTP/SSE type
-        result.insert("type".into(), json!("sse"));
+        // Hermes speaks Streamable HTTP to a url unless the entry pins `transport: sse`
+        let typ = if obj.get("transport").and_then(|v| v.as_str()) == Some("sse") {
+            "sse"
+        } else {
+            "http"
+        };
+        result.insert("type".into(), json!(typ));
 
         if let Some(url) = obj.get("url") {
             result.insert("url".into(), url.clone());
@@ -186,7 +191,7 @@ pub fn sync_single_server_to_hermes(id: &str, server_spec: &Value) -> Result<(),
 
         let merged_json = if let Some(existing_yaml) = servers.get(&id_yaml) {
             let existing_json = hermes_config::yaml_to_json(existing_yaml)?;
-            merge_hermes_spec(&existing_json, &hermes_spec)
+            merge_into_existing_entry(&existing_json, &hermes_spec, server_spec)
         } else {
             hermes_spec.clone()
         };
@@ -195,6 +200,20 @@ pub fn sync_single_server_to_hermes(id: &str, server_spec: &Value) -> Result<(),
         servers.insert(id_yaml, merged_yaml_value);
         Ok(())
     })
+}
+
+/// Merge `hermes_spec`, converted from `server_spec`, into the existing Hermes entry.
+/// Preserves explicit `transport: sse` while server stays SSE.
+fn merge_into_existing_entry(existing: &Value, hermes_spec: &Value, server_spec: &Value) -> Value {
+    let mut merged = merge_hermes_spec(existing, hermes_spec);
+    if spec_transport_type(server_spec) == "sse"
+        && existing.get("transport").and_then(|v| v.as_str()) == Some("sse")
+    {
+        if let Some(obj) = merged.as_object_mut() {
+            obj.insert("transport".into(), json!("sse"));
+        }
+    }
+    merged
 }
 
 /// Merge new spec into existing Hermes spec, preserving Hermes-specific fields.
@@ -489,7 +508,7 @@ mod tests {
         });
 
         let result = convert_from_hermes_format("remote-server", &spec).unwrap();
-        assert_eq!(result["type"], "sse");
+        assert_eq!(result["type"], "http");
         assert_eq!(result["url"], "https://example.com/mcp");
         assert_eq!(result["headers"]["Authorization"], "Bearer xxx");
         // Hermes-specific fields should be stripped
@@ -574,7 +593,7 @@ mod tests {
         });
 
         let result = convert_from_hermes_format("remote", &spec).unwrap();
-        assert_eq!(result["type"], "sse");
+        assert_eq!(result["type"], "http");
         assert_eq!(result["url"], "https://mcp.example.com");
         assert!(
             result.get("auth").is_none(),

@@ -145,7 +145,11 @@ pub fn credentials_path() -> PathBuf {
 
 fn read_text(path: &Path) -> Result<String, AppError> {
     match fs::read_to_string(path) {
-        Ok(text) => Ok(text),
+        // Windows editors may save a UTF-8 BOM, which DSH skips; entry offsets must not count it.
+        Ok(text) => Ok(text
+            .strip_prefix('\u{feff}')
+            .map(str::to_owned)
+            .unwrap_or(text)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
         Err(error) => Err(AppError::io(path, error)),
     }

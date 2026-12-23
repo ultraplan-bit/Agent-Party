@@ -60,7 +60,13 @@ export function InstalledSkillsView({
     | "setBatchTagsOpen"
     | "setConfirm"
     | "setDismissedUnmanaged"
+    | "setDismissedMissing"
     | "setDismissedRepoFailAt"
+    | "writeLockRef"
+    | "interactionBlocked"
+    | "missingSkills"
+    | "nMissing"
+    | "showMissingBanner"
     | "updateProgress"
     | "isCheckingUpdates"
     | "updatesCheckedAt"
@@ -84,6 +90,7 @@ export function InstalledSkillsView({
     SkillWriteActions,
     | "handleSelectionToggle"
     | "handleTagToggle"
+    | "askUninstall"
     | "updateIds"
     | "handleCheckUpdates"
   >;
@@ -121,7 +128,13 @@ export function InstalledSkillsView({
     setBatchTagsOpen,
     setConfirm,
     setDismissedUnmanaged,
+    setDismissedMissing,
     setDismissedRepoFailAt,
+    writeLockRef,
+    interactionBlocked,
+    missingSkills,
+    nMissing,
+    showMissingBanner,
     updateProgress,
     isCheckingUpdates,
     updatesCheckedAt,
@@ -144,6 +157,7 @@ export function InstalledSkillsView({
   const {
     handleSelectionToggle,
     handleTagToggle,
+    askUninstall,
     updateIds,
     handleCheckUpdates,
   } = writes;
@@ -390,9 +404,7 @@ export function InstalledSkillsView({
                 size="compact"
                 className="px-2 text-danger-text hover:text-danger-text"
                 disabled={controlsDisabled}
-                onClick={() =>
-                  setConfirm({ kind: "uninstall", ids: [...selected] })
-                }
+                onClick={() => askUninstall([...selected])}
               >
                 {t("skillsPage.bulk.uninstall")}
               </Button>
@@ -510,6 +522,33 @@ export function InstalledSkillsView({
             dismissLabel={t("skillsPage.banner.close")}
           >
             {t("skillsPage.repoFail.updatesBody")}
+          </Notice>
+        )}
+        {showMissingBanner && (
+          <Notice
+            tone="warning"
+            title={t("skillsPage.missing.title", { count: nMissing })}
+            actions={
+              <Button
+                type="button"
+                variant="neutral"
+                size="compact"
+                disabled={controlsDisabled}
+                onClick={() => {
+                  if (writeLockRef.current || interactionBlocked) return;
+                  setConfirm({
+                    kind: "removeMissing",
+                    ids: missingSkills.map((skill) => skill.id),
+                  });
+                }}
+              >
+                {t("skillsPage.missing.review")}
+              </Button>
+            }
+            onDismiss={() => setDismissedMissing(nMissing)}
+            dismissLabel={t("skillsPage.banner.close")}
+          >
+            {t("skillsPage.missing.body")}
           </Notice>
         )}
         {showUnmanagedBanner && (

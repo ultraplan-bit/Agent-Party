@@ -24,6 +24,7 @@ export function useClaudeModelFetch({
   apiKey,
   baseUrl,
   apiFormat,
+  apiKeyField,
   isFullUrl,
   customUserAgent,
   localProxyHeadersOverride,
@@ -36,6 +37,7 @@ export function useClaudeModelFetch({
   | "apiKey"
   | "baseUrl"
   | "apiFormat"
+  | "apiKeyField"
   | "isFullUrl"
   | "customUserAgent"
   | "localProxyHeadersOverride"
@@ -117,7 +119,7 @@ export function useClaudeModelFetch({
       modelsUrl,
       customUserAgent,
       {
-        apiFormat: claudeModelFetchApiFormat(apiFormat),
+        apiFormat: claudeModelFetchApiFormat(apiFormat, apiKeyField),
         requestHeaders: modelFetchRequestHeaders(localProxyHeadersOverride),
       },
     )
@@ -141,6 +143,7 @@ export function useClaudeModelFetch({
     isFullUrl,
     customUserAgent,
     apiFormat,
+    apiKeyField,
     localProxyHeadersOverride,
     modelsUrl,
     setFetchedModels,

@@ -234,7 +234,7 @@ export function SessionReader({
           launchTerminal={launchTerminal}
           hasPrev={hasPrev}
           hasNext={hasNext}
-          canCopyMarkdown={!failed && turns.length > 0}
+          canCopyMarkdown={!failed && rows.length > 0}
           includeThinking={includeThinking}
           onIncludeThinkingChange={setIncludeThinking}
           onPrev={onPrev}
@@ -293,6 +293,7 @@ export function SessionReader({
             setFindIndex(1);
           }}
           onStepFind={stepFind}
+          canExportMarkdown={!failed && rows.length > 0}
           onExportMarkdown={exportMarkdownFile}
           lineage={handoff.lineage}
           onNavigateToSession={onNavigateToSession}

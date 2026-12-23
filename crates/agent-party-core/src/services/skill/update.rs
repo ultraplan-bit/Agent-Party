@@ -139,7 +139,7 @@ impl SkillService {
                 let destination =
                     Self::get_distinct_app_skills_dir(&ssot_dir, &app)?.join(&skill.directory);
                 if let Some(deployment) =
-                    Self::inspect_skill_destination(&dest, &destination, &skill.directory, &app)?
+                    Self::inspect_update_destination(&app, &dest, &destination, &skill.directory)?
                 {
                     deployments.push((app, destination, deployment));
                 }
@@ -279,5 +279,26 @@ impl SkillService {
 
         log::info!("Skill {} 更新成功", updated_skill.name);
         Ok(updated_skill)
+    }
+
+    /// 更新时检查一个应用目录里的同名条目。Pi / Omp 的技能目录常由 Pi 自己管理，
+    /// 不受 Agent Party 管理的同名条目跳过并记录警告，不中断其余应用更新。
+    pub(super) fn inspect_update_destination(
+        app: &AppType,
+        source: &Path,
+        destination: &Path,
+        directory: &str,
+    ) -> Result<Option<PiSkillDeployment>> {
+        match Self::inspect_skill_destination(source, destination, directory, app) {
+            Err(error) if matches!(app, AppType::Pi | AppType::Omp) => {
+                log::warn!(
+                    "跳过更新 {:?} 中不受 Agent Party 管理的同名 Skill {}: {error}",
+                    app,
+                    destination.display()
+                );
+                Ok(None)
+            }
+            other => other,
+        }
     }
 }

@@ -24,6 +24,7 @@ const props: FetchProps = {
   apiKey: "api-key",
   baseUrl: "https://models.example/v1",
   apiFormat: "anthropic",
+  apiKeyField: "ANTHROPIC_AUTH_TOKEN",
   isFullUrl: false,
   customUserAgent: "",
   localProxyHeadersOverride: "",

@@ -45,6 +45,35 @@ pub fn open_path(app: &AppHandle, path: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// 在文件管理器中显示一个已存在的文件或目录。
+///
+/// 文件：打开所在目录并选中它。目录：Windows / Linux 直接进入目录本身
+/// （`reveal_item_in_dir` 对目录会停在上一级），macOS 仍在 Finder 里选中它——
+/// `.app` 等包本身也是目录，交给 `open` 会直接启动应用。
+pub fn reveal_path(app: &AppHandle, path: &Path) -> Result<(), String> {
+    #[cfg(not(target_os = "macos"))]
+    if path.is_dir() {
+        #[cfg(target_os = "windows")]
+        let target_buf: std::path::PathBuf = {
+            let s = path.to_string_lossy();
+            if let Some(stripped) = s.strip_prefix(r"\\?\UNC\") {
+                std::path::PathBuf::from(format!(r"\\{stripped}"))
+            } else if let Some(stripped) = s.strip_prefix(r"\\?\") {
+                std::path::PathBuf::from(stripped)
+            } else {
+                path.to_path_buf()
+            }
+        };
+        #[cfg(not(target_os = "windows"))]
+        let target_buf = path.to_path_buf();
+        return open_path(app, &target_buf);
+    }
+    #[cfg(target_os = "macos")]
+    let _ = app;
+
+    tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| e.to_string())
+}
+
 /// 只在 Linux + AppImage 下生效的部分。
 #[cfg(target_os = "linux")]
 mod appimage {
