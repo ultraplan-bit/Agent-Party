@@ -1,15 +1,26 @@
-import { useEffect } from "react";
-import { Loader2, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Globe, Loader2, RefreshCw, Settings2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { MatrixSearch } from "@/components/mcp/AppMatrix";
-import { CHECKBOX_CLASS } from "@/components/mcp/formBits";
+import { CHECKBOX_CLASS, MONO_FIELD_CLASS } from "@/components/mcp/formBits";
 import { describeRepoFailures } from "./repoFailures";
 import {
   SKILLSSH_PAGE_SIZE,
+  type SkillMarketSettings,
   type SkillsPageSource,
   type SkillsPageProps,
 } from "./discovery/skillDiscoveryData";
@@ -20,7 +31,7 @@ import { SkillDiscoveryRows } from "./discovery/SkillDiscoveryRows";
 export { useSkillRepoActions } from "./discovery/useSkillRepoActions";
 export type { SkillsPageSource } from "./discovery/skillDiscoveryData";
 
-/** Skills 的发现页：仓库目录与 skills.sh 搜索共用安装目标和结果列表。 */
+/** Skills 的发现页：仓库目录、skills.sh、ClawHub、SkillHub、ModelScope、SkillsMP 与 Well-Known 共用安装目标和结果列表。 */
 export function SkillsPage({
   renderViewTabs,
   visibleAppIds,
@@ -60,6 +71,7 @@ export function SkillsPage({
     setRepoEnabled,
     effectiveSource,
     isSkillsSh,
+    isExternalMarket,
     enabledRepos,
     submitSkillsSh,
     retrySkillsSh,
@@ -78,6 +90,21 @@ export function SkillsPage({
     installToLabel,
     loadingList,
     hasMoreSkillsSh,
+    marketQuery,
+    setMarketCursor,
+    marketNextCursor,
+    marketAttribution,
+    fetchingMarket,
+    marketError,
+    marketErrorValue,
+    refreshMarket,
+    marketSettings,
+    updateMarketSettings,
+    wellKnownInput,
+    setWellKnownInput,
+    wellKnownUrl,
+    submitWellKnownSite,
+    removeWellKnownSite,
   } = useSkillDiscovery({
     visibleAppIds,
     installTargets,
@@ -85,10 +112,47 @@ export function SkillsPage({
     onEnableFailures,
     initialQuery,
   });
+
+  const [marketSettingsOpen, setMarketSettingsOpen] = useState(false);
+  const [settingsDraft, setSettingsDraft] =
+    useState<SkillMarketSettings>(marketSettings);
+
   const busy = installing.size > 0;
   useEffect(() => {
     onBusyChange?.(busy);
   }, [busy, onBusyChange]);
+
+  const openMarketSettings = () => {
+    setSettingsDraft(marketSettings);
+    setMarketSettingsOpen(true);
+  };
+
+  const handleSaveSettings = () => {
+    updateMarketSettings(settingsDraft);
+    setMarketSettingsOpen(false);
+    toast.success(
+      t("mcpPage.discover.marketSettingsSaved", {
+        defaultValue: "Market settings saved",
+      }),
+      { closeButton: true },
+    );
+  };
+
+  const isRemoteSearchable =
+    isSkillsSh || (isExternalMarket && effectiveSource !== "well_known");
+
+  const searchPlaceholder = isSkillsSh
+    ? t("skillsPage.discover.skillsShPlaceholder")
+    : effectiveSource === "skillsmp"
+      ? t("skillsPage.discover.skillsmpPlaceholder", {
+          defaultValue: "At least 2 characters, press Enter to search SkillsMP",
+        })
+      : isExternalMarket && effectiveSource !== "well_known"
+        ? t("skillsPage.discover.marketSearchPlaceholder", {
+            defaultValue: "Search marketplace and press Enter",
+          })
+        : t("skillsPage.discover.searchPlaceholder");
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* 页签行在外层（UnifiedSkillsPanel），这里只把右侧控件交出去 */}
@@ -100,19 +164,15 @@ export function SkillsPage({
             inputId="sk-discover-search"
             value={query}
             onValueChange={setQuery}
-            onEnter={isSkillsSh ? submitSkillsSh : undefined}
-            placeholder={
-              isSkillsSh
-                ? t("skillsPage.discover.skillsShPlaceholder")
-                : t("skillsPage.discover.searchPlaceholder")
-            }
+            onEnter={isRemoteSearchable ? submitSkillsSh : undefined}
+            placeholder={searchPlaceholder}
             ariaLabel={
               isSkillsSh
                 ? t("skillsPage.discover.skillsShAria")
                 : t("skillsPage.discover.searchAria")
             }
             status={
-              normalizedQuery && !isSkillsSh
+              normalizedQuery && !isRemoteSearchable
                 ? t("appMatrix.found", { count: visibleRows.length })
                 : ""
             }
@@ -136,6 +196,36 @@ export function SkillsPage({
               />
               {t("common.refresh")}
             </Button>
+          ) : isExternalMarket ? (
+            <>
+              {(effectiveSource === "skillsmp" ||
+                effectiveSource === "modelscope") && (
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="regular"
+                  className="shrink-0"
+                  onClick={openMarketSettings}
+                >
+                  <Settings2 className="h-4 w-4" strokeWidth={2} />
+                  {t("skillsPage.discover.apiKey", { defaultValue: "API Key" })}
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="quiet"
+                size="regular"
+                className="shrink-0"
+                disabled={fetchingMarket}
+                onClick={refreshMarket}
+              >
+                <RefreshCw
+                  className={cn("h-4 w-4", fetchingMarket && "animate-spin")}
+                  strokeWidth={2}
+                />
+                {t("common.refresh")}
+              </Button>
+            </>
           ) : (
             <Button
               type="button"
@@ -184,30 +274,33 @@ export function SkillsPage({
         )}
 
       {/* 部分仓库没读到：列表照常显示读到的，横幅如实说哪些没读到。全部没读到时由空状态说明。 */}
-      {!isSkillsSh && repoFailures.length > 0 && repoRows.length > 0 && (
-        <div className="px-6 pt-3">
-          <Notice
-            tone="warning"
-            title={t("skillsPage.repoFail.title", {
-              count: repoFailures.length,
-              repos: describeRepoFailures(repoFailures, t),
-            })}
-            actions={
-              <Button
-                type="button"
-                variant="neutral"
-                size="compact"
-                disabled={fetchingDiscoverable}
-                onClick={reload}
-              >
-                {t("common.retry")}
-              </Button>
-            }
-          >
-            {t("skillsPage.repoFail.discoverBody")}
-          </Notice>
-        </div>
-      )}
+      {!isSkillsSh &&
+        !isExternalMarket &&
+        repoFailures.length > 0 &&
+        repoRows.length > 0 && (
+          <div className="px-6 pt-3">
+            <Notice
+              tone="warning"
+              title={t("skillsPage.repoFail.title", {
+                count: repoFailures.length,
+                repos: describeRepoFailures(repoFailures, t),
+              })}
+              actions={
+                <Button
+                  type="button"
+                  variant="neutral"
+                  size="compact"
+                  disabled={fetchingDiscoverable}
+                  onClick={reload}
+                >
+                  {t("common.retry")}
+                </Button>
+              }
+            >
+              {t("skillsPage.repoFail.discoverBody")}
+            </Notice>
+          </div>
+        )}
 
       <div className="flex min-h-0 flex-1 flex-col px-6 pb-5 pt-3">
         <div
@@ -216,8 +309,8 @@ export function SkillsPage({
             SURFACE_CARD_CLASS,
           )}
         >
-          {/* 表头和「已安装」对齐：左边筛选，右边装到哪些应用（对应已安装的应用列） */}
-          <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border bg-subtle px-2">
+          {/* 表头和「已安装」对齐：左边来源切换与筛选，右边装到哪些应用 */}
+          <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-subtle px-2 py-1.5">
             <SegmentedControl<SkillsPageSource>
               aria-label={t("skillsPage.discover.sourceAria")}
               size="sm"
@@ -234,9 +327,31 @@ export function SkillsPage({
                   value: "skillssh",
                   label: "skills.sh",
                 },
+                {
+                  value: "clawhub",
+                  label: "ClawHub",
+                },
+                {
+                  value: "skillhub",
+                  label: "SkillHub",
+                },
+                {
+                  value: "modelscope",
+                  label: t("skillsPage.discover.sourceModelScope", {
+                    defaultValue: "ModelScope",
+                  }),
+                },
+                {
+                  value: "skillsmp",
+                  label: "SkillsMP",
+                },
+                {
+                  value: "well_known",
+                  label: "Well-Known",
+                },
               ]}
             />
-            {!isSkillsSh && (
+            {!isSkillsSh && !isExternalMarket && (
               <>
                 <RepoPopover
                   repos={repos}
@@ -273,6 +388,79 @@ export function SkillsPage({
               />
             )}
           </div>
+
+          {effectiveSource === "well_known" && (
+            <div className="flex shrink-0 flex-col gap-2 border-b border-border bg-surface px-3 py-2.5">
+              <div className="flex items-center gap-2">
+                <Globe
+                  className="h-4 w-4 shrink-0 text-fg-3"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={wellKnownInput}
+                  onChange={(event) => setWellKnownInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      submitWellKnownSite();
+                    }
+                  }}
+                  placeholder="https://example.com or https://example.com/.well-known/agent-skills/index.json"
+                  className={cn(MONO_FIELD_CLASS, "h-8 flex-1")}
+                  aria-label={t("skillsPage.discover.wellKnownUrlAria", {
+                    defaultValue: "Well-Known agent-skills domain or URL",
+                  })}
+                />
+                <Button
+                  type="button"
+                  variant="neutral"
+                  size="compact"
+                  disabled={fetchingMarket || !wellKnownInput.trim()}
+                  onClick={() => submitWellKnownSite()}
+                >
+                  {t("skillsPage.discover.wellKnownLoad", {
+                    defaultValue: "Discover",
+                  })}
+                </Button>
+              </div>
+              {marketSettings.wellKnownSites.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {marketSettings.wellKnownSites.map((site) => {
+                    const active = site === wellKnownUrl;
+                    return (
+                      <span
+                        key={site}
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-badge",
+                          active
+                            ? "border-action-border bg-action-soft text-action-text"
+                            : "border-border bg-subtle text-fg-2",
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => submitWellKnownSite(site)}
+                          className="hover:underline"
+                        >
+                          {site}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={t("common.delete")}
+                          onClick={() => removeWellKnownSite(site)}
+                          className="text-fg-3 hover:text-fg-1"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
           <div
             ref={listScrollRef}
             className="min-h-0 overflow-auto scroll-stable"
@@ -280,7 +468,7 @@ export function SkillsPage({
             {loadingList ? (
               <div className="flex items-center justify-center gap-2 py-16 text-body text-fg-2">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                {isSkillsSh
+                {isSkillsSh || isExternalMarket
                   ? t("skills.skillssh.loading")
                   : t("skills.loading")}
               </div>
@@ -297,6 +485,13 @@ export function SkillsPage({
                 repoFailures={repoFailures}
                 skillsShError={skillsShError}
                 isSkillsSh={isSkillsSh}
+                isExternalMarket={isExternalMarket}
+                effectiveSource={effectiveSource}
+                marketQuery={marketQuery}
+                marketError={marketError}
+                marketErrorValue={marketErrorValue}
+                wellKnownUrl={wellKnownUrl}
+                refreshMarket={refreshMarket}
                 enabledRepos={enabledRepos}
                 retrySkillsSh={retrySkillsSh}
                 repoRows={repoRows}
@@ -310,23 +505,22 @@ export function SkillsPage({
                 className="relative m-0 min-w-[520px] list-none p-0"
                 style={{ height: rowVirtualizer.getTotalSize() }}
               >
-                {
-                  <SkillDiscoveryRows
-                    t={t}
-                    i18n={i18n}
-                    installing={installing}
-                    failed={failed}
-                    isSkillsSh={isSkillsSh}
-                    enabledAppCount={enabledAppCount}
-                    sourceLabel={sourceLabel}
-                    ambiguousRowKeys={ambiguousRowKeys}
-                    statusOf={statusOf}
-                    visibleRows={visibleRows}
-                    rowVirtualizer={rowVirtualizer}
-                    handleInstall={handleInstall}
-                    onShowInstalled={onShowInstalled}
-                  />
-                }
+                <SkillDiscoveryRows
+                  t={t}
+                  i18n={i18n}
+                  installing={installing}
+                  failed={failed}
+                  isSkillsSh={isSkillsSh}
+                  isExternalMarket={isExternalMarket}
+                  enabledAppCount={enabledAppCount}
+                  sourceLabel={sourceLabel}
+                  ambiguousRowKeys={ambiguousRowKeys}
+                  statusOf={statusOf}
+                  visibleRows={visibleRows}
+                  rowVirtualizer={rowVirtualizer}
+                  handleInstall={handleInstall}
+                  onShowInstalled={onShowInstalled}
+                />
               </ul>
             )}
           </div>
@@ -354,7 +548,110 @@ export function SkillsPage({
             </span>
           </div>
         )}
+        {isExternalMarket && visibleRows.length > 0 && (
+          <div className="mt-3 flex shrink-0 flex-col items-center gap-2">
+            {marketNextCursor && (
+              <Button
+                type="button"
+                variant="neutral"
+                size="compact"
+                disabled={fetchingMarket}
+                onClick={() => setMarketCursor(marketNextCursor)}
+              >
+                {fetchingMarket && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                )}
+                {t("skills.skillssh.loadMore")}
+              </Button>
+            )}
+            {marketAttribution && (
+              <span className="text-caption text-fg-3">
+                {t("mcpPage.discover.poweredBy", {
+                  source: marketAttribution,
+                  defaultValue: `Powered by ${marketAttribution}`,
+                })}
+              </span>
+            )}
+          </div>
+        )}
       </div>
+
+      {/* Optional BYOK API keys for SkillsMP / ModelScope */}
+      <Sheet open={marketSettingsOpen} onOpenChange={setMarketSettingsOpen}>
+        <SheetContent width={480} closeLabel={t("common.close")}>
+          <SheetHeader>
+            <SheetTitle>
+              {t("skillsPage.discover.marketSettingsTitle", {
+                defaultValue: "Skill Marketplace API Keys",
+              })}
+            </SheetTitle>
+            <SheetDescription>
+              {t("skillsPage.discover.marketSettingsDescription", {
+                defaultValue:
+                  "Optional API keys stored locally only to raise rate limits or access authenticated downloads.",
+              })}
+            </SheetDescription>
+          </SheetHeader>
+          <SheetBody className="flex flex-col gap-3">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="skills-skillsmp-key"
+                className="text-caption font-medium"
+              >
+                SkillsMP API Key (optional, raises 50/day anonymous limit)
+              </label>
+              <input
+                id="skills-skillsmp-key"
+                type="password"
+                autoComplete="off"
+                className={MONO_FIELD_CLASS}
+                placeholder="sk_live_..."
+                value={settingsDraft.skillsmpApiKey}
+                onChange={(event) =>
+                  setSettingsDraft((prev) => ({
+                    ...prev,
+                    skillsmpApiKey: event.target.value,
+                  }))
+                }
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="skills-modelscope-key"
+                className="text-caption font-medium"
+              >
+                ModelScope Access Token (optional)
+              </label>
+              <input
+                id="skills-modelscope-key"
+                type="password"
+                autoComplete="off"
+                className={MONO_FIELD_CLASS}
+                placeholder="ms-..."
+                value={settingsDraft.modelscopeApiKey}
+                onChange={(event) =>
+                  setSettingsDraft((prev) => ({
+                    ...prev,
+                    modelscopeApiKey: event.target.value,
+                  }))
+                }
+              />
+            </div>
+          </SheetBody>
+          <SheetFooter>
+            <Button
+              type="button"
+              variant="quiet"
+              onClick={() => setMarketSettingsOpen(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button type="button" variant="solid" onClick={handleSaveSettings}>
+              {t("common.save")}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

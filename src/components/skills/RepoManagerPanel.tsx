@@ -1,10 +1,15 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ExternalLink, Plus, Trash2 } from "lucide-react";
+import { Check, ExternalLink, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { settingsApi } from "@/lib/api";
+import {
+  RECOMMENDED_SKILL_REPOS,
+  toSkillRepo,
+  type RecommendedSkillRepo,
+} from "@/config/recommendedSkillRepos";
 import type {
   DiscoverableSkill,
   SkillRepo,
@@ -96,7 +101,28 @@ export function RepoManagerPanel({
   const [branch, setBranch] = useState("");
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
+  const [addingRecommended, setAddingRecommended] = useState<string | null>(
+    null,
+  );
   const [confirmedAmbiguousTree, setConfirmedAmbiguousTree] = useState(false);
+
+  const configuredRepoIds = new Set(
+    repos.map((r) => `${r.owner}/${r.name}`.toLowerCase()),
+  );
+
+  const handleAddRecommended = async (item: RecommendedSkillRepo) => {
+    const id = `${item.owner}/${item.name}`;
+    if (addingRecommended || configuredRepoIds.has(id.toLowerCase())) return;
+    setAddingRecommended(id);
+    setError("");
+    try {
+      await onAdd(toSkillRepo(item));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t("skills.repo.addFailed"));
+    } finally {
+      setAddingRecommended(null);
+    }
+  };
   const parsed = parseRepoUrl(repoUrl);
   const tree = parsed?.tree;
   const needsConfirmation = !!tree?.tail && !confirmedAmbiguousTree;
@@ -348,6 +374,91 @@ export function RepoManagerPanel({
             })}
           </ul>
         )}
+      </section>
+
+      <section
+        aria-labelledby="sk-repo-recommended-title"
+        className="flex flex-col gap-2"
+      >
+        <div className="flex flex-col gap-0.5">
+          <h3
+            id="sk-repo-recommended-title"
+            className="m-0 text-body font-semibold text-fg-1"
+          >
+            {t("skills.repo.recommendedTitle", {
+              defaultValue: "Recommended official repositories",
+            })}
+          </h3>
+          <p className="m-0 text-caption text-fg-2">
+            {t("skills.repo.recommendedHint", {
+              defaultValue:
+                "Add curated official and community SKILL.md repositories on demand.",
+            })}
+          </p>
+        </div>
+        <ul className="m-0 list-none rounded-panel border border-border p-0">
+          {RECOMMENDED_SKILL_REPOS.map((item, index) => {
+            const id = `${item.owner}/${item.name}`;
+            const alreadyAdded = configuredRepoIds.has(id.toLowerCase());
+            const busy = addingRecommended === id;
+            return (
+              <li
+                key={id}
+                className={cn(
+                  "flex min-h-12 items-center gap-2.5 py-2 pe-2.5 ps-3.5",
+                  index > 0 && "border-t border-border",
+                )}
+              >
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate font-mono text-caption font-medium text-fg-1">
+                    {id}
+                  </span>
+                  <span className="truncate text-caption text-fg-2">
+                    {t(item.descriptionKey, {
+                      defaultValue: item.fallbackDescription,
+                    })}
+                  </span>
+                </div>
+                <HoverTip content={t("common.view")}>
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    size="icon-compact"
+                    aria-label={t("skillsPage.repos.openAria", { repo: id })}
+                    onClick={() =>
+                      void settingsApi
+                        .openExternal(`https://github.com/${id}`)
+                        .catch(() => undefined)
+                    }
+                  >
+                    <ExternalLink className="h-4 w-4" strokeWidth={1.5} />
+                  </Button>
+                </HoverTip>
+                {alreadyAdded ? (
+                  <span className="inline-flex h-7 items-center gap-1 rounded-full bg-success-soft px-2.5 text-badge font-medium text-success-text">
+                    <Check className="h-3 w-3" aria-hidden="true" />
+                    {t("skills.repo.added", { defaultValue: "Added" })}
+                  </span>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="neutral"
+                    size="compact"
+                    aria-label={t("skills.repo.addRecommendedAria", {
+                      repo: id,
+                      defaultValue: `Add ${id}`,
+                    })}
+                    disabled={busy || Boolean(addingRecommended)}
+                    onClick={() => void handleAddRecommended(item)}
+                  >
+                    <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                    {busy ? t("common.loading") : t("skills.repo.add")}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </section>
 
       {tokens && <RepoTokenSection {...tokens} knownHosts={knownHosts} />}

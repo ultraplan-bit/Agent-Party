@@ -11,6 +11,8 @@ import {
   skillsApi,
   type SkillBackupEntry,
   type DiscoverableSkill,
+  type MarketplaceSkill,
+  type SkillMarketplaceSearchRequest,
   type SkillRepo,
   type ImportSkillSelection,
   type InstalledSkill,
@@ -741,6 +743,56 @@ export function useRefreshPopularSkillsSh() {
       exact: true,
     });
   }, [queryClient]);
+}
+
+// ========== 多市场 Skill 搜索与安装 ==========
+
+export function useSearchSkillMarketplace(
+  request: SkillMarketplaceSearchRequest,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: [
+      "skills",
+      "marketplace",
+      request.source,
+      request.query,
+      request.cursor ?? "",
+      request.wellKnownUrl ?? "",
+      request.apiKey ? "key-set" : "anon",
+    ],
+    queryFn: () => skillsApi.searchMarketplace(request),
+    enabled,
+    staleTime: 5 * 60 * 1000,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useInstallMarketplaceSkill() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      skill,
+      currentApp,
+      apiKey,
+    }: {
+      skill: MarketplaceSkill;
+      currentApp: AppId | null;
+      apiKey?: string;
+    }) => skillsApi.installMarketplaceSkill(skill, currentApp, apiKey),
+    onSuccess: (installedSkill) => {
+      queryClient.setQueryData<InstalledSkill[]>(
+        ["skills", "installed"],
+        (oldData) => mergeImportedSkills(oldData, [installedSkill]),
+      );
+    },
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["skills", "installed"] }),
+        queryClient.invalidateQueries({ queryKey: ["skills", "unmanaged"] }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
+      ]),
+  });
 }
 
 // ========== 辅助类型 ==========

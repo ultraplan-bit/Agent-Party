@@ -3967,7 +3967,22 @@
       "addSuccess": "저장소 {{owner}}/{{name}}을(를) 추가하고 스킬 {{count}}개를 찾았습니다",
       "addFailed": "추가하지 못했습니다.",
       "removeSuccess": "저장소 {{owner}}/{{name}} 제거를 완료했습니다.",
-      "skillCount": "스킬 {{count}}개 발견"
+      "skillCount": "스킬 {{count}}개 발견",
+      "recommendedTitle": "추천 공식 저장소",
+      "recommendedHint": "엄선된 공식 및 커뮤니티 SKILL.md 저장소를 필요할 때 한 번에 추가하세요.",
+      "added": "추가됨",
+      "recommended": {
+        "superpowers": "TDD, 체계적 디버깅, 계획 및 서브에이전트 개발 워크플로",
+        "vercelAgentSkills": "Vercel 공식 React, Next.js, 웹 디자인 및 성능 스킬",
+        "googleSkills": "Google 및 Google Cloud 공식 Agent Skills 모음",
+        "huggingfaceSkills": "Hugging Face Hub CLI, 데이터셋, 학습 및 평가 워크플로",
+        "trailofbitsSkills": "보안 연구, 취약점 감사 및 스마트 컨트랙트 분석",
+        "expoSkills": "Expo 및 React Native 공식 앱 구조, 라우팅, 네이티브 UI 스킬",
+        "cloudflareSkills": "Cloudflare Workers, Agents SDK, R2 및 D1 스킬",
+        "microsoftSkills": "Azure SDK 및 Microsoft AI Foundry 다국어 공식 스킬",
+        "supabaseSkills": "Supabase 플랫폼 및 PostgreSQL 성능 최적화 모범 사례"
+      },
+      "addRecommendedAria": "{{repo}} 추가"
     },
     "search": "스킬 검색",
     "searchPlaceholder": "스킬 이름 또는 저장소 검색...",
@@ -5459,7 +5474,31 @@
       "registrySearchSubmit": "검색",
       "registryLoading": "공식 MCP Registry에서 불러오는 중...",
       "registryError": "공식 MCP Registry에 연결할 수 없습니다. 네트워크 또는 프록시 설정을 확인하고 다시 시도하세요.",
-      "registryEmpty": "공식 MCP Registry에서 일치하는 서버를 찾지 못했습니다."
+      "registryEmpty": "공식 MCP Registry에서 일치하는 서버를 찾지 못했습니다.",
+      "registrySourceAria": "MCP 레지스트리 공급자",
+      "registrySources": {
+        "official": "공식 v0.1",
+        "github": "GitHub",
+        "modelscope": "ModelScope",
+        "docker": "Docker",
+        "smithery": "Smithery",
+        "glama": "Glama",
+        "custom": "사용자 지정 v0.1"
+      },
+      "poweredBy": "제공: {{source}}",
+      "marketSettings": "마켓 설정",
+      "marketSettingsTitle": "온라인 MCP 마켓 설정",
+      "marketSettingsDescription": "선택적 API 키(로컬에만 저장) 또는 사용자 지정 MCP Generic Registry v0.1 서브레지스트리를 구성합니다.",
+      "marketSettingsSaved": "마켓 설정이 저장되었습니다",
+      "configureMarket": "마켓 설정",
+      "customSubregistryUrl": "사용자 지정 v0.1 서브레지스트리 URL",
+      "customSubregistryHeaders": "사용자 지정 헤더 (JSON, 선택)",
+      "fillPulseMcpTemplate": "PulseMCP 템플릿 사용",
+      "glamaKeyRequired": "Glama MCP 디렉터리는 개인 API 키(BYOK)가 필요합니다. 마켓 설정에서 키를 입력하세요.",
+      "customUrlRequired": "마켓 설정에서 MCP Generic Registry v0.1 호환 서브레지스트리 URL을 입력하세요.",
+      "detailLoadedOnInstall": "설치를 클릭하면 서버 구성을 자동으로 불러옵니다.",
+      "resolveFailed": "서버 구성을 불러오지 못했습니다: {{error}}",
+      "viewOnGlama": "Glama에서 보기"
     }
   },
   "skillsPage": {
@@ -5595,7 +5634,23 @@
       "showAll": "모두 표시",
       "onlyUninstalled": "미설치 항목만",
       "skillsShFallbackTitle": "내장 인기 스킬 스냅샷을 표시 중입니다",
-      "skillsShFallbackBody": "실시간 skills.sh 인기 목록을 불러오지 못했습니다. 계속 설치하거나 Enter로 검색할 수 있습니다."
+      "skillsShFallbackBody": "실시간 skills.sh 인기 목록을 불러오지 못했습니다. 계속 설치하거나 Enter로 검색할 수 있습니다.",
+      "sourceModelScope": "ModelScope",
+      "apiKey": "API 키",
+      "marketSearchPlaceholder": "마켓 검색 후 Enter 입력",
+      "skillsmpPlaceholder": "2자 이상 입력 후 Enter로 SkillsMP 검색",
+      "skillsmpHint": "2자 이상 입력하고 Enter를 눌러 SkillsMP를 검색하세요.",
+      "marketError": "마켓을 불러오지 못했습니다",
+      "wellKnownUrlAria": "Well-Known agent-skills 도메인 또는 URL",
+      "wellKnownLoad": "탐색",
+      "wellKnownEmptyTitle": "/.well-known/agent-skills/index.json으로 스킬 탐색",
+      "wellKnownEmptyBody": "HTTPS 도메인 또는 인덱스 URL을 입력해 SHA-256 검증 스킬(Cloudflare RFC 0.2.0)을 탐색하세요.",
+      "verifiedBadge": "인증된 게시자",
+      "auditedBadge": "보안 감사됨",
+      "unauditedBadge": "미감사",
+      "unauditedHint": "공개 GitHub에서 수집되었으며 자동 보안 검토가 적용되지 않았습니다.",
+      "marketSettingsTitle": "Skill 마켓 API 키 설정",
+      "marketSettingsDescription": "요청 한도 상향 또는 인증 다운로드를 위한 선택적 API 키(로컬에만 저장)."
     },
     "repos": {
       "buttonAll": "출처: 전체",

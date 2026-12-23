@@ -6,17 +6,20 @@ import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import {
   useDiscoverableSkills,
   useDiscoverableSkillsFailures,
+  useInstallMarketplaceSkill,
   useInstallSkill,
   useInstalledSkills,
   usePopularSkillsSh,
   useRefreshDiscoverableSkills,
   useRefreshPopularSkillsSh,
+  useSearchSkillMarketplace,
   useSearchSkillsSh,
   useSkillRepos,
 } from "@/hooks/useSkills";
 import type { AppId } from "@/lib/api/types";
 import type {
   InstalledSkill,
+  MarketplaceSkill,
   SkillsShDiscoverableSkill,
 } from "@/lib/api/skills";
 import { formatSkillError } from "@/lib/errors/skillErrorParser";
@@ -25,6 +28,10 @@ import {
   ROW_HEIGHT,
   SKILLSSH_PAGE_SIZE,
   installedKey,
+  isExternalMarketplaceSource,
+  loadSkillMarketSettings,
+  saveSkillMarketSettings,
+  type SkillMarketSettings,
   type SkillsPageSource,
   type SkillsPageProps,
   type DiscoverRow,
@@ -55,6 +62,26 @@ export function useSkillDiscovery({
   const [accumulated, setAccumulated] = useState<SkillsShDiscoverableSkill[]>(
     [],
   );
+
+  // External marketplaces (ClawHub, SkillHub, ModelScope, SkillsMP, Well-Known)
+  const [marketQuery, setMarketQuery] = useState("");
+  const [marketCursor, setMarketCursor] = useState<string | undefined>(
+    undefined,
+  );
+  const [marketAccumulated, setMarketAccumulated] = useState<
+    MarketplaceSkill[]
+  >([]);
+  const [marketForceRefresh, setMarketForceRefresh] = useState(false);
+  const [marketSettings, setMarketSettings] = useState<SkillMarketSettings>(
+    () => loadSkillMarketSettings(),
+  );
+  const [wellKnownInput, setWellKnownInput] = useState(
+    () => marketSettings.wellKnownSites[0] ?? "",
+  );
+  const [wellKnownUrl, setWellKnownUrl] = useState(
+    () => marketSettings.wellKnownSites[0] ?? "",
+  );
+
   const [installing, setInstalling] = useState<Set<string>>(new Set());
   const [failed, setFailed] = useState<Record<string, string>>({});
 
@@ -82,6 +109,7 @@ export function useSkillDiscovery({
     refetch: refetchSkillsSh,
   } = useSearchSkillsSh(skillsShQuery, SKILLSSH_PAGE_SIZE, skillsShOffset);
   const installMutation = useInstallSkill();
+  const installMarketplaceMutation = useInstallMarketplaceSkill();
   const { setRepoEnabled } = useSkillRepoActions();
 
   useEffect(() => {
@@ -100,7 +128,70 @@ export function useSkillDiscovery({
       ? "skillssh"
       : source;
   const isSkillsSh = effectiveSource === "skillssh";
+  const isExternalMarket = isExternalMarketplaceSource(effectiveSource);
   const enabledRepos = repos.filter((repo) => repo.enabled);
+
+  const activeMarketApiKey = useMemo(() => {
+    if (effectiveSource === "skillsmp") {
+      return marketSettings.skillsmpApiKey.trim() || undefined;
+    }
+    if (effectiveSource === "modelscope") {
+      return marketSettings.modelscopeApiKey.trim() || undefined;
+    }
+    return undefined;
+  }, [effectiveSource, marketSettings]);
+
+  const marketEnabled =
+    isExternalMarket &&
+    (effectiveSource === "well_known"
+      ? Boolean(wellKnownUrl.trim())
+      : effectiveSource === "skillsmp"
+        ? marketQuery.trim().length >= 2
+        : true);
+
+  const {
+    data: marketResult,
+    isLoading: loadingMarket,
+    isFetching: fetchingMarket,
+    isPlaceholderData: placeholderMarket,
+    isError: marketError,
+    error: marketErrorValue,
+    refetch: refetchMarket,
+  } = useSearchSkillMarketplace(
+    {
+      source: isExternalMarket ? effectiveSource : "clawhub",
+      query: effectiveSource === "well_known" ? "" : marketQuery,
+      limit: 24,
+      cursor: marketCursor,
+      forceRefresh: marketForceRefresh,
+      wellKnownUrl:
+        effectiveSource === "well_known" ? wellKnownUrl.trim() : undefined,
+      apiKey: activeMarketApiKey,
+    },
+    marketEnabled,
+  );
+
+  useEffect(() => {
+    if (!marketResult || placeholderMarket) return;
+    if (marketForceRefresh) {
+      setMarketForceRefresh(false);
+    }
+    if (!marketCursor) {
+      setMarketAccumulated(marketResult.skills);
+    } else {
+      setMarketAccumulated((prev) => {
+        const seen = new Set(prev.map((s) => s.key));
+        const next = [...prev];
+        for (const item of marketResult.skills) {
+          if (!seen.has(item.key)) {
+            seen.add(item.key);
+            next.push(item);
+          }
+        }
+        return next;
+      });
+    }
+  }, [marketResult, placeholderMarket, marketCursor, marketForceRefresh]);
 
   const {
     data: popularSkillsShResult,
@@ -110,22 +201,89 @@ export function useSkillDiscovery({
   } = usePopularSkillsSh(isSkillsSh);
   const refreshPopularSkillsSh = useRefreshPopularSkillsSh();
 
-  const handleQueryChange = (next: string) => {
-    setQuery(next);
-    if (!next.trim() && skillsShQuery !== "") {
-      setSkillsShQuery("");
-      setSkillsShOffset(0);
-      setAccumulated([]);
+  const handleSourceChange = (next: SkillsPageSource) => {
+    setSource(next);
+    setMarketCursor(undefined);
+    setMarketAccumulated([]);
+    if (isExternalMarketplaceSource(next)) {
+      setMarketQuery(query.trim());
     }
   };
 
-  const submitSkillsSh = () => {
+  const handleQueryChange = (next: string) => {
+    setQuery(next);
+    if (!next.trim()) {
+      if (skillsShQuery !== "") {
+        setSkillsShQuery("");
+        setSkillsShOffset(0);
+        setAccumulated([]);
+      }
+      if (marketQuery !== "") {
+        setMarketQuery("");
+        setMarketCursor(undefined);
+        setMarketAccumulated([]);
+      }
+    }
+  };
+
+  const submitRemoteSearch = () => {
     const trimmed = query.trim();
-    if (trimmed.length < 2) return;
-    if (trimmed === skillsShQuery && skillsShOffset === 0) return;
-    setSkillsShOffset(0);
-    setAccumulated([]);
-    setSkillsShQuery(trimmed);
+    if (isSkillsSh) {
+      if (trimmed.length < 2) return;
+      if (trimmed === skillsShQuery && skillsShOffset === 0) return;
+      setSkillsShOffset(0);
+      setAccumulated([]);
+      setSkillsShQuery(trimmed);
+      return;
+    }
+    if (isExternalMarket && effectiveSource !== "well_known") {
+      if (effectiveSource === "skillsmp" && trimmed.length < 2) return;
+      setMarketCursor(undefined);
+      setMarketAccumulated([]);
+      if (trimmed === marketQuery) {
+        setMarketForceRefresh(true);
+        void refetchMarket();
+      } else {
+        setMarketQuery(trimmed);
+      }
+    }
+  };
+
+  const submitWellKnownSite = (overrideUrl?: string) => {
+    const next = (overrideUrl ?? wellKnownInput).trim();
+    if (!next) return;
+    setWellKnownInput(next);
+    setMarketCursor(undefined);
+    setMarketAccumulated([]);
+    if (!marketSettings.wellKnownSites.includes(next)) {
+      const updated: SkillMarketSettings = {
+        ...marketSettings,
+        wellKnownSites: [next, ...marketSettings.wellKnownSites].slice(0, 8),
+      };
+      setMarketSettings(updated);
+      saveSkillMarketSettings(updated);
+    }
+    if (next === wellKnownUrl) {
+      void refetchMarket();
+    } else {
+      setWellKnownUrl(next);
+    }
+  };
+
+  const removeWellKnownSite = (site: string) => {
+    const updated: SkillMarketSettings = {
+      ...marketSettings,
+      wellKnownSites: marketSettings.wellKnownSites.filter((s) => s !== site),
+    };
+    setMarketSettings(updated);
+    saveSkillMarketSettings(updated);
+  };
+
+  const updateMarketSettings = (next: SkillMarketSettings) => {
+    saveSkillMarketSettings(next);
+    setMarketSettings(next);
+    setMarketCursor(undefined);
+    setMarketAccumulated([]);
   };
 
   // 第一页失败时 query key 没变，光把 offset 设回 0 什么都不会发生，要显式重新请求
@@ -142,7 +300,22 @@ export function useSkillDiscovery({
     }
   };
 
+  const refreshMarket = () => {
+    setMarketCursor(undefined);
+    setMarketAccumulated([]);
+    setMarketForceRefresh(true);
+    void refetchMarket();
+  };
+
   // ─── 已安装 / 目录名占用 ────────────────────────────────────────────
+  const installedById = useMemo(() => {
+    const map = new Map<string, InstalledSkill>();
+    for (const skill of installedSkills) {
+      map.set(skill.id, skill);
+    }
+    return map;
+  }, [installedSkills]);
+
   const installedByKey = useMemo(() => {
     const map = new Map<string, InstalledSkill>();
     for (const skill of installedSkills) {
@@ -235,7 +408,38 @@ export function useSkillDiscovery({
     [accumulated, isSkillsShSearching, popularSkillsSh],
   );
 
+  const marketRows: DiscoverRow[] = useMemo(
+    () =>
+      marketAccumulated.map((item) => ({
+        key: item.key,
+        name: item.name,
+        directory: item.directory,
+        description: item.description,
+        repoOwner: item.publisher || item.source,
+        repoName: item.source,
+        installs: item.installs,
+        version: item.version,
+        verified: item.verified,
+        audited: item.audited,
+        marketSource: item.source,
+        marketplaceSkill: item,
+        skill: {
+          key: item.key,
+          name: item.name,
+          description: item.description,
+          directory: item.directory,
+          repoOwner: item.publisher || item.source,
+          repoName: item.source,
+          repoBranch: item.version || "main",
+          readmeUrl: item.detailUrl,
+        },
+      })),
+    [marketAccumulated],
+  );
+
   const statusOf = (row: DiscoverRow) => {
+    const byId = installedById.get(row.key);
+    if (byId) return { kind: "installed" as const, skill: byId };
     const installed = installedByKey.get(
       installedKey(
         row.directory,
@@ -260,20 +464,28 @@ export function useSkillDiscovery({
             (value) => value?.toLowerCase().includes(normalizedQuery),
           ),
         )
-    : repoRows.filter((row) => {
-        if (
-          statusFilter === "uninstalled" &&
-          statusOf(row).kind !== "available"
-        )
-          return false;
-        if (!normalizedQuery) return true;
-        return [
-          row.name,
-          row.directory,
-          row.description,
-          `${row.repoOwner}/${row.repoName}`,
-        ].some((value) => value?.toLowerCase().includes(normalizedQuery));
-      });
+    : isExternalMarket
+      ? effectiveSource === "well_known" && normalizedQuery
+        ? marketRows.filter((row) =>
+            [row.name, row.directory, row.description, row.repoOwner].some(
+              (value) => value?.toLowerCase().includes(normalizedQuery),
+            ),
+          )
+        : marketRows
+      : repoRows.filter((row) => {
+          if (
+            statusFilter === "uninstalled" &&
+            statusOf(row).kind !== "available"
+          )
+            return false;
+          if (!normalizedQuery) return true;
+          return [
+            row.name,
+            row.directory,
+            row.description,
+            `${row.repoOwner}/${row.repoName}`,
+          ].some((value) => value?.toLowerCase().includes(normalizedQuery));
+        });
 
   // 列表虚拟化：几个仓库加起来上千行，只渲染可视区域和前后各几行（每行固定 56）
   const listScrollRef = useRef<HTMLDivElement>(null);
@@ -299,10 +511,16 @@ export function useSkillDiscovery({
     });
     try {
       const { failures } = await installTo(async (firstApp) => [
-        await installMutation.mutateAsync({
-          skill: row.skill,
-          currentApp: firstApp,
-        }),
+        row.marketplaceSkill
+          ? await installMarketplaceMutation.mutateAsync({
+              skill: row.marketplaceSkill,
+              currentApp: firstApp,
+              apiKey: activeMarketApiKey,
+            })
+          : await installMutation.mutateAsync({
+              skill: row.skill,
+              currentApp: firstApp,
+            }),
       ]);
       toast.success(
         t(
@@ -363,17 +581,29 @@ export function useSkillDiscovery({
       ? (loadingSkillsSh || fetchingSkillsSh) && accumulated.length === 0
       : (loadingPopularSkillsSh || fetchingPopularSkillsSh) &&
         popularSkillsSh.length === 0
-    : loadingDiscoverable || (fetchingDiscoverable && !discoverable?.length);
+    : isExternalMarket
+      ? marketEnabled &&
+        (loadingMarket || fetchingMarket) &&
+        marketAccumulated.length === 0
+      : loadingDiscoverable || (fetchingDiscoverable && !discoverable?.length);
 
   const hasMoreSkillsSh =
     isSkillsSh &&
     isSkillsShSearching &&
     skillsShResult &&
     accumulated.length < skillsShResult.totalCount;
+
+  const marketNextCursor = isExternalMarket
+    ? marketResult?.nextCursor
+    : undefined;
+  const marketAttribution = isExternalMarket
+    ? marketResult?.attribution
+    : undefined;
+
   return {
     t,
     i18n,
-    setSource,
+    setSource: handleSourceChange,
     query,
     setQuery: handleQueryChange,
     statusFilter,
@@ -398,8 +628,9 @@ export function useSkillDiscovery({
     setRepoEnabled,
     effectiveSource,
     isSkillsSh,
+    isExternalMarket,
     enabledRepos,
-    submitSkillsSh,
+    submitSkillsSh: submitRemoteSearch,
     retrySkillsSh,
     enabledAppCount,
     sourceLabel,
@@ -416,6 +647,23 @@ export function useSkillDiscovery({
     installToLabel,
     loadingList,
     hasMoreSkillsSh,
+    // External marketplaces
+    marketQuery,
+    marketCursor,
+    setMarketCursor,
+    marketNextCursor,
+    marketAttribution,
+    fetchingMarket,
+    marketError,
+    marketErrorValue,
+    refreshMarket,
+    marketSettings,
+    updateMarketSettings,
+    wellKnownInput,
+    setWellKnownInput,
+    wellKnownUrl,
+    submitWellKnownSite,
+    removeWellKnownSite,
   };
 }
 

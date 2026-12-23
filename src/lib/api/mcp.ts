@@ -9,6 +9,15 @@ export interface McpConnectivityResult {
   status: "connected" | "authRequired" | "failed";
 }
 
+export type McpRegistrySource =
+  | "official"
+  | "github"
+  | "modelscope"
+  | "docker"
+  | "smithery"
+  | "glama"
+  | "custom";
+
 export interface McpRegistryInput {
   key: string;
   description?: string;
@@ -21,6 +30,7 @@ export interface McpRegistryEntry {
   id: string;
   registryId: string;
   name: string;
+  source?: string;
   publisher?: string;
   description?: string;
   transport: "stdio" | "http" | "sse";
@@ -30,11 +40,26 @@ export interface McpRegistryEntry {
   requiredHeaders?: McpRegistryInput[];
   homepage?: string;
   repoUrl?: string;
+  attributionUrl?: string;
+  verified?: boolean;
+  needsDetail?: boolean;
+  usageCount?: number;
 }
 
 export interface McpRegistrySearchResult {
   entries: McpRegistryEntry[];
   query: string;
+  source?: string;
+  nextCursor?: string;
+  attribution?: string;
+}
+
+export interface McpRegistrySearchOptions {
+  source?: McpRegistrySource;
+  cursor?: string;
+  customUrl?: string;
+  apiKey?: string;
+  customHeaders?: Record<string, string>;
 }
 
 export const mcpApi = {
@@ -46,11 +71,29 @@ export const mcpApi = {
     query: string,
     limit?: number,
     forceRefresh = false,
+    options?: McpRegistrySearchOptions,
   ): Promise<McpRegistrySearchResult> {
     return await invoke("search_mcp_registry", {
       query,
       limit,
       forceRefresh,
+      source: options?.source,
+      cursor: options?.cursor,
+      customUrl: options?.customUrl,
+      apiKey: options?.apiKey,
+      customHeaders: options?.customHeaders,
+    });
+  },
+
+  async resolveRegistryEntry(
+    source: string,
+    registryId: string,
+    apiKey?: string,
+  ): Promise<McpRegistryEntry> {
+    return await invoke("resolve_mcp_registry_entry", {
+      source,
+      registryId,
+      apiKey,
     });
   },
 

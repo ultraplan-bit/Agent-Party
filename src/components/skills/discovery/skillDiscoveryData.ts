@@ -1,12 +1,90 @@
 import React from "react";
 import type { AppId } from "@/lib/api/types";
-import type { DiscoverableSkill } from "@/lib/api/skills";
+import type {
+  DiscoverableSkill,
+  MarketplaceSkill,
+  SkillMarketplaceSource,
+} from "@/lib/api/skills";
 import { GITHUB_HOST, repoWebUrl } from "../repoUrl";
 
 /** 发现列表每行高度（h-14），虚拟化按这个算 */
 export const ROW_HEIGHT = 56;
 
-export type SkillsPageSource = "repos" | "skillssh";
+export type SkillsPageSource = "repos" | "skillssh" | SkillMarketplaceSource;
+
+export const MARKETPLACE_SOURCES: readonly SkillMarketplaceSource[] = [
+  "clawhub",
+  "skillhub",
+  "modelscope",
+  "skillsmp",
+  "well_known",
+];
+
+export function isExternalMarketplaceSource(
+  source: SkillsPageSource,
+): source is SkillMarketplaceSource {
+  return (MARKETPLACE_SOURCES as readonly string[]).includes(source);
+}
+
+export interface SkillMarketSettings {
+  skillsmpApiKey: string;
+  modelscopeApiKey: string;
+  wellKnownSites: string[];
+}
+
+const SKILL_MARKET_SETTINGS_KEY = "agent-party:skill-market-settings:v1";
+
+export const DEFAULT_SKILL_MARKET_SETTINGS: SkillMarketSettings = {
+  skillsmpApiKey: "",
+  modelscopeApiKey: "",
+  wellKnownSites: ["https://skillsmp.com"],
+};
+
+export function loadSkillMarketSettings(): SkillMarketSettings {
+  if (typeof window === "undefined") {
+    return {
+      ...DEFAULT_SKILL_MARKET_SETTINGS,
+      wellKnownSites: [...DEFAULT_SKILL_MARKET_SETTINGS.wellKnownSites],
+    };
+  }
+  try {
+    const raw = window.localStorage.getItem(SKILL_MARKET_SETTINGS_KEY);
+    if (!raw) {
+      return {
+        ...DEFAULT_SKILL_MARKET_SETTINGS,
+        wellKnownSites: [...DEFAULT_SKILL_MARKET_SETTINGS.wellKnownSites],
+      };
+    }
+    const parsed = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) {
+      return { ...DEFAULT_SKILL_MARKET_SETTINGS };
+    }
+    const sites = Array.isArray(parsed.wellKnownSites)
+      ? parsed.wellKnownSites.filter(
+          (s: unknown): s is string => typeof s === "string" && Boolean(s.trim()),
+        )
+      : [...DEFAULT_SKILL_MARKET_SETTINGS.wellKnownSites];
+    return {
+      skillsmpApiKey:
+        typeof parsed.skillsmpApiKey === "string" ? parsed.skillsmpApiKey : "",
+      modelscopeApiKey:
+        typeof parsed.modelscopeApiKey === "string"
+          ? parsed.modelscopeApiKey
+          : "",
+      wellKnownSites: sites,
+    };
+  } catch {
+    return { ...DEFAULT_SKILL_MARKET_SETTINGS };
+  }
+}
+
+export function saveSkillMarketSettings(settings: SkillMarketSettings): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(
+    SKILL_MARKET_SETTINGS_KEY,
+    JSON.stringify(settings),
+  );
+}
 
 type InstallRunner = <T extends { id: string }>(
   install: (firstApp: AppId | null) => Promise<T[]>,
@@ -49,11 +127,17 @@ export interface DiscoverRow {
   repoOwner: string;
   repoName: string;
   installs?: number;
+  version?: string;
+  verified?: boolean;
+  audited?: boolean;
+  marketSource?: string;
   skill: DiscoverableSkill;
+  marketplaceSkill?: MarketplaceSkill;
 }
 
-/** 发现行的文档地址：优先 SKILL.md 所在目录，缺省回落到仓库首页 */
+/** 发现行的文档地址：优先 SKILL.md / 市场详情页，缺省回落到仓库首页 */
 export function discoverDocsUrl(row: DiscoverRow): string | undefined {
+  if (row.marketplaceSkill?.detailUrl) return row.marketplaceSkill.detailUrl;
   if (row.skill.readmeUrl) return row.skill.readmeUrl;
   if (row.repoOwner && row.repoName) {
     return repoWebUrl({

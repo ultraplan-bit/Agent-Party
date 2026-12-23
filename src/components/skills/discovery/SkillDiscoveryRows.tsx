@@ -1,4 +1,11 @@
-import { ChevronRight, Download, ExternalLink, Loader2 } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronRight,
+  Download,
+  ExternalLink,
+  Loader2,
+  ShieldCheck,
+} from "lucide-react";
 import { settingsApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
@@ -16,6 +23,7 @@ export function SkillDiscoveryRows({
   installing,
   failed,
   isSkillsSh,
+  isExternalMarket,
   enabledAppCount,
   sourceLabel,
   ambiguousRowKeys,
@@ -31,6 +39,7 @@ export function SkillDiscoveryRows({
   | "installing"
   | "failed"
   | "isSkillsSh"
+  | "isExternalMarket"
   | "enabledAppCount"
   | "sourceLabel"
   | "ambiguousRowKeys"
@@ -51,6 +60,8 @@ export function SkillDiscoveryRows({
         const line2Id = `sk-d-${index}-line2`;
         const repo = `${row.repoOwner}/${row.repoName}`;
         const docsUrl = discoverDocsUrl(row);
+        const isUnauditedCommunity =
+          isExternalMarket && row.marketSource === "skillsmp" && !row.audited;
         return (
           <li
             key={item.key}
@@ -67,7 +78,48 @@ export function SkillDiscoveryRows({
                 <span className="min-w-0 truncate text-body font-medium">
                   {row.name}
                 </span>
-                {!isSkillsSh && (
+                {isExternalMarket && row.verified && (
+                  <HoverTip
+                    content={t("skillsPage.discover.verifiedBadge", {
+                      defaultValue: "Verified publisher",
+                    })}
+                  >
+                    <ShieldCheck
+                      aria-label={t("skillsPage.discover.verifiedBadge", {
+                        defaultValue: "Verified publisher",
+                      })}
+                      className="h-3.5 w-3.5 shrink-0 text-action-text"
+                    />
+                  </HoverTip>
+                )}
+                {isExternalMarket && row.audited && !row.verified && (
+                  <span className="shrink-0 rounded-full bg-success-soft px-1.5 py-0.5 text-badge text-success-text">
+                    {t("skillsPage.discover.auditedBadge", {
+                      defaultValue: "Audited",
+                    })}
+                  </span>
+                )}
+                {isUnauditedCommunity && (
+                  <HoverTip
+                    content={t("skillsPage.discover.unauditedHint", {
+                      defaultValue:
+                        "Crawled from public GitHub without automated security review.",
+                    })}
+                  >
+                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-subtle px-1.5 py-0.5 text-badge text-fg-3">
+                      <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
+                      {t("skillsPage.discover.unauditedBadge", {
+                        defaultValue: "Unaudited",
+                      })}
+                    </span>
+                  </HoverTip>
+                )}
+                {row.version && (
+                  <span className="shrink-0 font-mono text-badge text-fg-3">
+                    v{row.version.replace(/^v/i, "")}
+                  </span>
+                )}
+                {!isSkillsSh && !isExternalMarket && (
                   <span
                     title={repo}
                     className="min-w-0 shrink truncate font-mono text-caption text-fg-3"
@@ -75,14 +127,24 @@ export function SkillDiscoveryRows({
                     {repo}
                   </span>
                 )}
-                {!isSkillsSh && ambiguousRowKeys.has(row.key) && (
+                {isExternalMarket && row.repoOwner && (
                   <span
-                    title={row.directory}
+                    title={row.repoOwner}
                     className="min-w-0 shrink truncate font-mono text-caption text-fg-3"
                   >
-                    {row.directory}
+                    {row.repoOwner}
                   </span>
                 )}
+                {!isSkillsSh &&
+                  !isExternalMarket &&
+                  ambiguousRowKeys.has(row.key) && (
+                    <span
+                      title={row.directory}
+                      className="min-w-0 shrink truncate font-mono text-caption text-fg-3"
+                    >
+                      {row.directory}
+                    </span>
+                  )}
                 {typeof row.installs === "number" && (
                   <span
                     className="inline-flex shrink-0 items-center gap-0.5 text-caption text-fg-2"
@@ -113,7 +175,8 @@ export function SkillDiscoveryRows({
                     })
                   : isSkillsSh
                     ? `skills.sh · ${repo}`
-                    : row.description}
+                    : row.description ||
+                      (isExternalMarket ? `${row.marketSource} · ${row.directory}` : "")}
               </span>
             </div>
             <div className="flex max-w-[180px] shrink-0 justify-end">
@@ -166,7 +229,7 @@ export function SkillDiscoveryRows({
                   type="button"
                   variant="neutral"
                   size="compact"
-                  disabled={!row.repoOwner}
+                  disabled={!row.marketplaceSkill && !row.repoOwner}
                   aria-label={
                     failure
                       ? t("skillsPage.discover.retryAria", {

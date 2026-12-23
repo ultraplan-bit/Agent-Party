@@ -191,6 +191,74 @@ export interface SkillsShPopularResult {
   fromFallback: boolean;
 }
 
+export type SkillMarketplaceSource =
+  | "clawhub"
+  | "skillhub"
+  | "modelscope"
+  | "skillsmp"
+  | "well_known";
+
+export type SkillDownloadSource =
+  | {
+      kind: "gitRepo";
+      host: string;
+      owner: string;
+      name: string;
+      branch: string;
+      subdir: string;
+    }
+  | {
+      kind: "clawHub";
+      slug: string;
+      version?: string;
+    }
+  | {
+      kind: "archiveUrl";
+      url: string;
+      fallbackUrl?: string;
+      sha256?: string;
+    }
+  | {
+      kind: "singleSkillMd";
+      url: string;
+      sha256?: string;
+    };
+
+export interface MarketplaceSkill {
+  key: string;
+  source: string;
+  name: string;
+  description: string;
+  directory: string;
+  publisher?: string;
+  version?: string;
+  installs?: number;
+  verified: boolean;
+  audited: boolean;
+  detailUrl?: string;
+  digest?: string;
+  download: SkillDownloadSource;
+}
+
+export interface SkillMarketplaceSearchRequest {
+  source: SkillMarketplaceSource;
+  query: string;
+  limit?: number;
+  cursor?: string;
+  forceRefresh?: boolean;
+  wellKnownUrl?: string;
+  apiKey?: string;
+}
+
+export interface SkillMarketplaceSearchResult {
+  skills: MarketplaceSkill[];
+  source: string;
+  query: string;
+  nextCursor?: string;
+  totalCount?: number;
+  attribution?: string;
+}
+
 /** 仓库配置 */
 export interface SkillRepo {
   /**
@@ -349,6 +417,26 @@ export const skillsApi = {
     forceRefresh = false,
   ): Promise<SkillsShPopularResult> {
     return await invoke("get_popular_skills_sh", { forceRefresh });
+  },
+
+  /** 搜索或浏览公共 Skill 市场 / Well-Known 端点 */
+  async searchMarketplace(
+    request: SkillMarketplaceSearchRequest,
+  ): Promise<SkillMarketplaceSearchResult> {
+    return await invoke("search_skill_marketplace", { request });
+  },
+
+  /** 从公共 Skill 市场或 Well-Known 端点安装 Skill */
+  async installMarketplaceSkill(
+    skill: MarketplaceSkill,
+    currentApp: AppId | null,
+    apiKey?: string,
+  ): Promise<InstalledSkill> {
+    return await invoke("install_marketplace_skill", {
+      skill,
+      currentApp,
+      apiKey,
+    });
   },
 
   // ========== 仓库管理 ==========

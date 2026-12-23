@@ -329,6 +329,33 @@ pub async fn get_popular_skills_sh(
     Ok(SkillService::get_popular_skills_sh(force_refresh.unwrap_or(false)).await)
 }
 
+/// 搜索或浏览公共 Skill 市场（ClawHub / Tencent SkillHub / ModelScope / SkillsMP / Well-Known）
+#[tauri::command]
+pub async fn search_skill_marketplace(
+    request: crate::services::skill::SkillMarketplaceSearchRequest,
+) -> Result<crate::services::skill::SkillMarketplaceSearchResult, String> {
+    SkillService::search_marketplace(request)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// 从公共 Skill 市场或 Well-Known 源安装 Skill（支持 ZIP / tar.gz / 单文件 SKILL.md / Git 移交）
+#[tauri::command]
+pub async fn install_marketplace_skill(
+    skill: crate::services::skill::MarketplaceSkill,
+    current_app: Option<String>,
+    api_key: Option<String>,
+    service: State<'_, SkillServiceState>,
+    app_state: State<'_, AppState>,
+) -> Result<InstalledSkill, String> {
+    let app_type = current_app.as_deref().map(parse_app_type).transpose()?;
+    service
+        .0
+        .install_marketplace_skill(&app_state.db, &skill, app_type.as_ref(), api_key.as_deref())
+        .await
+        .map_err(|e| e.to_string())
+}
+
 // ========== 仓库管理命令 ==========
 
 #[tauri::command]

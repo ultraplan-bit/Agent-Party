@@ -33,9 +33,15 @@ mod hashing;
 mod import_apps;
 mod install;
 mod local_metadata;
+mod marketplace;
 mod project_import;
 mod repo;
 mod skills_sh;
+
+pub use marketplace::{
+    MarketplaceSkill, SkillDownloadSource, SkillMarketplaceSearchRequest,
+    SkillMarketplaceSearchResult,
+};
 mod staged_update;
 mod storage;
 mod sync;

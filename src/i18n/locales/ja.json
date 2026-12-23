@@ -3967,7 +3967,22 @@
       "addSuccess": "リポジトリ {{owner}}/{{name}} を追加しました。検出スキル: {{count}} 件",
       "addFailed": "追加に失敗しました",
       "removeSuccess": "リポジトリ {{owner}}/{{name}} を削除しました",
-      "skillCount": "{{count}} 件のスキルを検出"
+      "skillCount": "{{count}} 件のスキルを検出",
+      "recommendedTitle": "おすすめの公式リポジトリ",
+      "recommendedHint": "厳選された公式およびコミュニティの SKILL.md リポジトリをワンクリックで追加できます。",
+      "added": "追加済み",
+      "recommended": {
+        "superpowers": "TDD・体系的デバッグ・計画・サブエージェント開発ワークフロー",
+        "vercelAgentSkills": "Vercel 公式 React / Next.js / Web デザインスキル",
+        "googleSkills": "Google および Google Cloud 公式 Agent Skills コレクション",
+        "huggingfaceSkills": "Hugging Face Hub CLI・データセット・学習・評価ワークフロー",
+        "trailofbitsSkills": "セキュリティ研究・脆弱性監査・スマートコントラクト分析",
+        "expoSkills": "Expo & React Native 公式アプリ構成・ルーティング・UI スキル",
+        "cloudflareSkills": "Cloudflare Workers・Agents SDK・Durable Objects・R2・D1 スキル",
+        "microsoftSkills": "Azure SDK および Microsoft AI Foundry 多言語公式スキル集",
+        "supabaseSkills": "Supabase プラットフォームと PostgreSQL パフォーマンス最適化"
+      },
+      "addRecommendedAria": "{{repo}} を追加"
     },
     "search": "スキルを検索",
     "searchPlaceholder": "スキル名またはリポジトリで検索...",
@@ -5459,7 +5474,31 @@
       "registrySearchSubmit": "検索",
       "registryLoading": "公式 MCP Registry から読み込み中...",
       "registryError": "公式 MCP Registry に接続できませんでした。ネットワークやプロキシを確認して再試行してください。",
-      "registryEmpty": "公式 MCP Registry に一致するサーバーが見つかりませんでした。"
+      "registryEmpty": "公式 MCP Registry に一致するサーバーが見つかりませんでした。",
+      "registrySourceAria": "MCP レジストリプロバイダー",
+      "registrySources": {
+        "official": "公式 v0.1",
+        "github": "GitHub",
+        "modelscope": "ModelScope",
+        "docker": "Docker",
+        "smithery": "Smithery",
+        "glama": "Glama",
+        "custom": "カスタム v0.1"
+      },
+      "poweredBy": "提供元: {{source}}",
+      "marketSettings": "市場設定",
+      "marketSettingsTitle": "オンライン MCP 市場設定",
+      "marketSettingsDescription": "任意の API キー（ローカルのみ保存）やカスタム MCP Generic Registry v0.1 サブレジストリを設定します。",
+      "marketSettingsSaved": "市場設定を保存しました",
+      "configureMarket": "市場を設定",
+      "customSubregistryUrl": "カスタム v0.1 サブレジストリ URL",
+      "customSubregistryHeaders": "カスタムヘッダー（JSON・任意）",
+      "fillPulseMcpTemplate": "PulseMCP テンプレートを使用",
+      "glamaKeyRequired": "Glama MCP ディレクトリには個人 API キー（BYOK）が必要です。市場設定でキーを設定してください。",
+      "customUrlRequired": "市場設定で MCP Generic Registry v0.1 互換のサブレジストリ URL を入力してください。",
+      "detailLoadedOnInstall": "インストールをクリックすると設定が取得されます。",
+      "resolveFailed": "サーバー設定の取得に失敗しました: {{error}}",
+      "viewOnGlama": "Glama で表示"
     }
   },
   "skillsPage": {
@@ -5595,7 +5634,23 @@
       "showAll": "すべて表示",
       "onlyUninstalled": "未インストールのみ",
       "skillsShFallbackTitle": "内蔵の人気スキル一覧を表示しています",
-      "skillsShFallbackBody": "skills.sh の最新ランキングを取得できませんでした。このままインストールするか、Enter で検索できます。"
+      "skillsShFallbackBody": "skills.sh の最新ランキングを取得できませんでした。このままインストールするか、Enter で検索できます。",
+      "sourceModelScope": "ModelScope",
+      "apiKey": "API キー",
+      "marketSearchPlaceholder": "キーワードを入力して Enter で検索",
+      "skillsmpPlaceholder": "2 文字以上入力して Enter で SkillsMP を検索",
+      "skillsmpHint": "2 文字以上入力して Enter を押すと SkillsMP を検索します。",
+      "marketError": "マーケットの読み込みに失敗しました",
+      "wellKnownUrlAria": "Well-Known agent-skills ドメインまたは URL",
+      "wellKnownLoad": "検出",
+      "wellKnownEmptyTitle": "/.well-known/agent-skills/index.json からスキルを検出",
+      "wellKnownEmptyBody": "HTTPS ドメインまたはインデックス URL を入力すると、SHA-256 検証済みスキル（Cloudflare RFC 0.2.0）を検出します。",
+      "verifiedBadge": "認証済み公開者",
+      "auditedBadge": "監査済み",
+      "unauditedBadge": "未監査",
+      "unauditedHint": "公開 GitHub から自動収集されたスキルで、自動セキュリティ審査は行われていません。",
+      "marketSettingsTitle": "Skill マーケット API キー設定",
+      "marketSettingsDescription": "レート制限の引き上げや認証付きダウンロード用の任意 API キー（ローカルのみ保存）。"
     },
     "repos": {
       "buttonAll": "ソース：すべて",

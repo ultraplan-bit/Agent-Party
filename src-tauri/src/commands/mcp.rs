@@ -51,16 +51,53 @@ pub async fn scan_mcp_repo(
         .map_err(|error| error.to_string())
 }
 
-/// Search or browse the official MCP Registry (and resolve GitHub Python / PyPI MCP URLs).
+/// Search or browse MCP Registries (Official v0.1, GitHub, ModelScope, Docker Catalog,
+/// Smithery, Glama, or Custom v0.1 Subregistry) and resolve direct GitHub/PyPI/npm URLs.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn search_mcp_registry(
     query: String,
     limit: Option<usize>,
     force_refresh: Option<bool>,
+    source: Option<String>,
+    cursor: Option<String>,
+    custom_url: Option<String>,
+    api_key: Option<String>,
+    custom_headers: Option<std::collections::HashMap<String, String>>,
 ) -> Result<crate::services::mcp_registry::McpRegistrySearchResult, String> {
-    crate::services::mcp_registry::search_registry(&query, limit, force_refresh.unwrap_or(false))
-        .await
-        .map_err(|error| error.to_string())
+    crate::services::mcp_registry::search_registry_with_request(
+        crate::services::mcp_registry::McpRegistrySearchRequest {
+            source,
+            query,
+            limit,
+            cursor,
+            force_refresh: force_refresh.unwrap_or(false),
+            custom_url,
+            api_key,
+            custom_headers,
+        },
+    )
+    .await
+    .map_err(|error| error.to_string())
+}
+
+/// Resolve full runnable configuration for registry entries that require a detail fetch
+/// (e.g. ModelScope `server_config` / `env_schema` or Smithery `connections`).
+#[tauri::command]
+pub async fn resolve_mcp_registry_entry(
+    source: String,
+    registry_id: String,
+    api_key: Option<String>,
+) -> Result<crate::services::mcp_registry::McpRegistryEntry, String> {
+    crate::services::mcp_registry::resolve_registry_entry(
+        crate::services::mcp_registry::McpRegistryResolveRequest {
+            source,
+            registry_id,
+            api_key,
+        },
+    )
+    .await
+    .map_err(|error| error.to_string())
 }
 
 /// 获取所有 MCP 服务器（统一结构）

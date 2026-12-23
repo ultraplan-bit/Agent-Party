@@ -106,6 +106,7 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::get_mcp_servers,
         commands::scan_mcp_repo,
         commands::search_mcp_registry,
+        commands::resolve_mcp_registry_entry,
         commands::get_unreadable_mcp_servers,
         commands::start_mcp_connectivity_checks,
         commands::cancel_mcp_connectivity_checks,
@@ -235,6 +236,8 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::open_skill_dir,
         commands::search_skills_sh,
         commands::get_popular_skills_sh,
+        commands::search_skill_marketplace,
+        commands::install_marketplace_skill,
         // Skill repository management
         commands::get_skill_repos,
         commands::add_skill_repo,

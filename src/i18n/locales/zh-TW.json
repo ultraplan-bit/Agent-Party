@@ -3967,7 +3967,22 @@
       "addSuccess": "儲存庫 {{owner}}/{{name}} 已新增，識別到 {{count}} 個技能",
       "addFailed": "新增失敗",
       "removeSuccess": "儲存庫 {{owner}}/{{name}} 已刪除",
-      "skillCount": "識別到 {{count}} 個技能"
+      "skillCount": "識別到 {{count}} 個技能",
+      "recommendedTitle": "推薦官方倉庫",
+      "recommendedHint": "依需求一鍵加入精選官方與社群 SKILL.md 倉庫。",
+      "added": "已加入",
+      "recommended": {
+        "superpowers": "TDD、系統化除錯、計畫驅動與多代理工程工作流",
+        "vercelAgentSkills": "Vercel 官方 React、Next.js、網頁設計與效能最佳化技能",
+        "googleSkills": "Google 與 Google Cloud 官方 Agent Skills 集合",
+        "huggingfaceSkills": "Hugging Face Hub、資料集、模型訓練與評測工作流",
+        "trailofbitsSkills": "資安研究、漏洞稽核與智慧合約分析技能",
+        "expoSkills": "Expo 與 React Native 應用架構、路由與原生 UI 官方技能",
+        "cloudflareSkills": "Cloudflare Workers、Agents SDK、R2 與 D1 開發技能",
+        "microsoftSkills": "Azure SDK 與 Microsoft AI Foundry 多語言官方技能庫",
+        "supabaseSkills": "Supabase 平台與 PostgreSQL 查詢效能最佳實踐"
+      },
+      "addRecommendedAria": "加入 {{repo}}"
     },
     "search": "搜尋技能",
     "searchPlaceholder": "搜尋技能名稱或儲存庫名稱...",
@@ -5459,7 +5474,31 @@
       "registrySearchSubmit": "搜尋",
       "registryLoading": "正在從官方 MCP Registry 載入...",
       "registryError": "無法連線到官方 MCP Registry，請檢查網路或代理設定後重試。",
-      "registryEmpty": "官方 MCP Registry 中沒有符合的伺服器。"
+      "registryEmpty": "官方 MCP Registry 中沒有符合的伺服器。",
+      "registrySourceAria": "MCP 線上市場來源",
+      "registrySources": {
+        "official": "官方 v0.1",
+        "github": "GitHub",
+        "modelscope": "魔搭廣場",
+        "docker": "Docker",
+        "smithery": "Smithery",
+        "glama": "Glama",
+        "custom": "自訂 v0.1"
+      },
+      "poweredBy": "資料來源：{{source}}",
+      "marketSettings": "市場設定",
+      "marketSettingsTitle": "線上 MCP 市場設定",
+      "marketSettingsDescription": "設定選用的個人 API Key（僅儲存於本機），或填入任何相容 MCP Registry v0.1 規範的自訂子市場。",
+      "marketSettingsSaved": "市場設定已儲存",
+      "configureMarket": "前往設定市場",
+      "customSubregistryUrl": "自訂 v0.1 Subregistry 網址",
+      "customSubregistryHeaders": "自訂標頭（JSON，選用）",
+      "fillPulseMcpTemplate": "填入 PulseMCP 範本",
+      "glamaKeyRequired": "Glama MCP 目錄需要個人 API Key（BYOK）。請在市場設定中填入你的 Glama Key 後瀏覽與搜尋。",
+      "customUrlRequired": "請在市場設定中填入相容 MCP Generic Registry v0.1 的子市場網址（例如 PulseMCP 或企業私有市場）。",
+      "detailLoadedOnInstall": "點擊安裝時將自動取得完整執行設定與所需環境變數。",
+      "resolveFailed": "取得伺服器設定失敗：{{error}}",
+      "viewOnGlama": "在 Glama 檢視"
     }
   },
   "skillsPage": {
@@ -5595,7 +5634,23 @@
       "showAll": "顯示全部",
       "onlyUninstalled": "只看未安裝",
       "skillsShFallbackTitle": "已顯示內建熱門 Skill 快照",
-      "skillsShFallbackBody": "暫時無法即時取得 skills.sh 熱門榜，仍可正常安裝或按 Enter 進行全站搜尋。"
+      "skillsShFallbackBody": "暫時無法即時取得 skills.sh 熱門榜，仍可正常安裝或按 Enter 進行全站搜尋。",
+      "sourceModelScope": "魔搭",
+      "apiKey": "API Key",
+      "marketSearchPlaceholder": "輸入關鍵字後按 Enter 搜尋市場",
+      "skillsmpPlaceholder": "至少 2 個字，按 Enter 搜尋 SkillsMP",
+      "skillsmpHint": "在上方輸入至少 2 個字並按 Enter，搜尋 SkillsMP（450 萬+ 公開 GitHub 技能）。",
+      "marketError": "市場載入失敗",
+      "wellKnownUrlAria": "Well-Known agent-skills 網域或網址",
+      "wellKnownLoad": "探索",
+      "wellKnownEmptyTitle": "透過 /.well-known/agent-skills/index.json 探索技能",
+      "wellKnownEmptyBody": "在上方輸入任何 HTTPS 網域或索引網址，依 Cloudflare RFC 0.2.0 探索並驗證 SHA-256 技能。",
+      "verifiedBadge": "認證發布者",
+      "auditedBadge": "安全稽核",
+      "unauditedBadge": "未稽核",
+      "unauditedHint": "自動擷取自公開 GitHub 倉庫，未經自動化安全掃描。",
+      "marketSettingsTitle": "Skill 市場 API Key 設定",
+      "marketSettingsDescription": "選用設定個人 API Key（僅儲存於本機），以提升限額或存取授權資源。"
     },
     "repos": {
       "buttonAll": "來源：全部",

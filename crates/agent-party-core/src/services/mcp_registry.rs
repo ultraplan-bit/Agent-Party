@@ -1,24 +1,39 @@
-//! Official MCP Registry search & GitHub/PyPI MCP resolution.
+//! Multi-source MCP Registry & Direct Package Resolution.
 //!
-//! Fetches active servers from `https://registry.modelcontextprotocol.io/v0/servers`,
-//! converts remote HTTP/SSE and npm/PyPI/OCI stdio packages into ready-to-install specs,
+//! Supported online MCP sources:
+//! - `official`: Official MCP Registry v0.1 (`https://registry.modelcontextprotocol.io/v0.1/servers`)
+//! - `github`: GitHub MCP Registry v0.1 (`https://api.mcp.github.com/v0.1/servers`)
+//! - `modelscope`: ModelScope MCP Marketplace (`https://www.modelscope.cn/openapi/v1/mcp/servers`)
+//! - `docker`: Official Docker MCP Catalog (`https://desktop.docker.com/mcp/catalog/v2/catalog.yaml`)
+//! - `smithery`: Smithery MCP Registry (`https://registry.smithery.ai/servers`)
+//! - `glama`: Glama MCP Directory (`https://glama.ai/api/mcp/v1`, BYOK API key required)
+//! - `custom`: Any MCP Generic Registry v0.1 compatible subregistry (including PulseMCP & private hubs)
+//!
+//! Also resolves direct GitHub (Python / Node.js), PyPI, and npm URLs/package names,
 //! and applies a strict Docker runtime option allowlist (inspired by yetone/magpie, MIT).
+
+mod direct_resolve;
+mod docker;
+mod glama;
+mod modelscope;
+mod official;
+mod smithery;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result};
+use anyhow::{anyhow, Result};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::Value;
 use url::Url;
 
-const REGISTRY_API_URL: &str = "https://registry.modelcontextprotocol.io/v0/servers";
-const PYPI_API_URL: &str = "https://pypi.org/pypi";
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(12);
-const DEFAULT_LIMIT: usize = 60;
-const MAX_LIMIT: usize = 100;
+use official::{RegistryArg, RegistryPackage};
+
+pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(12);
+pub(crate) const DEFAULT_LIMIT: usize = 60;
+pub(crate) const MAX_LIMIT: usize = 100;
 const POPULAR_CACHE_TTL: Duration = Duration::from_secs(15 * 60);
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -39,6 +54,8 @@ pub struct McpRegistryEntry {
     pub id: String,
     pub registry_id: String,
     pub name: String,
+    #[serde(default = "default_source")]
+    pub source: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub publisher: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -55,6 +72,43 @@ pub struct McpRegistryEntry {
     pub homepage: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repo_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attribution_url: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub verified: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub needs_detail: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage_count: Option<u64>,
+}
+
+fn default_source() -> String {
+    "official".to_string()
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpRegistrySearchRequest {
+    #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default)]
+    pub query: String,
+    #[serde(default)]
+    pub limit: Option<usize>,
+    #[serde(default)]
+    pub cursor: Option<String>,
+    #[serde(default)]
+    pub force_refresh: bool,
+    #[serde(default)]
+    pub custom_url: Option<String>,
+    #[serde(default)]
+    pub api_key: Option<String>,
+    #[serde(default)]
+    pub custom_headers: Option<HashMap<String, String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -62,131 +116,35 @@ pub struct McpRegistryEntry {
 pub struct McpRegistrySearchResult {
     pub entries: Vec<McpRegistryEntry>,
     pub query: String,
+    #[serde(default = "default_source")]
+    pub source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attribution: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
-struct RegistryApiResponse {
-    #[serde(default)]
-    servers: Vec<RegistryApiItem>,
-}
-
-#[derive(Debug, Deserialize)]
-struct RegistryApiItem {
-    server: RegistryServer,
-    #[serde(rename = "_meta", default)]
-    meta: HashMap<String, RegistryMeta>,
-}
-
-#[derive(Debug, Deserialize)]
-struct RegistryMeta {
-    #[serde(default)]
-    status: String,
-}
-
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RegistryServer {
-    name: String,
+pub struct McpRegistryResolveRequest {
+    pub source: String,
+    pub registry_id: String,
     #[serde(default)]
-    title: String,
-    #[serde(default)]
-    description: String,
-    #[serde(default)]
-    website_url: String,
-    #[serde(default)]
-    repository: RegistryRepo,
-    #[serde(default)]
-    icons: Vec<RegistryIcon>,
-    #[serde(default)]
-    remotes: Vec<RegistryRemote>,
-    #[serde(default)]
-    packages: Vec<RegistryPackage>,
-}
-
-#[derive(Debug, Default, Deserialize)]
-struct RegistryRepo {
-    #[serde(default)]
-    url: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct RegistryIcon {}
-
-#[derive(Debug, Deserialize)]
-struct RegistryRemote {
-    #[serde(rename = "type", default)]
-    transport_type: String,
-    #[serde(default)]
-    url: String,
-    #[serde(default)]
-    headers: Vec<RegistryVar>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RegistryPackage {
-    #[serde(default)]
-    registry_type: String,
-    #[serde(default)]
-    identifier: String,
-    #[serde(default)]
-    transport: RegistryTransport,
-    #[serde(default)]
-    environment_variables: Vec<RegistryVar>,
-    #[serde(default)]
-    runtime_arguments: Vec<RegistryArg>,
-    #[serde(default)]
-    package_arguments: Vec<RegistryArg>,
-}
-
-#[derive(Debug, Default, Deserialize)]
-struct RegistryTransport {
-    #[serde(rename = "type", default)]
-    transport_type: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RegistryVar {
-    #[serde(default)]
-    name: String,
-    #[serde(default)]
-    value: String,
-    #[serde(default)]
-    description: String,
-    #[serde(default)]
-    is_required: bool,
-    #[serde(default)]
-    is_secret: bool,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RegistryArg {
-    #[serde(rename = "type", default)]
-    arg_type: String,
-    #[serde(default)]
-    name: String,
-    #[serde(default)]
-    value: String,
-    #[serde(default)]
-    default: String,
-    #[serde(default)]
-    is_required: bool,
+    pub api_key: Option<String>,
 }
 
 struct CachedBrowse {
     fetched_at: Instant,
-    entries: Vec<McpRegistryEntry>,
+    result: McpRegistrySearchResult,
 }
 
-static BROWSE_CACHE: OnceLock<Mutex<Option<CachedBrowse>>> = OnceLock::new();
+static BROWSE_CACHE: OnceLock<Mutex<HashMap<String, CachedBrowse>>> = OnceLock::new();
 
-fn browse_cache() -> &'static Mutex<Option<CachedBrowse>> {
-    BROWSE_CACHE.get_or_init(|| Mutex::new(None))
+fn browse_cache() -> &'static Mutex<HashMap<String, CachedBrowse>> {
+    BROWSE_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn placeholder_re() -> &'static Regex {
+pub(crate) fn placeholder_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"\{[^{}]+\}").expect("valid placeholder regex"))
 }
@@ -201,18 +159,6 @@ fn volume_name_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$").expect("valid volume regex"))
 }
 
-fn pypi_name_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._-]*$").expect("valid pypi regex"))
-}
-
-fn gh_repo_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+$").expect("valid repo regex")
-    })
-}
-
 fn env_block_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r#""env"\s*:\s*\{"#).expect("valid env block regex"))
@@ -223,74 +169,179 @@ fn env_key_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"^[A-Z][A-Z0-9_]*$").expect("valid env key regex"))
 }
 
-fn secret_key_re() -> &'static Regex {
+pub(crate) fn secret_key_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH").expect("valid secret regex")
     })
 }
 
-/// Search or browse the official MCP Registry (and optionally resolve GitHub Python / PyPI URLs).
+/// Backward-compatible entry point searching the official MCP Registry.
 pub async fn search_registry(
     query: &str,
     limit: Option<usize>,
     force_refresh: bool,
 ) -> Result<McpRegistrySearchResult> {
-    let trimmed = query.trim();
-    let limit = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
+    search_registry_with_request(McpRegistrySearchRequest {
+        source: Some("official".to_string()),
+        query: query.to_string(),
+        limit,
+        cursor: None,
+        force_refresh,
+        custom_url: None,
+        api_key: None,
+        custom_headers: None,
+    })
+    .await
+}
 
-    if trimmed.is_empty() && !force_refresh {
+/// Search or browse any supported MCP Registry source (plus direct GitHub/PyPI/npm resolution).
+pub async fn search_registry_with_request(
+    req: McpRegistrySearchRequest,
+) -> Result<McpRegistrySearchResult> {
+    let source = req
+        .source
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("official")
+        .to_ascii_lowercase();
+    let trimmed = req.query.trim();
+    let limit = req.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
+    let cursor = req.cursor.as_deref().map(str::trim).filter(|c| !c.is_empty());
+
+    let can_cache = trimmed.is_empty()
+        && cursor.is_none()
+        && matches!(source.as_str(), "official" | "github" | "modelscope");
+    if can_cache && !req.force_refresh {
         if let Ok(guard) = browse_cache().lock() {
-            if let Some(cached) = guard.as_ref() {
+            if let Some(cached) = guard.get(&source) {
                 if cached.fetched_at.elapsed() < POPULAR_CACHE_TTL {
-                    return Ok(McpRegistrySearchResult {
-                        entries: cached.entries.iter().take(limit).cloned().collect(),
-                        query: String::new(),
-                    });
+                    let mut out = cached.result.clone();
+                    out.entries.truncate(limit);
+                    return Ok(out);
                 }
             }
         }
     }
 
-    // Direct GitHub subdirectory or PyPI URL/package resolution when appropriate.
+    // Direct GitHub (Python/Node), PyPI, or npm URL resolution when query looks like a direct link.
     let mut direct_entry: Option<McpRegistryEntry> = None;
     let mut registry_query = trimmed.to_string();
-    if let Some(repo_at) = parse_github_repo_at(trimmed) {
-        if let Some(entry) = resolve_github_python_mcp(&repo_at).await {
-            direct_entry = Some(entry);
+    if cursor.is_none() && !trimmed.is_empty() {
+        if let Some(repo_at) = direct_resolve::parse_github_repo_at(trimmed) {
+            direct_entry = direct_resolve::resolve_github_mcp(&repo_at).await;
+            registry_query = repo_at
+                .repo
+                .rsplit('/')
+                .next()
+                .unwrap_or(trimmed)
+                .to_string();
+        } else if let Some(pkg) = direct_resolve::parse_pypi_project_url(trimmed) {
+            direct_entry = direct_resolve::resolve_pypi_mcp(&pkg).await;
+            registry_query = pkg;
+        } else if let Some(pkg) = direct_resolve::parse_npm_package_url(trimmed) {
+            direct_entry = direct_resolve::resolve_npm_mcp(&pkg).await;
+            registry_query = pkg;
         }
-        registry_query = repo_at
-            .repo
-            .rsplit('/')
-            .next()
-            .unwrap_or(trimmed)
-            .to_string();
-    } else if let Some(pkg) = parse_pypi_project_url(trimmed) {
-        if let Some(entry) = resolve_pypi_mcp(&pkg).await {
-            direct_entry = Some(entry);
-        }
-        registry_query = pkg;
     }
 
-    let registry_res = fetch_registry_entries(&registry_query, limit).await;
+    let source_res = match source.as_str() {
+        "official" => {
+            official::fetch_v01_registry(
+                official::OFFICIAL_REGISTRY_API_URL,
+                "official",
+                &registry_query,
+                limit,
+                cursor,
+                None,
+                None,
+                true,
+            )
+            .await
+        }
+        "github" => {
+            let token = req
+                .api_key
+                .as_deref()
+                .map(str::trim)
+                .filter(|t| !t.is_empty())
+                .map(str::to_string)
+                .or_else(|| {
+                    crate::services::skill_repo_tokens::RepoTokenStore::system()
+                        .get("github.com")
+                        .ok()
+                        .flatten()
+                });
+            official::fetch_v01_registry(
+                official::GITHUB_REGISTRY_API_URL,
+                "github",
+                &registry_query,
+                limit,
+                cursor,
+                token.as_deref(),
+                None,
+                false,
+            )
+            .await
+        }
+        "modelscope" => {
+            modelscope::search(&registry_query, limit, cursor, req.api_key.as_deref()).await
+        }
+        "docker" => docker::search(&registry_query, limit, cursor, req.force_refresh).await,
+        "smithery" => {
+            smithery::search(&registry_query, limit, cursor, req.api_key.as_deref()).await
+        }
+        "glama" => glama::search(&registry_query, limit, cursor, req.api_key.as_deref()).await,
+        "custom" => {
+            let custom_url = req
+                .custom_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|u| !u.is_empty())
+                .ok_or_else(|| anyhow!("Custom MCP Registry URL is required"))?;
+            official::fetch_v01_registry(
+                custom_url,
+                "custom",
+                &registry_query,
+                limit,
+                cursor,
+                req.api_key.as_deref(),
+                req.custom_headers.as_ref(),
+                true,
+            )
+            .await
+        }
+        other => Err(anyhow!("Unsupported MCP Registry source: {other}")),
+    };
 
-    let mut entries = match registry_res {
-        Ok(list) => list,
+    let mut result = match source_res {
+        Ok(res) => res,
         Err(err) => {
             if let Some(entry) = direct_entry {
                 return Ok(McpRegistrySearchResult {
                     entries: vec![entry],
                     query: trimmed.to_string(),
+                    source,
+                    next_cursor: None,
+                    attribution: None,
                 });
             }
             return Err(err);
         }
     };
 
-    // Fallback to PyPI lookup for single package-like MCP queries not found in registry.
-    if direct_entry.is_none() && looks_like_pypi_mcp_package(trimmed) {
-        if let Some(pkg_entry) = resolve_pypi_mcp(trimmed).await {
-            let duplicate = entries.iter().any(|e| {
+    // Fallback direct PyPI / npm package lookup when query looks like a package name on first page.
+    if direct_entry.is_none() && cursor.is_none() && !trimmed.is_empty() {
+        let mut fallback: Option<McpRegistryEntry> = None;
+        if direct_resolve::looks_like_npm_mcp_package(trimmed) {
+            fallback = direct_resolve::resolve_npm_mcp(trimmed).await;
+        }
+        if fallback.is_none() && direct_resolve::looks_like_pypi_mcp_package(trimmed) {
+            fallback = direct_resolve::resolve_pypi_mcp(trimmed).await;
+        }
+        if let Some(pkg_entry) = fallback {
+            let duplicate = result.entries.iter().any(|e| {
                 e.id.eq_ignore_ascii_case(&pkg_entry.id)
                     || e.name.eq_ignore_ascii_case(&pkg_entry.name)
             });
@@ -302,236 +353,45 @@ pub async fn search_registry(
 
     if let Some(entry) = direct_entry {
         let key = server_dedup_key(&entry.server);
-        entries.retain(|existing| server_dedup_key(&existing.server) != key);
-        entries.insert(0, entry);
+        result
+            .entries
+            .retain(|existing| server_dedup_key(&existing.server) != key);
+        result.entries.insert(0, entry);
     }
 
-    entries.truncate(limit);
+    result.entries.truncate(limit);
+    result.query = trimmed.to_string();
 
-    if trimmed.is_empty() {
+    if can_cache {
         if let Ok(mut guard) = browse_cache().lock() {
-            *guard = Some(CachedBrowse {
-                fetched_at: Instant::now(),
-                entries: entries.clone(),
-            });
-        }
-    }
-
-    Ok(McpRegistrySearchResult {
-        entries,
-        query: trimmed.to_string(),
-    })
-}
-
-async fn fetch_registry_entries(query: &str, limit: usize) -> Result<Vec<McpRegistryEntry>> {
-    let fetch_limit = limit.clamp(DEFAULT_LIMIT, MAX_LIMIT).to_string();
-    let mut params: Vec<(&str, &str)> = vec![("limit", &fetch_limit), ("version", "latest")];
-    if !query.is_empty() {
-        params.push(("search", query));
-    }
-    let url = Url::parse_with_params(REGISTRY_API_URL, &params)
-        .context("Failed to construct MCP Registry URL")?;
-
-    let client = crate::proxy::http_client::get();
-    let body = client
-        .get(url)
-        .header("Accept", "application/json")
-        .timeout(REQUEST_TIMEOUT)
-        .send()
-        .await
-        .context("Failed to connect to the official MCP Registry")?
-        .error_for_status()
-        .context("Official MCP Registry returned an error status")?
-        .json::<RegistryApiResponse>()
-        .await
-        .context("Failed to parse MCP Registry response")?;
-
-    Ok(convert_registry_response(body, query))
-}
-
-fn convert_registry_response(body: RegistryApiResponse, query: &str) -> Vec<McpRegistryEntry> {
-    let q_lower = query.trim().to_lowercase();
-    let mut seen_keys = HashSet::new();
-    let mut scored: Vec<(i32, McpRegistryEntry)> = Vec::new();
-
-    for item in body.servers {
-        if let Some(meta) = item.meta.get("io.modelcontextprotocol.registry/official") {
-            if !meta.status.is_empty() && meta.status != "active" {
-                continue;
-            }
-        }
-        let Some(entry) = from_registry_server(&item.server) else {
-            continue;
-        };
-        let key = server_dedup_key(&entry.server);
-        if key.is_empty() || !seen_keys.insert(key) {
-            continue;
-        }
-        let score = score_registry_entry(&item.server, &entry, &q_lower);
-        scored.push((score, entry));
-    }
-
-    scored.sort_by_key(|b| std::cmp::Reverse(b.0));
-    scored.into_iter().map(|(_, entry)| entry).collect()
-}
-
-fn score_registry_entry(server: &RegistryServer, entry: &McpRegistryEntry, q_lower: &str) -> i32 {
-    let mut score = 0;
-    if !q_lower.is_empty() {
-        let short = server
-            .name
-            .rsplit('/')
-            .next()
-            .unwrap_or(&server.name)
-            .to_lowercase();
-        let title_lower = server.title.to_lowercase();
-        if entry.id == q_lower || title_lower == q_lower || short == q_lower {
-            score += 100;
-        } else if short.contains(q_lower) {
-            score += 40;
-        }
-        if title_lower.contains(q_lower) {
-            score += 20;
-        }
-        if server.description.to_lowercase().contains(q_lower) {
-            score += 10;
-        }
-    }
-    if !server.icons.is_empty() {
-        score += 8;
-    }
-    if !server.repository.url.is_empty() {
-        score += 5;
-    }
-    if server.name.starts_with("ai.smithery/") {
-        score -= 60;
-    }
-    score
-}
-
-fn from_registry_server(server: &RegistryServer) -> Option<McpRegistryEntry> {
-    let id = short_name(&server.name);
-    let display_name = if server.title.trim().is_empty() {
-        id.clone()
-    } else {
-        server.title.trim().to_string()
-    };
-    let description = non_empty_trimmed(&server.description);
-    let repo_url = non_empty_trimmed(&server.repository.url).filter(|u| is_http_url(u));
-    let homepage = non_empty_trimmed(&server.website_url)
-        .filter(|u| is_http_url(u))
-        .or_else(|| repo_url.clone());
-
-    let publisher = extract_publisher(server);
-
-    // 1. Prefer HTTPS remote servers (streamable-http first, then sse).
-    for (want_type, mapped_transport) in [("streamable-http", "http"), ("sse", "sse")] {
-        for remote in &server.remotes {
-            if remote.transport_type != want_type
-                || remote.url.contains('{')
-                || !remote.url.starts_with("https://")
-            {
-                continue;
-            }
-            let mut static_headers = Map::new();
-            let mut required_headers = Vec::new();
-
-            for header in &remote.headers {
-                let key = header.name.trim();
-                if key.is_empty() {
-                    continue;
-                }
-                if !header.value.is_empty() && !placeholder_re().is_match(&header.value) {
-                    static_headers.insert(key.to_string(), Value::String(header.value.clone()));
-                } else if header.is_required || header.is_secret {
-                    required_headers.push(McpRegistryInput {
-                        key: key.to_string(),
-                        description: non_empty_trimmed(&header.description),
-                        secret: header.is_secret,
-                        required: header.is_required,
-                        placeholder: non_empty_trimmed(&header.value)
-                            .filter(|v| placeholder_re().is_match(v)),
-                    });
-                }
-            }
-
-            let mut spec = Map::new();
-            spec.insert(
-                "type".to_string(),
-                Value::String(mapped_transport.to_string()),
+            guard.insert(
+                source,
+                CachedBrowse {
+                    fetched_at: Instant::now(),
+                    result: result.clone(),
+                },
             );
-            spec.insert("url".to_string(), Value::String(remote.url.clone()));
-            if !static_headers.is_empty() {
-                spec.insert("headers".to_string(), Value::Object(static_headers));
-            }
-
-            return Some(McpRegistryEntry {
-                id,
-                registry_id: server.name.clone(),
-                name: display_name,
-                publisher,
-                description,
-                transport: mapped_transport.to_string(),
-                runtime: None,
-                server: Value::Object(spec),
-                required_env: Vec::new(),
-                required_headers,
-                homepage,
-                repo_url,
-            });
         }
     }
 
-    // 2. Fall back to stdio packages (npm, pypi, oci).
-    for want_registry in ["npm", "pypi", "oci"] {
-        for pkg in &server.packages {
-            if pkg.registry_type != want_registry || pkg.identifier.trim().is_empty() {
-                continue;
-            }
-            if !pkg.transport.transport_type.is_empty() && pkg.transport.transport_type != "stdio" {
-                continue;
-            }
-            let Some((cmd, args)) = build_package_launch(pkg) else {
-                continue;
-            };
-            let required_env: Vec<McpRegistryInput> = pkg
-                .environment_variables
-                .iter()
-                .filter(|env| !env.name.trim().is_empty() && (env.is_required || env.is_secret))
-                .map(|env| McpRegistryInput {
-                    key: env.name.trim().to_string(),
-                    description: non_empty_trimmed(&env.description),
-                    secret: env.is_secret,
-                    required: env.is_required,
-                    placeholder: None,
-                })
-                .collect();
-
-            let spec = json!({
-                "type": "stdio",
-                "command": cmd,
-                "args": args,
-            });
-
-            return Some(McpRegistryEntry {
-                id,
-                registry_id: server.name.clone(),
-                name: display_name,
-                publisher,
-                description,
-                transport: "stdio".to_string(),
-                runtime: Some(cmd),
-                server: spec,
-                required_env,
-                required_headers: Vec::new(),
-                homepage,
-                repo_url,
-            });
-        }
-    }
-
-    None
+    Ok(result)
 }
+
+/// Resolve full runnable configuration for entries that require a detail fetch before install
+/// (e.g. ModelScope `server_config` / `env_schema` or Smithery `connections`).
+pub async fn resolve_registry_entry(req: McpRegistryResolveRequest) -> Result<McpRegistryEntry> {
+    match req.source.trim().to_ascii_lowercase().as_str() {
+        "modelscope" => {
+            modelscope::resolve_detail(&req.registry_id, req.api_key.as_deref()).await
+        }
+        "smithery" => smithery::resolve_detail(&req.registry_id, req.api_key.as_deref()).await,
+        other => Err(anyhow!(
+            "Source '{other}' does not require separate detail resolution"
+        )),
+    }
+}
+
+// ───────────────────── Package Launch & Docker Allowlist ─────────────────────
 
 fn build_package_launch(pkg: &RegistryPackage) -> Option<(String, Vec<String>)> {
     let mut rt_all = Vec::new();
@@ -912,329 +772,9 @@ fn safe_docker_mount(v: &str) -> bool {
     matches!(mount_type.as_str(), "volume" | "tmpfs")
 }
 
-// ───────────────────── GitHub Python / PyPI Direct Resolution ─────────────────────
+// ───────────────────────────── Shared Helpers ─────────────────────────────
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct GithubRepoAt {
-    repo: String,
-    git_ref: String,
-    subpath: String,
-}
-
-impl GithubRepoAt {
-    fn git_url(&self) -> String {
-        let mut out = format!("git+https://github.com/{}", self.repo);
-        if !self.git_ref.is_empty() {
-            out.push('@');
-            out.push_str(&self.git_ref);
-        }
-        if !self.subpath.is_empty() {
-            out.push_str("#subdirectory=");
-            out.push_str(&self.subpath);
-        }
-        out
-    }
-
-    fn raw_url(&self, file_name: &str) -> String {
-        let branch = if self.git_ref.is_empty() {
-            "HEAD"
-        } else {
-            self.git_ref.as_str()
-        };
-        if self.subpath.is_empty() {
-            format!(
-                "https://raw.githubusercontent.com/{}/{}/{}",
-                self.repo, branch, file_name
-            )
-        } else {
-            format!(
-                "https://raw.githubusercontent.com/{}/{}/{}/{}",
-                self.repo, branch, self.subpath, file_name
-            )
-        }
-    }
-
-    fn web_url(&self) -> String {
-        if self.subpath.is_empty() {
-            format!("https://github.com/{}", self.repo)
-        } else {
-            let branch = if self.git_ref.is_empty() {
-                "HEAD"
-            } else {
-                self.git_ref.as_str()
-            };
-            format!(
-                "https://github.com/{}/tree/{}/{}",
-                self.repo, branch, self.subpath
-            )
-        }
-    }
-}
-
-fn parse_github_repo_at(raw: &str) -> Option<GithubRepoAt> {
-    let mut s = raw.trim();
-    if let Some(stripped) = s.strip_prefix("git+") {
-        s = stripped;
-    }
-    let (before_frag, frag) = match s.split_once('#') {
-        Some((a, b)) => (a, b),
-        None => (s, ""),
-    };
-    let mut cleaned = before_frag.split_once('?').map_or(before_frag, |(a, _)| a);
-    for prefix in ["https://", "http://", "ssh://git@", "git@"] {
-        if let Some(rest) = cleaned.strip_prefix(prefix) {
-            cleaned = rest;
-            break;
-        }
-    }
-    if let Some(rest) = cleaned.strip_prefix("www.") {
-        cleaned = rest;
-    }
-    let (host, rest) = if let Some(rest) = cleaned.strip_prefix("github.com:") {
-        ("github.com", rest)
-    } else {
-        cleaned.split_once('/')?
-    };
-    if !host.eq_ignore_ascii_case("github.com") {
-        return None;
-    }
-    let parts: Vec<&str> = rest.trim_matches('/').split('/').collect();
-    if parts.len() < 2 {
-        return None;
-    }
-    let raw_name = parts[1].strip_suffix(".git").unwrap_or(parts[1]);
-    let (name, mut git_ref) = match raw_name.split_once('@') {
-        Some((n, r)) => (n.strip_suffix(".git").unwrap_or(n), r.to_string()),
-        None => (raw_name, String::new()),
-    };
-    let repo = format!("{}/{}", parts[0], name);
-    if !gh_repo_re().is_match(&repo) {
-        return None;
-    }
-
-    let mut subpath = String::new();
-    if parts.len() >= 4 && matches!(parts[2], "tree" | "blob") {
-        git_ref = parts[3].to_string();
-        let mut sub = &parts[4..];
-        if parts[2] == "blob" && !sub.is_empty() {
-            sub = &sub[..sub.len() - 1];
-        }
-        subpath = sub.join("/");
-    }
-    for pair in frag.split('&') {
-        if let Some((k, v)) = pair.split_once('=') {
-            if k == "subdirectory" && !v.is_empty() {
-                subpath = v.to_string();
-            }
-        }
-    }
-    subpath = subpath.trim_matches('/').to_string();
-    if subpath.contains("..") {
-        return None;
-    }
-    Some(GithubRepoAt {
-        repo,
-        git_ref,
-        subpath,
-    })
-}
-
-#[derive(Debug, Deserialize)]
-struct PyProject {
-    #[serde(default)]
-    project: PyProjectSection,
-}
-
-#[derive(Debug, Default, Deserialize)]
-struct PyProjectSection {
-    #[serde(default)]
-    name: String,
-    #[serde(default)]
-    description: String,
-    #[serde(default)]
-    scripts: HashMap<String, String>,
-}
-
-impl PyProjectSection {
-    fn pick_script(&self) -> Option<String> {
-        let mut names: Vec<&String> = self.scripts.keys().collect();
-        names.sort();
-        if names.is_empty() {
-            return None;
-        }
-        if names.len() == 1 {
-            return Some(names[0].clone());
-        }
-        if let Some(exact) = names.iter().find(|n| n.as_str() == self.name) {
-            return Some((*exact).clone());
-        }
-        if let Some(mcp_one) = names
-            .iter()
-            .find(|n| n.to_ascii_lowercase().contains("mcp"))
-        {
-            return Some((*mcp_one).clone());
-        }
-        Some(names[0].clone())
-    }
-}
-
-async fn resolve_github_python_mcp(repo_at: &GithubRepoAt) -> Option<McpRegistryEntry> {
-    let client = crate::proxy::http_client::get();
-    let pyproject_text = client
-        .get(repo_at.raw_url("pyproject.toml"))
-        .timeout(REQUEST_TIMEOUT)
-        .send()
-        .await
-        .ok()?
-        .error_for_status()
-        .ok()?
-        .text()
-        .await
-        .ok()?;
-    let parsed: PyProject = toml::from_str(&pyproject_text).ok()?;
-    let script = parsed.project.pick_script()?;
-    let readme = client
-        .get(repo_at.raw_url("README.md"))
-        .timeout(REQUEST_TIMEOUT)
-        .send()
-        .await
-        .ok()
-        .and_then(|r| {
-            if r.status().is_success() {
-                Some(r)
-            } else {
-                None
-            }
-        });
-    let readme_text = match readme {
-        Some(resp) => resp.text().await.unwrap_or_default(),
-        None => String::new(),
-    };
-
-    let display_name = if parsed.project.name.trim().is_empty() {
-        script.clone()
-    } else {
-        parsed.project.name.trim().to_string()
-    };
-    let owner = repo_at.repo.split('/').next().map(str::to_string);
-    let web_url = repo_at.web_url();
-    let id = short_name(&display_name);
-    let required_env = extract_readme_env_inputs(&readme_text);
-
-    Some(McpRegistryEntry {
-        id,
-        registry_id: format!("github.com/{}", repo_at.repo),
-        name: display_name,
-        publisher: owner,
-        description: non_empty_trimmed(&parsed.project.description),
-        transport: "stdio".to_string(),
-        runtime: Some("uvx".to_string()),
-        server: json!({
-            "type": "stdio",
-            "command": "uvx",
-            "args": ["--from", repo_at.git_url(), script],
-        }),
-        required_env,
-        required_headers: Vec::new(),
-        homepage: Some(web_url.clone()),
-        repo_url: Some(web_url),
-    })
-}
-
-fn parse_pypi_project_url(raw: &str) -> Option<String> {
-    let lower = raw.trim().to_ascii_lowercase();
-    let idx = lower.find("pypi.org/project/")?;
-    let rest = &raw.trim()[idx + "pypi.org/project/".len()..];
-    let pkg = rest.split(['/', '?', '#']).next().unwrap_or("").trim();
-    if pypi_name_re().is_match(pkg) {
-        Some(pkg.to_string())
-    } else {
-        None
-    }
-}
-
-fn looks_like_pypi_mcp_package(q: &str) -> bool {
-    let lower = q.to_ascii_lowercase();
-    lower.contains("mcp")
-        && (q.contains('-') || q.contains('_') || q.contains('.'))
-        && pypi_name_re().is_match(q)
-}
-
-#[derive(Debug, Deserialize)]
-struct PyPiResponse {
-    info: PyPiInfo,
-}
-
-#[derive(Debug, Deserialize)]
-struct PyPiInfo {
-    #[serde(default)]
-    name: String,
-    #[serde(default)]
-    summary: String,
-    #[serde(default)]
-    description: String,
-    #[serde(default)]
-    home_page: String,
-    #[serde(default)]
-    project_urls: Option<HashMap<String, String>>,
-}
-
-async fn resolve_pypi_mcp(package: &str) -> Option<McpRegistryEntry> {
-    if !pypi_name_re().is_match(package) {
-        return None;
-    }
-    let url = format!("{}/{}/json", PYPI_API_URL, package);
-    let client = crate::proxy::http_client::get();
-    let body = client
-        .get(url)
-        .timeout(REQUEST_TIMEOUT)
-        .send()
-        .await
-        .ok()?
-        .error_for_status()
-        .ok()?
-        .json::<PyPiResponse>()
-        .await
-        .ok()?;
-    let info = body.info;
-    if info.name.trim().is_empty() {
-        return None;
-    }
-    let mut homepage = non_empty_trimmed(&info.home_page).filter(|u| is_http_url(u));
-    if homepage.is_none() {
-        if let Some(urls) = info.project_urls.as_ref() {
-            for key in ["Repository", "Source", "Homepage", "Source Code", "Code"] {
-                if let Some(val) = urls.get(key).filter(|u| is_http_url(u)) {
-                    homepage = Some(val.clone());
-                    break;
-                }
-            }
-        }
-    }
-    let homepage = homepage.unwrap_or_else(|| format!("https://pypi.org/project/{}/", info.name));
-    let publisher = extract_github_owner(&homepage);
-
-    Some(McpRegistryEntry {
-        id: short_name(&info.name),
-        registry_id: format!("pypi.org/project/{}", info.name.to_ascii_lowercase()),
-        name: info.name.clone(),
-        publisher,
-        description: non_empty_trimmed(&info.summary),
-        transport: "stdio".to_string(),
-        runtime: Some("uvx".to_string()),
-        server: json!({
-            "type": "stdio",
-            "command": "uvx",
-            "args": [info.name],
-        }),
-        required_env: extract_readme_env_inputs(&info.description),
-        required_headers: Vec::new(),
-        homepage: Some(homepage.clone()),
-        repo_url: Some(homepage),
-    })
-}
-
-fn extract_readme_env_inputs(readme: &str) -> Vec<McpRegistryInput> {
+pub(super) fn extract_readme_env_inputs(readme: &str) -> Vec<McpRegistryInput> {
     let mut keys: Vec<String> = Vec::new();
     let mut seen = HashSet::new();
     for mat in env_block_re().find_iter(readme) {
@@ -1260,9 +800,7 @@ fn extract_readme_env_inputs(readme: &str) -> Vec<McpRegistryInput> {
         .collect()
 }
 
-// ───────────────────────────── Helpers ─────────────────────────────
-
-fn non_empty_trimmed(raw: &str) -> Option<String> {
+pub(super) fn non_empty_trimmed(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         None
@@ -1271,11 +809,11 @@ fn non_empty_trimmed(raw: &str) -> Option<String> {
     }
 }
 
-fn is_http_url(raw: &str) -> bool {
+pub(super) fn is_http_url(raw: &str) -> bool {
     raw.starts_with("https://") || raw.starts_with("http://")
 }
 
-fn extract_github_owner(raw_url: &str) -> Option<String> {
+pub(super) fn extract_github_owner(raw_url: &str) -> Option<String> {
     let parsed = Url::parse(raw_url).ok()?;
     let host = parsed.host_str()?;
     if !host.eq_ignore_ascii_case("github.com") && !host.eq_ignore_ascii_case("www.github.com") {
@@ -1289,24 +827,7 @@ fn extract_github_owner(raw_url: &str) -> Option<String> {
     }
 }
 
-fn extract_publisher(server: &RegistryServer) -> Option<String> {
-    if let Some(owner) = extract_github_owner(&server.repository.url) {
-        return Some(owner);
-    }
-    if let Some(rest) = server.name.strip_prefix("io.github.") {
-        if let Some((owner, _)) = rest.split_once('/') {
-            if !owner.is_empty() {
-                return Some(owner.to_string());
-            }
-        }
-    }
-    let (ns, _) = server.name.split_once('/')?;
-    let mut parts: Vec<&str> = ns.split('.').collect();
-    parts.reverse();
-    non_empty_trimmed(&parts.join("."))
-}
-
-fn short_name(raw: &str) -> String {
+pub(super) fn short_name(raw: &str) -> String {
     let tail = raw.rsplit('/').next().unwrap_or(raw).to_ascii_lowercase();
     let mut s = tail.as_str();
     for prefix in ["mcp-server-", "server-", "mcp-"] {
@@ -1336,7 +857,7 @@ fn short_name(raw: &str) -> String {
     }
 }
 
-fn server_dedup_key(server: &Value) -> String {
+pub(super) fn server_dedup_key(server: &Value) -> String {
     if let Some(url) = server.get("url").and_then(Value::as_str) {
         return format!("remote:{}", url.trim_end_matches('/').to_ascii_lowercase());
     }
@@ -1355,10 +876,11 @@ fn server_dedup_key(server: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn converts_remote_streamable_http_server_and_headers() {
-        let payload: RegistryApiResponse = serde_json::from_value(json!({
+        let payload: official::RegistryApiResponse = serde_json::from_value(json!({
             "servers": [
                 {
                     "server": {
@@ -1386,10 +908,11 @@ mod tests {
         }))
         .unwrap();
 
-        let entries = convert_registry_response(payload, "context7");
+        let entries = official::convert_registry_response(payload, "context7", "official");
         assert_eq!(entries.len(), 1);
         let entry = &entries[0];
         assert_eq!(entry.id, "context7");
+        assert_eq!(entry.source, "official");
         assert_eq!(entry.transport, "http");
         assert_eq!(entry.publisher.as_deref(), Some("upstash"));
         assert_eq!(entry.server["url"], "https://mcp.context7.com/mcp");
@@ -1400,7 +923,7 @@ mod tests {
 
     #[test]
     fn filters_inactive_and_converts_npm_and_pypi_packages() {
-        let payload: RegistryApiResponse = serde_json::from_value(json!({
+        let payload: official::RegistryApiResponse = serde_json::from_value(json!({
             "servers": [
                 {
                     "server": {
@@ -1443,7 +966,7 @@ mod tests {
         }))
         .unwrap();
 
-        let entries = convert_registry_response(payload, "");
+        let entries = official::convert_registry_response(payload, "", "official");
         assert_eq!(entries.len(), 2);
         let weather = entries.iter().find(|e| e.id == "weather").unwrap();
         assert_eq!(weather.server["command"], "npx");
@@ -1459,6 +982,177 @@ mod tests {
             serena.server["args"],
             json!(["serena-agent", "start-mcp-server"])
         );
+    }
+
+    #[test]
+    fn normalizes_custom_v01_subregistry_urls_and_rejects_insecure_http() {
+        assert_eq!(
+            official::normalize_v01_servers_url("https://api.pulsemcp.com")
+                .unwrap()
+                .as_str(),
+            "https://api.pulsemcp.com/v0.1/servers"
+        );
+        assert_eq!(
+            official::normalize_v01_servers_url("https://api.pulsemcp.com/v0.1/")
+                .unwrap()
+                .as_str(),
+            "https://api.pulsemcp.com/v0.1/servers"
+        );
+        assert_eq!(
+            official::normalize_v01_servers_url("https://registry.example.com/v0.1/servers")
+                .unwrap()
+                .as_str(),
+            "https://registry.example.com/v0.1/servers"
+        );
+        assert!(official::normalize_v01_servers_url("http://127.0.0.1:8080").is_ok());
+        assert!(official::normalize_v01_servers_url("http://evil.example.com").is_err());
+        assert!(
+            official::normalize_v01_servers_url("https://user:pass@registry.example.com").is_err()
+        );
+    }
+
+    #[test]
+    fn parses_docker_catalog_yaml_with_secrets_and_env() {
+        let yaml = r#"
+version: 2
+registry:
+  brave:
+    title: Brave Search
+    description: Search the web with Brave API
+    type: server
+    image: mcp/brave-search@sha256:abc123
+    upstream: https://github.com/brave/brave-search-mcp-server
+    secrets:
+      - name: brave.api_key
+        env: BRAVE_API_KEY
+        example: YOUR_KEY
+        description: Brave API key
+    env:
+      - name: BRAVE_MCP_TRANSPORT
+        value: stdio
+    metadata:
+      pulls: 320000
+      owner: brave
+  remote-demo:
+    title: Remote Demo
+    description: Hosted remote MCP
+    type: remote
+    remote:
+      url: https://mcp.example.com/mcp
+      transport_type: streamable-http
+    metadata:
+      pulls: 500
+      owner: demo
+"#;
+        let entries = docker::parse_docker_catalog_yaml(yaml).unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].id, "brave");
+        assert_eq!(entries[0].server["command"], "docker");
+        assert_eq!(
+            entries[0].server["args"],
+            json!([
+                "run",
+                "-i",
+                "--rm",
+                "-e",
+                "BRAVE_API_KEY",
+                "-e",
+                "BRAVE_MCP_TRANSPORT",
+                "mcp/brave-search@sha256:abc123"
+            ])
+        );
+        assert_eq!(entries[0].server["env"]["BRAVE_MCP_TRANSPORT"], "stdio");
+        assert_eq!(entries[0].required_env.len(), 1);
+        assert_eq!(entries[0].required_env[0].key, "BRAVE_API_KEY");
+        assert!(entries[0].verified);
+
+        assert_eq!(entries[1].id, "remote-demo");
+        assert_eq!(entries[1].transport, "http");
+        assert_eq!(entries[1].server["url"], "https://mcp.example.com/mcp");
+    }
+
+    #[test]
+    fn parses_modelscope_detail_array_server_config_and_env_schema() {
+        let detail = serde_json::from_value(json!({
+            "id": "@amap/amap-maps",
+            "name": "高德地图",
+            "description": "高德地图 MCP 服务",
+            "author": "amap",
+            "source_url": "https://github.com/amap/amap-mcp",
+            "is_verified": true,
+            "server_config": [
+                {
+                    "mcpServers": {
+                        "amap-maps": {
+                            "command": "npx",
+                            "args": ["-y", "@amap/amap-maps-mcp-server"],
+                            "env": {
+                                "AMAP_MAPS_API_KEY": "<your-key>"
+                            }
+                        }
+                    },
+                    "transport": "stdio"
+                }
+            ],
+            "env_schema": {
+                "properties": {
+                    "AMAP_MAPS_API_KEY": { "description": "高德 Web 服务 Key" }
+                },
+                "required": ["AMAP_MAPS_API_KEY"]
+            }
+        }))
+        .unwrap();
+
+        let entry = modelscope::detail_to_entry(detail, "@amap/amap-maps").unwrap();
+        assert_eq!(entry.id, "amap-maps");
+        assert_eq!(entry.source, "modelscope");
+        assert!(entry.verified);
+        assert!(!entry.needs_detail);
+        assert_eq!(entry.server["command"], "npx");
+        assert_eq!(entry.required_env.len(), 1);
+        assert_eq!(entry.required_env[0].key, "AMAP_MAPS_API_KEY");
+        assert!(entry.required_env[0].secret);
+    }
+
+    #[test]
+    fn parses_npm_package_url_and_registry_document() {
+        assert_eq!(
+            direct_resolve::parse_npm_package_url(
+                "https://www.npmjs.com/package/@upstash/context7-mcp?activeTab=readme"
+            )
+            .as_deref(),
+            Some("@upstash/context7-mcp")
+        );
+        assert_eq!(
+            direct_resolve::parse_npm_package_url("https://npmjs.com/package/firecrawl-mcp")
+                .as_deref(),
+            Some("firecrawl-mcp")
+        );
+        assert!(direct_resolve::looks_like_npm_mcp_package(
+            "@upstash/context7-mcp"
+        ));
+        assert!(direct_resolve::looks_like_npm_mcp_package("firecrawl-mcp"));
+        assert!(!direct_resolve::looks_like_npm_mcp_package("fetch"));
+
+        let doc = json!({
+            "name": "@upstash/context7-mcp",
+            "dist-tags": { "latest": "1.0.0" },
+            "readme": "{\"env\":{\"CONTEXT7_API_KEY\":\"your-key\"}}",
+            "versions": {
+                "1.0.0": {
+                    "name": "@upstash/context7-mcp",
+                    "description": "Up-to-date docs",
+                    "bin": { "context7-mcp": "dist/index.js" },
+                    "repository": { "url": "git+https://github.com/upstash/context7.git" }
+                }
+            }
+        });
+        let entry = direct_resolve::npm_doc_to_entry(&doc).unwrap();
+        assert_eq!(entry.id, "context7");
+        assert_eq!(entry.server["command"], "npx");
+        assert_eq!(entry.server["args"], json!(["-y", "@upstash/context7-mcp"]));
+        assert_eq!(entry.publisher.as_deref(), Some("upstash"));
+        assert_eq!(entry.required_env[0].key, "CONTEXT7_API_KEY");
     }
 
     #[test]
@@ -1535,7 +1229,7 @@ mod tests {
 
     #[test]
     fn parses_github_subdirectory_and_readme_env() {
-        let parsed = parse_github_repo_at(
+        let parsed = direct_resolve::parse_github_repo_at(
             "https://github.com/volcengine/mcp-server#subdirectory=server/mcp_server_demo",
         )
         .unwrap();

@@ -3896,7 +3896,22 @@
       "addSuccess": "{{owner}}/{{name}} deposu eklendi, {{count}} becerileri algılandı",
       "addFailed": "Eklenemedi",
       "removeSuccess": "Depo {{owner}}/{{name}} kaldırıldı",
-      "skillCount": "{{count}} becerileri algılandı"
+      "skillCount": "{{count}} becerileri algılandı",
+      "recommendedTitle": "Recommended official repositories",
+      "recommendedHint": "Add curated official and community SKILL.md repositories on demand.",
+      "added": "Added",
+      "recommended": {
+        "superpowers": "TDD, systematic debugging, planning, and subagent engineering workflows",
+        "vercelAgentSkills": "Official Vercel React, Next.js, web design, and performance skills",
+        "googleSkills": "Official Google and Google Cloud Agent Skills collection",
+        "huggingfaceSkills": "Hugging Face Hub CLI, dataset, training, and evaluation workflows",
+        "trailofbitsSkills": "Security research, vulnerability auditing, and smart contract analysis",
+        "expoSkills": "Official Expo & React Native app structure, routing, and native UI skills",
+        "cloudflareSkills": "Cloudflare Workers, Agents SDK, Durable Objects, R2, and D1 skills",
+        "microsoftSkills": "Official Azure SDK and Microsoft AI Foundry multi-language skill catalog",
+        "supabaseSkills": "Supabase platform and PostgreSQL query performance best practices"
+      },
+      "addRecommendedAria": "Add {{repo}}"
     },
     "search": "Arama Becerileri",
     "searchPlaceholder": "Beceri adını veya deposunu arayın...",
@@ -5388,7 +5403,31 @@
       "registrySearchSubmit": "Ara",
       "registryLoading": "Resmi MCP Registry'den yükleniyor...",
       "registryError": "Resmi MCP Registry'ye ulaşılamadı. Ağ veya proxy ayarlarını kontrol edip tekrar deneyin.",
-      "registryEmpty": "Resmi MCP Registry içinde eşleşen sunucu bulunamadı."
+      "registryEmpty": "Resmi MCP Registry içinde eşleşen sunucu bulunamadı.",
+      "registrySourceAria": "MCP Registry provider",
+      "registrySources": {
+        "official": "Official v0.1",
+        "github": "GitHub",
+        "modelscope": "ModelScope",
+        "docker": "Docker",
+        "smithery": "Smithery",
+        "glama": "Glama",
+        "custom": "Custom v0.1"
+      },
+      "poweredBy": "Powered by {{source}}",
+      "marketSettings": "Market settings",
+      "marketSettingsTitle": "Online MCP Market Settings",
+      "marketSettingsDescription": "Configure optional API keys (stored locally only) or a custom MCP Generic Registry v0.1 subregistry.",
+      "marketSettingsSaved": "Market settings saved",
+      "configureMarket": "Configure market",
+      "customSubregistryUrl": "Custom v0.1 Subregistry URL",
+      "customSubregistryHeaders": "Custom Subregistry Headers (JSON, optional)",
+      "fillPulseMcpTemplate": "Use PulseMCP template",
+      "glamaKeyRequired": "Glama MCP Directory requires a personal API key (BYOK). Configure your key in Market settings to browse and search Glama.",
+      "customUrlRequired": "Enter any MCP Generic Registry v0.1 compatible subregistry URL (such as PulseMCP or an internal company registry) in Market settings.",
+      "detailLoadedOnInstall": "Configuration will be fetched when you click Install.",
+      "resolveFailed": "Failed to fetch server configuration: {{error}}",
+      "viewOnGlama": "View on Glama"
     }
   },
   "skillsPage": {
@@ -5524,7 +5563,23 @@
       "showAll": "Tümünü göster",
       "onlyUninstalled": "Yalnızca yüklü değil",
       "skillsShFallbackTitle": "Yerleşik popüler beceri listesi gösteriliyor",
-      "skillsShFallbackBody": "Canlı skills.sh sıralamasına şu an ulaşılamıyor. Yine de kurulum yapabilir veya Enter ile arayabilirsiniz."
+      "skillsShFallbackBody": "Canlı skills.sh sıralamasına şu an ulaşılamıyor. Yine de kurulum yapabilir veya Enter ile arayabilirsiniz.",
+      "sourceModelScope": "ModelScope",
+      "apiKey": "API Key",
+      "marketSearchPlaceholder": "Search marketplace and press Enter",
+      "skillsmpPlaceholder": "At least 2 characters, press Enter to search SkillsMP",
+      "skillsmpHint": "Type at least 2 characters above and press Enter to search SkillsMP (4.5M+ public GitHub skills).",
+      "marketError": "Failed to load marketplace",
+      "wellKnownUrlAria": "Well-Known agent-skills domain or URL",
+      "wellKnownLoad": "Discover",
+      "wellKnownEmptyTitle": "Discover skills via /.well-known/agent-skills/index.json",
+      "wellKnownEmptyBody": "Enter any HTTPS domain or index URL above to discover SHA-256 verified skills (Cloudflare RFC 0.2.0).",
+      "verifiedBadge": "Verified publisher",
+      "auditedBadge": "Audited",
+      "unauditedBadge": "Unaudited",
+      "unauditedHint": "Crawled from public GitHub without automated security review.",
+      "marketSettingsTitle": "Skill Marketplace API Keys",
+      "marketSettingsDescription": "Optional API keys stored locally only to raise rate limits or access authenticated downloads."
     },
     "repos": {
       "buttonAll": "Kaynak: hepsi",
