@@ -105,10 +105,15 @@ fn cli_env_turns_off_rust_backtraces() {
     for app in [
         PluginApp::Claude,
         PluginApp::Codex,
+        PluginApp::Gemini,
         PluginApp::Grok,
+        PluginApp::Opencode,
         PluginApp::Mcode,
         PluginApp::Openclaw,
+        PluginApp::Hermes,
         PluginApp::Pi,
+        PluginApp::Omp,
+        PluginApp::Copilot,
         PluginApp::Agy,
     ] {
         let (env, _) = cli_context(app);
@@ -154,9 +159,14 @@ fn cli_context_does_not_create_app_dirs() {
     let home = HomeGuard::new();
     for app in [
         PluginApp::Codex,
+        PluginApp::Gemini,
         PluginApp::Grok,
+        PluginApp::Opencode,
         PluginApp::Openclaw,
+        PluginApp::Hermes,
         PluginApp::Pi,
+        PluginApp::Omp,
+        PluginApp::Copilot,
         PluginApp::Agy,
     ] {
         let (_, dir) = cli_context(app);

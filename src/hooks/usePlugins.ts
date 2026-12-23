@@ -182,15 +182,21 @@ export function installedFromCatalog(
     ...entry,
     id,
     name: id === entry.id ? entry.name : id,
-    // 没有市场概念的应用（OpenClaw、Pi）已装条目不显示来源
-    marketplace: app === "openclaw" || app === "pi" ? "" : entry.marketplace,
+    // 没有市场概念的应用（OpenClaw、Pi、Gemini、OpenCode）已装条目不显示来源
+    marketplace:
+      app === "openclaw" ||
+      app === "pi" ||
+      app === "gemini" ||
+      app === "opencode"
+        ? ""
+        : entry.marketplace,
     installedId: null,
     catalogId: null,
     installed: true,
     enabled,
     manageable: true,
     removable: true,
-    scope: app === "claude" ? "user" : null,
+    scope: app === "claude" || app === "omp" ? "user" : null,
   };
 }
 

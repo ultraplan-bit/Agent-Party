@@ -156,6 +156,12 @@ pub fn read_opencode_config() -> Result<Value, AppError> {
     read_opencode_config_from_path(&get_opencode_config_path()?)
 }
 
+pub(crate) fn edit_opencode_config(
+    edit: impl FnOnce(&mut Value),
+) -> Result<bool, AppError> {
+    edit_config(get_opencode_config_path, edit)
+}
+
 fn edit_config(
     resolve_path: impl FnOnce() -> Result<PathBuf, AppError>,
     edit: impl FnOnce(&mut Value),

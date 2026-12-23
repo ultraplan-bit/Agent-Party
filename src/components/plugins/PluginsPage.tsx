@@ -106,7 +106,8 @@ export function PluginsPage({
       appChoices={appChoices}
       onAppChange={setApp}
       view={
-        view === "marketplaces" && !PLUGIN_APP_FEATURES[app].marketplaces
+        (view === "marketplaces" && !PLUGIN_APP_FEATURES[app].marketplaces) ||
+        (view === "discover" && !PLUGIN_APP_FEATURES[app].discover)
           ? "installed"
           : view
       }
@@ -159,15 +160,21 @@ function PluginsForApp({
   const switchApp = (next: PluginApp) => {
     onAppChange(next);
     setSearch("");
-    // 新应用没有市场页时回到已安装
-    if (!PLUGIN_APP_FEATURES[next].marketplaces && view === "marketplaces") {
+    // 新应用没有对应页签时回到已安装
+    if (
+      (!PLUGIN_APP_FEATURES[next].marketplaces && view === "marketplaces") ||
+      (!PLUGIN_APP_FEATURES[next].discover && view === "discover")
+    ) {
       setView("installed");
     }
   };
 
-  // 已安装和目录同时起：已安装那条便宜，先回来先显示
+  // 已安装和目录同时起：已安装那条便宜，先回来先显示；没有官方目录的应用不查目录
   const installedQuery = useQuery(installedPluginsQuery(app));
-  const catalogQuery = useQuery(pluginCatalogQuery(app));
+  const catalogQuery = useQuery({
+    ...pluginCatalogQuery(app),
+    enabled: features.discover,
+  });
   const marketplaces = useQuery({
     ...pluginMarketplacesQuery(app),
     enabled: features.marketplaces && (view === "marketplaces" || addOpen),
@@ -348,16 +355,23 @@ function PluginsForApp({
       return view === "installed" ? (
         <CenteredState
           title={t("pluginsPage.emptyInstalledTitle")}
-          body={t("pluginsPage.emptyInstalledBody", { app: appName })}
+          body={t(
+            features.discover
+              ? "pluginsPage.emptyInstalledBody"
+              : "pluginsPage.emptyInstalledNoDiscoverBody",
+            { app: appName },
+          )}
           action={
-            <Button
-              type="button"
-              variant="neutral"
-              size="regular"
-              onClick={() => setView("discover")}
-            >
-              {t("pluginsPage.browse")}
-            </Button>
+            features.discover ? (
+              <Button
+                type="button"
+                variant="neutral"
+                size="regular"
+                onClick={() => setView("discover")}
+              >
+                {t("pluginsPage.browse")}
+              </Button>
+            ) : undefined
           }
         />
       ) : (

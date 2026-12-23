@@ -178,15 +178,19 @@ export function PluginsPageTabs({
               })
             : t("pluginsPage.viewInstalled"),
         },
-        {
-          value: "discover",
-          label:
-            loaded && catalogReady
-              ? t("pluginsPage.viewDiscoverCount", {
-                  count: availableAll.length,
-                })
-              : t("pluginsPage.viewDiscover"),
-        },
+        ...(features.discover
+          ? [
+              {
+                value: "discover" as const,
+                label:
+                  loaded && catalogReady
+                    ? t("pluginsPage.viewDiscoverCount", {
+                        count: availableAll.length,
+                      })
+                    : t("pluginsPage.viewDiscover"),
+              },
+            ]
+          : []),
         ...(features.marketplaces
           ? [
               {

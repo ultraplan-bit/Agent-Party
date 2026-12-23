@@ -73,6 +73,39 @@ pub(super) fn cli_context(app: PluginApp) -> (Vec<(&'static str, String)>, PathB
             let env = vec![("PI_CODING_AGENT_DIR", dir.to_string_lossy().into_owned())];
             (dir, env)
         }
+        PluginApp::Omp => {
+            let dir = crate::omp_config::get_omp_agent_dir()
+                .unwrap_or_else(|_| crate::config::get_home_dir().join(".omp").join("agent"));
+            let env = vec![("PI_CODING_AGENT_DIR", dir.to_string_lossy().into_owned())];
+            (dir, env)
+        }
+        PluginApp::Copilot => {
+            let dir = crate::copilot_config::copilot_dir();
+            let env = vec![("COPILOT_HOME", dir.to_string_lossy().into_owned())];
+            (dir, env)
+        }
+        PluginApp::Gemini => {
+            let dir = crate::gemini_config::get_gemini_dir();
+            // Gemini CLI 读 `GEMINI_CLI_HOME` 作为家目录再拼 `.gemini`；只在显式覆盖了
+            // `.../.gemini` 目录时传入其父目录，避免把 `.gemini` 拼成 `.gemini/.gemini`。
+            let env = crate::settings::get_override_dir(&crate::app_config::AppType::Gemini)
+                .filter(|d| d.file_name().is_some_and(|name| name == ".gemini"))
+                .and_then(|d| d.parent().map(Path::to_path_buf))
+                .filter(|parent| !parent.as_os_str().is_empty())
+                .map(|parent| vec![("GEMINI_CLI_HOME", parent.to_string_lossy().into_owned())])
+                .unwrap_or_default();
+            (dir, env)
+        }
+        PluginApp::Hermes => {
+            let dir = crate::hermes_config::get_hermes_dir();
+            let env = vec![("HERMES_HOME", dir.to_string_lossy().into_owned())];
+            (dir, env)
+        }
+        PluginApp::Opencode => {
+            let dir = crate::opencode_config::get_opencode_dir();
+            let env = vec![("OPENCODE_CONFIG_DIR", dir.to_string_lossy().into_owned())];
+            (dir, env)
+        }
         PluginApp::Agy => (crate::agy_config::agy_dir(), Vec::new()),
     };
     // Agent Party 启动时给自己设了 RUST_BACKTRACE=1（panic_hook），子进程会继承：Codex 这类
@@ -243,6 +276,27 @@ pub(super) fn raw_failure_detail(out: &CliOutput) -> String {
     } else {
         detail
     }
+}
+
+/// 去掉 ANSI 颜色转义序列（`FORCE_COLOR` 开启时 CLI 输出可能带颜色）。
+pub(super) fn strip_ansi(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            if chars.peek() == Some(&'[') {
+                chars.next();
+                for c in chars.by_ref() {
+                    if c.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// 跑一条输出 JSON 的命令，失败时返回 CLI 的报错。

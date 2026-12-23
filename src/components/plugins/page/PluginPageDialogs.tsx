@@ -10,6 +10,7 @@ import {
 } from "@/components/mcp/formBits";
 import { usePluginWrites } from "@/hooks/usePlugins";
 import {
+  PLUGIN_APP_FEATURES,
   type PluginApp,
   type PluginEntry,
   type PluginMarketplace,
@@ -66,7 +67,9 @@ export function PluginPageDialogs({
         body={t(
           app === "claude"
             ? "pluginsPage.confirmUninstallClaudeBody"
-            : "pluginsPage.confirmUninstallBody",
+            : PLUGIN_APP_FEATURES[app].discover
+              ? "pluginsPage.confirmUninstallBody"
+              : "pluginsPage.confirmUninstallNoDiscoverBody",
           { app: appName },
         )}
         confirmLabel={t("pluginsPage.uninstall")}

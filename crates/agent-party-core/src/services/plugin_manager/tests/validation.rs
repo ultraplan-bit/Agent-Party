@@ -23,10 +23,15 @@ fn app_ids_match_the_frontend() {
     for (app, id) in [
         (PluginApp::Claude, "claude"),
         (PluginApp::Codex, "codex"),
+        (PluginApp::Gemini, "gemini"),
         (PluginApp::Grok, "grokbuild"),
+        (PluginApp::Opencode, "opencode"),
         (PluginApp::Mcode, "mcode"),
         (PluginApp::Openclaw, "openclaw"),
+        (PluginApp::Hermes, "hermes"),
         (PluginApp::Pi, "pi"),
+        (PluginApp::Omp, "omp"),
+        (PluginApp::Copilot, "copilot"),
         (PluginApp::Agy, "agy"),
     ] {
         assert_eq!(serde_json::to_value(app).unwrap(), json!(id));
@@ -50,6 +55,33 @@ fn plugin_ids_are_validated_per_app() {
     assert!(
         validate_app_plugin_id(PluginApp::Agy, "gcalendar@antigravity-plugins-official").is_err()
     );
+    assert!(
+        validate_install_plugin_id(PluginApp::Copilot, "frontend@awesome-copilot").is_ok()
+    );
+    assert!(validate_install_plugin_id(PluginApp::Copilot, "frontend").is_err());
+    assert!(validate_app_plugin_id(PluginApp::Copilot, "frontend").is_ok());
+
+    assert!(
+        validate_install_plugin_id(PluginApp::Omp, "code-review@claude-plugins-official").is_ok()
+    );
+    assert!(validate_app_plugin_id(PluginApp::Omp, "@oh-my-pi/exa").is_ok());
+    assert!(validate_app_plugin_id(PluginApp::Omp, "--flag").is_err());
+
+    assert!(validate_install_plugin_id(
+        PluginApp::Gemini,
+        "https://github.com/gemini-cli-extensions/workspace"
+    )
+    .is_ok());
+    assert!(validate_install_plugin_id(PluginApp::Gemini, "workspace").is_err());
+    assert!(validate_app_plugin_id(PluginApp::Gemini, "workspace").is_ok());
+
+    assert!(validate_app_plugin_id(PluginApp::Hermes, "spotify").is_ok());
+    assert!(validate_app_plugin_id(PluginApp::Hermes, "platforms/photon").is_ok());
+    assert!(validate_app_plugin_id(PluginApp::Hermes, "a/b/c").is_err());
+
+    assert!(validate_app_plugin_id(PluginApp::Opencode, "@acme/opencode-plugin@1.2.0").is_ok());
+    assert!(validate_app_plugin_id(PluginApp::Opencode, "-acme").is_err());
+
     for ok in ["memory-lancedb", "@openclaw/memory-lancedb", "a2a"] {
         assert!(
             validate_app_plugin_id(PluginApp::Openclaw, ok).is_ok(),

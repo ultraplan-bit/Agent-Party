@@ -20,9 +20,14 @@
 mod agy;
 #[cfg(test)]
 mod cli_fixtures;
+mod copilot;
+mod gemini;
 mod grok;
+mod hermes;
 mod mcode;
+mod omp;
 mod openclaw;
+mod opencode;
 mod pi;
 
 mod claude;
@@ -72,11 +77,16 @@ const MAX_SOURCE_LEN: usize = 512;
 pub enum PluginApp {
     Claude,
     Codex,
+    Gemini,
     #[serde(rename = "grokbuild")]
     Grok,
+    Opencode,
     Mcode,
     Openclaw,
+    Hermes,
     Pi,
+    Omp,
+    Copilot,
     Agy,
 }
 
@@ -85,10 +95,15 @@ impl PluginApp {
         match self {
             PluginApp::Claude => "claude",
             PluginApp::Codex => "codex",
+            PluginApp::Gemini => "gemini",
             PluginApp::Grok => "grok",
+            PluginApp::Opencode => "opencode",
             PluginApp::Mcode => "mcode",
             PluginApp::Openclaw => "openclaw",
+            PluginApp::Hermes => "hermes",
             PluginApp::Pi => "pi",
+            PluginApp::Omp => "omp",
+            PluginApp::Copilot => "copilot",
             PluginApp::Agy => "agy",
         }
     }
@@ -98,10 +113,15 @@ impl PluginApp {
         match self {
             PluginApp::Claude => AppType::Claude,
             PluginApp::Codex => AppType::Codex,
+            PluginApp::Gemini => AppType::Gemini,
             PluginApp::Grok => AppType::GrokBuild,
+            PluginApp::Opencode => AppType::OpenCode,
             PluginApp::Mcode => AppType::Mcode,
             PluginApp::Openclaw => AppType::OpenClaw,
+            PluginApp::Hermes => AppType::Hermes,
             PluginApp::Pi => AppType::Pi,
+            PluginApp::Omp => AppType::Omp,
+            PluginApp::Copilot => AppType::Copilot,
             PluginApp::Agy => AppType::Agy,
         }
     }
@@ -212,6 +232,11 @@ fn validate_app_plugin_id(app: PluginApp, id: &str) -> Result<(), String> {
         PluginApp::Openclaw => is_package_name(id),
         PluginApp::Pi => return pi::validate_source(id),
         PluginApp::Agy => return agy::validate_installed_id(id),
+        PluginApp::Copilot => return copilot::validate_installed_id(id),
+        PluginApp::Omp => return omp::validate_installed_id(id),
+        PluginApp::Gemini => return gemini::validate_installed_id(id),
+        PluginApp::Hermes => return hermes::validate_plugin_id(id),
+        PluginApp::Opencode => return opencode::validate_source(id),
     };
     if ok {
         Ok(())
@@ -220,10 +245,13 @@ fn validate_app_plugin_id(app: PluginApp, id: &str) -> Result<(), String> {
     }
 }
 
-/// 按应用校验安装参数：Antigravity 目录条目是 `name@marketplace`，已安装条目是目录名。
+/// 按应用校验安装参数：Antigravity / Copilot / Gemini 目录条目和已安装条目的 id 形态不同。
 fn validate_install_plugin_id(app: PluginApp, id: &str) -> Result<(), String> {
     match app {
         PluginApp::Agy => agy::validate_install_id(id),
+        PluginApp::Copilot => copilot::validate_install_id(id),
+        PluginApp::Omp => omp::validate_install_id(id),
+        PluginApp::Gemini => gemini::validate_install_id(id),
         _ => validate_app_plugin_id(app, id),
     }
 }
@@ -287,8 +315,15 @@ fn run_list(app: PluginApp, with_catalog: bool) -> Result<PluginListing, String>
         PluginApp::Grok => {
             grok::parse_listing(&value, &grok::read_config_text(), wsl_root.as_deref())
         }
-        // OpenClaw、Pi、Antigravity 的列表命令不同，不走这里
-        PluginApp::Openclaw | PluginApp::Pi | PluginApp::Agy => {
+        // 其余应用的列表命令不同，不走这里
+        PluginApp::Openclaw
+        | PluginApp::Pi
+        | PluginApp::Agy
+        | PluginApp::Copilot
+        | PluginApp::Omp
+        | PluginApp::Gemini
+        | PluginApp::Hermes
+        | PluginApp::Opencode => {
             return Err(unsupported(app, "plugin list --available"))
         }
     })
@@ -301,6 +336,11 @@ pub fn list_installed(app: PluginApp) -> Result<Vec<PluginEntry>, String> {
         PluginApp::Openclaw => openclaw::list_installed(),
         PluginApp::Pi => pi::list_installed(),
         PluginApp::Agy => agy::list_installed(),
+        PluginApp::Copilot => copilot::list_installed(),
+        PluginApp::Omp => omp::list_installed(),
+        PluginApp::Gemini => gemini::list_installed(),
+        PluginApp::Hermes => hermes::list_installed(),
+        PluginApp::Opencode => opencode::list_installed(),
         _ => run_list(app, false).map(|listing| listing.installed),
     }
 }
@@ -312,6 +352,11 @@ pub fn list_catalog(app: PluginApp) -> Result<Vec<PluginEntry>, String> {
         PluginApp::Openclaw => openclaw::list_catalog(),
         PluginApp::Pi => pi::list_catalog(),
         PluginApp::Agy => agy::list_catalog(),
+        PluginApp::Copilot => copilot::list_catalog(),
+        PluginApp::Omp => omp::list_catalog(),
+        PluginApp::Gemini => gemini::list_catalog(),
+        PluginApp::Hermes => hermes::list_catalog(),
+        PluginApp::Opencode => Err(unsupported(app, "plugin catalog")),
         _ => run_list(app, true).map(catalog_from_listing),
     }
 }
@@ -343,12 +388,19 @@ fn catalog_from_listing(listing: PluginListing) -> Vec<PluginEntry> {
 }
 
 pub fn list_marketplaces(app: PluginApp) -> Result<Vec<PluginMarketplace>, String> {
-    // MiniMax Code 正式版禁用了市场管理；OpenClaw、Pi、Antigravity 没有可增删的市场。
-    if matches!(
-        app,
-        PluginApp::Mcode | PluginApp::Openclaw | PluginApp::Pi | PluginApp::Agy
-    ) {
-        return Err(unsupported(app, "marketplace management"));
+    match app {
+        PluginApp::Copilot => return copilot::list_marketplaces(),
+        PluginApp::Omp => return omp::list_marketplaces(),
+        PluginApp::Mcode
+        | PluginApp::Openclaw
+        | PluginApp::Pi
+        | PluginApp::Agy
+        | PluginApp::Gemini
+        | PluginApp::Hermes
+        | PluginApp::Opencode => {
+            return Err(unsupported(app, "marketplace management"));
+        }
+        PluginApp::Claude | PluginApp::Codex | PluginApp::Grok => {}
     }
     let out = run_cli(
         app,
@@ -366,7 +418,7 @@ pub fn list_marketplaces(app: PluginApp) -> Result<Vec<PluginMarketplace>, Strin
             parse_codex_marketplaces(&value, &config)
         }
         PluginApp::Grok => grok::parse_marketplaces(&value),
-        PluginApp::Mcode | PluginApp::Openclaw | PluginApp::Pi | PluginApp::Agy => Vec::new(),
+        _ => Vec::new(),
     })
 }
 
@@ -393,15 +445,19 @@ pub fn add_marketplace(app: PluginApp, source: &str) -> Result<PluginActionOutco
                 codex_action_result(&out).map(|v| codex_marketplace_add_outcome(&v))
             }
         }
-        // Grok Build 的 `marketplace add` 不认 `--json`
-        PluginApp::Grok => run_action(
+        // Grok Build、Copilot、Oh My Pi 的 `marketplace add` 均不认 `--json`
+        PluginApp::Grok | PluginApp::Copilot | PluginApp::Omp => run_action(
             app,
             &["plugin", "marketplace", "add", &source],
             NETWORK_TIMEOUT,
         ),
-        PluginApp::Mcode | PluginApp::Openclaw | PluginApp::Pi | PluginApp::Agy => {
-            Err(unsupported(app, "marketplace management"))
-        }
+        PluginApp::Mcode
+        | PluginApp::Openclaw
+        | PluginApp::Pi
+        | PluginApp::Agy
+        | PluginApp::Gemini
+        | PluginApp::Hermes
+        | PluginApp::Opencode => Err(unsupported(app, "marketplace management")),
     }
 }
 
@@ -420,15 +476,19 @@ pub fn remove_marketplace(app: PluginApp, name: &str) -> Result<PluginActionOutc
                 codex_action_result(&out).map(|v| ok_outcome(&v))
             }
         }
-        // 连带卸掉从这个市场装的插件（CLI 自己的行为，前端确认框里写明了）
-        PluginApp::Grok => run_action(
+        // Grok Build 会连带卸掉插件；Copilot 默认拒绝仍有已装插件的市场；Oh My Pi 保留已装插件
+        PluginApp::Grok | PluginApp::Copilot | PluginApp::Omp => run_action(
             app,
             &["plugin", "marketplace", "remove", name],
             TOGGLE_TIMEOUT,
         ),
-        PluginApp::Mcode | PluginApp::Openclaw | PluginApp::Pi | PluginApp::Agy => {
-            Err(unsupported(app, "marketplace management"))
-        }
+        PluginApp::Mcode
+        | PluginApp::Openclaw
+        | PluginApp::Pi
+        | PluginApp::Agy
+        | PluginApp::Gemini
+        | PluginApp::Hermes
+        | PluginApp::Opencode => Err(unsupported(app, "marketplace management")),
     }
 }
 
@@ -492,12 +552,16 @@ pub fn refresh_marketplaces(app: PluginApp) -> Result<PluginActionOutcome, Strin
             NETWORK_TIMEOUT,
         )
         .map(|v| ok_outcome(&v)),
-        // 目录是直接查远端接口（npm registry / gstatic）的，没有本地缓存要刷新；前端随后重读目录
-        PluginApp::Pi | PluginApp::Agy => Ok(PluginActionOutcome {
-            changed: true,
-            ..Default::default()
-        }),
-        PluginApp::Mcode => Err(unsupported(app, "marketplace refresh")),
+        PluginApp::Copilot => copilot::refresh_marketplaces(),
+        PluginApp::Omp => omp::refresh_marketplaces(),
+        // 目录是直接查远端接口（npm registry / gstatic / geminicli.com）或由 CLI 在线搜索刷新，前端随后重读目录
+        PluginApp::Pi | PluginApp::Agy | PluginApp::Gemini | PluginApp::Hermes => {
+            Ok(PluginActionOutcome {
+                changed: true,
+                ..Default::default()
+            })
+        }
+        PluginApp::Mcode | PluginApp::Opencode => Err(unsupported(app, "marketplace refresh")),
     }
 }
 

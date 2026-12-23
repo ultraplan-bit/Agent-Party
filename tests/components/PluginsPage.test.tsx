@@ -1379,4 +1379,71 @@ describe("PluginsPage", () => {
       ),
     );
   });
+
+  it("hides Discover and Marketplaces for OpenCode and skips catalog queries", async () => {
+    m.listInstalled.mockResolvedValue([]);
+    renderPage({ apps: ["opencode"] });
+
+    expect(
+      await screen.findByText("pluginsPage.emptyInstalledNoDiscoverBody"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: "pluginsPage.viewDiscover" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: "pluginsPage.viewMarketplaces" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "pluginsPage.browse" }),
+    ).not.toBeInTheDocument();
+    expect(m.listCatalog).not.toHaveBeenCalledWith("opencode");
+    expect(m.listMarketplaces).not.toHaveBeenCalledWith("opencode");
+  });
+
+  it("exposes marketplaces for Copilot CLI and Oh My Pi, and catalog-only discovery for Gemini CLI and Hermes", async () => {
+    m.listInstalled.mockResolvedValue([]);
+    m.listCatalog.mockResolvedValue([
+      catalogItem({
+        id: "https://github.com/gemini-cli-extensions/workspace",
+        name: "workspace",
+        marketplace: "google",
+        installedId: "workspace",
+      }),
+    ]);
+
+    const { unmount } = renderPage({ apps: ["copilot"] });
+    expect(
+      await screen.findByRole("tab", { name: "pluginsPage.viewMarketplaces" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "pluginsPage.addMarketplace" }),
+    ).toBeInTheDocument();
+    unmount();
+
+    const ompRender = renderPage({ apps: ["omp"] });
+    expect(
+      await screen.findByRole("tab", { name: "pluginsPage.viewMarketplaces" }),
+    ).toBeInTheDocument();
+    ompRender.unmount();
+
+    const geminiRender = renderPage({ apps: ["gemini"] });
+    expect(
+      await screen.findByRole("tab", { name: "pluginsPage.viewDiscoverCount" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: "pluginsPage.viewMarketplaces" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "pluginsPage.refreshCatalog" }),
+    ).toBeInTheDocument();
+    geminiRender.unmount();
+
+    renderPage({ apps: ["hermes"] });
+    expect(
+      await screen.findByRole("tab", { name: "pluginsPage.viewDiscoverCount" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: "pluginsPage.viewMarketplaces" }),
+    ).not.toBeInTheDocument();
+  });
 });
