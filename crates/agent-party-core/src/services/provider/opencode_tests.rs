@@ -382,3 +382,64 @@ fn opencode_jsonc_omo_registration_removal_and_failure_rollback() {
     }
     assert_eq!(fs::read_to_string(&fixture.config_path).unwrap(), other);
 }
+
+#[test]
+#[serial]
+fn cpa_gateway_provider_rejects_rename_and_stays_isolated_across_agents() {
+    let fixture = Fixture::new();
+    let regular = Provider::with_id(
+        "regular".into(),
+        "Regular".into(),
+        json!({"npm": "@ai-sdk/openai-compatible", "models": {"glm-5": {"name": "GLM 5"}}}),
+        None,
+    );
+    ProviderService::add(&fixture.state, AppType::OpenCode, regular.clone(), false).unwrap();
+
+    let mut renamed_to_gateway = regular;
+    renamed_to_gateway.id = crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID.into();
+    assert!(ProviderService::update(
+        &fixture.state,
+        AppType::OpenCode,
+        Some("regular"),
+        renamed_to_gateway,
+    )
+    .is_err());
+
+    let gateway = Provider::with_id(
+        crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID.into(),
+        "CPA Gateway".into(),
+        json!({
+            "npm": "@ai-sdk/openai-compatible",
+            "options": {"baseURL": "http://127.0.0.1:8317/v1", "apiKey": "sk-ap-opencode"},
+            "models": {"gpt-5.4": {"name": "gpt-5.4"}}
+        }),
+        None,
+    );
+    ProviderService::add(&fixture.state, AppType::OpenCode, gateway.clone(), true).unwrap();
+
+    assert!(ProviderService::list(&fixture.state, AppType::OpenCode)
+        .unwrap()
+        .contains_key(crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID));
+    assert!(!ProviderService::list(&fixture.state, AppType::Claude)
+        .unwrap()
+        .contains_key(crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID));
+    assert!(!ProviderService::list(&fixture.state, AppType::Codex)
+        .unwrap()
+        .contains_key(crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID));
+    assert!(!fixture
+        .state
+        .db
+        .get_all_unified_providers()
+        .unwrap()
+        .contains_key(crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID));
+
+    let mut renamed_from_gateway = gateway;
+    renamed_from_gateway.id = "renamed-gateway".into();
+    assert!(ProviderService::update(
+        &fixture.state,
+        AppType::OpenCode,
+        Some(crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID),
+        renamed_from_gateway,
+    )
+    .is_err());
+}

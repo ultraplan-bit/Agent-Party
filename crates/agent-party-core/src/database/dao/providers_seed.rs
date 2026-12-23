@@ -105,9 +105,15 @@ impl Database {
             .map_err(|e| AppError::Database(e.to_string()))?;
         while let Some(row) = rows.next().map_err(|e| AppError::Database(e.to_string()))? {
             let id: String = row.get(0).map_err(|e| AppError::Database(e.to_string()))?;
+            if id == crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID {
+                continue;
+            }
             if !is_official_seed_id(&id) {
                 return Ok(true);
             }
+        }
+        if super::providers::managed_cpa_gateway_provider_exists(&conn, app_type)? {
+            return Ok(true);
         }
         Ok(false)
     }

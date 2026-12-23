@@ -68,6 +68,13 @@ impl ProviderService {
         Self::normalize_usage_script_credential_overrides(&app_type, &mut provider);
 
         if provider_id_changed {
+            if original_id == crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID
+                || provider.id == crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID
+            {
+                return Err(AppError::InvalidInput(
+                    "CPA 网关托管供应商标识（cpa-gateway）不可重命名或占用".to_string(),
+                ));
+            }
             if !app_type.spec().additive {
                 return Err(AppError::Message(
                     "Only additive-mode providers support changing provider key".to_string(),

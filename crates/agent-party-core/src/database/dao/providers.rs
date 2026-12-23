@@ -26,6 +26,64 @@ fn is_omo_category(category: Option<&str>) -> bool {
     matches!(category, Some("omo" | "omo-slim"))
 }
 
+const CPA_GATEWAY_PROVIDER_SETTING_PREFIX: &str = "cpa_gateway_provider:";
+
+fn is_cpa_gateway_provider_id(id: &str) -> bool {
+    id == crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID
+}
+
+fn cpa_gateway_provider_setting_key(app_type: &AppType) -> String {
+    format!("{CPA_GATEWAY_PROVIDER_SETTING_PREFIX}{}", app_type.as_str())
+}
+
+/// 托管 `cpa-gateway` 按 Agent 独立存放，不进入统一供应商库：
+/// 每个 Agent 使用自己的 CPA client key 与原生格式，跨 Agent 共享同一条统一库记录
+/// 会把密钥/配置互相覆盖，也会让其他 Agent 的直连列表出现这个托管条目。
+fn load_managed_cpa_gateway_provider_row(
+    conn: &Connection,
+    app_type: &AppType,
+) -> Result<Option<Result<Provider, UnreadableEntry>>, AppError> {
+    if app_type.spec().route_mode {
+        return Ok(None);
+    }
+    let key = cpa_gateway_provider_setting_key(app_type);
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            params![key],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| AppError::Database(e.to_string()))?;
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    match serde_json::from_str::<Provider>(&raw) {
+        Ok(provider) => Ok(Some(Ok(provider))),
+        Err(error) => Ok(Some(Err(UnreadableEntry {
+            id: crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID.to_string(),
+            name: "CPA Gateway".to_string(),
+            error: format!("托管 CPA 网关供应商配置无法解析，已保持原样未改动: {error}"),
+        }))),
+    }
+}
+
+pub(super) fn managed_cpa_gateway_provider_exists(
+    conn: &Connection,
+    app_type: &AppType,
+) -> Result<bool, AppError> {
+    if app_type.spec().route_mode {
+        return Ok(false);
+    }
+    let key = cpa_gateway_provider_setting_key(app_type);
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM settings WHERE key = ?1)",
+        params![key],
+        |row| row.get(0),
+    )
+    .map_err(|e| AppError::Database(e.to_string()))
+}
+
 fn row_to_unified(row: &rusqlite::Row<'_>) -> rusqlite::Result<UnifiedProvider> {
     let id: String = row.get(0)?;
     let entry = format!("供应商 {id}");
@@ -179,6 +237,10 @@ fn load_bindings_for_app(
 }
 
 fn visible_in_app_view(unified: &UnifiedProvider, app_type: &AppType, has_binding: bool) -> bool {
+    // 托管 CPA 网关条目由各 Agent 独立维护，不属于统一供应商库，也不对其他 Agent 可见。
+    if is_cpa_gateway_provider_id(&unified.id) {
+        return false;
+    }
     if has_binding {
         return true;
     }
@@ -232,9 +294,15 @@ impl Database {
         for res in iter {
             match res.map_err(|e| AppError::Database(e.to_string()))? {
                 Ok(p) => {
-                    readable.insert(p.id.clone(), p);
+                    if !is_cpa_gateway_provider_id(&p.id) {
+                        readable.insert(p.id.clone(), p);
+                    }
                 }
-                Err(entry) => unreadable.push(entry),
+                Err(entry) => {
+                    if !is_cpa_gateway_provider_id(&entry.id) {
+                        unreadable.push(entry);
+                    }
+                }
             }
         }
         if !readable.is_empty() {
@@ -256,6 +324,9 @@ impl Database {
     }
 
     pub fn get_unified_provider(&self, id: &str) -> Result<Option<UnifiedProvider>, AppError> {
+        if is_cpa_gateway_provider_id(id) {
+            return Ok(None);
+        }
         let conn = lock_conn!(self.conn);
         let mut provider = match conn
             .query_row(
@@ -278,6 +349,9 @@ impl Database {
     }
 
     pub fn unified_provider_exists(&self, id: &str) -> Result<bool, AppError> {
+        if is_cpa_gateway_provider_id(id) {
+            return Ok(false);
+        }
         let conn = lock_conn!(self.conn);
         conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM providers WHERE id = ?1)",
@@ -292,6 +366,11 @@ impl Database {
         provider: &UnifiedProvider,
         endpoint_changes: Option<&EndpointChanges>,
     ) -> Result<(), AppError> {
+        if is_cpa_gateway_provider_id(&provider.id) {
+            return Err(AppError::InvalidInput(
+                "CPA 网关托管供应商按 Agent 独立维护，不能写入统一供应商库".into(),
+            ));
+        }
         let mut conn = lock_conn!(self.conn);
         let tx = conn
             .transaction()
@@ -426,6 +505,9 @@ impl Database {
     }
 
     pub fn delete_unified_provider(&self, id: &str) -> Result<bool, AppError> {
+        if is_cpa_gateway_provider_id(id) {
+            return Ok(false);
+        }
         let conn = lock_conn!(self.conn);
         let affected = conn
             .execute("DELETE FROM providers WHERE id = ?1", params![id])
@@ -438,6 +520,9 @@ impl Database {
         provider_id: &str,
         app_type: &AppType,
     ) -> Result<Option<ProviderAppBinding>, AppError> {
+        if is_cpa_gateway_provider_id(provider_id) {
+            return Ok(None);
+        }
         let conn = lock_conn!(self.conn);
         conn.query_row(
             &format!("{BINDING_SELECT} WHERE provider_id = ?1 AND app_type = ?2"),
@@ -452,6 +537,9 @@ impl Database {
         &self,
         provider_id: &str,
     ) -> Result<Vec<ProviderAppBinding>, AppError> {
+        if is_cpa_gateway_provider_id(provider_id) {
+            return Ok(Vec::new());
+        }
         let conn = lock_conn!(self.conn);
         let mut stmt = conn
             .prepare(&format!(
@@ -466,6 +554,11 @@ impl Database {
     }
 
     pub fn save_provider_app_binding(&self, binding: &ProviderAppBinding) -> Result<(), AppError> {
+        if is_cpa_gateway_provider_id(&binding.provider_id) {
+            return Err(AppError::InvalidInput(
+                "CPA 网关托管供应商按 Agent 独立维护，不能通过统一供应商绑定写入".into(),
+            ));
+        }
         let conn = lock_conn!(self.conn);
         let app_config_json = serde_json::to_string(&binding.app_config)
             .map_err(|e| AppError::Database(format!("Failed to serialize app_config: {e}")))?;
@@ -508,6 +601,9 @@ impl Database {
         provider_id: &str,
         app_type: &AppType,
     ) -> Result<(), AppError> {
+        if is_cpa_gateway_provider_id(provider_id) {
+            return Ok(());
+        }
         let conn = lock_conn!(self.conn);
         conn.execute(
             "DELETE FROM provider_app_bindings WHERE provider_id = ?1 AND app_type = ?2",
@@ -523,6 +619,9 @@ impl Database {
         &self,
         provider_id: &str,
     ) -> Result<Vec<ProviderReference>, AppError> {
+        if is_cpa_gateway_provider_id(provider_id) {
+            return Ok(Vec::new());
+        }
         let mut refs = Vec::new();
         // 1. 检查所有 Agent 的实际运行态引用：
         //    - 处于 CPA 网关 / 路由模式时只检查当前 proxy_route（闲置的直连指针不再阻断删除）；
@@ -626,6 +725,9 @@ impl Database {
         id: &str,
     ) -> Result<Option<Result<Provider, UnreadableEntry>>, AppError> {
         let conn = lock_conn!(self.conn);
+        if is_cpa_gateway_provider_id(id) {
+            return load_managed_cpa_gateway_provider_row(&conn, app_type);
+        }
         if matches!(app_type, AppType::OpenCode) {
             if let Some(omo) = conn
                 .query_row(
@@ -709,6 +811,9 @@ impl Database {
 
     pub fn provider_exists(&self, id: &str, app_type: &AppType) -> Result<bool, AppError> {
         let conn = lock_conn!(self.conn);
+        if is_cpa_gateway_provider_id(id) {
+            return managed_cpa_gateway_provider_exists(&conn, app_type);
+        }
         if matches!(app_type, AppType::OpenCode) {
             let in_omo: bool = conn
                 .query_row(
@@ -766,12 +871,16 @@ impl Database {
             let mut unified = match row_res.map_err(|e| AppError::Database(e.to_string()))? {
                 Ok(u) => u,
                 Err(entry) => {
-                    if !failover_only {
+                    if !failover_only && !is_cpa_gateway_provider_id(&entry.id) {
                         unreadable.push(entry);
                     }
                     continue;
                 }
             };
+            // 托管 `cpa-gateway` 只按 Agent 从独立记录读取，统一库里的同 id 条目不对任何 Agent 展示。
+            if is_cpa_gateway_provider_id(&unified.id) {
+                continue;
+            }
 
             let binding = match bindings.get(&unified.id) {
                 Some(Ok(b)) => Some(b),
@@ -800,6 +909,19 @@ impl Database {
             let compiled = compile_for_app(&unified, app_type, binding);
             let sort_key = binding.and_then(|b| b.sort_index).or(unified.sort_index);
             items.push((sort_key, unified.created_at, unified.id.clone(), compiled));
+        }
+
+        if !failover_only {
+            match load_managed_cpa_gateway_provider_row(&conn, app_type)? {
+                Some(Ok(provider)) => items.push((
+                    provider.sort_index,
+                    provider.created_at,
+                    provider.id.clone(),
+                    provider,
+                )),
+                Some(Err(entry)) => unreadable.push(entry),
+                None => {}
+            }
         }
 
         if !failover_only && matches!(app_type, AppType::OpenCode) {
@@ -851,8 +973,8 @@ impl Database {
         let conn = lock_conn!(self.conn);
         conn.query_row(
             "SELECT provider_id FROM provider_app_bindings
-             WHERE app_type = ?1 AND is_current = 1 LIMIT 1",
-            params![app_type],
+             WHERE app_type = ?1 AND is_current = 1 AND provider_id <> ?2 LIMIT 1",
+            params![app_type, crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID],
             |row| row.get(0),
         )
         .optional()
@@ -881,6 +1003,31 @@ impl Database {
             .transaction()
             .map_err(|e| AppError::Database(e.to_string()))?;
         for (id, sort_index) in updates {
+            if is_cpa_gateway_provider_id(id) {
+                let key = cpa_gateway_provider_setting_key(app_type);
+                let raw: Option<String> = tx
+                    .query_row(
+                        "SELECT value FROM settings WHERE key = ?1",
+                        params![key],
+                        |row| row.get(0),
+                    )
+                    .optional()
+                    .map_err(|e| AppError::Database(e.to_string()))?;
+                if let Some(raw) = raw {
+                    if let Ok(mut managed) = serde_json::from_str::<Provider>(&raw) {
+                        managed.sort_index = Some(*sort_index);
+                        let encoded = serde_json::to_string(&managed).map_err(|e| {
+                            AppError::Database(format!("序列化托管 CPA 网关配置失败: {e}"))
+                        })?;
+                        tx.execute(
+                            "UPDATE settings SET value = ?1 WHERE key = ?2",
+                            params![encoded, key],
+                        )
+                        .map_err(|e| AppError::Database(e.to_string()))?;
+                    }
+                }
+                continue;
+            }
             let updated_binding = tx
                 .execute(
                     "UPDATE provider_app_bindings SET sort_index = ?1
@@ -947,6 +1094,27 @@ impl Database {
         let tx = conn
             .transaction()
             .map_err(|e| AppError::Database(e.to_string()))?;
+
+        if is_cpa_gateway_provider_id(&provider.id) {
+            if app_type.spec().route_mode {
+                return Err(AppError::InvalidInput(format!(
+                    "{} 使用原生 CPA 路由模式，不支持保存托管 cpa-gateway 供应商",
+                    app_type.as_str()
+                )));
+            }
+            let key = cpa_gateway_provider_setting_key(app_type);
+            let raw = serde_json::to_string(provider)
+                .map_err(|e| AppError::Database(format!("序列化托管 CPA 网关配置失败: {e}")))?;
+            tx.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                 WHERE settings.value IS NOT excluded.value",
+                params![key, raw],
+            )
+            .map_err(|e| AppError::Database(e.to_string()))?;
+            tx.commit().map_err(|e| AppError::Database(e.to_string()))?;
+            return Ok(());
+        }
 
         // OpenCode OMO / OMO-Slim 编排预设独立存储在 omo_presets 表，不进入统一供应商库。
         if matches!(app_type, AppType::OpenCode) && is_omo_category(provider.category.as_deref()) {
@@ -1218,6 +1386,12 @@ impl Database {
 
     pub fn delete_provider(&self, app_type: &AppType, id: &str) -> Result<(), AppError> {
         let conn = lock_conn!(self.conn);
+        if is_cpa_gateway_provider_id(id) {
+            let key = cpa_gateway_provider_setting_key(app_type);
+            conn.execute("DELETE FROM settings WHERE key = ?1", params![key])
+                .map_err(|e| AppError::Database(e.to_string()))?;
+            return Ok(());
+        }
         if matches!(app_type, AppType::OpenCode) {
             let deleted_omo = conn
                 .execute("DELETE FROM omo_presets WHERE id = ?1", params![id])
@@ -1243,21 +1417,23 @@ impl Database {
         )
         .map_err(|e| AppError::Database(e.to_string()))?;
 
-        let exists: bool = tx
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM providers WHERE id = ?1)",
-                params![id],
-                |row| row.get(0),
-            )
-            .map_err(|e| AppError::Database(e.to_string()))?;
-        if exists {
-            tx.execute(
-                "INSERT INTO provider_app_bindings (provider_id, app_type, is_current)
-                 VALUES (?1, ?2, 1)
-                 ON CONFLICT(provider_id, app_type) DO UPDATE SET is_current = 1",
-                params![id, app_type],
-            )
-            .map_err(|e| AppError::Database(e.to_string()))?;
+        if !is_cpa_gateway_provider_id(id) {
+            let exists: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM providers WHERE id = ?1)",
+                    params![id],
+                    |row| row.get(0),
+                )
+                .map_err(|e| AppError::Database(e.to_string()))?;
+            if exists {
+                tx.execute(
+                    "INSERT INTO provider_app_bindings (provider_id, app_type, is_current)
+                     VALUES (?1, ?2, 1)
+                     ON CONFLICT(provider_id, app_type) DO UPDATE SET is_current = 1",
+                    params![id, app_type],
+                )
+                .map_err(|e| AppError::Database(e.to_string()))?;
+            }
         }
 
         tx.commit().map_err(|e| AppError::Database(e.to_string()))?;
@@ -1309,6 +1485,11 @@ impl Database {
         provider_id: &str,
         url: &str,
     ) -> Result<(), AppError> {
+        if is_cpa_gateway_provider_id(provider_id) {
+            return Err(AppError::InvalidInput(
+                "CPA 网关托管供应商不支持自定义备用端点".into(),
+            ));
+        }
         let conn = lock_conn!(self.conn);
         let added_at = chrono::Utc::now().timestamp_millis();
         conn.execute(
@@ -1328,6 +1509,9 @@ impl Database {
         provider_id: &str,
         url: &str,
     ) -> Result<(), AppError> {
+        if is_cpa_gateway_provider_id(provider_id) {
+            return Ok(());
+        }
         let conn = lock_conn!(self.conn);
         conn.execute(
             "DELETE FROM provider_endpoints WHERE provider_id = ?1 AND url = ?2",
@@ -1446,10 +1630,22 @@ impl Database {
 
     pub fn is_providers_empty(&self) -> Result<bool, AppError> {
         let conn = lock_conn!(self.conn);
+        let has_managed = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM settings WHERE key GLOB ?1)",
+                params![format!("{CPA_GATEWAY_PROVIDER_SETTING_PREFIX}*")],
+                |row| row.get::<_, bool>(0),
+            )
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        if has_managed {
+            return Ok(false);
+        }
         let exists: bool = conn
-            .query_row("SELECT EXISTS(SELECT 1 FROM providers)", [], |row| {
-                row.get(0)
-            })
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM providers WHERE id <> ?1)",
+                params![crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID],
+                |row| row.get(0),
+            )
             .map_err(|e| AppError::Database(e.to_string()))?;
         Ok(!exists)
     }
@@ -1464,7 +1660,13 @@ impl Database {
             .map_err(|e| AppError::Database(e.to_string()))?;
         let mut ids = HashSet::new();
         for row in rows {
-            ids.insert(row.map_err(|e| AppError::Database(e.to_string()))?);
+            let id = row.map_err(|e| AppError::Database(e.to_string()))?;
+            if !is_cpa_gateway_provider_id(&id) {
+                ids.insert(id);
+            }
+        }
+        if managed_cpa_gateway_provider_exists(&conn, app_type)? {
+            ids.insert(crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID.to_string());
         }
         if matches!(app_type, AppType::OpenCode) {
             let mut omo_stmt = conn
@@ -1482,10 +1684,14 @@ impl Database {
 
     pub fn has_any_provider_for_app(&self, app_type: &AppType) -> Result<bool, AppError> {
         let conn = lock_conn!(self.conn);
+        if managed_cpa_gateway_provider_exists(&conn, app_type)? {
+            return Ok(true);
+        }
         let exists: bool = conn
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM provider_app_bindings WHERE app_type = ?1)",
-                params![app_type],
+                "SELECT EXISTS(SELECT 1 FROM provider_app_bindings
+                 WHERE app_type = ?1 AND provider_id <> ?2)",
+                params![app_type, crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID],
                 |row| row.get(0),
             )
             .map_err(|e| AppError::Database(e.to_string()))?;

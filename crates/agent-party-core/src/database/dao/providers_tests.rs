@@ -294,3 +294,180 @@ fn unreadable_stored_json_is_reported_and_left_untouched() {
         .is_some());
     assert_eq!((raw("newer"), raw("broken")), stored);
 }
+
+#[test]
+fn managed_cpa_gateway_provider_stays_isolated_per_agent_and_out_of_unified_library() {
+    let db = Database::memory().unwrap();
+    let pi_gateway = Provider::with_id(
+        crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID.into(),
+        "CPA Gateway".into(),
+        json!({"baseUrl": "http://127.0.0.1:8317/v1", "apiKey": "sk-pi-key"}),
+        None,
+    );
+    let opencode_gateway = Provider::with_id(
+        crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID.into(),
+        "CPA Gateway".into(),
+        json!({"options": {"baseURL": "http://127.0.0.1:8317/v1", "apiKey": "sk-oc-key"}}),
+        None,
+    );
+    db.save_provider(&AppType::Pi, &pi_gateway).unwrap();
+    db.save_provider(&AppType::OpenCode, &opencode_gateway)
+        .unwrap();
+
+    assert!(db
+        .get_all_providers(&AppType::Pi)
+        .unwrap()
+        .contains_key(crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID));
+    assert!(db
+        .get_all_providers(&AppType::OpenCode)
+        .unwrap()
+        .contains_key(crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID));
+    assert!(db.get_all_providers(&AppType::Claude).unwrap().is_empty());
+    assert!(db.get_all_providers(&AppType::Codex).unwrap().is_empty());
+    assert!(db.get_all_unified_providers().unwrap().is_empty());
+
+    let pi_saved = db
+        .get_provider_by_id(
+            crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID,
+            &AppType::Pi,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(pi_saved.settings_config["apiKey"], "sk-pi-key");
+    let oc_saved = db
+        .get_provider_by_id(
+            crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID,
+            &AppType::OpenCode,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(oc_saved.settings_config["options"]["apiKey"], "sk-oc-key");
+    assert!(db
+        .get_provider_by_id(
+            crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID,
+            &AppType::Claude
+        )
+        .unwrap()
+        .is_none());
+    assert!(db
+        .provider_exists(
+            crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID,
+            &AppType::Pi
+        )
+        .unwrap());
+    assert!(!db
+        .provider_exists(
+            crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID,
+            &AppType::Claude
+        )
+        .unwrap());
+    assert!(db.has_any_provider_for_app(&AppType::Pi).unwrap());
+    assert!(!db.has_any_provider_for_app(&AppType::Claude).unwrap());
+    assert!(db.save_provider(&AppType::Claude, &pi_gateway).is_err());
+    assert!(db.save_provider(&AppType::Codex, &pi_gateway).is_err());
+    assert!(db
+        .add_custom_endpoint(
+            &AppType::Pi,
+            crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID,
+            "https://mirror.example/v1",
+        )
+        .is_err());
+
+    db.delete_provider(
+        &AppType::Pi,
+        crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID,
+    )
+    .unwrap();
+    assert!(db
+        .get_provider_by_id(
+            crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID,
+            &AppType::Pi
+        )
+        .unwrap()
+        .is_none());
+    assert!(db
+        .get_provider_by_id(
+            crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID,
+            &AppType::OpenCode
+        )
+        .unwrap()
+        .is_some());
+}
+
+#[test]
+fn unified_library_cpa_gateway_row_is_hidden_and_rejects_library_writes() {
+    let db = Database::memory().unwrap();
+    {
+        let conn = db.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO providers (id, name, protocol, category, connection_config, meta)
+             VALUES ('cpa-gateway', 'CPA Gateway', 'openai_chat', 'third_party', '{}', '{}')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO provider_app_bindings (provider_id, app_type, is_current, app_config, app_meta)
+             VALUES ('cpa-gateway', 'claude', 1, '{}', '{}')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO provider_app_bindings (provider_id, app_type, app_config, app_meta)
+             VALUES ('cpa-gateway', 'pi', '{}', '{}')",
+            [],
+        )
+        .unwrap();
+    }
+
+    assert!(db.is_providers_empty().unwrap());
+    assert!(db.get_all_unified_providers().unwrap().is_empty());
+    assert!(db
+        .get_unified_provider(crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID)
+        .unwrap()
+        .is_none());
+    assert!(db.get_current_provider(&AppType::Claude).unwrap().is_none());
+    assert!(db
+        .get_provider_app_binding(
+            crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID,
+            &AppType::Pi,
+        )
+        .unwrap()
+        .is_none());
+    assert!(db
+        .get_all_provider_bindings(crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID)
+        .unwrap()
+        .is_empty());
+    assert!(db
+        .find_provider_references(crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID)
+        .unwrap()
+        .is_empty());
+    assert!(db.get_all_providers(&AppType::Claude).unwrap().is_empty());
+    assert!(db.get_all_providers(&AppType::Pi).unwrap().is_empty());
+    assert_eq!(
+        db.delete_unified_provider(crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID)
+            .unwrap(),
+        false
+    );
+
+    let unified = UnifiedProvider {
+        id: crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID.into(),
+        name: "CPA Gateway".into(),
+        protocol: ProviderProtocol::OpenAiChat,
+        category: None,
+        connection: UnifiedConnection::default(),
+        endpoints: HashMap::new(),
+        website_url: None,
+        notes: None,
+        icon: None,
+        icon_color: None,
+        sort_index: None,
+        created_at: None,
+        updated_at: None,
+        billing_multiplier: None,
+        limit_daily_usd: None,
+        limit_monthly_usd: None,
+        usage_script: None,
+        meta: None,
+    };
+    assert!(db.save_unified_provider(&unified, None).is_err());
+}
