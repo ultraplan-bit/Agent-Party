@@ -276,7 +276,11 @@ describe("Profile provider management integration", () => {
           }),
         }),
       }),
-      editorSave: { base: settingsConfig, connectionOnly: true },
+      editorSave: {
+        base: settingsConfig,
+        connectionOnly: true,
+        deferLiveSync: true,
+      },
     });
     expect(screen.getByLabelText("profiles.editor.provider")).toHaveValue(
       "relay",

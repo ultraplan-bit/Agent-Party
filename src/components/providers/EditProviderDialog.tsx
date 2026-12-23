@@ -375,6 +375,7 @@ export function EditProviderDialog({
                 editorSave: {
                   base: asRecord(provider.settingsConfig) ?? {},
                   connectionOnly: true,
+                  ...(inline ? { deferLiveSync: true } : {}),
                 },
               }
             : editorView
@@ -515,31 +516,34 @@ export function EditProviderDialog({
   }
 
   const liveFile = !isProxyTakeover ? LIVE_FILE[appId] : undefined;
-  const currentNotice = connectionsOnly ? (
-    <Notice
-      tone="neutral"
-      title={t("provider.connectionProviderSavedNotice", {
-        defaultValue: i18n.language.startsWith("zh")
-          ? "已保存 API 与默认模型，常规启用时生效；方案里的模型设置可单独覆盖。"
-          : "API and default models are saved and applied on regular activation; Profile model settings can override them.",
-      })}
-    />
-  ) : isCurrent && SWITCH_APPS.includes(appId) ? (
-    <Notice
-      tone="neutral"
-      title={
-        liveFile ? (
-          <>
-            {t("provider.editCurrentNoticeFile")}{" "}
-            <code className="font-mono text-caption">{liveFile}</code>
-            {t("provider.editCurrentNoticeFileEnd")}
-          </>
-        ) : (
-          t("provider.editCurrentNotice")
-        )
-      }
-    />
-  ) : null;
+  const currentNotice =
+    isCurrent && !isProxyTakeover && SWITCH_APPS.includes(appId) ? (
+      <Notice
+        tone="neutral"
+        title={
+          liveFile ? (
+            <>
+              {t("provider.editCurrentNoticeFile")}{" "}
+              <code className="font-mono text-caption">{liveFile}</code>
+              {t("provider.editCurrentNoticeFileEnd")}
+            </>
+          ) : (
+            t("provider.editCurrentNotice")
+          )
+        }
+      />
+    ) : connectionsOnly ? (
+      <Notice
+        tone="neutral"
+        title={t("provider.connectionProviderSavedNotice", {
+          defaultValue: i18n.language.startsWith("zh")
+            ? "已保存 API 与默认模型，常规启用时生效；方案里的模型设置可单独覆盖。"
+            : "API and default models are saved and applied on regular activation; Profile model settings can override them.",
+        })}
+      />
+    ) : isCurrent && SWITCH_APPS.includes(appId) ? (
+      <Notice tone="neutral" title={t("provider.editCurrentNotice")} />
+    ) : null;
 
   const subtitleText = stackLayout
     ? t("provider.formSubtitleStack", {

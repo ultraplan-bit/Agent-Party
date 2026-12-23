@@ -161,6 +161,7 @@ async fn gemini_editor_saves_key_fields_to_the_row_and_global_edits_to_live() {
         row,
         Some(crate::services::provider::EditorSave {
             connection_only: false,
+            defer_live_sync: false,
             base: view.settings.clone(),
             draft: None,
             on_conflict: Default::default(),
@@ -207,6 +208,7 @@ async fn gemini_editor_saves_key_fields_to_the_row_and_global_edits_to_live() {
         row,
         Some(crate::services::provider::EditorSave {
             connection_only: false,
+            defer_live_sync: false,
             base: view.settings,
             draft: None,
             on_conflict: Default::default(),

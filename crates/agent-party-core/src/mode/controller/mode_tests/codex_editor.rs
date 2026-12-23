@@ -21,6 +21,7 @@ async fn codex_editor_saves_key_fields_to_the_row_and_global_edits_to_live() {
             row,
             Some(crate::services::provider::EditorSave {
                 connection_only: false,
+                defer_live_sync: false,
                 base,
                 draft: None,
                 on_conflict: Default::default(),
@@ -150,6 +151,7 @@ async fn codex_editor_leaves_exclusive_fields_from_live_to_the_user() {
             row,
             Some(crate::services::provider::EditorSave {
                 connection_only: false,
+                defer_live_sync: false,
                 base,
                 draft: None,
                 on_conflict: Default::default(),
@@ -248,6 +250,7 @@ async fn codex_editor_leaves_what_the_user_did_not_touch_to_the_client() {
         row,
         Some(crate::services::provider::EditorSave {
             connection_only: false,
+            defer_live_sync: false,
             base,
             draft: None,
             on_conflict: Default::default(),
@@ -360,6 +363,7 @@ async fn codex_add_dialog_leaves_a_live_field_changed_after_opening_to_the_clien
         true,
         Some(crate::services::provider::EditorSave {
             connection_only: false,
+            defer_live_sync: false,
             base,
             draft: None,
             on_conflict: Default::default(),
@@ -411,6 +415,7 @@ async fn codex_editor_route_table_renamed_in_the_editor_stays_with_the_provider(
         row,
         Some(crate::services::provider::EditorSave {
             connection_only: false,
+            defer_live_sync: false,
             base: view.settings,
             draft: None,
             on_conflict: Default::default(),

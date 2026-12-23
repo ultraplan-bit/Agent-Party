@@ -274,6 +274,83 @@ describe("EditProviderDialog", () => {
     expect(apiMocks.getLiveProviderSettings).not.toHaveBeenCalled();
   });
 
+  it("shows live-file notice and does not defer live sync when editing the active direct provider", async () => {
+    connectionMode.connectionsOnly = true;
+    const provider = {
+      id: "active-claude",
+      name: "Active Claude",
+      settingsConfig: {
+        env: {
+          ANTHROPIC_BASE_URL: "https://example.com",
+          ANTHROPIC_MODEL: "claude-sonnet-4-6",
+        },
+      },
+    };
+    const onSubmit = vi.fn();
+    render(
+      <EditProviderDialog
+        open
+        appId="claude"
+        provider={provider}
+        isCurrent
+        isProxyTakeover={false}
+        onSubmit={onSubmit}
+        onOpenChange={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText("~/.claude/settings.json")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          editorSave: { base: provider.settingsConfig, connectionOnly: true },
+        }),
+      ),
+    );
+  });
+
+  it("defers live sync when editing a connection inline inside a profile", async () => {
+    connectionMode.connectionsOnly = true;
+    const provider = {
+      id: "active-claude",
+      name: "Active Claude",
+      settingsConfig: {
+        env: {
+          ANTHROPIC_BASE_URL: "https://example.com",
+          ANTHROPIC_MODEL: "claude-sonnet-4-6",
+        },
+      },
+    };
+    const onSubmit = vi.fn();
+    render(
+      <EditProviderDialog
+        open
+        inline
+        appId="claude"
+        provider={provider}
+        isCurrent
+        onSubmit={onSubmit}
+        onOpenChange={vi.fn()}
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "profiles.editor.saveProvider",
+      }),
+    );
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          editorSave: {
+            base: provider.settingsConfig,
+            connectionOnly: true,
+            deferLiveSync: true,
+          },
+        }),
+      ),
+    );
+  });
+
   it.each(["claude", "codex", "gemini", "grokbuild"] as const)(
     "ignores an old %s save conflict without replacing the current conflict",
     async (appId) => {

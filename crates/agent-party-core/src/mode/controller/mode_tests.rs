@@ -362,6 +362,7 @@ fn add_from_editor(
         true,
         Some(crate::services::provider::EditorSave {
             connection_only: false,
+            defer_live_sync: false,
             base,
             draft: Some(draft),
             on_conflict: Default::default(),

@@ -226,6 +226,7 @@ async fn grok_editor_saves_the_table_to_the_row_and_global_edits_to_live() {
         row,
         Some(crate::services::provider::EditorSave {
             connection_only: false,
+            defer_live_sync: false,
             base: view.settings,
             draft: None,
             on_conflict: Default::default(),

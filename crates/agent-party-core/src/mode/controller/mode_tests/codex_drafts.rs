@@ -116,6 +116,7 @@ async fn codex_editing_the_current_provider_into_a_keyless_row_is_refused() {
         row,
         Some(crate::services::provider::EditorSave {
             connection_only: false,
+            defer_live_sync: false,
             base,
             draft: None,
             on_conflict: Default::default(),

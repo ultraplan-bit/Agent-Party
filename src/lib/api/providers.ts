@@ -78,8 +78,10 @@ export interface EndpointChanges {
 /** 编辑器保存随供应商一起提交：打开时显示的完整配置，用来三方比较。 */
 export interface ProviderEditorSave {
   base: Record<string, unknown>;
-  /** Save the reusable connection without applying Agent configuration. */
+  /** Save the reusable connection; updates live when editing the active direct provider unless `deferLiveSync` is set. */
   connectionOnly?: boolean;
+  /** Skip live sync when saving an inline Profile connection edit (re-applying the Profile writes live). */
+  deferLiveSync?: boolean;
   /** 新增对话框：投影成 `base` 的那份草稿（预设或模板）。后端按它区分预设带的和从 live 带进来的字段。 */
   draft?: Record<string, unknown>;
   onConflict?: EditorConflictPolicy;

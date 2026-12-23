@@ -116,6 +116,7 @@ async fn nothing_is_saved_while_the_previous_write_cannot_be_finished() {
         row,
         Some(crate::services::provider::EditorSave {
             connection_only: false,
+            defer_live_sync: false,
             base,
             draft: None,
             on_conflict: Default::default(),

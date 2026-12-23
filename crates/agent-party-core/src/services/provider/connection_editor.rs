@@ -1,4 +1,5 @@
-//! Save reusable provider API/model defaults without applying them to the live Agent configuration.
+//! Save reusable provider API/model defaults, syncing live Agent configuration when editing
+//! the currently active direct-mode provider (unless deferred by an inline Profile edit).
 use serde_json::{Map, Value};
 use toml_edit::{DocumentMut, Item, TableLike};
 
@@ -152,6 +153,7 @@ pub(super) fn save(
     app: AppType,
     mut provider: Provider,
     adding: bool,
+    defer_live_sync: bool,
     endpoint_changes: Option<EndpointChanges>,
 ) -> Result<bool, AppError> {
     if !matches!(app, AppType::Claude | AppType::Codex) {
@@ -176,6 +178,11 @@ pub(super) fn save(
     let stored = stored.ok_or_else(|| AppError::InvalidInput("供应商不存在".into()))?;
     provider.settings_config =
         merge_settings(&app, &stored.settings_config, &provider.settings_config)?;
+    if matches!(app, AppType::Codex) && provider.has_official_category() {
+        crate::codex_config::strip_codex_unified_session_bucket_from_settings(
+            &mut provider.settings_config,
+        )?;
+    }
     if let Some(meta) = provider.meta.as_mut() {
         if !meta.custom_endpoints.is_empty() {
             return Err(AppError::InvalidInput(
@@ -189,6 +196,21 @@ pub(super) fn save(
     }
     ProviderService::validate_provider_settings(&app, &provider)?;
     ProviderService::normalize_usage_script_credential_overrides(&app, &mut provider);
+
+    let mode = crate::mode::current::mode_state(&app);
+    let is_direct_current = !mode.is_proxy()
+        && crate::mode::current::provider_for(
+            &state.db,
+            &app,
+            crate::mode::current::Purpose::Direct,
+        )?
+        .as_deref()
+            == Some(provider.id.as_str());
+    let sync_live = !defer_live_sync && is_direct_current;
+    if sync_live && matches!(app, AppType::Codex) {
+        super::codex_direct::preflight(state.db.as_ref(), &provider)?;
+    }
+
     let mut stale_profile = None;
     if let Some(current) = state.db.get_current_profile_id(app.as_str())? {
         if let Some(profile) = state.db.get_profile(&current)? {
@@ -207,16 +229,60 @@ pub(super) fn save(
                         == Some(&provider.id)
                 }
             };
-            if used {
-                // The connection it was applied with changed; it stays current
-                // but has to be applied again to take effect.
+            if used || sync_live {
+                // The connection it was applied with changed (or live was updated directly);
+                // it stays current but has to be applied again to take effect.
                 stale_profile = Some(current);
             }
         }
     }
+    let previous_stale = stale_profile
+        .as_deref()
+        .map(|_| state.db.is_current_profile_stale(app.as_str()))
+        .transpose()?;
     state
         .db
         .update_provider_connection(&app, &provider, &changes, stale_profile.as_deref())?;
+    if sync_live {
+        let written = match app {
+            AppType::Claude => {
+                super::claude_direct::reapply(state.db.as_ref(), Some(&stored), &provider)
+                    .map(|_| ())
+            }
+            AppType::Codex => super::codex_direct::write_direct(
+                state.db.as_ref(),
+                crate::mode::state::op::APPLY,
+                super::codex_direct::Owner::Provider(&stored),
+                Some(&provider),
+                crate::mode::state::PendingTarget::default(),
+            )
+            .map(|_| ()),
+            _ => unreachable!("guarded above"),
+        };
+        if let Err(error) = written {
+            if crate::mode::operation::has_pending(app.as_str()) {
+                return Err(error);
+            }
+            if let Err(rollback) = state.db.save_provider(&app, &stored) {
+                log::warn!(
+                    "恢复 {} 供应商 '{}' 失败: {rollback}",
+                    app.as_str(),
+                    provider.id
+                );
+            }
+            if let (Some(profile_id), Some(was_stale)) = (stale_profile.as_deref(), previous_stale)
+            {
+                if let Err(rollback) =
+                    state
+                        .db
+                        .set_current_profile(app.as_str(), Some(profile_id), was_stale)
+                {
+                    log::warn!("恢复 {} 当前方案状态失败: {rollback}", app.as_str());
+                }
+            }
+            return Err(error);
+        }
+    }
     Ok(true)
 }
 
@@ -533,6 +599,7 @@ mod tests {
                 );
                 let editor = connection_only.map(|connection_only| super::super::EditorSave {
                     connection_only,
+                    defer_live_sync: false,
                     base: settings.clone(),
                     draft: Some(settings.clone()),
                     on_conflict: Default::default(),
@@ -643,5 +710,206 @@ mod tests {
         assert!(ProviderService::current(&state, AppType::ClaudeDesktop)
             .unwrap()
             .is_empty());
+    }
+
+    #[test]
+    #[serial]
+    fn active_direct_claude_provider_edit_syncs_models_to_live_and_preserves_globals() {
+        let _home = crate::test_support::TestHome::new();
+        let state = AppState::new(std::sync::Arc::new(
+            crate::database::Database::memory().unwrap(),
+        ));
+        let path = crate::config::get_claude_settings_path();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, r#"{"env":{"DEBUG":"1"},"hooks":{"Stop":[]}}"#).unwrap();
+
+        let provider = Provider::with_id(
+            "active-claude".into(),
+            "Active Claude".into(),
+            json!({"env":{
+                "ANTHROPIC_BASE_URL":"https://old.example",
+                "ANTHROPIC_AUTH_TOKEN":"old-key",
+                "ANTHROPIC_MODEL":"old-model",
+                "ANTHROPIC_DEFAULT_SONNET_MODEL":"old-sonnet"
+            }}),
+            None,
+        );
+        let editor = || serde_json::from_value(json!({"base":{}, "connectionOnly":true})).unwrap();
+        ProviderService::add_from_editor(
+            &state,
+            AppType::Claude,
+            provider.clone(),
+            false,
+            Some(editor()),
+        )
+        .unwrap();
+        ProviderService::switch(&state, AppType::Claude, "active-claude").unwrap();
+
+        let mut updated = provider;
+        updated.settings_config["env"]["ANTHROPIC_MODEL"] = json!("new-model");
+        updated.settings_config["env"]["ANTHROPIC_DEFAULT_SONNET_MODEL"] = json!("new-sonnet");
+        ProviderService::update_from_editor(
+            &state,
+            AppType::Claude,
+            Some("active-claude"),
+            updated,
+            Some(editor()),
+        )
+        .unwrap();
+
+        let live: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(live["env"]["ANTHROPIC_MODEL"], "new-model");
+        assert_eq!(live["env"]["ANTHROPIC_DEFAULT_SONNET_MODEL"], "new-sonnet");
+        assert_eq!(live["env"]["DEBUG"], "1");
+        assert_eq!(live["hooks"], json!({"Stop": []}));
+        assert_eq!(
+            crate::services::profile::ProfileService::current_model(&AppType::Claude)
+                .unwrap()
+                .as_deref(),
+            Some("new-model")
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn active_direct_codex_provider_edit_syncs_models_and_catalog_to_live() {
+        let _home = crate::test_support::TestHome::new();
+        let state = AppState::new(std::sync::Arc::new(
+            crate::database::Database::memory().unwrap(),
+        ));
+        let config_path = crate::codex_config::get_codex_config_path();
+        std::fs::create_dir_all(config_path.parent().unwrap()).unwrap();
+        std::fs::write(&config_path, "approval_policy = \"on-request\"\n").unwrap();
+
+        let provider = Provider::with_id(
+            "active-codex".into(),
+            "Active Codex".into(),
+            json!({
+                "auth": {"OPENAI_API_KEY": "codex-key"},
+                "config": "model = \"old-model\"\nmodel_reasoning_effort = \"high\"\nmodel_provider = \"custom\"\n[model_providers.custom]\nname = \"Custom\"\nbase_url = \"https://codex.example/v1\"\nwire_api = \"responses\"\n[agents]\ndefault_subagent_model = \"old-sub\"\n",
+                "modelCatalog": {"models": [{"model": "old-model"}]}
+            }),
+            None,
+        );
+        let editor = || serde_json::from_value(json!({"base":{}, "connectionOnly":true})).unwrap();
+        ProviderService::add_from_editor(
+            &state,
+            AppType::Codex,
+            provider.clone(),
+            false,
+            Some(editor()),
+        )
+        .unwrap();
+        ProviderService::switch(&state, AppType::Codex, "active-codex").unwrap();
+
+        let mut updated = provider;
+        updated.settings_config["config"] = json!(
+            "model = \"new-model\"\nmodel_provider = \"custom\"\n[model_providers.custom]\nname = \"Custom\"\nbase_url = \"https://codex.example/v1\"\nwire_api = \"responses\"\n[agents]\ndefault_subagent_model = \"new-sub\"\n"
+        );
+        updated.settings_config["modelCatalog"] = json!({"models": [{"model": "new-model"}]});
+        ProviderService::update_from_editor(
+            &state,
+            AppType::Codex,
+            Some("active-codex"),
+            updated,
+            Some(editor()),
+        )
+        .unwrap();
+
+        let live_toml: toml::Value = std::fs::read_to_string(&config_path)
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(live_toml["model"].as_str(), Some("new-model"));
+        assert_eq!(
+            live_toml["agents"]["default_subagent_model"].as_str(),
+            Some("new-sub")
+        );
+        assert_eq!(live_toml["approval_policy"].as_str(), Some("on-request"));
+        assert_eq!(live_toml["model_reasoning_effort"].as_str(), Some("high"));
+        assert_eq!(
+            crate::services::profile::ProfileService::current_model(&AppType::Codex)
+                .unwrap()
+                .as_deref(),
+            Some("new-model")
+        );
+        let catalog_path = crate::codex_config::get_codex_model_catalog_path();
+        let catalog: Value =
+            serde_json::from_slice(&std::fs::read(&catalog_path).unwrap()).unwrap();
+        assert_eq!(catalog["models"][0]["slug"], "new-model");
+    }
+
+    #[test]
+    #[serial]
+    fn deferred_connection_edit_keeps_live_untouched_and_marks_profile_stale() {
+        let _home = crate::test_support::TestHome::new();
+        let state = AppState::new(std::sync::Arc::new(
+            crate::database::Database::memory().unwrap(),
+        ));
+        let path = crate::config::get_claude_settings_path();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+
+        let provider = Provider::with_id(
+            "active-claude".into(),
+            "Active Claude".into(),
+            json!({"env":{
+                "ANTHROPIC_BASE_URL":"https://old.example",
+                "ANTHROPIC_AUTH_TOKEN":"old-key",
+                "ANTHROPIC_MODEL":"provider-model"
+            }}),
+            None,
+        );
+        let editor = || serde_json::from_value(json!({"base":{}, "connectionOnly":true})).unwrap();
+        ProviderService::add_from_editor(
+            &state,
+            AppType::Claude,
+            provider.clone(),
+            false,
+            Some(editor()),
+        )
+        .unwrap();
+        ProviderService::switch(&state, AppType::Claude, "active-claude").unwrap();
+        // Simulate a Profile having written its own model into live.
+        std::fs::write(
+            &path,
+            r#"{"env":{"ANTHROPIC_BASE_URL":"https://old.example","ANTHROPIC_AUTH_TOKEN":"old-key","ANTHROPIC_MODEL":"profile-model"}}"#,
+        )
+        .unwrap();
+        state
+            .db
+            .save_profile(&crate::database::Profile {
+                id: "active-profile".into(),
+                name: "Active".into(),
+                target: crate::database::ProfileTarget::Global,
+                payload: json!({"providers":{"claude":"active-claude","codex":null,"claude-desktop":null}})
+                    .to_string(),
+                sort_order: None,
+                created_at: None,
+                updated_at: None,
+            })
+            .unwrap();
+        state
+            .db
+            .set_current_profile_id("claude", Some("active-profile"))
+            .unwrap();
+
+        let mut updated = provider;
+        updated.settings_config["env"]["ANTHROPIC_BASE_URL"] = json!("https://new.example");
+        let deferred =
+            serde_json::from_value(json!({"base":{}, "connectionOnly":true, "deferLiveSync":true}))
+                .unwrap();
+        ProviderService::update_from_editor(
+            &state,
+            AppType::Claude,
+            Some("active-claude"),
+            updated,
+            Some(deferred),
+        )
+        .unwrap();
+
+        let live: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(live["env"]["ANTHROPIC_MODEL"], "profile-model");
+        assert_eq!(live["env"]["ANTHROPIC_BASE_URL"], "https://old.example");
+        assert!(state.db.is_current_profile_stale("claude").unwrap());
     }
 }

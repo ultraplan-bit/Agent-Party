@@ -102,7 +102,7 @@ impl ProviderService {
         editor: Option<EditorSave>,
     ) -> Result<bool, AppError> {
         if editor.as_ref().is_some_and(|editor| editor.connection_only) {
-            return connection_editor::save(state, app_type, provider, true, None);
+            return connection_editor::save(state, app_type, provider, true, false, None);
         }
         match (app_type, editor) {
             (AppType::Claude, Some(editor)) => {
@@ -151,11 +151,18 @@ impl ProviderService {
         editor: Option<EditorSave>,
         endpoint_changes: Option<EndpointChanges>,
     ) -> Result<bool, AppError> {
-        if editor.as_ref().is_some_and(|editor| editor.connection_only) {
+        if let Some(editor) = editor.as_ref().filter(|editor| editor.connection_only) {
             if original_id.is_some_and(|original| original != provider.id) {
                 return Err(AppError::InvalidInput("供应商连接标识不可变更".into()));
             }
-            return connection_editor::save(state, app_type, provider, false, endpoint_changes);
+            return connection_editor::save(
+                state,
+                app_type,
+                provider,
+                false,
+                editor.defer_live_sync,
+                endpoint_changes,
+            );
         }
         if endpoint_changes.is_some() {
             return Err(AppError::InvalidInput(
