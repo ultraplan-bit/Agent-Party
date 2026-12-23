@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
+  ArrowLeftRight,
   ArrowUpCircle,
   ChevronDown,
   Download,
@@ -9,7 +10,10 @@ import {
   MoreHorizontal,
   Trash2,
 } from "lucide-react";
-import type { ToolInstallationReport } from "@/lib/api/settings";
+import type {
+  ToolInstallMethod,
+  ToolInstallationReport,
+} from "@/lib/api/settings";
 import { isUpdateAvailable } from "@/lib/version";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -41,6 +45,26 @@ import {
 } from "../useToolManagement";
 import { SOURCE_LABEL, isToolPresent } from "./appRows";
 import { AppRow, Pill } from "./AppRow";
+import { ToolVersionSelect } from "./ToolVersionSelect";
+
+function installMethodLabel(
+  method: ToolInstallMethod,
+  t: (key: string) => string,
+): string {
+  switch (method) {
+    case "official":
+      return t("appsPage.installMethod.official");
+    case "npm":
+      return "npm";
+    case "pnpm":
+      return "pnpm";
+    case "bun":
+      return "bun";
+    case "volta":
+      return "Volta";
+  }
+}
+
 export function ToolRow({
   tool,
   tools,
@@ -67,6 +91,18 @@ export function ToolRow({
   // 「诊断安装冲突」的结果优先（升级后会重新诊断），否则用打开页面时探测到的安装分布
   const installs = tools.toolDiagnostics[tool] ?? report?.installs;
 
+  const availableMethods = report?.install_methods ?? [];
+  const currentMethod = report?.current_method ?? null;
+  const [selectedMethod, setSelectedMethod] =
+    useState<ToolInstallMethod | null>(null);
+  const [selectedVersion, setSelectedVersion] = useState<string | null>(null);
+
+  // 安装 / 升级 / 切换完成后，随实际版本或当前安装方式更新自动复位行内待执行选择。
+  useEffect(() => {
+    setSelectedVersion(null);
+    setSelectedMethod(null);
+  }, [info?.version, currentMethod]);
+
   const isVersionLoading =
     Boolean(tools.loadingTools[tool]) ||
     (tools.isLoadingTools && !tools.toolVersionByName.has(tool));
@@ -77,22 +113,154 @@ export function ToolRow({
   const isBusy = tools.busyTools.has(tool);
   const busyAction = tools.busyTools.get(tool);
   const canUninstall = isToolPresent(info, report);
-  const action: Exclude<ToolLifecycleAction, "uninstall"> | null =
-    (busyAction !== "uninstall" ? busyAction : undefined) ??
-    (isVersionLoading || broken || checkError
-      ? null
-      : !info?.version
-        ? "install"
-        : isOutdated && !nodeGap
-          ? "update"
-          : null);
-  const sourceLabel = defaultInstall
-    ? SOURCE_LABEL[defaultInstall.source]
-    : undefined;
+
+  const currentMethodInList = Boolean(
+    currentMethod && availableMethods.some((m) => m.id === currentMethod),
+  );
+  const defaultMethodOption =
+    (currentMethodInList
+      ? availableMethods.find((m) => m.id === currentMethod)
+      : undefined) ?? availableMethods[0];
+  const effectiveMethod =
+    (selectedMethod
+      ? availableMethods.find((m) => m.id === selectedMethod)
+      : undefined) ?? defaultMethodOption;
+  const methodChanged = Boolean(
+    selectedMethod &&
+      effectiveMethod &&
+      (!info?.version
+        ? selectedMethod !== availableMethods[0]?.id
+        : selectedMethod !== currentMethod),
+  );
+  const hasCustomVersion = selectedVersion !== null;
+
+  const canConfigureRow =
+    !isVersionLoading && !broken && !checkError && availableMethods.length > 0;
+  const canSwitchInstalledMethod = !info?.version || currentMethodInList;
+  const showMethodSelect =
+    canConfigureRow && canSwitchInstalledMethod && availableMethods.length > 1;
+  const canSelectVersion = Boolean(
+    canConfigureRow &&
+      canSwitchInstalledMethod &&
+      effectiveMethod?.supports_version,
+  );
+  const showOnlyLatestHint = Boolean(
+    !info?.version &&
+      canConfigureRow &&
+      effectiveMethod &&
+      !effectiveMethod.supports_version &&
+      availableMethods.some((m) => m.supports_version),
+  );
+
+  const actionKind: "install" | "update" | "switch" | null =
+    busyAction === "install"
+      ? "install"
+      : busyAction === "update"
+        ? "update"
+        : isVersionLoading || broken || checkError
+          ? null
+          : !info?.version
+            ? "install"
+            : methodChanged
+              ? "install"
+              : hasCustomVersion
+                ? selectedVersion === "latest" && isOutdated
+                  ? "update"
+                  : "switch"
+                : isOutdated && !nodeGap
+                  ? "update"
+                  : null;
+
+  const handleMethodChange = (value: string) => {
+    const nextId = value as ToolInstallMethod;
+    const nextOption = availableMethods.find((m) => m.id === nextId);
+    const isDefault = info?.version
+      ? nextId === currentMethod
+      : nextId === availableMethods[0]?.id;
+    setSelectedMethod(isDefault ? null : nextId);
+    if (!nextOption?.supports_version) {
+      setSelectedVersion(null);
+    }
+  };
+
+  const handleTriggerAction = () => {
+    if (!actionKind) return;
+    const lifecycleAction: Exclude<ToolLifecycleAction, "uninstall"> =
+      actionKind === "install" ? "install" : "update";
+    const explicitMethod = methodChanged ? effectiveMethod?.id ?? null : null;
+    const explicitVersion =
+      hasCustomVersion && effectiveMethod?.supports_version
+        ? selectedVersion
+        : null;
+    if (explicitMethod || explicitVersion) {
+      void tools.handleRunToolAction([tool], lifecycleAction, {
+        ...(explicitMethod ? { installMethod: explicitMethod } : {}),
+        ...(explicitVersion ? { targetVersion: explicitVersion } : {}),
+      });
+    } else {
+      void tools.handleRunToolAction([tool], lifecycleAction);
+    }
+  };
+
+  const sourceLabel =
+    defaultInstall && !(showMethodSelect && currentMethod)
+      ? SOURCE_LABEL[defaultInstall.source]
+      : undefined;
   const envBadge =
     info?.env_type === "wsl" && ENV_BADGE_CONFIG.wsl
       ? `${t(ENV_BADGE_CONFIG.wsl.labelKey)}${info.wsl_distro ? ` · ${info.wsl_distro}` : ""}`
       : null;
+
+  const methodSelect = showMethodSelect && effectiveMethod ? (
+    <Select
+      value={effectiveMethod.id}
+      onValueChange={handleMethodChange}
+      disabled={isVersionLoading || isBusy}
+    >
+      <SelectTrigger
+        size="sm"
+        aria-label={t("appsPage.installMethod.label", {
+          name: toolDisplayName(tool),
+        })}
+        className={cn(
+          "h-7 w-auto min-w-[76px] text-caption",
+          methodChanged && "border-action-text/50 text-action-text",
+        )}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent align="end">
+        {availableMethods.map((option) => (
+          <SelectItem key={option.id} value={option.id}>
+            {installMethodLabel(option.id, t)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  ) : null;
+
+  const versionSelect = canSelectVersion ? (
+    <ToolVersionSelect
+      toolLabel={toolDisplayName(tool)}
+      currentVersion={info?.version ?? null}
+      latestVersion={info?.latest_version ?? null}
+      selectedVersion={selectedVersion}
+      onSelectVersion={setSelectedVersion}
+      versionList={tools.availableVersions[tool]}
+      isLoading={Boolean(tools.loadingAvailableVersions[tool])}
+      error={tools.availableVersionsErrors[tool]}
+      onLoadVersions={(force) =>
+        void tools.loadToolAvailableVersions(tool, { force })
+      }
+      disabled={isVersionLoading || isBusy}
+    />
+  ) : showOnlyLatestHint ? (
+    <HoverTip content={t("appsPage.versionOnlyLatestHint")}>
+      <span className="inline-flex h-7 items-center rounded-control border border-border/80 bg-subtle/50 px-2 text-caption text-fg-3">
+        {t("appsPage.versionLatest")}
+      </span>
+    </HoverTip>
+  ) : null;
 
   const version = isVersionLoading ? (
     <span
@@ -103,14 +271,26 @@ export function ToolRow({
       <Loader2 className="h-4 w-4 animate-spin text-fg-3" />
     </span>
   ) : info?.version ? (
-    <div>
-      <div className="font-mono text-body font-medium tabular-nums text-fg-1">
-        {info.version}
+    <div className="flex flex-col items-end">
+      <div className="flex items-center gap-1.5">
+        {methodSelect}
+        {versionSelect ?? (
+          <div className="font-mono text-body font-medium tabular-nums text-fg-1">
+            {info.version}
+          </div>
+        )}
       </div>
-      {isOutdated && info.latest_version && (
-        <div className="text-caption font-medium text-action-text">
-          {t("appsPage.newVersion", { version: info.latest_version })}
+      {hasCustomVersion ? (
+        <div className="mt-0.5 text-caption text-fg-3">
+          {t("appsPage.versionCurrentHint", { version: info.version })}
         </div>
+      ) : (
+        isOutdated &&
+        info.latest_version && (
+          <div className="mt-0.5 text-caption font-medium text-action-text">
+            {t("appsPage.newVersion", { version: info.latest_version })}
+          </div>
+        )
       )}
     </div>
   ) : broken ? (
@@ -118,30 +298,39 @@ export function ToolRow({
       <AlertTriangle className="h-3.5 w-3.5" />
       {t("appsPage.notRunnable")}
     </span>
+  ) : methodSelect || versionSelect ? (
+    <div className="flex items-center gap-1.5">
+      {methodSelect}
+      {versionSelect}
+    </div>
   ) : (
     <span className="text-caption text-fg-3">
       {t(checkError ? "common.unknown" : "common.notInstalled")}
     </span>
   );
 
-  const actionButton = action ? (
+  const actionButton = actionKind ? (
     <Button
-      variant={action === "update" ? "solid" : "neutral"}
+      variant={actionKind === "update" || actionKind === "switch" ? "solid" : "neutral"}
       size="compact"
-      onClick={() => void tools.handleRunToolAction([tool], action)}
+      onClick={handleTriggerAction}
       disabled={isVersionLoading || isBusy}
       aria-busy={isBusy}
     >
       {isBusy && busyAction !== "uninstall" ? (
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
-      ) : action === "install" ? (
+      ) : actionKind === "install" ? (
         <Download className="h-3.5 w-3.5" />
+      ) : actionKind === "switch" ? (
+        <ArrowLeftRight className="h-3.5 w-3.5" />
       ) : (
         <ArrowUpCircle className="h-3.5 w-3.5" />
       )}
-      {action === "install"
+      {actionKind === "install"
         ? t("settings.toolInstall")
-        : t("settings.toolUpdate")}
+        : actionKind === "switch"
+          ? t("appsPage.switchVersion")
+          : t("settings.toolUpdate")}
     </Button>
   ) : null;
 

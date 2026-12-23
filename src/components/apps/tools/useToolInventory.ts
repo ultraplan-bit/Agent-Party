@@ -394,6 +394,58 @@ export function useToolInventory(
     }
   }, [t]);
 
+  const loadToolAvailableVersions = useCallback(
+    async (toolName: ToolName, options?: { force?: boolean }) => {
+      if (
+        !options?.force &&
+        (toolManagementState.availableVersions[toolName] ||
+          toolManagementState.loadingAvailableVersions[toolName])
+      ) {
+        return;
+      }
+      if (typeof settingsApi.listToolVersions !== "function") {
+        return;
+      }
+      const nextErrors = { ...toolManagementState.availableVersionsErrors };
+      delete nextErrors[toolName];
+      updateToolManagementState({
+        loadingAvailableVersions: {
+          ...toolManagementState.loadingAvailableVersions,
+          [toolName]: true,
+        },
+        availableVersionsErrors: nextErrors,
+      });
+      try {
+        const list = await settingsApi.listToolVersions(toolName);
+        updateToolManagementState({
+          availableVersions: {
+            ...toolManagementState.availableVersions,
+            [toolName]: list,
+          },
+        });
+      } catch (error) {
+        console.error(
+          `[useToolManagement] Failed to load available versions for ${toolName}`,
+          error,
+        );
+        updateToolManagementState({
+          availableVersionsErrors: {
+            ...toolManagementState.availableVersionsErrors,
+            [toolName]: extractErrorMessage(error) || String(error),
+          },
+        });
+      } finally {
+        updateToolManagementState({
+          loadingAvailableVersions: {
+            ...toolManagementState.loadingAvailableVersions,
+            [toolName]: false,
+          },
+        });
+      }
+    },
+    [],
+  );
+
   return {
     isLoadingTools:
       isLoadingTools ||
@@ -411,6 +463,7 @@ export function useToolInventory(
     toolVersionByName,
     updatableToolNames,
     refreshToolVersions,
+    loadToolAvailableVersions,
     handleToolShellChange,
     handleToolShellFlagChange,
     checkForUpdates,

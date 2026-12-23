@@ -4853,7 +4853,22 @@
       "omp": "공식 스크립트로 설치"
     },
     "officialDownload": "공식 사이트에서 다운로드",
-    "manualInstallHint": "다운로드하여 설치한 후 “업데이트 확인”을 눌러 설치 상태를 다시 확인하세요."
+    "manualInstallHint": "다운로드하여 설치한 후 “업데이트 확인”을 눌러 설치 상태를 다시 확인하세요.",
+    "installMethod": {
+      "label": "{{name}} 설치 방식",
+      "official": "공식 스크립트"
+    },
+    "versionSelectLabel": "{{name}} 버전 선택",
+    "versionLatest": "최신",
+    "versionCurrent": "현재",
+    "versionCurrentHint": "현재 {{version}}",
+    "versionSearchPlaceholder": "버전 검색 또는 입력…",
+    "versionLoading": "버전 목록 불러오는 중…",
+    "versionLoadFailed": "버전 목록을 불러오지 못했습니다",
+    "versionEmpty": "일치하는 버전이 없습니다",
+    "versionUseCustom": "버전 {{version}} 사용",
+    "versionOnlyLatestHint": "이 설치 방식은 최신 버전만 지원합니다. 패키지 관리자로 전환하면 버전을 선택할 수 있습니다.",
+    "switchVersion": "버전 전환"
   },
   "appPage": {
     "moreActions": "{{name}}에 대한 추가 작업",

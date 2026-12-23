@@ -9,6 +9,17 @@ use crate::tool_runtime::shell::shell_single_quote;
 /// 先下载到 mktemp 文件再交给 bash,能让 curl 失败稳定变成整条命令失败。
 pub(super) const CLAUDE_INSTALL_UNIX: &str =
     "bash -c 'tmp=$(mktemp) && curl -fsSL https://claude.ai/install.sh -o $tmp && bash $tmp; status=$?; rm -f $tmp; exit $status'";
+
+/// Claude Code 官方 POSIX installer 支持通过位置参数指定版本（如 `2.1.150` / `stable`）。
+/// 调用方必须先通过 `validate_target_version` 校验 `version`。
+pub(super) fn claude_install_unix_command_for_version(version: Option<&str>) -> String {
+    match version {
+        None => CLAUDE_INSTALL_UNIX.to_string(),
+        Some(ver) => format!(
+            "bash -c 'tmp=$(mktemp) && curl -fsSL https://claude.ai/install.sh -o $tmp && bash $tmp {ver}; status=$?; rm -f $tmp; exit $status'"
+        ),
+    }
+}
 pub(super) const OPENCODE_INSTALL_UNIX: &str =
     "bash -c 'tmp=$(mktemp) && curl -fsSL https://opencode.ai/install -o $tmp && bash $tmp; status=$?; rm -f $tmp; exit $status'";
 pub(in crate::commands::misc) const GROK_INSTALL_UNIX: &str =
@@ -87,9 +98,21 @@ pub(super) fn powershell_encoded_command(script: &str) -> String {
 
 #[cfg(target_os = "windows")]
 pub(super) fn claude_install_windows_command() -> String {
+    claude_install_windows_command_for_version(None)
+}
+
+/// Claude Code 官方 Windows PowerShell installer 支持向脚本块传入版本参数。
+/// 调用方必须先通过 `validate_target_version` 校验 `version`。
+#[cfg(target_os = "windows")]
+pub(super) fn claude_install_windows_command_for_version(version: Option<&str>) -> String {
+    let script = match version {
+        None => CLAUDE_INSTALL_WINDOWS_SCRIPT.to_string(),
+        Some(ver) => CLAUDE_INSTALL_WINDOWS_SCRIPT
+            .replace("iex $s", &format!("& ([scriptblock]::Create($s)) '{ver}'")),
+    };
     format!(
         "powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand {}",
-        powershell_encoded_command(CLAUDE_INSTALL_WINDOWS_SCRIPT)
+        powershell_encoded_command(&script)
     )
 }
 

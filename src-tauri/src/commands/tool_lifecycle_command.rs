@@ -6,9 +6,12 @@ mod anchored;
 mod installers;
 #[path = "tool_lifecycle_command/layout.rs"]
 mod layout;
+#[path = "tool_lifecycle_command/methods.rs"]
+mod methods;
 
 use super::tool_discovery::{default_install, enumerate_tool_installations, ToolInstallation};
 use super::WslShellPreferenceInput;
+pub(super) use actions::LifecycleCommandShell;
 #[cfg(not(target_os = "windows"))]
 use actions::install_command_for;
 use actions::tool_action_shell_command;
@@ -17,6 +20,11 @@ use actions::wsl_tool_action_shell_command;
 #[cfg(test)]
 pub(super) use anchored::anchored_command_from_paths;
 pub(super) use anchored::installs_anchored_command;
+pub(super) use methods::{
+    available_install_methods_for_tool, current_install_method_for, validate_target_version,
+    AvailablePackageManagers, ToolInstallMethod, ToolInstallMethodOption,
+};
+use methods::build_targeted_tool_action_line;
 #[cfg(test)]
 pub(super) use installers::{kimi_installer_update_command, mcode_installer_update_command};
 #[cfg(all(test, not(target_os = "windows")))]
@@ -71,11 +79,19 @@ impl FromStr for ToolLifecycleAction {
     }
 }
 
-pub(super) fn build_tool_lifecycle_command(
+pub(super) fn build_tool_lifecycle_command_with_options(
     tools: &[&str],
     action: ToolLifecycleAction,
     wsl_shell_by_tool: Option<&HashMap<String, WslShellPreferenceInput>>,
+    target_version: Option<&str>,
+    install_method: Option<ToolInstallMethod>,
 ) -> Result<String, String> {
+    if tools.len() > 1 && (target_version.is_some() || install_method.is_some()) {
+        return Err(
+            "Target version or install method can only be specified for a single tool".to_string(),
+        );
+    }
+
     let mut lines = Vec::new();
 
     #[cfg(not(target_os = "windows"))]
@@ -102,12 +118,20 @@ pub(super) fn build_tool_lifecycle_command(
         lines.push(format!("echo ========== {label} =========="));
 
         let pref = wsl_shell_by_tool.and_then(|m| m.get(*tool));
-        let line = build_tool_action_line(
-            tool,
-            action,
-            pref.and_then(|p| p.wsl_shell.as_deref()),
-            pref.and_then(|p| p.wsl_shell_flag.as_deref()),
-        )?;
+        let wsl_shell = pref.and_then(|p| p.wsl_shell.as_deref());
+        let wsl_shell_flag = pref.and_then(|p| p.wsl_shell_flag.as_deref());
+        let line = if target_version.is_some() || install_method.is_some() {
+            build_targeted_tool_action_line(
+                tool,
+                action,
+                target_version,
+                install_method,
+                wsl_shell,
+                wsl_shell_flag,
+            )?
+        } else {
+            build_tool_action_line(tool, action, wsl_shell, wsl_shell_flag)?
+        };
         lines.push(line);
 
         #[cfg(target_os = "windows")]

@@ -56,23 +56,41 @@ pub(super) async fn update_node_gap(
     }
 }
 
-/// 执行升级前的检查：目标是 `latest`（`npm i -g <pkg>@latest` 与各家 self-update 的稳定通道）。
-pub(super) async fn ensure_update_node(tool: &str) -> Result<(), String> {
+/// 校验目标版本的 Node 版本要求：
+/// - 显式指定官方原生安装器或 bun 时不依赖 Node，直接放行；
+/// - 显式指定版本号（非 `latest`）时检查该具体版本的 `engines.node`（允许用户回退到兼容旧 Node 的版本）。
+pub(super) async fn ensure_target_version_node(
+    tool: &str,
+    target_version: Option<&str>,
+    install_method: Option<ToolInstallMethod>,
+) -> Result<(), String> {
+    if matches!(
+        install_method,
+        Some(ToolInstallMethod::Official | ToolInstallMethod::Bun)
+    ) {
+        return Ok(());
+    }
     let Some(package) = tool_spec(tool).npm_package else {
         return Ok(());
     };
     let client = crate::proxy::http_client::get();
-    let Some(latest) = fetch_npm_dist_tags(&client, package)
-        .await
-        .and_then(|tags| tags.get("latest")?.as_str().map(str::to_string))
-    else {
-        return Ok(());
+    let target = match target_version.map(str::trim).filter(|v| !v.is_empty() && *v != "latest") {
+        Some(ver) => ver.to_string(),
+        None => {
+            let Some(latest) = fetch_npm_dist_tags(&client, package)
+                .await
+                .and_then(|tags| tags.get("latest")?.as_str().map(str::to_string))
+            else {
+                return Ok(());
+            };
+            latest
+        }
     };
-    match update_node_gap(&client, tool, &latest).await {
+    match update_node_gap(&client, tool, &target).await {
         Some(gap) => {
             let name = tool_spec(tool).display_name;
             Err(format!(
-                "{name} {latest} requires Node {}, but this installation runs on Node {}. Upgrade Node first, then update {name}.",
+                "{name} {target} requires Node {}, but this installation runs on Node {}. Upgrade Node first, then update {name}.",
                 gap.required, gap.current
             ))
         }

@@ -1,7 +1,10 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { settingsApi } from "@/lib/api";
-import type { ToolInstallationReport } from "@/lib/api/settings";
+import type {
+  ToolInstallationReport,
+  ToolVersionList,
+} from "@/lib/api/settings";
 import type { AppId } from "@/lib/api/types";
 import type { Settings } from "@/types";
 import { DIRECTORY_APPS, sanitizeDir } from "@/config/directoryApps";
@@ -63,6 +66,10 @@ interface ToolManagementState {
   batchAction: ToolLifecycleAction | null;
   /** 每个工具的安装分布（路径、来源、多处安装），页面打开时探测一次 */
   installReports: Partial<Record<ToolName, ToolInstallationReport>> | null;
+  /** 按需拉取的可选版本列表（打开版本下拉框时加载，会话内缓存） */
+  availableVersions: Partial<Record<ToolName, ToolVersionList>>;
+  loadingAvailableVersions: Partial<Record<ToolName, boolean>>;
+  availableVersionsErrors: Partial<Record<ToolName, string>>;
   toolCheckErrors: Partial<Record<ToolName, string>>;
   installationCheckErrors: Partial<Record<ToolName, string>>;
   toolActionErrors: Partial<Record<ToolName, string>>;
@@ -81,6 +88,9 @@ export let toolManagementState: ToolManagementState = {
   pendingUpgrades: [],
   batchAction: null,
   installReports: null,
+  availableVersions: {},
+  loadingAvailableVersions: {},
+  availableVersionsErrors: {},
   toolCheckErrors: {},
   installationCheckErrors: {},
   toolActionErrors: {},

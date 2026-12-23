@@ -4853,7 +4853,22 @@
       "omp": "Installiert mit dem offiziellen Skript"
     },
     "officialDownload": "Offizieller Download",
-    "manualInstallHint": "Nach dem Herunterladen und Installieren auf „Nach Updates suchen“ klicken, um die Installation zu erkennen."
+    "manualInstallHint": "Nach dem Herunterladen und Installieren auf „Nach Updates suchen“ klicken, um die Installation zu erkennen.",
+    "installMethod": {
+      "label": "Installationsmethode für {{name}}",
+      "official": "Offiziell"
+    },
+    "versionSelectLabel": "Version für {{name}} auswählen",
+    "versionLatest": "Neueste",
+    "versionCurrent": "Aktuell",
+    "versionCurrentHint": "Aktuell {{version}}",
+    "versionSearchPlaceholder": "Version suchen oder eingeben…",
+    "versionLoading": "Versionen werden geladen…",
+    "versionLoadFailed": "Versionen konnten nicht geladen werden",
+    "versionEmpty": "Keine passenden Versionen",
+    "versionUseCustom": "Version {{version}} verwenden",
+    "versionOnlyLatestHint": "Diese Installationsmethode unterstützt nur die neueste Version. Wechsle zu einem Paketmanager, um eine Version auszuwählen.",
+    "switchVersion": "Wechseln"
   },
   "appPage": {
     "moreActions": "Weitere Aktionen für {{name}}",

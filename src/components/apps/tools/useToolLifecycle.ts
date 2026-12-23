@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/toast";
 import { settingsApi } from "@/lib/api";
 import type {
+  ToolInstallMethod,
   ToolInstallationReport,
   ToolUninstallPlan,
 } from "@/lib/api/settings";
@@ -63,8 +64,15 @@ export function useToolLifecycle(
       action: ToolLifecycleAction,
       wslOverrides: Record<string, WslShellPreference>,
       uninstallPlan?: ToolUninstallPlan,
+      targetOptions?: {
+        targetVersion?: string | null;
+        installMethod?: ToolInstallMethod | null;
+      },
     ) => {
       const isBatch = toolNames.length > 1;
+      const targetVersion = targetOptions?.targetVersion ?? null;
+      const installMethod = targetOptions?.installMethod ?? null;
+      const hasTargetOverride = Boolean(targetVersion || installMethod);
 
       // 每个工具独立调用后端，一个失败不会中断其它工具。
       // soft=true 表示"命令成功执行但结果仍需用户介入"（版本没变/无法运行/卸载待核实），
@@ -94,6 +102,17 @@ export function useToolLifecycle(
                 action,
                 wslOverrides,
                 uninstallPlan,
+              );
+            } else if (hasTargetOverride) {
+              await settingsApi.runToolLifecycleAction(
+                [toolName],
+                action,
+                wslOverrides,
+                undefined,
+                {
+                  ...(targetVersion ? { targetVersion } : {}),
+                  ...(installMethod ? { installMethod } : {}),
+                },
               );
             } else {
               await settingsApi.runToolLifecycleAction(
@@ -153,20 +172,27 @@ export function useToolLifecycle(
             if (tool?.version) {
               const latestVersion =
                 tool.latest_version ?? previousLatestVersion;
+              const isExplicitPinnedVersion =
+                Boolean(targetVersion) && targetVersion !== "latest";
               const versionUnchangedAfterUpdate =
                 action === "update" &&
                 Boolean(previousVersion) &&
                 tool.version === previousVersion &&
-                isUpdateAvailable(tool.version, latestVersion);
+                (isExplicitPinnedVersion
+                  ? previousVersion !== targetVersion
+                  : isUpdateAvailable(tool.version, latestVersion));
 
               if (versionUnchangedAfterUpdate) {
                 // 有些上游 updater 会在未实际改动版本时仍返回 0。这里用刷新后的
-                // 当前版本 + latest_version 再确认一次，避免给用户误报升级成功。
+                // 当前版本 + 目标版本再确认一次，避免给用户误报升级/切换成功。
                 failures.push({
                   toolName,
                   detail: t("settings.toolActionVersionUnchanged", {
                     version: tool.version,
-                    latest: latestVersion ?? t("common.unknown"),
+                    latest:
+                      (isExplicitPinnedVersion
+                        ? targetVersion
+                        : latestVersion) ?? t("common.unknown"),
                   }),
                   soft: true,
                   kind: "versionUnchanged",
@@ -327,12 +353,24 @@ export function useToolLifecycle(
     async (
       requestedTools: ToolName[],
       action: ToolLifecycleAction,
-      options?: { fromBatchEntry?: boolean; uninstallPlan?: ToolUninstallPlan },
+      options?: {
+        fromBatchEntry?: boolean;
+        uninstallPlan?: ToolUninstallPlan;
+        targetVersion?: string | null;
+        installMethod?: ToolInstallMethod | null;
+      },
     ) => {
       const toolNames = requestedTools.filter(
         (name) => !toolManagementState.busyTools.has(name),
       );
       if (toolNames.length === 0) return;
+      const targetOptions =
+        options?.targetVersion || options?.installMethod
+          ? {
+              targetVersion: options.targetVersion ?? null,
+              installMethod: options.installMethod ?? null,
+            }
+          : undefined;
       const environments = new Map(
         toolNames.map((tool) => [tool, toolEnvironmentRevisions.get(tool)]),
       );
@@ -359,13 +397,14 @@ export function useToolLifecycle(
         updateToolManagementState({ batchAction: action });
       }
       try {
-        if (action === "install" || action === "uninstall") {
+        if (action === "install" || action === "uninstall" || targetOptions) {
           toolsToRelease = [];
           await executeRun(
             toolNames,
             action,
             wslOverrides,
             options?.uninstallPlan,
+            targetOptions,
           );
           return;
         }

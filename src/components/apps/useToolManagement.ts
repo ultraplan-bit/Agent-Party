@@ -39,6 +39,9 @@ export function useToolManagement() {
     pendingUpgrades,
     batchAction,
     installReports,
+    availableVersions,
+    loadingAvailableVersions,
+    availableVersionsErrors,
     toolCheckErrors,
     installationCheckErrors,
     toolActionErrors,
@@ -72,6 +75,7 @@ export function useToolManagement() {
     handleCopyInstallCommands,
     checkTool,
     handleDiagnoseAll,
+    loadToolAvailableVersions,
   } = inventory;
   const { handleRunToolAction, handleConfirmUpgrade, handleCancelUpgrade } =
     useToolLifecycle(inventory, pendingUpgrade);
@@ -85,6 +89,9 @@ export function useToolManagement() {
     toolVersionByName,
     installedTools,
     installReports,
+    availableVersions,
+    loadingAvailableVersions,
+    availableVersionsErrors,
     toolCheckErrors,
     installationCheckErrors,
     toolActionErrors,
@@ -102,6 +109,7 @@ export function useToolManagement() {
     wslShellByTool,
     checkForUpdates,
     checkTool,
+    loadToolAvailableVersions,
     handleToolShellChange,
     handleToolShellFlagChange,
     handleDiagnoseAll,

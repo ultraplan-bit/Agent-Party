@@ -4853,7 +4853,22 @@
       "omp": "安裝時執行官方安裝腳本"
     },
     "officialDownload": "前往官網下載",
-    "manualInstallHint": "下載並安裝後，點擊「檢查更新」重新偵測安裝狀態。"
+    "manualInstallHint": "下載並安裝後，點擊「檢查更新」重新偵測安裝狀態。",
+    "installMethod": {
+      "label": "{{name}} 的安裝方式",
+      "official": "官方腳本"
+    },
+    "versionSelectLabel": "選擇 {{name}} 版本",
+    "versionLatest": "最新",
+    "versionCurrent": "目前",
+    "versionCurrentHint": "目前 {{version}}",
+    "versionSearchPlaceholder": "搜尋或輸入版本號…",
+    "versionLoading": "正在載入版本列表…",
+    "versionLoadFailed": "載入版本列表失敗",
+    "versionEmpty": "找不到符合的版本",
+    "versionUseCustom": "使用版本 {{version}}",
+    "versionOnlyLatestHint": "目前安裝方式僅支援最新版，切換為套件管理器即可選擇版本。",
+    "switchVersion": "切換版本"
   },
   "appPage": {
     "moreActions": "{{name}} 的更多操作",

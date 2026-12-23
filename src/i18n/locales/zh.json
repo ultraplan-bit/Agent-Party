@@ -4950,7 +4950,22 @@
       "omp": "安装时运行官方安装脚本"
     },
     "officialDownload": "前往官网下载",
-    "manualInstallHint": "下载并安装后，点击“检查更新”重新检测安装状态。"
+    "manualInstallHint": "下载并安装后，点击“检查更新”重新检测安装状态。",
+    "installMethod": {
+      "label": "{{name}} 的安装方式",
+      "official": "官方脚本"
+    },
+    "versionSelectLabel": "选择 {{name}} 版本",
+    "versionLatest": "最新",
+    "versionCurrent": "当前",
+    "versionCurrentHint": "当前 {{version}}",
+    "versionSearchPlaceholder": "搜索或输入版本号…",
+    "versionLoading": "正在加载版本列表…",
+    "versionLoadFailed": "加载版本列表失败",
+    "versionEmpty": "未找到匹配版本",
+    "versionUseCustom": "使用版本 {{version}}",
+    "versionOnlyLatestHint": "当前安装方式仅支持最新版，切换为包管理器可选择版本。",
+    "switchVersion": "切换版本"
   },
   "appPage": {
     "moreActions": "{{name}} 的更多操作",

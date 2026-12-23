@@ -4782,7 +4782,22 @@
     },
     "workbuddyHelp": "WorkBuddy bir masaüstü uygulamasıdır; buradan kurulamaz veya yükseltilemez, kendini günceller. Agent Party ona yapılandırma dosyası (~/.workbuddy/models.json) üzerinden bağlanır.",
     "officialDownload": "Resmî siteden indir",
-    "manualInstallHint": "İndirip yükledikten sonra kurulumu algılamak için “Güncellemeleri kontrol et”e tıklayın."
+    "manualInstallHint": "İndirip yükledikten sonra kurulumu algılamak için “Güncellemeleri kontrol et”e tıklayın.",
+    "installMethod": {
+      "label": "{{name}} için kurulum yöntemi",
+      "official": "Resmî"
+    },
+    "versionSelectLabel": "{{name}} için sürüm seç",
+    "versionLatest": "En son",
+    "versionCurrent": "Mevcut",
+    "versionCurrentHint": "Mevcut {{version}}",
+    "versionSearchPlaceholder": "Sürüm ara veya gir…",
+    "versionLoading": "Sürümler yükleniyor…",
+    "versionLoadFailed": "Sürümler yüklenemedi",
+    "versionEmpty": "Eşleşen sürüm yok",
+    "versionUseCustom": "{{version}} sürümünü kullan",
+    "versionOnlyLatestHint": "Bu kurulum yöntemi yalnızca en son sürümü destekler. Sürüm seçmek için bir paket yöneticisine geçin.",
+    "switchVersion": "Değiştir"
   },
   "appPage": {
     "moreActions": "{{name}} için diğer işlemler",

@@ -4950,7 +4950,22 @@
       "omp": "Installs with the official script"
     },
     "officialDownload": "Official download",
-    "manualInstallHint": "After downloading and installing, click “Check for updates” to detect the installation."
+    "manualInstallHint": "After downloading and installing, click “Check for updates” to detect the installation.",
+    "installMethod": {
+      "label": "Install method for {{name}}",
+      "official": "Official"
+    },
+    "versionSelectLabel": "Select version for {{name}}",
+    "versionLatest": "Latest",
+    "versionCurrent": "Current",
+    "versionCurrentHint": "Current {{version}}",
+    "versionSearchPlaceholder": "Search or enter version…",
+    "versionLoading": "Loading versions…",
+    "versionLoadFailed": "Failed to load versions",
+    "versionEmpty": "No matching versions",
+    "versionUseCustom": "Use version {{version}}",
+    "versionOnlyLatestHint": "This install method only supports the latest version. Switch to a package manager to pick a version.",
+    "switchVersion": "Switch"
   },
   "appPage": {
     "moreActions": "More actions for {{name}}",

@@ -13,7 +13,7 @@ use super::{static_fallback_command_for, ToolLifecycleAction};
 use crate::tool_runtime::registry::tool_spec;
 
 #[derive(Debug, Clone, Copy)]
-pub(super) enum LifecycleCommandShell {
+pub(in crate::commands::misc) enum LifecycleCommandShell {
     Posix,
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     WindowsBatch,

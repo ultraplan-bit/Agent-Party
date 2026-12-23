@@ -250,6 +250,147 @@ async fn fetch_npm_latest_for_tool(
     )
 }
 
+/// 单个可选版本条目的元信息（按需拉取，供前端版本下拉列表展示）。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ToolVersionEntry {
+    pub version: String,
+    pub tags: Vec<String>,
+}
+
+/// 某工具的可选版本列表响应。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ToolVersionList {
+    pub tool: String,
+    pub latest: Option<String>,
+    pub versions: Vec<ToolVersionEntry>,
+}
+
+/// npm 精简元数据头（RFC corgi）：只拉 dist-tags 与每个版本的精简字段，体积远小于完整 packument。
+const NPM_ABBREVIATED_ACCEPT: &str = "application/vnd.npm.install-v1+json";
+const VERSION_LIST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+const MAX_STABLE_VERSIONS: usize = 160;
+const MAX_PRERELEASE_VERSIONS: usize = 40;
+
+pub(super) async fn list_tool_versions_impl(tool: &str) -> Result<ToolVersionList, String> {
+    let spec = known_tool(tool).ok_or_else(|| format!("Unsupported tool: {tool}"))?;
+    let package = spec
+        .npm_package
+        .ok_or_else(|| format!("{} does not expose a selectable version list", spec.display_name))?;
+    let client = crate::proxy::http_client::get();
+    let url = format!(
+        "https://registry.npmjs.org/{}",
+        package.replace('/', "%2f")
+    );
+    let resp = client
+        .get(&url)
+        .header("Accept", NPM_ABBREVIATED_ACCEPT)
+        .timeout(VERSION_LIST_TIMEOUT)
+        .send()
+        .await
+        .map_err(|e| format!("Failed to fetch versions for {}: {e}", spec.display_name))?
+        .error_for_status()
+        .map_err(|e| format!("Registry error for {}: {e}", spec.display_name))?;
+    let json = resp
+        .json::<serde_json::Value>()
+        .await
+        .map_err(|e| format!("Invalid registry response for {}: {e}", spec.display_name))?;
+    Ok(parse_npm_version_list(tool, &json))
+}
+
+/// 从 npm registry 精简元数据提取可选版本列表：
+/// 保留所有 dist-tags 对应版本 + 最近 160 个正式版 + 最近 40 个预发布版，按 semver 倒序排列。
+fn parse_npm_version_list(tool: &str, json: &serde_json::Value) -> ToolVersionList {
+    let mut tags_by_version: HashMap<String, Vec<String>> = HashMap::new();
+    let mut latest: Option<String> = None;
+
+    if let Some(dist_tags) = json.get("dist-tags").and_then(|v| v.as_object()) {
+        for (tag, val) in dist_tags {
+            let Some(ver) = val.as_str().map(str::trim).filter(|v| !v.is_empty()) else {
+                continue;
+            };
+            if parse_semver(ver).is_none() {
+                continue;
+            }
+            if tag == "latest" {
+                latest = Some(ver.to_string());
+            }
+            tags_by_version
+                .entry(ver.to_string())
+                .or_default()
+                .push(tag.clone());
+        }
+    }
+
+    for tags in tags_by_version.values_mut() {
+        tags.sort_by(|a, b| match (a.as_str(), b.as_str()) {
+            ("latest", "latest") => std::cmp::Ordering::Equal,
+            ("latest", _) => std::cmp::Ordering::Less,
+            (_, "latest") => std::cmp::Ordering::Greater,
+            _ => a.cmp(b),
+        });
+    }
+
+    let mut all_versions: Vec<String> = json
+        .get("versions")
+        .and_then(|v| v.as_object())
+        .map(|map| {
+            map.keys()
+                .filter(|v| parse_semver(v).is_some())
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+
+    // 确保 dist-tags 指向的版本即便未出现在 versions 里也可见。
+    for ver in tags_by_version.keys() {
+        if !all_versions.iter().any(|existing| existing == ver) {
+            all_versions.push(ver.clone());
+        }
+    }
+
+    all_versions.sort_by(|a, b| {
+        compare_semver(b, a)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| b.cmp(a))
+    });
+
+    let mut selected = Vec::new();
+    let mut stable_count = 0usize;
+    let mut prerelease_count = 0usize;
+
+    for ver in all_versions {
+        let tags = tags_by_version.remove(&ver).unwrap_or_default();
+        let has_tags = !tags.is_empty();
+        let is_prerelease = parse_semver(&ver).is_some_and(|(_, pre)| !pre.is_empty());
+
+        let keep = if has_tags {
+            true
+        } else if is_prerelease {
+            if prerelease_count < MAX_PRERELEASE_VERSIONS {
+                prerelease_count += 1;
+                true
+            } else {
+                false
+            }
+        } else if stable_count < MAX_STABLE_VERSIONS {
+            stable_count += 1;
+            true
+        } else {
+            false
+        };
+
+        if keep {
+            selected.push(ToolVersionEntry { version: ver, tags });
+        }
+    }
+
+    ToolVersionList {
+        tool: tool.to_string(),
+        latest,
+        versions: selected,
+    }
+}
+
 /// 版本探测请求的请求级超时。全局客户端是给代理转发用的（总超时 600s / 连接 30s），
 /// 探测 latest 若沿用它，api.github.com / pypi.org 被阻断或握手后挂起时，Hermes 卡片
 /// 与「刷新 / 全部升级」按钮会一直等；探测拿不到就退到下一来源或显示未知即可。
@@ -626,6 +767,49 @@ mod tests {
         assert_eq!(
             npm_dist_tags_url("@openai/codex"),
             "https://registry.npmjs.org/-/package/@openai%2fcodex/dist-tags"
+        );
+    }
+
+    #[test]
+    fn parse_npm_version_list_sorts_descending_and_attaches_tags() {
+        let packument = serde_json::json!({
+            "dist-tags": {
+                "latest": "2.1.0",
+                "next": "2.2.0-beta.1",
+                "stable": "2.1.0",
+                "dirty": "false"
+            },
+            "versions": {
+                "1.9.0": {},
+                "2.0.0": {},
+                "2.1.0": {},
+                "2.2.0-beta.1": {},
+                "not-semver": {}
+            }
+        });
+        let list = parse_npm_version_list("claude", &packument);
+        assert_eq!(list.tool, "claude");
+        assert_eq!(list.latest.as_deref(), Some("2.1.0"));
+        assert_eq!(
+            list.versions,
+            vec![
+                ToolVersionEntry {
+                    version: "2.2.0-beta.1".into(),
+                    tags: vec!["next".into()],
+                },
+                ToolVersionEntry {
+                    version: "2.1.0".into(),
+                    tags: vec!["latest".into(), "stable".into()],
+                },
+                ToolVersionEntry {
+                    version: "2.0.0".into(),
+                    tags: vec![],
+                },
+                ToolVersionEntry {
+                    version: "1.9.0".into(),
+                    tags: vec![],
+                },
+            ]
         );
     }
 }

@@ -296,6 +296,10 @@ export const settingsApi = {
     });
   },
 
+  async listToolVersions(tool: string): Promise<ToolVersionList> {
+    return await invoke("list_tool_versions", { tool });
+  },
+
   async runToolLifecycleAction(
     tools: string[],
     action: "install" | "update" | "uninstall",
@@ -304,12 +308,22 @@ export const settingsApi = {
       { wslShell?: string | null; wslShellFlag?: string | null }
     >,
     uninstallPlan?: ToolUninstallPlan,
+    options?: {
+      targetVersion?: string | null;
+      installMethod?: ToolInstallMethod | null;
+    },
   ): Promise<void> {
     await invoke("run_tool_lifecycle_action", {
       tools,
       action,
       wslShellByTool,
       uninstallPlan,
+      ...(options?.targetVersion
+        ? { targetVersion: options.targetVersion }
+        : {}),
+      ...(options?.installMethod
+        ? { installMethod: options.installMethod }
+        : {}),
     });
   },
 
@@ -382,6 +396,24 @@ export interface ToolUninstallCandidate extends ToolInstallation {
   reinstalled_by_updater: boolean;
 }
 
+export type ToolInstallMethod = "official" | "npm" | "pnpm" | "bun" | "volta";
+
+export interface ToolInstallMethodOption {
+  id: ToolInstallMethod;
+  supports_version: boolean;
+}
+
+export interface ToolVersionEntry {
+  version: string;
+  tags: string[];
+}
+
+export interface ToolVersionList {
+  tool: string;
+  latest: string | null;
+  versions: ToolVersionEntry[];
+}
+
 /** 一次"探测工具安装分布"的结果。字段对应后端 ToolInstallationReport。 */
 export interface ToolInstallationReport {
   tool: string;
@@ -392,6 +424,10 @@ export interface ToolInstallationReport {
   anchored: boolean;
   /** 默认那处是认不出安装渠道的原生可执行文件：不执行升级，command 为空。 */
   unmanaged: boolean;
+  /** 本机（或目标 WSL 发行版）探测到的可用安装方式。 */
+  install_methods?: ToolInstallMethodOption[];
+  /** 当前默认安装对应的安装方式（Homebrew / 无法识别渠道时为 null）。 */
+  current_method?: ToolInstallMethod | null;
 }
 
 export interface PrivacyFilterConfig {

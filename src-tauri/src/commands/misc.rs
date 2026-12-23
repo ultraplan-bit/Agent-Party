@@ -12,7 +12,7 @@ use crate::tool_runtime::environment::merge_path_segments;
 #[cfg(all(test, target_os = "windows"))]
 use crate::tool_runtime::environment::merge_path_segments_win;
 #[cfg(target_os = "windows")]
-use crate::tool_runtime::environment::{effective_path_string, tool_runs_in_wsl};
+use crate::tool_runtime::environment::{effective_path_string, tool_runs_in_wsl, wsl_distro_for_tool};
 #[cfg(target_os = "windows")]
 use crate::tool_runtime::local_version::INSTALL_PROBE_TIMEOUT;
 use crate::tool_runtime::output::decode_command_output;
@@ -335,6 +335,12 @@ pub async fn prepare_tool_uninstall(
     .map_err(|e| format!("uninstall plan task join error: {e}"))?
 }
 
+/// 按需拉取单个 Agent 工具的可选版本列表（用户打开版本下拉框时调用，不在常规检查时全量拉取）。
+#[tauri::command]
+pub async fn list_tool_versions(tool: String) -> Result<ToolVersionList, String> {
+    list_tool_versions_impl(&tool).await
+}
+
 #[tauri::command]
 pub async fn run_tool_lifecycle_action(
     app: AppHandle,
@@ -342,6 +348,8 @@ pub async fn run_tool_lifecycle_action(
     action: String,
     wsl_shell_by_tool: Option<HashMap<String, WslShellPreferenceInput>>,
     uninstall_plan: Option<ToolUninstallPlan>,
+    target_version: Option<String>,
+    install_method: Option<ToolInstallMethod>,
 ) -> Result<(), String> {
     let requested = normalize_requested_tools(&tools);
     if requested.is_empty() {
@@ -381,9 +389,26 @@ pub async fn run_tool_lifecycle_action(
         return result;
     }
     let action = ToolLifecycleAction::from_str(&action)?;
-    if matches!(action, ToolLifecycleAction::Update) {
+    let normalized_target_version = match target_version.as_deref() {
+        Some(raw) => {
+            let v = validate_target_version(raw)?;
+            Some(v.to_string())
+        }
+        None => None,
+    };
+    if requested.len() > 1 && (normalized_target_version.is_some() || install_method.is_some()) {
+        return Err(
+            "Target version or install method can only be specified for a single tool".to_string(),
+        );
+    }
+    if matches!(action, ToolLifecycleAction::Update) || normalized_target_version.is_some() {
         for tool in &requested {
-            tool_node_requirement::ensure_update_node(tool).await?;
+            tool_node_requirement::ensure_target_version_node(
+                tool,
+                normalized_target_version.as_deref(),
+                install_method,
+            )
+            .await?;
         }
     }
 
@@ -401,8 +426,13 @@ pub async fn run_tool_lifecycle_action(
             move || queued.queued(),
             move |tools| {
                 progress.running();
-                let command_line =
-                    build_tool_lifecycle_command(tools, action, wsl_shell_by_tool.as_ref())?;
+                let command_line = build_tool_lifecycle_command_with_options(
+                    tools,
+                    action,
+                    wsl_shell_by_tool.as_ref(),
+                    normalized_target_version.as_deref(),
+                    install_method,
+                )?;
                 run_tool_lifecycle_for_tools(tools, &command_line, label, &progress)
             },
         )
@@ -652,6 +682,10 @@ pub struct ToolInstallationReport {
     /// 默认那处是认不出安装渠道的原生可执行文件（见 `UpdateCommand::Unmanaged`）：
     /// 不会执行升级，此时 `command` 为空；前端跳过该工具并提示用原安装方式升级。
     unmanaged: bool,
+    /// 本机（或目标 WSL 发行版）探测到的可用安装方式列表（驱动安装方式下拉框）。
+    install_methods: Vec<ToolInstallMethodOption>,
+    /// 当前默认安装对应的安装方式（Homebrew / 无法识别渠道的原生二进制为 None）。
+    current_method: Option<ToolInstallMethod>,
 }
 
 /// 探测各工具的安装分布：枚举所有安装、标记冲突、生成锚定升级命令。只读、无副作用。
@@ -666,6 +700,14 @@ pub async fn probe_tool_installations(
         return Err("No supported tools selected".to_string());
     }
     tokio::task::spawn_blocking(move || {
+        let native_pms = AvailablePackageManagers::detect_native();
+        #[cfg(target_os = "windows")]
+        let mut wsl_pms_cache: HashMap<String, AvailablePackageManagers> = HashMap::new();
+        #[cfg(target_os = "windows")]
+        let native_shell = LifecycleCommandShell::WindowsBatch;
+        #[cfg(not(target_os = "windows"))]
+        let native_shell = LifecycleCommandShell::Posix;
+
         requested
             .into_iter()
             .map(|tool| {
@@ -677,6 +719,34 @@ pub async fn probe_tool_installations(
                     UpdateCommand::Unmanaged => (String::new(), false, true),
                 };
                 let is_conflict = is_conflicting(&installs);
+
+                #[cfg(target_os = "windows")]
+                let (install_methods, current_method) =
+                    if let Some(distro) = wsl_distro_for_tool(tool) {
+                        let pms = wsl_pms_cache
+                            .entry(distro.clone())
+                            .or_insert_with(|| AvailablePackageManagers::detect_wsl(&distro));
+                        (
+                            available_install_methods_for_tool(
+                                tool,
+                                LifecycleCommandShell::Posix,
+                                pms,
+                            ),
+                            None,
+                        )
+                    } else {
+                        (
+                            available_install_methods_for_tool(tool, native_shell, &native_pms),
+                            current_install_method_for(tool, &installs),
+                        )
+                    };
+
+                #[cfg(not(target_os = "windows"))]
+                let (install_methods, current_method) = (
+                    available_install_methods_for_tool(tool, native_shell, &native_pms),
+                    current_install_method_for(tool, &installs),
+                );
+
                 ToolInstallationReport {
                     tool: tool.to_string(),
                     installs,
@@ -685,6 +755,8 @@ pub async fn probe_tool_installations(
                     command,
                     anchored,
                     unmanaged,
+                    install_methods,
+                    current_method,
                 }
             })
             .collect()

@@ -69,7 +69,7 @@ fn should_skip_cli_path_env_dir(path: &Path) -> bool {
 
 /// 跳过 Agent Party 自身写入的系统提示词裸命令 Shim 目录（`~/.agent-party/bin`），
 /// 避免被「Agent 管理」误识别为第二处 CLI 安装或成为升级/卸载目标。
-pub(super) fn is_agent_party_prompt_shim_dir(path: &Path) -> bool {
+pub fn is_agent_party_prompt_shim_dir(path: &Path) -> bool {
     let normalize = |p: &Path| {
         let resolved = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
         let raw = resolved.to_string_lossy();
@@ -91,7 +91,7 @@ pub(super) fn is_agent_party_prompt_shim_dir(path: &Path) -> bool {
 }
 
 #[cfg(target_os = "windows")]
-pub(super) fn is_windows_app_execution_alias_dir(path: &Path) -> bool {
+pub fn is_windows_app_execution_alias_dir(path: &Path) -> bool {
     let normalized = path
         .to_string_lossy()
         .replace('/', "\\")

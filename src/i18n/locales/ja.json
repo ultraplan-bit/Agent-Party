@@ -4853,7 +4853,22 @@
       "omp": "公式インストールスクリプトでインストール"
     },
     "officialDownload": "公式サイトでダウンロード",
-    "manualInstallHint": "ダウンロードしてインストールした後、「更新を確認」でインストール状態を再確認してください。"
+    "manualInstallHint": "ダウンロードしてインストールした後、「更新を確認」でインストール状態を再確認してください。",
+    "installMethod": {
+      "label": "{{name}} のインストール方法",
+      "official": "公式スクリプト"
+    },
+    "versionSelectLabel": "{{name}} のバージョンを選択",
+    "versionLatest": "最新",
+    "versionCurrent": "現在",
+    "versionCurrentHint": "現在 {{version}}",
+    "versionSearchPlaceholder": "バージョンを検索または入力…",
+    "versionLoading": "バージョン一覧を読み込み中…",
+    "versionLoadFailed": "バージョン一覧の読み込みに失敗しました",
+    "versionEmpty": "一致するバージョンがありません",
+    "versionUseCustom": "バージョン {{version}} を使用",
+    "versionOnlyLatestHint": "このインストール方法は最新版のみ対応しています。パッケージマネージャに切り替えるとバージョンを選択できます。",
+    "switchVersion": "切替"
   },
   "appPage": {
     "moreActions": "{{name}} のその他の操作",
