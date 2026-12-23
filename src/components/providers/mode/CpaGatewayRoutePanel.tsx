@@ -103,6 +103,8 @@ interface CpaGatewayRoutePanelProps {
   syncedProvider?: Provider | null;
   onOpenTerminal?: (provider: Provider) => void;
   onOpenRoutingSettings: () => void;
+  onAddCpaChannel?: () => void;
+  onManageCpaChannels?: () => void;
 }
 
 export function CpaGatewayRoutePanel({
@@ -113,6 +115,8 @@ export function CpaGatewayRoutePanel({
   syncedProvider,
   onOpenTerminal,
   onOpenRoutingSettings,
+  onAddCpaChannel,
+  onManageCpaChannels,
 }: CpaGatewayRoutePanelProps) {
   const { t } = useTranslation();
   const appName = APP_DISPLAY_NAME[app];
@@ -500,7 +504,29 @@ export function CpaGatewayRoutePanel({
             </span>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {onAddCpaChannel && (
+            <Button
+              type="button"
+              variant="solid"
+              size="compact"
+              onClick={onAddCpaChannel}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("cpaGateway.addChannel", { defaultValue: "添加 CPA 渠道" })}
+            </Button>
+          )}
+          {onManageCpaChannels && (
+            <Button
+              type="button"
+              variant="outline"
+              size="compact"
+              onClick={onManageCpaChannels}
+            >
+              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("cpaGateway.manageChannels", { defaultValue: "管理渠道" })}
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -989,21 +1015,51 @@ export function CpaGatewayRoutePanel({
                   })}
                 </span>
               </div>
-              <span className="text-[11px] text-fg-3">
-                {t("cpaGateway.enabledDisabledSummary", {
-                  enabled: enabledGroups.length,
-                  disabled: disabledGroupCount,
-                  defaultValue: `${enabledGroups.length} 已启用${disabledGroupCount > 0 ? ` · ${disabledGroupCount} 已禁用` : ""}`,
-                })}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] text-fg-3">
+                  {t("cpaGateway.enabledDisabledSummary", {
+                    enabled: enabledGroups.length,
+                    disabled: disabledGroupCount,
+                    defaultValue: `${enabledGroups.length} 已启用${disabledGroupCount > 0 ? ` · ${disabledGroupCount} 已禁用` : ""}`,
+                  })}
+                </span>
+                {onManageCpaChannels && (
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    size="compact"
+                    className="h-6 px-2 text-[11px]"
+                    onClick={onManageCpaChannels}
+                  >
+                    {t("cpaGateway.manageChannels", {
+                      defaultValue: "管理渠道",
+                    })}
+                  </Button>
+                )}
+              </div>
             </div>
             {enabledGroups.length === 0 ? (
-              <p className="m-0 text-caption text-fg-3">
-                {t("cpaGateway.noEnabledApiKeyGroups", {
-                  defaultValue:
-                    "当前没有已启用的 API Key 渠道，可在左侧「供应商库 → CPA 渠道」添加或启用。",
-                })}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="m-0 text-caption text-fg-3">
+                  {t("cpaGateway.noEnabledApiKeyGroups", {
+                    defaultValue:
+                      "当前没有已启用的 API Key 渠道，可直接添加一个 CPA 渠道或前往「账号与网关 → CPA 渠道」管理。",
+                  })}
+                </p>
+                {onAddCpaChannel && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="compact"
+                    onClick={onAddCpaChannel}
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t("cpaGateway.addChannel", {
+                      defaultValue: "添加 CPA 渠道",
+                    })}
+                  </Button>
+                )}
+              </div>
             ) : (
               <div className="flex flex-wrap gap-1.5">
                 {enabledGroups.map((g) => (

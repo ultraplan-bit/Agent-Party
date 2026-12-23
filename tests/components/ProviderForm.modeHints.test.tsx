@@ -6,7 +6,6 @@ import type { ProviderMeta } from "@/types";
 import type { AppMode } from "@/types/proxy";
 import { createTestQueryClient } from "../utils/testQueryClient";
 
-// 完整表单按应用实际模式提示后果：直连时非原生格式发不出请求、兜底模型就是主模型。
 const modeState = vi.hoisted(() => ({
   mode: "direct" as AppMode,
   directProviderId: null as string | null,
@@ -48,9 +47,6 @@ vi.mock("@/components/providers/forms/hooks", async (importOriginal) => {
   };
 });
 
-const IN_USE =
-  "这张卡正在直连使用：改成这种格式后保存，请求会失败。请先切到路由或聚合。";
-const SWITCH = "直连模式下用不了这种格式，切到路由或聚合后才能用这张卡。";
 const FALLBACK_DIRECT =
   /^写进 ANTHROPIC_MODEL，是 Claude Code 启动时用的主模型/;
 const FALLBACK_ROUTE = /^没落到 Sonnet、Opus、Fable、Haiku 任一档的请求/;
@@ -88,7 +84,6 @@ function renderClaude(
   );
 }
 
-/** 有已配置的高级值时高级区会自动展开，只在折叠时点开，免得点一下反而收起。 */
 function expandClaudeAdvanced() {
   const toggle = screen.getByRole("button", {
     name: /providerForm\.advancedOptionsToggle/,
@@ -124,42 +119,39 @@ function renderCodex(meta?: ProviderMeta) {
   );
 }
 
-describe("完整表单按实际模式提示（Claude Code）", () => {
+describe("直连表单精简与模式提示（Claude Code）", () => {
   beforeEach(() => {
     modeState.mode = "direct";
     modeState.directProviderId = null;
   });
 
-  it("正在直连用的卡选了非原生格式：提示保存后请求会失败", () => {
+  it("直连表单移除已废弃的上游格式、完整 URL 与旧本地代理请求覆盖", () => {
     modeState.directProviderId = "relay";
-    renderClaude({ apiFormat: "openai_chat" });
+    renderClaude({ apiFormat: "openai_chat", isFullUrl: true });
     expandClaudeAdvanced();
 
-    expect(screen.getByText(IN_USE)).toBeInTheDocument();
+    expect(document.getElementById("baseUrl")).not.toBeNull();
+    expect(document.getElementById("apiFormat")).toBeNull();
+    expect(screen.queryByText("上游格式")).toBeNull();
+    expect(screen.queryByRole("switch", { name: "完整 URL" })).toBeNull();
+    expect(document.getElementById("claude-custom-user-agent")).toBeNull();
+    expect(screen.queryByText("以下设置只在路由、聚合模式下生效。")).toBeNull();
+    expect(screen.getByText("认证字段")).toBeInTheDocument();
+    expect(document.getElementById("claude-billing-multiplier")).not.toBeNull();
     expect(screen.getByText(FALLBACK_DIRECT)).toBeInTheDocument();
     expect(screen.queryByText(FALLBACK_ROUTE)).toBeNull();
   });
 
-  it("直连下别的卡选了非原生格式：提示要先切到路由或聚合", () => {
-    renderClaude({ apiFormat: "openai_chat" });
-    expandClaudeAdvanced();
-
-    expect(screen.getByText(SWITCH)).toBeInTheDocument();
-    expect(screen.queryByText(IN_USE)).toBeNull();
-  });
-
-  it("路由模式下不提示格式后果，兜底模型按路由说明", () => {
+  it("路由模式下兜底模型按路由说明，不渲染废弃格式警告", () => {
     modeState.mode = "route";
     renderClaude({ apiFormat: "openai_chat" });
     expandClaudeAdvanced();
 
-    expect(screen.queryByText(IN_USE)).toBeNull();
-    expect(screen.queryByText(SWITCH)).toBeNull();
+    expect(document.getElementById("apiFormat")).toBeNull();
     expect(screen.getByText(FALLBACK_ROUTE)).toBeInTheDocument();
   });
 
   it("直连下第三方端点清空 Haiku 档：提示后台任务会用原始模型名", () => {
-    // Haiku 档缺省时表单从 ANTHROPIC_MODEL 回填，只有显式清空才会空着。
     renderClaude(undefined, "https://relay.example", {
       ANTHROPIC_DEFAULT_HAIKU_MODEL: "",
     });
@@ -183,107 +175,37 @@ describe("完整表单按实际模式提示（Claude Code）", () => {
     expect(screen.queryByText(HAIKU_MISSING)).toBeNull();
   });
 
-  it("普通卡照常显示地址、格式、认证字段、UA（下面两个用例的对照）", () => {
-    modeState.mode = "route";
-    renderClaude();
-    expandClaudeAdvanced();
-
-    expect(document.getElementById("baseUrl")).not.toBeNull();
-    expect(document.getElementById("apiFormat")).not.toBeNull();
-    expect(screen.getByText("认证字段")).toBeInTheDocument();
-    expect(document.getElementById("claude-custom-user-agent")).not.toBeNull();
-  });
-
   it("字段说明收进「?」，页面上只留后果提示", () => {
     modeState.mode = "route";
     renderClaude();
     expandClaudeAdvanced();
 
-    // HelpTip 给屏幕阅读器常驻一份 sr-only 副本，只看页面上露出来的。
     const shownOnPage = (text: string | RegExp) =>
       screen.queryAllByText(text).filter((el) => !el.closest(".sr-only"));
 
     expect(
-      screen.getByRole("button", { name: "上游格式" }),
-    ).toBeInTheDocument();
-    expect(
       screen.getByRole("button", { name: "认证字段" }),
     ).toBeInTheDocument();
-    expect(shownOnPage(/^直连时是写进 settings\.json/)).toHaveLength(0);
+    expect(shownOnPage(/^直连时写进 settings\.json/)).toHaveLength(0);
     expect(shownOnPage("providerForm.modelMappingHint")).toHaveLength(0);
-    expect(shownOnPage(/^看供应商原生支持哪种协议/)).toHaveLength(0);
-    expect(
-      screen.getByText("以下设置只在路由、聚合模式下生效。"),
-    ).toBeInTheDocument();
-  });
-
-  it("OpenAI 格式不显示认证字段（路由一律发 Bearer）", () => {
-    modeState.mode = "route";
-    renderClaude({ apiFormat: "openai_chat" });
-    expandClaudeAdvanced();
-
-    expect(document.getElementById("apiFormat")).not.toBeNull();
-    expect(screen.queryByText("认证字段")).toBeNull();
   });
 });
 
-describe("完整表单按实际模式提示（Codex）", () => {
+describe("直连表单精简（Codex）", () => {
   beforeEach(() => {
     modeState.mode = "direct";
     modeState.directProviderId = "relay";
   });
 
-  it("正在直连用的卡选了 Chat：格式下提示保存后请求会失败", () => {
-    renderCodex({ apiFormat: "openai_chat" });
+  it("高级区不再渲染上游格式、完整 URL 与旧本地代理请求覆盖，保留 Fast 档与计费倍率", () => {
+    renderCodex({ apiFormat: "openai_chat", isFullUrl: true });
     fireEvent.click(screen.getByRole("button", { name: /高级选项/ }));
 
-    expect(screen.getByText(IN_USE)).toBeInTheDocument();
-  });
-
-  it("Responses 原生格式不提示", () => {
-    renderCodex({ apiFormat: "openai_responses" });
-    fireEvent.click(screen.getByRole("button", { name: /高级选项/ }));
-
-    expect(document.getElementById("codex-upstream-format")).not.toBeNull();
-    expect(screen.queryByText(IN_USE)).toBeNull();
-  });
-});
-
-describe("完整 URL 开关在高级选项里", () => {
-  beforeEach(() => {
-    modeState.mode = "route";
-    modeState.directProviderId = null;
-  });
-
-  const fullUrlSwitch = () =>
-    screen.queryByRole("switch", { name: "完整 URL" });
-
-  it("Claude：高级区折叠时看不到，展开后在里面", () => {
-    renderClaude(undefined, "https://relay.example", { ANTHROPIC_MODEL: "" });
-
-    expect(fullUrlSwitch()).toBeNull();
-    expandClaudeAdvanced();
-    expect(fullUrlSwitch()).not.toBeChecked();
-  });
-
-  it("Claude：已开着的卡默认折叠，展开后完整 URL 保持开启", () => {
-    renderClaude({ isFullUrl: true }, "https://relay.example", {
-      ANTHROPIC_MODEL: "",
-    });
-
-    expect(fullUrlSwitch()).toBeNull();
-    expandClaudeAdvanced();
-    expect(fullUrlSwitch()).toBeChecked();
-  });
-
-  it("Codex：平时不显示，已开着的卡展开高级区后显示开启", () => {
-    const { unmount } = renderCodex();
-    expect(fullUrlSwitch()).toBeNull();
-    unmount();
-
-    renderCodex({ isFullUrl: true });
-    expect(fullUrlSwitch()).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /高级选项/ }));
-    expect(fullUrlSwitch()).toBeChecked();
+    expect(document.getElementById("codex-upstream-format")).toBeNull();
+    expect(screen.queryByText("上游格式")).toBeNull();
+    expect(screen.queryByRole("switch", { name: "完整 URL" })).toBeNull();
+    expect(document.getElementById("codex-custom-user-agent")).toBeNull();
+    expect(document.getElementById("codex-billing-multiplier")).not.toBeNull();
+    expect(document.getElementById("codexOfficialSpeedTiers")).not.toBeNull();
   });
 });

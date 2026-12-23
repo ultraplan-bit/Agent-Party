@@ -176,10 +176,11 @@ context_window = 500000
     expect(container.querySelector("#grokbuild-context-window")).toHaveValue(
       500000,
     );
-    // 默认的 Responses 格式不再把高级区自动展开。
+    // 直连表单不再展示旧本地代理的「上游格式」控件，高级选项保留计费倍率。
     expect(screen.queryByText("上游格式")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /高级选项/ }));
-    expect(screen.getByText("上游格式")).toBeInTheDocument();
+    expect(screen.queryByText("上游格式")).toBeNull();
+    expect(document.getElementById("codex-billing-multiplier")).not.toBeNull();
   });
 
   it("keeps the Grok client on Responses when the upstream uses Chat", async () => {
@@ -329,51 +330,14 @@ context_window = 500000
     // Grok 没有模型映射目录，不应出现"映射第一行"条款
     expect(screen.queryByText(/映射第一行/)).toBeNull();
 
-    // Chat 格式且无已配置高级值时高级区默认折叠，折叠时不再挂说明小字
+    // 高级区默认折叠，不再显示旧本地代理的思考能力转换/自定义 UA/最大输出 tokens 控件
     expect(screen.queryByText(/思考能力与自定义 User-Agent/)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: /高级选项/ }));
+    expect(screen.queryByText("上游格式")).toBeNull();
     expect(
-      screen.getByText(/把请求中的 reasoning effort 转成上游 Chat 参数/),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/Codex 的 reasoning\.effort/)).toBeNull();
-  });
-
-  it("uses Grok-specific copy for the max output tokens hint", () => {
-    const configToml = `[models]
-default = "grok-4.5"
-
-[model."grok-4.5"]
-model = "grok-4.5"
-base_url = "https://relay.example.com/v1"
-name = "Anthropic Relay"
-api_key = "secret-key"
-api_backend = "messages"
-context_window = 500000
-`;
-    render(
-      <GrokBuildProviderForm
-        providerId="anthropic-relay"
-        submitLabel="Save"
-        onSubmit={() => {}}
-        onCancel={() => {}}
-        initialData={{
-          name: "Anthropic Relay",
-          category: "custom",
-          settingsConfig: { config: configToml },
-          meta: { apiFormat: "anthropic" },
-        }}
-      />,
-    );
-
-    // 说明在「?」里（读屏副本一直在页面上），页面上只留超限会 400 的提醒。
-    fireEvent.click(screen.getByRole("button", { name: /高级选项/ }));
-    expect(
-      screen.getByText(/^默认上限 32000，思考也算在内/),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/^Codex 不带输出上限/)).toBeNull();
-    expect(
-      screen.getByText("不要超过模型或网关的真实输出上限，否则会返回 400。"),
-    ).toBeInTheDocument();
+      screen.queryByText(/把请求中的 reasoning effort 转成上游 Chat 参数/),
+    ).toBeNull();
+    expect(document.getElementById("codex-billing-multiplier")).not.toBeNull();
   });
 });

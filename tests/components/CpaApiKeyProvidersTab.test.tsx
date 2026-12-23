@@ -598,4 +598,68 @@ describe("UnifiedProviderLibraryPage - CPA Channels Tab", () => {
       ),
     );
   });
+
+  it("supports smart paste with multi-key splitting and protocol bucket detection when creating a CPA channel", async () => {
+    renderWithQueryClient(<UnifiedProviderLibraryPage />);
+
+    const cpaTab = await screen.findByRole("tab", { name: "CPA 渠道" });
+    fireEvent.click(cpaTab);
+
+    await screen.findByLabelText("CPA 渠道列表");
+    const createButtons = screen.getAllByRole("button", {
+      name: "新建 CPA 渠道",
+    });
+    fireEvent.click(createButtons[0]);
+
+    const detailPane = screen.getByLabelText("CPA 渠道详情与编辑");
+    const pasteInput = within(detailPane).getByLabelText("智能粘贴");
+    fireEvent.paste(pasteInput, {
+      clipboardData: {
+        getData: () =>
+          [
+            "OPENAI_API_BASE=https://relay.multi.example/v1/chat/completions",
+            "sk-multi-key-1111111111111111",
+            "sk-multi-key-2222222222222222",
+            "MODEL=deepseek-v4",
+          ].join("\n"),
+      },
+    });
+
+    expect(
+      within(detailPane).getByDisplayValue("https://relay.multi.example/v1"),
+    ).toBeInTheDocument();
+    expect(within(detailPane).getByLabelText("API Key #1")).toHaveValue(
+      "sk-multi-key-1111111111111111",
+    );
+    expect(within(detailPane).getByLabelText("API Key #2")).toHaveValue(
+      "sk-multi-key-2222222222222222",
+    );
+
+    fireEvent.click(
+      within(detailPane).getByRole("button", { name: "创建 CPA 渠道" }),
+    );
+    await waitFor(() =>
+      expect(mocks.invoke).toHaveBeenCalledWith(
+        "save_cpa_api_key_group",
+        expect.objectContaining({
+          input: expect.objectContaining({
+            target: null,
+            group: expect.objectContaining({
+              bucket: "openai-compatibility",
+              baseUrl: "https://relay.multi.example/v1",
+              keys: [
+                expect.objectContaining({
+                  apiKey: "sk-multi-key-1111111111111111",
+                }),
+                expect.objectContaining({
+                  apiKey: "sk-multi-key-2222222222222222",
+                }),
+              ],
+              models: [expect.objectContaining({ name: "deepseek-v4" })],
+            }),
+          }),
+        }),
+      ),
+    );
+  });
 });

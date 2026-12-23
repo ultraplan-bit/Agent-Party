@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ChevronLeft, Loader2 } from "lucide-react";
+import { ChevronLeft, Loader2, Plug, Route } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import {
@@ -13,7 +15,19 @@ import {
   extractReusableCredentials,
   type ReusableProviderItem,
 } from "@/components/providers/forms/helpers/providerReuse";
+import { CpaApiKeyGroupForm } from "@/components/providers/library/CpaApiKeyProvidersTab";
+import { UnifiedPresetCatalog } from "@/components/providers/library/UnifiedPresetCatalog";
+import { defaultCpaBucketForApp } from "@/components/providers/library/cpaBucketMapping";
+import { PROTOCOL_LABELS } from "@/components/providers/library/providerCompatibility";
+import type { UnifiedProviderPreset } from "@/components/providers/library/unifiedProviderPresets";
+import type { ParsedUnifiedPaste } from "@/components/providers/library/unifiedSmartPaste";
 import { providersQueryOptions } from "@/lib/query";
+import {
+  useCpaResidentStatus,
+  useSaveCpaApiKeyGroup,
+} from "@/lib/query/cpa";
+import type { SaveCpaApiKeyGroupInput } from "@/lib/api/cpa";
+import { toast } from "@/lib/toast";
 import { APP_IDS, appHas } from "@/config/appSpecs";
 import type { Provider, CustomEndpoint } from "@/types";
 import type { AppId } from "@/lib/api";
@@ -61,9 +75,13 @@ interface AddProviderDialogProps {
   inline?: boolean;
   /** Profile editors save provider references without activating them globally. */
   allowImmediateActivate?: boolean;
+  /** 是否允许在添加页切换目标到「CPA 网关渠道」（默认非内联弹窗开启）。 */
+  allowCpaTarget?: boolean;
   /** 从空状态卡片直达某个预设时预选 */
   initialPresetId?: string | null;
 }
+
+type AddProviderTarget = "direct" | "cpa";
 
 export function AddProviderDialog({
   open,
@@ -73,17 +91,36 @@ export function AddProviderDialog({
   modeView,
   inline = false,
   allowImmediateActivate = true,
+  allowCpaTarget,
   initialPresetId,
 }: AddProviderDialogProps) {
   const { t, i18n } = useTranslation();
+  const canTargetCpa = allowCpaTarget ?? !inline;
+  const [addTarget, setAddTarget] = useState<AddProviderTarget>(() =>
+    canTargetCpa && modeView === "route" ? "cpa" : "direct",
+  );
+  const [cpaStep, setCpaStep] = useState<"pick" | "form">("pick");
+  const [cpaDraft, setCpaDraft] = useState<{
+    preset: UnifiedProviderPreset | null;
+    paste: ParsedUnifiedPaste | null;
+  } | null>(null);
+  const cpaResident = useCpaResidentStatus(open && canTargetCpa);
+  const saveCpaGroupMutation = useSaveCpaApiKeyGroup();
+  const cpaRunning = cpaResident.data?.running === true;
+  const cpaIsRemote = cpaResident.data?.mode === "remote";
   const { connectionsOnly, pending: resolvingConnectionMode } =
     useProviderConnectionMode(appId, open, modeView);
   // 两步：先选预设，再填写（每次打开都从第 1 步开始）
   const [step, setStep] = useState<"pick" | "form">("pick");
   const [pickerHost, setPickerHost] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (open) setStep("pick");
-  }, [open, appId]);
+    if (open) {
+      setStep("pick");
+      setCpaStep("pick");
+      setCpaDraft(null);
+      setAddTarget(canTargetCpa && modeView === "route" ? "cpa" : "direct");
+    }
+  }, [open, appId, modeView, canTargetCpa]);
   const selectorCount = useRef(0);
   const registerSelector = useCallback(() => {
     selectorCount.current += 1;
@@ -121,6 +158,26 @@ export function AddProviderDialog({
     activateOnSubmitRef.current = supportsImmediateActivate;
   }, [supportsImmediateActivate, open, appId]);
 
+  const handleRedirectToCpa = useCallback(
+    (draft: ParsedUnifiedPaste) => {
+      setAddTarget("cpa");
+      setCpaDraft({ preset: null, paste: draft });
+      setCpaStep("form");
+      const protocolLabel = draft.protocol
+        ? (PROTOCOL_LABELS[draft.protocol] ?? draft.protocol)
+        : "";
+      toast.info(
+        t("provider.autoSwitchedToCpaToast", {
+          protocol: protocolLabel,
+          defaultValue: protocolLabel
+            ? `检测到 ${protocolLabel} 协议，已自动切换到「添加到 CPA 网关」`
+            : "检测到跨协议配置，已自动切换到「添加到 CPA 网关」",
+        }),
+      );
+    },
+    [t],
+  );
+
   const stepState = useMemo<PresetStepState>(
     () => ({
       appId,
@@ -130,6 +187,7 @@ export function AddProviderDialog({
       registerSelector,
       reusableProviders,
       initialPresetId,
+      onRedirectToCpa: canTargetCpa ? handleRedirectToCpa : undefined,
     }),
     [
       appId,
@@ -138,6 +196,8 @@ export function AddProviderDialog({
       registerSelector,
       reusableProviders,
       initialPresetId,
+      canTargetCpa,
+      handleRedirectToCpa,
     ],
   );
   const [isFormSubmitting, setIsFormSubmitting] = useState(false);
@@ -204,12 +264,20 @@ export function AddProviderDialog({
 
   const handlePanelClose = useCallback(() => {
     // 第 2 步的返回回到选预设
+    if (addTarget === "cpa") {
+      if (cpaStep === "form") {
+        setCpaStep("pick");
+        return;
+      }
+      closeDialog();
+      return;
+    }
     if (step === "form") {
       setStep("pick");
       return;
     }
     closeDialog();
-  }, [closeDialog, step]);
+  }, [addTarget, cpaStep, closeDialog, step]);
   useEffect(() => {
     if (!inline || !open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -483,13 +551,60 @@ export function AddProviderDialog({
   // 表单已经挂上、却没有预设选择器（没有预设可选的表单）：直接进第 2 步。
   // 子组件的 effect 先于这里执行，选择器在同一次提交里已经登记过了。
   useEffect(() => {
-    if (open && !waitingForClaudeBase && selectorCount.current === 0) {
+    if (
+      open &&
+      addTarget === "direct" &&
+      !waitingForClaudeBase &&
+      selectorCount.current === 0
+    ) {
       setStep("form");
     }
-  }, [open, waitingForClaudeBase, appId]);
+  }, [open, addTarget, waitingForClaudeBase, appId]);
+
+  const handleSaveCpaChannel = useCallback(
+    async (input: SaveCpaApiKeyGroupInput) => {
+      await saveCpaGroupMutation.mutateAsync(input);
+      toast.success(
+        t("providerLibrary.cpaTab.created", {
+          defaultValue: "已创建 CPA 渠道",
+        }),
+      );
+      closeDialog();
+    },
+    [saveCpaGroupMutation, t, closeDialog],
+  );
+
+  const activeStep = addTarget === "cpa" ? cpaStep : step;
 
   const footer =
-    step === "form" ? (
+    addTarget === "cpa" ? (
+      cpaStep === "form" ? (
+        <>
+          <Button
+            type="button"
+            variant="quiet"
+            size="regular"
+            onClick={closeDialog}
+          >
+            {t("common.cancel")}
+          </Button>
+          <Button
+            type="submit"
+            form="cpa-add-provider-form"
+            variant="solid"
+            size="regular"
+            disabled={saveCpaGroupMutation.isPending || !cpaRunning}
+          >
+            {saveCpaGroupMutation.isPending && (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            )}
+            {t("providerLibrary.cpaTab.createAction", {
+              defaultValue: "创建 CPA 渠道",
+            })}
+          </Button>
+        </>
+      ) : null
+    ) : step === "form" ? (
       <>
         <Button
           type="button"
@@ -542,6 +657,64 @@ export function AddProviderDialog({
       </>
     ) : null;
 
+  const targetSwitcherBar = canTargetCpa ? (
+    <div
+      className={
+        activeStep === "pick"
+          ? "flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/80 bg-surface/60 px-6 py-2.5"
+          : "mb-4 flex flex-wrap items-center justify-between gap-2 rounded-panel border border-border/80 bg-surface px-3.5 py-2.5"
+      }
+    >
+      <SegmentedControl<AddProviderTarget>
+        aria-label={t("provider.addTargetAria", {
+          defaultValue: "选择添加目标",
+        })}
+        size="sm"
+        value={addTarget}
+        onValueChange={(next) => {
+          setAddTarget(next);
+          if (next === "cpa") {
+            setCpaStep("pick");
+            setCpaDraft(null);
+          } else {
+            setStep("pick");
+          }
+        }}
+        items={[
+          {
+            value: "direct",
+            icon: Plug,
+            label: t("provider.addTargetDirect", {
+              app: APP_DISPLAY_NAME[appId],
+              defaultValue: `添加到 ${APP_DISPLAY_NAME[appId]}（直连）`,
+            }),
+          },
+          {
+            value: "cpa",
+            icon: Route,
+            label: t("provider.addTargetCpa", {
+              defaultValue: "添加到 CPA 网关（路由共用）",
+            }),
+          },
+        ]}
+      />
+      {addTarget === "cpa" && (
+        <Badge
+          variant={cpaRunning ? "outline" : "destructive"}
+          className="text-badge"
+        >
+          {cpaRunning
+            ? cpaIsRemote
+              ? t("cpaGateway.tabRemote", { defaultValue: "远程 CPA" })
+              : t("cpaGateway.tabLocal", { defaultValue: "本地 CPA" })
+            : t("providerLibrary.cpaTab.disconnected", {
+                defaultValue: "CPA 未运行",
+              })}
+        </Badge>
+      )}
+    </div>
+  ) : null;
+
   const form = (
     <ProviderForm
       appId={appId}
@@ -568,32 +741,36 @@ export function AddProviderDialog({
     <FullScreenPanel
       isOpen={open}
       inline={inline}
-      trackUnsavedChanges={step === "form"}
+      trackUnsavedChanges={activeStep === "form"}
       title={t("provider.addNewProvider")}
       subtitle={
-        stackLayout
-          ? t("provider.formSubtitleStack", {
-              app: APP_DISPLAY_NAME[appId],
-              defaultValue: "{{app}}（聚合模式）",
+        addTarget === "cpa"
+          ? t("provider.addTargetCpaSubtitle", {
+              defaultValue: "CPA 网关渠道（所有 Agent 共用）",
             })
-          : APP_DISPLAY_NAME[appId]
+          : stackLayout
+            ? t("provider.formSubtitleStack", {
+                app: APP_DISPLAY_NAME[appId],
+                defaultValue: "{{app}}（聚合模式）",
+              })
+            : APP_DISPLAY_NAME[appId]
       }
       backLabel={
-        step === "form"
+        activeStep === "form"
           ? t("providerPreset.backToPick")
           : t("provider.backToList")
       }
       onClose={handlePanelClose}
       footer={footer}
       contentClassName={
-        step === "pick"
+        activeStep === "pick"
           ? "flex h-full flex-col space-y-0 p-0"
           : "mx-auto max-w-[920px] pb-8 pt-5"
       }
     >
       {inline && (
         <div
-          className={`flex items-center gap-3 border-b border-border pb-4 ${step === "pick" ? "px-6 pt-4" : ""}`}
+          className={`flex items-center gap-3 border-b border-border pb-4 ${activeStep === "pick" ? "px-6 pt-4" : ""}`}
         >
           <Button
             type="button"
@@ -601,7 +778,7 @@ export function AddProviderDialog({
             size="icon-compact"
             autoFocus
             aria-label={
-              step === "form"
+              activeStep === "form"
                 ? t("providerPreset.backToPick")
                 : t("provider.backToList")
             }
@@ -617,30 +794,101 @@ export function AddProviderDialog({
           </div>
         </div>
       )}
-      {connectionsOnly && step === "form" && (
-        <Notice
-          tone="neutral"
-          title={t("provider.connectionProviderSavedNotice", {
-            defaultValue: i18n.language.startsWith("zh")
-              ? "已保存 API 与默认模型，常规启用时生效；方案里的模型设置可单独覆盖。"
-              : "API and default models are saved and applied on regular activation; Profile model settings can override them.",
-          })}
-        />
-      )}
-      <PresetStepContext.Provider value={stepState}>
-        {step === "pick" && (
-          <div ref={setPickerHost} className="min-h-0 flex-1" />
-        )}
-        <div className={step === "pick" ? "hidden" : undefined}>
-          {waitingForClaudeBase ? (
-            <div className="py-12 text-center text-body text-fg-2">
-              {t("common.loading")}
-            </div>
-          ) : (
-            form
+      {targetSwitcherBar}
+      {addTarget === "cpa" ? (
+        cpaStep === "pick" ? (
+          <div className="flex min-h-0 flex-1 flex-col">
+            {!cpaRunning && (
+              <div className="px-6 pt-3">
+                <Notice
+                  tone="warning"
+                  title={t("providerLibrary.cpaTab.notRunningTitle", {
+                    defaultValue: "CPA 常驻内核未运行",
+                  })}
+                >
+                  {t("providerLibrary.cpaTab.notRunningDesc", {
+                    defaultValue:
+                      "请先在「设置 → 本地路由」启动本地 CPA 内核或连接远程 CPA，再保存 CPA 渠道。",
+                  })}
+                </Notice>
+              </div>
+            )}
+            <UnifiedPresetCatalog
+              cpaCompatibleOnly
+              onPickPreset={(preset) => {
+                setCpaDraft({ preset, paste: null });
+                setCpaStep("form");
+              }}
+              onPickCustom={() => {
+                setCpaDraft({ preset: null, paste: null });
+                setCpaStep("form");
+              }}
+              onSmartPaste={(parsed) => {
+                setCpaDraft({ preset: null, paste: parsed });
+                setCpaStep("form");
+              }}
+            />
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {!cpaRunning && (
+              <Notice
+                tone="warning"
+                title={t("providerLibrary.cpaTab.notRunningTitle", {
+                  defaultValue: "CPA 常驻内核未运行",
+                })}
+              >
+                {t("providerLibrary.cpaTab.notRunningDesc", {
+                  defaultValue:
+                    "请先在「设置 → 本地路由」启动本地 CPA 内核或连接远程 CPA，再保存 CPA 渠道。",
+                })}
+              </Notice>
+            )}
+            <CpaApiKeyGroupForm
+              key={
+                cpaDraft?.preset?.id ??
+                (cpaDraft?.paste ? "cpa-paste" : "cpa-custom")
+              }
+              embedded
+              showFooter={false}
+              formId="cpa-add-provider-form"
+              group={null}
+              defaultBucket={defaultCpaBucketForApp(appId)}
+              initialPreset={cpaDraft?.preset}
+              initialDraft={cpaDraft?.paste}
+              isSaving={saveCpaGroupMutation.isPending}
+              onSave={handleSaveCpaChannel}
+            />
+          </div>
+        )
+      ) : (
+        <>
+          {connectionsOnly && step === "form" && (
+            <Notice
+              tone="neutral"
+              title={t("provider.connectionProviderSavedNotice", {
+                defaultValue: i18n.language.startsWith("zh")
+                  ? "已保存 API 与默认模型，常规启用时生效；方案里的模型设置可单独覆盖。"
+                  : "API and default models are saved and applied on regular activation; Profile model settings can override them.",
+              })}
+            />
           )}
-        </div>
-      </PresetStepContext.Provider>
+          <PresetStepContext.Provider value={stepState}>
+            {step === "pick" && (
+              <div ref={setPickerHost} className="min-h-0 flex-1" />
+            )}
+            <div className={step === "pick" ? "hidden" : undefined}>
+              {waitingForClaudeBase ? (
+                <div className="py-12 text-center text-body text-fg-2">
+                  {t("common.loading")}
+                </div>
+              ) : (
+                form
+              )}
+            </div>
+          </PresetStepContext.Provider>
+        </>
+      )}
 
       {conflictDialog}
     </FullScreenPanel>

@@ -164,7 +164,7 @@ describe("ClaudeFormFields", () => {
   });
 
   it.each(["classic", "stack"] as const)(
-    "Copilot %s 布局显示自动协议并禁用无效的手选格式",
+    "Copilot %s 布局显示自动协议提示且不再渲染已移除的上游格式下拉框",
     (variant) => {
       renderCopilotForm({ variant, apiFormat: "openai_responses" });
       if (variant === "classic") {
@@ -174,17 +174,15 @@ describe("ClaudeFormFields", () => {
           }),
         );
       }
-      const control = screen.getByRole("combobox", { name: "上游格式" });
-      expect(control).toBeDisabled();
-      expect(control).toHaveTextContent("copilot.automaticFormat");
+      expect(screen.queryByRole("combobox", { name: "上游格式" })).toBeNull();
       expect(screen.getByText(/copilot.automaticFormatHint/)).toBeVisible();
     },
   );
 
   it.each(["classic", "stack"] as const)(
-    "%s 布局只在转成 OpenAI 格式时显示思考档位",
+    "%s 布局直连表单不再显示旧代理专属的思考档位和上游格式",
     (variant) => {
-      const { unmount } = renderCopilotForm({
+      renderCopilotForm({
         variant,
         isCopilotPreset: false,
         apiFormat: "openai_chat",
@@ -196,21 +194,7 @@ describe("ClaudeFormFields", () => {
           }),
         );
       }
-      expect(screen.getByRole("combobox", { name: "思考档位" })).toBeVisible();
-      unmount();
-
-      renderCopilotForm({
-        variant,
-        isCopilotPreset: false,
-        apiFormat: "anthropic",
-      });
-      if (variant === "classic") {
-        fireEvent.click(
-          screen.getByRole("button", {
-            name: /providerForm\.advancedOptionsToggle/,
-          }),
-        );
-      }
+      expect(screen.queryByRole("combobox", { name: "上游格式" })).toBeNull();
       expect(screen.queryByRole("combobox", { name: "思考档位" })).toBeNull();
     },
   );

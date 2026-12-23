@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/collapsible";
 import { HelpTip } from "@/components/ui/help-tip";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { FormSectionCard, FullUrlToggle } from "./shared";
+import { FormSectionCard } from "./shared";
 import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import { type FetchedModel } from "@/lib/api/model-fetch";
@@ -27,11 +27,11 @@ import {
   ClaudeSpeedTest,
 } from "./claude/ClaudeConnectionFields";
 import {
-  ClaudeApiFormatField,
   ClaudeAuthField,
-  ClaudeRequestOverrides,
+  ClaudeBillingField,
 } from "./claude/ClaudeProtocolFields";
 import { ClaudeRoleModels } from "./claude/ClaudeRoleModels";
+
 export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
   const { t } = useTranslation();
   const fields = claudeFieldValues(props);
@@ -42,31 +42,21 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
     usesOAuth,
     isCodexOauthPreset,
     isXaiOauthPreset,
-    shouldShowSpeedTest,
     baseUrl,
-    showEndpointTools,
     shouldShowModelSelector,
     claudeModel,
     defaultHaikuModel,
     defaultSonnetModel,
     defaultOpusModel,
     defaultFableModel,
-    apiFormat,
-    isFullUrl,
-    onFullUrlChange,
-    customUserAgent,
     billingMultiplier,
-    localProxyHeadersOverride,
-    localProxyBodyOverride,
+    onBillingMultiplierChange,
     variant,
     stackModelRows,
     onStackModelRowsChange,
     compatToggles,
     onCompatToggleChange,
   } = fields;
-  const hasRequestOverrides = Boolean(
-    localProxyHeadersOverride.trim() || localProxyBodyOverride.trim(),
-  );
   const enabledCompatCount = compatToggles
     ? CLAUDE_COMPAT_TOGGLES.filter((key) => compatToggles[key]).length
     : 0;
@@ -84,14 +74,7 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
     defaultHaikuModel ||
     defaultFableModel;
   if (primaryModelSummary) advancedSummaryParts.push(primaryModelSummary);
-  if (!isXaiOauthPreset && !isCodexOauthPreset && apiFormat !== "anthropic") {
-    advancedSummaryParts.push(apiFormat);
-  }
-  if (isFullUrl) advancedSummaryParts.push(t("providerForm.summaryFullUrl"));
-  if (customUserAgent) advancedSummaryParts.push("UA");
-  if (hasRequestOverrides) {
-    advancedSummaryParts.push(t("providerForm.summaryOverrides"));
-  }
+  if (billingMultiplier) advancedSummaryParts.push(`×${billingMultiplier}`);
   if (enabledCompatCount > 0) {
     advancedSummaryParts.push(
       t("providerForm.summaryCompatCount", { count: enabledCompatCount }),
@@ -100,12 +83,7 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
   const advancedSummary = advancedSummaryParts.slice(0, 3).join(" · ");
 
   const stackSummaryParts: string[] = [];
-  if (isFullUrl) stackSummaryParts.push(t("providerForm.summaryFullUrl"));
-  if (customUserAgent) stackSummaryParts.push("UA");
   if (billingMultiplier) stackSummaryParts.push(`×${billingMultiplier}`);
-  if (hasRequestOverrides) {
-    stackSummaryParts.push(t("providerForm.summaryOverrides"));
-  }
   if (enabledCompatCount > 0) {
     stackSummaryParts.push(
       t("providerForm.summaryCompatCount", { count: enabledCompatCount }),
@@ -141,36 +119,27 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
     ) : null;
 
   const modelFetch = useClaudeModelFetch(fields);
-  const {
-    fetchedModels,
-    modelFetchLoading,
-    handleModelFetchClick,
-  } = modelFetch;
+  const { fetchedModels, modelFetchLoading, handleModelFetchClick } =
+    modelFetch;
   const copilotRoutingNotice = isCopilotPreset && (
     <p className="text-xs leading-relaxed text-fg-2">
       {t("copilot.automaticFormatHint")}
     </p>
   );
-  // 完整 URL 跟着地址框：托管账号卡的地址由后端固定，没有这个开关。
-  const fullUrlToggle = shouldShowSpeedTest &&
-    showEndpointTools &&
-    !isCodexOauthPreset &&
-    !isXaiOauthPreset && (
-      <FullUrlToggle
-        checked={isFullUrl}
-        onCheckedChange={onFullUrlChange}
-        geminiNative={apiFormat === "gemini_native"}
-      />
-    );
 
   const oauthSections = <ClaudeOAuthFields {...fields} />;
   const apiKeySection = <ClaudeApiKeyField {...fields} />;
   const templateSection = <ClaudeTemplateFields {...fields} />;
   const endpointSection = <ClaudeEndpointField {...fields} />;
   const speedTestModal = <ClaudeSpeedTest {...fields} />;
-  const apiFormatField = <ClaudeApiFormatField {...fields} />;
   const authFieldSelect = <ClaudeAuthField {...fields} />;
-  const userAgentAndOverrides = <ClaudeRequestOverrides {...fields} />;
+  const billingSection =
+    category !== "official" && !isCopilotPreset && onBillingMultiplierChange ? (
+      <ClaudeBillingField {...fields} />
+    ) : null;
+  const showAuthField =
+    shouldShowApiKey && !usesOAuth && !isCodexOauthPreset && !isXaiOauthPreset;
+
   if (fields.inlineDetailsOpen !== undefined) {
     return (
       <>
@@ -182,16 +151,9 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
         </div>
         {fields.inlineDetailsOpen && (
           <>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {apiFormatField}
-              {shouldShowApiKey &&
-                !usesOAuth &&
-                apiFormat === "anthropic" &&
-                authFieldSelect}
-            </div>
+            {showAuthField && authFieldSelect}
             {templateSection}
-            {fullUrlToggle}
-            {category !== "official" && userAgentAndOverrides}
+            {billingSection}
             {compatTogglesBlock}
           </>
         )}
@@ -203,16 +165,11 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
       <>
         {oauthSections}
         {copilotRoutingNotice}
-        {apiFormatField}
         {apiKeySection}
-        {shouldShowApiKey &&
-          !usesOAuth &&
-          apiFormat === "anthropic" &&
-          authFieldSelect}
+        {showAuthField && authFieldSelect}
         {templateSection}
         {endpointSection}
-        {fullUrlToggle}
-        {category !== "official" && userAgentAndOverrides}
+        {billingSection}
         {compatTogglesBlock}
         {shouldShowModelSelector && (
           <div className="space-y-4 border-t border-border pt-4">
@@ -226,20 +183,15 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
 
   if (variant === "stack") {
     const stackFetchedModels: FetchedModel[] = fetchedModels;
-    // 认证字段只对 Anthropic 格式、自己填 Key 的供应商有意义，放在 Key 旁边。
-    const showAuthField =
-      shouldShowApiKey &&
-      !usesOAuth &&
-      !isCodexOauthPreset &&
-      !isXaiOauthPreset &&
-      apiFormat === "anthropic";
+    const hasStackAdvancedContent = Boolean(
+      billingSection || compatTogglesBlock,
+    );
 
     return (
       <>
         <FormSectionCard>
           {oauthSections}
           {copilotRoutingNotice}
-          {apiFormatField}
           {apiKeySection}
           {showAuthField && authFieldSelect}
           {templateSection}
@@ -263,8 +215,7 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
           </FormSectionCard>
         )}
 
-        {/* 高级区只有 UA 和请求覆盖；Copilot 的转发会跳过这两项，整块不显示 */}
-        {!isCopilotPreset && (
+        {!isCopilotPreset && hasStackAdvancedContent && (
           <Collapsible
             open={stackAdvancedExpanded}
             onOpenChange={setStackAdvancedExpanded}
@@ -293,12 +244,7 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-4 pt-2">
-              {fullUrlToggle && (
-                <div className="border-b border-border pb-3">
-                  {fullUrlToggle}
-                </div>
-              )}
-              {userAgentAndOverrides}
+              {billingSection}
               {compatTogglesBlock}
             </CollapsibleContent>
           </Collapsible>
@@ -355,24 +301,17 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent className="space-y-4 pt-2">
-            {variant !== "models" && apiFormatField}
-
-            {variant !== "models" && fullUrlToggle}
-
-            {/* 认证字段只决定 Anthropic 格式上游的认证头（OpenAI 格式一律 Bearer）；Copilot
-                靠它决定占位符写在哪个变量；Codex / xAI 托管账号卡的认证由后端注入。 */}
             {variant !== "models" &&
               !isCodexOauthPreset &&
               !isXaiOauthPreset &&
-              (apiFormat === "anthropic" || isCopilotPreset) &&
+              (shouldShowApiKey || isCopilotPreset) &&
               authFieldSelect}
 
             <ClaudeRoleModels fields={fields} modelFetch={modelFetch} />
 
-            {/* Copilot 的请求由转发层按 Copilot 客户端的样子发，UA 和请求覆盖都会被跳过 */}
-            {variant !== "models" && !isCopilotPreset && (
+            {variant !== "models" && billingSection && (
               <div className="space-y-4 border-t border-border pt-4">
-                {userAgentAndOverrides}
+                {billingSection}
               </div>
             )}
             {variant !== "models" && compatTogglesBlock}

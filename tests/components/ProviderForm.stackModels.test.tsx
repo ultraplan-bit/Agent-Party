@@ -135,24 +135,19 @@ describe("ProviderForm Stack layout (Claude Code)", () => {
     expect(screen.queryByText("默认兜底模型")).toBeNull();
   });
 
-  it("简化面板的说明收进「?」，高级选项折叠时不挂说明", () => {
+  it("简化面板不再渲染上游格式与旧代理请求覆盖，高级选项保留计费倍率与兼容开关", () => {
     renderForm("claude", vi.fn());
 
-    expect(
-      screen.getByRole("button", { name: "上游格式" }),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "上游格式" })).toBeNull();
     expect(screen.queryByText(/一般无需修改/)).toBeNull();
     fireEvent.click(
       screen.getByRole("button", {
         name: "providerForm.advancedOptionsToggle",
       }),
     );
-    expect(
-      screen.getByText("以下设置只在路由、聚合模式下生效。"),
-    ).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: "自定义 User-Agent" }),
-    ).toBeInTheDocument();
+    expect(screen.queryByText("以下设置只在路由、聚合模式下生效。")).toBeNull();
+    expect(screen.queryByRole("button", { name: "自定义 User-Agent" })).toBeNull();
+    expect(document.getElementById("claude-billing-multiplier")).not.toBeNull();
   });
 
   it("没动过列表时保存不写 stackModels，ANTHROPIC_MODEL 不变", async () => {

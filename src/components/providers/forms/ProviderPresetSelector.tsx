@@ -132,6 +132,7 @@ export function ProviderPresetSelector({
         onPick={pick}
         reusableProviders={step.reusableProviders}
         onSmartFill={handleSmartFill}
+        onRedirectToCpa={step.onRedirectToCpa}
       />,
       step.host,
     );

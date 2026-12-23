@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ClipboardPaste,
   Cloud,
   Download,
   Eye,
@@ -75,7 +76,17 @@ import type { ProviderProtocol, UnifiedProvider } from "@/types";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
 import { SURFACE_CARD_CLASS } from "@/lib/layout";
-import type { ParsedUnifiedPaste } from "./unifiedSmartPaste";
+import {
+  looksLikeSmartPasteSnippet,
+  parseUnifiedProviderPaste,
+  type ParsedUnifiedPaste,
+} from "./unifiedSmartPaste";
+import { protocolToCpaBucket } from "./cpaBucketMapping";
+import {
+  UNIFIED_PROVIDER_PRESETS,
+  unifiedPresetDisplayName,
+  type UnifiedProviderPreset,
+} from "./unifiedProviderPresets";
 import { CpaModelDiscoveryPanel } from "./CpaModelDiscoveryPanel";
 
 type StatusFilter = "all" | "enabled" | "disabled";
@@ -599,9 +610,28 @@ function CpaApManagedGroupDetail({
   );
 }
 
-function CpaApiKeyGroupForm({
+function sanitizeCpaGroupName(raw?: string | null): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return "";
+  return trimmed.toLowerCase().startsWith("ap:")
+    ? trimmed.slice(3).trim()
+    : trimmed;
+}
+
+const CPA_COMPATIBLE_PRESETS = UNIFIED_PROVIDER_PRESETS.filter(
+  (preset) =>
+    preset.authType === "static_key" &&
+    Boolean(protocolToCpaBucket(preset.protocol)),
+);
+
+export function CpaApiKeyGroupForm({
   group,
   defaultBucket,
+  initialDraft,
+  initialPreset,
+  formId,
+  showFooter = true,
+  embedded = false,
   isSaving,
   isDeleting,
   isToggling,
@@ -614,25 +644,61 @@ function CpaApiKeyGroupForm({
 }: {
   group: CpaApiKeyGroup | null;
   defaultBucket: CpaApiKeyBucket;
+  initialDraft?: ParsedUnifiedPaste | null;
+  initialPreset?: UnifiedProviderPreset | null;
+  formId?: string;
+  showFooter?: boolean;
+  embedded?: boolean;
   isSaving: boolean;
-  isDeleting: boolean;
-  isToggling: boolean;
+  isDeleting?: boolean;
+  isToggling?: boolean;
   onSave: (input: SaveCpaApiKeyGroupInput) => Promise<void>;
   onDelete?: (group: CpaApiKeyGroup) => Promise<void>;
   onToggleEnabled?: (group: CpaApiKeyGroup, enabled: boolean) => Promise<void>;
   onCancelCreate?: () => void;
   onImportToLocal?: (group: CpaApiKeyGroup) => void;
-  onBackMobile: () => void;
+  onBackMobile?: () => void;
 }) {
   const { t } = useTranslation();
   const isEdit = Boolean(group);
 
-  const [bucket, setBucket] = useState<CpaApiKeyBucket>(() =>
-    group && isStandardBucket(group.bucket) ? group.bucket : defaultBucket,
-  );
+  const initialSeedBucket = (() => {
+    if (group && isStandardBucket(group.bucket)) return group.bucket;
+    const fromDraft = protocolToCpaBucket(
+      initialDraft?.protocol ?? initialDraft?.matchedPreset?.protocol,
+    );
+    if (fromDraft) return fromDraft;
+    const fromPreset = protocolToCpaBucket(initialPreset?.protocol);
+    if (fromPreset) return fromPreset;
+    return defaultBucket;
+  })();
+
+  const initialSeedName = (() => {
+    if (group?.name) return group.name;
+    if (initialDraft) {
+      return sanitizeCpaGroupName(
+        initialDraft.name ||
+          (initialDraft.matchedPreset
+            ? unifiedPresetDisplayName(initialDraft.matchedPreset, t)
+            : compactHost(initialDraft.baseUrl)),
+      );
+    }
+    if (initialPreset) {
+      return sanitizeCpaGroupName(unifiedPresetDisplayName(initialPreset, t));
+    }
+    return "";
+  })();
+
+  const initialSeedBaseUrl =
+    group?.baseUrl ??
+    initialDraft?.baseUrl ??
+    initialPreset?.baseUrl ??
+    "";
+
+  const [bucket, setBucket] = useState<CpaApiKeyBucket>(initialSeedBucket);
   const [disabled, setDisabled] = useState(Boolean(group?.disabled));
-  const [name, setName] = useState(group?.name ?? "");
-  const [baseUrl, setBaseUrl] = useState(group?.baseUrl ?? "");
+  const [name, setName] = useState(initialSeedName);
+  const [baseUrl, setBaseUrl] = useState(initialSeedBaseUrl);
   const [prefix, setPrefix] = useState(group?.prefix ?? "");
   const [priority, setPriority] = useState(
     group?.priority != null ? String(group.priority) : "",
@@ -644,7 +710,12 @@ function CpaApiKeyGroupForm({
     coolingToSelect(group?.disableCooling),
   );
   const [proxyUrl, setProxyUrl] = useState(group?.proxyUrl ?? "");
-  const [testModel, setTestModel] = useState(group?.testModel ?? "");
+  const [testModel, setTestModel] = useState(
+    group?.testModel ??
+      initialDraft?.model ??
+      initialPreset?.defaultModel ??
+      "",
+  );
   const [websockets, setWebsockets] = useState(Boolean(group?.websockets));
   const [fingerprintProfile, setFingerprintProfile] = useState(
     group?.fingerprintProfile ?? "",
@@ -671,11 +742,48 @@ function CpaApiKeyGroupForm({
         group?.cloak,
     ),
   );
-  const [keys, setKeys] = useState<KeyRowDraft[]>(() =>
-    buildInitialKeys(group),
-  );
-  const [models, setModels] = useState<ModelRowDraft[]>(() =>
-    buildInitialModels(group),
+  const [keys, setKeys] = useState<KeyRowDraft[]>(() => {
+    if (group) return buildInitialKeys(group);
+    const seedKeys =
+      initialDraft?.apiKeys && initialDraft.apiKeys.length > 0
+        ? initialDraft.apiKeys
+        : initialDraft?.apiKey
+          ? [initialDraft.apiKey]
+          : [];
+    if (seedKeys.length > 0) {
+      return seedKeys.map((apiKey) => ({
+        id: nextDraftId("key"),
+        apiKey,
+        weight: "",
+        proxyUrl: "",
+        revealed: false,
+      }));
+    }
+    return buildInitialKeys(null);
+  });
+  const [models, setModels] = useState<ModelRowDraft[]>(() => {
+    if (group) return buildInitialModels(group);
+    const seedModel =
+      initialDraft?.model?.trim() || initialPreset?.defaultModel?.trim();
+    if (seedModel) {
+      return [
+        {
+          id: nextDraftId("model"),
+          name: seedModel,
+          alias: "",
+          forceMapping: false,
+          inputModalitiesText: "",
+          outputModalitiesText: "",
+          thinking: null,
+        },
+      ];
+    }
+    return [];
+  });
+  const [smartPasteInput, setSmartPasteInput] = useState("");
+  const [smartPasteExpanded, setSmartPasteExpanded] = useState(false);
+  const [smartPasteSummary, setSmartPasteSummary] = useState<string | null>(
+    null,
   );
   const [excludedModelsText, setExcludedModelsText] = useState(
     (group?.excludedModels ?? []).join("\n"),
@@ -1085,9 +1193,157 @@ function CpaApiKeyGroupForm({
     }
   };
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scroll-stable px-5 pb-8 pt-4 lg:px-6">
-      <div className="mx-auto w-full max-w-3xl space-y-4">
+  const applySmartPaste = (raw: string): boolean => {
+    const trimmed = raw.trim();
+    if (!trimmed) return false;
+    const parsed = parseUnifiedProviderPaste(trimmed);
+    const detectedKeys =
+      parsed.apiKeys && parsed.apiKeys.length > 0
+        ? parsed.apiKeys
+        : parsed.apiKey
+          ? [parsed.apiKey]
+          : [];
+
+    // Also allow pasting a plain multi-line / comma-separated list of API keys directly.
+    let fallbackMultiKeys: string[] = [];
+    if (parsed.detectedFields.length === 0) {
+      const tokens = trimmed
+        .split(/[\r\n,]+/)
+        .map((item) => item.trim())
+        .filter((item) => item.length >= 12 && !/\s/.test(item) && !/^https?:\/\//i.test(item));
+      if (tokens.length >= 2) {
+        fallbackMultiKeys = Array.from(new Set(tokens));
+      }
+    }
+
+    const keysToApply = detectedKeys.length > 0 ? detectedKeys : fallbackMultiKeys;
+    if (parsed.detectedFields.length === 0 && keysToApply.length === 0) {
+      toast.warning(
+        t("providerForm.smartPasteNoMatch", {
+          defaultValue: "未识别到可用的接口地址、API Key 或模型配置。",
+        }),
+      );
+      return false;
+    }
+
+    const summaryParts: string[] = [];
+    const inferredBucket = protocolToCpaBucket(
+      parsed.protocol ?? parsed.matchedPreset?.protocol,
+    );
+    if (inferredBucket) {
+      setBucket(inferredBucket);
+      summaryParts.push(BUCKET_SHORT_LABELS[inferredBucket] ?? inferredBucket);
+    }
+    if (parsed.baseUrl) {
+      setBaseUrl(parsed.baseUrl);
+      summaryParts.push("Base URL");
+    }
+    const candidateName = sanitizeCpaGroupName(
+      parsed.name ||
+        (parsed.matchedPreset
+          ? unifiedPresetDisplayName(parsed.matchedPreset, t)
+          : compactHost(parsed.baseUrl)),
+    );
+    if (candidateName && (!name.trim() || !isEdit)) {
+      setName(candidateName);
+      summaryParts.push(candidateName);
+    }
+    if (keysToApply.length > 0) {
+      setKeys((prev) => {
+        const nonEmpty = prev.filter((item) => item.apiKey.trim());
+        const existingSet = new Set(nonEmpty.map((item) => item.apiKey.trim()));
+        const additions = keysToApply
+          .filter((k) => !existingSet.has(k))
+          .map((apiKey) => ({
+            id: nextDraftId("key"),
+            apiKey,
+            weight: "",
+            proxyUrl: "",
+            revealed: false,
+          }));
+        const merged = [...nonEmpty, ...additions];
+        return merged.length > 0 ? merged : buildInitialKeys(null);
+      });
+      summaryParts.push(
+        keysToApply.length > 1 ? `${keysToApply.length} Keys` : "API Key",
+      );
+    }
+    if (parsed.model) {
+      const m = parsed.model.trim();
+      if (m) {
+        setModels((prev) =>
+          prev.some((row) => row.name.trim() === m)
+            ? prev
+            : [
+                ...prev,
+                {
+                  id: nextDraftId("model"),
+                  name: m,
+                  alias: "",
+                  forceMapping: false,
+                  inputModalitiesText: "",
+                  outputModalitiesText: "",
+                  thinking: null,
+                },
+              ],
+        );
+        if (!testModel.trim()) setTestModel(m);
+        if (!probeModel.trim()) setProbeModel(m);
+        summaryParts.push(m);
+      }
+    }
+
+    const summary = summaryParts.join(" · ");
+    setSmartPasteSummary(summary || null);
+    setSmartPasteInput("");
+    setSmartPasteExpanded(false);
+    setValidationError(null);
+    if (summary) {
+      toast.success(
+        t("providerLibrary.cpaTab.smartPasteApplied", {
+          summary,
+          defaultValue: `已智能填入：${summary}`,
+        }),
+      );
+    }
+    return true;
+  };
+
+  const applyPresetQuickFill = (presetId: string) => {
+    const preset = CPA_COMPATIBLE_PRESETS.find((item) => item.id === presetId);
+    if (!preset) return;
+    const nextBucket = protocolToCpaBucket(preset.protocol);
+    if (nextBucket) setBucket(nextBucket);
+    const presetName = sanitizeCpaGroupName(unifiedPresetDisplayName(preset, t));
+    if (presetName) setName(presetName);
+    if (preset.baseUrl) setBaseUrl(preset.baseUrl);
+    if (preset.defaultModel) {
+      const defaultModel = preset.defaultModel.trim();
+      setModels((prev) =>
+        prev.some((row) => row.name.trim() === defaultModel)
+          ? prev
+          : [
+              ...prev,
+              {
+                id: nextDraftId("model"),
+                name: defaultModel,
+                alias: "",
+                forceMapping: false,
+                inputModalitiesText: "",
+                outputModalitiesText: "",
+                thinking: null,
+              },
+            ],
+      );
+      if (!testModel.trim()) setTestModel(defaultModel);
+      if (!probeModel.trim()) setProbeModel(defaultModel);
+    }
+    setValidationError(null);
+  };
+
+  const formContent = (
+    <>
+      {onBackMobile && !embedded && (
         <div className="lg:hidden">
           <Button
             type="button"
@@ -1099,8 +1355,10 @@ function CpaApiKeyGroupForm({
             {t("providerLibrary.backToList", { defaultValue: "返回列表" })}
           </Button>
         </div>
+      )}
 
-        {/* Summary Header */}
+      {/* Summary Header */}
+      {!embedded && (
         <div className="flex flex-wrap items-start justify-between gap-3 rounded-panel border border-black/[0.07] bg-surface p-4 shadow-v7-card dark:border-white/[0.08]">
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -1188,12 +1446,150 @@ function CpaApiKeyGroupForm({
             )}
           </div>
         </div>
+      )}
 
-        {/* Structured Edit Form */}
-        <form
-          onSubmit={handleSubmit}
-          className="space-y-5 rounded-panel border border-black/[0.07] bg-surface p-5 shadow-v7-card dark:border-white/[0.08]"
-        >
+      {/* Smart Paste & Quick Preset Bar */}
+      <div className="space-y-2 rounded-panel border border-action-border/50 bg-action-soft/30 px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Sparkles
+            className="h-3.5 w-3.5 shrink-0 text-action-text"
+            aria-hidden="true"
+          />
+          {!smartPasteExpanded ? (
+            <Input
+              value={smartPasteInput}
+              onChange={(e) => setSmartPasteInput(e.target.value)}
+              onPaste={(e) => {
+                const pasted = e.clipboardData.getData("text");
+                if (pasted.trim()) {
+                  e.preventDefault();
+                  applySmartPaste(pasted);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && smartPasteInput.trim()) {
+                  e.preventDefault();
+                  applySmartPaste(smartPasteInput);
+                }
+              }}
+              placeholder={t("providerLibrary.cpaTab.smartPastePlaceholder", {
+                defaultValue:
+                  "智能粘贴：粘贴 curl / .env / JSON / URL 与多条 API Key，自动识别协议桶与表单",
+              })}
+              aria-label={t("providerForm.smartPasteButton", {
+                defaultValue: "智能粘贴",
+              })}
+              className="h-8 min-w-[200px] flex-1 border-transparent bg-transparent px-1 text-caption shadow-none focus-visible:ring-0"
+            />
+          ) : (
+            <span className="flex-1 text-caption font-medium text-fg-1">
+              {t("providerForm.smartPasteButton", {
+                defaultValue: "智能粘贴",
+              })}
+            </span>
+          )}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {!isEdit && !embedded && (
+              <Select value="" onValueChange={applyPresetQuickFill}>
+                <SelectTrigger
+                  aria-label={t("providerLibrary.cpaTab.quickPresetAria", {
+                    defaultValue: "从预设快速填入",
+                  })}
+                  className="h-7 w-auto min-w-[132px] bg-surface text-caption"
+                >
+                  <SelectValue
+                    placeholder={t("providerLibrary.cpaTab.quickPresetPlaceholder", {
+                      defaultValue: "从预设填入…",
+                    })}
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {CPA_COMPATIBLE_PRESETS.map((preset) => (
+                    <SelectItem key={preset.id} value={preset.id}>
+                      {unifiedPresetDisplayName(preset, t)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <Button
+              type="button"
+              size="compact"
+              variant={smartPasteExpanded ? "solid" : "outline"}
+              onClick={() => setSmartPasteExpanded((prev) => !prev)}
+            >
+              <ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />
+              {smartPasteExpanded
+                ? t("common.collapse", { defaultValue: "收起" })
+                : t("providerLibrary.cpaTab.smartPasteExpand", {
+                    defaultValue: "多行粘贴",
+                  })}
+            </Button>
+          </div>
+        </div>
+        {smartPasteExpanded && (
+          <div className="space-y-2 pt-1">
+            <textarea
+              rows={4}
+              value={smartPasteInput}
+              onChange={(e) => setSmartPasteInput(e.target.value)}
+              placeholder={t("providerLibrary.cpaTab.smartPasteTextareaPlaceholder", {
+                defaultValue:
+                  "粘贴 curl 命令、.env 环境变量、JSON、Codex TOML，或直接粘贴接口地址 + 多行 API Key…",
+              })}
+              className={cn(fieldClass, "min-h-[88px] resize-y py-2 font-mono text-xs")}
+            />
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                size="compact"
+                variant="outline"
+                onClick={() => {
+                  setSmartPasteInput("");
+                  setSmartPasteExpanded(false);
+                }}
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button
+                type="button"
+                size="compact"
+                disabled={!smartPasteInput.trim()}
+                onClick={() => applySmartPaste(smartPasteInput)}
+              >
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("providerForm.smartPasteApply", {
+                  defaultValue: "识别并填入",
+                })}
+              </Button>
+            </div>
+          </div>
+        )}
+        {smartPasteSummary && (
+          <div className="flex items-center justify-between gap-2 border-t border-action-border/30 pt-1.5 text-caption text-action-text">
+            <span className="truncate">
+              {t("providerLibrary.cpaTab.smartPasteApplied", {
+                summary: smartPasteSummary,
+                defaultValue: `已智能填入：${smartPasteSummary}`,
+              })}
+            </span>
+            <button
+              type="button"
+              onClick={() => setSmartPasteSummary(null)}
+              className="shrink-0 text-[11px] text-fg-2 hover:text-fg-1"
+            >
+              {t("common.close", { defaultValue: "关闭" })}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Structured Edit Form */}
+      <form
+        id={formId}
+        onSubmit={handleSubmit}
+        className="space-y-5 rounded-panel border border-black/[0.07] bg-surface p-5 shadow-v7-card dark:border-white/[0.08]"
+      >
           {validationError && (
             <div
               role="alert"
@@ -1279,6 +1675,13 @@ function CpaApiKeyGroupForm({
                 id="cpa-group-base-url"
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
+                onPaste={(e) => {
+                  const pasted = e.clipboardData.getData("text");
+                  if (looksLikeSmartPasteSnippet(pasted)) {
+                    e.preventDefault();
+                    applySmartPaste(pasted);
+                  }
+                }}
                 placeholder={
                   isOpenAiCompat || bucket === "codex"
                     ? "https://api.example.com/v1"
@@ -1368,6 +1771,13 @@ function CpaApiKeyGroupForm({
                             ),
                           )
                         }
+                        onPaste={(e) => {
+                          const pasted = e.clipboardData.getData("text");
+                          if (looksLikeSmartPasteSnippet(pasted)) {
+                            e.preventDefault();
+                            applySmartPaste(pasted);
+                          }
+                        }}
                         placeholder="sk-..."
                         className="pe-9 font-mono"
                       />
@@ -2542,7 +2952,8 @@ function CpaApiKeyGroupForm({
           )}
 
           {/* Sticky footer actions with in-place delete confirmation */}
-          <div className="sticky bottom-0 z-10 -mx-5 -mb-5 rounded-b-panel border-t border-border/80 bg-surface/95 px-5 py-3 backdrop-blur-md">
+          {showFooter && (
+            <div className="sticky bottom-0 z-10 -mx-5 -mb-5 rounded-b-panel border-t border-border/80 bg-surface/95 px-5 py-3 backdrop-blur-md">
             {isEdit && group && confirmingDelete && onDelete ? (
               <div
                 role="alert"
@@ -2631,21 +3042,31 @@ function CpaApiKeyGroupForm({
               </div>
             )}
           </div>
-        </form>
-      </div>
+          )}
+      </form>
+    </>
+  );
+
+  if (embedded) {
+    return <div className="space-y-4">{formContent}</div>;
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scroll-stable px-5 pb-8 pt-4 lg:px-6">
+      <div className="mx-auto w-full max-w-3xl space-y-4">{formContent}</div>
     </div>
   );
 }
 
 export interface CpaApiKeyProvidersTabProps {
-  localProvidersById: Record<string, UnifiedProvider>;
+  localProvidersById?: Record<string, UnifiedProvider>;
   createSignal?: number;
-  onJumpToLocalProvider: (providerId: string) => void;
-  onImportToLocalLibrary: (draft: ParsedUnifiedPaste) => void;
+  onJumpToLocalProvider?: (providerId: string) => void;
+  onImportToLocalLibrary?: (draft: ParsedUnifiedPaste) => void;
 }
 
 export function CpaApiKeyProvidersTab({
-  localProvidersById,
+  localProvidersById = {},
   createSignal = 0,
   onJumpToLocalProvider,
   onImportToLocalLibrary,
@@ -3237,8 +3658,13 @@ export function CpaApiKeyProvidersTab({
                   onSave={handleSaveGroup}
                   onDelete={handleDeleteGroup}
                   onToggleEnabled={handleToggleGroup}
-                  onImportToLocal={(g) =>
-                    onImportToLocalLibrary(buildImportDraftFromCpaGroup(g))
+                  onImportToLocal={
+                    onImportToLocalLibrary
+                      ? (g) =>
+                          onImportToLocalLibrary(
+                            buildImportDraftFromCpaGroup(g),
+                          )
+                      : undefined
                   }
                   onBackMobile={() => setMobileDetailOpen(false)}
                 />

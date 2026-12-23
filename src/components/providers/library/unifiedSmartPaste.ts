@@ -20,6 +20,8 @@ export interface ParsedUnifiedPaste {
   baseUrl?: string;
   extraUrls: string[];
   apiKey?: string;
+  /** All unique API keys detected (first item matches `apiKey`). Useful for CPA multi-key pools. */
+  apiKeys?: string[];
   model?: string;
   matchedPreset?: UnifiedProviderPreset;
   sourceFormat?: "curl" | "json" | "env" | "toml" | "text";
@@ -69,6 +71,9 @@ const MODEL_ENV_KEYS = new Set([
 
 const API_KEY_PATTERN =
   /\b(?:sk-ant-[A-Za-z0-9_-]{12,}|sk-proj-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|xai-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9_-]{16,}|nvapi-[A-Za-z0-9_-]{16,}|cpa-[A-Za-z0-9_-]{12,})\b/;
+
+const API_KEY_PATTERN_GLOBAL =
+  /\b(?:sk-ant-[A-Za-z0-9_-]{12,}|sk-proj-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|xai-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9_-]{16,}|nvapi-[A-Za-z0-9_-]{16,}|cpa-[A-Za-z0-9_-]{12,})\b/g;
 
 const URL_PATTERN_GLOBAL = /https?:\/\/[^\s'"`,;)}\]>]+/gi;
 
@@ -386,6 +391,13 @@ export function parseUnifiedProviderPaste(raw: string): ParsedUnifiedPaste {
   let authScheme: "bearer" | "api_key" | "google_api_key" | undefined;
   let baseUrl: string | undefined;
   let apiKey: string | undefined;
+  const apiKeys: string[] = [];
+  const pushApiKey = (candidate?: string) => {
+    const trimmed = candidate?.trim();
+    if (!trimmed) return;
+    if (!apiKey) apiKey = trimmed;
+    if (!apiKeys.includes(trimmed)) apiKeys.push(trimmed);
+  };
   let model: string | undefined;
   let sourceFormat: ParsedUnifiedPaste["sourceFormat"];
   const extraUrls: string[] = [];
@@ -398,7 +410,7 @@ export function parseUnifiedProviderPaste(raw: string): ParsedUnifiedPaste {
     protocol = structured.protocol;
     authScheme = structured.authScheme;
     baseUrl = structured.baseUrl;
-    apiKey = structured.apiKey;
+    pushApiKey(structured.apiKey);
     model = structured.model;
     sourceFormat = structured.sourceFormat;
   } else {
@@ -432,9 +444,9 @@ export function parseUnifiedProviderPaste(raw: string): ParsedUnifiedPaste {
             }
             protocol ??= URL_ENV_KEYS.get(key) ?? inferred.protocol;
           }
-        } else if (KEY_ENV_KEYS.has(key) && !apiKey) {
+        } else if (KEY_ENV_KEYS.has(key)) {
           matchedEnvLine = true;
-          apiKey = val;
+          pushApiKey(val);
           const hint = KEY_ENV_KEYS.get(key);
           if (hint?.protocol && !protocol) protocol = hint.protocol;
           if (hint?.authScheme && !authScheme) authScheme = hint.authScheme;
@@ -468,13 +480,18 @@ export function parseUnifiedProviderPaste(raw: string): ParsedUnifiedPaste {
   if (!apiKey) {
     const bearerMatch = text.match(/Bearer\s+([^\s'"]+)/i);
     if (bearerMatch?.[1] && bearerMatch[1].length >= 12) {
-      apiKey = bearerMatch[1];
+      pushApiKey(bearerMatch[1]);
       authScheme ??= "bearer";
-    } else {
-      const keyMatch = text.match(API_KEY_PATTERN);
-      if (keyMatch) {
-        apiKey = keyMatch[0];
-      }
+    }
+  }
+  const allKeyMatches = text.match(API_KEY_PATTERN_GLOBAL) ?? [];
+  for (const matchedKey of allKeyMatches) {
+    pushApiKey(matchedKey);
+  }
+  if (!apiKey) {
+    const keyMatch = text.match(API_KEY_PATTERN);
+    if (keyMatch) {
+      pushApiKey(keyMatch[0]);
     }
   }
 
@@ -529,6 +546,7 @@ export function parseUnifiedProviderPaste(raw: string): ParsedUnifiedPaste {
     baseUrl,
     extraUrls,
     apiKey,
+    apiKeys: apiKeys.length > 0 ? apiKeys : undefined,
     model,
     matchedPreset: matchedPreset ?? undefined,
     sourceFormat,

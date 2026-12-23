@@ -302,6 +302,11 @@
     "editProviderHint": "更新配置后将立即应用到当前供应商。",
     "deleteProvider": "删除供应商",
     "addNewProvider": "添加供应商",
+    "addTargetAria": "选择添加目标",
+    "addTargetDirect": "添加到 {{app}}（直连）",
+    "addTargetCpa": "添加到 CPA 网关（路由共用）",
+    "addTargetCpaSubtitle": "CPA 网关渠道（所有 Agent 共用）",
+    "autoSwitchedToCpaToast": "检测到 {{protocol}} 协议，已自动切换到「添加到 CPA 网关」",
     "addFooterHint": "💡 选择预设后，请在下方填写 API Key 等字段",
     "addClaudeProvider": "添加 Claude Code 供应商",
     "addCodexProvider": "添加 Codex 供应商",
@@ -6768,13 +6773,16 @@
     }
   },
   "gatewayHub": {
-    "subtitle": "官方订阅登录、多号轮询与扩展插件",
+    "subtitle": "官方订阅登录、CPA 渠道管理与扩展插件",
     "tabs": {
       "accounts": "授权账号",
+      "channels": "CPA 渠道",
       "plugins": "扩展插件"
     }
   },
   "cpaGateway": {
+    "addChannel": "添加 CPA 渠道",
+    "manageChannels": "管理渠道",
     "advancedOptions": "高级模型与路由选项",
     "advancedOptionsHint": "渠道前缀、档位覆盖、1M 上下文"
   }

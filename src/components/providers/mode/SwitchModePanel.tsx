@@ -62,6 +62,8 @@ interface SwitchModePanelProps extends ListCallbacks {
     options?: { acknowledgedRouting?: boolean },
   ) => unknown;
   onOpenRoutingSettings: () => void;
+  onAddCpaChannel?: () => void;
+  onManageCpaChannels?: () => void;
   startupFailure?: StartupAttachFailure;
   onDismissStartupFailure?: () => void;
   needsRouteRequest?: { providerId: string; nonce: number };
@@ -82,6 +84,8 @@ export function SwitchModePanel({
   scrollRef,
   onSwitch,
   onOpenRoutingSettings,
+  onAddCpaChannel,
+  onManageCpaChannels,
   startupFailure,
   onDismissStartupFailure,
   needsRouteRequest,
@@ -468,6 +472,8 @@ export function SwitchModePanel({
               }
               onSwitchToCpaManaged={() => enterLocalProxy(CPA_MANAGED_ROUTE_ID)}
               onOpenRoutingSettings={onOpenRoutingSettings}
+              onAddCpaChannel={onAddCpaChannel ?? listCallbacks.onCreate}
+              onManageCpaChannels={onManageCpaChannels}
             />
           ) : (
             <>

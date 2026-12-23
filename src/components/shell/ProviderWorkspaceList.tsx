@@ -27,7 +27,7 @@ export function ProviderWorkspaceList({
   workspace: ProviderWorkspace;
   navigation: Pick<
     AppNavigation,
-    "openSettings" | "trayNeedsRoute" | "setTrayNeedsRoute"
+    "openSettings" | "openPageFromNav" | "trayNeedsRoute" | "setTrayNeedsRoute"
   >;
   startupFailures: StartupAttachFailure[];
   setStartupFailures: Dispatch<SetStateAction<StartupAttachFailure[]>>;
@@ -62,7 +62,8 @@ export function ProviderWorkspaceList({
     handleDisableOmoSlim,
     setAsDefaultModel,
   } = workspace;
-  const { openSettings, trayNeedsRoute, setTrayNeedsRoute } = navigation;
+  const { openSettings, openPageFromNav, trayNeedsRoute, setTrayNeedsRoute } =
+    navigation;
   const listCallbacks = {
     onEdit: (provider: Provider) =>
       editProviderStore.open(provider, currentModeView),
@@ -114,6 +115,8 @@ export function ProviderWorkspaceList({
         scrollRef={providerScrollContainerRef}
         onSwitch={switchProvider}
         onOpenRoutingSettings={() => openSettings("routing")}
+        onAddCpaChannel={() => openAddProvider("route")}
+        onManageCpaChannels={() => openPageFromNav("cpaChannels")}
         needsRouteRequest={
           trayNeedsRoute?.app === modeAppId ? trayNeedsRoute : undefined
         }
@@ -159,6 +162,8 @@ export function ProviderWorkspaceList({
               app={activeApp}
               syncedProvider={providers[CPA_GATEWAY_PROVIDER_ID] ?? null}
               onOpenRoutingSettings={() => openSettings("routing")}
+              onAddCpaChannel={() => openAddProvider("route")}
+              onManageCpaChannels={() => openPageFromNav("cpaChannels")}
               onOpenTerminal={
                 activeApp === "agy" || activeApp === "copilot"
                   ? setTerminalProvider

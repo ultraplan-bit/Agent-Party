@@ -20,6 +20,14 @@ import {
   matchPresetByCredentials,
   parseProviderPaste,
 } from "./helpers/smartPaste";
+import {
+  parseUnifiedProviderPaste,
+  type ParsedUnifiedPaste,
+} from "@/components/providers/library/unifiedSmartPaste";
+import {
+  isProtocolCompatibleWithDirectApp,
+  protocolToCpaBucket,
+} from "@/components/providers/library/cpaBucketMapping";
 import type { SmartFillPayload } from "./presetStep";
 import {
   PRESET_GROUP_ORDER,
@@ -95,6 +103,7 @@ interface PresetPickerProps {
   onPick: (id: string) => void;
   reusableProviders?: ReusableProviderItem[];
   onSmartFill?: (payload: SmartFillPayload) => void;
+  onRedirectToCpa?: (draft: ParsedUnifiedPaste) => void;
 }
 
 export function PresetPicker({
@@ -104,6 +113,7 @@ export function PresetPicker({
   onPick,
   reusableProviders = [],
   onSmartFill,
+  onRedirectToCpa,
 }: PresetPickerProps) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
@@ -173,6 +183,19 @@ export function PresetPicker({
 
   const handleSmartPasteApply = (raw: string) => {
     if (!onSmartFill) return;
+    const unifiedParsed = parseUnifiedProviderPaste(raw);
+    if (
+      appId &&
+      onRedirectToCpa &&
+      unifiedParsed.protocol &&
+      !isProtocolCompatibleWithDirectApp(appId, unifiedParsed.protocol) &&
+      protocolToCpaBucket(unifiedParsed.protocol)
+    ) {
+      setPasteText("");
+      setPasteOpen(false);
+      onRedirectToCpa(unifiedParsed);
+      return;
+    }
     const parsed = parseProviderPaste(raw);
     if (parsed.detectedFields.length === 0) {
       toast.warning(t("providerForm.smartPasteNoMatch"));
@@ -280,7 +303,11 @@ export function PresetPicker({
               onChange={(event) => setPasteText(event.target.value)}
               onPaste={(event) => {
                 const text = event.clipboardData.getData("text");
-                if (text && parseProviderPaste(text).detectedFields.length > 0) {
+                if (
+                  text &&
+                  (parseProviderPaste(text).detectedFields.length > 0 ||
+                    parseUnifiedProviderPaste(text).detectedFields.length > 0)
+                ) {
                   event.preventDefault();
                   handleSmartPasteApply(text);
                 }
@@ -313,7 +340,11 @@ export function PresetPicker({
               onChange={(event) => setPasteText(event.target.value)}
               onPaste={(event) => {
                 const text = event.clipboardData.getData("text");
-                if (text && parseProviderPaste(text).detectedFields.length > 0) {
+                if (
+                  text &&
+                  (parseProviderPaste(text).detectedFields.length > 0 ||
+                    parseUnifiedProviderPaste(text).detectedFields.length > 0)
+                ) {
                   event.preventDefault();
                   handleSmartPasteApply(text);
                 }

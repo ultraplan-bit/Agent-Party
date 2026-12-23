@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { AppId } from "@/lib/api";
+import type { ParsedUnifiedPaste } from "@/components/providers/library/unifiedSmartPaste";
 import type { ReusableProviderItem } from "./helpers/providerReuse";
 
 export interface SmartFillPayload {
@@ -27,6 +28,8 @@ export interface PresetStepState {
   reusableProviders?: ReusableProviderItem[];
   /** 从空状态卡片直达某个预设时传入 */
   initialPresetId?: string | null;
+  /** 智能粘贴识别到非当前 Agent 原生协议时，一键转交到「添加到 CPA 网关」路径 */
+  onRedirectToCpa?: (draft: ParsedUnifiedPaste) => void;
 }
 
 export const PresetStepContext = createContext<PresetStepState | null>(null);

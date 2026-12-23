@@ -80,6 +80,7 @@ const GLOBAL_PAGE_ITEMS: {
   { page: "prompts", labelKey: "nav.promptsLibrary", icon: BookOpen },
   { page: "sessions", labelKey: "nav.sessions", icon: History },
   { page: "auth", labelKey: "nav.auth", icon: KeyRound },
+  { page: "cpaChannels", labelKey: "gatewayHub.tabs.channels", icon: Route },
   { page: "cpaPlugins", labelKey: "nav.cpaPlugins", icon: Puzzle },
   { page: "usage", labelKey: "nav.usage", icon: ChartColumn },
   { page: "apps", labelKey: "nav.apps", icon: LayoutGrid },

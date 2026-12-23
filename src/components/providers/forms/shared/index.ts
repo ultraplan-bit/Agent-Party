@@ -2,10 +2,9 @@ export { ApiKeySection } from "./ApiKeySection";
 export { EndpointField } from "./EndpointField";
 export { ModelDropdown } from "./ModelDropdown";
 export { ModelInputWithFetch } from "./ModelInputWithFetch";
-export { DirectModeFormatWarning } from "./DirectModeFormatWarning";
-export { FullUrlToggle } from "./FullUrlToggle";
 export { GptContextWindowHint } from "./GptContextWindowHint";
-export type { DirectModeFormatNotice } from "./DirectModeFormatWarning";
+/** 应用在直连模式下，当前卡片与直连的关系（供 Claude 角色模型说明区分直连与非直连文案）。 */
+export type DirectModeFormatNotice = "inUse" | "switch";
 export { NativeConfigEditor } from "./NativeConfigEditor";
 export { RawConfigCollapsible } from "./RawConfigCollapsible";
 export {

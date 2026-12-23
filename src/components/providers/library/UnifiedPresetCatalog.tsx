@@ -26,6 +26,7 @@ import {
   parseUnifiedProviderPaste,
   type ParsedUnifiedPaste,
 } from "./unifiedSmartPaste";
+import { protocolToCpaBucket } from "./cpaBucketMapping";
 
 type CatalogCategory = "all" | UnifiedPresetGroup;
 
@@ -128,11 +129,13 @@ function PresetCard({
 
 export function UnifiedPresetCatalog({
   initialPasteOpen = false,
+  cpaCompatibleOnly = false,
   onPickPreset,
   onPickCustom,
   onSmartPaste,
 }: {
   initialPasteOpen?: boolean;
+  cpaCompatibleOnly?: boolean;
   onPickPreset: (preset: UnifiedProviderPreset) => void;
   onPickCustom: () => void;
   onSmartPaste: (parsed: ParsedUnifiedPaste) => void;
@@ -144,10 +147,16 @@ export function UnifiedPresetCatalog({
   const [pasteText, setPasteText] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const groupedRows = useMemo(
-    () => groupUnifiedPresets(UNIFIED_PROVIDER_PRESETS),
-    [],
-  );
+  const groupedRows = useMemo(() => {
+    const source = cpaCompatibleOnly
+      ? UNIFIED_PROVIDER_PRESETS.filter(
+          (preset) =>
+            preset.authType === "static_key" &&
+            Boolean(protocolToCpaBucket(preset.protocol)),
+        )
+      : UNIFIED_PROVIDER_PRESETS;
+    return groupUnifiedPresets(source);
+  }, [cpaCompatibleOnly]);
 
   const matchedRows = useMemo(() => {
     const found = groupedRows.flatMap((row) => {

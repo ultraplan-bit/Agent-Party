@@ -35,7 +35,6 @@ import { providersApi, type AppId } from "@/lib/api";
 import { appHas } from "@/config/appSpecs";
 import { useVisibleAppIds } from "@/components/mcp/useVisibleAppIds";
 import { APP_IDS } from "@/config/appSpecs";
-import type { CpaApiKeyBucket } from "@/lib/api/cpa";
 import { useCpaResidentStatus, useSaveCpaApiKeyGroup } from "@/lib/query/cpa";
 import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
@@ -68,6 +67,7 @@ import {
   type UnifiedProviderPreset,
 } from "./unifiedProviderPresets";
 import type { ParsedUnifiedPaste } from "./unifiedSmartPaste";
+import { protocolToCpaBucket } from "./cpaBucketMapping";
 
 type LibraryTab = "library" | "cpa" | "catalog";
 type LibraryFilter =
@@ -150,25 +150,6 @@ function MasterProviderItem({
       </button>
     </li>
   );
-}
-
-function protocolToCpaBucket(
-  protocol: UnifiedProvider["protocol"],
-): CpaApiKeyBucket | null {
-  switch (protocol) {
-    case "anthropic":
-      return "claude";
-    case "openai_responses":
-      return "codex";
-    case "openai_chat":
-      return "openai-compatibility";
-    case "gemini":
-      return "gemini";
-    case "vertex":
-      return "vertex";
-    default:
-      return null;
-  }
 }
 
 function displayScopeName(scope: string): string {

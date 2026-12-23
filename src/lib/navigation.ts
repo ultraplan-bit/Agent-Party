@@ -26,6 +26,7 @@ export type GlobalPage =
   | "providerLibrary"
   | "usage"
   | "auth"
+  | "cpaChannels"
   | "cpaPlugins"
   | "mcp"
   | "skills"
@@ -67,6 +68,7 @@ const GLOBAL_PAGES: GlobalPage[] = [
   "providerLibrary",
   "usage",
   "auth",
+  "cpaChannels",
   "cpaPlugins",
   "mcp",
   "skills",
@@ -89,6 +91,7 @@ export const RESOURCE_LIBRARY_PAGES: readonly GlobalPage[] = [
 
 export const GATEWAY_HUB_PAGES: readonly GlobalPage[] = [
   "auth",
+  "cpaChannels",
   "cpaPlugins",
 ];
 

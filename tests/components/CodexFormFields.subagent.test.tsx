@@ -218,29 +218,22 @@ describe("CodexFormFields direct layout", () => {
 });
 
 describe("CodexFormFields help tips", () => {
-  it("puts field explanations behind「?」and keeps consequences on the page", () => {
+  it("puts field explanations behind「?」and omits obsolete proxy-only format controls", () => {
     renderCodexForm({
       apiFormat: "anthropic",
-      // 有地址栏的卡才显示上游格式。
       shouldShowSpeedTest: true,
       catalogModels: [],
       onCatalogModelsChange: vi.fn(),
+      onBillingMultiplierChange: vi.fn(),
     });
 
     for (const name of ["codexConfig.apiUrlLabel", "默认模型", "子代理模型"]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
-    // 高级区默认折叠，展开后后果提示仍在页面上，说明在字段名后的「?」里。
     fireEvent.click(screen.getByRole("button", { name: /高级选项/ }));
-    for (const name of ["上游格式", "认证字段", "最大输出 tokens"]) {
-      expect(screen.getByRole("button", { name })).toBeInTheDocument();
-    }
-    expect(
-      screen.getByText("不要超过模型或网关的真实输出上限，否则会返回 400。"),
-    ).toBeVisible();
-    expect(
-      screen.getByText("以下设置只在路由、聚合模式下生效。"),
-    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "上游格式" })).toBeNull();
+    expect(screen.queryByText("以下设置只在路由、聚合模式下生效。")).toBeNull();
+    expect(document.getElementById("codex-billing-multiplier")).not.toBeNull();
   });
 });
 

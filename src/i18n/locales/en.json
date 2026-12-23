@@ -302,6 +302,11 @@
     "editProviderHint": "Configuration will be applied to the current provider immediately after update.",
     "deleteProvider": "Delete Provider",
     "addNewProvider": "Add provider",
+    "addTargetAria": "Choose destination",
+    "addTargetDirect": "Add to {{app}} (Direct)",
+    "addTargetCpa": "Add to CPA Gateway (Shared)",
+    "addTargetCpaSubtitle": "CPA Gateway Channel (shared across Agents)",
+    "autoSwitchedToCpaToast": "Detected {{protocol}} protocol — switched to Add to CPA Gateway",
     "addFooterHint": "💡 After choosing a preset, fill in the fields below (e.g. API Key)",
     "addClaudeProvider": "Add Claude Code Provider",
     "addCodexProvider": "Add Codex Provider",
@@ -6768,13 +6773,16 @@
     }
   },
   "gatewayHub": {
-    "subtitle": "Official OAuth accounts, multi-account routing & plugins",
+    "subtitle": "Official OAuth accounts, CPA channels & plugins",
     "tabs": {
       "accounts": "OAuth Accounts",
+      "channels": "CPA Channels",
       "plugins": "Plugins"
     }
   },
   "cpaGateway": {
+    "addChannel": "Add CPA Channel",
+    "manageChannels": "Manage Channels",
     "advancedOptions": "Advanced model & routing options",
     "advancedOptionsHint": "Channel prefix, tier overrides, 1M context"
   }
