@@ -313,8 +313,18 @@ export function useSessionReader({
       t: rt,
       formatCost: moneyCompact,
       includeThinking,
+      filter,
     }),
-    [appName, includeThinking, moneyCompact, rt, session.projectDir, style, t],
+    [
+      appName,
+      filter,
+      includeThinking,
+      moneyCompact,
+      rt,
+      session.projectDir,
+      style,
+      t,
+    ],
   );
 
   const copyTurn = useCallback(

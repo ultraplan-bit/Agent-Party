@@ -10,7 +10,10 @@ import {
   ModalDragStrip,
   WindowControlsContext,
 } from "@/components/shell/AppPageHeader";
-import { isTextEditableTarget } from "@/utils/domUtils";
+import {
+  FULL_SCREEN_PANEL_ATTRIBUTE,
+  isTextEditableTarget,
+} from "@/utils/domUtils";
 import { useUnsavedChangesTracker } from "@/lib/unsavedChanges";
 import { cn } from "@/lib/utils";
 import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
@@ -269,6 +272,7 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
     <AnimatePresence>
       {isOpen && (
         <motion.div
+          {...{ [FULL_SCREEN_PANEL_ATTRIBUTE]: "" }}
           ref={panelRef}
           role={isDialog ? "dialog" : "region"}
           aria-modal={isDialog || undefined}

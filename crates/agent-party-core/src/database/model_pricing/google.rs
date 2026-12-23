@@ -26,21 +26,17 @@ pub(super) const PRICING: &[PricingRow] = &[
     (
         "gemini-4-argon",
         "Gemini 4 Argon",
-        "2.00",
-        "10.00",
-        "0.10",
+        "4.00",
+        "20.00",
+        "0.20",
         "0",
     ),
-    // Gemini 4 Carbon（2026-11-11 核对官方价页 + models.dev）：与 Argon 同口径录标准档介绍价
-    // 2.00/10.00/0.10/0（仅支持隐式缓存）；2026-11-30 到期，2026-12-01 起恢复挂牌价
-    // 4.00/20.00/0.20，刻意不进 audit-ignore.json。
-    // 来源：https://ai.google.dev/gemini-api/docs/pricing#gemini-4-carbon
     (
         "gemini-4-carbon",
         "Gemini 4 Carbon",
-        "2.00",
-        "10.00",
-        "0.10",
+        "4.00",
+        "20.00",
+        "0.20",
         "0",
     ),
     // Hydrogen executes Orchestrator steps; standard API-equivalent estimate, not plan quota.
@@ -49,6 +45,15 @@ pub(super) const PRICING: &[PricingRow] = &[
     (
         "gemini-4-hydrogen",
         "Gemini 4 Hydrogen",
+        "1.50",
+        "7.50",
+        "0.075",
+        "0",
+    ),
+    // Gemini Helium (released 2026-12-18; successor to Gemini 4 Hydrogen)
+    (
+        "gemini-helium",
+        "Gemini Helium",
         "1.50",
         "7.50",
         "0.075",

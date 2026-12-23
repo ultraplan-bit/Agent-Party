@@ -7,8 +7,8 @@
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION, USER_AGENT};
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
-use std::time::Duration;
+use std::collections::{BTreeMap, HashSet};
+use std::time::{Duration, Instant};
 
 /// 获取到的模型信息
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -19,28 +19,56 @@ pub struct FetchedModel {
 }
 
 /// 模型列表响应的兼容格式。
-///
-/// OpenAI 兼容接口和 Anthropic 接口使用 `data` 字段；Codex 远端模型目录
-/// （`{base}/models`，智谱 /api/v1 即此格式）使用 `models[].slug`。
-///
-/// `models` 收成 `Value` 而非强类型：部分供应商会在 `data` 旁附带任意形状的
-/// `models`，而 serde 反序列化的是整个结构体，强类型字段一旦对不上就会连带
-/// `data` 一起解析失败（#7593）。
 #[derive(Debug, Deserialize)]
 struct ModelsResponse {
     data: Option<Vec<ModelEntry>>,
     models: Option<serde_json::Value>,
+    /// Anthropic 式分页：`has_more` 为 true 时用 `last_id` 取下一页。
+    has_more: Option<serde_json::Value>,
+    last_id: Option<serde_json::Value>,
+}
+
+impl ModelsResponse {
+    /// 还有下一页时返回它的游标。
+    fn next_cursor(&self) -> Option<String> {
+        if self.has_more.as_ref()?.as_bool() != Some(true) {
+            return None;
+        }
+        let last_id = self.last_id.as_ref()?.as_str()?;
+        (!last_id.is_empty()).then(|| last_id.to_string())
+    }
 }
 
 #[derive(Debug, Deserialize)]
 struct ModelEntry {
     id: String,
     owned_by: Option<String>,
+    /// new-api 系中转站给每个模型标的接口类型，主类型排第一位。
+    #[serde(default)]
+    supported_endpoint_types: Option<serde_json::Value>,
+}
+
+/// new-api 的非对话接口类型：图片、视频、向量、重排。
+const NON_CHAT_ENDPOINT_TYPES: &[&str] = &[
+    "image-generation",
+    "openai-video",
+    "embeddings",
+    "jina-rerank",
+];
+
+fn is_non_chat_model(entry: &ModelEntry) -> bool {
+    let Some(serde_json::Value::Array(types)) = &entry.supported_endpoint_types else {
+        return false;
+    };
+    types
+        .first()
+        .and_then(|t| t.as_str())
+        .is_some_and(|t| NON_CHAT_ENDPOINT_TYPES.contains(&t))
 }
 
 /// `models[]` 条目对应的模型 id：`slug` 优先，回退 OpenAI 风格的 `id`；
-/// 非数组、非对象、非字符串或空串一律跳过，绝不报错。
-fn catalog_model_ids(models: Option<serde_json::Value>) -> Vec<String> {
+/// 两者都没有时看 `name`：Google 写成 `models/<id>`，New API 在 Gemini 协议下直接写 `<id>`。
+fn catalog_model_ids(models: Option<serde_json::Value>, gemini_protocol: bool) -> Vec<String> {
     let Some(serde_json::Value::Array(entries)) = models else {
         return Vec::new();
     };
@@ -51,9 +79,9 @@ fn catalog_model_ids(models: Option<serde_json::Value>) -> Vec<String> {
                 .iter()
                 .find_map(|k| m.get(k)?.as_str().filter(|s| !s.is_empty()))
                 .or_else(|| {
-                    m.get("name")?
-                        .as_str()?
-                        .strip_prefix("models/")
+                    let name = m.get("name")?.as_str()?;
+                    name.strip_prefix("models/")
+                        .or(gemini_protocol.then_some(name))
                         .filter(|s| !s.is_empty())
                 })
         })
@@ -61,7 +89,29 @@ fn catalog_model_ids(models: Option<serde_json::Value>) -> Vec<String> {
         .collect()
 }
 
+fn models_from_response(resp: ModelsResponse, api_format: Option<&str>) -> Vec<FetchedModel> {
+    let mut models: Vec<FetchedModel> = if let Some(data) = resp.data {
+        data.into_iter()
+            .filter(|m| !is_non_chat_model(m))
+            .map(|m| FetchedModel {
+                id: m.id,
+                owned_by: m.owned_by,
+            })
+            .collect()
+    } else {
+        catalog_model_ids(resp.models, api_format == Some("google-generative-ai"))
+            .into_iter()
+            .map(|id| FetchedModel { id, owned_by: None })
+            .collect()
+    };
+    models.sort_by(|a, b| a.id.cmp(&b.id));
+    models
+}
+
 const FETCH_TIMEOUT_SECS: u64 = 15;
+const PAGING_TIMEOUT_SECS: u64 = 15;
+const MAX_EXTRA_PAGES: usize = 20;
+const PAGE_LIMITS: &[Option<u32>] = &[Some(1000), Some(100), None];
 const MAX_REQUEST_HEADERS: usize = 64;
 const MAX_HEADER_NAME_BYTES: usize = 256;
 const MAX_HEADER_VALUE_BYTES: usize = 16 * 1024;
@@ -137,27 +187,18 @@ pub async fn fetch_models(
         let status = response.status();
 
         if status.is_success() {
-            let resp: ModelsResponse = response
+            let mut resp: ModelsResponse = response
                 .json()
                 .await
                 .map_err(|e| format!("Failed to parse response: {e}"))?;
 
-            let mut models: Vec<FetchedModel> = if let Some(data) = resp.data {
-                data.into_iter()
-                    .map(|m| FetchedModel {
-                        id: m.id,
-                        owned_by: m.owned_by,
-                    })
-                    .collect()
-            } else {
-                catalog_model_ids(resp.models)
-                    .into_iter()
-                    .map(|id| FetchedModel { id, owned_by: None })
-                    .collect()
-            };
+            if let Some(cursor) = resp.next_cursor() {
+                if let Some(data) = resp.data.as_mut() {
+                    append_remaining_pages(url, &headers, cursor, data, &known_secrets).await;
+                }
+            }
 
-            models.sort_by(|a, b| a.id.cmp(&b.id));
-            return Ok(models);
+            return Ok(models_from_response(resp, api_format));
         }
 
         if status == StatusCode::NOT_FOUND || status == StatusCode::METHOD_NOT_ALLOWED {
@@ -180,6 +221,117 @@ pub async fn fetch_models(
         "All candidates failed: {}",
         last_err.unwrap_or_else(|| "no candidates".to_string())
     ))
+}
+
+async fn append_remaining_pages(
+    url: &str,
+    headers: &HeaderMap,
+    mut cursor: String,
+    data: &mut Vec<ModelEntry>,
+    known_secrets: &[String],
+) {
+    let deadline = Instant::now() + Duration::from_secs(PAGING_TIMEOUT_SECS);
+    let mut seen: HashSet<String> = data.iter().map(|m| m.id.clone()).collect();
+    let mut limits = PAGE_LIMITS.iter().copied();
+    let mut limit = limits.next().flatten();
+
+    for _ in 0..MAX_EXTRA_PAGES {
+        let page = loop {
+            match fetch_page(url, headers, &cursor, limit, deadline).await {
+                Ok(page) => break page,
+                Err(PageError::Rejected(status)) => {
+                    if let Some(smaller) = limits.next() {
+                        limit = smaller;
+                        continue;
+                    }
+                    return warn_incomplete(url, known_secrets, &format!("HTTP {status}"));
+                }
+                Err(PageError::Failed(reason)) => {
+                    return warn_incomplete(url, known_secrets, &reason);
+                }
+            }
+        };
+
+        let next = page.next_cursor();
+        let before = data.len();
+        data.extend(
+            page.data
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|m| seen.insert(m.id.clone())),
+        );
+        match next {
+            None => return,
+            Some(_) if data.len() == before => {
+                return warn_incomplete(url, known_secrets, "page returned no new models");
+            }
+            Some(next) => cursor = next,
+        }
+    }
+    warn_incomplete(url, known_secrets, "too many pages");
+}
+
+fn warn_incomplete(url: &str, known_secrets: &[String], reason: &str) {
+    log::warn!(
+        "[ModelFetch] Model list from {} may be incomplete: {}",
+        crate::url_for_log_with_secrets(url, known_secrets),
+        crate::redact_known_secrets_strict(reason, known_secrets)
+    );
+}
+
+enum PageError {
+    Rejected(StatusCode),
+    Failed(String),
+}
+
+async fn fetch_page(
+    url: &str,
+    headers: &HeaderMap,
+    after_id: &str,
+    limit: Option<u32>,
+    deadline: Instant,
+) -> Result<ModelsResponse, PageError> {
+    let page_url =
+        build_page_url(url, after_id, limit).map_err(|e| PageError::Failed(e.to_string()))?;
+    let response = crate::proxy::http_client::get_for_url(url)
+        .get(page_url)
+        .headers(headers.clone())
+        .timeout(deadline.saturating_duration_since(Instant::now()))
+        .send()
+        .await
+        .map_err(|e| PageError::Failed(e.without_url().to_string()))?;
+    match response.status() {
+        status if status.is_success() => response
+            .json()
+            .await
+            .map_err(|e| PageError::Failed(e.without_url().to_string())),
+        status @ (StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY) => {
+            Err(PageError::Rejected(status))
+        }
+        status => Err(PageError::Failed(format!("HTTP {status}"))),
+    }
+}
+
+fn build_page_url(
+    url: &str,
+    after_id: &str,
+    limit: Option<u32>,
+) -> Result<url::Url, url::ParseError> {
+    let mut page_url = url::Url::parse(url)?;
+    let kept: Vec<(String, String)> = page_url
+        .query_pairs()
+        .into_owned()
+        .filter(|(k, _)| k != "after_id" && k != "limit")
+        .collect();
+    {
+        let mut query = page_url.query_pairs_mut();
+        query.clear().extend_pairs(kept);
+        query.append_pair("after_id", after_id);
+        if let Some(limit) = limit {
+            query.append_pair("limit", &limit.to_string());
+        }
+    }
+    Ok(page_url)
 }
 
 fn redact_model_fetch_error_body(body: String, known_secrets: &[String]) -> String {
@@ -222,6 +374,13 @@ fn build_model_fetch_headers(
             ),
         };
         headers.insert(name, value);
+    }
+    // Anthropic 的 /v1/models 缺版本头会直接 400
+    if api_format == Some("anthropic-messages") {
+        headers.insert(
+            HeaderName::from_static("anthropic-version"),
+            HeaderValue::from_static("2023-06-01"),
+        );
     }
 
     if let Some(user_agent) = user_agent {
@@ -749,11 +908,33 @@ mod tests {
 
     #[test]
     fn agy_google_model_catalog_keeps_other_protocol_ids() {
-        let models = catalog_model_ids(Some(serde_json::json!([
-            {"name":"models/gemini-test"}, {"id":"models/custom-id"},
-            {"slug":"slug","name":"models/ignored"}, {"name":"Display name"}
-        ])));
+        let models = catalog_model_ids(
+            Some(serde_json::json!([
+                {"name":"models/gemini-test"}, {"id":"models/custom-id"},
+                {"slug":"slug","name":"models/ignored"}, {"name":"Display name"}
+            ])),
+            false,
+        );
         assert_eq!(models, ["gemini-test", "models/custom-id", "slug"]);
+    }
+
+    #[test]
+    fn gemini_protocol_accepts_new_api_names_without_models_prefix() {
+        let json = r#"{"models": [
+            {"name": "gemini-b", "baseModelId": null, "displayName": "gemini-b",
+             "supportedGenerationMethods": null},
+            {"name": "models/gemini-a", "displayName": "Gemini A"},
+            {"name": "models/"}, {"name": ""}, {"name": null}
+        ], "nextPageToken": null}"#;
+        let ids = |api_format| {
+            let resp: ModelsResponse = serde_json::from_str(json).unwrap();
+            models_from_response(resp, api_format)
+                .into_iter()
+                .map(|m| m.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids(Some("google-generative-ai")), ["gemini-a", "gemini-b"]);
+        assert_eq!(ids(None), ["gemini-a"]);
     }
 
     #[test]
@@ -766,7 +947,7 @@ mod tests {
             {}
         ]}"#;
         let resp: ModelsResponse = serde_json::from_str(json).unwrap();
-        let ids = catalog_model_ids(resp.models);
+        let ids = catalog_model_ids(resp.models, false);
         assert_eq!(
             ids,
             vec!["glm-4.7".to_string(), "openai-shaped".to_string()]
@@ -790,6 +971,9 @@ mod tests {
         // 无 data 时：非字符串 id 跳过，slug 照常可用
         let resp: ModelsResponse =
             serde_json::from_str(r#"{"models":[{"slug":"glm","id":123}]}"#).unwrap();
-        assert_eq!(catalog_model_ids(resp.models), vec!["glm".to_string()]);
+        assert_eq!(
+            catalog_model_ids(resp.models, false),
+            vec!["glm".to_string()]
+        );
     }
 }

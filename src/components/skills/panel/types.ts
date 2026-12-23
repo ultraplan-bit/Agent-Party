@@ -14,6 +14,7 @@ export const failKey = (id: string, app: AppId) => `${id}\u0000${app}`;
 
 export type ConfirmState =
   | { kind: "uninstall"; ids: string[] }
+  | { kind: "removeMissing"; ids: string[] }
   | { kind: "updateAll" }
   | { kind: "deleteBackup"; backup: SkillBackupEntry };
 

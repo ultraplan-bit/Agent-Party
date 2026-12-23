@@ -199,6 +199,16 @@ pub(super) fn grok_launch(grok_home: String) -> ProviderLaunch {
     }
 }
 
+/// 临时文件名里只留 ASCII 字母、数字、`-`、`_`：Windows 上文件名写进 .bat，cmd 按控制台
+/// 代码页解码，供应商 id 含中文时会乱码，`claude --settings` 报找不到文件。
+fn ascii_file_stem(value: &str) -> String {
+    value
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+        .take(48)
+        .collect()
+}
+
 /// Claude Code：把卡上的 env 和 `/model` 菜单写进临时 settings 文件，
 /// `claude --settings <文件>` 启动。`drops` 是切到这张卡时会从 live 清掉的键，在临时文件里
 /// 挡住（见 [`write_claude_config`]）。
@@ -208,7 +218,7 @@ pub(super) fn claude_terminal_launch(
     provider_name: &str,
     drops: &crate::services::provider::SwitchDrops,
 ) -> Result<ProviderLaunch, String> {
-    let config_file = unique_temp_path(&format!("claude_{provider_id}"), "json");
+    let config_file = unique_temp_path(&format!("claude_{}", ascii_file_stem(provider_id)), "json");
     write_claude_config(&config_file, env_vars, provider_name, drops)?;
     let config_name = config_file
         .file_name()

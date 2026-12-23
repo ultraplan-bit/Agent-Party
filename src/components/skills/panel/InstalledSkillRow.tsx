@@ -26,6 +26,7 @@ interface InstalledRowProps {
   batchMode: boolean;
   checked: boolean;
   hasUpdate: boolean;
+  missing?: boolean;
   isUpdating: boolean;
   highlighted: boolean;
   /** 闪烁结束后清掉，下次跳到同一行还能再闪 */
@@ -57,6 +58,7 @@ export function InstalledRow({
   batchMode,
   checked,
   hasUpdate,
+  missing = false,
   isUpdating,
   highlighted,
   onHighlightDone,
@@ -140,6 +142,11 @@ export function InstalledRow({
             ) : (
               <span className="shrink-0 text-caption text-fg-3">
                 {sourceText}
+              </span>
+            )}
+            {missing && (
+              <span className="shrink-0 rounded-full bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning-text">
+                {t("skillsPage.missing.badge")}
               </span>
             )}
             {/* 「可更新」本身就是更新按钮，不用再去「⋯」里找 */}

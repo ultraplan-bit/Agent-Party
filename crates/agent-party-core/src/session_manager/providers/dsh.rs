@@ -111,6 +111,13 @@ fn scan(root: &Path) -> Vec<SessionMeta> {
             if !matches!(header["type"].as_str(), Some("session" | "header")) {
                 return None;
             }
+            if header["origin"] == "subagent"
+                || header["delegationDepth"]
+                    .as_u64()
+                    .is_some_and(|depth| depth > 0)
+            {
+                return None;
+            }
             let id = header["id"]
                 .as_str()
                 .filter(|id| !id.is_empty())?

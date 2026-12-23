@@ -68,6 +68,7 @@ export function useDesktopProviderActions(
         {
           apiFormat: claudeModelFetchApiFormat(
             effectiveMode === "proxy" ? apiFormat : "anthropic",
+            apiKeyField,
           ),
         },
       );

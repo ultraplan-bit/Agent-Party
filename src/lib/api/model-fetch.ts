@@ -27,8 +27,16 @@ export interface ModelFetchOptions {
  */
 export function claudeModelFetchApiFormat(
   apiFormat: string | undefined,
+  apiKeyField?: string,
 ): string | undefined {
-  return apiFormat === "gemini_native" ? "google-generative-ai" : undefined;
+  if (apiFormat === "gemini_native") return "google-generative-ai";
+  if (
+    (apiFormat === undefined || apiFormat === "anthropic") &&
+    apiKeyField === "ANTHROPIC_API_KEY"
+  ) {
+    return "anthropic-messages";
+  }
+  return undefined;
 }
 
 /**

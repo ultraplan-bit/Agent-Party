@@ -1,15 +1,17 @@
-use std::collections::HashMap;
-use std::path::Path;
+use std::collections::{HashMap, HashSet};
+use std::io::Read;
+use std::path::{Path, PathBuf};
 
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::Value;
 
 use crate::openclaw_config::get_openclaw_dir;
 use crate::{
     config::write_json_file,
-    session_manager::{SessionMessage, SessionMeta},
+    session_manager::{content::MAX_TEXT_BYTES, model::EventKind, SessionMessage, SessionMeta},
 };
 
-use super::pi_blocks::PiTranscript;
+use super::pi_blocks::{EntryRef, PiTranscript};
 use super::utils::for_each_jsonl_value;
 use super::utils::{
     extract_text, parse_timestamp_to_ms, path_basename, read_head_tail_lines, truncate_summary,
@@ -17,6 +19,9 @@ use super::utils::{
 };
 
 const PROVIDER_ID: &str = "openclaw";
+const SQLITE_SOURCE_PREFIX: &str = "openclaw-sqlite:";
+const STORE_FILE: &str = "openclaw-agent.sqlite";
+const HEAD_RECORDS: usize = 10;
 
 /// Strip trailing `\n[message_id: ...]` metadata injected by OpenClaw gateway.
 fn strip_message_id_suffix(text: &str) -> &str {
@@ -25,6 +30,11 @@ fn strip_message_id_suffix(text: &str) -> &str {
     } else {
         text
     }
+}
+
+fn strip_message_id_from_name(name: &str) -> &str {
+    name.rfind(" [message_id:")
+        .map_or(name, |pos| name[..pos].trim_end())
 }
 
 pub fn scan_sessions() -> Vec<SessionMeta> {
@@ -36,11 +46,30 @@ pub(crate) fn scan_sessions_with_status(status: &mut ScanStatus) -> Vec<SessionM
 
     let mut sessions = Vec::new();
 
-    // Traverse each agent directory
     for agent_entry in status.entries(&agents_dir) {
         let agent_path = agent_entry.path();
         if !status.is_dir(&agent_path) {
             continue;
+        }
+
+        // Current OpenClaw keeps live sessions in one SQLite store per agent;
+        // JSONL transcripts only remain on older installs.
+        let db_path = agent_path.join("agent").join(STORE_FILE);
+        let mut store_ids = HashSet::new();
+        if status.metadata(&db_path).is_some() {
+            match open_store(&db_path).and_then(|conn| scan_sqlite(&conn, &db_path)) {
+                Ok(stored) => {
+                    store_ids.extend(stored.iter().map(|meta| meta.session_id.clone()));
+                    sessions.extend(stored);
+                }
+                Err(error) => {
+                    status.incomplete = true;
+                    log::warn!(
+                        "Cannot read OpenClaw sessions from {}: {error}",
+                        db_path.display()
+                    );
+                }
+            }
         }
 
         let sessions_dir = agent_path.join("sessions");
@@ -49,7 +78,6 @@ pub(crate) fn scan_sessions_with_status(status: &mut ScanStatus) -> Vec<SessionM
         }
 
         let session_entries = status.entries(&sessions_dir);
-
         let display_names = load_display_names(&sessions_dir);
 
         for entry in session_entries {
@@ -57,14 +85,217 @@ pub(crate) fn scan_sessions_with_status(status: &mut ScanStatus) -> Vec<SessionM
             if path.extension().and_then(|ext| ext.to_str()) != Some("jsonl") {
                 continue;
             }
+            if path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.contains(".jsonl.deleted."))
+            {
+                continue;
+            }
 
             if let Some(meta) = parse_session_with_status(&path, Some(&display_names), status) {
-                sessions.push(meta);
+                if !store_ids.contains(&meta.session_id) {
+                    sessions.push(meta);
+                }
             }
         }
     }
 
     sessions
+}
+
+fn open_store(path: &Path) -> rusqlite::Result<Connection> {
+    Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+}
+
+fn scan_sqlite(conn: &Connection, db_path: &Path) -> rusqlite::Result<Vec<SessionMeta>> {
+    let mut query = conn.prepare(
+        "SELECT w.session_id,
+                CASE WHEN n.current_session_id = w.session_id
+                     THEN COALESCE(NULLIF(TRIM(n.label), ''), NULLIF(TRIM(n.display_name), ''))
+                END,
+                NULLIF(TRIM(w.display_name), ''),
+                CASE WHEN n.current_session_id = w.session_id THEN n.last_activity_at END,
+                w.created_at, w.updated_at
+         FROM session_windows w
+         LEFT JOIN session_nodes n ON n.session_key = w.session_key
+         WHERE EXISTS (SELECT 1 FROM transcript_events e WHERE e.session_id = w.session_id)",
+    )?;
+    let mut head_query = conn.prepare(
+        "SELECT event_json, event_zstd FROM transcript_events
+         WHERE session_id = ?1 ORDER BY seq LIMIT ?2",
+    )?;
+
+    let mut sessions = Vec::new();
+    let mut rows = query.query([])?;
+    while let Some(row) = rows.next()? {
+        let session_id: String = row.get(0)?;
+        let node_name: Option<String> = row.get(1)?;
+        let window_name: Option<String> = row.get(2)?;
+        let last_activity_at: Option<i64> = row.get(3)?;
+        let window_created_at: Option<i64> = row.get(4)?;
+        let window_updated_at: Option<i64> = row.get(5)?;
+
+        let mut head = SessionHead::default();
+        let mut events = head_query.query(rusqlite::params![session_id, HEAD_RECORDS as i64])?;
+        while let Some(event) = events.next()? {
+            if let StoredEvent::Record(value) = StoredEvent::decode(event.get(0)?, event.get(1)?) {
+                head.push(&value);
+            }
+        }
+
+        let name = node_name.or(window_name);
+        let source_path = format!("{SQLITE_SOURCE_PREFIX}{}:{session_id}", db_path.display());
+        sessions.push(SessionMeta {
+            provider_id: PROVIDER_ID.to_string(),
+            title: head.title(name.as_deref()),
+            summary: head.summary(),
+            created_at: head.created_at.or(window_created_at),
+            last_active_at: last_activity_at.or(window_updated_at).or(window_created_at),
+            project_dir: head.cwd,
+            source_path: Some(source_path),
+            resume_command: None,
+            session_id,
+        });
+    }
+    Ok(sessions)
+}
+
+pub(crate) fn is_sqlite_source(source: &str) -> bool {
+    source.starts_with(SQLITE_SOURCE_PREFIX)
+}
+
+pub(crate) fn is_agent_store(agents_root: &Path, db: &Path) -> bool {
+    let Ok(relative) = db.strip_prefix(agents_root) else {
+        return false;
+    };
+    let parts: Vec<_> = relative.iter().collect();
+    parts.len() == 3 && parts[1] == "agent" && parts[2] == STORE_FILE
+}
+
+pub(crate) fn parse_sqlite_source(source: &str) -> Option<(PathBuf, String)> {
+    let (db_path, session_id) = source
+        .strip_prefix(SQLITE_SOURCE_PREFIX)?
+        .rsplit_once(':')?;
+    if db_path.is_empty() || session_id.is_empty() {
+        return None;
+    }
+    Some((PathBuf::from(db_path), session_id.to_string()))
+}
+
+enum StoredEvent {
+    Record(Value),
+    Archived,
+    Unreadable,
+}
+
+impl StoredEvent {
+    fn decode(json: Option<String>, zstd: Option<Vec<u8>>) -> Self {
+        if json.is_none() && zstd.is_none() {
+            return Self::Archived;
+        }
+        event_text(json, zstd)
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .map_or(Self::Unreadable, Self::Record)
+    }
+}
+
+fn event_text(json: Option<String>, zstd: Option<Vec<u8>>) -> Option<String> {
+    if json.is_some() {
+        return json;
+    }
+    let mut text = String::new();
+    zstd::stream::read::Decoder::new(zstd?.as_slice())
+        .ok()?
+        .take(MAX_TEXT_BYTES)
+        .read_to_string(&mut text)
+        .ok()?;
+    Some(text)
+}
+
+pub(crate) fn read_event_json(conn: &Connection, session_id: &str, seq: &str) -> Option<String> {
+    let seq: i64 = seq.parse().ok()?;
+    let (json, zstd) = conn
+        .query_row(
+            "SELECT event_json, event_zstd FROM transcript_events
+             WHERE session_id = ?1 AND seq = ?2",
+            rusqlite::params![session_id, seq],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .ok()?;
+    event_text(json, zstd)
+}
+
+pub fn load_messages_sqlite(source: &str) -> Result<Vec<SessionMessage>, String> {
+    let (db_path, session_id) = parse_sqlite_source(source)
+        .ok_or_else(|| format!("Invalid OpenClaw SQLite session source: {source}"))?;
+    let conn = open_store(&db_path).map_err(|e| {
+        format!(
+            "Failed to open OpenClaw SQLite store {}: {e}",
+            db_path.display()
+        )
+    })?;
+    transcript_from_store(&conn, &session_id)
+        .map_err(|e| format!("Failed to read OpenClaw transcript events for {session_id}: {e}"))
+}
+
+fn transcript_from_store(
+    conn: &Connection,
+    session_id: &str,
+) -> rusqlite::Result<Vec<SessionMessage>> {
+    let sql = if has_active_index(conn, session_id)? {
+        "SELECT e.seq, e.event_json, e.event_zstd
+         FROM session_transcript_active_events a
+         JOIN transcript_events e ON e.session_id = a.session_id AND e.seq = a.event_seq
+         WHERE a.session_id = ?1
+         ORDER BY a.active_position"
+    } else {
+        "SELECT seq, event_json, event_zstd
+         FROM transcript_events
+         WHERE session_id = ?1
+         ORDER BY seq"
+    };
+    let mut query = conn.prepare(sql)?;
+    let mut rows = query.query([session_id])?;
+
+    let mut transcript = PiTranscript::new();
+    let mut archived = false;
+    while let Some(row) = rows.next()? {
+        match StoredEvent::decode(row.get(1)?, row.get(2)?) {
+            StoredEvent::Record(value) => {
+                let id = value.get("id").and_then(Value::as_str).map(str::to_string);
+                transcript.push_entry(&value, EntryRef::OpenClawEvent(row.get(0)?), id);
+            }
+            StoredEvent::Archived if !archived => {
+                archived = true;
+                transcript.push_event(EventKind::ColdStorage);
+            }
+            StoredEvent::Archived | StoredEvent::Unreadable => {}
+        }
+    }
+    Ok(transcript.finish())
+}
+
+fn has_active_index(conn: &Connection, session_id: &str) -> rusqlite::Result<bool> {
+    let table = conn
+        .query_row(
+            "SELECT 1 FROM sqlite_master
+             WHERE type = 'table' AND name = 'session_transcript_active_events'",
+            [],
+            |_| Ok(()),
+        )
+        .optional()?;
+    if table.is_none() {
+        return Ok(false);
+    }
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM session_transcript_active_events WHERE session_id = ?1)",
+        [session_id],
+        |row| row.get(0),
+    )
 }
 
 /// OpenClaw 与 Pi 同构，复用 Pi 的 block 映射；没有树形分支，按文件顺序全取。
@@ -143,75 +374,79 @@ fn parse_session(
     parse_session_with_status(path, display_names, &mut ScanStatus::default())
 }
 
+#[derive(Default)]
+struct SessionHead {
+    session_id: Option<String>,
+    cwd: Option<String>,
+    created_at: Option<i64>,
+    first_message: Option<String>,
+    first_user_message: Option<String>,
+}
+
+impl SessionHead {
+    fn push(&mut self, value: &Value) {
+        if self.created_at.is_none() {
+            self.created_at = value.get("timestamp").and_then(parse_timestamp_to_ms);
+        }
+
+        match value.get("type").and_then(Value::as_str) {
+            Some("session") => {
+                let text = |key| value.get(key).and_then(Value::as_str).map(str::to_string);
+                if self.session_id.is_none() {
+                    self.session_id = text("id");
+                }
+                if self.cwd.is_none() {
+                    self.cwd = text("cwd");
+                }
+            }
+            Some("message") => {
+                let Some(message) = value.get("message") else {
+                    return;
+                };
+                let text = message.get("content").map(extract_text).unwrap_or_default();
+                let cleaned = strip_message_id_suffix(&text).trim();
+                if cleaned.is_empty() {
+                    return;
+                }
+                if self.first_user_message.is_none()
+                    && message.get("role").and_then(Value::as_str) == Some("user")
+                {
+                    self.first_user_message = Some(cleaned.to_string());
+                }
+                if self.first_message.is_none() {
+                    self.first_message = Some(cleaned.to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn title(&self, name: Option<&str>) -> Option<String> {
+        name.map(strip_message_id_from_name)
+            .filter(|name| !name.is_empty())
+            .or(self.first_user_message.as_deref())
+            .map(|text| truncate_summary(text, TITLE_MAX_CHARS))
+            .or_else(|| self.cwd.as_deref().and_then(path_basename))
+    }
+
+    fn summary(&self) -> Option<String> {
+        self.first_message
+            .as_deref()
+            .map(|text| truncate_summary(text, 160))
+    }
+}
+
 fn parse_session_with_status(
     path: &Path,
     display_names: Option<&HashMap<String, String>>,
     status: &mut ScanStatus,
 ) -> Option<SessionMeta> {
-    let (head, tail) = status.record(read_head_tail_lines(path, 10, 30))?;
+    let (lines, tail) = status.record(read_head_tail_lines(path, HEAD_RECORDS, 30))?;
 
-    let mut session_id: Option<String> = None;
-    let mut cwd: Option<String> = None;
-    let mut created_at: Option<i64> = None;
-    let mut summary: Option<String> = None;
-    let mut first_user_message: Option<String> = None;
-
-    // Extract metadata, summary, and first user message from head lines
-    for line in &head {
-        let value: Value = match serde_json::from_str(line) {
-            Ok(parsed) => parsed,
-            Err(_) => continue,
-        };
-
-        if created_at.is_none() {
-            created_at = value.get("timestamp").and_then(parse_timestamp_to_ms);
-        }
-
-        let event_type = value.get("type").and_then(Value::as_str).unwrap_or("");
-
-        if event_type == "session" {
-            if session_id.is_none() {
-                session_id = value
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .map(|s| s.to_string());
-            }
-            if cwd.is_none() {
-                cwd = value
-                    .get("cwd")
-                    .and_then(Value::as_str)
-                    .map(|s| s.to_string());
-            }
-            if let Some(ts) = value.get("timestamp").and_then(parse_timestamp_to_ms) {
-                created_at.get_or_insert(ts);
-            }
-            continue;
-        }
-
-        if event_type == "message" {
-            if let Some(message) = value.get("message") {
-                let text = message.get("content").map(extract_text).unwrap_or_default();
-                let cleaned = strip_message_id_suffix(&text);
-                if !cleaned.trim().is_empty() {
-                    if first_user_message.is_none()
-                        && message.get("role").and_then(Value::as_str) == Some("user")
-                    {
-                        first_user_message = Some(cleaned.trim().to_string());
-                    }
-                    if summary.is_none() {
-                        summary = Some(cleaned.trim().to_string());
-                    }
-                }
-            }
-        }
-
-        if session_id.is_some()
-            && cwd.is_some()
-            && created_at.is_some()
-            && summary.is_some()
-            && first_user_message.is_some()
-        {
-            break;
+    let mut head = SessionHead::default();
+    for line in &lines {
+        if let Ok(value) = serde_json::from_str(line) {
+            head.push(&value);
         }
     }
 
@@ -229,37 +464,25 @@ fn parse_session_with_status(
     }
 
     // Fall back to filename as session ID
-    let session_id = session_id.or_else(|| {
+    let session_id = head.session_id.clone().or_else(|| {
         path.file_stem()
             .and_then(|s| s.to_str())
             .map(|s| s.to_string())
-    });
-    let session_id = session_id?;
-
-    // Title priority: displayName (from sessions.json) > first user message > dir basename
-    let title = display_names
-        .and_then(|m| m.get(&session_id))
-        .filter(|s| !s.is_empty())
-        .map(|t| truncate_summary(t, TITLE_MAX_CHARS))
-        .or_else(|| first_user_message.map(|t| truncate_summary(&t, TITLE_MAX_CHARS)))
-        .or_else(|| {
-            cwd.as_deref()
-                .and_then(path_basename)
-                .map(|s| s.to_string())
-        });
-
-    let summary = summary.map(|text| truncate_summary(&text, 160));
+    })?;
+    let display_name = display_names
+        .and_then(|names| names.get(&session_id))
+        .map(String::as_str);
 
     Some(SessionMeta {
         provider_id: PROVIDER_ID.to_string(),
-        session_id: session_id.clone(),
-        title,
-        summary,
-        project_dir: cwd,
-        created_at,
+        title: head.title(display_name),
+        summary: head.summary(),
+        project_dir: head.cwd,
+        created_at: head.created_at,
         last_active_at,
         source_path: Some(path.to_string_lossy().to_string()),
-        resume_command: None, // OpenClaw sessions are gateway-managed, no CLI resume
+        resume_command: None,
+        session_id,
     })
 }
 

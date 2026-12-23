@@ -48,7 +48,7 @@ import { SearchField } from "@/components/ui/search-field";
 import { HelpTip } from "@/components/ui/help-tip";
 import { Notice } from "@/components/ui/notice";
 import { cn } from "@/lib/utils";
-import { isTextEditableTarget } from "@/utils/domUtils";
+import { hasOpenFullScreenPanel, isTextEditableTarget } from "@/utils/domUtils";
 import { extractProviderBaseUrl } from "@/utils/codexConfigUtils";
 import { usePiCurrentState } from "@/lib/query/pi";
 import { isOfficialAccount } from "@/utils/providerCapabilities";
@@ -280,7 +280,7 @@ export function ProviderList({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || hasOpenFullScreenPanel()) return;
 
       const key = event.key.toLowerCase();
       if ((event.metaKey || event.ctrlKey) && !event.altKey && key === "f") {

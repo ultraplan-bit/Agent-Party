@@ -12,7 +12,7 @@ fn test_build_provider_command_line_uses_user_shell_environment() {
     );
     assert_eq!(
         build_provider_command_line("/bin/bash", &claude, Some(Path::new("/tmp/project"))),
-        r#"'/bin/bash' -ic 'cd '"'"'/tmp/project'"'"' && claude --settings '"'"'/tmp/claude config.json'"'"''"#
+        r#"'/bin/bash' -ic 'cd '"'"'/tmp/project'"'"' && claude --settings '"'"'/tmp/claude config.json'"'"'; exit $?'"#
     );
     assert_eq!(
         build_provider_command_line("/bin/sh", &claude, Some(Path::new("/tmp/project O'Brien"))),

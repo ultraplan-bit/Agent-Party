@@ -236,6 +236,23 @@ impl Database {
         }
     }
 
+    /// 释放 SQLite 页缓存里不再活跃的冷页（如全量扫描、定期维护或进入轻量模式后），
+    /// 避免页缓存常驻物理内存。同时释放写连接和只读统计连接的冷页。
+    pub fn shrink_memory(&self) {
+        if let Ok(conn) = lock_recovering(&self.conn) {
+            if let Err(e) = conn.execute_batch("PRAGMA shrink_memory;") {
+                log::debug!("PRAGMA shrink_memory 失败: {e}");
+            }
+        }
+        if let Some(read_conn) = &self.usage_read_conn {
+            if let Ok(conn) = lock_recovering(read_conn) {
+                if let Err(e) = conn.execute_batch("PRAGMA shrink_memory;") {
+                    log::debug!("只读连接 PRAGMA shrink_memory 失败: {e}");
+                }
+            }
+        }
+    }
+
     /// 读取磁盘上数据库的 `user_version`；仅当它比应用支持的 [`SCHEMA_VERSION`]
     /// 更新时返回 `Some(version)`。
     ///

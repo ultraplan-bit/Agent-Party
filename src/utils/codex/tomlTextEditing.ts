@@ -61,7 +61,7 @@ const normalizeTomlTableName = (header: string): string => {
 // 标出以多行字符串（""" 或 '''）内部开头的行。这些行是字符串内容，像表头或赋值也不算：
 // 说明文字里的 `[model_providers."custom"]` 示例不能被当成真正的 provider 表。
 // 逐字符跟踪字符串和注释状态；单行字符串和注释到行尾为止。
-const getTomlMultilineStringLines = (lines: string[]): boolean[] => {
+export const getTomlMultilineStringLines = (lines: string[]): boolean[] => {
   let delimiter: '"""' | "'''" | undefined;
   return lines.map((line) => {
     const insideString = delimiter !== undefined;

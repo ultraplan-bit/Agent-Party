@@ -60,15 +60,16 @@ fn cleanup_before_system_exit(app_handle: &tauri::AppHandle) {
 
 /// 主动从系统托盘移除托盘图标。
 ///
-/// `std::process::exit` 会绕过 Tauri 运行时，触发不了 `TrayIcon::drop()`，
-/// 也就不会向 Windows Shell 发 `NIM_DELETE`。结果是进程退出后托盘里
-/// 仍保留一个死图标的缓存占位（Shell 不会主动重绘，需要鼠标悬停才刷新）。
-///
-/// 通过 `set_visible(false)` 走 `WM_USER_HIDE_TRAYICON` 消息路径，
-/// 触发 tray-icon 内部的 `remove_tray_icon` → `Shell_NotifyIconW(NIM_DELETE)`，
-/// 在进程结束前干净地把图标摘掉。其它平台 `set_visible(false)` 也是
-/// 正常的隐藏/移除语义，作为跨平台兜底也安全。
+/// 只有 Windows 需要这样做，macOS 和 Linux 上什么都不做，进程结束后系统会自己收掉图标：
+/// - Windows：`std::process::exit` 绕过 `TrayIcon::drop()`，不发 `NIM_DELETE` 会留死图标。
+/// - macOS：`set_visible(false)` 会移除菜单栏位置偏好。
+/// - Linux：`set_visible(false)` 发出 `NewStatus` 后立刻退出会导致 Mint xapp-sn-watcher 崩溃。
 pub(crate) fn remove_tray_icon_before_exit(app_handle: &tauri::AppHandle) {
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = app_handle;
+    }
+    #[cfg(target_os = "windows")]
     if let Some(tray) = app_handle.tray_by_id(tray::TRAY_ID) {
         if let Err(e) = tray.set_visible(false) {
             log::warn!("退出时移除托盘图标失败: {e}");
@@ -120,9 +121,20 @@ pub(crate) fn window_state_flags() -> StateFlags {
     StateFlags::POSITION | StateFlags::SIZE | StateFlags::MAXIMIZED
 }
 
+/// 窗口隐藏（而不是最小化）时，它报告的尺寸和位置不能存（macOS 隐藏窗口会报 1x1）。
+pub(crate) fn window_state_unreliable(visible: Option<bool>, minimized: Option<bool>) -> bool {
+    visible == Some(false) && minimized != Some(true)
+}
+
 /// 当前应用的退出路径会拦截 `ExitRequested` 并最终直接 `std::process::exit(0)`，
 /// 这里需要在真正结束进程前手动落盘，避免 window-state 插件的默认退出钩子被绕过。
 pub fn save_window_state_before_exit(app_handle: &tauri::AppHandle) {
+    if let Some(window) = app_handle.get_webview_window("main") {
+        if window_state_unreliable(window.is_visible().ok(), window.is_minimized().ok()) {
+            log::info!("主窗口处于隐藏状态，跳过保存窗口状态");
+            return;
+        }
+    }
     if let Err(err) = app_handle.save_window_state(window_state_flags()) {
         log::error!("退出前保存窗口状态失败: {err}");
     } else {

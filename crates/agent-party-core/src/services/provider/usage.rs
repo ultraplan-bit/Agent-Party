@@ -4,10 +4,40 @@
 
 use crate::app_config::AppType;
 use crate::error::AppError;
+use crate::log_redaction::redact_url_origin_for_log;
 use crate::provider::{UsageData, UsageResult, UsageScript};
 use crate::settings;
 use crate::store::AppState;
 use crate::usage_script;
+
+/// 日志用的错误文本：HTTP 错误只留状态（正文不记录）；其余 URL 只留 origin，并按已知凭据脱敏。
+fn usage_error_for_log(
+    text: &str,
+    api_key: &str,
+    access_token: Option<&str>,
+    user_id: Option<&str>,
+) -> String {
+    static URL_RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?i)[a-z][a-z0-9+.-]*://\S+").expect("valid regex")
+    });
+    let text = match text.strip_prefix("HTTP ") {
+        Some(rest) => {
+            let status = rest.split(" : ").next().unwrap_or(rest);
+            return format!("HTTP {status}（响应正文未记录）");
+        }
+        None => text,
+    };
+    let without_urls = URL_RE.replace_all(text, |caps: &regex::Captures<'_>| {
+        redact_url_origin_for_log(&caps[0])
+    });
+    let secrets: Vec<String> = [Some(api_key), access_token, user_id]
+        .into_iter()
+        .flatten()
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect();
+    crate::redact_known_secrets_strict(&without_urls, &secrets)
+}
 
 /// Execute usage script and format result (private helper method)
 pub(crate) async fn execute_and_format_usage_result(
@@ -31,22 +61,22 @@ pub(crate) async fn execute_and_format_usage_result(
     .await
     {
         Ok(data) => {
+            let format_error = |e: serde_json::Error| {
+                log::warn!(
+                    "[Usage] 用量脚本返回的数据格式错误 ({}): {}",
+                    redact_url_origin_for_log(base_url),
+                    usage_error_for_log(&e.to_string(), api_key, access_token, user_id)
+                );
+                AppError::localized(
+                    "usage_script.data_format_error",
+                    format!("数据格式错误: {e}"),
+                    format!("Data format error: {e}"),
+                )
+            };
             let usage_list: Vec<UsageData> = if data.is_array() {
-                serde_json::from_value(data).map_err(|e| {
-                    AppError::localized(
-                        "usage_script.data_format_error",
-                        format!("数据格式错误: {e}"),
-                        format!("Data format error: {e}"),
-                    )
-                })?
+                serde_json::from_value(data).map_err(format_error)?
             } else {
-                let single: UsageData = serde_json::from_value(data).map_err(|e| {
-                    AppError::localized(
-                        "usage_script.data_format_error",
-                        format!("数据格式错误: {e}"),
-                        format!("Data format error: {e}"),
-                    )
-                })?;
+                let single: UsageData = serde_json::from_value(data).map_err(format_error)?;
                 vec![single]
             };
 
@@ -57,6 +87,12 @@ pub(crate) async fn execute_and_format_usage_result(
             })
         }
         Err(err) => {
+            log::warn!(
+                "[Usage] 用量脚本查询失败 ({}): {}",
+                redact_url_origin_for_log(base_url),
+                usage_error_for_log(&err.to_string(), api_key, access_token, user_id)
+            );
+
             // 瞬时传输失败（send 失败/超时、读体中断）以 Err 传播，让前端 invoke
             // reject → react-query retry 并保留上次成功值；按错误 key 判定而非
             // 文案匹配。其余脚本/配置/HTTP 业务错误折叠成 success:false 展示文案。

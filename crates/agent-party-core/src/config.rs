@@ -322,13 +322,93 @@ pub fn get_app_config_dir_override() -> Option<PathBuf> {
     APP_CONFIG_DIR_OVERRIDE.get().cloned().flatten()
 }
 
+/// 获取默认应用配置目录路径 (~/.agent-party)
+pub fn get_default_app_config_dir() -> PathBuf {
+    get_home_dir().join(".agent-party")
+}
+
 /// 获取应用配置目录路径 (~/.agent-party)
 pub fn get_app_config_dir() -> PathBuf {
     if let Some(custom) = get_app_config_dir_override() {
         return custom;
     }
 
-    get_home_dir().join(".agent-party")
+    get_default_app_config_dir()
+}
+
+/// Unix 下收紧默认应用配置目录权限为 0700（遵循符号链接边界，避免修改非当前用户或软链目标权限）。
+#[cfg(unix)]
+pub fn ensure_private_default_app_config_dir(dir: &Path) -> Result<(), AppError> {
+    use std::io::ErrorKind;
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+
+    match fs::DirBuilder::new().mode(0o700).create(dir) {
+        Ok(()) => {}
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(AppError::io(dir, error)),
+    }
+
+    let metadata = fs::symlink_metadata(dir).map_err(|error| AppError::io(dir, error))?;
+    // SAFETY: geteuid takes no arguments and has no memory preconditions.
+    let uid = unsafe { libc::geteuid() };
+    if metadata.is_symlink() || metadata.uid() != uid {
+        return Ok(());
+    }
+    let open_directory = |flags| {
+        fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | flags)
+            .open(dir)
+    };
+    let (directory, path_only) = match open_directory(0) {
+        Ok(directory) => (directory, false),
+        #[cfg(target_os = "linux")]
+        Err(error) if error.kind() == ErrorKind::PermissionDenied => (
+            open_directory(libc::O_PATH).map_err(|error| AppError::io(dir, error))?,
+            true,
+        ),
+        #[cfg(target_os = "macos")]
+        Err(error) if error.kind() == ErrorKind::PermissionDenied => (
+            open_directory(libc::O_SEARCH).map_err(|error| AppError::io(dir, error))?,
+            false,
+        ),
+        Err(error) => return Err(AppError::io(dir, error)),
+    };
+    let metadata = directory
+        .metadata()
+        .map_err(|error| AppError::io(dir, error))?;
+    if metadata.uid() == uid && metadata.mode() & 0o7777 != 0o700 {
+        let permissions = fs::Permissions::from_mode(0o700);
+        let result = if path_only {
+            set_path_only_directory_permissions(&directory, permissions)
+        } else {
+            directory.set_permissions(permissions)
+        };
+        result.map_err(|error| AppError::io(dir, error))?;
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn set_path_only_directory_permissions(
+    directory: &fs::File,
+    permissions: fs::Permissions,
+) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::fs::PermissionsExt;
+
+    let fd = directory.as_raw_fd();
+    let mode = permissions.mode() as libc::mode_t;
+    // SAFETY: the directory keeps fd open, and c"." is NUL-terminated.
+    if unsafe { libc::fchmodat(fd, c".".as_ptr(), mode, 0) } == 0 {
+        return Ok(());
+    }
+    let error = std::io::Error::last_os_error();
+    if error.kind() != std::io::ErrorKind::PermissionDenied {
+        return Err(error);
+    }
+
+    fs::set_permissions(format!("/proc/self/fd/{fd}"), permissions)
 }
 
 /// 读取 JSON 配置文件

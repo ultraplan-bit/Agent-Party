@@ -162,6 +162,12 @@ pub(super) fn lookup_model_pricing(
         }
     }
 
+    for candidate in &candidates {
+        if let Some(row) = conn.dotted_claude_alias(&candidate.model_id)? {
+            return Ok(Some(row));
+        }
+    }
+
     Ok(None)
 }
 
@@ -170,6 +176,7 @@ type PricingRow = (String, String, String, String);
 pub(super) trait PricingLookup {
     fn exact(&self, model: &str) -> Result<Option<PricingRow>, AppError>;
     fn prefix(&self, model: &str) -> Result<Option<PricingRow>, AppError>;
+    fn dotted_claude_alias(&self, model: &str) -> Result<Option<PricingRow>, AppError>;
 }
 
 impl PricingLookup for Connection {
@@ -179,6 +186,17 @@ impl PricingLookup for Connection {
     fn prefix(&self, model: &str) -> Result<Option<PricingRow>, AppError> {
         query_model_pricing_prefix(self, model)
     }
+    fn dotted_claude_alias(&self, model: &str) -> Result<Option<PricingRow>, AppError> {
+        query_model_pricing_dotted_claude_alias(self, model)
+    }
+}
+
+fn dotted_claude_pricing_alias(model_id: &str) -> Option<String> {
+    let model_id = model_id.to_ascii_lowercase();
+    (model_id.starts_with("claude-")
+        && model_id.contains('.')
+        && strip_claude_desktop_non_anthropic_prefix(&model_id).is_none())
+    .then(|| model_id.replace('.', "-"))
 }
 
 /// A statistics request owns one immutable pricing snapshot. Every reasoning
@@ -187,6 +205,7 @@ impl PricingLookup for Connection {
 pub(super) struct PricingCatalog {
     exact: HashMap<String, PricingRow>,
     prefixes: HashMap<String, PricingRow>,
+    dotted_claude_aliases: HashMap<String, PricingRow>,
 }
 
 impl PricingCatalog {
@@ -210,10 +229,17 @@ impl PricingCatalog {
         let mut catalog = Self {
             exact: HashMap::new(),
             prefixes: HashMap::new(),
+            dotted_claude_aliases: HashMap::new(),
         };
         for row in rows {
             let (model, pricing) = row?;
             let model = model.to_ascii_lowercase();
+            if let Some(alias) = dotted_claude_pricing_alias(&model) {
+                catalog
+                    .dotted_claude_aliases
+                    .entry(alias)
+                    .or_insert_with(|| pricing.clone());
+            }
             for (at, _) in model.match_indices('-') {
                 catalog
                     .prefixes
@@ -233,6 +259,47 @@ impl PricingLookup for PricingCatalog {
     fn prefix(&self, model: &str) -> Result<Option<PricingRow>, AppError> {
         Ok(self.prefixes.get(&model.to_ascii_lowercase()).cloned())
     }
+    fn dotted_claude_alias(&self, model: &str) -> Result<Option<PricingRow>, AppError> {
+        Ok(self
+            .dotted_claude_aliases
+            .get(&model.to_ascii_lowercase())
+            .cloned())
+    }
+}
+
+fn query_model_pricing_dotted_claude_alias(
+    conn: &Connection,
+    model_id: &str,
+) -> Result<Option<PricingRow>, AppError> {
+    let model_id = model_id.to_ascii_lowercase();
+    if !model_id.starts_with("claude-") {
+        return Ok(None);
+    }
+    let mut stmt = conn.prepare(
+        "SELECT model_id, input_cost_per_million, output_cost_per_million,
+                cache_read_cost_per_million, cache_creation_cost_per_million
+         FROM model_pricing
+         WHERE model_id LIKE 'claude-%' AND instr(model_id, '.') > 0
+         ORDER BY rowid",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            (
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, String>(4)?,
+            ),
+        ))
+    })?;
+    for row in rows {
+        let (row_model, pricing) = row?;
+        if dotted_claude_pricing_alias(&row_model).as_deref() == Some(model_id.as_str()) {
+            return Ok(Some(pricing));
+        }
+    }
+    Ok(None)
 }
 
 pub(super) fn query_model_pricing_exact(

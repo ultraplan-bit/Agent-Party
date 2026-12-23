@@ -84,7 +84,7 @@ export function SessionDeleteDialog({
           zIndex="alert"
           className={dialogClass}
         >
-          <div className="flex flex-col gap-1.5">
+          <div className="flex shrink-0 flex-col gap-1.5">
             <DialogTitle className="text-title text-fg-1 [overflow-wrap:anywhere]">
               {single
                 ? t("sessionManager.deleteOneTitle", {
@@ -102,7 +102,7 @@ export function SessionDeleteDialog({
               })}
             </DialogDescription>
           </div>
-          <ul className="m-0 flex list-none flex-col gap-2.5 rounded-panel bg-subtle px-3.5 py-3">
+          <ul className="m-0 flex min-h-0 flex-auto list-none flex-col gap-2.5 overflow-y-auto overscroll-contain rounded-panel bg-subtle px-3.5 py-3">
             {apps.map((app) => {
               const name = isSessionAppId(app)
                 ? APP_DISPLAY_NAME[app as SessionAppId]
@@ -134,7 +134,7 @@ export function SessionDeleteDialog({
               );
             })}
           </ul>
-          <div className="flex flex-wrap justify-end gap-2 pt-1">
+          <div className="flex shrink-0 flex-wrap justify-end gap-2 pt-1">
             <Button
               variant="neutral"
               size="regular"

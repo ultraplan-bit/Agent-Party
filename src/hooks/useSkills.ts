@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import {
   useIsMutating,
   useMutation,
@@ -297,6 +297,65 @@ export function useRestoreSkillBackup() {
 /**
  * 切换 Skill 在特定应用的启用状态
  */
+/**
+ * 主副本已经不在的 Skill（ID）。key 挂在 installed 下面：安装、恢复、导入等让列表失效时重查。
+ */
+export function useMissingSkills() {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    const onFocus = () =>
+      void queryClient.invalidateQueries({
+        queryKey: ["skills", "installed", "missing"],
+      });
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [queryClient]);
+  return useQuery({
+    queryKey: ["skills", "installed", "missing"],
+    queryFn: () => skillsApi.getMissing(),
+  });
+}
+
+export function useRemoveMissingSkills() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => skillsApi.removeMissing(ids),
+    onSuccess: (removed) => {
+      queryClient.setQueryData<SkillUpdateCheckResult>(
+        ["skills", "updates"],
+        (oldData) =>
+          oldData && {
+            ...oldData,
+            updates: oldData.updates.filter(
+              (update) => !removed.includes(update.id),
+            ),
+          },
+      );
+    },
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["skills", "installed"] }),
+        queryClient.invalidateQueries({ queryKey: ["skills", "unmanaged"] }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
+      ]),
+  });
+}
+
+function setInstalledSkillApp(
+  queryClient: QueryClient,
+  id: string,
+  app: AppId,
+  enabled: boolean,
+) {
+  queryClient.setQueryData<InstalledSkill[]>(["skills", "installed"], (list) =>
+    list?.map((skill) =>
+      skill.id === id
+        ? { ...skill, apps: { ...skill.apps, [app]: enabled } }
+        : skill,
+    ),
+  );
+}
+
 export function useToggleSkillApp() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -310,28 +369,21 @@ export function useToggleSkillApp() {
       app: AppId;
       enabled: boolean;
     }) => skillsApi.toggleApp(id, app, enabled),
-    // 乐观更新：点了格子立刻翻过来，不等写完再刷新；失败时回滚
+    // 乐观更新：点了格子立刻翻过来；失败时只回滚这一格，不覆盖其他并发切换的结果
     onMutate: async ({ id, app, enabled }) => {
       await queryClient.cancelQueries({ queryKey: ["skills", "installed"] });
-      const previous = queryClient.getQueryData<InstalledSkill[]>([
-        "skills",
-        "installed",
-      ]);
-      if (previous) {
-        queryClient.setQueryData<InstalledSkill[]>(
-          ["skills", "installed"],
-          previous.map((skill) =>
-            skill.id === id
-              ? { ...skill, apps: { ...skill.apps, [app]: enabled } }
-              : skill,
-          ),
-        );
-      }
+      const skill = queryClient
+        .getQueryData<InstalledSkill[]>(["skills", "installed"])
+        ?.find((item) => item.id === id);
+      const previous = skill
+        ? Boolean((skill.apps as Partial<Record<AppId, boolean>>)[app])
+        : undefined;
+      setInstalledSkillApp(queryClient, id, app, enabled);
       return { previous };
     },
-    onError: (_error, _vars, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(["skills", "installed"], context.previous);
+    onError: (_error, { id, app }, context) => {
+      if (context?.previous !== undefined) {
+        setInstalledSkillApp(queryClient, id, app, context.previous);
       }
     },
     onSettled: () =>

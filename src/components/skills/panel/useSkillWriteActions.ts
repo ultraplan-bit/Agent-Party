@@ -27,6 +27,8 @@ export function useSkillWriteActions(
     | "toggleAppMutation"
     | "bulkToggleAppMutation"
     | "uninstallMutation"
+    | "removeMissingMutation"
+    | "missingIdSet"
     | "checkUpdates"
     | "updateSkillMutation"
     | "updateTagsMutation"
@@ -58,6 +60,8 @@ export function useSkillWriteActions(
     toggleAppMutation,
     bulkToggleAppMutation,
     uninstallMutation,
+    removeMissingMutation,
+    missingIdSet,
     checkUpdates,
     updateSkillMutation,
     updateTagsMutation,
@@ -275,7 +279,44 @@ export function useSkillWriteActions(
   };
 
   // ─── 卸载 / 更新 ────────────────────────────────────────────────────
-  const uninstallIds = async (ids: string[]) => {
+  const askUninstall = (ids: string[]) =>
+    setConfirm({
+      kind: ids.every((id) => missingIdSet.has(id))
+        ? "removeMissing"
+        : "uninstall",
+      ids,
+    });
+
+  const removeMissing = async (ids: string[]) => {
+    if (!beginWrite(true)) return false;
+    try {
+      const removed = await removeMissingMutation.mutateAsync(ids);
+      setSelected((prev) => {
+        const next = new Set(prev);
+        for (const id of removed) next.delete(id);
+        return next;
+      });
+      if (removed.length > 0) {
+        toast.success(
+          t("skillsPage.toast.missingRemoved", { count: removed.length }),
+          { closeButton: true },
+        );
+      }
+      return true;
+    } catch (error) {
+      toast.error(t("common.error"), { description: String(error) });
+      return false;
+    } finally {
+      setConfirm(null);
+      endWrite();
+    }
+  };
+
+  const uninstallIds = async (allIds: string[]) => {
+    const recordOnly = allIds.filter((id) => missingIdSet.has(id));
+    if (recordOnly.length > 0 && !(await removeMissing(recordOnly))) return;
+    const ids = allIds.filter((id) => !missingIdSet.has(id));
+    if (ids.length === 0) return;
     if (!beginWrite(true)) return;
     const done: InstalledSkill[] = [];
     let piWarning: string | undefined;
@@ -415,6 +456,8 @@ export function useSkillWriteActions(
     handleTagToggle,
     handleSaveSkillTags,
     handleBatchUpdateSkillTags,
+    askUninstall,
+    removeMissing,
     uninstallIds,
     updateIds,
     handleCheckUpdates,

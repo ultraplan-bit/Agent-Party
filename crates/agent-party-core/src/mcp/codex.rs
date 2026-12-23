@@ -68,6 +68,10 @@ pub(crate) fn import_from_document(
     let mut import_servers_tbl = |servers_tbl: &toml::value::Table| {
         let mut changed = 0usize;
         for (id, entry_val) in servers_tbl.iter() {
+            if crate::codex_config::is_codex_unmanaged_mcp_server(id) {
+                log::debug!("跳过 Codex 自管 MCP 项 '{id}'");
+                continue;
+            }
             let Some(entry_tbl) = entry_val.as_table() else {
                 continue;
             };
@@ -352,23 +356,26 @@ pub(crate) fn remove_mcp_server_from_doc(doc: &mut toml_edit::DocumentMut, id: &
 }
 
 pub fn sync_single_server_to_codex(id: &str, server_spec: &Value) -> Result<(), AppError> {
-    if !should_sync_codex_mcp() {
+    if crate::codex_config::is_codex_unmanaged_mcp_server(id) || !should_sync_codex_mcp() {
         return Ok(());
     }
 
     // 读取现有的 config.toml
     let config_path = crate::codex_config::get_codex_config_path();
+    let live_text = if config_path.exists() {
+        std::fs::read_to_string(&config_path).map_err(|e| AppError::io(&config_path, e))?
+    } else {
+        String::new()
+    };
 
-    let mut doc = if config_path.exists() {
-        let content =
-            std::fs::read_to_string(&config_path).map_err(|e| AppError::io(&config_path, e))?;
+    let mut doc = if live_text.trim().is_empty() {
+        toml_edit::DocumentMut::new()
+    } else {
         // 解析失败必须报错而不是用空文档顶替：写回空文档会把用户
         // config.toml 里的其它段落（model/model_providers/注释等）整体清空
-        content
+        live_text
             .parse::<toml_edit::DocumentMut>()
             .map_err(|e| AppError::McpValidation(format!("解析 config.toml 失败: {e}")))?
-    } else {
-        toml_edit::DocumentMut::new()
     };
 
     // 清理可能存在的错误格式 [mcp.servers]
@@ -385,8 +392,9 @@ pub fn sync_single_server_to_codex(id: &str, server_spec: &Value) -> Result<(), 
     let toml_table = json_server_to_codex_toml_table(server_spec)?;
     upsert_mcp_server_table(&mut doc, id, toml_table)?;
 
-    // 写回文件
-    let new_text = doc.to_string();
+    // 写回文件。保留 Codex 自管条目，避免清理旧格式时误删。
+    let new_text =
+        crate::codex_config::preserve_codex_unmanaged_mcp_servers(&live_text, &doc.to_string())?;
     crate::config::write_text_file(&config_path, &new_text)?;
 
     Ok(())
@@ -395,7 +403,7 @@ pub fn sync_single_server_to_codex(id: &str, server_spec: &Value) -> Result<(), 
 /// 从 Codex live 配置中移除单个 MCP 服务器
 /// 从正确的 [mcp_servers] 表中删除，同时清理可能存在于错误位置 [mcp.servers] 的数据
 pub fn remove_server_from_codex(id: &str) -> Result<(), AppError> {
-    if !should_sync_codex_mcp() {
+    if crate::codex_config::is_codex_unmanaged_mcp_server(id) || !should_sync_codex_mcp() {
         return Ok(());
     }
     let config_path = crate::codex_config::get_codex_config_path();
@@ -418,8 +426,9 @@ pub fn remove_server_from_codex(id: &str) -> Result<(), AppError> {
 
     remove_mcp_server_from_doc(&mut doc, id);
 
-    // 写回文件
-    let new_text = doc.to_string();
+    // 写回文件，同时保留 Codex 自管条目。
+    let new_text =
+        crate::codex_config::preserve_codex_unmanaged_mcp_servers(&content, &doc.to_string())?;
     crate::config::write_text_file(&config_path, &new_text)?;
 
     Ok(())
@@ -540,12 +549,23 @@ fn json_value_to_toml_item(value: &Value, field_name: &str) -> Option<toml_edit:
 /// 一千倍；需要时直接在规范里写 Codex 原生的 `tool_timeout_sec`，会原样写出。
 const NON_CODEX_SERVER_FIELDS: &[&str] = &["timeout", "autoApprove"];
 
-/// Codex 专用的 JSON → TOML 转换：在通用转换的基础上去掉 Codex 不认的字段。
+/// Codex 专用的 JSON → TOML 转换：过滤或转换其他客户端的字段。
 /// Grok Build 复用通用转换，不受影响。
 pub(crate) fn json_server_to_codex_toml_table(spec: &Value) -> Result<toml_edit::Table, AppError> {
     let mut table = json_server_to_toml_table(spec)?;
     for key in NON_CODEX_SERVER_FIELDS {
         table.remove(key);
+    }
+    // toolCallTimeoutMs 的单位明确，保留不足一秒的部分，原生配置优先。
+    table.remove("toolCallTimeoutMs");
+    if !table.contains_key("tool_timeout_sec") {
+        if let Some(ms) = spec
+            .get("toolCallTimeoutMs")
+            .and_then(Value::as_f64)
+            .filter(|ms| *ms > 0.0)
+        {
+            table["tool_timeout_sec"] = toml_edit::value(ms / 1000.0);
+        }
     }
     Ok(table)
 }

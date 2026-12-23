@@ -185,6 +185,22 @@ pub(super) const PRICING: &[PricingRow] = &[
         "0",
     ),
     (
+        "deepseek-v4.1-flash-1017",
+        "DeepSeek V4.1 Flash",
+        "0.3",
+        "1.2",
+        "0.006",
+        "0",
+    ),
+    (
+        "deepseek-v4.1-flash-1214",
+        "DeepSeek V4.1 Flash",
+        "0.3",
+        "1.2",
+        "0.006",
+        "0",
+    ),
+    (
         "deepseek-v4-flash",
         "DeepSeek V4 Flash",
         "0.3",
@@ -368,6 +384,7 @@ pub(super) const PRICING: &[PricingRow] = &[
         "0.015",
         "0",
     ),
+    ("minimax-m4", "MiniMax M4", "0.80", "3.10", "0.05", "0"),
     // GLM (智谱)
     ("glm-4.7", "GLM-4.7", "0.6", "2.2", "0.11", "0"),
     ("glm-4.6", "GLM-4.6", "0.6", "2.2", "0.11", "0"),
@@ -375,6 +392,7 @@ pub(super) const PRICING: &[PricingRow] = &[
     ("glm-5.1", "GLM-5.1", "1.4", "4.4", "0.26", "0"),
     ("glm-5.2", "GLM-5.2", "1.4", "4.4", "0.26", "0"),
     ("glm-5.3", "GLM-5.3", "1.4", "4.4", "0.26", "0"),
+    ("glm-5.4", "GLM-5.4", "1.4", "4.4", "0.26", "0"),
     (
         "glm-5.3-flash",
         "GLM-5.3-Flash",
@@ -393,6 +411,9 @@ pub(super) const PRICING: &[PricingRow] = &[
     ),
     ("glm-5-turbo", "GLM-5-Turbo", "1.2", "4", "0.24", "0"),
     ("glm-5v-turbo", "GLM-5V-Turbo", "1.2", "4", "0.24", "0"),
+    // LongCat (美团)
+    ("longcat-2.5", "LongCat-2.5", "0.30", "1.20", "0.006", "0"),
+    ("longcat-2.0", "LongCat-2.0", "0.30", "1.20", "0.006", "0"),
     // MiMo (小米)
     (
         "mimo-v2-flash",
@@ -416,6 +437,14 @@ pub(super) const PRICING: &[PricingRow] = &[
     // 2026-11-16：https://www.qwencloud.com/models/qwen4-max（新加坡，USD/百万 token）；
     // 无阶梯，思考/非思考同价；缓存写入取默认 5 分钟档（1 小时档 $3）。
     ("qwen4-max", "Qwen4 Max", "1.50", "4.50", "0.075", "1.875"),
+    (
+        "qwen4-35b-a3b",
+        "Qwen4 35B A3B",
+        "0.06",
+        "0.36",
+        "0.003",
+        "0.075",
+    ),
     ("qwen3.8-max", "Qwen3.8 Max", "2", "6", "0.25", "2.50"),
     // 2026-09-06：阿里国际站价页 0.15/0.47 全区间（0<Token≤1M）平价、无阶梯；
     // 缓存两列官方只注明"非常规比例"未给数字，取 models.dev（与 qwen3.8-max 同口径）

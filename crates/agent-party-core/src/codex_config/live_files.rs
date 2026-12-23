@@ -9,6 +9,88 @@ use crate::error::AppError;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::PathBuf;
+use toml_edit::DocumentMut;
+
+const CODEX_UNMANAGED_MCP_SERVERS: &[&str] = &["node_repl", "computer-use"];
+
+/// Codex 自己生成和更新的 MCP 条目（如 `node_repl`、`computer-use`），不能由数据库快照接管。
+pub fn is_codex_unmanaged_mcp_server(id: &str) -> bool {
+    CODEX_UNMANAGED_MCP_SERVERS.contains(&id)
+}
+
+/// 整文件重写 `config.toml` 时保留 Codex 自管 MCP 的 live 状态。
+pub fn preserve_codex_unmanaged_mcp_servers(
+    live_text: &str,
+    proposed_text: &str,
+) -> Result<String, AppError> {
+    let mut proposed = proposed_text
+        .parse::<DocumentMut>()
+        .map_err(|e| AppError::McpValidation(format!("解析 proposed config.toml 失败: {e}")))?;
+    let live = if live_text.trim().is_empty() {
+        DocumentMut::new()
+    } else {
+        live_text
+            .parse::<DocumentMut>()
+            .map_err(|e| AppError::McpValidation(format!("解析 live config.toml 失败: {e}")))?
+    };
+
+    for id in CODEX_UNMANAGED_MCP_SERVERS {
+        remove_mcp_entry_from_doc(&mut proposed, id);
+        if let Some(entry) = live
+            .get("mcp_servers")
+            .and_then(|servers| servers.get(id))
+            .cloned()
+        {
+            let servers = ensure_mcp_table(proposed.as_table_mut(), "mcp_servers");
+            servers.insert(id, entry);
+        }
+        if let Some(entry) = live
+            .get("mcp")
+            .and_then(|mcp| mcp.get("servers"))
+            .and_then(|servers| servers.get(id))
+            .cloned()
+        {
+            let mcp = ensure_mcp_table(proposed.as_table_mut(), "mcp");
+            let servers = ensure_mcp_table(mcp, "servers");
+            servers.insert(id, entry);
+        }
+    }
+
+    Ok(proposed.to_string())
+}
+
+fn remove_mcp_entry_from_doc(doc: &mut DocumentMut, id: &str) {
+    if let Some(servers) = doc
+        .get_mut("mcp_servers")
+        .and_then(toml_edit::Item::as_table_like_mut)
+    {
+        servers.remove(id);
+    }
+    if let Some(servers) = doc
+        .get_mut("mcp")
+        .and_then(|mcp| mcp.get_mut("servers"))
+        .and_then(toml_edit::Item::as_table_like_mut)
+    {
+        servers.remove(id);
+    }
+}
+
+fn ensure_mcp_table<'a>(
+    parent: &'a mut dyn toml_edit::TableLike,
+    key: &str,
+) -> &'a mut dyn toml_edit::TableLike {
+    if parent
+        .get(key)
+        .and_then(toml_edit::Item::as_table_like)
+        .is_none()
+    {
+        parent.insert(key, toml_edit::Item::Table(toml_edit::Table::new()));
+    }
+    parent
+        .get_mut(key)
+        .and_then(toml_edit::Item::as_table_like_mut)
+        .expect("MCP table was normalized above")
+}
 
 /// 获取 Codex 配置目录路径
 pub fn get_codex_config_dir() -> PathBuf {
@@ -57,10 +139,21 @@ pub fn write_codex_live_atomic(
         None
     };
 
-    // 准备写入内容
+    // 准备写入内容。整文件写入口也必须保留 Codex 自管 MCP，避免覆盖 node_repl、computer-use。
     let cfg_text = match config_text_opt {
         Some(s) => s.to_string(),
         None => String::new(),
+    };
+    let cfg_text = if let Some(old_bytes) = &_old_config {
+        let old_text = std::str::from_utf8(old_bytes).map_err(|e| {
+            AppError::io(
+                &config_path,
+                std::io::Error::new(std::io::ErrorKind::InvalidData, e),
+            )
+        })?;
+        preserve_codex_unmanaged_mcp_servers(old_text, &cfg_text)?
+    } else {
+        cfg_text
     };
     if !cfg_text.trim().is_empty() {
         toml::from_str::<toml::Table>(&cfg_text).map_err(|e| AppError::toml(&config_path, e))?;

@@ -31,6 +31,7 @@ use crate::codex_config::get_codex_config_dir;
 use crate::database::Database;
 use crate::error::AppError;
 use crate::services::session_usage::SessionSyncResult;
+pub use cache::clear_codex_replay_caches;
 use cursors::CodexSyncPass;
 use files::{build_rollout_index, collect_codex_session_files};
 use sync_file::sync_single_codex_file;
@@ -78,6 +79,8 @@ pub fn sync_codex_usage(db: &Database) -> Result<SessionSyncResult, AppError> {
             }
         }
     }
+
+    cache::prune_codex_replay_caches(&files);
 
     if result.imported > 0 || result.deferred_files > 0 {
         log::info!(

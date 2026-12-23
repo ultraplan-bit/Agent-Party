@@ -13,6 +13,14 @@ pub(super) const PRICING: &[PricingRow] = &[
         "0.20",
         "10",
     ),
+    (
+        "claude-mythos-5-2",
+        "Claude Mythos 5.2",
+        "8",
+        "40",
+        "0.20",
+        "10",
+    ),
     // Claude Fable 5.1 / Mythos 5.1（2026-09-01 发布；同 Fable 5 价，
     // 但缓存读为 0.025x = $0.25，非 Fable 5 的 $1）
     (
@@ -48,6 +56,8 @@ pub(super) const PRICING: &[PricingRow] = &[
         "1.00",
         "12.50",
     ),
+    // Claude Opus 5.6（2026-12-21 发布；与 Opus 5.5 同价，缓存读同为 0.05x）
+    ("claude-opus-5-6", "Claude Opus 5.6", "4", "20", "0.20", "5"),
     // Claude Opus 5.5（2026-09-23 发布；缓存读为 0.05x = $0.20，非常规 0.1x 的
     // $0.40，也非 Opus 5 的 $0.50；fast mode $8/$40 不入表）
     ("claude-opus-5-5", "Claude Opus 5.5", "4", "20", "0.20", "5"),
@@ -61,6 +71,15 @@ pub(super) const PRICING: &[PricingRow] = &[
         "25",
         "0.50",
         "6.25",
+    ),
+    // Claude Sonnet 5.6（2026-12-21 发布；与 Sonnet 5.5 同价，缓存读同为 0.05x）
+    (
+        "claude-sonnet-5-6",
+        "Claude Sonnet 5.6",
+        "2",
+        "10",
+        "0.10",
+        "2.50",
     ),
     // Claude Sonnet 5.5（2026-09-28 发布；同 Sonnet 5 价，但缓存读为
     // 0.05x = $0.10，非 Sonnet 5 的 $0.20）

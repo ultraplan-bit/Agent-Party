@@ -3,11 +3,16 @@
 //! 提供获取、设置和测试全局代理的 Tauri 命令。
 
 use super::run_db_task;
+use crate::database::Database;
 use crate::proxy::http_client;
 use crate::store::AppState;
 use serde::Serialize;
 use std::net::{Ipv4Addr, SocketAddrV4, TcpStream};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+/// 写库和应用代理要按同一顺序完成，避免运行态与数据库记录不一致。
+static PROXY_UPDATE: Mutex<()> = Mutex::new(());
 
 /// Inspect the selected outbound route without persisting or changing it.
 #[tauri::command]
@@ -62,15 +67,19 @@ pub async fn set_global_proxy_url(
     // 1. 先验证代理配置是否有效（不应用）
     http_client::validate_proxy(url_opt)?;
 
-    // 2. 验证成功后保存到数据库
+    // 2. 验证成功后保存到数据库并应用到运行态（持同一把锁保证顺序一致）
     let stored = url_opt.map(str::to_owned);
     run_db_task(&state, move |state| {
-        state.db.set_global_proxy_url(stored.as_deref())
+        let _update = PROXY_UPDATE.lock().map_err(|_| {
+            crate::error::AppError::Message("Failed to lock global proxy update".into())
+        })?;
+        state.db.set_global_proxy_url(stored.as_deref())?;
+        http_client::apply_proxy(stored.as_deref()).map_err(crate::error::AppError::Message)?;
+        Ok::<(), crate::error::AppError>(())
     })
     .await?;
 
-    // 3. DB 写入成功后再应用到运行态，并同步热更新到常驻 CPA
-    http_client::apply_proxy(url_opt)?;
+    // 3. 同步热更新到常驻 CPA
     if let Err(error) = state.resident_cpa.sync_proxy_url(url_opt).await {
         log::warn!("[GlobalProxy] Failed to sync outbound proxy to resident CPA: {error}");
     }
@@ -82,6 +91,22 @@ pub async fn set_global_proxy_url(
             .unwrap_or_else(|| "direct connection".to_string())
     );
 
+    Ok(())
+}
+
+/// 按数据库里的全局代理重建运行态
+///
+/// WebDAV / S3 下载、SQL 导入、备份恢复会整表替换 settings，运行态的代理要跟着新库走：
+/// 新库没配代理就切回直连。新库里的代理无效时同样切回直连，错误交给调用方作为导入后的警告。
+pub(crate) fn reload_global_proxy_from_db(db: &Database) -> Result<(), String> {
+    let _update = PROXY_UPDATE
+        .lock()
+        .map_err(|_| "Failed to lock global proxy update".to_string())?;
+    let stored = db.get_global_proxy_url().map_err(|e| e.to_string())?;
+    if let Err(error) = http_client::apply_proxy(stored.as_deref()) {
+        let _ = http_client::apply_proxy(None);
+        return Err(error);
+    }
     Ok(())
 }
 
@@ -109,15 +134,7 @@ pub async fn test_proxy_url(url: String) -> Result<ProxyTestResult, String> {
 
     let start = Instant::now();
 
-    // 构建带代理的临时客户端
-    let proxy = reqwest::Proxy::all(&url).map_err(|e| format!("Invalid proxy URL: {e}"))?;
-
-    let client = reqwest::Client::builder()
-        .proxy(proxy)
-        .timeout(std::time::Duration::from_secs(10))
-        .connect_timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| format!("Failed to build client: {e}"))?;
+    let client = http_client::temporary_client_with_proxy(&url, Duration::from_secs(10))?;
 
     // 使用多个测试目标，提高兼容性
     // 优先使用 httpbin（专门用于 HTTP 测试），回退到其他公共端点

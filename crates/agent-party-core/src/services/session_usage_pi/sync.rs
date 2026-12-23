@@ -72,13 +72,6 @@ pub(crate) fn sync_single_pi_file(
             flavor.label
         )));
     }
-    if metadata.len() > crate::session_manager::providers::pi::MAX_SESSION_BYTES {
-        return Err(AppError::Config(format!(
-            "{} 会话文件超过 {} 字节安全上限",
-            flavor.label,
-            crate::session_manager::providers::pi::MAX_SESSION_BYTES
-        )));
-    }
 
     let file_path_string = file_path.to_string_lossy().to_string();
     let modified = metadata_modified_nanos(&metadata);
@@ -151,9 +144,11 @@ pub(crate) fn decode_pi_sync_state(
     if !accepts_revision_marker(flavor, encoded_revision >> REVISION_MARKER_SHIFT) {
         return None;
     }
-    let file_size = (encoded_revision >> REVISION_SIZE_SHIFT) & REVISION_SIZE_MASK;
-    if file_size > crate::session_manager::providers::pi::MAX_SESSION_BYTES
-        || last_line_offset < 0
+    let file_size = match cursor.last_byte_offset {
+        Some(size) => u64::try_from(size).ok()?,
+        None => (encoded_revision >> REVISION_SIZE_SHIFT) & REVISION_SIZE_MASK,
+    };
+    if last_line_offset < 0
         || last_line_offset > crate::session_manager::providers::pi::MAX_TREE_ENTRIES as i64 + 1
     {
         return None;
@@ -180,8 +175,13 @@ pub(super) fn update_pi_sync_state_on_conn(
     // No schema expansion is needed for Pi's append proof. This tagged value
     // is private to Pi rows; no production consumer interprets last_synced_at.
     conn.execute(
-        "UPDATE session_log_sync SET last_synced_at = ?2 WHERE file_path = ?1",
-        rusqlite::params![file_path, revision.encoded(flavor)],
+        "UPDATE session_log_sync SET last_synced_at = ?2, last_byte_offset = ?3
+         WHERE file_path = ?1",
+        rusqlite::params![
+            file_path,
+            revision.encoded(flavor),
+            i64::try_from(revision.file_size).unwrap_or(i64::MAX)
+        ],
     )
     .map_err(|error| {
         AppError::Database(format!("更新 {} 会话同步状态失败: {error}", flavor.label))

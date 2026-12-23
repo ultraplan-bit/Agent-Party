@@ -410,6 +410,15 @@ pub fn no_redirect_for_url(url: &str) -> Result<Client, String> {
     }
 }
 
+/// 按指定代理地址和超时构建一次性客户端（设置页“测试连接”使用），
+/// 代理校验与 `socks5` 远程解析语义和全局客户端保持一致。
+pub fn temporary_client_with_proxy(proxy_url: &str, timeout: Duration) -> Result<Client, String> {
+    build_client_from(
+        base_builder().timeout(timeout).connect_timeout(timeout),
+        Some(proxy_url),
+    )
+}
+
 /// 构建 HTTP 客户端
 fn build_client(proxy_url: Option<&str>) -> Result<Client, String> {
     build_client_from(base_builder(), proxy_url)
@@ -422,8 +431,7 @@ fn build_client_from(
     // 有代理地址则使用代理，否则跟随系统代理
     if let Some(url) = proxy_url {
         // 先验证 URL 格式和 scheme
-        let parsed = url::Url::parse(url)
-            .map_err(|e| format!("Invalid proxy URL '{}': {}", mask_url(url), e))?;
+        let parsed = url::Url::parse(url).map_err(|e| format!("Invalid proxy URL: {e}"))?;
 
         let scheme = parsed.scheme();
         if !["http", "https", "socks5", "socks5h"].contains(&scheme) {
@@ -434,10 +442,16 @@ fn build_client_from(
             ));
         }
 
-        let proxy = reqwest::Proxy::all(url)
+        // socks5 语义下 reqwest 在本地解析目标域名，只把 IP 字面量交给代理；
+        // http(s):// 的 CONNECT 与 socks5h:// 都把域名交给代理，统一按远程解析发出。
+        let effective = with_remote_dns(parsed);
+        let proxy = reqwest::Proxy::all(effective.as_str())
             .map_err(|e| format!("Invalid proxy URL '{}': {}", mask_url(url), e))?;
         builder = builder.proxy(proxy);
-        log::debug!("[GlobalProxy] Proxy configured: {}", mask_url(url));
+        log::debug!(
+            "[GlobalProxy] Proxy configured: {}",
+            mask_url(effective.as_str())
+        );
     } else {
         // 未设置全局代理时，让 reqwest 自动检测系统代理（环境变量）
         // 若系统代理指向本机，禁用系统代理避免自环
@@ -454,6 +468,14 @@ fn build_client_from(
     builder
         .build()
         .map_err(|e| format!("Failed to build HTTP client: {e}"))
+}
+
+/// 把 `socks5://` 改写为 `socks5h://`（目标域名交给代理解析），其余 scheme 原样返回。
+fn with_remote_dns(mut proxy: url::Url) -> url::Url {
+    if proxy.scheme() == "socks5" {
+        let _ = proxy.set_scheme("socks5h");
+    }
+    proxy
 }
 
 fn system_proxy_points_to_loopback() -> bool {
@@ -509,17 +531,8 @@ pub fn mask_url(url: &str) -> String {
             None => format!("{}://{}", parsed.scheme(), host),
         }
     } else {
-        // URL 解析失败，返回部分内容。截断点回退到最近的字符边界，
-        // 避免在多字节 UTF-8 字符中间切割导致 panic。
-        if url.len() > 20 {
-            let cut = (0..=20)
-                .rev()
-                .find(|&i| url.is_char_boundary(i))
-                .unwrap_or(0);
-            format!("{}...", &url[..cut])
-        } else {
-            url.to_string()
-        }
+        // 无法定位凭据边界时，连 URL 前缀也不能写入日志。
+        "<invalid URL>".to_string()
     }
 }
 
@@ -556,13 +569,46 @@ mod tests {
     }
 
     #[test]
-    fn test_mask_url_does_not_panic_on_multibyte_boundary() {
-        // 一个无法被 Url::parse 解析、且在字节 20 处正好切在多字节字符中间的字符串。
-        // 回归 https://github.com/farion1231/cc-switch 的 mask_url 越界 panic。
-        let bad = "这是一个无效的代理地址不能解析";
-        assert!(bad.len() > 20 && !bad.is_char_boundary(20));
-        let masked = mask_url(bad);
-        assert!(masked.ends_with("..."));
+    fn test_mask_url_hides_unparseable_input() {
+        for bad in [
+            "这是一个无效的代理地址不能解析",
+            "http://user:pass@",
+            "socks5://user:pass@host:bad",
+        ] {
+            assert_eq!(mask_url(bad), "<invalid URL>");
+        }
+    }
+
+    #[test]
+    fn test_with_remote_dns_rewrites_socks5() {
+        let url = url::Url::parse("socks5://127.0.0.1:1080").unwrap();
+        assert_eq!(with_remote_dns(url).as_str(), "socks5h://127.0.0.1:1080");
+
+        let url = url::Url::parse("socks5://user:pass@proxy.example.com:1080").unwrap();
+        assert_eq!(
+            with_remote_dns(url).as_str(),
+            "socks5h://user:pass@proxy.example.com:1080"
+        );
+    }
+
+    #[test]
+    fn test_with_remote_dns_keeps_other_schemes() {
+        for raw in [
+            "socks5h://127.0.0.1:1080",
+            "http://127.0.0.1:7890",
+            "https://proxy.example.com:443",
+        ] {
+            let url = url::Url::parse(raw).unwrap();
+            assert_eq!(with_remote_dns(url), url::Url::parse(raw).unwrap());
+        }
+    }
+
+    #[test]
+    fn malformed_proxy_url_does_not_expose_credentials() {
+        let url = "socks5://user:pass@127.0.0.1:invalid";
+        let error = build_client(Some(url)).expect_err("invalid port should be rejected");
+        assert!(error.contains("Invalid proxy URL"));
+        assert!(!error.contains("user") && !error.contains("pass"));
     }
 
     #[test]

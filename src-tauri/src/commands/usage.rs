@@ -251,7 +251,8 @@ fn get_model_pricing_blocking(
         "SELECT model_id, display_name, input_cost_per_million, output_cost_per_million,
                 cache_read_cost_per_million, cache_creation_cost_per_million
          FROM model_pricing
-         ORDER BY display_name",
+         ORDER BY COALESCE(NULLIF(display_name, ''), model_id) COLLATE NOCASE,
+                  model_id COLLATE NOCASE, model_id",
     )?;
 
     let rows = stmt.query_map([], |row| {

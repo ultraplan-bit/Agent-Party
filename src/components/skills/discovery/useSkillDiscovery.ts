@@ -190,10 +190,24 @@ export function useSkillDiscovery({
     [discoverable],
   );
 
+  // 同一仓库里同名但路径不同的行：在仓库名后显示仓库内相对路径，按全部行计算避免搜索时闪烁。
+  const ambiguousRowKeys = useMemo(() => {
+    const groups = new Map<string, string[]>();
+    for (const row of repoRows) {
+      const id =
+        `${row.skill.repoHost || "github.com"}/${row.repoOwner}/${row.repoName}:${row.name}`.toLowerCase();
+      groups.set(id, [...(groups.get(id) ?? []), row.key]);
+    }
+    const result = new Set<string>();
+    for (const keys of groups.values()) {
+      if (keys.length > 1) keys.forEach((key) => result.add(key));
+    }
+    return result;
+  }, [repoRows]);
+
   const isSkillsShSearching = skillsShQuery.length >= 2;
   const popularSkillsSh = popularSkillsShResult?.skills ?? [];
-  const popularSkillsShFallback =
-    popularSkillsShResult?.fromFallback === true;
+  const popularSkillsShFallback = popularSkillsShResult?.fromFallback === true;
 
   const toSkillsShRow = (item: SkillsShDiscoverableSkill): DiscoverRow => ({
     key: item.key,
@@ -390,6 +404,7 @@ export function useSkillDiscovery({
     enabledAppCount,
     sourceLabel,
     repoRows,
+    ambiguousRowKeys,
     statusOf,
     normalizedQuery,
     visibleRows,

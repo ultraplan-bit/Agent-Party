@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { LANGUAGES, languageFromLocale } from "@/i18n/languages";
 import backend from "./languages.json";
@@ -16,4 +18,39 @@ describe("LANGUAGES matches the backend", () => {
       expect(languageFromLocale(locale)).toBe(language);
     },
   );
+});
+
+const INFO_PLIST = readFileSync(
+  path.resolve(__dirname, "../../src-tauri/Info.plist"),
+  "utf8",
+);
+
+const APPLE_LANGUAGE_ID: Record<string, string> = {
+  zh: "zh-Hans",
+  "zh-TW": "zh-Hant",
+};
+
+const appleLanguageId = (id: string) => APPLE_LANGUAGE_ID[id] ?? id;
+
+const declaredLocalizations = () => {
+  const block = INFO_PLIST.match(
+    /<key>CFBundleLocalizations<\/key>\s*<array>([\s\S]*?)<\/array>/,
+  )?.[1];
+  return [...(block ?? "").matchAll(/<string>([^<]+)<\/string>/g)].map(
+    (match) => match[1],
+  );
+};
+
+describe("macOS bundle localizations", () => {
+  it("declares every UI language", () => {
+    expect(declaredLocalizations()).toEqual(
+      expect.arrayContaining(LANGUAGES.map(({ id }) => appleLanguageId(id))),
+    );
+  });
+
+  it("falls back to English for undeclared languages", () => {
+    expect(INFO_PLIST).toMatch(
+      /<key>CFBundleDevelopmentRegion<\/key>\s*<string>en<\/string>/,
+    );
+  });
 });

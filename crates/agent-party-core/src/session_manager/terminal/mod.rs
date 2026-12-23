@@ -392,7 +392,28 @@ end tell"#
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn launch_ghostty(command: &str, cwd: Option<&str>) -> Result<(), String> {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
+    let args = build_ghostty_args(command, cwd);
+
+    let status = Command::new("open")
+        .args(args.iter().map(String::as_str))
+        .status()
+        .map_err(|e| format!("Failed to launch Ghostty: {e}"))?;
+
+    if status.success() {
+        Ok(())
+    } else {
+        Err("Failed to launch Ghostty. Make sure it is installed.".to_string())
+    }
+}
+
+/// Build the `open -na Ghostty --args ...` argument list for a session resume.
+///
+/// Ghostty wraps its spawned shell through `/usr/bin/login` on macOS, so passing
+/// `-e <shell> -l -c <command>` mis-splits multi-word arguments. Use `--input=raw:`
+/// instead to feed the resume command as literal startup keystrokes.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn build_ghostty_args(command: &str, cwd: Option<&str>) -> Vec<String> {
+    let input = ghostty_raw_input(command);
 
     let mut args = vec![
         "-na".to_string(),
@@ -407,22 +428,23 @@ fn launch_ghostty(command: &str, cwd: Option<&str>) -> Result<(), String> {
         }
     }
 
-    args.push("-e".to_string());
-    args.push(shell);
-    args.push("-l".to_string());
-    args.push("-c".to_string());
-    args.push(command.to_string());
+    args.push(format!("--input={input}"));
+    args
+}
 
-    let status = Command::new("open")
-        .args(&args)
-        .status()
-        .map_err(|e| format!("Failed to launch Ghostty: {e}"))?;
-
-    if status.success() {
-        Ok(())
-    } else {
-        Err("Failed to launch Ghostty. Make sure it is installed.".to_string())
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn ghostty_raw_input(command: &str) -> String {
+    let mut escaped = String::from("raw:");
+    for ch in command.chars() {
+        match ch {
+            '\\' => escaped.push_str("\\\\"),
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            _ => escaped.push(ch),
+        }
     }
+    escaped.push_str("\\n");
+    escaped
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]

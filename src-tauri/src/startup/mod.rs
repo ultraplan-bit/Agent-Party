@@ -38,7 +38,13 @@ impl crate::events::HostEventSink for TauriHostEventSink {
     }
 }
 pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
+
+    #[cfg(unix)]
+    crate::config::ensure_private_default_app_config_dir(
+        &crate::config::get_default_app_config_dir(),
+    )?;
 
     if let Err(error) = settings::validate_settings_format() {
         app.dialog()

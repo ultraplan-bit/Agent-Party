@@ -289,11 +289,12 @@ fn remove_object_pair_at(
     if index < pairs.len() {
         let after_comma = removed_context.wsc.3.unwrap_or_default();
         if index == 0 {
-            ensure_object_context(context).wsc.0.push_str(&after_comma);
+            let leading = &mut ensure_object_context(context).wsc.0;
+            *leading = merge_gap(leading, &after_comma, Gap::Before);
         } else {
             let previous = ensure_kvp_context(&mut pairs[index - 1]);
             let separator = previous.wsc.3.take().unwrap_or_default();
-            previous.wsc.3 = Some(format!("{separator}{after_comma}"));
+            previous.wsc.3 = Some(merge_gap(&separator, &after_comma, Gap::Before));
         }
     } else if index == 0 {
         let object_context = ensure_object_context(context);
@@ -305,11 +306,32 @@ fn remove_object_pair_at(
         let previous = ensure_kvp_context(&mut pairs[index - 1]);
         let separator = previous.wsc.3.take().unwrap_or_default();
         if let Some(after_comma) = removed_context.wsc.3 {
-            previous.wsc.3 = Some(format!("{separator}{after_comma}"));
+            previous.wsc.3 = Some(merge_gap(&separator, &after_comma, Gap::After));
         } else {
-            previous.wsc.2.push_str(&separator);
-            previous.wsc.2.push_str(&removed_context.wsc.2);
+            let tail = merge_gap(&separator, &removed_context.wsc.2, Gap::After);
+            previous.wsc.2.push_str(&tail);
         }
+    }
+}
+
+/// 删掉一个成员后，它前后的两段空白（含注释）合成一段。两段都只是空白时只留一段，
+/// 不然换行加缩进会叠两遍、留下一行空格；有注释的照旧拼接，不丢注释。
+#[derive(Clone, Copy)]
+enum Gap {
+    Before,
+    After,
+}
+
+fn merge_gap(before: &str, after: &str, keep: Gap) -> String {
+    let blank = |text: &str| text.chars().all(char::is_whitespace);
+    match (blank(before), blank(after)) {
+        (true, true) => match keep {
+            Gap::Before => before.to_string(),
+            Gap::After => after.to_string(),
+        },
+        (true, false) => after.to_string(),
+        (false, true) => before.to_string(),
+        (false, false) => format!("{before}{after}"),
     }
 }
 
@@ -326,11 +348,12 @@ fn remove_array_value_at(
     if index < values.len() {
         let after_comma = removed_context.wsc.1.unwrap_or_default();
         if index == 0 {
-            ensure_array_context(context).wsc.0.push_str(&after_comma);
+            let leading = &mut ensure_array_context(context).wsc.0;
+            *leading = merge_gap(leading, &after_comma, Gap::Before);
         } else {
             let previous = ensure_array_value_context(&mut values[index - 1]);
             let separator = previous.wsc.1.take().unwrap_or_default();
-            previous.wsc.1 = Some(format!("{separator}{after_comma}"));
+            previous.wsc.1 = Some(merge_gap(&separator, &after_comma, Gap::Before));
         }
     } else if index == 0 {
         let array_context = ensure_array_context(context);
@@ -342,10 +365,10 @@ fn remove_array_value_at(
         let previous = ensure_array_value_context(&mut values[index - 1]);
         let separator = previous.wsc.1.take().unwrap_or_default();
         if let Some(after_comma) = removed_context.wsc.1 {
-            previous.wsc.1 = Some(format!("{separator}{after_comma}"));
+            previous.wsc.1 = Some(merge_gap(&separator, &after_comma, Gap::After));
         } else {
-            previous.wsc.0.push_str(&separator);
-            previous.wsc.0.push_str(&removed_context.wsc.0);
+            let tail = merge_gap(&separator, &removed_context.wsc.0, Gap::After);
+            previous.wsc.0.push_str(&tail);
         }
     }
 }

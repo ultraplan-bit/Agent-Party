@@ -1774,7 +1774,8 @@
           "usageLimited": "使用上限に到達",
           "budgetLimited": "予算上限に到達",
           "complete": "完了"
-        }
+        },
+        "coldStorage": "OpenClaw has archived this content. View it in OpenClaw"
       },
       "injectedToggle": "挿入されたコンテキストを表示",
       "injectedRow": "コンテキスト · {{label}} · {{chars}} 文字",
@@ -1846,9 +1847,11 @@
       "noChanges": "このセッションにはファイルの変更がありません",
       "rawMatch": "原文での一致",
       "expandContent": "全文を表示",
-      "collapseContent": "折りたたむ"
+      "collapseContent": "折りたたむ",
+      "outlineChaptersOnly": "Chapters only"
     },
-    "copilotDeleteHint": "セッションストアの整合性を保つため、このセッションは GitHub Copilot CLI で削除してください"
+    "copilotDeleteHint": "セッションストアの整合性を保つため、このセッションは GitHub Copilot CLI で削除してください",
+    "openclawDeleteHint": "Delete this session in OpenClaw so its database and archives stay consistent"
   },
   "console": {
     "openLinkFailed": "リンクを開けませんでした:",
@@ -5550,7 +5553,8 @@
       "selectionAlreadyOff": "選択した {{count}} 件の Skill はどれも {{app}} で有効ではありません",
       "disabledSelection": "{{app}} で {{count}} 件の {{noun}} をオフにしました",
       "savedToLibrary": "{{name}} をライブラリに保存しました",
-      "savedManyToLibrary": "{{count}} 個の Skills をライブラリに保存しました"
+      "savedManyToLibrary": "{{count}} 個の Skills をライブラリに保存しました",
+      "missingRemoved": "Skill records removed: {{count}}"
     },
     "installTo": {
       "prefix": "インストール先：",
@@ -5630,7 +5634,19 @@
       "updatesBody": "これらのリポジトリの Skill は確認されていないため、結果が不完全な可能性があります。"
     },
     "updateAllCount": "すべて更新（{{count}} 件）",
-    "updatingProgress": "更新中 {{done}}/{{total}}…"
+    "updatingProgress": "更新中 {{done}}/{{total}}…",
+    "missing": {
+      "title": "Files are missing for {{count}} Skills",
+      "body": "They may have been deleted outside Agent Party. Only the records are left in the list.",
+      "review": "Review and remove",
+      "badge": "Files missing",
+      "confirmTitle": "Remove {{count}} Skill records?",
+      "confirmTitleOne": "Remove the record for {{name}}?",
+      "confirmBody": "This removes only the records in Agent Party and cleans up broken links to them in your apps. Actual files in app folders are kept, and no backup is made. Later you can import the files that were kept, or reinstall. If the disk that stores your Skills just isn't connected, cancel first.",
+      "uninstallNote": "Files are already missing for {{count}} of them: only their records are removed, and actual files in app folders are kept.",
+      "confirmButton": "Remove records",
+      "listAria": "Records to remove"
+    }
   },
   "pluginsPage": {
     "title": "プラグイン",

@@ -3,7 +3,9 @@
 //! Low-level HTTP primitives for WebDAV operations (PUT, GET, HEAD, MKCOL, PROPFIND).
 //! The sync protocol logic lives in [`super::webdav_sync`].
 
+use bytes::Bytes;
 use reqwest::{Method, RequestBuilder, StatusCode, Url};
+use std::error::Error;
 use std::time::Duration;
 
 use crate::error::AppError;
@@ -279,23 +281,55 @@ pub async fn put_bytes(
     bytes: Vec<u8>,
     content_type: &str,
 ) -> Result<(), AppError> {
-    let client = http_client::get();
-    let resp = apply_auth(
-        client
-            .put(url)
-            .header("Content-Type", content_type)
-            .timeout(transfer_timeout(bytes.len() as u64))
-            .body(bytes),
-        auth,
-    )
-    .send()
-    .await
-    .map_err(|e| webdav_transport_error("webdav.put_failed", "PUT 请求", "PUT request", url, e))?;
+    put_bytes_with_client(&http_client::get(), url, auth, bytes, content_type).await
+}
+
+async fn put_bytes_with_client(
+    client: &reqwest::Client,
+    url: &str,
+    auth: &WebDavAuth,
+    bytes: Vec<u8>,
+    content_type: &str,
+) -> Result<(), AppError> {
+    let timeout = transfer_timeout(bytes.len() as u64);
+    let bytes = Bytes::from(bytes);
+    let request = || {
+        apply_auth(
+            client
+                .put(url)
+                .header("Content-Type", content_type)
+                .timeout(timeout)
+                .body(bytes.clone()),
+            auth,
+        )
+    };
+    let mut result = request().send().await;
+    // PUT replaces the same resource. Its immutable body can be replayed once after a dropped response.
+    if result.as_ref().is_err_and(is_incomplete_http_response) {
+        result = request().send().await;
+    }
+    let resp = result.map_err(|e| {
+        webdav_transport_error("webdav.put_failed", "PUT 请求", "PUT request", url, e)
+    })?;
 
     if resp.status().is_success() {
         return Ok(());
     }
     Err(webdav_response_error("PUT", resp, url).await)
+}
+
+fn is_incomplete_http_response(error: &reqwest::Error) -> bool {
+    let mut source = error.source();
+    while let Some(cause) = source {
+        if cause
+            .downcast_ref::<hyper::Error>()
+            .is_some_and(hyper::Error::is_incomplete_message)
+        {
+            return true;
+        }
+        source = cause.source();
+    }
+    false
 }
 
 /// GET bytes from a remote WebDAV URL. Returns `None` on 404.

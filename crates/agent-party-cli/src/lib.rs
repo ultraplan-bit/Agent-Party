@@ -332,6 +332,7 @@ pub enum DaemonAction {
 
 /// Open the local SQLite database and construct a headless [`AppState`].
 pub fn init_headless_state() -> Result<AppState, String> {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     if let Ok(handle) = tokio::runtime::Handle::try_current() {
         agent_party_core::runtime::set_handle(handle);
@@ -367,6 +368,7 @@ pub async fn execute(cli: Cli) -> Result<(), String> {
             action: DaemonAction::Stop,
         } => return commands::runtime::run_daemon_stop(style).await,
         Commands::Quota { agent } => {
+            #[allow(deprecated)]
             let _ = rustls::crypto::ring::default_provider().install_default();
             let _ = agent_party_core::proxy::http_client::init(None);
             return commands::usage::run_quota(agent.as_deref(), json, style).await;

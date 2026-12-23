@@ -15,7 +15,8 @@ use crate::error::AppError;
 
 use super::types::{ChildScope, ParsedPiFile, PiCosts, PiRequestIdentity, PiUsageRecord};
 use super::{
-    Flavor, MAX_SQLITE_UNIX_MILLIS, MAX_USAGE_LABEL_BYTES, MIN_SQLITE_UNIX_MILLIS, UNKNOWN_MODEL,
+    Flavor, MAX_SQLITE_UNIX_MILLIS, MAX_USAGE_LABEL_BYTES, MAX_USAGE_LINE_BYTES,
+    MIN_SQLITE_UNIX_MILLIS, UNKNOWN_MODEL,
 };
 use crate::services::session_usage::estimated_latency_ms;
 
@@ -48,7 +49,7 @@ pub(crate) fn parse_pi_file(
             break;
         }
         let read = Read::by_ref(&mut reader)
-            .take(remaining)
+            .take(remaining.min(MAX_USAGE_LINE_BYTES + 1))
             .read_line(&mut buffer)
             .map_err(|error| {
                 AppError::Config(format!("无法读取 {} 会话文件: {error}", flavor.label))
@@ -59,13 +60,13 @@ pub(crate) fn parse_pi_file(
                 flavor.label
             )));
         }
-        bytes_read = bytes_read.saturating_add(read as u64);
-        if bytes_read > crate::session_manager::providers::pi::MAX_SESSION_BYTES {
+        if read as u64 > MAX_USAGE_LINE_BYTES {
             return Err(AppError::Config(format!(
-                "{} 会话文件读取时超过安全上限",
+                "{} 会话单行超过 {MAX_USAGE_LINE_BYTES} 字节安全上限",
                 flavor.label
             )));
         }
+        bytes_read = bytes_read.saturating_add(read as u64);
         let has_newline = buffer.ends_with('\n');
         let line = buffer.trim();
         let value = if line.is_empty() {
@@ -445,23 +446,18 @@ pub(crate) fn parse_usage_record(
 
     let identity = pi_request_identity(flavor, entry, kind, usage_value, carrier);
 
-    // Oh My Pi writes the measured request duration (`duration`, milliseconds,
-    // first-token wait included) on the call itself. Pi initializes an assistant message's timestamp
-    // before the request and appends the entry on message_end, so there the
-    // difference between the two is an estimate that includes first-token
-    // waiting; other usage carriers have no equivalent request-start timestamp.
+    // Oh My Pi writes `duration` (milliseconds) and Pi (v1.10.0+) writes `durationMs`
+    // on the message itself; older Pi sessions fall back to entry.timestamp - message.timestamp.
     let latency_ms = if attributed {
-        carrier
-            .and_then(|value| value.get("duration"))
-            .and_then(Value::as_f64)
-            .filter(|duration| *duration > 0.0)
-            .and_then(|duration| estimated_latency_ms(0, duration.round() as i64))
-            .or_else(|| {
+        match carrier.and_then(measured_duration_ms) {
+            Some(measured) => measured.unwrap_or(0),
+            None => (|| {
                 let start = carrier?.get("timestamp").and_then(parse_timestamp_millis)?;
                 let end = entry.get("timestamp").and_then(parse_timestamp_millis)?;
                 estimated_latency_ms(start, end)
-            })
-            .unwrap_or(0)
+            })()
+            .unwrap_or(0),
+        }
     } else {
         0
     };
@@ -483,6 +479,20 @@ pub(crate) fn parse_usage_record(
         error_message,
         created_at,
         session_id: session_id.to_string(),
+    })
+}
+
+fn measured_duration_ms(carrier: &Value) -> Option<Option<i64>> {
+    ["duration", "durationMs"].into_iter().find_map(|key| {
+        let duration = carrier.get(key)?.as_f64()?;
+        if !duration.is_finite() || duration <= 0.0 {
+            return None;
+        }
+        let rounded = duration.round();
+        let bounded = (rounded <= i64::MAX as f64)
+            .then(|| estimated_latency_ms(0, rounded as i64))
+            .flatten();
+        Some(bounded)
     })
 }
 

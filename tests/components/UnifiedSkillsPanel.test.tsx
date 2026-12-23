@@ -87,6 +87,11 @@ vi.mock("@/hooks/useSkills", () => ({
     isPending: false,
   }),
   useUninstallSkill: () => ({ mutateAsync: m.uninstall, isPending: false }),
+  useMissingSkills: () => ({ data: [] as string[] }),
+  useRemoveMissingSkills: () => ({
+    mutateAsync: vi.fn(async (ids: string[]) => ids),
+    isPending: false,
+  }),
   useScanUnmanagedSkills: () => ({
     data: [
       {

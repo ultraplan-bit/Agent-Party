@@ -8,15 +8,30 @@ impl SkillService {
     /// 创建符号链接（跨平台）
     ///
     /// - Unix: 使用 std::os::unix::fs::symlink
-    /// - Windows: 使用 std::os::windows::fs::symlink_dir
-    ///
-    /// 命令层用 `to_string()` 把错误交给前端，只显示最外层 context，所以系统错误
-    /// （如 Windows 的 `os error 5`）必须写进消息本身，否则用户只看到「失败」。
+    /// - Windows: 先用 std::os::windows::fs::symlink_dir；没开开发者模式、也不是管理员时
+    ///   它报缺权限（1314），退回目录联接（junction），普通用户也能建。
     pub(super) fn create_symlink(src: &Path, dest: &Path) -> Result<()> {
         #[cfg(unix)]
         let result = std::os::unix::fs::symlink(src, dest);
         #[cfg(windows)]
-        let result = std::os::windows::fs::symlink_dir(src, dest);
+        let result = match std::os::windows::fs::symlink_dir(src, dest) {
+            Ok(()) => Ok(()),
+            Err(error) if error.raw_os_error() != Some(1314) => Err(error),
+            Err(error) => match Self::create_junction(src, dest) {
+                Ok(()) => {
+                    log::info!(
+                        "目录符号链接创建失败（{error}），已改用目录联接: {} -> {}",
+                        src.display(),
+                        dest.display()
+                    );
+                    Ok(())
+                }
+                Err(junction_error) => {
+                    log::warn!("目录联接也创建失败: {junction_error}");
+                    Err(error)
+                }
+            },
+        };
         result.map_err(|error| {
             anyhow!(
                 "创建符号链接失败: {} -> {}: {error}",
@@ -24,6 +39,44 @@ impl SkillService {
                 dest.display()
             )
         })
+    }
+
+    /// 用 `mklink /J` 建目录联接。junction 只认绝对路径，且拒绝含 `%` / `"` 的路径。
+    #[cfg(windows)]
+    pub(super) fn create_junction(src: &Path, dest: &Path) -> std::io::Result<()> {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+        fn quoted(path: &Path) -> std::io::Result<String> {
+            match path.to_str() {
+                Some(text) if !text.contains(['"', '%']) => Ok(format!("\"{text}\"")),
+                _ => Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!("路径不能交给 mklink: {}", path.display()),
+                )),
+            }
+        }
+
+        let link = std::path::absolute(dest)?;
+        let target = std::path::absolute(src)?;
+        let output = std::process::Command::new("cmd")
+            .raw_arg(format!(
+                "/D /V:OFF /C mklink /J {} {}",
+                quoted(&link)?,
+                quoted(&target)?
+            ))
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(std::process::Stdio::null())
+            .output()?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(std::io::Error::other(format!(
+                "mklink /J 失败（{}）: {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr).trim()
+            )))
+        }
     }
 
     /// 检查路径是否为符号链接
@@ -375,6 +428,52 @@ impl SkillService {
         crate::settings::get_skill_sync_method()
     }
 
+    /// Antigravity（AGY）的 skills 目录只能放真实目录，所有平台都以复制方式落盘：
+    /// - Windows：扫描时跳过 NTFS ReparsePoint（符号链接和目录联接）；
+    /// - agy 1.5.29 起：读文件前先解析链接，指向外部目录会命中系统保护边界规则。
+    pub(super) fn app_requires_copy_sync(app: &AppType) -> bool {
+        matches!(app, AppType::Agy)
+    }
+
+    /// 启动自愈：把 AGY skills 目录里旧版本建的符号链接 / 目录联接换成真实目录副本。
+    pub fn repair_agy_skill_links(db: &Arc<Database>) -> Result<usize> {
+        let _state_guard = skill_state_write_guard();
+        let skills = db.get_all_installed_skills()?;
+        let agy_dirs: Vec<String> = skills
+            .into_values()
+            .filter(|skill| skill.apps.agy)
+            .map(|skill| skill.directory)
+            .collect();
+        if agy_dirs.is_empty() {
+            return Ok(0);
+        }
+        let ssot_dir = Self::get_ssot_dir()?;
+        let app_dir = Self::get_distinct_app_skills_dir(&ssot_dir, &AppType::Agy)?;
+        let mut repaired = 0usize;
+        for directory in agy_dirs {
+            let Ok(directory) = Self::require_valid_directory(&directory) else {
+                continue;
+            };
+            let dest = app_dir.join(&directory);
+            if !Self::is_symlink(&dest) {
+                continue;
+            }
+            match Self::sync_to_app_dir(&directory, &AppType::Agy) {
+                Ok(()) => {
+                    repaired += 1;
+                    log::info!("已将 AGY Skill 链接修复为真实目录副本: {}", dest.display());
+                }
+                Err(err) => {
+                    log::warn!(
+                        "修复 AGY Skill 链接失败，已跳过 {}: {err:#}",
+                        dest.display()
+                    );
+                }
+            }
+        }
+        Ok(repaired)
+    }
+
     /// 同步 Skill 到应用目录（使用 symlink 或 copy）
     ///
     /// 根据配置和平台选择最佳同步方式：
@@ -404,14 +503,22 @@ impl SkillService {
         }
 
         let sync_method = Self::get_sync_method();
-        // WSL targets reject directory symlinks outright (ERROR_ACCESS_DENIED),
-        // so Auto skips the doomed symlink attempt and goes straight to copy.
-        let sync_method =
-            if matches!(sync_method, SyncMethod::Auto) && crate::config::is_wsl_path(&dest) {
-                SyncMethod::Copy
-            } else {
-                sync_method
-            };
+        let sync_method = if Self::app_requires_copy_sync(app) {
+            if sync_method != SyncMethod::Copy {
+                log::debug!(
+                    "{:?} 读不了链接进来的 Skill，改用真实目录复制: {}",
+                    app,
+                    dest.display()
+                );
+            }
+            SyncMethod::Copy
+        } else if matches!(sync_method, SyncMethod::Auto) && crate::config::is_wsl_path(&dest) {
+            // WSL targets reject directory symlinks outright (ERROR_ACCESS_DENIED),
+            // so Auto skips the doomed symlink attempt and goes straight to copy.
+            SyncMethod::Copy
+        } else {
+            sync_method
+        };
 
         match sync_method {
             SyncMethod::Auto => {

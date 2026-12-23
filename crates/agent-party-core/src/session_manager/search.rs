@@ -252,6 +252,16 @@ fn search_in(
     Ok(ContentSearchResult { hits, status })
 }
 
+/// 在没有后台索引任务运行时关闭常驻的索引写连接，归还 FTS5 页缓存与文件描述符；
+/// 下次搜索或增量索引时会通过 [`with_index`] 自动按需重开。
+pub fn release_idle_connection() {
+    let mut guard = INDEX.lock_recover();
+    if RUNNING.load(Ordering::SeqCst) {
+        return;
+    }
+    *guard = None;
+}
+
 /// 在后台线程里把索引同步到当前的会话列表；已经在跑时只记一次「跑完再来一遍」。
 /// `on_status` 在开始、每处理一批、结束时各调用一次。
 pub fn start_sync<F>(on_status: F) -> IndexStatus
@@ -276,6 +286,7 @@ where
         if RERUN.load(Ordering::SeqCst) && !RUNNING.swap(true, Ordering::SeqCst) {
             continue;
         }
+        release_idle_connection();
         break;
     });
     status()

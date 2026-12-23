@@ -36,6 +36,8 @@ pub(crate) const COMPAT_REVISION_MARKER: u64 = 0b110;
 // keeps already imported history unchanged.
 pub(crate) const SUBAGENT_REVISION_MARKER: u64 = 0b111;
 pub(crate) const REVISION_SIZE_MASK: u64 = (1 << 28) - 1;
+pub(crate) const MAX_USAGE_LINE_BYTES: u64 =
+    crate::session_manager::providers::pi::MAX_SESSION_BYTES;
 pub(crate) const PI_REQUEST_DEDUP_SQL: &str = "SELECT EXISTS(
          SELECT 1 FROM session_usage_dedup
          WHERE data_source = ?1 AND request_id = ?2

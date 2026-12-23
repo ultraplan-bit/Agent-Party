@@ -76,7 +76,9 @@ pub(super) fn edit_provider(
         let line = lines[header];
         let (_, tail) = line.split_once(':').ok_or_else(manual_edit)?;
         let tail = tail.split('#').next().unwrap_or_default().trim();
-        if !matches!(tail, "" | "null" | "~") {
+        // omp writes an empty flow mapping (`providers: {}`) on first run.
+        let empty_flow = tail == "{}";
+        if !matches!(tail, "" | "null" | "~") && !empty_flow {
             return Err(manual_edit());
         }
         let end = ((header + 1)..lines.len())

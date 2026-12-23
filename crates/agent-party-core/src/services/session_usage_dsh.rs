@@ -517,6 +517,9 @@ fn collect_requests(
                     ));
                 }
             }
+            Some("compaction/summary") => {
+                requests.extend(parse_compaction_summary(&value, session_id));
+            }
             _ => {}
         }
     }
@@ -529,18 +532,7 @@ fn parse_assistant_message(
     step_starts: &HashMap<(u64, u64), i64>,
 ) -> Option<PendingRequest> {
     let data = value.get("data")?;
-    let usage = data.get("usage")?;
-    let input_tokens = token_count(usage.get("inputTokens"));
-    let output_tokens = token_count(usage.get("outputTokens"));
-    let cache_read_tokens = token_count(usage.get("cacheReadTokens"));
-    let cache_creation_tokens = token_count(usage.get("cacheWriteTokens"));
-    if input_tokens == 0
-        && output_tokens == 0
-        && cache_read_tokens == 0
-        && cache_creation_tokens == 0
-    {
-        return None;
-    }
+    let usage = parse_usage(data)?;
     let created_at_ms = value.get("time").and_then(Value::as_i64)?;
     let message = data.get("message");
     let message_id = message
@@ -580,12 +572,8 @@ fn parse_assistant_message(
         request_id: format!("dsh:{message_id}"),
         model: model.to_owned(),
         usage: TokenUsage {
-            input_tokens,
-            output_tokens,
-            cache_read_tokens,
-            cache_creation_tokens,
-            cache_creation_1h_tokens: 0,
             model: Some(model.to_owned()),
+            ..usage
         },
         created_at_ms,
         latency_ms,
@@ -593,6 +581,49 @@ fn parse_assistant_message(
         session_id: session_id.to_owned(),
         via_account,
     })
+}
+
+/// 一次压缩（`/compact` 或自动压缩）的摘要请求。
+fn parse_compaction_summary(value: &Value, session_id: &str) -> Option<PendingRequest> {
+    let data = value.get("data")?;
+    let usage = parse_usage(data)?;
+    let text = |key: &str| {
+        data.get(key)
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+    };
+    let compaction_id = text("compactionId")?;
+    let model = text("model").unwrap_or("unknown");
+    Some(PendingRequest {
+        request_id: format!("dsh:compaction:{compaction_id}"),
+        model: model.to_owned(),
+        usage: TokenUsage {
+            model: Some(model.to_owned()),
+            ..usage
+        },
+        created_at_ms: value.get("time").and_then(Value::as_i64)?,
+        latency_ms: 0,
+        first_token_ms: None,
+        session_id: session_id.to_owned(),
+        via_account: text("provider") == Some(DSH_ACCOUNT_ROUTE),
+    })
+}
+
+/// 读事件 `data.usage` 里的四项 token；没有用量或全为 0 时返回 `None`。
+fn parse_usage(data: &Value) -> Option<TokenUsage> {
+    let usage = data.get("usage")?;
+    let usage = TokenUsage {
+        input_tokens: token_count(usage.get("inputTokens")),
+        output_tokens: token_count(usage.get("outputTokens")),
+        cache_read_tokens: token_count(usage.get("cacheReadTokens")),
+        cache_creation_tokens: token_count(usage.get("cacheWriteTokens")),
+        ..Default::default()
+    };
+    (usage.input_tokens != 0
+        || usage.output_tokens != 0
+        || usage.cache_read_tokens != 0
+        || usage.cache_creation_tokens != 0)
+        .then_some(usage)
 }
 
 /// `stream` 里最早一块的时间戳：`time` 是整块的发送时间，`time0` 是打包块的起始时间。

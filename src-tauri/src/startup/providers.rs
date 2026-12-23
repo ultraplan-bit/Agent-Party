@@ -14,6 +14,10 @@ pub(super) fn import_initial_resources(app_state: &AppState) {
         Err(e) => log::warn!("✗ Failed to initialize default skill repos: {e}"),
     }
 
+    if let Err(e) = crate::services::SkillService::repair_agy_skill_links(&app_state.db) {
+        log::warn!("✗ Failed to repair Antigravity skill links: {e:#}");
+    }
+
     // 1.5. 自动导入 live 配置 + seed 官方预设供应商（Claude / Codex / Gemini）
     //
     // 先 import 后 seed 是有意为之：先把用户手动配置的 settings.json / auth.json / .env

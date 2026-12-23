@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use super::super::session_usage_pi::Flavor;
 use super::{
     COMPAT_REVISION_MARKER, LEGACY_REVISION_MARKER, REVISION_COMPLETE_SHIFT, REVISION_MARKER_SHIFT,
-    REVISION_SIZE_SHIFT, SUBAGENT_REVISION_MARKER,
+    REVISION_SIZE_MASK, REVISION_SIZE_SHIFT, SUBAGENT_REVISION_MARKER,
 };
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -96,7 +96,7 @@ impl PiFileRevision {
     pub(super) fn encoded(self, flavor: &Flavor) -> i64 {
         ((revision_marker(flavor) << REVISION_MARKER_SHIFT)
             | (u64::from(self.complete) << REVISION_COMPLETE_SHIFT)
-            | (self.file_size << REVISION_SIZE_SHIFT)
+            | (self.file_size.min(REVISION_SIZE_MASK) << REVISION_SIZE_SHIFT)
             | u64::from(self.tail_fingerprint)) as i64
     }
 }

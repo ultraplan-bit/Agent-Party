@@ -358,9 +358,9 @@ fn model_pricing_seed_includes_gemini_4_argon() {
     assert_eq!(
         price,
         (
-            "2.00".to_string(),
-            "10.00".to_string(),
-            "0.10".to_string(),
+            "4.00".to_string(),
+            "20.00".to_string(),
+            "0.20".to_string(),
             "0".to_string(),
         )
     );
@@ -384,9 +384,9 @@ fn model_pricing_seed_includes_gemini_4_carbon() {
     assert_eq!(
         price,
         (
-            "2.00".to_string(),
-            "10.00".to_string(),
-            "0.10".to_string(),
+            "4.00".to_string(),
+            "20.00".to_string(),
+            "0.20".to_string(),
             "0".to_string(),
         )
     );
