@@ -2082,6 +2082,8 @@
     "modelRoleSubagent": "Subagent",
     "modelDisplayNameLabel": "显示名称",
     "modelDisplayNamePlaceholder": "例如 DeepSeek V4 Pro",
+    "useNativeDisplayNames": "显示名称固定为 Agent 原生模型名",
+    "useNativeDisplayNamesHint": "勾选后，各角色显示名称固定为 Claude Fable / Claude Opus / Claude Sonnet / Claude Haiku，与实际请求模型无关。",
     "modelNoDisplayName": "不显示在 /model 菜单",
     "requestModelLabel": "实际请求模型",
     "modelOneMHeader": "声明支持 1M",

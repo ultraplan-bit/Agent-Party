@@ -16,6 +16,7 @@ import {
   toClaudeReasoningEffortChoice,
   type ClaudeReasoningEffortChoice,
 } from "../ClaudeReasoningEffortField";
+import { CLAUDE_ROLE_NATIVE_DISPLAY_NAMES } from "../modelSettings";
 import {
   ApiKeyField,
   PresetEntry,
@@ -27,6 +28,7 @@ import {
   initialRouteRows,
   normalizeProxyRows,
   defaultRouteRows,
+  routeRoleFromId,
 } from "./desktopFormState";
 export function useDesktopProviderDraft(
   initialData: ClaudeDesktopProviderFormProps["initialData"],
@@ -157,6 +159,14 @@ export function useDesktopProviderDraft(
   const needsModelMapping = effectiveMode === "proxy";
   const routes = needsModelMapping ? proxyRoutes : directRoutes;
   const setRoutes = needsModelMapping ? setProxyRoutes : setDirectRoutes;
+  const useNativeDisplayNames =
+    needsModelMapping &&
+    routes.length > 0 &&
+    routes.every(
+      (row) =>
+        row.labelOverride.trim() ===
+        CLAUDE_ROLE_NATIVE_DISPLAY_NAMES[routeRoleFromId(row.route)],
+    );
 
   // API Key 获取/邀请链接（与 Claude Code 表单同款，见 ClaudeFormFields）
   const apiKeyLinkCategory = activePreset?.category ?? initialData?.category;
@@ -259,6 +269,17 @@ export function useDesktopProviderDraft(
     );
   };
 
+  const handleNativeDisplayNamesChange = (enabled: boolean) => {
+    setRoutes((current) =>
+      current.map((row) => ({
+        ...row,
+        labelOverride: enabled
+          ? CLAUDE_ROLE_NATIVE_DISPLAY_NAMES[routeRoleFromId(row.route)]
+          : row.model.trim(),
+      })),
+    );
+  };
+
   // 菜单显示名仍等于原来的实际请求模型（保存时自动回落出来的）就跟着模型走，
   // 否则编辑已有映射卡只换模型，Desktop 菜单和 profile 里仍是旧模型名（#9203）。
   // 从下拉选模型时，留空的显示名也一并填上。
@@ -267,9 +288,19 @@ export function useDesktopProviderDraft(
     model: string,
     fillEmptyLabel = false,
   ) => {
-    setRoutes((current) =>
-      current.map((row, i) => {
+    setRoutes((current) => {
+      const lockNativeNames =
+        current.length > 0 &&
+        current.every(
+          (row) =>
+            row.labelOverride.trim() ===
+            CLAUDE_ROLE_NATIVE_DISPLAY_NAMES[routeRoleFromId(row.route)],
+        );
+      return current.map((row, i) => {
         if (i !== index) return row;
+        if (lockNativeNames) {
+          return { ...row, model };
+        }
         const label = row.labelOverride.trim();
         const labelFollowsModel = label
           ? label === row.model.trim()
@@ -279,8 +310,8 @@ export function useDesktopProviderDraft(
           model,
           labelOverride: labelFollowsModel ? model : row.labelOverride,
         };
-      }),
-    );
+      });
+    });
   };
 
   const handleModelMappingChange = (checked: boolean) => {
@@ -358,6 +389,7 @@ export function useDesktopProviderDraft(
     usesManagedOAuth: false,
     effectiveMode,
     needsModelMapping,
+    useNativeDisplayNames,
     routes,
     setRoutes,
     apiKeyLinkCategory,
@@ -369,6 +401,7 @@ export function useDesktopProviderDraft(
     handlePresetChange,
     updateRoute,
     updateRouteModel,
+    handleNativeDisplayNamesChange,
     handleModelMappingChange,
   };
 }

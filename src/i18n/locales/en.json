@@ -2082,6 +2082,8 @@
     "modelRoleSubagent": "Subagent",
     "modelDisplayNameLabel": "Display name",
     "modelDisplayNamePlaceholder": "e.g. DeepSeek V4 Pro",
+    "useNativeDisplayNames": "Use native Agent model display names",
+    "useNativeDisplayNamesHint": "When checked, display names stay fixed to Claude Fable / Claude Opus / Claude Sonnet / Claude Haiku regardless of the requested model.",
     "modelNoDisplayName": "Not shown in /model",
     "requestModelLabel": "Requested model",
     "modelOneMHeader": "Declare 1M",

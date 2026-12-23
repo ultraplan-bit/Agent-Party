@@ -485,4 +485,92 @@ describe("ClaudeDesktopProviderForm", () => {
       },
     });
   });
+
+  it("勾选固定原生模型名后锁定菜单显示名且不受实际请求模型变更影响", async () => {
+    const onSubmit = vi.fn();
+    renderForm(
+      {
+        name: "Proxy Provider",
+        settingsConfig: {
+          env: {
+            ANTHROPIC_BASE_URL: "https://api.example.com",
+            ANTHROPIC_AUTH_TOKEN: "sk-test",
+          },
+        },
+        meta: {
+          claudeDesktopMode: "proxy",
+          claudeDesktopModelRoutes: {
+            "claude-sonnet-5": {
+              model: "deepseek-v4-pro",
+              labelOverride: "deepseek-v4-pro",
+            },
+            "claude-opus-5": {
+              model: "deepseek-v4-pro",
+              labelOverride: "deepseek-v4-pro",
+            },
+            "claude-fable-5": {
+              model: "deepseek-v4-pro",
+              labelOverride: "deepseek-v4-pro",
+            },
+            "claude-haiku-4-5": {
+              model: "deepseek-v4-flash",
+              labelOverride: "deepseek-v4-flash",
+            },
+          },
+        },
+      },
+      onSubmit,
+    );
+
+    const nativeToggle = screen.getByRole("checkbox", {
+      name: "显示名称固定为 Agent 原生模型名",
+    });
+    expect(nativeToggle).not.toBeChecked();
+
+    fireEvent.click(nativeToggle);
+    expect(nativeToggle).toBeChecked();
+
+    // 四个显示名称框均被填充为对应原生名且锁定
+    expect(screen.getByDisplayValue("Claude Sonnet")).toBeDisabled();
+    expect(screen.getByDisplayValue("Claude Opus")).toBeDisabled();
+    expect(screen.getByDisplayValue("Claude Fable")).toBeDisabled();
+    expect(screen.getByDisplayValue("Claude Haiku")).toBeDisabled();
+
+    // 修改 Opus 实际请求模型不应覆盖显示名称
+    const [, opusModel] = screen.getAllByPlaceholderText("deepseek-v4-pro");
+    fireEvent.change(opusModel, { target: { value: "gpt-5.4" } });
+    expect(screen.getByDisplayValue("Claude Opus")).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0].meta.claudeDesktopModelRoutes).toMatchObject(
+      {
+        "claude-sonnet-5": {
+          model: "deepseek-v4-pro",
+          labelOverride: "Claude Sonnet",
+        },
+        "claude-opus-5": {
+          model: "gpt-5.4",
+          labelOverride: "Claude Opus",
+        },
+        "claude-fable-5": {
+          model: "deepseek-v4-pro",
+          labelOverride: "Claude Fable",
+        },
+        "claude-haiku-4-5": {
+          model: "deepseek-v4-flash",
+          labelOverride: "Claude Haiku",
+        },
+      },
+    );
+
+    // 取消勾选后恢复跟随实际请求模型且重新可编辑
+    fireEvent.click(nativeToggle);
+    expect(nativeToggle).not.toBeChecked();
+    expect(screen.queryByDisplayValue("Claude Opus")).toBeNull();
+    const [sonnetLabel, opusLabel] =
+      screen.getAllByPlaceholderText("DeepSeek V4 Pro");
+    expect(sonnetLabel).toBeEnabled();
+    expect(opusLabel).toHaveValue("gpt-5.4");
+  });
 });

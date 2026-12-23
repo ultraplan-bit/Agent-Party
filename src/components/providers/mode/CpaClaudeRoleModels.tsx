@@ -10,6 +10,7 @@ import { ModelInputWithFetch } from "@/components/providers/forms/shared";
 import {
   CLAUDE_MODEL_ROLE_FIELDS,
   CLAUDE_SUBAGENT_MODEL_FIELD,
+  hasNativeClaudeDisplayNames,
 } from "@/components/providers/forms/modelSettings";
 import {
   hasClaudeOneMMarker,
@@ -57,6 +58,7 @@ export function buildUnifiedClaudeUpdate(
   prevEnvModels: Record<string, string>,
 ): { model: string; envModels: Record<string, string> } {
   const nextBase = stripClaudeOneMMarker(nextValue).trim();
+  const lockNativeNames = hasNativeClaudeDisplayNames(prevEnvModels);
   const nextEnv: Record<string, string> = { ...prevEnvModels };
   for (const field of CLAUDE_MODEL_ROLE_FIELDS) {
     const oldModelBase = stripClaudeOneMMarker(
@@ -64,7 +66,7 @@ export function buildUnifiedClaudeUpdate(
     ).trim();
     const displayName = (prevEnvModels[field.displayNameField] ?? "").trim();
     const shouldSyncDisplayName =
-      !displayName || displayName === oldModelBase;
+      !lockNativeNames && (!displayName || displayName === oldModelBase);
     nextEnv[field.modelField] = nextValue;
     if (shouldSyncDisplayName) {
       nextEnv[field.displayNameField] = nextBase;
@@ -181,11 +183,25 @@ export function CpaClaudeRoleModels({
     setPreferUnified(true);
   };
 
+  const useNativeDisplayNames = hasNativeClaudeDisplayNames(envModels);
+
+  const handleNativeDisplayNamesChange = (enabled: boolean) => {
+    const nextEnv: Record<string, string> = { ...envModels };
+    for (const field of CLAUDE_MODEL_ROLE_FIELDS) {
+      nextEnv[field.displayNameField] = enabled
+        ? field.nativeDisplayName
+        : stripClaudeOneMMarker(envModels[field.modelField] ?? "").trim();
+    }
+    onUpdate({ model: primaryModel, envModels: nextEnv });
+  };
+
   const handleRoleModelChange = (row: RoleRow, nextValue: string) => {
     const oldModelBase = stripClaudeOneMMarker(row.model).trim();
     const nextModelBase = stripClaudeOneMMarker(nextValue).trim();
     const displayName = row.displayName?.trim() ?? "";
-    const shouldSyncDisplayName = !displayName || displayName === oldModelBase;
+    const shouldSyncDisplayName =
+      !useNativeDisplayNames &&
+      (!displayName || displayName === oldModelBase);
     const nextEnv: Record<string, string> = {
       ...envModels,
       [row.modelField]: nextValue,
@@ -275,23 +291,50 @@ export function CpaClaudeRoleModels({
               })}
             </Button>
           </div>
-          {!unified && (
-            <Button
-              type="button"
-              size="compact"
-              variant={allOneM ? "secondary" : "neutral"}
-              disabled={!hasAnyFilled}
-              onClick={() => handleToggleAllOneM(!allOneM)}
-            >
-              {allOneM
-                ? t("cpaGateway.disableAllOneM", {
-                    defaultValue: "全部关闭 1M",
-                  })
-                : t("cpaGateway.enableAllOneM", {
-                    defaultValue: "一键开启 1M",
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1">
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-fg-2">
+                <Checkbox
+                  checked={useNativeDisplayNames}
+                  onCheckedChange={(checked) =>
+                    handleNativeDisplayNamesChange(checked === true)
+                  }
+                />
+                <span>
+                  {t("providerForm.useNativeDisplayNames", {
+                    defaultValue: "显示名称固定为 Agent 原生模型名",
                   })}
-            </Button>
-          )}
+                </span>
+              </label>
+              <HelpTip
+                title={t("providerForm.useNativeDisplayNames", {
+                  defaultValue: "显示名称固定为 Agent 原生模型名",
+                })}
+              >
+                {t("providerForm.useNativeDisplayNamesHint", {
+                  defaultValue:
+                    "勾选后，各角色显示名称固定为 Claude Fable / Claude Opus / Claude Sonnet / Claude Haiku，与实际请求模型无关。",
+                })}
+              </HelpTip>
+            </div>
+            {!unified && (
+              <Button
+                type="button"
+                size="compact"
+                variant={allOneM ? "secondary" : "neutral"}
+                disabled={!hasAnyFilled}
+                onClick={() => handleToggleAllOneM(!allOneM)}
+              >
+                {allOneM
+                  ? t("cpaGateway.disableAllOneM", {
+                      defaultValue: "全部关闭 1M",
+                    })
+                  : t("cpaGateway.enableAllOneM", {
+                      defaultValue: "一键开启 1M",
+                    })}
+              </Button>
+            )}
+          </div>
         </div>
         {unified && (
           <p className="m-0 text-xs text-fg-2">
@@ -372,6 +415,7 @@ export function CpaClaudeRoleModels({
                   <Input
                     aria-label={`${row.label} ${t("providerForm.modelDisplayNameLabel", { defaultValue: "显示名称" })}`}
                     value={row.displayName ?? ""}
+                    disabled={useNativeDisplayNames}
                     onChange={(event) =>
                       onUpdate({
                         model: primaryModel,

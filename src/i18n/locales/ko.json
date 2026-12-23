@@ -1985,6 +1985,8 @@
     "modelRoleSubagent": "서브에이전트",
     "modelDisplayNameLabel": "표시 이름",
     "modelDisplayNamePlaceholder": "예: DeepSeek V4 Pro",
+    "useNativeDisplayNames": "표시 이름을 Agent 기본 모델명으로 고정",
+    "useNativeDisplayNamesHint": "선택하면 실제 요청 모델과 무관하게 표시 이름이 Claude Fable / Claude Opus / Claude Sonnet / Claude Haiku로 고정됩니다.",
     "modelNoDisplayName": "/model에 표시되지 않음",
     "requestModelLabel": "실제 요청에 사용할 모델",
     "modelOneMHeader": "1M 컨텍스트 지원 명시",

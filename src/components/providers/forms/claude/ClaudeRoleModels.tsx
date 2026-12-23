@@ -247,11 +247,29 @@ export function ClaudeRoleModels({
     },
   ];
 
+  const useNativeDisplayNames = CLAUDE_MODEL_ROLE_FIELDS.every(
+    (field) =>
+      displayNameValues[field.modelField].trim() === field.nativeDisplayName,
+  );
+
+  const handleNativeDisplayNamesChange = (enabled: boolean) => {
+    for (const field of CLAUDE_MODEL_ROLE_FIELDS) {
+      onModelChange(
+        field.displayNameField,
+        enabled
+          ? field.nativeDisplayName
+          : stripClaudeOneMMarker(modelValues[field.modelField]).trim(),
+      );
+    }
+  };
+
   const handleRoleModelChange = (row: ModelRoleRow, value: string) => {
     const oldModelBase = stripClaudeOneMMarker(row.model).trim();
     const nextModelBase = stripClaudeOneMMarker(value).trim();
     const displayName = row.displayName?.trim() ?? "";
-    const shouldSyncDisplayName = !displayName || displayName === oldModelBase;
+    const shouldSyncDisplayName =
+      !useNativeDisplayNames &&
+      (!displayName || displayName === oldModelBase);
     onModelChange(row.modelField, value);
     if (row.displayNameField && shouldSyncDisplayName) {
       onModelChange(row.displayNameField, nextModelBase);
@@ -364,33 +382,60 @@ export function ClaudeRoleModels({
       </div>
 
       <div className="space-y-2">
-        <div className="inline-flex flex-wrap gap-1 rounded-control bg-subtle p-1">
-          <Button
-            type="button"
-            size="sm"
-            variant={unified ? "outline" : "ghost"}
-            aria-pressed={unified}
-            onClick={() => {
-              if (!unified)
-                affected.length ? setConfirming(true) : makeUnified();
-            }}
-          >
-            {t("guidedModels.unified", {
-              defaultValue: "所有角色使用同一个模型",
-            })}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={!unified ? "outline" : "ghost"}
-            aria-pressed={!unified}
-            onClick={() => {
-              setConfirming(false);
-              setPreferUnified(false);
-            }}
-          >
-            {t("guidedModels.separate")}
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex flex-wrap gap-1 rounded-control bg-subtle p-1">
+            <Button
+              type="button"
+              size="sm"
+              variant={unified ? "outline" : "ghost"}
+              aria-pressed={unified}
+              onClick={() => {
+                if (!unified)
+                  affected.length ? setConfirming(true) : makeUnified();
+              }}
+            >
+              {t("guidedModels.unified", {
+                defaultValue: "所有角色使用同一个模型",
+              })}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={!unified ? "outline" : "ghost"}
+              aria-pressed={!unified}
+              onClick={() => {
+                setConfirming(false);
+                setPreferUnified(false);
+              }}
+            >
+              {t("guidedModels.separate")}
+            </Button>
+          </div>
+          <div className="flex items-center gap-1">
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-fg-2">
+              <Checkbox
+                checked={useNativeDisplayNames}
+                onCheckedChange={(checked) =>
+                  handleNativeDisplayNamesChange(checked === true)
+                }
+              />
+              <span>
+                {t("providerForm.useNativeDisplayNames", {
+                  defaultValue: "显示名称固定为 Agent 原生模型名",
+                })}
+              </span>
+            </label>
+            <HelpTip
+              title={t("providerForm.useNativeDisplayNames", {
+                defaultValue: "显示名称固定为 Agent 原生模型名",
+              })}
+            >
+              {t("providerForm.useNativeDisplayNamesHint", {
+                defaultValue:
+                  "勾选后，各角色显示名称固定为 Claude Fable / Claude Opus / Claude Sonnet / Claude Haiku，与实际请求模型无关。",
+              })}
+            </HelpTip>
+          </div>
         </div>
         {unified && (
           <p className="text-xs text-fg-2">{t("guidedModels.sharedHint")}</p>
@@ -468,6 +513,7 @@ export function ClaudeRoleModels({
                     <Input
                       aria-label={`${row.label} ${t("providerForm.modelDisplayNameLabel")}`}
                       value={row.displayName ?? ""}
+                      disabled={useNativeDisplayNames}
                       onChange={(event) =>
                         onModelChange(row.displayNameField!, event.target.value)
                       }

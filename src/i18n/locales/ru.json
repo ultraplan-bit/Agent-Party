@@ -1985,6 +1985,8 @@
     "modelRoleSubagent": "Подагент",
     "modelDisplayNameLabel": "Отображаемое имя",
     "modelDisplayNamePlaceholder": "например, DeepSeek V4 Pro",
+    "useNativeDisplayNames": "Фиксировать отображаемые имена моделей агента",
+    "useNativeDisplayNamesHint": "При включении отображаемые имена фиксируются как Claude Fable / Claude Opus / Claude Sonnet / Claude Haiku независимо от запрашиваемой модели.",
     "modelNoDisplayName": "Не отображается в /model",
     "requestModelLabel": "Запрашиваемая модель",
     "modelOneMHeader": "Заявить 1M",

@@ -1914,6 +1914,8 @@
     "modelRoleSubagent": "Alt ajan",
     "modelDisplayNameLabel": "Görünen ad",
     "modelDisplayNamePlaceholder": "örneğin DeepSeek V4 Pro",
+    "useNativeDisplayNames": "Görünen adları yerel Agent model adlarına sabitle",
+    "useNativeDisplayNamesHint": "İşaretlendiğinde, istenilen modelden bağımsız olarak görünen adlar Claude Fable / Claude Opus / Claude Sonnet / Claude Haiku olarak sabitlenir.",
     "modelNoDisplayName": "/modelde gösterilmiyor",
     "requestModelLabel": "İstenilen model",
     "modelOneMHeader": "1 milyon beyan edin",

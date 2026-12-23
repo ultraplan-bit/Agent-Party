@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Download, Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { HelpTip } from "@/components/ui/help-tip";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -34,10 +35,12 @@ export function DesktopModelRoutes({
     | "usesManagedOAuth"
     | "effectiveMode"
     | "needsModelMapping"
+    | "useNativeDisplayNames"
     | "routes"
     | "setRoutes"
     | "updateRoute"
     | "updateRouteModel"
+    | "handleNativeDisplayNamesChange"
     | "handleModelMappingChange"
   >;
   actions: Pick<DesktopProviderActions, "handleFetchModels">;
@@ -54,10 +57,12 @@ export function DesktopModelRoutes({
     usesManagedOAuth,
     effectiveMode,
     needsModelMapping,
+    useNativeDisplayNames,
     routes,
     setRoutes,
     updateRoute,
     updateRouteModel,
+    handleNativeDisplayNamesChange,
     handleModelMappingChange,
   } = draft;
   const { handleFetchModels } = actions;
@@ -235,6 +240,32 @@ export function DesktopModelRoutes({
                     "为 Sonnet、Opus、Haiku 三档分别填写实际请求模型；菜单显示名可写 DeepSeek、Kimi 等品牌名。留空的档会自动沿用 Sonnet（或第一个已填档）的模型，确保子 agent 调用的 Haiku 始终可用。",
                 })}
               </p>
+              <div className="flex items-center gap-1 pt-1">
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-fg-2">
+                  <Checkbox
+                    checked={useNativeDisplayNames}
+                    disabled={routes.length === 0}
+                    onCheckedChange={(checked) =>
+                      handleNativeDisplayNamesChange(checked === true)
+                    }
+                  />
+                  <span>
+                    {t("providerForm.useNativeDisplayNames", {
+                      defaultValue: "显示名称固定为 Agent 原生模型名",
+                    })}
+                  </span>
+                </label>
+                <HelpTip
+                  title={t("providerForm.useNativeDisplayNames", {
+                    defaultValue: "显示名称固定为 Agent 原生模型名",
+                  })}
+                >
+                  {t("providerForm.useNativeDisplayNamesHint", {
+                    defaultValue:
+                      "勾选后，各角色显示名称固定为 Claude Fable / Claude Opus / Claude Sonnet / Claude Haiku，与实际请求模型无关。",
+                  })}
+                </HelpTip>
+              </div>
             </div>
 
             <div className="hidden grid-cols-[140px_1fr_1fr_116px] gap-2 px-1 text-xs font-medium text-fg-2 md:grid">
@@ -296,6 +327,7 @@ export function DesktopModelRoutes({
                   </div>
                   <Input
                     value={route.labelOverride}
+                    disabled={useNativeDisplayNames}
                     onChange={(event) =>
                       updateRoute(index, {
                         labelOverride: event.target.value,
