@@ -1,6 +1,7 @@
 //! Codex 系统提示词接管：`~/.codex/config.toml` 顶层托管块。
 //! - `replace` / `strict`：`model_instructions_file = "<active/codex.md>"`（直接替换模型指令文件）
 //! - `append`：`developer_instructions = "..."`（在原系统指令基础上追加）
+//!
 //! 写入前验证 TOML 合法性，并保留原字节 stash 供无损还原。
 
 use super::stash::{has_block, revert_managed_block, write_managed_block, BlockPosition};

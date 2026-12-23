@@ -227,7 +227,7 @@ export function useAppNavigation({
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey;
-      if (mod && event.key === ",") {
+      if (mod && !event.altKey && event.key === ",") {
         event.preventDefault();
         openSettingsRef.current("general");
         return;

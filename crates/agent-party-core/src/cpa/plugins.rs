@@ -257,9 +257,18 @@ fn extract_plugin_from_targz(
             break;
         }
         let name_end = header[..100].iter().position(|&b| b == 0).unwrap_or(100);
-        let raw_name = std::str::from_utf8(&header[..name_end])
+        let name_part = std::str::from_utf8(&header[..name_end])
             .unwrap_or("")
             .trim();
+        let prefix_end = header[345..500].iter().position(|&b| b == 0).unwrap_or(155);
+        let prefix_part = std::str::from_utf8(&header[345..345 + prefix_end])
+            .unwrap_or("")
+            .trim();
+        let raw_name = if prefix_part.is_empty() {
+            name_part.to_string()
+        } else {
+            format!("{prefix_part}/{name_part}")
+        };
         let size = parse_tar_octal(&header[124..136])? as usize;
         let typeflag = header[156];
         let padded = (size + 511) & !511;
@@ -275,7 +284,7 @@ fn extract_plugin_from_targz(
         if raw_name.contains("..") {
             return Err("Plugin archive contains an unsafe path".into());
         }
-        let base = Path::new(raw_name)
+        let base = Path::new(&raw_name)
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or("");

@@ -9,8 +9,8 @@ export function useAppWindowControls(settingsData: Settings | undefined) {
   const useAppWindowControls =
     isWindows() || (isLinux() && (settingsData?.useAppWindowControls ?? false));
   useEffect(() => {
-    // settingsData 未加载时跳过，避免用 fallback false 覆盖 Rust 侧已设好的装饰状态
-    if (!settingsData) return;
+    // 只有 Windows / Linux 会由应用切换窗口装饰；macOS 使用 Overlay 原生标题栏，无需发送冗余 IPC
+    if (!settingsData || (!isWindows() && !isLinux())) return;
 
     const syncWindowDecorations = async () => {
       try {

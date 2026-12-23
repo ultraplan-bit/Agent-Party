@@ -12,7 +12,9 @@ mod wsl;
 #[cfg(target_os = "windows")]
 use super::finish_lifecycle_output;
 use super::tool_discovery::{enumerate_tool_installations, ToolInstallation};
-use super::tool_lifecycle_progress::{self, ToolLifecycleProgress};
+#[cfg(target_os = "windows")]
+use super::tool_lifecycle_progress;
+use super::tool_lifecycle_progress::ToolLifecycleProgress;
 use super::{
     run_tool_lifecycle_silently, ToolUninstallCandidate, ToolUninstallPlan, WslShellPreferenceInput,
 };

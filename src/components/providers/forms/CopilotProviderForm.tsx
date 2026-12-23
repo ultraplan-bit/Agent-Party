@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { deepClone } from "@/utils/deepClone";
 import { Button } from "@/components/ui/button";
 import { Form, FormLabel } from "@/components/ui/form";
 import { HelpTip } from "@/components/ui/help-tip";
@@ -131,7 +132,7 @@ export function CopilotProviderForm({
         setReasoningEffort("");
         const nextConnection: Connection =
           next && "provider" in next.settingsConfig
-            ? structuredClone({
+            ? deepClone({
                 provider: next.settingsConfig.provider,
                 models: next.settingsConfig.models,
               })
@@ -378,9 +379,11 @@ export function CopilotProviderForm({
                     draft.models[0]?.id?.trim() ||
                     "",
                   modelOptions: draft.models
-                    .map((m) =>
-                      (typeof m.wireModel === "string" && m.wireModel.trim()) ||
-                      m.id.trim(),
+                    .map(
+                      (m) =>
+                        (typeof m.wireModel === "string" &&
+                          m.wireModel.trim()) ||
+                        m.id.trim(),
                     )
                     .filter(Boolean),
                   extraHeaders:

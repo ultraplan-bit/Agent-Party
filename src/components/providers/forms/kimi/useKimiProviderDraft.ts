@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { deepClone } from "@/utils/deepClone";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useLatestRef } from "@/hooks/useLatestRef";
@@ -253,7 +254,7 @@ export function useKimiProviderDraft({
         const key = Object.prototype.hasOwnProperty.call(models, catalogKey)
           ? uniqueModelKey(models, id)
           : catalogKey;
-        models[key] = structuredClone(model);
+        models[key] = deepClone(model);
         continue;
       }
       const key = uniqueModelKey(models, id);

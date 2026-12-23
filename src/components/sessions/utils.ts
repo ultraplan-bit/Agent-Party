@@ -120,12 +120,12 @@ export const getBaseName = (value?: string | null) => {
   return parts[parts.length - 1] || trimmed;
 };
 
-/** 家目录写成 ~，路径短一些。 */
+/** 家目录写成 ~，路径短一些（兼容正反斜杠 Windows 路径）。 */
 export const shortenHomePath = (value: string) =>
   value
     .replace(/^\/Users\/[^/]+(?=\/|$)/, "~")
     .replace(/^\/home\/[^/]+(?=\/|$)/, "~")
-    .replace(/^[A-Za-z]:\\Users\\[^\\]+(?=\\|$)/, "~");
+    .replace(/^[A-Za-z]:[\\/]Users[\\/][^\\/]+(?=[\\/]|$)/, "~");
 
 /** 「10月1日 08:12」这类短格式，跟随系统语言。 */
 export const formatShortDateTime = (value?: number) => {

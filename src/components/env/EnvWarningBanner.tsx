@@ -112,8 +112,8 @@ export function EnvWarningBanner({
 
   return (
     <>
-      <div className="shrink-0 bg-warning-soft border-b border-transparent">
-        <div className="px-6 py-3">
+      <div className="shrink-0 bg-surface border-b border-border shadow-v7-sm">
+        <div className="bg-warning-soft px-6 py-3">
           <div className="flex items-start gap-3">
             <AlertTriangle className="h-5 w-5 text-warning-text flex-shrink-0 mt-0.5" />
 
@@ -178,7 +178,7 @@ export function EnvWarningBanner({
                     </label>
                   </div>
 
-                  <div className="max-h-96 overflow-y-auto space-y-2">
+                  <div className="max-h-60 overflow-y-auto space-y-2">
                     {conflicts.map((conflict) => {
                       const key = `${conflict.varName}:${conflict.sourcePath}`;
                       return (

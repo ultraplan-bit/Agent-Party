@@ -133,10 +133,16 @@ const SheetPageContent = React.forwardRef<
   const returnFocus = React.useRef(
     document.activeElement as HTMLElement | null,
   );
+  const windowControls = React.useContext(WindowControlsContext);
+  const pageDragRegionAttr = windowControls
+    ? { "data-tauri-drag-region": true }
+    : DRAG_REGION_ATTR;
   if (presentation === "dialog") {
     return (
       <DialogPrimitive.Portal container={parentContainer}>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-overlay backdrop-blur-[2px] duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-overlay backdrop-blur-[2px] duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0">
+          <ModalDragStrip />
+        </DialogPrimitive.Overlay>
         <DialogPrimitive.Content
           ref={ref}
           className="fixed inset-0 z-[60] m-auto flex h-[min(760px,88vh)] w-[min(920px,calc(100vw-48px))] flex-col overflow-hidden rounded-dialog border border-black/[0.08] bg-surface text-fg-1 shadow-v7-lg outline-none pointer-events-auto duration-150 macos-ease-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 dark:border-white/[0.11]"
@@ -189,7 +195,7 @@ const SheetPageContent = React.forwardRef<
           truncateTitle
           title={
             <DialogPrimitive.Title asChild>
-              <span {...DRAG_REGION_ATTR}>{title}</span>
+              <span {...pageDragRegionAttr}>{title}</span>
             </DialogPrimitive.Title>
           }
           leading={

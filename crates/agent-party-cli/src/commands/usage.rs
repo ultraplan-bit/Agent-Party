@@ -356,7 +356,7 @@ pub async fn run_statusline(state: &AppState, agent_override: Option<&str>) -> R
         .as_deref()
         .or(stdin_data.kimi_session_id.as_deref())
     {
-        let short = if sid.len() > 8 { &sid[..8] } else { sid };
+        let short: String = sid.chars().take(8).collect();
         parts.push(format!("#{short}"));
     }
 

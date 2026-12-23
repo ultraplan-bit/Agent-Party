@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { AppId } from "@/lib/api";
 import { proxyApi } from "@/lib/api/proxy";
+import { copyText as writeClipboardText } from "@/lib/clipboard";
 import { providersQueryOptions } from "@/lib/query";
 import { useVisibleAppIds } from "@/components/mcp/useVisibleAppIds";
 import { useProxyClientHost, useSetProxyClientHost } from "@/lib/query/proxy";
@@ -241,7 +242,7 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
 
   const copyText = async (value: string, message?: string) => {
     try {
-      await navigator.clipboard.writeText(value);
+      await writeClipboardText(value);
       toast.success(message ?? t("common.success"));
     } catch {
       toast.error(t("common.error"));

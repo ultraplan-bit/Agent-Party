@@ -8,7 +8,8 @@ use agent_party_core::{AppState, ProviderService};
 use serde_json::json;
 
 use crate::output::{
-    parse_app_type, print_json, resolve_named, shell_quote_pwsh, shell_quote_sh, Style,
+    parse_app_type, print_json, resolve_named, shell_quote_fish, shell_quote_pwsh, shell_quote_sh,
+    Style,
 };
 
 fn resolve_launch(
@@ -80,7 +81,7 @@ pub fn run_env(
                 println!("set -e {k}");
             }
             for (k, v) in &spec.env_set {
-                println!("set -gx {k} {}", shell_quote_sh(v));
+                println!("set -gx {k} {}", shell_quote_fish(v));
             }
         }
         "pwsh" | "powershell" => {
@@ -120,9 +121,7 @@ pub fn run_agent(
         );
     }
 
-    let mut cmd = Command::new(&spec.program);
-    cmd.args(&spec.args);
-    cmd.args(extra_args);
+    let mut cmd = build_agent_run_command(&spec.program, &spec.args, extra_args);
     for key in &spec.env_unset {
         cmd.env_remove(key);
     }
@@ -141,6 +140,65 @@ pub fn run_agent(
     } else {
         std::process::exit(status.code().unwrap_or(1));
     }
+}
+
+fn build_agent_run_command(program: &str, base_args: &[String], extra_args: &[String]) -> Command {
+    #[cfg(target_os = "windows")]
+    {
+        use agent_party_core::tool_runtime::discovery::locate_default_tool;
+        use agent_party_core::tool_runtime::process::CommandDeadline;
+        use agent_party_core::tool_runtime::shell::{
+            win_quote_path_for_batch, windows_cmd_double_quote_arg, windows_shell_compatible_path,
+        };
+        use std::os::windows::process::CommandExt;
+
+        let deadline = CommandDeadline::from_timeout(Some(std::time::Duration::from_secs(3)));
+        if let Ok(resolved) = locate_default_tool(program, deadline) {
+            let is_script = resolved
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| {
+                    ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat")
+                });
+            if is_script {
+                let shell_path = windows_shell_compatible_path(&resolved);
+                let quoted_args = base_args
+                    .iter()
+                    .chain(extra_args.iter())
+                    .map(|arg| {
+                        let escaped = if arg.contains('%') {
+                            arg.replace('%', "%%")
+                        } else {
+                            arg.clone()
+                        };
+                        windows_cmd_double_quote_arg(&escaped)
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let line = format!(
+                    "call {}{}",
+                    win_quote_path_for_batch(&shell_path.to_string_lossy()),
+                    if quoted_args.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" {quoted_args}")
+                    }
+                );
+                let mut cmd = Command::new("cmd");
+                cmd.args(["/D", "/S", "/C"]).raw_arg(&line);
+                return cmd;
+            }
+            let mut cmd = Command::new(resolved);
+            cmd.args(base_args);
+            cmd.args(extra_args);
+            return cmd;
+        }
+    }
+
+    let mut cmd = Command::new(program);
+    cmd.args(base_args);
+    cmd.args(extra_args);
+    cmd
 }
 
 /// `ap daemon run|status|stop` — headless host control plane (and optional CPA proxy) daemon.
@@ -178,13 +236,39 @@ pub async fn run_daemon_start(
         style.dim("按 Ctrl+C 优雅停止，或运行 `ap daemon stop`")
     );
 
-    let _ = tokio::signal::ctrl_c().await;
+    wait_for_daemon_shutdown(&handle).await;
     println!("\n{} 正在停止 daemon…", style.dim("·"));
     handle.stop();
     if with_cpa {
         let _ = state.proxy_service.stop().await;
     }
     Ok(())
+}
+
+async fn wait_for_daemon_shutdown(handle: &agent_party_core::control::ControlServerHandle) {
+    #[cfg(unix)]
+    {
+        let mut sigterm =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = async {
+                if let Some(stream) = sigterm.as_mut() {
+                    let _ = stream.recv().await;
+                } else {
+                    std::future::pending::<()>().await;
+                }
+            } => {}
+            _ = handle.wait_for_shutdown() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = handle.wait_for_shutdown() => {}
+        }
+    }
 }
 
 pub async fn run_daemon_status(json_out: bool, style: Style) -> Result<(), String> {

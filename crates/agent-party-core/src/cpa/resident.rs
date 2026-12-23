@@ -1662,24 +1662,12 @@ fn ensure_regular_dir(path: &Path) -> Result<(), String> {
 }
 
 fn write_private_file_atomic(
-    root_dir: &Path,
+    _root_dir: &Path,
     dest: &Path,
     contents: &[u8],
     label: &str,
 ) -> Result<(), String> {
-    let tmp_path = root_dir.join(format!(".{label}.{}.tmp", uuid::Uuid::new_v4().simple()));
-    fs::write(&tmp_path, contents).map_err(|e| format!("Write {label}: {e}"))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600))
-            .map_err(|e| format!("Restrict {label}: {e}"))?;
-    }
-    if let Err(error) = fs::rename(&tmp_path, dest) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(format!("Publish {label}: {error}"));
-    }
-    Ok(())
+    crate::config::atomic_write_private(dest, contents).map_err(|e| format!("Publish {label}: {e}"))
 }
 
 /// Load `~/.agent-party/cpa/client-keys.json` or initialize it atomically with `0600` permissions.
@@ -1982,9 +1970,18 @@ async fn try_reclaim_orphaned_resident(root_dir: &Path, server_config: &CpaServe
     let Ok(addr) = server_config.bind_socket_addr() else {
         return false;
     };
+    #[cfg(unix)]
+    let mut sigkill_sent = false;
+    #[cfg(unix)]
+    let escalate_at = Instant::now() + Duration::from_secs(2);
     while Instant::now() < deadline {
         if TcpListener::bind(addr).is_ok() {
             return true;
+        }
+        #[cfg(unix)]
+        if !sigkill_sent && Instant::now() >= escalate_at {
+            sigkill_sent = true;
+            force_kill_pid(record.pid);
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
@@ -1994,9 +1991,15 @@ async fn try_reclaim_orphaned_resident(root_dir: &Path, server_config: &CpaServe
 fn terminate_pid(pid: u32) {
     #[cfg(unix)]
     {
-        // SAFETY: Sending SIGTERM to a verified orphaned child PID owned by this user.
+        let Ok(raw_pid) = libc::pid_t::try_from(pid) else {
+            return;
+        };
+        if raw_pid <= 0 {
+            return;
+        }
+        // SAFETY: Sending SIGTERM to a verified positive orphaned child PID owned by this user.
         unsafe {
-            libc::kill(pid as libc::pid_t, libc::SIGTERM);
+            libc::kill(raw_pid, libc::SIGTERM);
         }
     }
     #[cfg(windows)]
@@ -2010,6 +2013,20 @@ fn terminate_pid(pid: u32) {
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .status();
+    }
+}
+
+#[cfg(unix)]
+fn force_kill_pid(pid: u32) {
+    let Ok(raw_pid) = libc::pid_t::try_from(pid) else {
+        return;
+    };
+    if raw_pid <= 0 {
+        return;
+    }
+    // SAFETY: Escalating to SIGKILL for a verified positive orphaned child PID that ignored SIGTERM.
+    unsafe {
+        libc::kill(raw_pid, libc::SIGKILL);
     }
 }
 

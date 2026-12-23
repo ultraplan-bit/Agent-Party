@@ -11,6 +11,7 @@ import { Calendar, Trash2, Plus, Search, X, FolderOpen } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
+import { isMac } from "@/lib/platform";
 import { Input } from "@/components/ui/input";
 import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -151,7 +152,11 @@ const DailyMemoryPanel: React.FC<DailyMemoryPanelProps> = ({
     if (!isOpen || editingFile) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "f") {
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        e.key.toLowerCase() === "f"
+      ) {
         e.preventDefault();
         if (!isSearchOpen) {
           openSearch();
@@ -367,12 +372,28 @@ const DailyMemoryPanel: React.FC<DailyMemoryPanelProps> = ({
               </p>
             </HoverTip>
             <div className="flex items-center gap-1.5">
-              <HoverTip content={t("workspace.dailyMemory.searchScopeHint")}>
+              <HoverTip
+                content={
+                  isMac()
+                    ? t("workspace.dailyMemory.searchScopeHint")
+                    : t("workspace.dailyMemory.searchScopeHint").replace(
+                        "⌘F",
+                        "Ctrl+F",
+                      )
+                }
+              >
                 <Button
                   variant="ghost"
                   size="icon"
                   className="h-8 w-8"
-                  aria-label={t("workspace.dailyMemory.searchScopeHint")}
+                  aria-label={
+                    isMac()
+                      ? t("workspace.dailyMemory.searchScopeHint")
+                      : t("workspace.dailyMemory.searchScopeHint").replace(
+                          "⌘F",
+                          "Ctrl+F",
+                        )
+                  }
                   aria-expanded={isSearchOpen}
                   onClick={isSearchOpen ? closeSearch : openSearch}
                 >

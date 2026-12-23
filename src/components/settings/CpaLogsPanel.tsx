@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { copyText } from "@/lib/clipboard";
 import {
   AlertCircle,
   ArrowDownToLine,
@@ -81,10 +82,7 @@ function detectLineLevel(line: string): "error" | "warn" | "debug" | "info" {
 
 function tryFormatJson(text: string): string | null {
   const trimmed = text.trim();
-  if (
-    !trimmed ||
-    (!trimmed.startsWith("{") && !trimmed.startsWith("["))
-  ) {
+  if (!trimmed || (!trimmed.startsWith("{") && !trimmed.startsWith("["))) {
     return null;
   }
   try {
@@ -303,7 +301,7 @@ export function CpaLogsPanel({
   const handleCopyText = async (text: string) => {
     if (!text) return;
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       toast.success(t("common.success"));
     } catch {
       toast.error(t("common.error"));
@@ -362,7 +360,9 @@ export function CpaLogsPanel({
       await patchConfig.mutateAsync({
         observability: { logs: logsPatch },
       });
-      toast.success(t("proxy.settings.toast.saved", { defaultValue: "已保存" }));
+      toast.success(
+        t("proxy.settings.toast.saved", { defaultValue: "已保存" }),
+      );
     } catch (err) {
       rollback?.();
       toast.error(extractErrorMessage(err) || t("cpaCore.failed"));
@@ -519,7 +519,9 @@ export function CpaLogsPanel({
               <Button
                 variant={wrapLines ? "neutral" : "ghost"}
                 size="compact"
-                title={t("cpaLogs.toggleWrap", { defaultValue: "切换自动换行" })}
+                title={t("cpaLogs.toggleWrap", {
+                  defaultValue: "切换自动换行",
+                })}
                 onClick={() => setWrapLines((v) => !v)}
               >
                 <WrapText className="h-3.5 w-3.5" />

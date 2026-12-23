@@ -49,7 +49,7 @@ fn as_u64(value: Option<&Value>) -> u64 {
     value.and_then(|v| v.as_u64()).unwrap_or(0)
 }
 
-fn non_empty_str<'a>(value: Option<&'a Value>) -> Option<&'a str> {
+fn non_empty_str(value: Option<&Value>) -> Option<&str> {
     value
         .and_then(Value::as_str)
         .map(str::trim)

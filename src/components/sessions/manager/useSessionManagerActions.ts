@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/toast";
+import { copyText as writeClipboardText } from "@/lib/clipboard";
 import { useQueryClient } from "@tanstack/react-query";
 import { sessionsApi } from "@/lib/api";
 import type { SessionMeta } from "@/types";
@@ -63,7 +64,7 @@ export function useSessionManagerActions(
   const copyText = useCallback(
     async (text: string, message: string) => {
       try {
-        await navigator.clipboard.writeText(text);
+        await writeClipboardText(text);
         toast.success(message);
       } catch (error) {
         toast.error(
@@ -110,7 +111,7 @@ export function useSessionManagerActions(
       );
     } catch (error) {
       try {
-        await navigator.clipboard.writeText(command);
+        await writeClipboardText(command);
       } catch {
         // 复制失败时错误信息里照样给出原因
       }

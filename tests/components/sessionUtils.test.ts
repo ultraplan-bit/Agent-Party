@@ -9,7 +9,9 @@ import {
   isArchivedSession,
   formatMessageTime,
   nativeDeleteHintKey,
+  shortenHomePath,
 } from "@/components/sessions/utils";
+import { adaptPathPlaceholder } from "@/lib/platform";
 import type { SessionMeta } from "@/types";
 
 // 直接替换 @/lib/platform 的 mock 在 utils.ts 的模块图里不生效（vite-node 对
@@ -286,5 +288,36 @@ describe("session utils", () => {
     // 往年：带上年份
     expect(formatMessageTime(older)).toContain(String(thisYear - 1));
     expect(formatMessageTime(older)).toMatch(/30/);
+  });
+
+  it("shortens Unix and both-slash Windows home paths", () => {
+    expect(shortenHomePath("/Users/alice/work")).toBe("~/work");
+    expect(shortenHomePath("/home/bob/work")).toBe("~/work");
+    expect(shortenHomePath("C:\\Users\\Alice\\work")).toBe("~\\work");
+    expect(shortenHomePath("C:/Users/Alice/work")).toBe("~/work");
+  });
+
+  it("adapts settings path placeholders to the active OS", () => {
+    stubUserAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
+    expect(
+      adaptPathPlaceholder(
+        "e.g., C:\\Users\\Administrator\\.agent-party",
+        ".agent-party",
+      ),
+    ).toBe("e.g., /Users/<user>/.agent-party");
+
+    stubUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+    expect(
+      adaptPathPlaceholder("e.g., /home/<your-username>/.claude", ".claude"),
+    ).toBe("e.g., C:\\Users\\<user>\\.claude");
+
+    stubUserAgent("Mozilla/5.0 (X11; Linux x86_64)");
+    expect(
+      adaptPathPlaceholder(
+        "e.g., C:\\Users\\Administrator\\.agent-party",
+        ".agent-party",
+      ),
+    ).toBe("e.g., /home/<user>/.agent-party");
+    vi.unstubAllGlobals();
   });
 });

@@ -138,16 +138,12 @@ pub fn run_session_list(
             .as_deref()
             .or(s.summary.as_deref())
             .unwrap_or("(untitled)");
-        let short_id = if s.session_id.len() > 12 {
-            &s.session_id[..12]
-        } else {
-            &s.session_id
-        };
+        let short_id: String = s.session_id.chars().take(12).collect();
         println!(
             "  {:<8}  {:<10}  {:<12}  {:<18}  {}",
             style.dim(&when),
             style.cyan(&s.provider_id),
-            style.dim(short_id),
+            style.dim(&short_id),
             style.dim(&truncate_chars(&project, 18)),
             truncate_chars(title, 52),
         );
@@ -347,9 +343,7 @@ pub async fn run_session_handoff(args: HandoffCliArgs, style: Style) -> Result<(
 
     // 2. Clipboard-only mode.
     if args.clipboard {
-        let mut cb = arboard::Clipboard::new().map_err(|e| format!("访问剪贴板失败: {e}"))?;
-        cb.set_text(preview.prompt_text.clone())
-            .map_err(|e| format!("写入剪贴板失败: {e}"))?;
+        copy_to_clipboard(&preview.prompt_text)?;
         if args.json {
             return print_json(&json!({
                 "mode": "clipboard",
@@ -565,6 +559,58 @@ pub async fn run_session_handoff(args: HandoffCliArgs, style: Style) -> Result<(
     }
 
     Ok(())
+}
+
+/// Write text to the system clipboard. On Linux, prefer system helpers (`wl-copy`,
+/// `xclip`, `xsel`) which fork to retain clipboard ownership after `ap` exits,
+/// falling back to `arboard` when none are installed.
+fn copy_to_clipboard(text: &str) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::io::Write;
+        use std::process::Stdio;
+
+        let is_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
+        let candidates: &[(&str, &[&str])] = if is_wayland {
+            &[
+                ("wl-copy", &[]),
+                ("xclip", &["-selection", "clipboard"]),
+                ("xsel", &["--clipboard", "--input"]),
+            ]
+        } else {
+            &[
+                ("xclip", &["-selection", "clipboard"]),
+                ("xsel", &["--clipboard", "--input"]),
+                ("wl-copy", &[]),
+            ]
+        };
+
+        for (program, args) in candidates {
+            let Ok(mut child) = Command::new(program)
+                .args(*args)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+            else {
+                continue;
+            };
+            if let Some(mut stdin) = child.stdin.take() {
+                if stdin.write_all(text.as_bytes()).is_ok() {
+                    drop(stdin);
+                    if let Ok(status) = child.wait() {
+                        if status.success() {
+                            return Ok(());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut cb = arboard::Clipboard::new().map_err(|e| format!("访问剪贴板失败: {e}"))?;
+    cb.set_text(text.to_string())
+        .map_err(|e| format!("写入剪贴板失败: {e}"))
 }
 
 /// Execute a resume command in the current terminal (replacing the process on Unix).

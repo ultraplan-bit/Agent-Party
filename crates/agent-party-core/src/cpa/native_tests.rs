@@ -179,7 +179,8 @@ fn find_or_extract_cpa_binary(temp_dir: &std::path::Path) -> Option<PathBuf> {
     let entries = std::fs::read_dir(&bundle_dir).ok()?;
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) == Some("zip") {
+        let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if fname.ends_with(".zip") {
             let file = std::fs::File::open(&path).ok()?;
             let mut archive = zip::ZipArchive::new(file).ok()?;
             for i in 0..archive.len() {
@@ -189,6 +190,47 @@ fn find_or_extract_cpa_binary(temp_dir: &std::path::Path) -> Option<PathBuf> {
                     let out_path = temp_dir.join(std::path::Path::new(&name).file_name().unwrap());
                     let mut out = std::fs::File::create(&out_path).ok()?;
                     std::io::copy(&mut item, &mut out).ok()?;
+                    return Some(out_path);
+                }
+            }
+        } else if fname.ends_with(".tar.gz") {
+            use std::io::Read;
+            let file = std::fs::File::open(&path).ok()?;
+            let mut decoder = flate2::read::GzDecoder::new(file);
+            let mut tar_data = Vec::new();
+            decoder.read_to_end(&mut tar_data).ok()?;
+            let mut offset = 0usize;
+            while offset + 512 <= tar_data.len() {
+                let header = &tar_data[offset..offset + 512];
+                offset += 512;
+                if header.iter().all(|&b| b == 0) {
+                    break;
+                }
+                let name_end = header[..100].iter().position(|&b| b == 0).unwrap_or(100);
+                let name = std::str::from_utf8(&header[..name_end])
+                    .unwrap_or("")
+                    .trim();
+                let size_raw = std::str::from_utf8(&header[124..136])
+                    .unwrap_or("")
+                    .trim_matches(|c: char| c == '\0' || c.is_ascii_whitespace());
+                let size = usize::from_str_radix(size_raw, 8).unwrap_or(0);
+                let padded = (size + 511) & !511;
+                if offset + size > tar_data.len() {
+                    break;
+                }
+                let content = &tar_data[offset..offset + size];
+                offset = offset.saturating_add(padded);
+                if name == "cli-proxy-api" || name.ends_with("/cli-proxy-api") {
+                    let out_path = temp_dir.join("cli-proxy-api");
+                    std::fs::write(&out_path, content).ok()?;
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        let _ = std::fs::set_permissions(
+                            &out_path,
+                            std::fs::Permissions::from_mode(0o755),
+                        );
+                    }
                     return Some(out_path);
                 }
             }
@@ -586,8 +628,10 @@ async fn resident_cpa_routes_custom_model_deepseek_v4_pro_on_boot_without_cpa_po
     glm_provider.connection.default_model = Some("glm-4.7".into());
     db.save_unified_provider(&glm_provider, None).unwrap();
 
-    let mut payload = crate::services::profile::ProfilePayload::default();
-    payload.claude_project_connection = crate::services::profile::ClaudeProjectConnection::Proxy;
+    let mut payload = crate::services::profile::ProfilePayload {
+        claude_project_connection: crate::services::profile::ClaudeProjectConnection::Proxy,
+        ..Default::default()
+    };
     payload.models.claude = Some("deepseek-v4-pro".into());
     db.save_profile(&crate::database::Profile {
         id: "proj-cpa-agg".into(),
@@ -728,8 +772,10 @@ async fn remote_cpa_auto_discovers_access_key_and_deploys_project_profile() {
     // Client-side AppState configured in Remote CPA mode WITHOUT manually entering remote_client_api_key.
     let client_db = Arc::new(Database::memory().unwrap());
     client_db.save_unified_provider(&ds_provider, None).unwrap();
-    let mut payload = crate::services::profile::ProfilePayload::default();
-    payload.claude_project_connection = crate::services::profile::ClaudeProjectConnection::Proxy;
+    let mut payload = crate::services::profile::ProfilePayload {
+        claude_project_connection: crate::services::profile::ClaudeProjectConnection::Proxy,
+        ..Default::default()
+    };
     payload.native_config.claude = Some("{}".into());
     payload.mcp.claude = Some(vec![]);
     payload.skills.claude = Some(vec![]);

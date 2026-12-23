@@ -162,13 +162,7 @@ export const SessionOutline = memo(function SessionOutline({
                       : ""}
                   </span>
                   {/* 人的输入：靠右的小气泡，和正文提问同色 */}
-                  <span
-                    className="line-clamp-2 max-w-[200px] break-words rounded-[10px] rounded-se-[3px] px-2 py-1 text-start text-caption text-fg-1 transition-[filter] group-hover/outline:brightness-110"
-                    style={{
-                      background:
-                        "color-mix(in srgb, var(--reader-accent) 14%, var(--bg-subtle))",
-                    }}
-                  >
+                  <span className="session-question-bubble line-clamp-2 max-w-[200px] break-words rounded-[10px] rounded-se-[3px] px-2 py-1 text-start text-caption text-fg-1 transition-[filter] group-hover/outline:brightness-110">
                     {entry.question || rt("outlineEmptyQuestion")}
                   </span>
                 </button>

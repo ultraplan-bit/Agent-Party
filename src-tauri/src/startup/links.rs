@@ -12,14 +12,27 @@ pub(super) fn register(app: &tauri::App) -> bool {
     {
         #[cfg(target_os = "linux")]
         {
-            // Use Tauri's path API to get correct path (includes app identifier)
-            // tauri-plugin-deep-link writes to: ~/.local/share/com.agentparty.desktop/applications/agent-party-handler.desktop
-            // Only register if .desktop file doesn't exist to avoid overwriting user customizations
-            let should_register = app
+            // tauri-plugin-deep-link writes to `~/.local/share/applications/agent-party-handler.desktop`.
+            // Skip overwriting user customizations unless missing or pointing at a moved/updated AppImage.
+            let desktop_file = app
                 .path()
                 .data_dir()
-                .map(|d| !d.join("applications/agent-party-handler.desktop").exists())
-                .unwrap_or(true);
+                .ok()
+                .map(|d| d.join("applications/agent-party-handler.desktop"));
+            let should_register = match desktop_file {
+                None => true,
+                Some(ref path) if !path.exists() => true,
+                Some(ref path) => {
+                    if let Some(appimage) = std::env::var_os("APPIMAGE").filter(|v| !v.is_empty()) {
+                        let appimage_str = appimage.to_string_lossy();
+                        std::fs::read_to_string(path)
+                            .map(|content| !content.contains(appimage_str.as_ref()))
+                            .unwrap_or(true)
+                    } else {
+                        false
+                    }
+                }
+            };
 
             if should_register {
                 if let Err(e) = app.deep_link().register_all() {

@@ -392,5 +392,146 @@ pub fn install_probe_base_path(
     path
 }
 
+/// Linux AppImage 的 `AppRun` 会把挂载点 (`$APPDIR`) 注入 `PATH`、`LD_LIBRARY_PATH`、
+/// `PYTHONHOME`、`QT_PLUGIN_PATH`、`GDK_BACKEND=x11` 等变量；拉起外部宿主终端/程序前
+/// 必须清理这些污染，否则宿主程序（如 Konsole / GNOME Terminal / 内部 CLI）会载入不匹配的库而崩溃。
+#[cfg(target_os = "linux")]
+pub fn scrub_appimage_env(cmd: &mut std::process::Command) {
+    use std::ffi::{OsStr, OsString};
+    use std::path::{Path, PathBuf};
+
+    let Some(appimage) = std::env::var_os("APPIMAGE").filter(|v| !v.is_empty()) else {
+        return;
+    };
+    let _ = appimage;
+    let Some(appdir) = std::env::var_os("APPDIR").filter(|v| !v.is_empty()) else {
+        return;
+    };
+    let root = PathBuf::from(appdir);
+    if !root.is_absolute() {
+        return;
+    }
+
+    const PATH_LIST_VARS: &[&str] = &[
+        "PATH",
+        "LD_LIBRARY_PATH",
+        "PYTHONPATH",
+        "PERLLIB",
+        "XDG_DATA_DIRS",
+        "GI_TYPELIB_PATH",
+        "GIO_EXTRA_MODULES",
+        "QT_PLUGIN_PATH",
+        "GST_PLUGIN_SYSTEM_PATH",
+        "GST_PLUGIN_SYSTEM_PATH_1_0",
+    ];
+    const FORCED_VARS: &[&str] = &["GDK_BACKEND", "GTK_THEME"];
+    const SINGLE_PATH_VARS: &[&str] = &[
+        "PYTHONHOME",
+        "GTK_DATA_PREFIX",
+        "GTK_EXE_PREFIX",
+        "GTK_PATH",
+        "GTK_IM_MODULE_FILE",
+        "GSETTINGS_SCHEMA_DIR",
+        "GDK_PIXBUF_MODULE_FILE",
+    ];
+
+    fn scrub_path_list(value: &OsStr, root: &Path) -> Option<OsString> {
+        let kept: Vec<PathBuf> = std::env::split_paths(value)
+            .filter(|segment| !segment.as_os_str().is_empty() && !segment.starts_with(root))
+            .collect();
+        if kept.is_empty() {
+            return None;
+        }
+        std::env::join_paths(kept).ok()
+    }
+
+    fn scrub_single_path(value: &OsStr, root: &Path) -> Option<OsString> {
+        (!Path::new(value).starts_with(root)).then(|| value.to_os_string())
+    }
+
+    fn scrub_preload(value: &OsStr, root: &Path) -> Option<OsString> {
+        let from_mount = value
+            .to_string_lossy()
+            .split(|c: char| c == ':' || c.is_whitespace())
+            .filter(|token| !token.is_empty())
+            .any(|token| Path::new(token).starts_with(root));
+        (!from_mount).then(|| value.to_os_string())
+    }
+
+    let mut apply = |key: &str, scrub: fn(&OsStr, &Path) -> Option<OsString>| {
+        let Some(value) = std::env::var_os(key) else {
+            return;
+        };
+        match scrub(&value, &root) {
+            Some(kept) => cmd.env(key, kept),
+            None => cmd.env_remove(key),
+        };
+    };
+
+    for key in PATH_LIST_VARS {
+        apply(key, scrub_path_list);
+    }
+    for key in SINGLE_PATH_VARS {
+        apply(key, scrub_single_path);
+    }
+    apply("LD_PRELOAD", scrub_preload);
+    for key in FORCED_VARS {
+        cmd.env_remove(key);
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn scrub_appimage_env(_cmd: &mut std::process::Command) {}
+
+/// 在当前进程 `PATH`（及登录 shell `PATH`）中查找可执行的宿主命令，不依赖外部 `which`，
+/// 并在 AppImage 环境下自动跳过挂载点 `$APPDIR`。
+#[cfg(target_os = "linux")]
+pub fn find_host_executable_in_path(name: &str) -> Option<std::path::PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+
+    if name.is_empty() {
+        return None;
+    }
+    let is_exec = |p: &Path| {
+        std::fs::metadata(p)
+            .map(|m| m.is_file() && (m.permissions().mode() & 0o111) != 0)
+            .unwrap_or(false)
+    };
+    let as_path = Path::new(name);
+    if as_path.is_absolute() {
+        return is_exec(as_path).then(|| as_path.to_path_buf());
+    }
+
+    let appimage_root = std::env::var_os("APPIMAGE")
+        .filter(|v| !v.is_empty())
+        .and_then(|_| std::env::var_os("APPDIR"))
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute());
+
+    let current = std::env::var("PATH").unwrap_or_default();
+    let combined = match cached_login_shell_path() {
+        Some(login_path) => merge_path_segments(&current, &login_path),
+        None => current,
+    };
+
+    for dir in std::env::split_paths(&combined) {
+        if dir.as_os_str().is_empty() {
+            continue;
+        }
+        if let Some(root) = &appimage_root {
+            if dir.starts_with(root) {
+                continue;
+            }
+        }
+        let candidate = dir.join(name);
+        if is_exec(&candidate) {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests;

@@ -224,15 +224,7 @@ pub async fn launch_session_terminal(
     let cwd = cwd.clone();
     let custom_config = custom_config.clone();
 
-    // Read preferred terminal from global settings
-    let preferred = crate::settings::get_preferred_terminal();
-    // Map global setting terminal names to session terminal names
-    // Global uses "iterm2", session terminal uses "iterm"
-    let target = match preferred.as_deref() {
-        Some("iterm2") => "iterm".to_string(),
-        Some(t) => t.to_string(),
-        None => "terminal".to_string(), // Default to Terminal.app on macOS
-    };
+    let target = resolve_preferred_session_terminal();
 
     tauri::async_runtime::spawn_blocking(move || {
         session_manager::terminal::launch_terminal(
@@ -352,25 +344,28 @@ pub async fn fork_session_in_terminal(
     sourcePath: Option<String>,
     cwd: Option<String>,
 ) -> Result<session_manager::handoff::ForkSessionResult, String> {
-    let command = crate::agent_runtime::native_fork_command(
-        &providerId,
-        &sessionId,
-        sourcePath.as_deref(),
-    )
-    .ok_or_else(|| format!("Native session fork is not supported for {providerId}"))?;
+    let command =
+        crate::agent_runtime::native_fork_command(&providerId, &sessionId, sourcePath.as_deref())
+            .ok_or_else(|| format!("Native session fork is not supported for {providerId}"))?;
 
     let target = resolve_preferred_session_terminal();
     let launch_cmd = command.clone();
     let launch_cwd = cwd.clone();
-    let (terminal_launched, terminal_error) = match tauri::async_runtime::spawn_blocking(move || {
-        session_manager::terminal::launch_terminal(&target, &launch_cmd, launch_cwd.as_deref(), None)
-    })
-    .await
-    {
-        Ok(Ok(())) => (true, None),
-        Ok(Err(e)) => (false, Some(e)),
-        Err(e) => (false, Some(format!("Failed to launch terminal: {e}"))),
-    };
+    let (terminal_launched, terminal_error) =
+        match tauri::async_runtime::spawn_blocking(move || {
+            session_manager::terminal::launch_terminal(
+                &target,
+                &launch_cmd,
+                launch_cwd.as_deref(),
+                None,
+            )
+        })
+        .await
+        {
+            Ok(Ok(())) => (true, None),
+            Ok(Err(e)) => (false, Some(e)),
+            Err(e) => (false, Some(format!("Failed to launch terminal: {e}"))),
+        };
 
     Ok(session_manager::handoff::ForkSessionResult {
         command,
@@ -521,7 +516,8 @@ pub async fn execute_session_handoff(
     };
 
     let mut used_switch_back = switch_back_resume_id.is_some();
-    let mut seed_outcome = seed_session_cancellable(first_params, Some(cancel_rx), |ev| emit(&ev)).await;
+    let mut seed_outcome =
+        seed_session_cancellable(first_params, Some(cancel_rx), |ev| emit(&ev)).await;
 
     // 切回原会话增量续接失败（非用户主动取消）时，自动回退为全量上下文新建目标会话
     if let Err(ref err) = seed_outcome {

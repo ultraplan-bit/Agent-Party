@@ -26,24 +26,35 @@ export interface SessionImageLightboxProps {
   mediaType?: string;
 }
 
-/** 写剪贴板：浏览器普遍只收 image/png，其他格式先经 canvas 转一次 */
+/**
+ * 写剪贴板：浏览器普遍只收 image/png，其他格式先经 canvas 转一次。
+ * 把异步转码封装进 Promise<Blob> 后同步传入 ClipboardItem，避免 Safari/WKWebView
+ * 在 await 之后丢失用户点击手势上下文而抛出 NotAllowedError。
+ */
 const copyImage = async (url: string) => {
-  const blob = await fetch(url).then((response) => response.blob());
-  let png = blob;
-  if (blob.type !== "image/png") {
+  const pngPromise = (async (): Promise<Blob> => {
+    const blob = await fetch(url).then((response) => response.blob());
+    if (blob.type === "image/png") return blob;
     const bitmap = await createImageBitmap(blob);
-    const canvas = document.createElement("canvas");
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
-    png = await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob(
-        (result) => (result ? resolve(result) : reject(new Error("toBlob"))),
-        "image/png",
-      ),
-    );
-  }
-  await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
+      return await new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob(
+          (result) => (result ? resolve(result) : reject(new Error("toBlob"))),
+          "image/png",
+        ),
+      );
+    } finally {
+      bitmap.close?.();
+    }
+  })();
+
+  await navigator.clipboard.write([
+    new ClipboardItem({ "image/png": pngPromise }),
+  ]);
 };
 
 /**

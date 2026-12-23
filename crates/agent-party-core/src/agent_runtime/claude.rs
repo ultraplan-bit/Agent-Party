@@ -189,19 +189,20 @@ where
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("Failed to launch Claude Code CLI: {e}"))?;
+    let mut child = super::spawn_managed_cli(cmd, "Claude Code CLI")?;
 
     let mut stdin = child
+        .inner_mut()
         .stdin
         .take()
         .ok_or_else(|| "Failed to acquire Claude stdin pipe".to_string())?;
     let stdout = child
+        .inner_mut()
         .stdout
         .take()
         .ok_or_else(|| "Failed to acquire Claude stdout pipe".to_string())?;
     let mut stderr = child
+        .inner_mut()
         .stderr
         .take()
         .ok_or_else(|| "Failed to acquire Claude stderr pipe".to_string())?;

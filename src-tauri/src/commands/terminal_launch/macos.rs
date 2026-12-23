@@ -350,8 +350,12 @@ pub(super) fn launch_macos_warp(script_file: &std::path::Path) -> Result<(), Str
     let warp_url = warp_url.to_string();
     cmd.arg(warp_url);
 
-    let output = cmd.output().map_err(|e| format!("启动 Warp 失败: {e}"))?;
+    let output = cmd.output().map_err(|e| {
+        let _ = std::fs::remove_file(second_script_file.path());
+        format!("启动 Warp 失败: {e}")
+    })?;
     if !output.status.success() {
+        let _ = std::fs::remove_file(second_script_file.path());
         let stderr = decode_command_output(&output.stderr);
         return Err(format!(
             "Warp 启动失败 (exit code: {:?}): {}",

@@ -184,21 +184,35 @@ pub(crate) fn path_to_file_url(path: &Path) -> Result<String, AppError> {
     };
     let canonical = fs::canonicalize(&abs).unwrap_or(abs);
     let raw = canonical.to_string_lossy();
-    // 去掉 Windows `\\?\` 逐字前缀，避免 Node/ESM file: URL 解析异常
-    let stripped = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
-    let normalized = stripped.replace('\\', "/");
-    let with_leading = if normalized.starts_with('/') {
+    // 去掉 Windows `\\?\` / `\\?\UNC\` 逐字前缀，避免 Node/ESM file: URL 解析异常
+    let (is_unc, normalized) = if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {
+        (true, unc.replace('\\', "/"))
+    } else if let Some(local) = raw.strip_prefix(r"\\?\") {
+        (false, local.replace('\\', "/"))
+    } else if let Some(unc) = raw.strip_prefix(r"\\") {
+        (true, unc.replace('\\', "/"))
+    } else {
+        (false, raw.replace('\\', "/"))
+    };
+    let with_leading = if is_unc || normalized.starts_with('/') {
         normalized
     } else {
         format!("/{normalized}")
     };
     let mut encoded = String::with_capacity(with_leading.len() + 16);
     encoded.push_str("file://");
-    for byte in with_leading.as_bytes() {
+    let bytes = with_leading.as_bytes();
+    for (idx, byte) in bytes.iter().enumerate() {
+        // 仅保留 Windows 盘符冒号（如 `/C:/...` 中 idx == 2 的 `:`），其余平台路径里的 `:` 按 RFC 3986 编码
+        let is_windows_drive_colon = !is_unc
+            && *byte == b':'
+            && idx == 2
+            && bytes.get(1).is_some_and(u8::is_ascii_alphabetic);
         match *byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' | b':' => {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {
                 encoded.push(*byte as char)
             }
+            b':' if is_windows_drive_colon => encoded.push(':'),
             other => encoded.push_str(&format!("%{other:02X}")),
         }
     }

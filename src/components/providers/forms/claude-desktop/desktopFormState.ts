@@ -11,6 +11,7 @@ import {
   type ClaudeDesktopRoleId,
 } from "@/config/claudeDesktopProviderPresets";
 import { type ClaudeDesktopDefaultRoute } from "@/lib/api/providers";
+import { generateUUID } from "@/utils/uuid";
 export type ClaudeDesktopProviderFormValues = ProviderFormData & {
   presetId?: string;
   presetCategory?: ProviderCategory;
@@ -111,7 +112,7 @@ function fallbackCatalogRouteId(usedRoutes: Set<string>) {
 
 export function createRouteRow(row: RouteRowValues): RouteRow {
   return {
-    rowId: crypto.randomUUID(),
+    rowId: generateUUID(),
     ...row,
   };
 }

@@ -7,6 +7,7 @@ import { useSettings, type SettingsFormState } from "@/hooks/useSettings";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
+import { adaptPathPlaceholder } from "@/lib/platform";
 import { Button } from "@/components/ui/button";
 import { DirectoryInput } from "@/components/settings/DirectorySettings";
 import {
@@ -205,7 +206,10 @@ export function AgentSettingsPanel({ app }: AgentSettingsPanelProps) {
                 ariaLabel={`${APP_DISPLAY_NAME[directoryApp]} ${t("settings.appConfig.configDir")}`}
                 value={settings[DIRECTORY_APP[directoryApp].field]}
                 resolvedValue={resolvedDirs[directoryApp]}
-                placeholder={t(DIRECTORY_APP[directoryApp].placeholderKey)}
+                placeholder={adaptPathPlaceholder(
+                  t(DIRECTORY_APP[directoryApp].placeholderKey),
+                  DIRECTORY_APP[directoryApp].defaultFolder,
+                )}
                 onChange={(value) => updateDirectory(directoryApp, value)}
                 onBrowse={() => browseDirectory(directoryApp)}
                 onReset={() => resetDirectory(directoryApp)}

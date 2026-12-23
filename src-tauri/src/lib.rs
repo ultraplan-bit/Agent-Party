@@ -21,6 +21,8 @@ mod window_fit;
 
 // Re-export pure headless modules from `agent-party-core` so desktop commands,
 // tray, startup, and integration tests keep their module paths intact.
+#[cfg(any(test, feature = "test-hooks"))]
+pub use agent_party_core::test_support;
 pub use agent_party_core::{
     agent_runtime, agy_config, app_config, auto_launch, claude_desktop_config, claude_mcp,
     claude_plugin, codex_config, codex_history, codex_rollout_file, codex_state_db, config,
@@ -31,14 +33,10 @@ pub use agent_party_core::{
     provider, proxy, runtime, services, session_manager, settings, store, sync_utils, tool_runtime,
     usage_events, usage_script, workbuddy_config,
 };
-#[cfg(any(test, feature = "test-hooks"))]
-pub use agent_party_core::test_support;
 
-#[cfg(test)]
-pub(crate) use log_redaction::{
-    error_for_log, redact_url_for_log, redact_url_origin_for_log,
-};
 pub(crate) use log_redaction::url_for_log;
+#[cfg(test)]
+pub(crate) use log_redaction::{error_for_log, redact_url_for_log, redact_url_origin_for_log};
 pub(crate) use shutdown::remove_tray_icon_before_exit;
 use shutdown::window_state_flags;
 #[cfg(test)]
@@ -77,6 +75,7 @@ pub use settings::{update_settings, AppSettings};
 pub use store::AppState;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
+#[cfg(target_os = "windows")]
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Emitter, Manager};
 
@@ -468,16 +467,21 @@ fn initialize_common_config_snippets(state: &store::AppState) {
 // 初始化错误对话框辅助函数
 // ============================================================
 
-/// 检测是否为中文环境
+/// 检测是否为中文环境（优先读取系统 locale，再回退 Unix 环境变量）
 fn is_chinese_locale() -> bool {
+    let is_zh = |locale: &str| {
+        locale
+            .split(['-', '_', '.', '@'])
+            .next()
+            .is_some_and(|language| language.eq_ignore_ascii_case("zh"))
+    };
+    if let Some(locale) = sys_locale::get_locale() {
+        return is_zh(&locale);
+    }
     std::env::var("LANG")
         .or_else(|_| std::env::var("LC_ALL"))
         .or_else(|_| std::env::var("LC_MESSAGES"))
-        .map(|lang| {
-            lang.split(['-', '_', '.', '@'])
-                .next()
-                .is_some_and(|language| language.eq_ignore_ascii_case("zh"))
-        })
+        .map(|lang| is_zh(&lang))
         .unwrap_or(false)
 }
 

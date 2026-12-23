@@ -48,33 +48,10 @@ pub fn host_info_path() -> PathBuf {
 /// Atomically persist `host.json` with restrictive permissions (`0600` on Unix).
 pub fn write_host_info(info: &HostInfo) -> Result<PathBuf, String> {
     let path = host_info_path();
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("创建 host.json 目录失败: {e}"))?;
-    }
     let bytes =
         serde_json::to_vec_pretty(info).map_err(|e| format!("序列化 host.json 失败: {e}"))?;
-
-    let tmp_path = path.with_extension(format!("json.tmp.{}", info.pid));
-    std::fs::write(&tmp_path, &bytes).map_err(|e| format!("写入临时 host.json 失败: {e}"))?;
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&tmp_path, std::fs::Permissions::from_mode(0o600));
-    }
-
-    if let Err(err) = std::fs::rename(&tmp_path, &path) {
-        // On Windows rename over existing file can occasionally fail; fall back to direct write.
-        let _ = std::fs::remove_file(&tmp_path);
-        std::fs::write(&path, &bytes)
-            .map_err(|e| format!("写入 host.json 失败 ({err}; fallback: {e})"))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
-        }
-    }
-
+    crate::config::atomic_write_private(&path, &bytes)
+        .map_err(|e| format!("写入 host.json 失败: {e}"))?;
     Ok(path)
 }
 

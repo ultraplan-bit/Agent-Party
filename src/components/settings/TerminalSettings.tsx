@@ -87,7 +87,12 @@ export function TerminalSelect({
 }: TerminalSettingsProps & { className?: string }) {
   const { t } = useTranslation();
   const terminals = getTerminalOptions();
-  const currentValue = value || getDefaultTerminal();
+  // 跨平台云同步可能带入其他系统的首选终端（如 macOS 的 iterm2 同步到 Windows），
+  // 若不在当前平台可选列表内，回退到当前平台默认值，避免下拉框显示空白。
+  const currentValue =
+    value && terminals.some((item) => item.value === value)
+      ? value
+      : getDefaultTerminal();
 
   return (
     <Select value={currentValue} onValueChange={onChange}>

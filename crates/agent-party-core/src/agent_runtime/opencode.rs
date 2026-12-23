@@ -114,19 +114,20 @@ where
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("Failed to launch OpenCode CLI: {e}"))?;
+    let mut child = super::spawn_managed_cli(cmd, "OpenCode CLI")?;
 
     let mut stdin = child
+        .inner_mut()
         .stdin
         .take()
         .ok_or_else(|| "Failed to acquire OpenCode stdin pipe".to_string())?;
     let stdout = child
+        .inner_mut()
         .stdout
         .take()
         .ok_or_else(|| "Failed to acquire OpenCode stdout pipe".to_string())?;
     let mut stderr = child
+        .inner_mut()
         .stderr
         .take()
         .ok_or_else(|| "Failed to acquire OpenCode stderr pipe".to_string())?;

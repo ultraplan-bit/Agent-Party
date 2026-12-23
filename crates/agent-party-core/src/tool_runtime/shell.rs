@@ -23,12 +23,10 @@ pub fn windows_cmd_double_quote_arg(value: &str) -> String {
 
 /// WSL 未指定 shell 时依次尝试的 flag：交互式初始化（nvm 等写在 rc 里）优先。
 /// 卸载探测（`tool_uninstall`）按同一顺序选 flag，否则两边可能命中不同的安装。
-#[cfg(any(target_os = "windows", test))]
 pub const WSL_AUTO_SHELL_FLAGS: [&str; 3] = ["-lic", "-lc", "-c"];
 
 /// WSL 未指定 shell 时的版本检测命令（由外层 `sh -c` 执行）：在 `$SHELL` 里按
 /// `WSL_AUTO_SHELL_FLAGS` 依次重试，或只用调用方已校验过的 `flag`。
-#[cfg(any(target_os = "windows", test))]
 pub fn wsl_auto_shell_command(payload: &str, flag: Option<&str>) -> String {
     let flags = flag.map_or(WSL_AUTO_SHELL_FLAGS.to_vec(), |flag| vec![flag]);
     let last = flags.len() - 1;

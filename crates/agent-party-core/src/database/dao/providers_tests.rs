@@ -443,11 +443,9 @@ fn unified_library_cpa_gateway_row_is_hidden_and_rejects_library_writes() {
         .is_empty());
     assert!(db.get_all_providers(&AppType::Claude).unwrap().is_empty());
     assert!(db.get_all_providers(&AppType::Pi).unwrap().is_empty());
-    assert_eq!(
-        db.delete_unified_provider(crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID)
-            .unwrap(),
-        false
-    );
+    assert!(!db
+        .delete_unified_provider(crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID)
+        .unwrap());
 
     let unified = UnifiedProvider {
         id: crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID.into(),

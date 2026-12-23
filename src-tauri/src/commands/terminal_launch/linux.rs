@@ -9,7 +9,7 @@ pub(super) fn launch_linux_terminal(script_file: &std::path::Path) -> Result<(),
     let default_terminals = [
         ("gnome-terminal", vec!["--"]),
         ("konsole", vec!["-e"]),
-        ("xfce4-terminal", vec!["-e"]),
+        ("xfce4-terminal", vec!["-x"]),
         ("mate-terminal", vec!["--"]),
         ("lxterminal", vec!["-e"]),
         ("alacritty", vec!["-e"]),
@@ -44,24 +44,20 @@ pub(super) fn launch_linux_terminal(script_file: &std::path::Path) -> Result<(),
     let mut last_error = String::from("未找到可用的终端");
 
     for (terminal, args) in terminals_to_try {
-        // Check if terminal exists in common paths
-        let terminal_exists = std::path::Path::new(&format!("/usr/bin/{}", terminal)).exists()
-            || std::path::Path::new(&format!("/bin/{}", terminal)).exists()
-            || std::path::Path::new(&format!("/usr/local/bin/{}", terminal)).exists()
-            || which_command(terminal);
+        let Some(binary) = resolve_host_terminal(terminal) else {
+            continue;
+        };
 
-        if terminal_exists {
-            let result = Command::new(terminal)
-                .args(&args)
-                .arg("sh")
-                .arg(script_file.to_string_lossy().as_ref())
-                .spawn();
+        let mut cmd = Command::new(&binary);
+        cmd.args(&args)
+            .arg("sh")
+            .arg(script_file.to_string_lossy().as_ref());
+        crate::tool_runtime::environment::scrub_appimage_env(&mut cmd);
 
-            match result {
-                Ok(_) => return Ok(()),
-                Err(e) => {
-                    last_error = format!("执行 {} 失败: {}", terminal, e);
-                }
+        match cmd.spawn() {
+            Ok(_) => return Ok(()),
+            Err(e) => {
+                last_error = format!("执行 {} 失败: {}", terminal, e);
             }
         }
     }
@@ -69,13 +65,16 @@ pub(super) fn launch_linux_terminal(script_file: &std::path::Path) -> Result<(),
     Err(last_error)
 }
 
-/// Check if a command exists using `which`
 #[cfg(target_os = "linux")]
-pub(super) fn which_command(cmd: &str) -> bool {
-    use std::process::Command;
-    Command::new("which")
-        .arg(cmd)
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+fn resolve_host_terminal(terminal: &str) -> Option<std::path::PathBuf> {
+    if let Some(found) = crate::tool_runtime::environment::find_host_executable_in_path(terminal) {
+        return Some(found);
+    }
+    for dir in ["/usr/bin", "/bin", "/usr/local/bin"] {
+        let candidate = std::path::Path::new(dir).join(terminal);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
 }

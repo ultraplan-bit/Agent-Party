@@ -13,6 +13,8 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { WindowControls } from "@/components/shell/WindowControls";
+import { DRAG_REGION_ATTR, DRAG_REGION_STYLE, isWindows } from "@/lib/platform";
 
 const RELEASES_URL = "https://github.com/ultraplan-bit/cc-switch/releases";
 
@@ -134,7 +136,14 @@ export function DatabaseUpgrade({ payload }: DatabaseUpgradeProps) {
   const AccentIcon = accent.Icon;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-surface p-6 text-fg-1">
+    <div className="relative flex min-h-screen items-center justify-center bg-surface p-6 text-fg-1">
+      <div
+        {...DRAG_REGION_ATTR}
+        style={DRAG_REGION_STYLE as React.CSSProperties}
+        className="fixed inset-x-0 top-0 flex h-[52px] items-center justify-end px-4"
+      >
+        {isWindows() && <WindowControls />}
+      </div>
       <div className="w-full max-w-lg space-y-5 rounded-2xl border border-border/60 bg-surface p-7 shadow-xl">
         <div className="flex items-start gap-4">
           <div

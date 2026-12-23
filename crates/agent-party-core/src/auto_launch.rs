@@ -25,7 +25,16 @@ fn get_auto_launch() -> Result<AutoLaunch, AppError> {
     #[cfg(target_os = "macos")]
     let app_path = get_macos_app_bundle_path(&exe_path).unwrap_or(exe_path);
 
-    #[cfg(not(target_os = "macos"))]
+    // Linux AppImage 运行时 `current_exe()` 指向临时挂载点 `/tmp/.mount_...`，重启后会失效；
+    // 优先使用外部持久化路径 `$APPIMAGE`。
+    #[cfg(target_os = "linux")]
+    let app_path = std::env::var_os("APPIMAGE")
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_file())
+        .unwrap_or(exe_path);
+
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     let app_path = exe_path;
 
     // 使用 AutoLaunchBuilder 消除平台差异

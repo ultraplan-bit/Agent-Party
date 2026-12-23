@@ -1,7 +1,9 @@
 import React from "react";
-import { RefreshCw, TriangleAlert } from "lucide-react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { Minus, RefreshCw, TriangleAlert, X } from "lucide-react";
 import i18n from "@/i18n";
 import { reportFrontendError } from "@/lib/frontendLogger";
+import { DRAG_REGION_ATTR, DRAG_REGION_STYLE, isWindows } from "@/lib/platform";
 import { Button } from "@/components/ui/button";
 
 interface FrontendErrorBoundaryState {
@@ -32,7 +34,45 @@ export class FrontendErrorBoundary extends React.Component<
     }
 
     return (
-      <main className="flex min-h-screen items-center justify-center bg-surface p-6 text-fg-1">
+      <main className="relative flex min-h-screen items-center justify-center bg-surface p-6 text-fg-1">
+        <div
+          {...DRAG_REGION_ATTR}
+          style={DRAG_REGION_STYLE as React.CSSProperties}
+          className="fixed inset-x-0 top-0 flex h-[52px] items-center justify-end gap-1 px-4"
+        >
+          {isWindows() && (
+            <>
+              <button
+                type="button"
+                aria-label={i18n.t("header.windowMinimize", {
+                  defaultValue: "最小化",
+                })}
+                onClick={() =>
+                  void getCurrentWindow()
+                    .minimize()
+                    .catch(() => {})
+                }
+                className="flex h-7 w-7 items-center justify-center rounded-control text-fg-2 hover:bg-subtle hover:text-fg-1"
+              >
+                <Minus className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label={i18n.t("header.windowClose", {
+                  defaultValue: "关闭",
+                })}
+                onClick={() =>
+                  void getCurrentWindow()
+                    .close()
+                    .catch(() => {})
+                }
+                className="flex h-7 w-7 items-center justify-center rounded-control text-fg-2 hover:bg-danger hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
+        </div>
         <section
           role="alert"
           className="w-full max-w-md space-y-5 rounded-lg border border-border bg-surface p-6 shadow-sm"

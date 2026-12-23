@@ -1,6 +1,5 @@
 use super::*;
-#[cfg(not(target_os = "windows"))]
-use crate::tool_runtime::discovery::mise_shim_target;
+use crate::tool_runtime::discovery::resolve_mise_shim_install;
 use crate::tool_runtime::discovery::resolve_path_default;
 #[cfg(target_os = "windows")]
 use crate::tool_runtime::discovery::shadowed_by_pathext_sibling;
@@ -288,38 +287,6 @@ fn should_skip_claude_install_probe(
     tool == "claude" && native_claude_selected && is_npm_claude_shim_path(candidate)
 }
 
-/// mise 的 shim 是指向 mise 本体的软链，canonicalize 只能解析到 mise（Homebrew 装的 mise
-/// 还会落进 Cellar 被标成 homebrew），和它调度的 `installs/node/<版本>/bin/<tool>` 算成两处
-/// 安装（#9515）。换成 mise 自己说的真身（入口与真身一起换）再去重；shim 模式下登录 shell
-/// 的默认入口也是 mise 本体，一并换成真身。不是 mise shim 或解析不了时原样返回。
-#[cfg(not(target_os = "windows"))]
-fn resolve_mise_shim_install(
-    tool: &str,
-    tool_path: std::path::PathBuf,
-    real: std::path::PathBuf,
-    path_default: &mut Option<std::path::PathBuf>,
-    deadline: Option<CommandDeadline>,
-) -> (std::path::PathBuf, std::path::PathBuf) {
-    let Some(target) = mise_shim_target(tool, &tool_path, &real, deadline) else {
-        return (tool_path, real);
-    };
-    let target_real = std::fs::canonicalize(&target).unwrap_or_else(|_| target.clone());
-    if path_default.as_ref() == Some(&real) {
-        *path_default = Some(target_real.clone());
-    }
-    (target, target_real)
-}
-
-#[cfg(target_os = "windows")]
-fn resolve_mise_shim_install(
-    _tool: &str,
-    tool_path: std::path::PathBuf,
-    real: std::path::PathBuf,
-    _path_default: &mut Option<std::path::PathBuf>,
-    _deadline: Option<CommandDeadline>,
-) -> (std::path::PathBuf, std::path::PathBuf) {
-    (tool_path, real)
-}
 /// 从枚举结果里取"命令行实际命中的那处"：优先 `is_path_default`；否则（解析不到
 /// PATH 默认、但只有一处）取唯一那处；多处且无默认标记 → None（无从锚定）。
 ///

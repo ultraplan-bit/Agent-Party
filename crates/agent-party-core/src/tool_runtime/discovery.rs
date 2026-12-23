@@ -399,7 +399,6 @@ pub fn is_native_claude_executable_path(path: &Path) -> bool {
 /// platform package is missing, leaving the text stub in place. Executing that
 /// stub via `claude.cmd` makes Windows report a misleading OS incompatibility
 /// error instead of the missing native binary.
-#[cfg(any(target_os = "windows", test))]
 pub fn claude_npm_placeholder_binary(entry_path: &Path) -> Option<std::path::PathBuf> {
     use std::io::Read;
 
@@ -432,7 +431,6 @@ pub fn claude_npm_placeholder_binary(entry_path: &Path) -> Option<std::path::Pat
         .then_some(candidate)
 }
 
-#[cfg(any(target_os = "windows", test))]
 pub fn claude_npm_placeholder_diagnostic(stub_path: &Path) -> String {
     format!(
         "Claude Code native binary was not installed ({} is still the npm text placeholder; the optional platform package @anthropic-ai/claude-code-win32-* failed to download or postinstall did not run). Uninstall and reinstall Claude Code.",
@@ -583,6 +581,39 @@ pub fn mise_shim_target(
     let raw = decode_command_output(&out.stdout);
     let target = std::path::PathBuf::from(first_abs_path_line(&raw)?);
     target.is_file().then_some(target)
+}
+
+/// mise 的 shim 是指向 mise 本体的软链，canonicalize 只能解析到 mise（Homebrew 装的 mise
+/// 还会落进 Cellar 被标成 homebrew），和它调度的 `installs/node/<版本>/bin/<tool>` 算成两处
+/// 安装（#9515）。换成 mise 自己说的真身（入口与真身一起换）再去重；shim 模式下登录 shell
+/// 的默认入口也是 mise 本体，一并换成真身。不是 mise shim 或解析不了时原样返回。
+#[cfg(not(target_os = "windows"))]
+pub fn resolve_mise_shim_install(
+    tool: &str,
+    tool_path: std::path::PathBuf,
+    real: std::path::PathBuf,
+    path_default: &mut Option<std::path::PathBuf>,
+    deadline: Option<CommandDeadline>,
+) -> (std::path::PathBuf, std::path::PathBuf) {
+    let Some(target) = mise_shim_target(tool, &tool_path, &real, deadline) else {
+        return (tool_path, real);
+    };
+    let target_real = std::fs::canonicalize(&target).unwrap_or_else(|_| target.clone());
+    if path_default.as_ref() == Some(&real) {
+        *path_default = Some(target_real.clone());
+    }
+    (target, target_real)
+}
+
+#[cfg(target_os = "windows")]
+pub fn resolve_mise_shim_install(
+    _tool: &str,
+    tool_path: std::path::PathBuf,
+    real: std::path::PathBuf,
+    _path_default: &mut Option<std::path::PathBuf>,
+    _deadline: Option<CommandDeadline>,
+) -> (std::path::PathBuf, std::path::PathBuf) {
+    (tool_path, real)
 }
 
 #[cfg(test)]

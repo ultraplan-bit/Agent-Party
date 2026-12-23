@@ -4,6 +4,7 @@ import { toast } from "@/lib/toast";
 import { settingsApi } from "@/lib/api";
 import type { ToolInstallation } from "@/lib/api/settings";
 import { extractErrorMessage } from "@/utils/errorUtils";
+import { copyText } from "@/lib/clipboard";
 import { isUpdateAvailable } from "@/lib/version";
 import {
   ToolVersion,
@@ -273,7 +274,7 @@ export function useToolInventory(
 
   const handleCopyInstallCommands = useCallback(async () => {
     try {
-      await navigator.clipboard.writeText(ONE_CLICK_INSTALL_COMMANDS);
+      await copyText(ONE_CLICK_INSTALL_COMMANDS);
       toast.success(t("settings.installCommandsCopied"), { closeButton: true });
     } catch (error) {
       console.error(

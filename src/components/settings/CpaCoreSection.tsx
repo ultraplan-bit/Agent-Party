@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { copyText } from "@/lib/clipboard";
 import {
   AlertTriangle,
   ArrowUpCircle,
@@ -299,7 +300,11 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
   };
 
   const handleCancelInstall = async () => {
-    if (cancellingInstall || !installTask?.running || !installTask.cancellable) {
+    if (
+      cancellingInstall ||
+      !installTask?.running ||
+      !installTask.cancellable
+    ) {
       return;
     }
     setCancellingInstall(true);
@@ -464,7 +469,7 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
   const handleCopyText = async (text: string) => {
     if (!text) return;
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       toast.success(t("common.success"));
     } catch {
       toast.error(t("common.error"));
@@ -936,30 +941,31 @@ export function CpaCoreSection({ onOpenLogs }: CpaCoreSectionProps = {}) {
                               defaultValue: "检查更新",
                             })}
                       </Button>
-                      {latestInfo && (!installed || latestInfo.updateAvailable) && (
-                        <Button
-                          type="button"
-                          variant="solid"
-                          size="compact"
-                          disabled={busy || checkLatest.isPending}
-                          onClick={() =>
-                            void handleInstallCoreVersion(latestInfo.version)
-                          }
-                        >
-                          <ArrowUpCircle className="h-3.5 w-3.5" />
-                          {t(
-                            installed
-                              ? "cpaCore.update.installLatest"
-                              : "cpaCore.update.installMissing",
-                            {
-                              version: latestInfo.version,
-                              defaultValue: installed
-                                ? `更新至 v${latestInfo.version}`
-                                : `安装 v${latestInfo.version}`,
-                            },
-                          )}
-                        </Button>
-                      )}
+                      {latestInfo &&
+                        (!installed || latestInfo.updateAvailable) && (
+                          <Button
+                            type="button"
+                            variant="solid"
+                            size="compact"
+                            disabled={busy || checkLatest.isPending}
+                            onClick={() =>
+                              void handleInstallCoreVersion(latestInfo.version)
+                            }
+                          >
+                            <ArrowUpCircle className="h-3.5 w-3.5" />
+                            {t(
+                              installed
+                                ? "cpaCore.update.installLatest"
+                                : "cpaCore.update.installMissing",
+                              {
+                                version: latestInfo.version,
+                                defaultValue: installed
+                                  ? `更新至 v${latestInfo.version}`
+                                  : `安装 v${latestInfo.version}`,
+                              },
+                            )}
+                          </Button>
+                        )}
                       <Button
                         type="button"
                         variant={versionDialogOpen ? "neutral" : "quiet"}

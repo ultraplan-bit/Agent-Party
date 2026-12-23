@@ -68,25 +68,61 @@ pub fn remove_kimi_agent_file(root: &Path) {
 pub fn resolve_real_binary(cmd: &str) -> Option<PathBuf> {
     let own = fs::canonicalize(shim_dir()).unwrap_or_else(|_| shim_dir());
     let own_norm = normalize_path_key(&own);
-    let path_env = std::env::var_os("PATH")?;
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Some(path_env) = std::env::var_os("PATH") {
+        dirs.extend(std::env::split_paths(&path_env));
+    }
+    #[cfg(not(windows))]
+    {
+        // macOS / Linux GUI 进程继承的 PATH 很窄（如 launchd 仅有 /usr/bin:/bin），
+        // 补入登录 shell PATH 与常见安装目录，确保图形界面内启用 Shim 也能找到真实 CLI。
+        if !cfg!(test) {
+            if let Some(login_path) = crate::tool_runtime::environment::cached_login_shell_path() {
+                dirs.extend(std::env::split_paths(&login_path));
+            }
+            dirs.extend(crate::tool_runtime::search_paths::build_tool_search_paths(
+                cmd,
+            ));
+        }
+    }
+    // Windows 上 npm 等包管理器会在同目录同时放置 `.cmd` 与 `.ps1`；
+    // `.cmd` 可被 PowerShell / cmd.exe / Git Bash 通用调用，而 `.ps1` 无法被 `cmd /C call` 或 `sh exec` 执行，
+    // 因此必须优先匹配 `.cmd`/`.bat`，最后再兜底 `.ps1`。
     let exts: &[&str] = if cfg!(windows) {
-        &[".exe", ".ps1", ".cmd", ".bat"]
+        &[".exe", ".cmd", ".bat", ".ps1"]
     } else {
         &[""]
     };
-    for dir in std::env::split_paths(&path_env) {
+    for dir in dirs {
+        if dir.as_os_str().is_empty() {
+            continue;
+        }
         let dir_canon = fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone());
         if normalize_path_key(&dir_canon) == own_norm {
             continue;
         }
         for ext in exts {
             let candidate = dir.join(format!("{cmd}{ext}"));
-            if candidate.is_file() {
+            if is_executable_file(&candidate) {
                 return Some(candidate);
             }
         }
     }
     None
+}
+
+fn is_executable_file(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::metadata(path)
+            .map(|m| m.is_file() && (m.permissions().mode() & 0o111) != 0)
+            .unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    {
+        path.is_file()
+    }
 }
 
 fn normalize_path_key(path: &Path) -> String {
@@ -199,7 +235,7 @@ fn install_shim(root: &Path, cmd: &str) -> Result<(), AppError> {
         write_owned_file(root, &ps1_path, &ps1_content)?;
         write_owned_file(root, &cmd_path, &cmd_content)?;
         write_owned_file(root, &sh_path, &sh_content)?;
-        ensure_windows_user_path(&dir)?;
+        ensure_user_path(&dir)?;
     } else {
         let sh_path = dir.join(cmd);
         ensure_not_foreign(&sh_path)?;
@@ -211,6 +247,7 @@ fn install_shim(root: &Path, cmd: &str) -> Result<(), AppError> {
             let perms = fs::Permissions::from_mode(0o755);
             fs::set_permissions(&sh_path, perms).map_err(|err| AppError::io(&sh_path, err))?;
         }
+        ensure_user_path(&dir)?;
     }
 
     Ok(())
@@ -250,7 +287,7 @@ fn uninstall_shim(root: &Path, cmd: &str) -> Result<(), AppError> {
     }
     // 如果 shim 目录里不再有任何我们托管的 shim，清理用户 PATH 项
     if !has_any_owned_shim(&dir) {
-        let _ = remove_windows_user_path(&dir);
+        let _ = remove_user_path(&dir);
     }
     Ok(())
 }
@@ -455,7 +492,7 @@ exec \"$REAL\" \"$@\"\n"
 }
 
 #[cfg(windows)]
-fn ensure_windows_user_path(dir: &Path) -> Result<(), AppError> {
+fn ensure_user_path(dir: &Path) -> Result<(), AppError> {
     if cfg!(test) {
         return Ok(());
     }
@@ -487,12 +524,115 @@ $filtered = @($dir) + @($parts | Where-Object {{ try {{ (& $norm $_) -ne $target
 }
 
 #[cfg(not(windows))]
-fn ensure_windows_user_path(_dir: &Path) -> Result<(), AppError> {
+const UNIX_PATH_BLOCK_START: &str = "# >>> agent-party prompt shim >>>";
+#[cfg(not(windows))]
+const UNIX_PATH_BLOCK_END: &str = "# <<< agent-party prompt shim <<<";
+
+#[cfg(not(windows))]
+fn unix_shell_rc_targets() -> Vec<(PathBuf, bool)> {
+    let home = crate::config::get_home_dir();
+    let shell_name = std::env::var("SHELL")
+        .ok()
+        .and_then(|s| s.rsplit('/').next().map(|n| n.to_string()))
+        .unwrap_or_default();
+    let mut targets: Vec<(PathBuf, bool)> = Vec::new();
+    let mut push_unique = |path: PathBuf, is_fish: bool| {
+        if !targets.iter().any(|(existing, _)| existing == &path) {
+            targets.push((path, is_fish));
+        }
+    };
+
+    // 按当前默认 shell 确定主配置文件（即使尚不存在也会创建）
+    match shell_name.as_str() {
+        "zsh" => push_unique(home.join(".zshrc"), false),
+        "bash" => {
+            if home.join(".bashrc").exists() {
+                push_unique(home.join(".bashrc"), false);
+            } else if home.join(".bash_profile").exists() {
+                push_unique(home.join(".bash_profile"), false);
+            } else {
+                push_unique(home.join(".bashrc"), false);
+            }
+        }
+        "fish" => push_unique(home.join(".config").join("fish").join("config.fish"), true),
+        _ => {
+            if cfg!(target_os = "macos") {
+                push_unique(home.join(".zshrc"), false);
+            } else {
+                push_unique(home.join(".profile"), false);
+            }
+        }
+    }
+
+    // 同时更新用户已经存在的其他常见 shell rc，确保切换 shell 时也生效
+    for (candidate, is_fish) in [
+        (home.join(".zshrc"), false),
+        (home.join(".bashrc"), false),
+        (home.join(".profile"), false),
+        (home.join(".config").join("fish").join("config.fish"), true),
+    ] {
+        if candidate.exists() {
+            push_unique(candidate, is_fish);
+        }
+    }
+    targets
+}
+
+#[cfg(not(windows))]
+fn strip_unix_path_block(content: &str) -> String {
+    let mut out = String::with_capacity(content.len());
+    let mut skipping = false;
+    for line in content.split_inclusive('\n') {
+        let trimmed = line.trim_end_matches(['\r', '\n']);
+        if trimmed == UNIX_PATH_BLOCK_START {
+            skipping = true;
+            continue;
+        }
+        if skipping {
+            if trimmed == UNIX_PATH_BLOCK_END {
+                skipping = false;
+            }
+            continue;
+        }
+        out.push_str(line);
+    }
+    out
+}
+
+#[cfg(not(windows))]
+fn ensure_user_path(dir: &Path) -> Result<(), AppError> {
+    if cfg!(test) {
+        return Ok(());
+    }
+    let dir_str = dir.to_string_lossy();
+    let sh_block = format!(
+        "{UNIX_PATH_BLOCK_START}\nexport PATH=\"{}:$PATH\"\n{UNIX_PATH_BLOCK_END}\n",
+        dir_str.replace('"', "\\\"")
+    );
+    let fish_block = format!(
+        "{UNIX_PATH_BLOCK_START}\nfish_add_path --prepend '{}'\n{UNIX_PATH_BLOCK_END}\n",
+        sh_single_quote(&dir_str)
+    );
+    for (rc_path, is_fish) in unix_shell_rc_targets() {
+        let existing = fs::read_to_string(&rc_path).unwrap_or_default();
+        let cleaned = strip_unix_path_block(&existing);
+        let mut updated = cleaned;
+        if !updated.is_empty() && !updated.ends_with('\n') {
+            updated.push('\n');
+        }
+        updated.push_str(if is_fish { &fish_block } else { &sh_block });
+        if updated != existing {
+            if let Some(parent) = rc_path.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            atomic_write(&rc_path, updated.as_bytes())?;
+        }
+    }
     Ok(())
 }
 
 #[cfg(windows)]
-fn remove_windows_user_path(dir: &Path) -> Result<(), AppError> {
+fn remove_user_path(dir: &Path) -> Result<(), AppError> {
     if cfg!(test) {
         return Ok(());
     }
@@ -517,7 +657,32 @@ if ($left.Count -eq $parts.Count -or $left.Count -eq 0) {{ exit 0 }}; \
 }
 
 #[cfg(not(windows))]
-fn remove_windows_user_path(_dir: &Path) -> Result<(), AppError> {
+fn remove_user_path(_dir: &Path) -> Result<(), AppError> {
+    if cfg!(test) {
+        return Ok(());
+    }
+    let home = crate::config::get_home_dir();
+    for rc_path in [
+        home.join(".zshrc"),
+        home.join(".bashrc"),
+        home.join(".bash_profile"),
+        home.join(".profile"),
+        home.join(".config").join("fish").join("config.fish"),
+    ] {
+        if !rc_path.is_file() {
+            continue;
+        }
+        let Ok(existing) = fs::read_to_string(&rc_path) else {
+            continue;
+        };
+        if !existing.contains(UNIX_PATH_BLOCK_START) {
+            continue;
+        }
+        let cleaned = strip_unix_path_block(&existing);
+        if cleaned != existing {
+            let _ = atomic_write(&rc_path, cleaned.as_bytes());
+        }
+    }
     Ok(())
 }
 

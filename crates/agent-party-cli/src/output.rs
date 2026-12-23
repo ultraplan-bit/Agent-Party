@@ -324,6 +324,11 @@ pub fn shell_quote_sh(val: &str) -> String {
     format!("'{}'", val.replace('\'', "'\\''"))
 }
 
+/// Shell-quote an argument for fish (`'...'`, escaping `\` and `'`).
+pub fn shell_quote_fish(val: &str) -> String {
+    format!("'{}'", val.replace('\\', "\\\\").replace('\'', "\\'"))
+}
+
 /// Shell-quote an argument for PowerShell (`'...'`).
 pub fn shell_quote_pwsh(val: &str) -> String {
     format!("'{}'", val.replace('\'', "''"))
@@ -362,5 +367,11 @@ mod tests {
         assert_eq!(parse_app_type("cx").unwrap(), AppType::Codex);
         assert_eq!(parse_app_type("oc").unwrap(), AppType::OpenCode);
         assert!(parse_app_type("nonexistent").is_err());
+    }
+
+    #[test]
+    fn shell_quote_fish_escapes_backslashes_and_single_quotes() {
+        assert_eq!(shell_quote_fish(r"C:\foo\bar's\"), r"'C:\\foo\\bar\'s\\'");
+        assert_eq!(shell_quote_fish("plain-value"), "'plain-value'");
     }
 }

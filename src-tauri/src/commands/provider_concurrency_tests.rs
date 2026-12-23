@@ -65,8 +65,10 @@ fn native_provider_lists_wait_for_mutations_before_reading_snapshots() {
     }
 }
 
-/// Pause a real list after it has read native and database snapshots. A FIFO
-/// makes the nickname-file read wait without adding hooks to production code.
+/// Pause a real list while it is reading the native Kimi config file. A POSIX FIFO
+/// blocks the native-file read without adding hooks to production code, and is then
+/// atomically replaced with a regular file before releasing the reader so the queued
+/// deletion updates the regular file cleanly once the list finishes.
 #[cfg(unix)]
 #[test]
 #[serial_test::serial]
@@ -76,6 +78,9 @@ fn deleting_during_native_list_refresh_does_not_resurrect_the_provider() {
     use std::os::unix::fs::OpenOptionsExt;
     use std::time::Instant;
 
+    const NATIVE_KIMI_CONFIG: &str =
+        "[providers.deleted]\ntype = 'openai'\nbase_url = 'https://example.invalid/v1'\napi_key = 'test'\n";
+
     let _home = TestHome::new();
     let db = Arc::new(Database::memory().unwrap());
     let app = tauri::test::mock_builder()
@@ -84,11 +89,6 @@ fn deleting_during_native_list_refresh_does_not_resurrect_the_provider() {
         .unwrap();
     let native_file = crate::kimi_config::config_path();
     std::fs::create_dir_all(native_file.parent().unwrap()).unwrap();
-    std::fs::write(
-        &native_file,
-        "[providers.deleted]\ntype = 'openai'\nbase_url = 'https://example.invalid/v1'\napi_key = 'test'\n",
-    )
-    .unwrap();
     db.save_provider(
         &AppType::Kimi,
         &Provider::with_id(
@@ -99,9 +99,7 @@ fn deleting_during_native_list_refresh_does_not_resurrect_the_provider() {
         ),
     )
     .unwrap();
-    let nickname_file = crate::config::get_app_config_dir().join("kimi_accounts.json");
-    std::fs::create_dir_all(nickname_file.parent().unwrap()).unwrap();
-    let fifo = std::ffi::CString::new(nickname_file.as_os_str().as_bytes()).unwrap();
+    let fifo = std::ffi::CString::new(native_file.as_os_str().as_bytes()).unwrap();
     // SAFETY: fifo is a live, NUL-terminated path in this test's temporary directory.
     assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
 
@@ -114,7 +112,7 @@ fn deleting_during_native_list_refresh_does_not_resurrect_the_provider() {
         match std::fs::OpenOptions::new()
             .write(true)
             .custom_flags(libc::O_NONBLOCK)
-            .open(&nickname_file)
+            .open(&native_file)
         {
             Ok(writer) => break writer,
             Err(error)
@@ -122,7 +120,7 @@ fn deleting_during_native_list_refresh_does_not_resurrect_the_provider() {
             {
                 std::thread::sleep(Duration::from_millis(1));
             }
-            Err(error) => panic!("list did not reach its nickname read: {error}"),
+            Err(error) => panic!("list did not reach its native config read: {error}"),
         }
     };
 
@@ -134,8 +132,15 @@ fn deleting_during_native_list_refresh_does_not_resurrect_the_provider() {
     let early_delete = tauri::async_runtime::block_on(async {
         tokio::time::timeout(Duration::from_millis(200), deleting.as_mut()).await
     });
+    // Replace the FIFO path with a regular file before releasing the reader: the in-flight
+    // reader already holds the FIFO inode open, while the queued delete_provider will open
+    // the new regular file at `native_file` once it acquires the lock.
+    let regular_tmp = native_file.with_extension("toml.regular");
+    std::fs::write(&regular_tmp, NATIVE_KIMI_CONFIG).unwrap();
+    std::fs::rename(&regular_tmp, &native_file).unwrap();
+
     // Always release the list before asserting, even if deletion ran too early.
-    writer.write_all(b"{}").unwrap();
+    writer.write_all(NATIVE_KIMI_CONFIG.as_bytes()).unwrap();
     drop(writer);
     tauri::async_runtime::block_on(async {
         tokio::time::timeout(Duration::from_secs(5), listing)
@@ -163,8 +168,6 @@ fn deleting_during_native_list_refresh_does_not_resurrect_the_provider() {
     assert!(!std::fs::read_to_string(&native_file)
         .unwrap()
         .contains("deleted"));
-    std::fs::remove_file(&nickname_file).unwrap();
-    std::fs::write(&nickname_file, "{}").unwrap();
     let refreshed =
         tauri::async_runtime::block_on(super::get_providers(app.state(), "kimi".into())).unwrap();
     assert!(!refreshed.contains_key("deleted"));

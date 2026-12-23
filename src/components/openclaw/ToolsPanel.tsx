@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { useOpenClawTools, useSaveOpenClawTools } from "@/hooks/useOpenClaw";
 import { extractErrorMessage } from "@/utils/errorUtils";
+import { generateUUID } from "@/utils/uuid";
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { Input } from "@/components/ui/input";
@@ -45,13 +46,13 @@ const ToolsPanel: React.FC = () => {
       setConfig(toolsData);
       setAllowList(
         (toolsData.allow ?? []).map((value) => ({
-          id: crypto.randomUUID(),
+          id: generateUUID(),
           value,
         })),
       );
       setDenyList(
         (toolsData.deny ?? []).map((value) => ({
-          id: crypto.randomUUID(),
+          id: generateUUID(),
           value,
         })),
       );
@@ -217,7 +218,7 @@ const ToolsPanel: React.FC = () => {
             onClick={() =>
               setAllowList((prev) => [
                 ...prev,
-                { id: crypto.randomUUID(), value: "" },
+                { id: generateUUID(), value: "" },
               ])
             }
           >
@@ -259,7 +260,7 @@ const ToolsPanel: React.FC = () => {
             onClick={() =>
               setDenyList((prev) => [
                 ...prev,
-                { id: crypto.randomUUID(), value: "" },
+                { id: generateUUID(), value: "" },
               ])
             }
           >

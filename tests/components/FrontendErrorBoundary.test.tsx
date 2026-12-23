@@ -4,7 +4,7 @@ vi.mock("@/lib/frontendLogger", () => ({
   reportFrontendError,
 }));
 
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { FrontendErrorBoundary } from "@/components/FrontendErrorBoundary";
 
 function ThrowingChild(): React.ReactNode {
@@ -23,8 +23,9 @@ describe("FrontendErrorBoundary", () => {
       </FrontendErrorBoundary>,
     );
 
-    expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(screen.getByRole("button")).toBeInTheDocument();
+    const alert = screen.getByRole("alert");
+    expect(alert).toBeInTheDocument();
+    expect(within(alert).getByRole("button")).toBeInTheDocument();
     expect(reportFrontendError).toHaveBeenCalledWith(
       "react.error_boundary",
       expect.objectContaining({ message: "sensitive render failure" }),

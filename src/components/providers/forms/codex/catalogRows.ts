@@ -1,12 +1,13 @@
 import { arrayMove } from "@dnd-kit/sortable";
 import type { CodexCatalogModel } from "@/types";
+import { generateUUID } from "@/utils/uuid";
 export type CodexCatalogRow = CodexCatalogModel & { rowId: string };
 
 export function createCatalogRow(
   seed?: Partial<CodexCatalogModel>,
 ): CodexCatalogRow {
   return {
-    rowId: crypto.randomUUID(),
+    rowId: generateUUID(),
     model: seed?.model ?? "",
     displayName: seed?.displayName ?? "",
     contextWindow: seed?.contextWindow ?? "",

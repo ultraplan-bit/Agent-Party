@@ -523,7 +523,13 @@ export function UnifiedProviderForm({
         const form = formRef.current;
         if (!form || form.offsetParent === null) return;
         event.preventDefault();
-        form.requestSubmit();
+        if (typeof form.requestSubmit === "function") {
+          form.requestSubmit();
+        } else {
+          form.dispatchEvent(
+            new Event("submit", { bubbles: true, cancelable: true }),
+          );
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);

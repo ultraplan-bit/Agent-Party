@@ -19,6 +19,7 @@ import {
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { SURFACE_CARD_CLASS, WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
+import { adaptPathPlaceholder } from "@/lib/platform";
 import { useTranslation } from "react-i18next";
 import {
   Dialog,
@@ -288,7 +289,10 @@ export function SettingsPage({
                     label=""
                     value={appConfigDir}
                     resolvedValue={resolvedDirs.appConfig}
-                    placeholder={t("settings.browsePlaceholderApp")}
+                    placeholder={adaptPathPlaceholder(
+                      t("settings.browsePlaceholderApp"),
+                      ".agent-party",
+                    )}
                     onChange={updateAppConfigDir}
                     onBrowse={browseAppConfigDir}
                     onReset={resetAppConfigDir}

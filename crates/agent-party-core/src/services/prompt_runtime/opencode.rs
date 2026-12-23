@@ -23,18 +23,43 @@ pub(crate) fn v2_plugin_file() -> PathBuf {
     plugins_dir().join(V2_PLUGIN_FILENAME)
 }
 
-/// 粗略探测本机是否安装了 OpenCode v2（PATH 中存在 `opencode2` 或已有 v2 插件目录）。
+/// 粗略探测本机是否安装了 OpenCode v2（PATH / 登录 shell PATH / 常见安装目录中存在 `opencode2`）。
 fn has_opencode_v2() -> bool {
-    let exe = if cfg!(windows) {
-        "opencode2.exe"
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Some(path_env) = std::env::var_os("PATH") {
+        dirs.extend(std::env::split_paths(&path_env));
+    }
+    #[cfg(not(windows))]
+    {
+        if !cfg!(test) {
+            if let Some(login_path) = crate::tool_runtime::environment::cached_login_shell_path() {
+                dirs.extend(std::env::split_paths(&login_path));
+            }
+            dirs.extend(crate::tool_runtime::search_paths::build_tool_search_paths(
+                "opencode",
+            ));
+        }
+    }
+    let exts: &[&str] = if cfg!(windows) {
+        &[".exe", ".cmd", ".ps1"]
     } else {
-        "opencode2"
+        &[""]
     };
-    let path_env = std::env::var_os("PATH").unwrap_or_default();
-    std::env::split_paths(&path_env).any(|dir| {
-        dir.join(exe).exists()
-            || (cfg!(windows)
-                && (dir.join("opencode2.cmd").exists() || dir.join("opencode2.ps1").exists()))
+    dirs.into_iter().any(|dir| {
+        exts.iter().any(|ext| {
+            let candidate = dir.join(format!("opencode2{ext}"));
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::metadata(&candidate)
+                    .map(|m| m.is_file() && (m.permissions().mode() & 0o111) != 0)
+                    .unwrap_or(false)
+            }
+            #[cfg(not(unix))]
+            {
+                candidate.is_file()
+            }
+        })
     })
 }
 

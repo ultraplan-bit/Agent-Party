@@ -5,7 +5,11 @@ import { ChevronLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
-import { AppPageHeader } from "@/components/shell/AppPageHeader";
+import {
+  AppPageHeader,
+  ModalDragStrip,
+  WindowControlsContext,
+} from "@/components/shell/AppPageHeader";
 import { isTextEditableTarget } from "@/utils/domUtils";
 import { useUnsavedChangesTracker } from "@/lib/unsavedChanges";
 import { cn } from "@/lib/utils";
@@ -298,36 +302,64 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
           )}
         >
           <DialogPortalContainerContext.Provider value={dialogPortalContainer}>
+            {isDialog && <ModalDragStrip />}
             <div
               className={cn(
-                "flex min-h-0 flex-col",
+                "relative flex min-h-0 flex-col",
                 isDialog
                   ? "max-h-[85vh] w-[90vw] max-w-[860px] overflow-hidden rounded-dialog border border-black/[0.08] bg-surface shadow-v7-lg dark:border-white/[0.11]"
                   : "h-full w-full",
               )}
             >
-              <AppPageHeader
-                variant="app"
-                title={title}
-                truncateTitle
-                subtitle={subtitle}
-                actions={actions}
-                leading={
-                  <HoverTip content={backLabel ?? t("common.back")}>
-                    <Button
-                      type="button"
-                      variant="quiet"
-                      size="icon-compact"
-                      className="h-8 w-8"
-                      onClick={onClose}
-                      aria-label={backLabel ?? t("common.back")}
-                    >
-                      <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
-                    </Button>
-                  </HoverTip>
-                }
-                className={isDialog ? "rounded-t-dialog bg-surface" : undefined}
-              />
+              {isDialog ? (
+                <WindowControlsContext.Provider value={null}>
+                  <AppPageHeader
+                    variant="app"
+                    title={title}
+                    truncateTitle
+                    subtitle={subtitle}
+                    actions={actions}
+                    disableDrag
+                    leading={
+                      <HoverTip content={backLabel ?? t("common.back")}>
+                        <Button
+                          type="button"
+                          variant="quiet"
+                          size="icon-compact"
+                          className="h-8 w-8"
+                          onClick={onClose}
+                          aria-label={backLabel ?? t("common.back")}
+                        >
+                          <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
+                        </Button>
+                      </HoverTip>
+                    }
+                    className="rounded-t-dialog bg-surface"
+                  />
+                </WindowControlsContext.Provider>
+              ) : (
+                <AppPageHeader
+                  variant="app"
+                  title={title}
+                  truncateTitle
+                  subtitle={subtitle}
+                  actions={actions}
+                  leading={
+                    <HoverTip content={backLabel ?? t("common.back")}>
+                      <Button
+                        type="button"
+                        variant="quiet"
+                        size="icon-compact"
+                        className="h-8 w-8"
+                        onClick={onClose}
+                        aria-label={backLabel ?? t("common.back")}
+                      >
+                        <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
+                      </Button>
+                    </HoverTip>
+                  }
+                />
+              )}
 
               <div className="min-h-0 flex-1 overflow-y-auto scroll-stable">
                 <div

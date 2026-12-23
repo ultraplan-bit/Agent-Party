@@ -272,7 +272,15 @@ pub(crate) fn build_async_cli_command(
             let shell_path = windows_shell_compatible_path(tool_path);
             let quoted_args = args
                 .iter()
-                .map(|arg| windows_cmd_double_quote_arg(arg))
+                .map(|arg| {
+                    // `cmd /C call` performs percent expansion even inside double quotes.
+                    let escaped = if arg.contains('%') {
+                        arg.replace('%', "%%")
+                    } else {
+                        arg.clone()
+                    };
+                    windows_cmd_double_quote_arg(&escaped)
+                })
                 .collect::<Vec<_>>()
                 .join(" ");
             let line = format!(
@@ -307,13 +315,13 @@ pub(crate) fn build_async_cli_command(
 
     #[cfg(not(target_os = "windows"))]
     let mut cmd = {
-        use crate::tool_runtime::environment::{login_shell_path, merge_path_segments};
+        use crate::tool_runtime::environment::{cached_login_shell_path, merge_path_segments};
 
         let mut c = Command::new(tool_path);
         c.args(args);
         let current = std::env::var("PATH").unwrap_or_default();
-        if let Some(login_path) = login_shell_path() {
-            c.env("PATH", merge_path_segments(&[&current, &login_path]));
+        if let Some(login_path) = cached_login_shell_path() {
+            c.env("PATH", merge_path_segments(&login_path, &current));
         }
         c
     };
@@ -323,6 +331,14 @@ pub(crate) fn build_async_cli_command(
     }
     cmd.kill_on_drop(true);
     cmd
+}
+
+pub(crate) fn spawn_managed_cli(
+    cmd: Command,
+    label: &str,
+) -> Result<crate::tool_runtime::managed_child::ManagedChild, String> {
+    crate::tool_runtime::managed_child::ManagedChild::spawn_background(cmd)
+        .map_err(|e| format!("Failed to launch {label}: {e}"))
 }
 
 pub(crate) fn resolve_cli_binary(tool: &str) -> Result<PathBuf, String> {

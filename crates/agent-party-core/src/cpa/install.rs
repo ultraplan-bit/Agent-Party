@@ -566,6 +566,43 @@ fn is_sha256_hex(value: &str) -> bool {
 /// Read signed-bundle digests from `<resource_dir>/cpa-core/bundled-checksums.json` on macOS.
 /// Only macOS `.app` bundles re-sign the bundled `cli-proxy-api` binary for Apple notarization;
 /// Windows, Linux, and online downloads always use the hardcoded upstream digests.
+#[cfg(target_os = "macos")]
+fn discover_macos_app_resource_dir() -> Option<PathBuf> {
+    if cfg!(test) || crate::config::test_home_override().is_some() {
+        return None;
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        let exe_str = exe.to_string_lossy();
+        if let Some(pos) = exe_str.find(".app/Contents/") {
+            let candidate = PathBuf::from(&exe_str[..pos + 4])
+                .join("Contents")
+                .join("Resources");
+            if candidate
+                .join("cpa-core")
+                .join(BUNDLED_CHECKSUMS_FILE)
+                .is_file()
+            {
+                return Some(candidate);
+            }
+        }
+    }
+    let home = crate::config::get_home_dir();
+    for app_dir in [
+        PathBuf::from("/Applications/Agent Party.app"),
+        home.join("Applications").join("Agent Party.app"),
+    ] {
+        let candidate = app_dir.join("Contents").join("Resources");
+        if candidate
+            .join("cpa-core")
+            .join(BUNDLED_CHECKSUMS_FILE)
+            .is_file()
+        {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
 fn read_macos_bundled_digests(
     resource_dir: Option<&Path>,
     artifact: &Artifact<'_>,
@@ -573,7 +610,16 @@ fn read_macos_bundled_digests(
     if !artifact.target.starts_with("macos-") {
         return Ok(None);
     }
-    let Some(res_dir) = resource_dir else {
+    #[cfg(target_os = "macos")]
+    let discovered = if resource_dir.is_none() {
+        discover_macos_app_resource_dir()
+    } else {
+        None
+    };
+    #[cfg(not(target_os = "macos"))]
+    let discovered: Option<PathBuf> = None;
+
+    let Some(res_dir) = resource_dir.or(discovered.as_deref()) else {
         return Ok(None);
     };
     let checksums_path = res_dir.join("cpa-core").join(BUNDLED_CHECKSUMS_FILE);

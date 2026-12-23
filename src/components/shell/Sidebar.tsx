@@ -1,4 +1,4 @@
-import { useRef, type ComponentType } from "react";
+import { useContext, useRef, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { getVersion } from "@tauri-apps/api/app";
@@ -48,11 +48,14 @@ import {
 } from "@/hooks/useSidebarStatus";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { DRAG_REGION_ATTR, DRAG_REGION_STYLE, isMac } from "@/lib/platform";
+import { WindowControlsContext } from "@/components/shell/AppPageHeader";
 import { cn } from "@/lib/utils";
 import agentpartyLogo from "@/assets/icons/logo.svg";
 import { APP_DISPLAY_NAME, AppGlyph } from "./AppGlyph";
 
-const NO_DRAG = { WebkitAppRegion: "no-drag" } as React.CSSProperties;
+const NO_DRAG: React.CSSProperties | undefined = isMac()
+  ? ({ WebkitAppRegion: "no-drag" } as React.CSSProperties)
+  : undefined;
 
 type IconComponent = ComponentType<{ className?: string }>;
 
@@ -125,7 +128,7 @@ function SidebarQuickSearch({
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
-  const shortcut = isMac() ? "⌘K" : "Ctrl K";
+  const shortcut = isMac() ? "⌘K" : "Ctrl+K";
   const label = t("commandPalette.trigger");
 
   if (collapsed) {
@@ -238,13 +241,18 @@ function SidebarTopBar({
     );
   }
 
+  const windowControls = useContext(WindowControlsContext);
+  const dragRegionAttr = windowControls
+    ? { "data-tauri-drag-region": true }
+    : DRAG_REGION_ATTR;
+
   return (
     <div
       className={cn(
         "flex h-[52px] shrink-0 items-center gap-0.5 px-2.5",
         collapsed ? "justify-center" : "justify-end",
       )}
-      {...DRAG_REGION_ATTR}
+      {...dragRegionAttr}
       style={DRAG_REGION_STYLE as React.CSSProperties}
     >
       {!collapsed && !isMac() && (
@@ -597,10 +605,7 @@ function AppNavItem({
           >
             <span
               data-status-dot={health}
-              className={cn(
-                "h-2 w-2 shrink-0 rounded-full",
-                badge.dotClass,
-              )}
+              className={cn("h-2 w-2 shrink-0 rounded-full", badge.dotClass)}
             />
           </span>
         )}

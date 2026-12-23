@@ -522,19 +522,18 @@ fn extract_native_provider_headers(
     }
 }
 
+type ExtractedProviderConnection = (
+    ModelConnectivityProtocol,
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+);
+
 fn extract_provider_connection(
     app_type: &AppType,
     provider: &Provider,
-) -> Result<
-    (
-        ModelConnectivityProtocol,
-        String,
-        String,
-        Option<String>,
-        Option<String>,
-    ),
-    AppError,
-> {
+) -> Result<ExtractedProviderConnection, AppError> {
     let settings = &provider.settings_config;
     match app_type {
         AppType::Claude | AppType::ClaudeDesktop => {
@@ -1319,21 +1318,20 @@ fn build_compatibility_retry(
 
     if let Some(obj) = next_body.as_object_mut() {
         match protocol {
-            ModelConnectivityProtocol::OpenAiChat => {
+            ModelConnectivityProtocol::OpenAiChat
                 if obj.contains_key("max_tokens")
                     && (lower.contains("max_completion_tokens")
                         || (lower.contains("max_tokens")
                             && (lower.contains("unsupported")
                                 || lower.contains("not supported")
                                 || lower.contains("invalid")
-                                || lower.contains("unknown"))))
-                {
-                    if let Some(val) = obj.remove("max_tokens") {
-                        if lower.contains("max_completion_tokens") {
-                            obj.insert("max_completion_tokens".to_string(), val);
-                        }
-                        changed = true;
+                                || lower.contains("unknown")))) =>
+            {
+                if let Some(val) = obj.remove("max_tokens") {
+                    if lower.contains("max_completion_tokens") {
+                        obj.insert("max_completion_tokens".to_string(), val);
                     }
+                    changed = true;
                 }
             }
             ModelConnectivityProtocol::OpenAiResponses => {
@@ -1382,20 +1380,17 @@ fn build_compatibility_retry(
 }
 
 fn merge_json_value(target: &mut Value, overlay: &Value) {
-    match (target, overlay) {
-        (Value::Object(dst), Value::Object(src)) => {
-            for (k, v) in src {
-                match dst.get_mut(k) {
-                    Some(existing) if existing.is_object() && v.is_object() => {
-                        merge_json_value(existing, v);
-                    }
-                    _ => {
-                        dst.insert(k.clone(), v.clone());
-                    }
+    if let (Value::Object(dst), Value::Object(src)) = (target, overlay) {
+        for (k, v) in src {
+            match dst.get_mut(k) {
+                Some(existing) if existing.is_object() && v.is_object() => {
+                    merge_json_value(existing, v);
+                }
+                _ => {
+                    dst.insert(k.clone(), v.clone());
                 }
             }
         }
-        _ => {}
     }
 }
 

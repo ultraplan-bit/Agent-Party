@@ -4,6 +4,7 @@ import {
   type PiThinkingLevelMap,
 } from "@/config/piThinkingProfiles";
 import type { KnownModelMetadata } from "@/lib/modelMetadata";
+import { generateUUID } from "@/utils/uuid";
 import {
   type PiProviderProtocol,
   piPresetThinkingFor,
@@ -239,7 +240,7 @@ export function modelDraft(
 ): PiModelDraft {
   const model = asObject(value);
   return {
-    key: options.key ?? crypto.randomUUID(),
+    key: options.key ?? generateUUID(),
     id: optionalText(model.id),
     name: optionalText(model.name),
     hasName: hasOwn(model, "name"),
@@ -331,7 +332,7 @@ export function fillPiModelDraft(
 
 export function newModel(): PiModelDraft {
   return {
-    key: crypto.randomUUID(),
+    key: generateUUID(),
     id: "",
     name: "",
     hasName: true,

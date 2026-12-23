@@ -5,6 +5,7 @@
 //! 2. 身份上下文：
 //!    - 优先 `<data_dir>/app/app-config.json`（存在则写），否则 `<data_dir>/settings.json` 中的 `personalization.customPrompt`
 //!    - 同步 `<data_dir>/user-*/SOUL.md`
+//!
 //! 所有文件均走原字节 stash 无损还原，并提供版本目录漂移检测（`needs_reapply`）。
 
 use super::stash::{clear_stash, read_stash, strip_custom_block, write_stash, FileStash};
@@ -116,7 +117,7 @@ fn active_plugin_dir(plugin_dir: &Path) -> Option<PathBuf> {
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .filter(|name| !plugin_dir.join(name).join(".orphaned_at").exists())
         .collect();
-    live.sort_by(|a, b| parse_version_triplet(b).cmp(&parse_version_triplet(a)));
+    live.sort_by_key(|b| std::cmp::Reverse(parse_version_triplet(b)));
     live.into_iter().next().map(|name| plugin_dir.join(name))
 }
 

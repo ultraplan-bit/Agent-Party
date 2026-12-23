@@ -81,7 +81,7 @@
     --action-hover: #0066d6;
     --action-text: #0062cc;
     --action-soft: rgba(0, 122, 255, 0.1);
-    --action-border: color-mix(in srgb, var(--action-bg) 38%, transparent);
+    --action-border: rgba(0, 122, 255, 0.38);
     --inverse-bg: #18181b;
     --inverse-fg: #ffffff;
     --inverse-hover: #2e2e33;
@@ -94,21 +94,21 @@
     --direct-soft: rgba(0, 122, 255, 0.065);
     --direct-solid: #0066d6;
     --direct-on: #ffffff;
-    --direct-border: color-mix(in srgb, var(--direct-fill) 32%, transparent);
+    --direct-border: rgba(0, 122, 255, 0.32);
 
     --route-fill: #0d9488;
     --route-text: #06726b;
     --route-soft: rgba(13, 148, 136, 0.07);
     --route-solid: #0f766e;
     --route-on: #ffffff;
-    --route-border: color-mix(in srgb, var(--route-fill) 32%, transparent);
+    --route-border: rgba(13, 148, 136, 0.32);
 
     --stack-fill: #7c3aed;
     --stack-text: #6d28d9;
     --stack-soft: rgba(124, 58, 237, 0.07);
     --stack-solid: #6d28d9;
     --stack-on: #ffffff;
-    --stack-border: color-mix(in srgb, var(--stack-fill) 32%, transparent);
+    --stack-border: rgba(124, 58, 237, 0.32);
 
     --success: #16a34a;
     --success-text: #007634;
@@ -121,8 +121,8 @@
     --danger-soft: rgba(220, 38, 38, 0.1);
     --chart-1: #0891b2;
     --chart-usage: var(--chart-1);
-    --heat-1: color-mix(in srgb, var(--chart-usage) 32%, transparent);
-    --heat-2: color-mix(in srgb, var(--chart-usage) 62%, transparent);
+    --heat-1: rgba(8, 145, 178, 0.32);
+    --heat-2: rgba(8, 145, 178, 0.62);
     --heat-3: var(--chart-usage);
     --heat-4: #0e7490;
     --chart-2: #db2777;
@@ -163,7 +163,7 @@
     --action-hover: #2493ff;
     --action-text: #4da3ff;
     --action-soft: rgba(10, 132, 255, 0.15);
-    --action-border: color-mix(in srgb, var(--action-bg) 45%, transparent);
+    --action-border: rgba(10, 132, 255, 0.45);
     --inverse-bg: #f4f4f5;
     --inverse-fg: #18181b;
     --inverse-hover: #e4e4e7;
@@ -175,21 +175,21 @@
     --direct-soft: rgba(74, 150, 232, 0.1);
     --direct-solid: #2b75c9;
     --direct-on: #ffffff;
-    --direct-border: color-mix(in srgb, var(--direct-fill) 38%, transparent);
+    --direct-border: rgba(74, 150, 232, 0.38);
 
     --route-fill: #2ea698;
     --route-text: #74cfc4;
     --route-soft: rgba(46, 166, 152, 0.1);
     --route-solid: #1f7d72;
     --route-on: #ffffff;
-    --route-border: color-mix(in srgb, var(--route-fill) 38%, transparent);
+    --route-border: rgba(46, 166, 152, 0.38);
 
     --stack-fill: #947ee0;
     --stack-text: #c0b1ee;
     --stack-soft: rgba(148, 126, 224, 0.1);
     --stack-solid: #6a52bf;
     --stack-on: #ffffff;
-    --stack-border: color-mix(in srgb, var(--stack-fill) 38%, transparent);
+    --stack-border: rgba(148, 126, 224, 0.38);
 
     --success: #4ade80;
     --success-text: #4ade80;
@@ -201,9 +201,9 @@
     --danger-text: #fca5a5;
     --danger-soft: rgba(248, 113, 113, 0.13);
     --chart-1: #38bdf8;
-    --heat-1: color-mix(in srgb, var(--chart-usage) 30%, transparent);
-    --heat-2: color-mix(in srgb, var(--chart-usage) 50%, transparent);
-    --heat-3: color-mix(in srgb, var(--chart-usage) 75%, transparent);
+    --heat-1: rgba(56, 189, 248, 0.3);
+    --heat-2: rgba(56, 189, 248, 0.5);
+    --heat-3: rgba(56, 189, 248, 0.75);
     --heat-4: var(--chart-usage);
     --chart-2: #f472b6;
     --chart-grid: #2c2c31;
@@ -237,7 +237,7 @@
     --action-hover: #3f3f46;
     --action-text: #27272a;
     --action-soft: rgba(39, 39, 42, 0.08);
-    --action-border: color-mix(in srgb, var(--action-bg) 35%, transparent);
+    --action-border: rgba(39, 39, 42, 0.35);
   }
   html.dark[data-accent="graphite"] {
     --ring: 240 5% 65%;
@@ -246,7 +246,7 @@
     --action-hover: #f4f4f5;
     --action-text: #d4d4d8;
     --action-soft: rgba(228, 228, 231, 0.12);
-    --action-border: color-mix(in srgb, var(--action-bg) 42%, transparent);
+    --action-border: rgba(228, 228, 231, 0.42);
   }
 
   html[data-accent="orange"] {
@@ -256,7 +256,7 @@
     --action-hover: #ea620a;
     --action-text: #c2410c;
     --action-soft: rgba(249, 115, 22, 0.1);
-    --action-border: color-mix(in srgb, var(--action-bg) 40%, transparent);
+    --action-border: rgba(249, 115, 22, 0.4);
   }
   html.dark[data-accent="orange"] {
     --ring: 24 66% 54%;
@@ -265,7 +265,7 @@
     --action-hover: #f06d1f;
     --action-text: #fb923c;
     --action-soft: rgba(249, 115, 21, 0.14);
-    --action-border: color-mix(in srgb, var(--action-bg) 48%, transparent);
+    --action-border: rgba(234, 88, 12, 0.48);
   }
 
   html[data-accent="purple"] {
@@ -275,7 +275,7 @@
     --action-hover: #6d28d9;
     --action-text: #6d28d9;
     --action-soft: rgba(124, 58, 237, 0.1);
-    --action-border: color-mix(in srgb, var(--action-bg) 38%, transparent);
+    --action-border: rgba(124, 58, 237, 0.38);
   }
   html.dark[data-accent="purple"] {
     --ring: 263 75% 66%;
@@ -284,7 +284,7 @@
     --action-hover: #9d74f8;
     --action-text: #c4b5fd;
     --action-soft: rgba(139, 92, 246, 0.15);
-    --action-border: color-mix(in srgb, var(--action-bg) 45%, transparent);
+    --action-border: rgba(139, 92, 246, 0.45);
   }
 
   html[data-accent="green"] {
@@ -294,7 +294,7 @@
     --action-hover: #15803d;
     --action-text: #15803d;
     --action-soft: rgba(22, 163, 74, 0.1);
-    --action-border: color-mix(in srgb, var(--action-bg) 38%, transparent);
+    --action-border: rgba(22, 163, 74, 0.38);
   }
   html.dark[data-accent="green"] {
     --ring: 142 68% 50%;
@@ -303,7 +303,7 @@
     --action-hover: #34d36e;
     --action-text: #4ade80;
     --action-soft: rgba(34, 197, 94, 0.15);
-    --action-border: color-mix(in srgb, var(--action-bg) 45%, transparent);
+    --action-border: rgba(34, 197, 94, 0.45);
   }
 }
 
@@ -422,6 +422,7 @@
 }
 
 .glass-header {
+  background: rgba(247, 247, 249, 0.92);
   background: color-mix(in srgb, var(--bg-app) 88%, transparent);
   backdrop-filter: blur(16px) saturate(150%);
   -webkit-backdrop-filter: blur(16px) saturate(150%);
@@ -430,6 +431,7 @@
 }
 
 .dark .glass-header {
+  background: rgba(28, 28, 30, 0.92);
   background: color-mix(in srgb, var(--bg-app) 86%, transparent);
   border: none;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
@@ -437,6 +439,7 @@
 
 /* macOS 浮层菜单 / 弹层材质：半透明磨砂 + 细描边 + 顶部微高光 */
 .macos-popover {
+  background: rgba(255, 255, 255, 0.94);
   background: color-mix(in srgb, var(--bg-card) 86%, transparent);
   backdrop-filter: blur(24px) saturate(180%);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
@@ -445,9 +448,41 @@
 }
 
 .dark .macos-popover {
+  background: rgba(40, 40, 44, 0.94);
   background: color-mix(in srgb, #28282c 84%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: var(--shadow-lg);
+}
+
+/* Linux WebKitGTK 软件合成对高半径 backdrop-filter 存在渲染穿透/卡顿风险，降级为高对比实色表面 */
+body.is-linux .glass,
+body.is-linux .glass-header,
+body.is-linux .macos-popover,
+body.is-linux [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.is-linux .glass {
+  background: var(--bg-card);
+}
+
+body.is-linux .glass-header {
+  background: var(--bg-app);
+}
+
+body.is-linux .macos-popover {
+  background: var(--bg-card);
+}
+
+body.is-linux .dark .macos-popover,
+.dark body.is-linux .macos-popover {
+  background: #28282c;
+}
+
+.session-question-bubble {
+  background: var(--bg-subtle);
+  background: color-mix(in srgb, var(--reader-accent) 14%, var(--bg-subtle));
 }
 
 /* 主视图轻盈淡入过渡，消除切页生硬跳变 */
@@ -508,8 +543,8 @@ html[data-window-active="false"] .bg-stack-solid {
   -webkit-app-region: drag;
 }
 
-[data-tauri-no-drag],
-[data-tauri-drag-region] .no-drag {
+.is-mac [data-tauri-no-drag],
+.is-mac [data-tauri-drag-region] .no-drag {
   -webkit-app-region: no-drag;
 }
 
@@ -678,10 +713,12 @@ html[data-window-active="false"] .status-heartbeat {
   border: 2px solid transparent;
   border-radius: 9999px;
   background-clip: padding-box;
+  background-color: rgba(110, 110, 119, 0.34);
   background-color: color-mix(in srgb, var(--text-3) 34%, transparent);
 }
 
 ::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(110, 110, 119, 0.62);
   background-color: color-mix(in srgb, var(--text-3) 62%, transparent);
 }
 
@@ -695,10 +732,12 @@ html[data-window-active="false"] .status-heartbeat {
 }
 
 .is-mac *:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(110, 110, 119, 0.32);
   background-color: color-mix(in srgb, var(--text-3) 32%, transparent);
 }
 
 .is-mac *:hover::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(110, 110, 119, 0.58);
   background-color: color-mix(in srgb, var(--text-3) 58%, transparent);
 }
 

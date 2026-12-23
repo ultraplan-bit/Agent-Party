@@ -47,3 +47,23 @@ export const DRAG_REGION_ATTR: Record<string, unknown> = DRAG_REGION_ENABLED
 export const DRAG_REGION_STYLE: Record<string, unknown> = isMac()
   ? { WebkitAppRegion: "drag" }
   : {};
+
+/**
+ * 将本地化示例路径占位符中的家目录风格适配为当前操作系统，避免在 macOS/Linux 上
+ * 出现 `C:\Users\...` 或在 Windows/macOS 上出现 `/home/...`。
+ */
+export function adaptPathPlaceholder(
+  placeholder: string,
+  defaultFolder: string,
+): string {
+  const folder = defaultFolder.replace(/^[/\\]+/, "");
+  const platformPath = isWindows()
+    ? `C:\\Users\\<user>\\${folder.replace(/\//g, "\\")}`
+    : isMac()
+      ? `/Users/<user>/${folder}`
+      : `/home/<user>/${folder}`;
+  return placeholder.replace(
+    /(?:[A-Za-z]:\\+Users\\+[^,\s]+|\/(?:home|Users)\/[^,\s]+)/,
+    platformPath,
+  );
+}

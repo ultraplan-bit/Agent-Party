@@ -261,3 +261,36 @@ fn generated_js_plugins_pass_node_syntax_check() {
         );
     }
 }
+
+#[test]
+fn path_to_file_url_handles_unc_and_drive_colons() {
+    let unc =
+        state::path_to_file_url(Path::new(r"\\?\UNC\wsl.localhost\Ubuntu\home\a.js")).unwrap();
+    assert_eq!(unc, "file://wsl.localhost/Ubuntu/home/a.js");
+
+    let unix_colon = state::path_to_file_url(Path::new("/tmp/a:b/test.js")).unwrap();
+    if cfg!(not(windows)) {
+        assert_eq!(unix_colon, "file:///tmp/a%3Ab/test.js");
+    }
+}
+
+#[cfg(windows)]
+#[test]
+#[serial_test::serial]
+fn shim_resolve_real_binary_prefers_cmd_over_ps1() {
+    let dir = tempdir().unwrap();
+    let npm_dir = dir.path().join("npm");
+    fs::create_dir_all(&npm_dir).unwrap();
+    fs::write(npm_dir.join("demo-cli.ps1"), "# ps1\n").unwrap();
+    fs::write(npm_dir.join("demo-cli.cmd"), "@echo off\r\n").unwrap();
+
+    let prev = std::env::var_os("PATH");
+    std::env::set_var("PATH", &npm_dir);
+    let resolved = shim::resolve_real_binary("demo-cli");
+    match prev {
+        Some(v) => std::env::set_var("PATH", v),
+        None => std::env::remove_var("PATH"),
+    }
+
+    assert_eq!(resolved, Some(npm_dir.join("demo-cli.cmd")));
+}

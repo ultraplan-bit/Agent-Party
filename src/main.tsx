@@ -30,17 +30,19 @@ import { initializeWindowActivity } from "@/lib/windowActivity";
 import { initializeInputModality } from "@/lib/inputModality";
 import { initializeInterfacePrefs } from "@/lib/interfacePrefs";
 import { disableContextMenu } from "@/lib/disableContextMenu";
+import { isLinux, isMac, isWindows } from "@/lib/platform";
 
 installGlobalErrorHandlers();
 disableContextMenu();
 
-// 根据平台添加 body class，便于平台特定样式
+// 根据平台添加 body class，便于平台特定样式（含 Linux WebKitGTK 合成器降级与 macOS 原生拖拽）
 try {
-  const ua = navigator.userAgent || "";
-  const plat = (navigator.platform || "").toLowerCase();
-  const isMac = /mac/i.test(ua) || plat.includes("mac");
-  if (isMac) {
+  if (isMac()) {
     document.body.classList.add("is-mac");
+  } else if (isWindows()) {
+    document.body.classList.add("is-windows");
+  } else if (isLinux()) {
+    document.body.classList.add("is-linux");
   }
 } catch {
   // 忽略平台检测失败

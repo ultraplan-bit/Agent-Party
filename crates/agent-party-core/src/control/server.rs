@@ -27,6 +27,7 @@ struct ServerState {
     app_state: AppState,
     info: HostInfo,
     shutdown_trigger: Arc<Mutex<Option<oneshot::Sender<()>>>>,
+    shutdown_notify: Arc<tokio::sync::Notify>,
 }
 
 /// Handle to a running [`ControlServer`]. Dropping or calling [`stop`] shuts down
@@ -34,6 +35,7 @@ struct ServerState {
 pub struct ControlServerHandle {
     info: HostInfo,
     shutdown_tx: Arc<Mutex<Option<oneshot::Sender<()>>>>,
+    shutdown_notify: Arc<tokio::sync::Notify>,
 }
 
 impl ControlServerHandle {
@@ -45,7 +47,17 @@ impl ControlServerHandle {
         if let Some(tx) = self.shutdown_tx.lock_recover().take() {
             let _ = tx.send(());
         }
+        self.shutdown_notify.notify_waiters();
         remove_host_info_if_owned(self.info.pid, &self.info.token);
+    }
+
+    /// Resolves once the server is shut down locally or via `POST /v1/control/shutdown`.
+    pub async fn wait_for_shutdown(&self) {
+        let notified = self.shutdown_notify.notified();
+        if self.shutdown_tx.lock_recover().is_none() {
+            return;
+        }
+        notified.await;
     }
 }
 
@@ -107,10 +119,12 @@ impl ControlServer {
 
         let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
         let shutdown_slot = Arc::new(Mutex::new(Some(shutdown_tx)));
+        let shutdown_notify = Arc::new(tokio::sync::Notify::new());
         let state = ServerState {
             app_state,
             info: info.clone(),
             shutdown_trigger: shutdown_slot.clone(),
+            shutdown_notify: shutdown_notify.clone(),
         };
 
         let router = Router::new()
@@ -146,6 +160,7 @@ impl ControlServer {
         Ok(ControlServerHandle {
             info,
             shutdown_tx: shutdown_slot,
+            shutdown_notify,
         })
     }
 }
@@ -237,6 +252,7 @@ async fn handle_shutdown(
     if let Some(tx) = state.shutdown_trigger.lock_recover().take() {
         let _ = tx.send(());
     }
+    state.shutdown_notify.notify_waiters();
     Ok(StatusCode::ACCEPTED)
 }
 
@@ -248,4 +264,33 @@ async fn handle_cancel_handoff(
     authorize(&headers, &state.info.token)?;
     let cancelled = crate::agent_runtime::cancel_handoff(&req.handoff_id);
     Ok(Json(CancelHandoffResponse { cancelled }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::control::ControlClient;
+    use crate::database::Database;
+    use crate::test_support::TestHome;
+
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn daemon_shutdown_endpoint_notifies_handle_waiter() {
+        let _home = TestHome::new();
+        let db = Arc::new(Database::memory().unwrap());
+        let state = AppState::new(db);
+        let handle = ControlServer::start(state, HostRole::Daemon).await.unwrap();
+        let client = ControlClient::discover().expect("host.json should be discoverable");
+
+        let wait_fut = handle.wait_for_shutdown();
+        let shutdown_res = client.shutdown_daemon().await;
+        assert!(
+            shutdown_res.is_ok(),
+            "shutdown request failed: {shutdown_res:?}"
+        );
+
+        tokio::time::timeout(std::time::Duration::from_secs(2), wait_fut)
+            .await
+            .expect("wait_for_shutdown should resolve after POST /v1/control/shutdown");
+    }
 }

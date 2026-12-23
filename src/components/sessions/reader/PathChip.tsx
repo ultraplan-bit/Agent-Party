@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { HoverTip } from "@/components/ui/hover-tip";
 import { copyText } from "@/lib/clipboard";
+import { isMac } from "@/lib/platform";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { highlightText } from "../utils";
@@ -118,9 +119,13 @@ export const PathChip = memo(function PathChip({
   const copyLabel = t("sessionManager.reader.path.copy", {
     defaultValue: "复制路径",
   });
-  const revealLabel = t("sessionManager.reader.path.reveal", {
-    defaultValue: "在 Finder 中显示",
-  });
+  const revealLabel = isMac()
+    ? t("sessionManager.reader.path.reveal", {
+        defaultValue: "在 Finder 中显示",
+      })
+    : t("settings.backupStorage.reveal", {
+        defaultValue: "在文件管理器中显示",
+      });
 
   return (
     <span

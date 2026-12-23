@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from "react";
+import { memo, useContext, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
@@ -12,7 +12,10 @@ import {
   SquareTerminal,
 } from "lucide-react";
 import { AppGlyph } from "@/components/shell/AppGlyph";
-import { AppPageHeader } from "@/components/shell/AppPageHeader";
+import {
+  AppPageHeader,
+  WindowControlsContext,
+} from "@/components/shell/AppPageHeader";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -133,7 +136,7 @@ export const SessionReaderHeader = memo(function SessionReaderHeader({
               aria-label={t("sessionManager.moreResumeOptions", {
                 defaultValue: "更多恢复方式",
               })}
-              className="w-8 rounded-s-none border-s border-s-[color-mix(in_srgb,var(--action-fg)_20%,transparent)] px-0"
+              className="w-8 rounded-s-none border-s border-s-white/25 px-0"
             >
               <ChevronDown className="h-3.5 w-3.5" strokeWidth={2} />
             </Button>
@@ -346,6 +349,10 @@ export const SessionReaderHeader = memo(function SessionReaderHeader({
     </DropdownMenu>
   );
 
+  const windowControls = useContext(WindowControlsContext);
+  const titleDragAttr = windowControls
+    ? { "data-tauri-drag-region": true }
+    : DRAG_REGION_ATTR;
   return (
     <AppPageHeader
       variant="app"
@@ -371,7 +378,7 @@ export const SessionReaderHeader = memo(function SessionReaderHeader({
         ) : undefined
       }
       title={
-        <span {...DRAG_REGION_ATTR} title={title}>
+        <span {...titleDragAttr} title={title}>
           {title}
         </span>
       }

@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { deepClone } from "@/utils/deepClone";
 import { Button } from "@/components/ui/button";
 import { Form, FormLabel } from "@/components/ui/form";
 import { ImeSafeInput } from "@/components/ui/ime-safe-input";
@@ -104,7 +105,7 @@ export function KimiProviderForm({
         placeholderContextKeys.current.clear();
         update(
           kimiConfigSchema.parse(
-            structuredClone(preset?.settingsConfig ?? emptyKimiConfig()),
+            deepClone(preset?.settingsConfig ?? emptyKimiConfig()),
           ),
           preset?.providerKey || "custom",
         );
@@ -214,7 +215,9 @@ export function KimiProviderForm({
                   />
                   <p
                     className={
-                      duplicate ? "text-xs text-destructive" : "text-xs text-fg-2"
+                      duplicate
+                        ? "text-xs text-destructive"
+                        : "text-xs text-fg-2"
                     }
                   >
                     {duplicate

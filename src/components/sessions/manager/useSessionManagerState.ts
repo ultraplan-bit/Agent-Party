@@ -317,20 +317,41 @@ export function useSessionManagerState(appId: string) {
   }, [sessions]);
 
   const terminalName = useMemo(() => {
+    const raw = settings?.preferredTerminal;
     if (isMac()) {
-      const value = settings?.preferredTerminal || "terminal";
+      const valid = new Set([
+        "terminal",
+        "iterm2",
+        "alacritty",
+        "kitty",
+        "ghostty",
+        "otty",
+        "wezterm",
+        "kaku",
+        "warp",
+      ]);
+      const value = raw && valid.has(raw) ? raw : "terminal";
       const key = `settings.terminal.options.macos.${value}`;
       const label = t(key);
       return label === key ? value : label;
     }
     if (isWindows()) {
-      const value = settings?.preferredTerminal || "cmd";
+      const valid = new Set(["cmd", "powershell", "wt"]);
+      const value = raw && valid.has(raw) ? raw : "cmd";
       const key = `settings.terminal.options.windows.${value}`;
       const label = t(key);
       return label === key ? value : label;
     }
     if (isLinux()) {
-      const value = settings?.preferredTerminal || "gnome-terminal";
+      const valid = new Set([
+        "gnome-terminal",
+        "konsole",
+        "xfce4-terminal",
+        "alacritty",
+        "kitty",
+        "ghostty",
+      ]);
+      const value = raw && valid.has(raw) ? raw : "gnome-terminal";
       const keyMap: Record<string, string> = {
         "gnome-terminal": "gnomeTerminal",
         "xfce4-terminal": "xfce4Terminal",

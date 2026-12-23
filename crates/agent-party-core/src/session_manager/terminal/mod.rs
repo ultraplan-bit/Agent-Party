@@ -13,13 +13,13 @@ pub fn launch_terminal(
     #[cfg(target_os = "windows")]
     {
         let _ = custom_config;
-        return launch_windows_resume_terminal(target, command, cwd);
+        launch_windows_resume_terminal(target, command, cwd)
     }
 
     #[cfg(target_os = "linux")]
     {
         let _ = custom_config;
-        return launch_linux_resume_terminal(target, command, cwd);
+        launch_linux_resume_terminal(target, command, cwd)
     }
 
     #[cfg(target_os = "macos")]
@@ -191,9 +191,15 @@ fn launch_linux_resume_terminal(
         Some(dir) => format!("cd {} || exit 1\n", shell_escape(dir)),
         None => String::new(),
     };
+    let path_export = match crate::tool_runtime::environment::cached_login_shell_path() {
+        Some(login_path) if !login_path.is_empty() => {
+            format!("export PATH={}:$PATH\n", shell_escape(&login_path))
+        }
+        _ => String::new(),
+    };
     let script_path_quoted = shell_escape(&script_file.to_string_lossy());
     let content = format!(
-        "#!/usr/bin/env sh\ntrap 'rm -f -- {script_path_quoted}' EXIT\n{cd_line}{command}\nrm -f -- {script_path_quoted}\nexec {}\n",
+        "#!/usr/bin/env sh\ntrap 'rm -f -- {script_path_quoted}' EXIT\n{path_export}{cd_line}{command}\nrm -f -- {script_path_quoted}\nexec {}\n",
         shell_escape(&shell)
     );
     std::fs::write(&script_file, content)
@@ -204,7 +210,7 @@ fn launch_linux_resume_terminal(
     let defaults: [(&str, &[&str]); 6] = [
         ("gnome-terminal", &["--"]),
         ("konsole", &["-e"]),
-        ("xfce4-terminal", &["-e"]),
+        ("xfce4-terminal", &["-x"]),
         ("alacritty", &["-e"]),
         ("kitty", &["-e"]),
         ("ghostty", &["-e"]),
@@ -221,12 +227,10 @@ fn launch_linux_resume_terminal(
 
     let mut last_err = "No supported Linux terminal emulator found".to_string();
     for (term, args) in candidates {
-        match Command::new(term)
-            .args(args)
-            .arg("sh")
-            .arg(&script_file)
-            .spawn()
-        {
+        let mut cmd = Command::new(term);
+        cmd.args(args).arg("sh").arg(&script_file);
+        crate::tool_runtime::environment::scrub_appimage_env(&mut cmd);
+        match cmd.spawn() {
             Ok(_) => return Ok(()),
             Err(e) => last_err = format!("Failed to launch {term}: {e}"),
         }
@@ -516,7 +520,7 @@ fn build_wezterm_compatible_args_with_shell(
     args
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "macos")]
 fn launch_warp(command: &str, cwd: Option<&str>) -> Result<(), String> {
     use std::io::Write;
     use std::os::unix::fs::PermissionsExt;

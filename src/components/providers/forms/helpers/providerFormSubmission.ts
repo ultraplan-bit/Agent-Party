@@ -9,6 +9,7 @@ import type {
   ProviderMeta,
 } from "@/types";
 import { toast } from "@/lib/toast";
+import { generateUUID } from "@/utils/uuid";
 import {
   rebaseOpenClawSuggestedDefaults,
   savedOpenClawModelIds,
@@ -140,7 +141,7 @@ export function buildProviderFormPayload(
     if (isAnyOmoCategory) {
       if (!isEditMode) {
         const prefix = category === "omo" ? "omo" : "omo-slim";
-        payload.providerKey = `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+        payload.providerKey = `${prefix}-${generateUUID().slice(0, 8)}`;
       }
     } else {
       payload.providerKey = opencodeForm.opencodeProviderKey;

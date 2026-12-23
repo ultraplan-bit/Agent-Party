@@ -141,13 +141,25 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
             });
             // 主窗口默认 visible:false，恢复界面必须强制显示
             if let Some(window) = app.get_webview_window("main") {
+                #[cfg(target_os = "linux")]
+                {
+                    let settings = crate::settings::get_settings();
+                    let _ = window.set_title("Agent Party");
+                    let _ = window.set_decorations(!settings.use_app_window_controls);
+                }
                 #[cfg(target_os = "windows")]
                 {
+                    let _ = window.set_decorations(false);
+                    let _ = window.set_shadow(true);
                     let _ = window.set_skip_taskbar(false);
                 }
                 window_fit::fit_to_work_area(&window);
                 let _ = window.show();
                 let _ = window.set_focus();
+                #[cfg(target_os = "linux")]
+                {
+                    linux_fix::nudge_main_window(window.clone(), "db-version-too-new");
+                }
             }
             return Ok(());
         }
@@ -273,9 +285,12 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     let settings = crate::settings::get_settings();
     if let Some(window) = app.get_webview_window("main") {
         // 在窗口首次显示前同步装饰状态，避免前端加载后再切换导致标题栏闪烁
-        // Linux：由设置决定（解决 Wayland 下系统窗口按钮不可用的问题）
+        // Linux：由设置决定（解决 Wayland 下系统窗口按钮不可用的问题），并设置非空窗口标题
         #[cfg(target_os = "linux")]
-        let _ = window.set_decorations(!settings.use_app_window_controls);
+        {
+            let _ = window.set_title("Agent Party");
+            let _ = window.set_decorations(!settings.use_app_window_controls);
+        }
         // Windows：一律去掉系统标题栏，用页头里的应用内窗口按钮；保留阴影和边缘缩放
         #[cfg(target_os = "windows")]
         {
@@ -292,7 +307,7 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
             } else {
                 log::info!("上次退出时在轻量模式，启动后已恢复");
             }
-        } else if settings.silent_startup {
+        } else if settings.silent_startup && !startup_deeplink {
             // 静默启动模式：保持窗口隐藏
             if window.hide().is_ok() {
                 let _ = window.emit("main-window-visibility-changed", ());

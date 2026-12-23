@@ -9,6 +9,7 @@ import {
   SheetPageContent,
 } from "@/components/ui/sheet";
 import type { Prompt } from "@/lib/api";
+import { generateUUID } from "@/utils/uuid";
 import { fieldClass } from "@/components/ui/input";
 import {
   ResourceTagEditor,
@@ -104,7 +105,7 @@ const PromptFormPanel: React.FC<PromptFormPanelProps> = ({
     savingRef.current = true;
     setSaving(true);
     try {
-      const id = editingId || crypto.randomUUID();
+      const id = editingId || generateUUID();
       const timestamp = Math.floor(Date.now() / 1000);
       const prompt: Prompt = {
         id,
@@ -320,29 +321,29 @@ const PromptFormPanel: React.FC<PromptFormPanelProps> = ({
               </Button>
             )}
           </div>
-      <ConfirmDialog
-        isOpen={confirmDiscard}
-        title={t("prompts.library.discardTitle")}
-        message={t("prompts.library.discardHint")}
-        confirmText={t("prompts.library.discard")}
-        cancelText={t("prompts.library.keepEditing")}
-        onConfirm={onClose}
-        onCancel={() => setConfirmDiscard(false)}
-      />
-      {tagsOpen && (
-        <ResourceTagsDialog
-          open
-          resourceName={name.trim() || t("prompts.library.addTitle")}
-          initialTags={tags}
-          suggestedTags={suggestedTags}
-          saving={saving}
-          onSave={(nextTags) => {
-            setTags(nextTags);
-            setTagsOpen(false);
-          }}
-          onClose={() => setTagsOpen(false)}
-        />
-      )}
+          <ConfirmDialog
+            isOpen={confirmDiscard}
+            title={t("prompts.library.discardTitle")}
+            message={t("prompts.library.discardHint")}
+            confirmText={t("prompts.library.discard")}
+            cancelText={t("prompts.library.keepEditing")}
+            onConfirm={onClose}
+            onCancel={() => setConfirmDiscard(false)}
+          />
+          {tagsOpen && (
+            <ResourceTagsDialog
+              open
+              resourceName={name.trim() || t("prompts.library.addTitle")}
+              initialTags={tags}
+              suggestedTags={suggestedTags}
+              saving={saving}
+              onSave={(nextTags) => {
+                setTags(nextTags);
+                setTagsOpen(false);
+              }}
+              onClose={() => setTagsOpen(false)}
+            />
+          )}
         </SheetPageContent>
       </Sheet>
     </>

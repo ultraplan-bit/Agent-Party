@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import type { CpaServerConfig, ExternalClientKey } from "@/lib/api/cpa";
+import { copyText as writeClipboardText } from "@/lib/clipboard";
 import {
   useCpaAccessApiKeys,
   useCpaExternalKeys,
@@ -133,12 +134,11 @@ export function CpaAccessKeysPanel({
     deleteExternalKey.isPending ||
     toggleExternalKey.isPending;
 
-  const remoteBusy =
-    replaceAccessKeys.isPending || saveServerConfig.isPending;
+  const remoteBusy = replaceAccessKeys.isPending || saveServerConfig.isPending;
 
   const copyText = async (value: string) => {
     try {
-      await navigator.clipboard.writeText(value);
+      await writeClipboardText(value);
       toast.success(t("common.success"));
     } catch {
       toast.error(t("common.error"));
@@ -224,7 +224,9 @@ export function CpaAccessKeysPanel({
     try {
       await deleteExternalKey.mutateAsync(target.id);
       if (editingLocalId === target.id) setEditingLocalId(null);
-      toast.success(t("cpaAccessKeys.deleted", { defaultValue: "API Key 已删除" }));
+      toast.success(
+        t("cpaAccessKeys.deleted", { defaultValue: "API Key 已删除" }),
+      );
     } catch (err) {
       toast.error(extractErrorMessage(err) || t("common.error"));
     }
@@ -237,7 +239,9 @@ export function CpaAccessKeysPanel({
     const trimmed = newRemoteKey.trim();
     if (!trimmed) {
       setFormError(
-        t("cpaAccessKeys.keyRequired", { defaultValue: "请输入或随机生成 API Key" }),
+        t("cpaAccessKeys.keyRequired", {
+          defaultValue: "请输入或随机生成 API Key",
+        }),
       );
       return;
     }
@@ -504,7 +508,9 @@ export function CpaAccessKeysPanel({
                         }
                       >
                         <Sparkles className="h-3 w-3" />
-                        {t("cpaAccessKeys.rotate", { defaultValue: "随机轮换" })}
+                        {t("cpaAccessKeys.rotate", {
+                          defaultValue: "随机轮换",
+                        })}
                       </Button>
                       <Button
                         variant="solid"
@@ -553,7 +559,9 @@ export function CpaAccessKeysPanel({
                             size="compact"
                             type="button"
                             disabled={remoteBusy}
-                            onClick={() => void handleUseAsLocalClientKey(keyValue)}
+                            onClick={() =>
+                              void handleUseAsLocalClientKey(keyValue)
+                            }
                           >
                             {t("cpaAccessKeys.useForLocal", {
                               defaultValue: "设为本机密钥",
@@ -586,7 +594,9 @@ export function CpaAccessKeysPanel({
                           variant="ghost"
                           size="compact"
                           type="button"
-                          aria-label={t("common.copy", { defaultValue: "复制" })}
+                          aria-label={t("common.copy", {
+                            defaultValue: "复制",
+                          })}
                           onClick={() => void copyText(keyValue)}
                         >
                           <Copy className="h-3.5 w-3.5" />
@@ -595,7 +605,9 @@ export function CpaAccessKeysPanel({
                           variant="ghost"
                           size="compact"
                           type="button"
-                          aria-label={t("common.edit", { defaultValue: "编辑" })}
+                          aria-label={t("common.edit", {
+                            defaultValue: "编辑",
+                          })}
                           disabled={remoteBusy}
                           onClick={() => {
                             setEditingRemoteIdx(idx);
@@ -609,7 +621,9 @@ export function CpaAccessKeysPanel({
                           variant="ghost"
                           size="compact"
                           type="button"
-                          aria-label={t("common.delete", { defaultValue: "删除" })}
+                          aria-label={t("common.delete", {
+                            defaultValue: "删除",
+                          })}
                           disabled={remoteBusy}
                           onClick={() => setDeletingRemoteIdx(idx)}
                         >

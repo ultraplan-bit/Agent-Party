@@ -197,19 +197,20 @@ where
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("Failed to launch Codex app-server: {e}"))?;
+    let mut child = super::spawn_managed_cli(cmd, "Codex app-server")?;
 
     let mut stdin = child
+        .inner_mut()
         .stdin
         .take()
         .ok_or_else(|| "Failed to acquire Codex stdin pipe".to_string())?;
     let stdout = child
+        .inner_mut()
         .stdout
         .take()
         .ok_or_else(|| "Failed to acquire Codex stdout pipe".to_string())?;
     let mut stderr = child
+        .inner_mut()
         .stderr
         .take()
         .ok_or_else(|| "Failed to acquire Codex stderr pipe".to_string())?;
@@ -238,7 +239,8 @@ where
     )
     .await?;
     if let Err(err) = wait_for_response(&mut lines, 1).await {
-        let _ = child.kill().await;
+        let _ = child.start_kill();
+        let _ = child.wait().await;
         let stderr_text = stderr_task.await.unwrap_or_default();
         return Err(append_stderr(err, &stderr_text));
     }
@@ -292,7 +294,8 @@ where
     let thread_res = match wait_for_response(&mut lines, 2).await {
         Ok(res) => res,
         Err(err) => {
-            let _ = child.kill().await;
+            let _ = child.start_kill();
+            let _ = child.wait().await;
             let stderr_text = stderr_task.await.unwrap_or_default();
             return Err(append_stderr(err, &stderr_text));
         }
@@ -345,10 +348,8 @@ where
                 streamed_text.push_str(&delta);
                 on_event(RuntimeEvent::TextDelta { text: delta });
             }
-            Some(CodexRpcMessage::AgentItemCompleted(text)) => {
-                if !text.trim().is_empty() {
-                    fallback_text = text;
-                }
+            Some(CodexRpcMessage::AgentItemCompleted(text)) if !text.trim().is_empty() => {
+                fallback_text = text;
             }
             Some(CodexRpcMessage::TurnCompleted { error }) => {
                 turn_error = error;
@@ -362,7 +363,8 @@ where
     // 优雅关闭 app-server 进程
     drop(stdin);
     let _ = tokio::time::timeout(std::time::Duration::from_secs(2), child.wait()).await;
-    let _ = child.kill().await;
+    let _ = child.start_kill();
+    let _ = child.wait().await;
     let stderr_text = stderr_task.await.unwrap_or_default();
 
     if let Some(err) = turn_error {

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { generateUUID } from "@/utils/uuid";
 
 interface StructuredOptionsEditorProps {
   id: string;
@@ -107,7 +108,7 @@ export function StructuredOptionsEditor({
     setDrafts((current) => [
       ...current,
       {
-        id: crypto.randomUUID(),
+        id: generateUUID(),
         key: "",
         value: "",
       },

@@ -283,7 +283,7 @@ export function ProviderList({
       if (event.defaultPrevented) return;
 
       const key = event.key.toLowerCase();
-      if ((event.metaKey || event.ctrlKey) && key === "f") {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && key === "f") {
         // 正在输入框/可编辑区域中时不抢占 Ctrl+F（例如添加供应商表单里
         // ProviderPresetSelector 的搜索框），避免与其同名快捷键冲突。
         if (isTextEditableTarget(document.activeElement)) return;
@@ -635,7 +635,9 @@ export function ProviderList({
   const hostedSearch = searchSlot !== undefined;
   const leadSection = sections[0];
   const liftLeadTitle =
-    !hostedSearch && Boolean(leadSection?.title) && filteredProviders.length > 0;
+    !hostedSearch &&
+    Boolean(leadSection?.title) &&
+    filteredProviders.length > 0;
   const showListHeader =
     !hostedSearch && (Boolean(leadSection?.title) || isSearchOpen);
 

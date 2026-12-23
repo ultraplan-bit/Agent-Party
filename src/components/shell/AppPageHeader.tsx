@@ -11,13 +11,16 @@ import {
   DRAG_REGION_ATTR,
   DRAG_REGION_ENABLED,
   DRAG_REGION_STYLE,
+  isMac,
 } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
-/** 由外壳提供：Linux 自绘窗口按钮要接在每一屏页头的最右端。 */
+/** 由外壳提供：Linux / Windows 自绘窗口按钮要接在每一屏页头的最右端。 */
 export const WindowControlsContext = createContext<ReactNode>(null);
 
-const NO_DRAG = { WebkitAppRegion: "no-drag" } as React.CSSProperties;
+const NO_DRAG: React.CSSProperties | undefined = isMac()
+  ? ({ WebkitAppRegion: "no-drag" } as React.CSSProperties)
+  : undefined;
 const PAGE_HEADER_HEIGHT = 52;
 
 interface AppPageHeaderProps {
@@ -35,6 +38,8 @@ interface AppPageHeaderProps {
   actions?: ReactNode;
   /** 标题可能很长（如会话阅读页的会话名）：标题占满剩余宽度，放不下就截断 */
   truncateTitle?: boolean;
+  /** 作为居中弹窗标题栏使用时禁用 OS 窗口拖拽与主窗口控制按钮 */
+  disableDrag?: boolean;
   className?: string;
 }
 
@@ -50,6 +55,7 @@ export function AppPageHeader({
   titleExtra,
   actions,
   truncateTitle = false,
+  disableDrag = false,
   className,
 }: AppPageHeaderProps) {
   const windowControls = useContext(WindowControlsContext);
@@ -106,7 +112,11 @@ export function AppPageHeader({
           );
           let anyScrolled = false;
           for (const el of candidates) {
-            if (el.offsetParent !== null && isPageScrollTarget(el) && el.scrollTop > 4) {
+            if (
+              el.offsetParent !== null &&
+              isPageScrollTarget(el) &&
+              el.scrollTop > 4
+            ) {
               anyScrolled = true;
               break;
             }
@@ -125,9 +135,14 @@ export function AppPageHeader({
   }, []);
 
   // 自绘窗口按钮启用时没有系统标题栏，页头必须同时提供拖动入口。
-  const dragRegionAttr = windowControls
-    ? { "data-tauri-drag-region": true }
-    : DRAG_REGION_ATTR;
+  const dragRegionAttr = disableDrag
+    ? {}
+    : windowControls
+      ? { "data-tauri-drag-region": true }
+      : DRAG_REGION_ATTR;
+  const headerDragStyle = disableDrag
+    ? undefined
+    : (DRAG_REGION_STYLE as React.CSSProperties);
   return (
     <header
       ref={headerRef}
@@ -139,7 +154,7 @@ export function AppPageHeader({
         className,
       )}
       {...dragRegionAttr}
-      style={DRAG_REGION_STYLE as React.CSSProperties}
+      style={headerDragStyle}
     >
       {/* Tauri 只认按下的元素自身带拖动属性：标题区、标题、占位条都要带，整条才能拖窗口 */}
       <div

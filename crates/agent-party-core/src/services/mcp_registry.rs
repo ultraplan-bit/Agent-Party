@@ -371,7 +371,7 @@ fn convert_registry_response(body: RegistryApiResponse, query: &str) -> Vec<McpR
         scored.push((score, entry));
     }
 
-    scored.sort_by(|a, b| b.0.cmp(&a.0));
+    scored.sort_by_key(|b| std::cmp::Reverse(b.0));
     scored.into_iter().map(|(_, entry)| entry).collect()
 }
 
@@ -900,10 +900,8 @@ fn safe_docker_mount(v: &str) -> bool {
         let (k, val) = field.split_once('=').unwrap_or((field, ""));
         match k.trim().to_ascii_lowercase().as_str() {
             "type" => mount_type = val.to_ascii_lowercase(),
-            "src" | "source" => {
-                if !volume_name_re().is_match(val) {
-                    return false;
-                }
+            "src" | "source" if !volume_name_re().is_match(val) => {
+                return false;
             }
             "bind-propagation" | "bind-recursive" | "volume-driver" | "volume-opt" => {
                 return false;

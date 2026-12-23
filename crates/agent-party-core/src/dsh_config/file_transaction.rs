@@ -72,8 +72,18 @@ pub(super) fn clear_stale_lock(lock: &Path) -> bool {
 
 #[cfg(unix)]
 pub(super) fn process_is_alive(pid: u32) -> bool {
-    // SAFETY: kill(2) 只读内核状态；pid 0 代表进程组，已排除。
-    pid > 0 && unsafe { libc::kill(pid as libc::pid_t, 0) } == 0
+    let Ok(raw_pid) = libc::pid_t::try_from(pid) else {
+        return true;
+    };
+    if raw_pid <= 0 {
+        return true;
+    }
+    // SAFETY: kill(2) 只读内核状态；仅对正 pid 调用，避免误向进程组或全部进程发送信号。
+    if unsafe { libc::kill(raw_pid, 0) } == 0 {
+        return true;
+    }
+    // 只有内核明确回答 ESRCH（进程不存在）才算已退出；EPERM 等错误按存活处理，交给 mtime 兜底。
+    std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
 }
 
 /// Windows：按 pid 打开进程；只有系统明确回答“没有这个进程”（`ERROR_INVALID_PARAMETER`）

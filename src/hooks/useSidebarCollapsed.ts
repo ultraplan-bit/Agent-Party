@@ -160,7 +160,21 @@ export function useSidebarCollapsed(navRef: RefObject<HTMLElement | null>) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key === "\\") {
+      // 忽略 AltGr（Windows 下同时置位 ctrlKey + altKey）与输入框聚焦，避免拦掉国际键盘输入反斜杠 `\`
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        event.key === "\\"
+      ) {
+        const target = event.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
         event.preventDefault();
         toggle();
       }
