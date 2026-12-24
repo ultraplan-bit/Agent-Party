@@ -1554,4 +1554,33 @@ describe("PluginsPage", () => {
       screen.getByRole("button", { name: "mcpPage.openDocs" }),
     ).toBeInTheDocument();
   });
+
+  it("shows a guided toast when DSH plugin installation fails due to missing pnpm", async () => {
+    m.listInstalled.mockResolvedValue([]);
+    m.listCatalog.mockResolvedValue([
+      catalogItem({
+        id: "dsh-mmd-pet@0.1.3",
+        name: "dsh-mmd-pet",
+        displayName: "1shenhan/dsh-mmd-pet",
+        marketplace: "dsh-plugin-catalog",
+      }),
+    ]);
+    m.install.mockRejectedValue(new Error("PLUGIN_PNPM_MISSING"));
+
+    renderPage({ apps: ["dsh"] });
+    await userEvent.click(
+      await screen.findByRole("tab", { name: "pluginsPage.viewDiscoverCount" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "pluginsPage.install" }),
+    );
+    await waitFor(() =>
+      expect(m.toastError).toHaveBeenCalledWith(
+        "pluginsPage.toast.installFailed",
+        expect.objectContaining({
+          description: "pluginsPage.toast.pnpmMissing",
+        }),
+      ),
+    );
+  });
 });

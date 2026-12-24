@@ -31,7 +31,7 @@ use super::cli::{run_cli_with_extra_env, CliOutput};
 use super::{
     author_field, clean_http_url, failure_detail, is_name_segment, is_package_name, run_cli,
     str_field, PluginActionOutcome, PluginApp, PluginEntry, PluginMarketplace, CLI_NOT_INSTALLED,
-    LIST_TIMEOUT, MAX_SOURCE_LEN, NEEDS_TERMINAL_CONFIRM, NETWORK_TIMEOUT,
+    LIST_TIMEOUT, MAX_SOURCE_LEN, NEEDS_TERMINAL_CONFIRM, NETWORK_TIMEOUT, PNPM_MISSING,
 };
 
 /// 默认社区 `format: 1` 插件索引（由 `dsh-market` 维护并发布到 jsDelivr CDN，加载快且无重定向）。
@@ -1326,9 +1326,7 @@ fn entries_from_index(
         .collect()
 }
 
-// ───────────────────────────── pnpm 解析与兜底 ─────────────────────────────
-
-const PNPM_BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(120);
+// ───────────────────────────── pnpm 路径探测 ─────────────────────────────
 
 fn dir_has_executable(dir: &Path, names: &[&str]) -> Option<PathBuf> {
     for name in names {
@@ -1348,17 +1346,6 @@ fn pnpm_executable_names() -> &'static [&'static str] {
     #[cfg(not(target_os = "windows"))]
     {
         &["pnpm"]
-    }
-}
-
-fn npm_executable_names() -> &'static [&'static str] {
-    #[cfg(target_os = "windows")]
-    {
-        &["npm.cmd", "npm.exe", "npm.bat"]
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        &["npm"]
     }
 }
 
@@ -1414,129 +1401,9 @@ fn common_pnpm_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-fn managed_pnpm_root_dir() -> PathBuf {
-    crate::config::get_app_config_dir()
-        .join("runtime")
-        .join("dsh-pnpm")
-}
-
-fn find_npm_executable() -> Option<PathBuf> {
-    let names = npm_executable_names();
-    for dir in effective_path_dirs() {
-        if let Some(found) = dir_has_executable(&dir, names) {
-            return Some(found);
-        }
-    }
-    for dir in common_pnpm_dirs() {
-        if let Some(found) = dir_has_executable(&dir, names) {
-            return Some(found);
-        }
-    }
-    None
-}
-
-fn bootstrap_managed_pnpm(root_dir: &Path) -> Result<PathBuf, String> {
-    let bin_dir = root_dir.join("node_modules").join(".bin");
-    if dir_has_executable(&bin_dir, pnpm_executable_names()).is_some() {
-        return Ok(bin_dir);
-    }
-
-    let npm_path = find_npm_executable()
-        .ok_or_else(|| "npm was not found while provisioning pnpm for DSH".to_string())?;
-    std::fs::create_dir_all(root_dir)
-        .map_err(|e| format!("Failed to create managed pnpm directory: {e}"))?;
-
-    let npm_dir = npm_path.parent().map(Path::to_path_buf);
-    let prefix = root_dir.to_string_lossy().into_owned();
-
-    let mut cmd = {
-        #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::process::CommandExt;
-            let is_cmd = npm_path
-                .extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
-            let mut c = if is_cmd {
-                let mut shell = std::process::Command::new("cmd");
-                let npm_str = npm_path.to_string_lossy();
-                let clean_npm = npm_str.strip_prefix(r"\\?\").unwrap_or(&npm_str);
-                let clean_prefix = prefix.strip_prefix(r"\\?\").unwrap_or(&prefix);
-                shell.raw_arg(format!(
-                    "/C call \"{clean_npm}\" install --no-audit --no-fund --prefix \"{clean_prefix}\" pnpm"
-                ));
-                shell
-            } else {
-                let mut direct = std::process::Command::new(&npm_path);
-                direct.args(["install", "--no-audit", "--no-fund", "--prefix", &prefix, "pnpm"]);
-                direct
-            };
-            let current = crate::tool_runtime::environment::effective_path_string();
-            let merged = match npm_dir.as_ref() {
-                Some(d) => format!("{};{current}", d.display()),
-                None => current,
-            };
-            c.env("PATH", merged);
-            c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-            c
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            let mut c = std::process::Command::new(&npm_path);
-            c.args(["install", "--no-audit", "--no-fund", "--prefix", &prefix, "pnpm"]);
-            let inherited = std::env::var_os("PATH")
-                .map(|v| v.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let login = crate::tool_runtime::environment::cached_login_shell_path();
-            let base = match login {
-                Some(l) => crate::tool_runtime::environment::merge_path_segments(&l, &inherited),
-                None => inherited,
-            };
-            let merged = match npm_dir.as_ref() {
-                Some(d) => format!("{}:{base}", d.display()),
-                None => base,
-            };
-            c.env("PATH", merged);
-            c
-        }
-    };
-
-    cmd.current_dir(root_dir)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped());
-
-    let child = cmd
-        .spawn()
-        .map_err(|e| format!("Failed to spawn npm to install pnpm: {e}"))?;
-    let deadline =
-        crate::tool_runtime::process::CommandDeadline::from_timeout(Some(PNPM_BOOTSTRAP_TIMEOUT));
-    let output = crate::tool_runtime::process::wait_child_output(child, deadline)?;
-    if !output.status.success() {
-        let stderr = crate::tool_runtime::output::decode_command_output(&output.stderr);
-        let stdout = crate::tool_runtime::output::decode_command_output(&output.stdout);
-        return Err(format!(
-            "Failed to provision local pnpm via npm: {}",
-            if !stderr.trim().is_empty() {
-                stderr.trim()
-            } else {
-                stdout.trim()
-            }
-        ));
-    }
-    if dir_has_executable(&bin_dir, pnpm_executable_names()).is_some() {
-        Ok(bin_dir)
-    } else {
-        Err("npm finished installing pnpm but pnpm executable was not created".to_string())
-    }
-}
-
-/// 确保 DSH 执行 `plugin add|remove|update` 时能够找到 `pnpm`：
-/// 1) 已在有效 PATH 中 → 返回 `None`（无需额外注入）；
-/// 2) 存在于常见 pnpm 目录或 Agent Party 私有运行时缓存目录 → 返回该目录用于前置 PATH；
-/// 3) 本机完全未安装 pnpm（例如仅装了 Node.js + `npm i -g @deepseek-ai/dsh` 的干净环境）→
-///    自动通过 `npm` 安装私有 `pnpm` 到 `<app_config_dir>/runtime/dsh-pnpm` 并注入其 `.bin` 目录。
-fn ensure_dsh_pnpm_path_prefix() -> Option<String> {
+/// 若本机已通过基础运行环境或包管理器安装了 `pnpm`，但其所在目录尚未出现在当前进程继承的
+/// `PATH` 中，返回该目录以便前置注入给 `dsh` 子进程（绝不静默下载第二份 `pnpm`）。
+fn find_extra_pnpm_path_prefix() -> Option<String> {
     if crate::tool_runtime::environment::tool_runs_in_wsl("dsh") {
         return None;
     }
@@ -1552,33 +1419,11 @@ fn ensure_dsh_pnpm_path_prefix() -> Option<String> {
             return Some(dir.to_string_lossy().into_owned());
         }
     }
-
-    let managed_root = managed_pnpm_root_dir();
-    let managed_bin = managed_root.join("node_modules").join(".bin");
-    if dir_has_executable(&managed_bin, names).is_some() {
-        return Some(managed_bin.to_string_lossy().into_owned());
-    }
-
-    static BOOTSTRAP_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-    let _guard = BOOTSTRAP_LOCK
-        .get_or_init(|| Mutex::new(()))
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-
-    match bootstrap_managed_pnpm(&managed_root) {
-        Ok(bin_dir) => {
-            log::info!("Provisioned managed pnpm for DSH at {}", bin_dir.display());
-            Some(bin_dir.to_string_lossy().into_owned())
-        }
-        Err(err) => {
-            log::warn!("Could not auto-provision pnpm for DSH: {err}");
-            None
-        }
-    }
+    None
 }
 
 fn run_dsh_plugin_cli(args: &[&str], timeout: Duration) -> Result<CliOutput, String> {
-    let extra_env: Vec<(&'static str, String)> = ensure_dsh_pnpm_path_prefix()
+    let extra_env: Vec<(&'static str, String)> = find_extra_pnpm_path_prefix()
         .into_iter()
         .map(|path| ("PATH", path))
         .collect();
@@ -1619,7 +1464,7 @@ fn needs_terminal_confirm_output(out: &CliOutput) -> bool {
 
 fn classify_dsh_cli_error(out: &CliOutput) -> String {
     if is_pnpm_missing_output(out) {
-        return "pnpm was not found on PATH. DeepSeek Harness requires pnpm to install, update, or remove plugins.".to_string();
+        return PNPM_MISSING.to_string();
     }
     if needs_terminal_confirm_output(out) {
         return NEEDS_TERMINAL_CONFIRM.to_string();
@@ -2452,7 +2297,7 @@ mod tests {
             stderr: "dsh: pnpm was not found; install pnpm and make it available on PATH.\n".into(),
         };
         assert!(is_pnpm_missing_output(&missing));
-        assert!(classify_dsh_cli_error(&missing).contains("pnpm was not found"));
+        assert_eq!(classify_dsh_cli_error(&missing), PNPM_MISSING);
 
         let missing_win_zh = CliOutput {
             success: false,
@@ -2460,7 +2305,7 @@ mod tests {
             stderr: "'pnpm' 不是内部或外部命令，也不是可运行的程序\n或批处理文件。\nCommand failed with exit code 1: pnpm add \"dsh-mmd-pet@0.1.3\"".into(),
         };
         assert!(is_pnpm_missing_output(&missing_win_zh));
-        assert!(classify_dsh_cli_error(&missing_win_zh).contains("pnpm was not found"));
+        assert_eq!(classify_dsh_cli_error(&missing_win_zh), PNPM_MISSING);
 
         let missing_win_en = CliOutput {
             success: false,

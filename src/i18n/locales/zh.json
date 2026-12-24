@@ -5044,7 +5044,13 @@
         "system_managed": "由操作系统托管，无法在应用内直接升级或卸载",
         "unmanaged_install": "未能识别自动维护渠道，请手动执行命令或通过原安装方式操作",
         "not_installed": "尚未安装"
-      }
+      },
+      "installPnpm": "安装 pnpm",
+      "installBun": "安装 Bun",
+      "toolNeedsPnpm": "当前安装方式需要 pnpm，请先安装 pnpm。",
+      "toolNeedsBun": "当前安装方式需要 Bun，请先安装 Bun。",
+      "dshNeedsPnpm": "DeepSeek Harness 管理插件需要 pnpm，建议先安装 pnpm。",
+      "installBlockedTitle": "安装 {{tool}} 前请先安装 {{runtime}}"
     }
   },
   "appPage": {
@@ -6041,7 +6047,8 @@
       "marketAdded": "已添加市场 {{source}}",
       "marketAddFailed": "添加市场失败",
       "marketRemoved": "已移除市场 {{name}}",
-      "marketRemoveFailed": "移除 {{name}} 失败"
+      "marketRemoveFailed": "移除 {{name}} 失败",
+      "pnpmMissing": "{{app}} 管理插件需要 pnpm。请先前往「应用 → 基础运行环境」一键安装 pnpm 后重试。"
     }
   },
   "whatsNew": {

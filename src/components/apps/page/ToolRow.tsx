@@ -14,7 +14,11 @@ import type {
   ToolInstallMethod,
   ToolInstallationReport,
 } from "@/lib/api/settings";
-import type { BaseRuntimeId } from "@/lib/api/baseRuntimes";
+import type {
+  BaseRuntimeId,
+  BaseRuntimeStatus,
+} from "@/lib/api/baseRuntimes";
+import { toast } from "@/lib/toast";
 import { isUpdateAvailable } from "@/lib/version";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -198,8 +202,112 @@ export function ToolRow({
     }
   };
 
+  const nodeRuntime = baseRuntimes?.runtimeById.get("node");
+  const gitRuntime = baseRuntimes?.runtimeById.get("git");
+  const pnpmRuntime = baseRuntimes?.runtimeById.get("pnpm");
+  const bunRuntime = baseRuntimes?.runtimeById.get("bun");
+
+  type PrereqPrompt = {
+    id: BaseRuntimeId;
+    runtime: BaseRuntimeStatus;
+    message: string;
+    installLabel: string;
+    blocking: boolean;
+  };
+
+  const resolvePrereqPrompt = (): PrereqPrompt | null => {
+    if (isVersionLoading || info?.env_type === "wsl" || !baseRuntimes) {
+      return null;
+    }
+    const installingOrSwitching =
+      !info?.version || methodChanged || actionKind === "install";
+
+    if (
+      tool === "claude" &&
+      gitRuntime &&
+      gitRuntime.platform === "windows" &&
+      (!gitRuntime.installed || gitRuntime.warning_code === "git_bash_missing")
+    ) {
+      return {
+        id: "git",
+        runtime: gitRuntime,
+        message: t("appsPage.baseRuntimes.claudeNeedsGitBash"),
+        installLabel: t("appsPage.baseRuntimes.installGit"),
+        blocking: !info?.version,
+      };
+    }
+
+    if (installingOrSwitching) {
+      const methodId = effectiveMethod?.id;
+      if (methodId === "pnpm" && pnpmRuntime?.installed === false) {
+        return {
+          id: "pnpm",
+          runtime: pnpmRuntime,
+          message: t("appsPage.baseRuntimes.toolNeedsPnpm"),
+          installLabel: t("appsPage.baseRuntimes.installPnpm"),
+          blocking: true,
+        };
+      }
+      if (methodId === "bun" && bunRuntime?.installed === false) {
+        return {
+          id: "bun",
+          runtime: bunRuntime,
+          message: t("appsPage.baseRuntimes.toolNeedsBun"),
+          installLabel: t("appsPage.baseRuntimes.installBun"),
+          blocking: true,
+        };
+      }
+      const usesNpm =
+        methodId === "npm" ||
+        (!methodId &&
+          (NPM_ONLY_TOOLS.has(tool) ||
+            (tool === "opencode" && nodeRuntime?.platform === "windows")));
+      if (
+        usesNpm &&
+        nodeRuntime &&
+        (!nodeRuntime.installed || nodeRuntime.warning_code === "npm_missing")
+      ) {
+        return {
+          id: "node",
+          runtime: nodeRuntime,
+          message: t("appsPage.baseRuntimes.toolNeedsNode"),
+          installLabel: t("appsPage.baseRuntimes.installNode"),
+          blocking: true,
+        };
+      }
+    }
+
+    if (tool === "dsh" && info?.version && pnpmRuntime?.installed === false) {
+      return {
+        id: "pnpm",
+        runtime: pnpmRuntime,
+        message: t("appsPage.baseRuntimes.dshNeedsPnpm"),
+        installLabel: t("appsPage.baseRuntimes.installPnpm"),
+        blocking: false,
+      };
+    }
+
+    return null;
+  };
+
+  const prereqPrompt = resolvePrereqPrompt();
+
   const handleTriggerAction = () => {
     if (!actionKind) return;
+    if (actionKind === "install" && prereqPrompt?.blocking) {
+      toast.warning(
+        t("appsPage.baseRuntimes.installBlockedTitle", {
+          tool: toolDisplayName(tool),
+          runtime: prereqPrompt.runtime.display_name,
+        }),
+        {
+          description: prereqPrompt.message,
+          closeButton: true,
+        },
+      );
+      onFocusBaseRuntime?.(prereqPrompt.id);
+      return;
+    }
     const lifecycleAction: Exclude<ToolLifecycleAction, "uninstall"> =
       actionKind === "install" ? "install" : "update";
     const explicitMethod = methodChanged ? effectiveMethod?.id ?? null : null;
@@ -446,10 +554,10 @@ export function ToolRow({
       <ToolErrorMessage message={checkError} />
     ) : null;
 
-  const nodeRuntime = baseRuntimes?.runtimeById.get("node");
-  const gitRuntime = baseRuntimes?.runtimeById.get("git");
   const isNodeBusy = Boolean(baseRuntimes?.busyRuntimes.has("node"));
-  const isGitBusy = Boolean(baseRuntimes?.busyRuntimes.has("git"));
+  const isPrereqBusy = Boolean(
+    prereqPrompt && baseRuntimes?.busyRuntimes.has(prereqPrompt.id),
+  );
 
   const nodeLine =
     !isVersionLoading && nodeGap ? (
@@ -490,77 +598,36 @@ export function ToolRow({
       </div>
     ) : null;
 
-  const needsWindowsGitBash =
-    tool === "claude" &&
-    info?.env_type !== "wsl" &&
-    gitRuntime?.platform === "windows" &&
-    gitRuntime.warning_code === "git_bash_missing";
-
-  const needsNodeForInstall =
-    !isVersionLoading &&
-    !info?.version &&
-    info?.env_type !== "wsl" &&
-    nodeRuntime?.installed === false &&
-    (NPM_ONLY_TOOLS.has(tool) ||
-      (tool === "opencode" && nodeRuntime.platform === "windows"));
-
-  const prereqLine = needsWindowsGitBash && baseRuntimes && gitRuntime ? (
-    <div className="flex flex-wrap items-center gap-2 text-caption text-warning-text">
-      <span className="flex min-w-0 flex-1 items-start gap-1">
-        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        <span>{t("appsPage.baseRuntimes.claudeNeedsGitBash")}</span>
-      </span>
-      <Button
-        variant="neutral"
-        size="compact"
-        disabled={isGitBusy}
-        onClick={() => {
-          if (gitRuntime.install.supported) {
-            void baseRuntimes.runAction("git", "install");
-          } else {
-            onFocusBaseRuntime?.("git");
-          }
-        }}
-      >
-        {isGitBusy ? (
-          <Loader2 className="h-3 w-3 animate-spin" />
-        ) : (
-          <Download className="h-3 w-3" />
-        )}
-        {gitRuntime.install.supported
-          ? t("appsPage.baseRuntimes.installGit")
-          : t("appsPage.baseRuntimes.manualGuide")}
-      </Button>
-    </div>
-  ) : needsNodeForInstall && baseRuntimes && nodeRuntime ? (
-    <div className="flex flex-wrap items-center gap-2 text-caption text-warning-text">
-      <span className="flex min-w-0 flex-1 items-start gap-1">
-        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        <span>{t("appsPage.baseRuntimes.toolNeedsNode")}</span>
-      </span>
-      <Button
-        variant="neutral"
-        size="compact"
-        disabled={isNodeBusy}
-        onClick={() => {
-          if (nodeRuntime.install.supported) {
-            void baseRuntimes.runAction("node", "install");
-          } else {
-            onFocusBaseRuntime?.("node");
-          }
-        }}
-      >
-        {isNodeBusy ? (
-          <Loader2 className="h-3 w-3 animate-spin" />
-        ) : (
-          <Download className="h-3 w-3" />
-        )}
-        {nodeRuntime.install.supported
-          ? t("appsPage.baseRuntimes.installNode")
-          : t("appsPage.baseRuntimes.manualGuide")}
-      </Button>
-    </div>
-  ) : null;
+  const prereqLine =
+    prereqPrompt && baseRuntimes ? (
+      <div className="flex flex-wrap items-center gap-2 text-caption text-warning-text">
+        <span className="flex min-w-0 flex-1 items-start gap-1">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{prereqPrompt.message}</span>
+        </span>
+        <Button
+          variant="neutral"
+          size="compact"
+          disabled={isPrereqBusy}
+          onClick={() => {
+            if (prereqPrompt.runtime.install.supported) {
+              void baseRuntimes.runAction(prereqPrompt.id, "install");
+            } else {
+              onFocusBaseRuntime?.(prereqPrompt.id);
+            }
+          }}
+        >
+          {isPrereqBusy ? (
+            <Loader2 className="h-3 w-3 animate-spin" />
+          ) : (
+            <Download className="h-3 w-3" />
+          )}
+          {prereqPrompt.runtime.install.supported
+            ? prereqPrompt.installLabel
+            : t("appsPage.baseRuntimes.manualGuide")}
+        </Button>
+      </div>
+    ) : null;
 
   const conflictList =
     expanded && installs && installs.length > 1 ? (

@@ -5044,7 +5044,13 @@
         "system_managed": "Managed by the operating system; cannot be modified directly from the app",
         "unmanaged_install": "Unrecognized install channel; manage it manually or with its original installer",
         "not_installed": "Not installed"
-      }
+      },
+      "installPnpm": "Install pnpm",
+      "installBun": "Install Bun",
+      "toolNeedsPnpm": "This install method requires pnpm. Install pnpm first.",
+      "toolNeedsBun": "This install method requires Bun. Install Bun first.",
+      "dshNeedsPnpm": "DeepSeek Harness requires pnpm to install or update plugins.",
+      "installBlockedTitle": "Install {{runtime}} before installing {{tool}}"
     }
   },
   "appPage": {
@@ -6041,7 +6047,8 @@
       "marketAdded": "Added marketplace {{source}}",
       "marketAddFailed": "Couldn't add the marketplace",
       "marketRemoved": "Removed marketplace {{name}}",
-      "marketRemoveFailed": "Couldn't remove {{name}}"
+      "marketRemoveFailed": "Couldn't remove {{name}}",
+      "pnpmMissing": "{{app}} requires pnpm to manage plugins. Install pnpm under Apps → Base Runtimes and retry."
     }
   },
   "whatsNew": {

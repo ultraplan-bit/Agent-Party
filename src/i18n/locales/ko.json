@@ -4947,7 +4947,13 @@
         "system_managed": "운영체제가 관리하므로 앱에서 직접 변경할 수 없습니다",
         "unmanaged_install": "자동 관리 경로를 인식할 수 없습니다. 수동으로 관리하세요",
         "not_installed": "설치되지 않음"
-      }
+      },
+      "installPnpm": "pnpm 설치",
+      "installBun": "Bun 설치",
+      "toolNeedsPnpm": "이 설치 방식에는 pnpm이 필요합니다.",
+      "toolNeedsBun": "이 설치 방식에는 Bun이 필요합니다.",
+      "dshNeedsPnpm": "DeepSeek Harness 플러그인 관리를 위해 pnpm이 필요합니다.",
+      "installBlockedTitle": "{{tool}} 설치 전에 {{runtime}}을(를) 먼저 설치하세요"
     }
   },
   "appPage": {
@@ -5943,7 +5949,8 @@
       "marketAdded": "마켓플레이스 {{source}}을(를) 추가했습니다",
       "marketAddFailed": "마켓플레이스를 추가할 수 없습니다",
       "marketRemoved": "마켓플레이스 {{name}}을(를) 제거했습니다",
-      "marketRemoveFailed": "{{name}}을(를) 제거할 수 없습니다"
+      "marketRemoveFailed": "{{name}}을(를) 제거할 수 없습니다",
+      "pnpmMissing": "{{app}} 플러그인 관리를 위해 pnpm이 필요합니다. 앱 → 기본 런타임에서 pnpm을 설치한 후 다시 시도하세요."
     }
   },
   "whatsNew": {

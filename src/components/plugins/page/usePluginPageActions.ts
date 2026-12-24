@@ -12,6 +12,7 @@ import {
   PLUGIN_IN_USE,
   PLUGIN_LOGIN_COMMAND,
   PLUGIN_NEEDS_TERMINAL_CONFIRM,
+  PLUGIN_PNPM_MISSING,
   PLUGIN_UPDATE_NEEDS_REINSTALL,
   pluginsApi,
   type PluginActionOutcome,
@@ -80,7 +81,11 @@ export function usePluginPageActions({
                   app: appName,
                   cli: PLUGIN_CLI_NAME[app],
                 })
-              : error),
+              : error === PLUGIN_PNPM_MISSING
+                ? t("pluginsPage.toast.pnpmMissing", {
+                    app: appName,
+                  })
+                : error),
         closeButton: true,
       });
     }

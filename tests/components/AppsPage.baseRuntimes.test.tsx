@@ -502,4 +502,55 @@ describe("AppsPage Base Runtimes full lifecycle (inline, no modals)", () => {
     });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("blocks Agent install with a friendly toast when required Node.js is missing and hints pnpm for DSH", async () => {
+    server.use(
+      http.post("http://tauri.local/get_base_runtimes", () =>
+        HttpResponse.json([
+          makeRuntime({
+            id: "node",
+            installed: false,
+            version: null,
+            path: null,
+            real_path: null,
+          }),
+          makeRuntime({ id: "git", version: "2.47.1" }),
+          makeRuntime({
+            id: "pnpm",
+            tier: "optional",
+            installed: false,
+            version: null,
+            path: null,
+            real_path: null,
+          }),
+        ]),
+      ),
+    );
+
+    state.missing.add("codex");
+    await renderApps();
+
+    await waitFor(() => {
+      expect(
+        card("Codex").getByText("appsPage.baseRuntimes.toolNeedsNode"),
+      ).toBeInTheDocument();
+    });
+
+    // Clicking Install on Codex when Node.js is missing shows warning toast and does not run broken install
+    await userEvent.click(
+      card("Codex").getByRole("button", { name: "settings.toolInstall" }),
+    );
+    expect(mocks.runToolLifecycleAction).not.toHaveBeenCalled();
+    expect(mocks.warning).toHaveBeenCalledWith(
+      "appsPage.baseRuntimes.installBlockedTitle",
+      expect.objectContaining({
+        description: "appsPage.baseRuntimes.toolNeedsNode",
+      }),
+    );
+
+    // Installed DSH shows mild inline hint when pnpm is missing
+    expect(
+      card("DeepSeek Harness").getByText("appsPage.baseRuntimes.dshNeedsPnpm"),
+    ).toBeInTheDocument();
+  });
 });

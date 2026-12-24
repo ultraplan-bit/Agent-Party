@@ -4947,7 +4947,13 @@
         "system_managed": "由作業系統託管，無法在應用程式內直接升級或解除安裝",
         "unmanaged_install": "未能識別自動維護管道，請手動執行指令或透過原安裝方式操作",
         "not_installed": "尚未安裝"
-      }
+      },
+      "installPnpm": "安裝 pnpm",
+      "installBun": "安裝 Bun",
+      "toolNeedsPnpm": "目前安裝方式需要 pnpm，請先安裝 pnpm。",
+      "toolNeedsBun": "目前安裝方式需要 Bun，請先安裝 Bun。",
+      "dshNeedsPnpm": "DeepSeek Harness 管理外掛需要 pnpm，建議先安裝 pnpm。",
+      "installBlockedTitle": "安裝 {{tool}} 前請先安裝 {{runtime}}"
     }
   },
   "appPage": {
@@ -5943,7 +5949,8 @@
       "marketAdded": "已加入市集 {{source}}",
       "marketAddFailed": "加入市集失敗",
       "marketRemoved": "已移除市集 {{name}}",
-      "marketRemoveFailed": "移除 {{name}} 失敗"
+      "marketRemoveFailed": "移除 {{name}} 失敗",
+      "pnpmMissing": "{{app}} 管理外掛需要 pnpm。請先前往「應用 → 基礎運行環境」一鍵安裝 pnpm 後重試。"
     }
   },
   "whatsNew": {

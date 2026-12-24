@@ -4945,7 +4945,13 @@
         "system_managed": "Управляется операционной системой; нельзя изменить из приложения",
         "unmanaged_install": "Неизвестный способ установки; управляйте вручную",
         "not_installed": "Не установлено"
-      }
+      },
+      "installPnpm": "Установить pnpm",
+      "installBun": "Установить Bun",
+      "toolNeedsPnpm": "Для этого способа установки требуется pnpm.",
+      "toolNeedsBun": "Для этого способа установки требуется Bun.",
+      "dshNeedsPnpm": "Для управления плагинами DeepSeek Harness требуется pnpm.",
+      "installBlockedTitle": "Сначала установите {{runtime}} перед установкой {{tool}}"
     }
   },
   "appPage": {
@@ -5941,7 +5947,8 @@
       "marketAdded": "Маркетплейс {{source}} добавлен",
       "marketAddFailed": "Не удалось добавить маркетплейс",
       "marketRemoved": "Маркетплейс {{name}} удалён",
-      "marketRemoveFailed": "Не удалось удалить {{name}}"
+      "marketRemoveFailed": "Не удалось удалить {{name}}",
+      "pnpmMissing": "Для управления плагинами {{app}} требуется pnpm. Установите pnpm в разделе Приложения → Базовые среды и повторите."
     }
   },
   "whatsNew": {

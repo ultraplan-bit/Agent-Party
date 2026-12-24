@@ -4947,7 +4947,13 @@
         "system_managed": "OS によって管理されているため、アプリから直接変更できません",
         "unmanaged_install": "自動管理経路を特定できません。手動で操作してください",
         "not_installed": "未インストール"
-      }
+      },
+      "installPnpm": "pnpm をインストール",
+      "installBun": "Bun をインストール",
+      "toolNeedsPnpm": "このインストール方法には pnpm が必要です。",
+      "toolNeedsBun": "このインストール方法には Bun が必要です。",
+      "dshNeedsPnpm": "DeepSeek Harness のプラグイン管理には pnpm が必要です。",
+      "installBlockedTitle": "{{tool}} の前に {{runtime}} をインストールしてください"
     }
   },
   "appPage": {
@@ -5943,7 +5949,8 @@
       "marketAdded": "マーケットプレイス {{source}} を追加しました",
       "marketAddFailed": "マーケットプレイスを追加できませんでした",
       "marketRemoved": "マーケットプレイス {{name}} を削除しました",
-      "marketRemoveFailed": "{{name}} を削除できませんでした"
+      "marketRemoveFailed": "{{name}} を削除できませんでした",
+      "pnpmMissing": "{{app}} のプラグイン管理には pnpm が必要です。「アプリ → 基礎ランタイム」から pnpm をインストールしてから再試行してください。"
     }
   },
   "whatsNew": {

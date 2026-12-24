@@ -65,6 +65,10 @@ pub const PLUGIN_IN_USE: &str = "PLUGIN_IN_USE";
 /// 前端提示用户卸载后从「发现」重新安装。
 pub const UPDATE_NEEDS_REINSTALL: &str = "PLUGIN_UPDATE_NEEDS_REINSTALL";
 
+/// DeepSeek Harness 管理插件需要本机已安装 `pnpm` 时返回的错误码，
+/// 前端引导用户前往「应用 → 基础运行环境」一键安装 `pnpm`。
+pub const PNPM_MISSING: &str = "PLUGIN_PNPM_MISSING";
+
 const LIST_TIMEOUT: Duration = Duration::from_secs(90);
 const TOGGLE_TIMEOUT: Duration = Duration::from_secs(60);
 /// 安装、更新、加市场都可能要 git clone。

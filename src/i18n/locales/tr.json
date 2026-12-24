@@ -4876,7 +4876,13 @@
         "system_managed": "İşletim sistemi tarafından yönetiliyor; uygulamadan doğrudan değiştirilemez",
         "unmanaged_install": "Kurulum kanalı tanınmadı; lütfen manuel yönetin",
         "not_installed": "Kurulu değil"
-      }
+      },
+      "installPnpm": "pnpm yükle",
+      "installBun": "Bun yükle",
+      "toolNeedsPnpm": "Bu kurulum yöntemi pnpm gerektirir.",
+      "toolNeedsBun": "Bu kurulum yöntemi Bun gerektirir.",
+      "dshNeedsPnpm": "DeepSeek Harness eklenti yönetimi için pnpm gerektirir.",
+      "installBlockedTitle": "{{tool}} yüklemeden önce {{runtime}} yükleyin"
     }
   },
   "appPage": {
@@ -5872,7 +5878,8 @@
       "marketAdded": "{{source}} pazar yeri eklendi",
       "marketAddFailed": "Pazar yeri eklenemedi",
       "marketRemoved": "{{name}} pazar yeri kaldırıldı",
-      "marketRemoveFailed": "{{name}} kaldırılamadı"
+      "marketRemoveFailed": "{{name}} kaldırılamadı",
+      "pnpmMissing": "{{app}} eklenti yönetimi için pnpm gerektirir. Uygulamalar → Temel Çalışma Zamanları bölümünden pnpm yükleyip tekrar deneyin."
     }
   },
   "whatsNew": {

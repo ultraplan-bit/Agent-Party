@@ -4947,7 +4947,13 @@
         "system_managed": "Wird vom Betriebssystem verwaltet und kann nicht direkt geändert werden",
         "unmanaged_install": "Unbekannter Installationskanal; bitte manuell verwalten",
         "not_installed": "Nicht installiert"
-      }
+      },
+      "installPnpm": "pnpm installieren",
+      "installBun": "Bun installieren",
+      "toolNeedsPnpm": "Diese Installationsmethode erfordert pnpm.",
+      "toolNeedsBun": "Diese Installationsmethode erfordert Bun.",
+      "dshNeedsPnpm": "DeepSeek Harness benötigt pnpm zur Plugin-Verwaltung.",
+      "installBlockedTitle": "Bitte zuerst {{runtime}} installieren, bevor {{tool}} installiert wird"
     }
   },
   "appPage": {
@@ -5943,7 +5949,8 @@
       "marketAdded": "Marketplace {{source}} hinzugefügt",
       "marketAddFailed": "Der Marketplace konnte nicht hinzugefügt werden",
       "marketRemoved": "Marketplace {{name}} entfernt",
-      "marketRemoveFailed": "{{name}} konnte nicht entfernt werden"
+      "marketRemoveFailed": "{{name}} konnte nicht entfernt werden",
+      "pnpmMissing": "{{app}} benötigt pnpm zur Plugin-Verwaltung. Installiere pnpm unter Apps → Basis-Laufzeiten und versuche es erneut."
     }
   },
   "whatsNew": {

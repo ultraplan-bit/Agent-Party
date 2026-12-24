@@ -138,6 +138,9 @@ export const PLUGIN_AUTH_REQUIRED = "PLUGIN_AUTH_REQUIRED";
 /** 插件目录正被同应用的其它进程占用（例如 Windows 下运行中的 Antigravity / agy 会话），无法替换或移除目录。 */
 export const PLUGIN_IN_USE = "PLUGIN_IN_USE";
 
+/** DeepSeek Harness 管理插件需要本机已安装 `pnpm`。 */
+export const PLUGIN_PNPM_MISSING = "PLUGIN_PNPM_MISSING";
+
 /** 各应用对应的 CLI 命令名，用于错误提示文案。 */
 export const PLUGIN_CLI_NAME: Record<PluginApp, string> = {
   claude: "claude",
