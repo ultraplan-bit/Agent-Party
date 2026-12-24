@@ -429,15 +429,20 @@ export function ProviderCard({
     onDelete,
   ]);
 
+  const showUsageBlock =
+    (isOfficial && officialSubscriptionEnabled) ||
+    hasMultiplePlans ||
+    (!isOfficial && usageEnabled);
+
   return (
     <div
       onDoubleClick={handleCardDoubleClick}
       onContextMenu={handleCardContextMenu}
       className={cn(
-        "group relative overflow-hidden rounded-panel border transition-[border-color,box-shadow,background-color] duration-150",
+        "group relative flex h-full flex-col justify-between overflow-hidden rounded-panel border transition-[border-color,box-shadow,background-color] duration-150",
         presentation.tone
           ? TONE_CLASS[presentation.tone]
-          : "border-black/[0.07] bg-surface shadow-v7-card hover:border-black/[0.13] hover:shadow-v7-sm dark:border-white/[0.08] dark:hover:border-white/[0.14]",
+          : "border-black/[0.07] bg-surface shadow-v7-card hover:border-border-strong hover:shadow-v7-sm dark:border-white/[0.08] dark:hover:border-white/[0.14]",
         dragHandleProps?.isDragging && "cursor-grabbing shadow-v7-md",
       )}
     >
@@ -452,120 +457,122 @@ export function ProviderCard({
           )}
         />
       )}
-      <div className="flex min-h-card items-center gap-3 py-card-y pe-3 ps-2">
-        {dragHandleProps ? (
-          <button
-            type="button"
-            className={cn(
-              "flex h-6 w-4 shrink-0 cursor-grab items-center justify-center text-fg-3 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 active:cursor-grabbing",
-              dragHandleProps.isDragging && "cursor-grabbing opacity-100",
-            )}
-            aria-label={t("provider.dragHandle")}
-            {...dragHandleProps.attributes}
-            {...dragHandleProps.listeners}
-          >
-            <GripVertical className="h-4 w-4" />
-          </button>
-        ) : (
-          <span className="w-4 shrink-0" />
-        )}
-
-        <ProviderIconBox
-          icon={resolveProviderIcon(appId, provider.icon, provider.iconColor)}
-          name={provider.name}
-          color={provider.iconColor}
-          className={cn(
-            "bg-transparent text-fg-1",
-            presentation.dim && "opacity-60",
-          )}
-          fallbackClassName="bg-transparent text-fg-2"
-        />
-
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <h3
-              className={cn(
-                "m-0 min-w-0 truncate text-strong",
-                presentation.dim ? "text-fg-2" : "text-fg-1",
-              )}
-              title={provider.name}
-            >
-              {provider.name}
-            </h3>
-            {presentation.chips.map((chip) => (
-              <CardChipBadge key={chip.key} chip={chip} />
-            ))}
-            {presentation.showHealth && health && (
-              <HealthChip
-                consecutiveFailures={health.consecutive_failures}
-                isHealthy={health.is_healthy}
-              />
-            )}
-          </div>
-
-          {codexOfficialIdentity === "native_login" ? (
-            <div className="mt-0.5 flex min-w-0 items-center gap-2 text-caption text-fg-2">
-              <span className="min-w-0 truncate" title={manualNote}>
-                {manualNote ??
-                  t("codex.followCodexLoginDescription", {
-                    defaultValue: "账号会随 Codex CLI 当前登录变化",
-                  })}
-              </span>
-            </div>
-          ) : agyModel ? (
-            <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-caption text-fg-2">
-              <span className="min-w-0 truncate" title={agyModel}>
-                {agyModel}
-              </span>
-            </div>
-          ) : displayUrl ? (
+      <div className="flex flex-1 flex-col gap-2.5 p-4 pb-3">
+        <div className="flex items-start gap-2.5">
+          {dragHandleProps ? (
             <button
               type="button"
-              onClick={handleOpenWebsite}
               className={cn(
-                "mt-0.5 inline-flex max-w-full items-center overflow-hidden text-start text-caption text-fg-2",
-                isClickableUrl
-                  ? "cursor-pointer decoration-border-strong underline-offset-[3px] hover:underline"
-                  : "cursor-default",
+                "-ms-1 mt-1 flex h-6 w-4 shrink-0 cursor-grab items-center justify-center text-fg-3 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 active:cursor-grabbing",
+                dragHandleProps.isDragging && "cursor-grabbing opacity-100",
               )}
-              title={displayUrl}
-              disabled={!isClickableUrl}
+              aria-label={t("provider.dragHandle")}
+              {...dragHandleProps.attributes}
+              {...dragHandleProps.listeners}
             >
-              <span className="min-w-0 truncate">{displayUrl}</span>
+              <GripVertical className="h-4 w-4" />
             </button>
           ) : null}
-        </div>
 
-        <div className="flex shrink-0 items-center gap-3">
-          <div className="max-w-[208px] text-end">
-            <div className="flex items-center justify-end gap-1">
-              {isOfficial ? (
-                officialSubscriptionEnabled ? (
-                  <SubscriptionQuotaFooter
-                    appId={appId}
-                    inline={true}
-                    isCurrent={isCurrent}
-                    autoQueryInterval={
-                      provider.meta?.usage_script?.autoQueryInterval ?? 0
-                    }
-                  />
-                ) : null
-              ) : hasMultiplePlans ? (
-                <span className="text-caption text-fg-2">
-                  {t("usage.multiplePlans", {
-                    count: usage?.data?.length || 0,
-                    defaultValue: `${usage?.data?.length || 0} 个套餐`,
-                  })}
-                </span>
-              ) : (
-                <UsageFooter
-                  provider={provider}
-                  providerId={provider.id}
-                  appId={appId}
-                  usageEnabled={usageEnabled}
-                  inline={true}
+          <ProviderIconBox
+            icon={resolveProviderIcon(appId, provider.icon, provider.iconColor)}
+            name={provider.name}
+            color={provider.iconColor}
+            className={cn(
+              "mt-0.5 bg-transparent text-fg-1",
+              presentation.dim && "opacity-60",
+            )}
+            fallbackClassName="bg-transparent text-fg-2"
+          />
+
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <h3
+                className={cn(
+                  "m-0 min-w-0 truncate text-strong",
+                  presentation.dim ? "text-fg-2" : "text-fg-1",
+                )}
+                title={provider.name}
+              >
+                {provider.name}
+              </h3>
+              {presentation.chips.map((chip) => (
+                <CardChipBadge key={chip.key} chip={chip} />
+              ))}
+              {presentation.showHealth && health && (
+                <HealthChip
+                  consecutiveFailures={health.consecutive_failures}
+                  isHealthy={health.is_healthy}
                 />
               )}
+            </div>
+
+            {codexOfficialIdentity === "native_login" ? (
+              <div className="mt-1 flex min-w-0 items-center gap-2 text-caption text-fg-2">
+                <span className="min-w-0 truncate" title={manualNote}>
+                  {manualNote ??
+                    t("codex.followCodexLoginDescription", {
+                      defaultValue: "账号会随 Codex CLI 当前登录变化",
+                    })}
+                </span>
+              </div>
+            ) : agyModel ? (
+              <div className="mt-1 flex min-w-0 items-center gap-1.5 font-mono text-caption text-fg-2">
+                <span className="min-w-0 truncate" title={agyModel}>
+                  {agyModel}
+                </span>
+              </div>
+            ) : displayUrl ? (
+              <button
+                type="button"
+                onClick={handleOpenWebsite}
+                className={cn(
+                  "mt-1 inline-flex max-w-full items-center overflow-hidden text-start text-caption text-fg-2",
+                  isClickableUrl
+                    ? "cursor-pointer decoration-border-strong underline-offset-[3px] hover:underline"
+                    : "cursor-default",
+                )}
+                title={displayUrl}
+                disabled={!isClickableUrl}
+              >
+                <span className="min-w-0 truncate">{displayUrl}</span>
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        {showUsageBlock && (
+          <div className="rounded-control border border-border/70 bg-subtle/50 px-2.5 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                {isOfficial ? (
+                  officialSubscriptionEnabled ? (
+                    <SubscriptionQuotaFooter
+                      appId={appId}
+                      inline={true}
+                      isCurrent={isCurrent}
+                      autoQueryInterval={
+                        provider.meta?.usage_script?.autoQueryInterval ?? 0
+                      }
+                    />
+                  ) : null
+                ) : hasMultiplePlans ? (
+                  <span className="text-caption text-fg-2">
+                    {t("usage.multiplePlans", {
+                      count: usage?.data?.length || 0,
+                      defaultValue: `${usage?.data?.length || 0} 个套餐`,
+                    })}
+                  </span>
+                ) : (
+                  <UsageFooter
+                    provider={provider}
+                    providerId={provider.id}
+                    appId={appId}
+                    usageEnabled={usageEnabled}
+                    inline={true}
+                  />
+                )}
+              </div>
               {hasMultiplePlans && (
                 <HoverTip content={expandLabel}>
                   <button
@@ -586,55 +593,57 @@ export function ProviderCard({
                 </HoverTip>
               )}
             </div>
+            {isExpanded && hasMultiplePlans && (
+              <div className="mt-2 border-t border-border/70 pt-2">
+                <UsageFooter
+                  provider={provider}
+                  providerId={provider.id}
+                  appId={appId}
+                  usageEnabled={usageEnabled}
+                  inline={false}
+                />
+              </div>
+            )}
           </div>
-          <ProviderCardActions
-            providerName={provider.name}
-            presentation={presentation}
-            onEdit={() => onEdit(provider)}
-            onDelete={() => onDelete(provider)}
-            onDuplicate={
-              onDuplicate && !(appId === "kimi" && isOfficial)
-                ? () => onDuplicate(provider)
-                : undefined
-            }
-            onTest={
-              onTest && supportsConnectivityCheck(appId, provider)
-                ? () => onTest(provider)
-                : undefined
-            }
-            onTestModel={
-              onTestModel && supportsConnectivityCheck(appId, provider)
-                ? () => onTestModel(provider)
-                : undefined
-            }
-            isTesting={isTesting}
-            onConfigureUsage={
-              isOfficial && !supportsOfficialSubscription
-                ? undefined
-                : () => onConfigureUsage(provider)
-            }
-            onOpenTerminal={
-              onOpenTerminal && terminalAvailable(provider, appId, isCurrent)
-                ? () => onOpenTerminal(provider)
-                : undefined
-            }
-            openTerminalIsolated={terminalIsIsolated(provider, appId)}
-            openTerminalDisabledReason={openTerminalDisabledReason}
-          />
-        </div>
+        )}
       </div>
 
-      {isExpanded && hasMultiplePlans && (
-        <div className="mx-4 mb-3 border-t border-border pt-3">
-          <UsageFooter
-            provider={provider}
-            providerId={provider.id}
-            appId={appId}
-            usageEnabled={usageEnabled}
-            inline={false}
-          />
-        </div>
-      )}
+      <div className="flex items-center justify-end gap-2 border-t border-border/70 px-4 py-2.5">
+        <ProviderCardActions
+          providerName={provider.name}
+          presentation={presentation}
+          onEdit={() => onEdit(provider)}
+          onDelete={() => onDelete(provider)}
+          onDuplicate={
+            onDuplicate && !(appId === "kimi" && isOfficial)
+              ? () => onDuplicate(provider)
+              : undefined
+          }
+          onTest={
+            onTest && supportsConnectivityCheck(appId, provider)
+              ? () => onTest(provider)
+              : undefined
+          }
+          onTestModel={
+            onTestModel && supportsConnectivityCheck(appId, provider)
+              ? () => onTestModel(provider)
+              : undefined
+          }
+          isTesting={isTesting}
+          onConfigureUsage={
+            isOfficial && !supportsOfficialSubscription
+              ? undefined
+              : () => onConfigureUsage(provider)
+          }
+          onOpenTerminal={
+            onOpenTerminal && terminalAvailable(provider, appId, isCurrent)
+              ? () => onOpenTerminal(provider)
+              : undefined
+          }
+          openTerminalIsolated={terminalIsIsolated(provider, appId)}
+          openTerminalDisabledReason={openTerminalDisabledReason}
+        />
+      </div>
 
       <PointerContextMenu
         open={contextPos !== null}

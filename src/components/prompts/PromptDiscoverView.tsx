@@ -536,68 +536,81 @@ export function PromptDiscoverView({
             {t("prompts.discover.noMatchingCandidates")}
           </div>
         ) : (
-          <ul
-            aria-label={t("prompts.discover.candidatesListAria")}
-            className={cn(
-              "m-0 min-h-0 flex-1 list-none overflow-y-auto scroll-stable p-0",
-              SURFACE_CARD_CLASS,
-            )}
-          >
-            {visible.map((item, index) => {
-              const expanded = expandedId === `${item.sourceLabel}:${item.id}`;
-              const checked = selectedIds.has(item.id);
-              const exists =
-                item.existsInLibrary || Boolean(existingPrompts[item.id]);
-              return (
-                <li
-                  key={`${item.sourcePath}:${item.id}`}
-                  className={cn(
-                    "px-4 py-3 transition-colors hover:bg-subtle/60",
-                    index > 0 && "border-t border-border",
-                  )}
-                >
-                  <div className="flex items-start gap-3">
-                    <Checkbox
-                      className="mt-0.5"
-                      aria-label={t("resourceUsage.selectResource", {
-                        name: item.name,
-                      })}
-                      checked={checked}
-                      disabled={disabled || importing}
-                      onCheckedChange={(value) => {
-                        const next = new Set(selectedIds);
-                        if (value === true) next.add(item.id);
-                        else next.delete(item.id);
-                        onSelectedIdsChange(next);
-                      }}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-body font-medium text-fg-1">
-                          {item.name}
-                        </span>
-                        <code className="rounded bg-subtle px-1.5 py-0.5 font-mono text-badge text-fg-2">
-                          {item.id}
-                        </code>
+          <div className="min-h-0 flex-1 overflow-y-auto scroll-stable">
+            <ul
+              aria-label={t("prompts.discover.candidatesListAria")}
+              className="m-0 grid list-none gap-3 p-0 md:grid-cols-2"
+            >
+              {visible.map((item) => {
+                const expanded =
+                  expandedId === `${item.sourceLabel}:${item.id}`;
+                const checked = selectedIds.has(item.id);
+                const exists =
+                  item.existsInLibrary || Boolean(existingPrompts[item.id]);
+                return (
+                  <li
+                    key={`${item.sourcePath}:${item.id}`}
+                    className={cn(
+                      "flex flex-col justify-between gap-3 p-4 transition-colors hover:border-border-strong",
+                      SURFACE_CARD_CLASS,
+                      checked && "border-action-border bg-action-soft/20",
+                    )}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex min-w-0 items-start gap-2">
+                          <Checkbox
+                            className="mt-0.5"
+                            aria-label={t("resourceUsage.selectResource", {
+                              name: item.name,
+                            })}
+                            checked={checked}
+                            disabled={disabled || importing}
+                            onCheckedChange={(value) => {
+                              const next = new Set(selectedIds);
+                              if (value === true) next.add(item.id);
+                              else next.delete(item.id);
+                              onSelectedIdsChange(next);
+                            }}
+                          />
+                          <div className="min-w-0">
+                            <span className="block truncate text-body font-semibold text-fg-1">
+                              {item.name}
+                            </span>
+                            <span className="block truncate font-mono text-caption text-fg-3">
+                              {item.id}
+                            </span>
+                          </div>
+                        </div>
                         {exists && (
-                          <span className="rounded-full bg-subtle px-2 py-0.5 text-badge text-fg-2">
+                          <span className="inline-flex shrink-0 items-center rounded-full bg-success-soft px-2 py-0.5 text-badge font-medium text-success-text">
                             {t("prompts.discover.alreadyInLibrary")}
                           </span>
                         )}
-                        {item.tags.length > 0 && (
-                          <ResourceTagBadges tags={item.tags} />
-                        )}
                       </div>
+
                       {item.description && (
-                        <p className="mt-1 text-caption text-fg-2">
+                        <p className="m-0 whitespace-normal break-words text-caption leading-relaxed text-fg-2">
                           {item.description}
                         </p>
                       )}
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-badge text-fg-3">
-                        <span className="font-mono">{item.sourcePath}</span>
+
+                      {item.tags.length > 0 && (
+                        <ResourceTagBadges tags={item.tags} />
+                      )}
+
+                      <div className="truncate font-mono text-badge text-fg-3">
+                        {item.sourcePath}
                       </div>
+
+                      {expanded && (
+                        <pre className="mt-1 max-h-56 overflow-auto whitespace-pre-wrap rounded-control border border-border bg-subtle p-3 font-mono text-caption text-fg-1">
+                          {item.content}
+                        </pre>
+                      )}
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+
+                    <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5">
                       <Button
                         type="button"
                         variant="quiet"
@@ -617,7 +630,7 @@ export function PromptDiscoverView({
                       </Button>
                       <Button
                         type="button"
-                        variant="neutral"
+                        variant={exists ? "neutral" : "solid"}
                         size="compact"
                         disabled={disabled || importing}
                         onClick={() => void runBatchImport([item])}
@@ -625,16 +638,11 @@ export function PromptDiscoverView({
                         {t("prompts.discover.importOne")}
                       </Button>
                     </div>
-                  </div>
-                  {expanded && (
-                    <pre className="mt-2.5 max-h-56 overflow-auto whitespace-pre-wrap rounded-control border border-border bg-subtle p-3 font-mono text-caption text-fg-1">
-                      {item.content}
-                    </pre>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         )}
       </div>
     );

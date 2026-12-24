@@ -109,51 +109,50 @@ export function PromptLibrary({
   }
 
   return (
-    <ul
-      aria-label={listLabel}
-      className={cn(
-        "m-0 min-h-0 shrink list-none overflow-y-auto scroll-stable p-0",
-        SURFACE_CARD_CLASS,
-      )}
-    >
-      {filtered.map(([id, prompt], index) => {
-        const summary =
-          prompt.description?.trim() ||
-          firstLine(prompt.content) ||
-          t("prompts.emptyContent");
-        const updated = formatUpdated(t, i18n.language, prompt.updatedAt);
-        const detail = [summary, formatSize(utf8Bytes(prompt.content)), updated]
-          .filter(Boolean)
-          .join(" · ");
-        return (
-          <PromptListItem
-            key={id}
-            id={id}
-            prompt={prompt}
-            detail={detail}
-            first={index === 0}
-            disabled={disabled}
-            libraryOnly={libraryOnly}
-            batchMode={batchMode}
-            checked={Boolean(selectedIds?.has(id))}
-            onPick={
-              onToggleSelect
-                ? (checked) => onToggleSelect(id, checked)
-                : undefined
-            }
-            isApplied={appliedPromptId === id && appliedMatchesLibrary}
-            onApply={onApply}
-            onUsage={onUsage}
-            onEdit={onEdit}
-            onEditTags={onEditTags ? () => onEditTags(id) : undefined}
-            activeTags={activeTags}
-            onToggleTag={onToggleTag}
-            onDelete={onDelete}
-            onCopyContent={onCopyContent}
-          />
-        );
-      })}
-    </ul>
+    <div className="min-h-0 flex-1 overflow-y-auto scroll-stable">
+      <ul
+        aria-label={listLabel}
+        className="m-0 grid list-none gap-3 p-0 md:grid-cols-2"
+      >
+        {filtered.map(([id, prompt]) => {
+          const summary =
+            prompt.description?.trim() ||
+            firstLine(prompt.content) ||
+            t("prompts.emptyContent");
+          const updated = formatUpdated(t, i18n.language, prompt.updatedAt);
+          const meta = [formatSize(utf8Bytes(prompt.content)), updated]
+            .filter(Boolean)
+            .join(" · ");
+          return (
+            <PromptListItem
+              key={id}
+              id={id}
+              prompt={prompt}
+              summary={summary}
+              meta={meta}
+              disabled={disabled}
+              libraryOnly={libraryOnly}
+              batchMode={batchMode}
+              checked={Boolean(selectedIds?.has(id))}
+              onPick={
+                onToggleSelect
+                  ? (checked) => onToggleSelect(id, checked)
+                  : undefined
+              }
+              isApplied={appliedPromptId === id && appliedMatchesLibrary}
+              onApply={onApply}
+              onUsage={onUsage}
+              onEdit={onEdit}
+              onEditTags={onEditTags ? () => onEditTags(id) : undefined}
+              activeTags={activeTags}
+              onToggleTag={onToggleTag}
+              onDelete={onDelete}
+              onCopyContent={onCopyContent}
+            />
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 

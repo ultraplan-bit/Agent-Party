@@ -1,9 +1,9 @@
 import { CSS } from "@dnd-kit/utilities";
-import { DndContext, closestCenter, type Modifier } from "@dnd-kit/core";
+import { DndContext, closestCenter } from "@dnd-kit/core";
 import {
   SortableContext,
   useSortable,
-  verticalListSortingStrategy,
+  rectSortingStrategy,
 } from "@dnd-kit/sortable";
 import {
   useCallback,
@@ -66,10 +66,6 @@ import { appHas } from "@/config/appSpecs";
 
 /** 切换式应用（Claude Code / Codex / Gemini CLI / Grok Build）的模式状态和动作，由供应商页传入。 */
 export type SwitchModeProps = Omit<SwitchModeInput, "app" | "t" | "providers">;
-
-const verticalDragModifiers: Modifier[] = [
-  ({ transform }) => ({ ...transform, x: 0 }),
-];
 
 interface ProviderListProps {
   providers: Record<string, Provider>;
@@ -507,11 +503,11 @@ export function ProviderList({
 
   if (isLoading || (isLiveMembershipPending && sortedProviders.length > 0)) {
     return (
-      <div className="space-y-2">
+      <div className="grid gap-3 md:grid-cols-2">
         {[0, 1, 2].map((index) => (
           <div
             key={index}
-            className="h-[60px] w-full rounded-panel border border-dashed border-border bg-subtle"
+            className="h-[132px] w-full rounded-panel border border-dashed border-border bg-subtle"
           />
         ))}
       </div>
@@ -672,12 +668,11 @@ export function ProviderList({
       ) : (
         <DndContext
           sensors={sensors}
-          modifiers={verticalDragModifiers}
           collisionDetection={closestCenter}
           onDragEnd={handleDragEnd}
         >
           {sections.map((section, index) => (
-            <section key={section.key} className="space-y-2">
+            <section key={section.key} className="space-y-2.5">
               {section.title && !(index === 0 && liftLeadTitle) && (
                 <div className="pt-1">{renderSectionTitle(section)}</div>
               )}
@@ -688,9 +683,9 @@ export function ProviderList({
               ) : (
                 <SortableContext
                   items={section.items.map((item) => item.provider.id)}
-                  strategy={verticalListSortingStrategy}
+                  strategy={rectSortingStrategy}
                 >
-                  <div className="space-y-2">
+                  <div className="grid gap-3 md:grid-cols-2">
                     {section.items.map((item) =>
                       renderCard(item.provider, item.presentation),
                     )}
@@ -747,7 +742,7 @@ function SortableProviderCard(props: SortableProviderCardProps) {
   };
 
   return (
-    <div ref={setNodeRef} style={style}>
+    <div ref={setNodeRef} style={style} className="h-full">
       <ProviderCard
         {...props}
         dragHandleProps={{ attributes, listeners, isDragging }}

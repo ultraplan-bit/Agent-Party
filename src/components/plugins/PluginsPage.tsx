@@ -425,32 +425,30 @@ function PluginsForApp({
             })}
           />
         ) : (
-          <div
-            className={cn(
-              "flex min-h-0 flex-col overflow-hidden",
-              SURFACE_CARD_CLASS,
-            )}
-          >
+          <div className="flex min-h-0 flex-1 flex-col">
             <div
               ref={listScrollRef}
               data-testid={`plugins-${view}`}
-              className="min-h-0 overflow-auto scroll-stable"
+              className="min-h-0 flex-1 overflow-y-auto scroll-stable"
             >
-              {shown.map((entry, index) => (
-                <PluginRow
-                  key={`${entry.id}:${entry.scope ?? ""}`}
-                  entry={entry}
-                  isLast={index === shown.length - 1}
-                  busyAction={busy[entry.id]}
-                  canUpdate={features.update}
-                  onInstall={() => void install(entry)}
-                  onToggle={(enabled) => void toggle(entry, enabled)}
-                  onUpdate={() => void update(entry)}
-                  onUninstall={() => setUninstallTarget(entry)}
-                />
-              ))}
+              <div className="grid gap-3 md:grid-cols-2">
+                {shown.map((entry) => (
+                  <PluginRow
+                    key={`${entry.id}:${entry.scope ?? ""}`}
+                    entry={entry}
+                    busyAction={busy[entry.id]}
+                    canUpdate={features.update}
+                    onInstall={() => void install(entry)}
+                    onToggle={(enabled) => void toggle(entry, enabled)}
+                    onUpdate={() => void update(entry)}
+                    onUninstall={() => setUninstallTarget(entry)}
+                  />
+                ))}
+              </div>
             </div>
-            {view === "discover" && renderPager(discoverPager)}
+            {view === "discover" && (
+              <div className="mt-3 shrink-0">{renderPager(discoverPager)}</div>
+            )}
           </div>
         )}
       </>
@@ -510,63 +508,62 @@ function PluginsForApp({
       );
     }
     return (
-      <div
-        className={cn(
-          "mt-3 flex min-h-0 flex-col overflow-hidden",
-          SURFACE_CARD_CLASS,
-        )}
-      >
+      <div className="mt-3 flex min-h-0 flex-1 flex-col">
         <div
           ref={listScrollRef}
           data-testid="plugins-marketplaces"
-          className="min-h-0 overflow-auto scroll-stable"
+          className="min-h-0 flex-1 overflow-y-auto scroll-stable"
         >
-          {marketPager.pageRows.map((market, index, markets) => {
-            const removing = Boolean(busy[`market:${market.name}`]);
-            return (
-              <div
-                key={market.name}
-                className={cn(
-                  "flex items-center gap-3 px-4 py-2.5",
-                  index < markets.length - 1 && "border-b border-border",
-                )}
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-body font-medium text-fg-1">
-                      {market.name}
-                    </span>
-                    {!market.removable && (
-                      <span className="shrink-0 rounded-[4px] bg-subtle px-1.5 text-caption text-fg-2">
-                        {t("pluginsPage.builtIn")}
+          <div className="grid gap-3 md:grid-cols-2">
+            {marketPager.pageRows.map((market) => {
+              const removing = Boolean(busy[`market:${market.name}`]);
+              return (
+                <div
+                  key={market.name}
+                  className={cn(
+                    "flex flex-col justify-between gap-3 p-4 transition-colors hover:border-border-strong",
+                    SURFACE_CARD_CLASS,
+                  )}
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-body font-semibold text-fg-1">
+                        {market.name}
                       </span>
+                      {!market.removable && (
+                        <span className="shrink-0 rounded-full bg-subtle px-2 py-0.5 text-badge text-fg-2">
+                          {t("pluginsPage.builtIn")}
+                        </span>
+                      )}
+                    </div>
+                    {(market.source || market.location) && (
+                      <div className="truncate font-mono text-caption text-fg-3">
+                        {market.source || market.location}
+                      </div>
                     )}
                   </div>
-                  {(market.source || market.location) && (
-                    <div className="truncate font-mono text-caption text-fg-3">
-                      {market.source || market.location}
+                  {market.removable && (
+                    <div className="flex items-center justify-end border-t border-border pt-2.5">
+                      <Button
+                        type="button"
+                        variant="neutral"
+                        size="compact"
+                        disabled={removing || anyBusy}
+                        onClick={() => setRemoveMarketTarget(market)}
+                      >
+                        {removing && (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        )}
+                        {t("pluginsPage.removeMarketplace")}
+                      </Button>
                     </div>
                   )}
                 </div>
-                {market.removable && (
-                  <Button
-                    type="button"
-                    variant="neutral"
-                    size="compact"
-                    disabled={removing || anyBusy}
-                    onClick={() => setRemoveMarketTarget(market)}
-                  >
-                    {removing && (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    )}
-                    {t("pluginsPage.removeMarketplace")}
-                  </Button>
-                )}
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
-        {renderPager(marketPager)}
+        <div className="mt-3 shrink-0">{renderPager(marketPager)}</div>
       </div>
     );
   };
@@ -588,7 +585,7 @@ function PluginsForApp({
         id={embedded ? undefined : "main-content"}
         className={cn(WORKSPACE_FRAME_CLASS, "flex min-h-0 flex-1 flex-col")}
       >
-        <div className="shrink-0 px-6 pt-1">
+        <div className="shrink-0 px-6 py-1.5">
           <PluginsPageTabs
             t={t}
             embedded={embedded}
