@@ -801,29 +801,40 @@ export function BaseRuntimesSection({
           onClick={() => setExpanded(true)}
           className="flex w-full flex-wrap items-center gap-2 rounded-panel border border-black/[0.07] bg-surface px-4 py-2.5 text-left shadow-v7-card transition-colors hover:bg-subtle/40 dark:border-white/[0.08]"
         >
-          {controller.runtimes.map((item) => (
-            <span
-              key={item.id}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-subtle/50 px-2.5 py-1 text-caption text-fg-2"
-            >
+          {controller.runtimes.map((item) => {
+            const hasVersion = Boolean(item.installed && item.version);
+            return (
               <span
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full",
-                  item.installed && !item.broken && !item.warning_code
-                    ? "bg-emerald-500"
-                    : item.warning_code || item.broken
-                      ? "bg-amber-500"
-                      : "bg-fg-3/40",
-                )}
-              />
-              <span className="font-medium text-fg-1">{item.display_name}</span>
-              <span className="font-mono text-[11px] text-fg-3">
-                {item.installed && item.version
-                  ? item.version
-                  : t("common.notInstalled")}
+                key={item.id}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-subtle/50 px-2.5 py-1 text-caption text-fg-2"
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "h-1.5 w-1.5 shrink-0 rounded-full",
+                    item.installed && !item.broken && !item.warning_code
+                      ? "bg-emerald-500"
+                      : item.warning_code || item.broken
+                        ? "bg-amber-500"
+                        : "bg-fg-3 opacity-45",
+                  )}
+                />
+                <span className="inline-flex items-baseline gap-1.5">
+                  <span className="font-medium text-fg-1">
+                    {item.display_name}
+                  </span>
+                  <span
+                    className={cn(
+                      "text-fg-3",
+                      hasVersion && "font-mono tabular-nums",
+                    )}
+                  >
+                    {hasVersion ? item.version : t("common.notInstalled")}
+                  </span>
+                </span>
               </span>
-            </span>
-          ))}
+            );
+          })}
         </button>
       ) : (
         <div className="divide-y divide-border/80 overflow-hidden rounded-panel border border-black/[0.07] bg-surface shadow-v7-card dark:border-white/[0.08]">

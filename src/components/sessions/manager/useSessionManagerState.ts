@@ -48,7 +48,7 @@ import {
 export function useSessionManagerState(appId: string) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const { data, dataUpdatedAt, isSuccess, isLoading, refetch } =
+  const { data, dataUpdatedAt, isSuccess, isLoading, isFetching, refetch } =
     useSessionsQuery();
   const sessions = useMemo(() => data ?? [], [data]);
   const { data: settings } = useSettingsQuery();
@@ -393,6 +393,7 @@ export function useSessionManagerState(appId: string) {
     dataUpdatedAt,
     isSuccess,
     isLoading,
+    isFetching,
     refetch,
     sessions,
     settings,
