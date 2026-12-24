@@ -1,5 +1,5 @@
-import { lazy, startTransition, Suspense, useState } from "react";
-import { KeyRound, Loader2, Plus, Settings2 } from "lucide-react";
+import { lazy, startTransition, Suspense } from "react";
+import { KeyRound, Loader2, Settings2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { GlobalPage } from "@/lib/navigation";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
@@ -42,7 +42,6 @@ export function GatewayHubPage({
   onOpenRoutingSettings,
 }: GatewayHubPageProps) {
   const { t } = useTranslation();
-  const [cpaCreateSignal, setCpaCreateSignal] = useState(0);
   const activeTab: GatewayTab =
     currentView === "cpaPlugins"
       ? "cpaPlugins"
@@ -60,30 +59,15 @@ export function GatewayHubPage({
         title={t("nav.gatewayHub")}
         subtitle={t("gatewayHub.subtitle")}
         actions={
-          <div className="flex items-center gap-2">
-            {activeTab === "cpaChannels" && (
-              <Button
-                type="button"
-                variant="solid"
-                size="regular"
-                onClick={() => setCpaCreateSignal((n) => n + 1)}
-              >
-                <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                {t("providerLibrary.cpaTab.newChannel", {
-                  defaultValue: "新建 CPA 渠道",
-                })}
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="quiet"
-              size="regular"
-              onClick={onOpenRoutingSettings}
-            >
-              <Settings2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-              {t("mode.routeSettings")}
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="quiet"
+            size="regular"
+            onClick={onOpenRoutingSettings}
+          >
+            <Settings2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+            {t("mode.routeSettings")}
+          </Button>
         }
       />
       <PageSubHeader>
@@ -127,7 +111,6 @@ export function GatewayHubPage({
           ) : activeTab === "cpaChannels" ? (
             <CpaApiKeyProvidersTab
               localProvidersById={localProvidersQuery.data ?? {}}
-              createSignal={cpaCreateSignal}
             />
           ) : (
             <CpaAuthCenterPage

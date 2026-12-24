@@ -3060,14 +3060,12 @@ export function CpaApiKeyGroupForm({
 
 export interface CpaApiKeyProvidersTabProps {
   localProvidersById?: Record<string, UnifiedProvider>;
-  createSignal?: number;
   onJumpToLocalProvider?: (providerId: string) => void;
   onImportToLocalLibrary?: (draft: ParsedUnifiedPaste) => void;
 }
 
 export function CpaApiKeyProvidersTab({
   localProvidersById = {},
-  createSignal = 0,
   onJumpToLocalProvider,
   onImportToLocalLibrary,
 }: CpaApiKeyProvidersTabProps) {
@@ -3088,13 +3086,6 @@ export function CpaApiKeyProvidersTab({
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
-
-  useEffect(() => {
-    if (createSignal > 0 && residentRunning) {
-      setCreating(true);
-      setMobileDetailOpen(true);
-    }
-  }, [createSignal, residentRunning]);
 
   const groups = groupsQuery.data?.groups ?? [];
 

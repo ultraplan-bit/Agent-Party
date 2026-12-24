@@ -29,7 +29,6 @@ import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
-import { AgentConnectionStatus } from "@/components/shell/AgentConnectionStatus";
 import { AgentProfileBar } from "@/components/profiles/AgentProfileBar";
 import { PageSubHeader } from "@/components/ui/page-sub-header";
 import {
@@ -349,13 +348,6 @@ export function AgentPage({
       }
       actions={
         <>
-          {modeAppId && currentView !== "providers" && (
-            <AgentConnectionStatus
-              app={modeAppId}
-              providers={workspace.providers}
-              onOpenProviders={() => navigateToAgentView("providers")}
-            />
-          )}
           {activeApp === "hermes" && (
             <Button
               variant="quiet"

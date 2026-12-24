@@ -653,7 +653,6 @@ export function UnifiedProviderLibraryPage({
   // Create flow state inside the "catalog" tab
   const [createDraft, setCreateDraft] = useState<CreateDraft | null>(null);
   const [catalogPasteOpen, setCatalogPasteOpen] = useState(false);
-  const [cpaCreateSignal, setCpaCreateSignal] = useState(0);
 
   // Exclude built-in native-login official seeds from the Provider Library view.
   const providers = useMemo(
@@ -743,19 +742,7 @@ export function UnifiedProviderLibraryPage({
   ];
 
   const primaryHeaderAction =
-    tab === "cpa" ? (
-      <Button
-        type="button"
-        variant="solid"
-        size={embedded ? "compact" : "regular"}
-        onClick={() => setCpaCreateSignal((n) => n + 1)}
-      >
-        <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-        {t("providerLibrary.cpaTab.newChannel", {
-          defaultValue: "新建 CPA 渠道",
-        })}
-      </Button>
-    ) : tab === "library" ? (
+    tab === "library" ? (
       <Button
         type="button"
         variant="solid"
@@ -828,7 +815,6 @@ export function UnifiedProviderLibraryPage({
         {tab === "cpa" ? (
           <CpaApiKeyProvidersTab
             localProvidersById={query.data ?? {}}
-            createSignal={cpaCreateSignal}
             onJumpToLocalProvider={(providerId) => {
               setFilter("all");
               setSearch("");

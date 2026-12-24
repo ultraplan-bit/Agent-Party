@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import type { Provider } from "@/types";
 import type { AppMode } from "@/types/proxy";
 import { SwitchModePanel } from "@/components/providers/mode/SwitchModePanel";
-import { AgentConnectionStatus } from "@/components/shell/AgentConnectionStatus";
 import { CPA_MANAGED_ROUTE_ID } from "@/lib/api/cpa";
 import { server } from "../msw/server";
 import { createTestQueryClient } from "../utils/testQueryClient";
@@ -164,13 +163,6 @@ function renderPanel(
   const queryClient = createTestQueryClient();
   const view = render(
     <QueryClientProvider client={queryClient}>
-      <div data-testid="connection-header">
-        <AgentConnectionStatus
-          app={app}
-          providers={providers}
-          onOpenProviders={vi.fn()}
-        />
-      </div>
       <SwitchModePanel
         app={app}
         providers={providers}

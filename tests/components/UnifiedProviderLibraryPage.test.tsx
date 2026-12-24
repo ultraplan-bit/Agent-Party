@@ -134,6 +134,12 @@ describe("UnifiedProviderLibraryPage", () => {
           }
           case "get_cpa_resident_status":
             return { running: false, mode: "local" };
+          case "get_cpa_resident_server_config":
+            return {
+              mode: "local",
+              listenAddress: "127.0.0.1",
+              listenPort: 8317,
+            };
           default:
             throw new Error(`Unexpected command: ${command}`);
         }
@@ -366,5 +372,16 @@ describe("UnifiedProviderLibraryPage", () => {
         within(alert).getByRole("button", { name: "common.delete" }),
       ).toBeEnabled(),
     );
+  });
+
+  it("renders only one New CPA Channel button on the CPA Channels tab", async () => {
+    renderWithQueryClient(<UnifiedProviderLibraryPage embedded />);
+    await screen.findByLabelText("供应商列表");
+
+    fireEvent.click(screen.getByRole("tab", { name: "CPA 渠道" }));
+    const buttons = await screen.findAllByRole("button", {
+      name: "新建 CPA 渠道",
+    });
+    expect(buttons).toHaveLength(1);
   });
 });

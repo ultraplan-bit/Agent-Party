@@ -676,6 +676,9 @@ describe("App integration with MSW", () => {
           within(header).getByRole("heading", { name: appName }),
         ).toBeVisible();
         expect(
+          within(header).queryByRole("button", { name: /mode\.names\./ }),
+        ).toBeNull();
+        expect(
           screen.queryByRole("button", { name: "provider.addProvider" }),
         ).toBeNull();
       }
