@@ -128,6 +128,7 @@ const UnifiedMcpPanel: React.FC<UnifiedMcpPanelProps> = ({
             existingServers={state.serversMap ?? {}}
             disabled={state.controlsDisabled}
             onInstall={actions.installFromDiscover}
+            onEdit={actions.openEdit}
           />
         ) : (
           <>

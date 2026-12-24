@@ -82,6 +82,7 @@ export function SkillsPage({
     statusOf,
     normalizedQuery,
     visibleRows,
+    columns,
     listScrollRef,
     rowVirtualizer,
     names,
@@ -338,169 +339,174 @@ export function SkillsPage({
           </div>
         )}
 
-      <div className="flex min-h-0 flex-1 flex-col px-6 pb-5 pt-3">
-        <div
-          className={cn(
-            "flex min-h-0 flex-col overflow-hidden",
-            SURFACE_CARD_CLASS,
-          )}
-        >
-          {/* 表头和「已安装」对齐：左边来源切换与筛选，右边装到哪些应用 */}
-          <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-subtle px-2 py-1.5">
-            <SegmentedControl<SkillsPageSource>
-              aria-label={t("skillsPage.discover.sourceAria")}
-              size="sm"
-              value={effectiveSource}
-              onValueChange={setSource}
-              items={[
-                {
-                  value: "repos",
-                  label: t("skillsPage.discover.sourceRepos", {
-                    count: enabledRepos.length,
-                  }),
-                },
-                {
-                  value: "skillssh",
-                  label: "skills.sh",
-                },
-                {
-                  value: "clawhub",
-                  label: "ClawHub",
-                },
-                {
-                  value: "modelscope",
-                  label: modelScopeLabel,
-                },
-                {
-                  value: "skillsmp",
-                  label: "SkillsMP",
-                },
-                {
-                  value: "well_known",
-                  label: "Well-Known",
-                },
-              ]}
-            />
-            {!isSkillsSh && !isExternalMarket && (
-              <>
-                <RepoPopover
-                  repos={repos}
-                  discoverable={discoverable ?? []}
-                  failures={repoFailures}
-                  onToggle={setRepoEnabled}
-                  onManage={onOpenRepoManager}
-                />
-                <label className="flex h-7 shrink-0 cursor-pointer items-center gap-2 rounded-control px-2 text-body text-fg-2 transition-colors hover:bg-subtle hover:text-fg-1">
-                  <input
-                    type="checkbox"
-                    className={CHECKBOX_CLASS}
-                    checked={statusFilter === "uninstalled"}
-                    onChange={(event) =>
-                      setStatusFilter(
-                        event.target.checked ? "uninstalled" : "all",
-                      )
-                    }
-                  />
-                  {t("skillsPage.discover.onlyUninstalled")}
-                </label>
-              </>
-            )}
-            <div className="flex-1" />
-            {!libraryOnly && (
-              <InstallToPopover
-                label={installToLabel}
-                fullLabel={t("skillsPage.installTo.button", {
-                  apps: names(installTargets),
-                })}
-                visibleAppIds={visibleAppIds}
-                targets={installTargets}
-                onChange={onInstallTargetsChange}
+      <div className="flex min-h-0 flex-1 flex-col px-6 pb-5 pt-2">
+        {/* 来源切换与筛选条（与 MCP 发现页保持一致） */}
+        <div className="mb-2.5 flex min-h-10 shrink-0 flex-wrap items-center gap-2">
+          <SegmentedControl<SkillsPageSource>
+            aria-label={t("skillsPage.discover.sourceAria")}
+            size="sm"
+            value={effectiveSource}
+            onValueChange={setSource}
+            items={[
+              {
+                value: "repos",
+                label: t("skillsPage.discover.sourceRepos", {
+                  count: enabledRepos.length,
+                }),
+              },
+              {
+                value: "skillssh",
+                label: "skills.sh",
+              },
+              {
+                value: "clawhub",
+                label: "ClawHub",
+              },
+              {
+                value: "modelscope",
+                label: modelScopeLabel,
+              },
+              {
+                value: "skillsmp",
+                label: "SkillsMP",
+              },
+              {
+                value: "well_known",
+                label: "Well-Known",
+              },
+            ]}
+          />
+          {!isSkillsSh && !isExternalMarket && (
+            <>
+              <RepoPopover
+                repos={repos}
+                discoverable={discoverable ?? []}
+                failures={repoFailures}
+                onToggle={setRepoEnabled}
+                onManage={onOpenRepoManager}
               />
+              <label className="flex h-7 shrink-0 cursor-pointer items-center gap-2 rounded-control px-2 text-body text-fg-2 transition-colors hover:bg-subtle hover:text-fg-1">
+                <input
+                  type="checkbox"
+                  className={CHECKBOX_CLASS}
+                  checked={statusFilter === "uninstalled"}
+                  onChange={(event) =>
+                    setStatusFilter(
+                      event.target.checked ? "uninstalled" : "all",
+                    )
+                  }
+                />
+                {t("skillsPage.discover.onlyUninstalled")}
+              </label>
+            </>
+          )}
+          <div className="flex-1" />
+          {!libraryOnly && (
+            <InstallToPopover
+              label={installToLabel}
+              fullLabel={t("skillsPage.installTo.button", {
+                apps: names(installTargets),
+              })}
+              visibleAppIds={visibleAppIds}
+              targets={installTargets}
+              onChange={onInstallTargetsChange}
+            />
+          )}
+        </div>
+
+        {effectiveSource === "well_known" && (
+          <div
+            className={cn(
+              "mb-3 flex shrink-0 flex-col gap-2 px-3 py-2.5",
+              SURFACE_CARD_CLASS,
+            )}
+          >
+            <div className="flex items-center gap-2">
+              <Globe
+                className="h-4 w-4 shrink-0 text-fg-3"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={wellKnownInput}
+                onChange={(event) => setWellKnownInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    submitWellKnownSite();
+                  }
+                }}
+                placeholder="https://example.com or https://example.com/.well-known/agent-skills/index.json"
+                className={cn(MONO_FIELD_CLASS, "h-8 flex-1")}
+                aria-label={t("skillsPage.discover.wellKnownUrlAria", {
+                  defaultValue: "Well-Known agent-skills domain or URL",
+                })}
+              />
+              <Button
+                type="button"
+                variant="neutral"
+                size="compact"
+                disabled={fetchingMarket || !wellKnownInput.trim()}
+                onClick={() => submitWellKnownSite()}
+              >
+                {t("skillsPage.discover.wellKnownLoad", {
+                  defaultValue: "Discover",
+                })}
+              </Button>
+            </div>
+            {marketSettings.wellKnownSites.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {marketSettings.wellKnownSites.map((site) => {
+                  const active = site === wellKnownUrl;
+                  return (
+                    <span
+                      key={site}
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-badge",
+                        active
+                          ? "border-action-border bg-action-soft text-action-text"
+                          : "border-border bg-subtle text-fg-2",
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => submitWellKnownSite(site)}
+                        className="hover:underline"
+                      >
+                        {site}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t("common.delete")}
+                        onClick={() => removeWellKnownSite(site)}
+                        className="text-fg-3 hover:text-fg-1"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
             )}
           </div>
+        )}
 
-          {effectiveSource === "well_known" && (
-            <div className="flex shrink-0 flex-col gap-2 border-b border-border bg-surface px-3 py-2.5">
-              <div className="flex items-center gap-2">
-                <Globe
-                  className="h-4 w-4 shrink-0 text-fg-3"
-                  aria-hidden="true"
-                />
-                <input
-                  type="text"
-                  value={wellKnownInput}
-                  onChange={(event) => setWellKnownInput(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      submitWellKnownSite();
-                    }
-                  }}
-                  placeholder="https://example.com or https://example.com/.well-known/agent-skills/index.json"
-                  className={cn(MONO_FIELD_CLASS, "h-8 flex-1")}
-                  aria-label={t("skillsPage.discover.wellKnownUrlAria", {
-                    defaultValue: "Well-Known agent-skills domain or URL",
-                  })}
-                />
-                <Button
-                  type="button"
-                  variant="neutral"
-                  size="compact"
-                  disabled={fetchingMarket || !wellKnownInput.trim()}
-                  onClick={() => submitWellKnownSite()}
-                >
-                  {t("skillsPage.discover.wellKnownLoad", {
-                    defaultValue: "Discover",
-                  })}
-                </Button>
-              </div>
-              {marketSettings.wellKnownSites.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {marketSettings.wellKnownSites.map((site) => {
-                    const active = site === wellKnownUrl;
-                    return (
-                      <span
-                        key={site}
-                        className={cn(
-                          "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-badge",
-                          active
-                            ? "border-action-border bg-action-soft text-action-text"
-                            : "border-border bg-subtle text-fg-2",
-                        )}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => submitWellKnownSite(site)}
-                          className="hover:underline"
-                        >
-                          {site}
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={t("common.delete")}
-                          onClick={() => removeWellKnownSite(site)}
-                          className="text-fg-3 hover:text-fg-1"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </span>
-                    );
-                  })}
-                </div>
+        <div
+          ref={listScrollRef}
+          className="min-h-0 flex-1 overflow-y-auto scroll-stable"
+        >
+          {loadingList ? (
+            <div
+              className={cn(
+                "flex items-center justify-center gap-2 px-6 py-12 text-body text-fg-2",
+                SURFACE_CARD_CLASS,
               )}
+            >
+              <Loader2 className="h-4 w-4 animate-spin" />
+              {loadingMessage}
             </div>
-          )}
-
-          <div
-            ref={listScrollRef}
-            className="min-h-0 overflow-auto scroll-stable"
-          >
-            {loadingList ? (
-              <div className="flex items-center justify-center gap-2 py-16 text-body text-fg-2">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                {loadingMessage}
-              </div>
-            ) : visibleRows.length === 0 ? (
+          ) : visibleRows.length === 0 ? (
+            <div className={SURFACE_CARD_CLASS}>
               <SkillDiscoveryEmpty
                 t={t}
                 query={query}
@@ -527,31 +533,33 @@ export function SkillsPage({
                 reload={reload}
                 onOpenRepoManager={onOpenRepoManager}
               />
-            ) : (
-              <ul
-                aria-label={t("skillsPage.discover.listLabel")}
-                className="relative m-0 min-w-[520px] list-none p-0"
-                style={{ height: rowVirtualizer.getTotalSize() }}
-              >
-                <SkillDiscoveryRows
-                  t={t}
-                  i18n={i18n}
-                  installing={installing}
-                  failed={failed}
-                  isSkillsSh={isSkillsSh}
-                  isExternalMarket={isExternalMarket}
-                  enabledAppCount={enabledAppCount}
-                  sourceLabel={sourceLabel}
-                  ambiguousRowKeys={ambiguousRowKeys}
-                  statusOf={statusOf}
-                  visibleRows={visibleRows}
-                  rowVirtualizer={rowVirtualizer}
-                  handleInstall={handleInstall}
-                  onShowInstalled={onShowInstalled}
-                />
-              </ul>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div
+              role="list"
+              aria-label={t("skillsPage.discover.listLabel")}
+              className="relative"
+              style={{ height: rowVirtualizer.getTotalSize() }}
+            >
+              <SkillDiscoveryRows
+                t={t}
+                i18n={i18n}
+                installing={installing}
+                failed={failed}
+                isSkillsSh={isSkillsSh}
+                isExternalMarket={isExternalMarket}
+                enabledAppCount={enabledAppCount}
+                sourceLabel={sourceLabel}
+                ambiguousRowKeys={ambiguousRowKeys}
+                statusOf={statusOf}
+                visibleRows={visibleRows}
+                columns={columns}
+                rowVirtualizer={rowVirtualizer}
+                handleInstall={handleInstall}
+                onShowInstalled={onShowInstalled}
+              />
+            </div>
+          )}
         </div>
         {isSkillsSh && accumulated.length > 0 && (
           <div className="mt-3 flex shrink-0 flex-col items-center gap-2">

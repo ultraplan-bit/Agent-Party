@@ -28,13 +28,13 @@ fn read_skill_tags_map(conn: &Connection) -> Result<HashMap<String, Vec<String>>
     let raw: Option<String> = match conn.query_row(
         "SELECT value FROM settings WHERE key = ?1",
         params![SKILL_TAGS_SETTING_KEY],
-        |row| row.get(0),
+        |row| row.get::<_, Option<String>>(0),
     ) {
-        Ok(value) => Some(value),
+        Ok(value) => value,
         Err(rusqlite::Error::QueryReturnedNoRows) => None,
         Err(e) => return Err(AppError::Database(e.to_string())),
     };
-    let Some(raw) = raw else {
+    let Some(raw) = raw.filter(|value| !value.trim().is_empty()) else {
         return Ok(HashMap::new());
     };
     serde_json::from_str(&raw).map_err(|e| AppError::Database(format!("解析 skill_tags 失败: {e}")))

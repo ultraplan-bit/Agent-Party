@@ -8,6 +8,7 @@ import {
   Globe,
   KeyRound,
   Loader2,
+  Pencil,
   Plus,
   RefreshCw,
   Settings2,
@@ -66,6 +67,7 @@ interface McpDiscoverViewProps {
   existingServers: Record<string, McpServer>;
   disabled?: boolean;
   onInstall: (entry: McpCatalogEntry) => void | Promise<void>;
+  onEdit?: (id: string) => void;
 }
 
 const CATEGORIES: readonly CategoryFilter[] = [
@@ -123,6 +125,7 @@ export function McpDiscoverView({
   existingServers,
   disabled = false,
   onInstall,
+  onEdit,
 }: McpDiscoverViewProps) {
   const { t, i18n } = useTranslation();
   const [source, setSource] = useState<DiscoverSource>("curated");
@@ -1040,18 +1043,28 @@ export function McpDiscoverView({
                         variant={installed ? "neutral" : "solid"}
                         size="compact"
                         disabled={disabled || resolving}
-                        onClick={() => void handleInstallEntry(entry)}
+                        onClick={() => {
+                          if (installed && onEdit) {
+                            onEdit(entry.id);
+                          } else {
+                            void handleInstallEntry(entry);
+                          }
+                        }}
                       >
                         {resolving ? (
                           <Loader2
                             className="h-3.5 w-3.5 animate-spin"
                             aria-hidden="true"
                           />
+                        ) : installed && onEdit ? (
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                         ) : (
                           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                         )}
                         {installed
-                          ? t("mcpPage.discover.installAgain")
+                          ? onEdit
+                            ? t("mcpPage.discover.openEdit")
+                            : t("mcpPage.discover.installAgain")
                           : t("mcpPage.discover.install")}
                       </Button>
                     </div>

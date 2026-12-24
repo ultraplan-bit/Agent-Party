@@ -25,7 +25,6 @@ import type {
 import { formatSkillError } from "@/lib/errors/skillErrorParser";
 import { useSkillRepoActions } from "./useSkillRepoActions";
 import {
-  ROW_HEIGHT,
   SKILLSSH_PAGE_SIZE,
   installedKey,
   isExternalMarketplaceSource,
@@ -491,18 +490,47 @@ export function useSkillDiscovery({
           ].some((value) => value?.toLowerCase().includes(normalizedQuery));
         });
 
-  // 列表虚拟化：几个仓库加起来上千行，按行实际高度动态测量以完整展示简介与元数据
+  // 卡片网格虚拟化：按容器宽度自动切换 1/2 列，按行实际高度动态测量以完整展示简介与元数据
   const listScrollRef = useRef<HTMLDivElement>(null);
+  const [columns, setColumns] = useState(2);
+  useEffect(() => {
+    const el = listScrollRef.current;
+    if (!el) return;
+    const syncColumns = (width: number) => {
+      if (width > 0) {
+        setColumns(width < 680 ? 1 : 2);
+      }
+    };
+    syncColumns(el.clientWidth);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? el.clientWidth;
+      syncColumns(width);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const gridRowCount = Math.ceil(visibleRows.length / columns);
   const rowVirtualizer = useVirtualizer({
-    count: visibleRows.length,
+    count: gridRowCount,
     getScrollElement: () => listScrollRef.current,
-    estimateSize: () => ROW_HEIGHT + 16,
+    estimateSize: () => 188,
+    gap: 12,
     measureElement: (el) => {
       const h = el.getBoundingClientRect().height;
-      return h > 0 ? h : ROW_HEIGHT + 16;
+      return h > 0 ? h : 188;
     },
-    getItemKey: (index) => visibleRows[index]?.key ?? index,
-    overscan: 8,
+    getItemKey: (rowIndex) => {
+      const start = rowIndex * columns;
+      const keys: string[] = [];
+      for (let offset = 0; offset < columns; offset += 1) {
+        const row = visibleRows[start + offset];
+        if (row) keys.push(row.key);
+      }
+      return `${columns}:${keys.join("|") || rowIndex}`;
+    },
+    overscan: 4,
   });
 
   // ─── 安装 ───────────────────────────────────────────────────────────
@@ -647,6 +675,7 @@ export function useSkillDiscovery({
     statusOf,
     normalizedQuery,
     visibleRows,
+    columns,
     listScrollRef,
     rowVirtualizer,
     names,

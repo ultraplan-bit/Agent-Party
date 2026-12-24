@@ -25,27 +25,40 @@ export function ProfileMcpAddDialog({ market, onSelected, onClose }: {
   const { t } = useTranslation();
   const servers = useAllMcpServers();
   const [preset, setPreset] = useState<McpCatalogEntry | undefined>();
+  const [editingId, setEditingId] = useState<string | undefined>();
   if (!servers.data) return <ProfileResourceDialog title={t("profiles.resources.mcpMarket", { defaultValue: "MCP market" })} onClose={onClose}>
     <div className="px-6 py-5" role={servers.isError ? "alert" : "status"}>
       {servers.isError ? <Button variant="neutral" onClick={() => void servers.refetch()}>{t("common.retry")}</Button> : t("common.loading")}
     </div>
   </ProfileResourceDialog>;
-  if (!market || preset) {
+  if (!market || preset || editingId) {
     return <McpFormModal
       presentation="dialog"
       libraryOnly
       hideDeployment
       defaultEnabledApps={[]}
+      editingId={editingId}
+      initialData={editingId ? servers.data?.[editingId] : undefined}
       existingServers={servers.data ?? {}}
-      initialPreset={preset}
+      initialPreset={editingId ? undefined : preset}
       onSavedIds={onSelected}
       onSave={onClose}
-      onClose={preset ? () => setPreset(undefined) : onClose}
+      onClose={
+        editingId
+          ? () => setEditingId(undefined)
+          : preset
+            ? () => setPreset(undefined)
+            : onClose
+      }
     />;
   }
   return <ProfileResourceDialog title={t("profiles.resources.mcpMarket", { defaultValue: "MCP market" })} onClose={onClose}>
     <div className="flex min-h-0 flex-1 flex-col overflow-auto px-6 pb-5">
-      <McpDiscoverView existingServers={servers.data ?? {}} onInstall={setPreset} />
+      <McpDiscoverView
+        existingServers={servers.data ?? {}}
+        onInstall={setPreset}
+        onEdit={setEditingId}
+      />
     </div>
   </ProfileResourceDialog>;
 }

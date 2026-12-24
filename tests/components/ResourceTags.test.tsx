@@ -160,6 +160,43 @@ describe("ResourceTagsDialog", () => {
 
     expect(onSave).toHaveBeenCalledWith(["frontend", "docs", "ui", "perf"]);
   });
+
+  it("preserves in-progress tags and draft when parent re-renders with a fresh empty initialTags array", () => {
+    const onSave = vi.fn();
+    const { rerender } = render(
+      <ResourceTagsDialog
+        open
+        resourceName="pptx"
+        initialTags={[]}
+        suggestedTags={["docs"]}
+        onSave={onSave}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByLabelText("resourceTags.addInputLabel");
+    fireEvent.change(input, { target: { value: "office" } });
+    fireEvent.click(screen.getByRole("button", { name: "common.add" }));
+    fireEvent.change(input, { target: { value: "slides" } });
+
+    // Simulate parent re-render passing a brand-new `[]` reference (e.g. `skill.tags ?? []`)
+    rerender(
+      <ResourceTagsDialog
+        open
+        resourceName="pptx"
+        initialTags={[]}
+        suggestedTags={["docs"]}
+        onSave={onSave}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("office")).toBeInTheDocument();
+    expect((input as HTMLInputElement).value).toBe("slides");
+
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+    expect(onSave).toHaveBeenCalledWith(["office", "slides"]);
+  });
 });
 
 describe("ProfileResourcesSection tag filtering & batch select", () => {

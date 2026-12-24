@@ -73,10 +73,11 @@ vi.mock("@/hooks/useMcpConnectivity", () => ({
 vi.mock("@/components/mcp/McpFormModal", () => ({
   default: (props: Record<string, unknown>) => {
     mocks.lastModalProps = props;
+    const editingId = props.editingId as string | undefined;
     const preset = props.initialPreset as { id: string } | undefined;
     return (
       <div data-testid="mcp-form-modal">
-        {preset ? `preset:${preset.id}` : "add"}
+        {editingId ? `edit:${editingId}` : preset ? `preset:${preset.id}` : "add"}
       </div>
     );
   },
@@ -492,5 +493,32 @@ describe("UnifiedMcpPanel Discover view and batch tag management", () => {
     });
     expect(screen.queryByTestId("mcp-form-modal")).toBeNull();
     searchSpy.mockRestore();
+  });
+
+  it("opens the editor instead of installing a copy when clicking an already-installed Discover card", async () => {
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <UnifiedMcpPanel agentApp="claude" />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "mcpPage.viewDiscover" }));
+
+    const context7Card = await screen.findByTestId(
+      "mcp-discover-card-context7",
+    );
+    const editButton = within(context7Card).getByRole("button", {
+      name: "mcpPage.discover.openEdit",
+    });
+    expect(
+      within(context7Card).queryByRole("button", {
+        name: "mcpPage.discover.installAgain",
+      }),
+    ).toBeNull();
+
+    fireEvent.click(editButton);
+    expect(await screen.findByTestId("mcp-form-modal")).toHaveTextContent(
+      "edit:context7",
+    );
   });
 });

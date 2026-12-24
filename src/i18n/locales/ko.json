@@ -5548,6 +5548,7 @@
       "sourceRepo": "Source / Docs",
       "install": "Install",
       "installAgain": "Install copy",
+      "openEdit": "편집 열기",
       "customDialogTitle": "Add an MCP market catalog",
       "customDialogDescription": "Read a repository or paste an MCP catalog, then review and save it to Discover. Leave empty to clear.",
       "loadRepo": "Read repository",

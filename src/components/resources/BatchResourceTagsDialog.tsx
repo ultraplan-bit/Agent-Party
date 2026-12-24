@@ -210,7 +210,11 @@ export function BatchResourceTagsDialog({
                       placeholder={t("resourceTags.addInputPlaceholder")}
                       onChange={(event) => setDraft(event.target.value)}
                       onKeyDown={(event) => {
-                        if (event.key === "Enter" && draft.trim()) {
+                        if (
+                          event.key === "Enter" &&
+                          !event.nativeEvent.isComposing &&
+                          draft.trim()
+                        ) {
                           event.preventDefault();
                           commitDraftToAdd();
                         }

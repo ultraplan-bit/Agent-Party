@@ -892,6 +892,7 @@ const PromptPanel: React.FC<PromptPanelProps> = ({
       )}
       {editingTagsPrompt && (
         <ResourceTagsDialog
+          key={editingTagsPrompt.id}
           open
           resourceName={editingTagsPrompt.name}
           initialTags={editingTagsPrompt.tags ?? []}

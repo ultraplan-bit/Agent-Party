@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, startTransition, Suspense, useState } from "react";
 import { KeyRound, Loader2, Plus, Settings2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { GlobalPage } from "@/lib/navigation";
@@ -92,7 +92,7 @@ export function GatewayHubPage({
           idPrefix="gateway-hub"
           controls="main-content"
           value={activeTab}
-          onValueChange={onSelectTab}
+          onValueChange={(tab) => startTransition(() => onSelectTab(tab))}
           items={[
             { value: "auth", label: t("gatewayHub.tabs.accounts") },
             {

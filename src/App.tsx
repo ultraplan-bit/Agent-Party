@@ -6,6 +6,8 @@ import { APP_IDS } from "@/config/appSpecs";
 import {
   APP_STORAGE_KEY,
   isAppPage,
+  isGatewayHubPage,
+  isResourceLibraryPage,
   readStoredView,
   type View,
 } from "@/lib/navigation";
@@ -210,7 +212,11 @@ function App() {
                 ? "settings"
                 : isAppPage(currentView)
                   ? "app"
-                  : currentView
+                  : isResourceLibraryPage(currentView)
+                    ? "resourceHub"
+                    : isGatewayHubPage(currentView)
+                      ? "gatewayHub"
+                      : currentView
             }
             className="macos-view-enter flex min-h-0 flex-1 flex-col"
           >

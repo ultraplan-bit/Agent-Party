@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, startTransition, Suspense } from "react";
 import { Layers, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AppId } from "@/lib/api";
@@ -68,7 +68,7 @@ export function ResourceHubPage({
           idPrefix="resource-hub"
           controls="main-content"
           value={activeTab}
-          onValueChange={onSelectTab}
+          onValueChange={(tab) => startTransition(() => onSelectTab(tab))}
           items={[
             {
               value: "providerLibrary",

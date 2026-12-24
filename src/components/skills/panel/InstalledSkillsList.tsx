@@ -195,48 +195,53 @@ export function InstalledSkillsList({
   return (
     <div
       data-testid="skills-list"
-      className={cn(
-        "min-h-0 overflow-y-auto scroll-stable",
-        SURFACE_CARD_CLASS,
-      )}
+      className="min-h-0 flex-1 overflow-y-auto scroll-stable"
     >
       <div>
         {batchMode && (
-          <div className="sticky top-0 z-20 flex h-11 items-center border-b border-border bg-subtle pe-2">
-            <div className="sticky left-0 z-10 flex min-w-0 flex-1 items-center self-stretch bg-subtle ps-2">
-              <span className="flex w-6 shrink-0 justify-center">
-                <Checkbox
-                  aria-label={t("skillsPage.selectAllAria")}
-                  disabled={filteredSkills.length === 0}
-                  checked={
-                    allVisibleSelected
-                      ? true
-                      : nVisibleSelected > 0
-                        ? "indeterminate"
-                        : false
-                  }
-                  onCheckedChange={() =>
-                    // 只管当前筛选出来的这些行；半选时点一下补齐
-                    setSelected((prev) => {
-                      const next = new Set(prev);
-                      for (const skill of filteredSkills) {
-                        if (allVisibleSelected) next.delete(skill.id);
-                        else next.add(skill.id);
-                      }
-                      return next;
-                    })
-                  }
-                />
-              </span>
-              <span className="ms-2 min-w-0 flex-1 truncate text-caption font-semibold text-fg-2">
-                {t("mcpPage.columnName")}
-              </span>
-            </div>
+          <div
+            className={cn(
+              "sticky top-0 z-20 mb-3 flex h-10 items-center gap-2 px-3",
+              SURFACE_CARD_CLASS,
+            )}
+          >
+            <span className="flex w-6 shrink-0 justify-center">
+              <Checkbox
+                aria-label={t("skillsPage.selectAllAria")}
+                disabled={filteredSkills.length === 0}
+                checked={
+                  allVisibleSelected
+                    ? true
+                    : nVisibleSelected > 0
+                      ? "indeterminate"
+                      : false
+                }
+                onCheckedChange={() =>
+                  // 只管当前筛选出来的这些行；半选时点一下补齐
+                  setSelected((prev) => {
+                    const next = new Set(prev);
+                    for (const skill of filteredSkills) {
+                      if (allVisibleSelected) next.delete(skill.id);
+                      else next.add(skill.id);
+                    }
+                    return next;
+                  })
+                }
+              />
+            </span>
+            <span className="min-w-0 flex-1 truncate text-caption font-semibold text-fg-2">
+              {t("mcpPage.columnName")}
+            </span>
           </div>
         )}
 
         {filteredSkills.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
+          <div
+            className={cn(
+              "flex flex-col items-center gap-2 px-6 py-10 text-center",
+              SURFACE_CARD_CLASS,
+            )}
+          >
             <h2 className="m-0 text-section">
               {normalizedQuery
                 ? t("skillsPage.noMatch", { query: searchQuery.trim() })
@@ -287,13 +292,12 @@ export function InstalledSkillsList({
         ) : (
           <ul
             aria-label={t("skillsPage.listLabel")}
-            className="m-0 list-none p-0"
+            className="m-0 grid list-none gap-3 p-0 md:grid-cols-2"
           >
-            {filteredSkills.map((skill, index) => (
+            {filteredSkills.map((skill) => (
               <InstalledRow
                 key={skill.id}
                 skill={skill}
-                first={index === 0}
                 agentApp={agentApp}
                 libraryOnly={libraryOnly}
                 appIds={appIds}

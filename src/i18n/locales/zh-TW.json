@@ -5548,6 +5548,7 @@
       "sourceRepo": "來源倉庫 / 文件",
       "install": "一鍵填表安裝",
       "installAgain": "再裝一份",
+      "openEdit": "開啟編輯",
       "customDialogTitle": "新增 MCP 市場清單",
       "customDialogDescription": "從倉庫讀取或貼上 MCP 清單，確認後儲存到「探索」。留空儲存可清除自訂項目。",
       "loadRepo": "從倉庫讀取",

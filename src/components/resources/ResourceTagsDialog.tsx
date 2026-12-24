@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -39,15 +39,28 @@ export function ResourceTagsDialog({
   onClose,
 }: ResourceTagsDialogProps) {
   const { t } = useTranslation();
-  const [tags, setTags] = useState<string[]>(() => normalizeTags(initialTags));
+  const normalizedInitialTags = useMemo(
+    () => normalizeTags(initialTags),
+    [initialTags],
+  );
+  const initialTagsKey = normalizedInitialTags.join("\u0000");
+  const [tags, setTags] = useState<string[]>(() => normalizedInitialTags);
   const [draft, setDraft] = useState("");
+  const prevOpenRef = useRef(open);
+  const prevInitialKeyRef = useRef(initialTagsKey);
 
+  // Only reset draft/tags when the dialog actually opens or the persisted tag values
+  // genuinely change — never when a parent re-render passes a fresh `[]` literal.
   useEffect(() => {
-    if (open) {
-      setTags(normalizeTags(initialTags));
+    const justOpened = open && !prevOpenRef.current;
+    const initialChanged = initialTagsKey !== prevInitialKeyRef.current;
+    prevOpenRef.current = open;
+    prevInitialKeyRef.current = initialTagsKey;
+    if (justOpened || (open && initialChanged)) {
+      setTags(normalizedInitialTags);
       setDraft("");
     }
-  }, [open, initialTags]);
+  }, [open, initialTagsKey, normalizedInitialTags]);
 
   const addDraftTags = () => {
     const parsed = parseTagInput(draft);
@@ -138,7 +151,11 @@ export function ResourceTagsDialog({
                   placeholder={t("resourceTags.addInputPlaceholder")}
                   onChange={(event) => setDraft(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter" && draft.trim()) {
+                    if (
+                      event.key === "Enter" &&
+                      !event.nativeEvent.isComposing &&
+                      draft.trim()
+                    ) {
                       event.preventDefault();
                       addDraftTags();
                     }

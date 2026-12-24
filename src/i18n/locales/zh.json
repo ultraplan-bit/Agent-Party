@@ -5646,6 +5646,7 @@
       "sourceRepo": "来源仓库 / 文档",
       "install": "一键填表安装",
       "installAgain": "再装一份",
+      "openEdit": "打开编辑",
       "customDialogTitle": "添加 MCP 市场清单",
       "customDialogDescription": "从仓库读取或粘贴 MCP 清单，确认后保存到「发现」。留空保存可清空自定义条目。",
       "loadRepo": "从仓库读取",

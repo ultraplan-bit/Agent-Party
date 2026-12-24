@@ -386,6 +386,7 @@ export function SkillsPanelDialogs({
 
       {editingTagsSkill && (
         <ResourceTagsDialog
+          key={editingTagsSkill.id}
           open
           resourceName={editingTagsSkill.name}
           initialTags={editingTagsSkill.tags ?? []}

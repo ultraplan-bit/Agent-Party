@@ -168,6 +168,7 @@ export function McpPanelDialogs({
 
       {editingTagsServer && (
         <ResourceTagsDialog
+          key={editingTagsServer.id}
           open
           resourceName={editingTagsServer.name?.trim() || editingTagsServer.id}
           initialTags={editingTagsServer.tags ?? []}

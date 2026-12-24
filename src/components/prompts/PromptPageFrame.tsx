@@ -180,7 +180,7 @@ export function PromptPageFrame({
             {t("prompts.library.title")} · {count}
           </div>
         )}
-        {topTabs ? <div className="shrink-0 px-6 pt-1">{topTabs}</div> : null}
+        {topTabs ? <div className="shrink-0 px-6 py-1.5">{topTabs}</div> : null}
         {!hideToolbar && (
           <div
             className={cn(

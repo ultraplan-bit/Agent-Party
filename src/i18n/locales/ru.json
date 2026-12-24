@@ -5546,6 +5546,7 @@
       "sourceRepo": "Source / Docs",
       "install": "Install",
       "installAgain": "Install copy",
+      "openEdit": "Открыть редактор",
       "customDialogTitle": "Add an MCP market catalog",
       "customDialogDescription": "Read a repository or paste an MCP catalog, then review and save it to Discover. Leave empty to clear.",
       "loadRepo": "Read repository",
