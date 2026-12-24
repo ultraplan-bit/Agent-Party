@@ -219,7 +219,6 @@ export interface SkillsShPopularResult {
 
 export type SkillMarketplaceSource =
   | "clawhub"
-  | "skillhub"
   | "modelscope"
   | "skillsmp"
   | "well_known";

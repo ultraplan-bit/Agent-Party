@@ -14,7 +14,6 @@ export type SkillsPageSource = "repos" | "skillssh" | SkillMarketplaceSource;
 
 export const MARKETPLACE_SOURCES: readonly SkillMarketplaceSource[] = [
   "clawhub",
-  "skillhub",
   "modelscope",
   "skillsmp",
   "well_known",

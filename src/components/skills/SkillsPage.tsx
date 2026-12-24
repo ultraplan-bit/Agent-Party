@@ -31,7 +31,7 @@ import { SkillDiscoveryRows } from "./discovery/SkillDiscoveryRows";
 export { useSkillRepoActions } from "./discovery/useSkillRepoActions";
 export type { SkillsPageSource } from "./discovery/skillDiscoveryData";
 
-/** Skills 的发现页：仓库目录、skills.sh、ClawHub、SkillHub、ModelScope、SkillsMP 与 Well-Known 共用安装目标和结果列表。 */
+/** Skills 的发现页：仓库目录、skills.sh、ClawHub、ModelScope、SkillsMP 与 Well-Known 共用安装目标和结果列表。 */
 export function SkillsPage({
   renderViewTabs,
   visibleAppIds,
@@ -148,13 +148,11 @@ export function SkillsPage({
   const activeMarketLabel =
     effectiveSource === "clawhub"
       ? "ClawHub"
-      : effectiveSource === "skillhub"
-        ? "SkillHub"
-        : effectiveSource === "modelscope"
-          ? modelScopeLabel
-          : effectiveSource === "skillsmp"
-            ? "SkillsMP"
-            : "Well-Known";
+      : effectiveSource === "modelscope"
+        ? modelScopeLabel
+        : effectiveSource === "skillsmp"
+          ? "SkillsMP"
+          : "Well-Known";
 
   const loadingMessage = isSkillsSh
     ? skillsShQuery.length >= 2
@@ -368,10 +366,6 @@ export function SkillsPage({
                 {
                   value: "clawhub",
                   label: "ClawHub",
-                },
-                {
-                  value: "skillhub",
-                  label: "SkillHub",
                 },
                 {
                   value: "modelscope",

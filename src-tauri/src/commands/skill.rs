@@ -329,7 +329,7 @@ pub async fn get_popular_skills_sh(
     Ok(SkillService::get_popular_skills_sh(force_refresh.unwrap_or(false)).await)
 }
 
-/// 搜索或浏览公共 Skill 市场（ClawHub / Tencent SkillHub / ModelScope / SkillsMP / Well-Known）
+/// 搜索或浏览公共 Skill 市场（ClawHub / ModelScope / SkillsMP / Well-Known）
 #[tauri::command]
 pub async fn search_skill_marketplace(
     request: crate::services::skill::SkillMarketplaceSearchRequest,

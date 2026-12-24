@@ -2,7 +2,6 @@
 //!
 //! Supported marketplaces & protocols:
 //! - `clawhub`: OpenClaw ClawHub (`https://clawhub.ai/api/v1`)
-//! - `skillhub`: Tencent SkillHub (`https://api.skillhub.cn`)
 //! - `modelscope`: ModelScope Skills (`https://www.modelscope.cn/openapi/v1/skills`)
 //! - `skillsmp`: SkillsMP (`https://skillsmp.com/api/v1/skills/search`, optional BYOK API key)
 //! - `well_known`: Cloudflare Agent Skills Discovery RFC 0.2.0 (`/.well-known/agent-skills/index.json`)
@@ -27,7 +26,6 @@ const MAX_SINGLE_SKILL_MD_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_DOWNLOAD_ARCHIVE_BYTES: u64 = 128 * 1024 * 1024;
 
 const CLAWHUB_BASE: &str = "https://clawhub.ai";
-const SKILLHUB_BASE: &str = "https://api.skillhub.cn";
 const MODELSCOPE_BASE: &str = "https://www.modelscope.cn";
 const SKILLSMP_SEARCH_URL: &str = "https://skillsmp.com/api/v1/skills/search";
 const WELL_KNOWN_SCHEMA_V02: &str = "https://schemas.agentskills.io/discovery/0.2.0/schema.json";
@@ -160,7 +158,7 @@ impl SkillService {
 
         let can_cache = query.is_empty()
             && cursor.is_none()
-            && matches!(source.as_str(), "clawhub" | "skillhub" | "modelscope");
+            && matches!(source.as_str(), "clawhub" | "modelscope");
         if can_cache && !req.force_refresh {
             if let Ok(guard) = marketplace_cache().lock() {
                 if let Some(cached) = guard.get(&source) {
@@ -173,7 +171,6 @@ impl SkillService {
 
         let result = match source.as_str() {
             "clawhub" => search_clawhub(query, limit, cursor).await?,
-            "skillhub" => search_skillhub(query, limit, cursor).await?,
             "modelscope" => search_modelscope_skills(query, limit, cursor, req.api_key.as_deref()).await?,
             "skillsmp" => search_skillsmp(query, limit, cursor, req.api_key.as_deref()).await?,
             "well_known" | "well-known" => {
@@ -876,187 +873,6 @@ fn clawhub_search_item_to_skill(item: ClawHubSearchItem) -> Option<MarketplaceSk
         detail_url: Some(detail_url),
         digest: None,
         download: SkillDownloadSource::ClawHub { slug, version },
-    })
-}
-
-// ───────────────────────────── Tencent SkillHub ─────────────────────────────
-
-#[derive(Debug, Deserialize)]
-struct SkillHubEnvelope {
-    #[serde(default)]
-    data: Option<SkillHubData>,
-}
-
-#[derive(Debug, Default, Deserialize)]
-struct SkillHubData {
-    #[serde(default)]
-    skills: Vec<SkillHubItem>,
-    #[serde(default)]
-    total: usize,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SkillHubItem {
-    #[serde(default)]
-    slug: String,
-    #[serde(default)]
-    name: String,
-    #[serde(default)]
-    description: String,
-    #[serde(default, rename = "description_zh")]
-    description_zh: Option<String>,
-    #[serde(default)]
-    version: Option<String>,
-    #[serde(default)]
-    downloads: u64,
-    #[serde(default)]
-    installs: u64,
-    #[serde(default)]
-    stars: u64,
-    #[serde(default)]
-    category: Option<String>,
-    #[serde(default)]
-    tags: Vec<String>,
-    #[serde(default, alias = "updated_at")]
-    updated_at: Option<i64>,
-    #[serde(default, alias = "created_at")]
-    created_at: Option<i64>,
-    #[serde(default)]
-    verified: bool,
-    #[serde(default)]
-    homepage: Option<String>,
-    #[serde(default)]
-    owner_name: Option<String>,
-    #[serde(default)]
-    publisher: Option<SkillHubPublisher>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SkillHubPublisher {
-    #[serde(default)]
-    name: Option<String>,
-    #[serde(default)]
-    verified: bool,
-    #[serde(default)]
-    certified_name: Option<String>,
-}
-
-async fn search_skillhub(
-    query: &str,
-    limit: usize,
-    cursor: Option<&str>,
-) -> Result<SkillMarketplaceSearchResult> {
-    let page = cursor
-        .and_then(|c| c.parse::<usize>().ok())
-        .filter(|&p| p >= 1)
-        .unwrap_or(1);
-    let page_str = page.to_string();
-    let size_str = limit.to_string();
-
-    let mut params = vec![
-        ("sortBy", "downloads"),
-        ("order", "desc"),
-        ("page", page_str.as_str()),
-        ("pageSize", size_str.as_str()),
-    ];
-    if !query.is_empty() {
-        params.push(("keyword", query));
-    }
-
-    let url = Url::parse_with_params(&format!("{SKILLHUB_BASE}/api/skills"), &params)?;
-    let client = crate::proxy::http_client::get();
-    let envelope = client
-        .get(url)
-        .header("Accept", "application/json")
-        .timeout(MARKETPLACE_TIMEOUT)
-        .send()
-        .await
-        .context("Failed to connect to Tencent SkillHub")?
-        .error_for_status()
-        .context("Tencent SkillHub returned an error status")?
-        .json::<SkillHubEnvelope>()
-        .await
-        .context("Failed to parse Tencent SkillHub response")?;
-
-    let data = envelope.data.unwrap_or_default();
-    let skills: Vec<MarketplaceSkill> = data
-        .skills
-        .into_iter()
-        .filter_map(skillhub_item_to_skill)
-        .collect();
-
-    let next_cursor = if !skills.is_empty() && page.saturating_mul(limit) < data.total {
-        Some((page + 1).to_string())
-    } else {
-        None
-    };
-
-    Ok(SkillMarketplaceSearchResult {
-        skills,
-        source: "skillhub".to_string(),
-        query: query.to_string(),
-        next_cursor,
-        total_count: Some(data.total),
-        attribution: Some("Tencent SkillHub".to_string()),
-    })
-}
-
-fn skillhub_item_to_skill(item: SkillHubItem) -> Option<MarketplaceSkill> {
-    let slug = item.slug.trim().to_string();
-    if slug.is_empty() {
-        return None;
-    }
-    let dir = SkillService::sanitize_install_name(&slug)?;
-    let name = non_empty_string(&item.name).unwrap_or_else(|| slug.clone());
-    let desc = item
-        .description_zh
-        .as_deref()
-        .and_then(non_empty_string)
-        .or_else(|| non_empty_string(&item.description))
-        .unwrap_or_default();
-    let pub_verified = item.publisher.as_ref().is_some_and(|p| p.verified);
-    let publisher = item
-        .publisher
-        .as_ref()
-        .and_then(|p| p.certified_name.as_deref().or(p.name.as_deref()))
-        .and_then(non_empty_string)
-        .or_else(|| item.owner_name.as_deref().and_then(non_empty_string));
-    let installs = item.downloads.max(item.installs);
-    let detail_url = item
-        .homepage
-        .filter(|u| u.starts_with("https://"))
-        .unwrap_or_else(|| format!("https://skillhub.cn/skills/{slug}"));
-    let download_url = Url::parse_with_params(
-        &format!("{SKILLHUB_BASE}/api/v1/download"),
-        &[("slug", slug.as_str())],
-    )
-    .ok()?
-    .to_string();
-
-    Some(MarketplaceSkill {
-        key: format!("skillhub:{slug}"),
-        source: "skillhub".to_string(),
-        name,
-        description: desc,
-        directory: dir,
-        publisher,
-        version: item.version.filter(|v| !v.trim().is_empty()),
-        installs: if installs > 0 { Some(installs) } else { None },
-        stars: (item.stars > 0).then_some(item.stars),
-        category: item.category.as_deref().and_then(non_empty_string),
-        tags: collect_skill_tags(&[&item.tags], 5),
-        updated_at: item.updated_at.or(item.created_at).and_then(epoch_to_rfc3339),
-        verified: item.verified || pub_verified,
-        audited: true,
-        detail_url: Some(detail_url),
-        digest: None,
-        download: SkillDownloadSource::ArchiveUrl {
-            url: download_url,
-            fallback_url: None,
-            sha256: None,
-        },
     })
 }
 

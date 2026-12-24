@@ -63,7 +63,7 @@ export function useSkillDiscovery({
     [],
   );
 
-  // External marketplaces (ClawHub, SkillHub, ModelScope, SkillsMP, Well-Known)
+  // External marketplaces (ClawHub, ModelScope, SkillsMP, Well-Known)
   const [marketQuery, setMarketQuery] = useState("");
   const [marketCursor, setMarketCursor] = useState<string | undefined>(
     undefined,
