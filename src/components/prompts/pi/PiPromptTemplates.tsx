@@ -192,7 +192,7 @@ export const PiPromptTemplates = forwardRef<
     return (
       <ul
         aria-label={t("pi.prompts.templatesLabel")}
-        className="m-0 min-h-0 shrink list-none overflow-y-auto scroll-stable rounded-panel border border-border bg-surface p-0"
+        className="m-0 min-h-0 shrink list-none overflow-y-auto rounded-panel border border-border bg-surface p-0"
       >
         {filteredTemplates.map((template, index) => {
           const summary = getPiPromptTemplateSummary(template.content);

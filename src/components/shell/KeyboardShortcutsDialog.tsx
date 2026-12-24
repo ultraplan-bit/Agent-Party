@@ -95,7 +95,7 @@ export function KeyboardShortcutsDialog({
           </DialogDescription>
         </div>
 
-        <div className="max-h-[60vh] space-y-4 overflow-y-auto scroll-stable pe-1">
+        <div className="max-h-[60vh] space-y-4 overflow-y-auto pe-1">
           {groups.map((group) => (
             <section key={group.titleKey} className="space-y-1.5">
               <h3 className="m-0 px-1 text-[11px] font-semibold uppercase tracking-wide text-fg-3">

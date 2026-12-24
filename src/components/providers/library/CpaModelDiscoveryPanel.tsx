@@ -404,7 +404,7 @@ export function CpaModelDiscoveryPanel({
             </p>
           )}
 
-          <div className="max-h-32 space-y-1 overflow-y-auto scroll-stable">
+          <div className="max-h-32 space-y-1 overflow-y-auto">
             {missingModels.map((item) => {
               const checked = selectedMissingIds.has(item.rowId);
               return (
@@ -523,7 +523,7 @@ export function CpaModelDiscoveryPanel({
               })}
         </p>
       ) : (
-        <div className="max-h-64 space-y-1 overflow-y-auto scroll-stable pe-0.5">
+        <div className="max-h-64 space-y-1 overflow-y-auto pe-0.5">
           {filteredModels.map((model) => {
             const alreadyAdded = configuredNameSet.has(
               model.name.toLowerCase(),

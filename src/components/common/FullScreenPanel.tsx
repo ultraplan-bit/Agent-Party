@@ -367,8 +367,8 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
 
               <div
                 className={cn(
-                  "min-h-0 overflow-y-auto scroll-stable",
-                  isDialog ? "flex-auto" : "flex-1",
+                  "min-h-0 overflow-y-auto",
+                  isDialog ? "flex-auto" : "flex-1 scroll-stable",
                 )}
               >
                 <div

@@ -288,7 +288,7 @@ export function McpPanelDialogs({
                 </p>
               )}
             </div>
-            <div className="flex min-h-0 flex-col gap-4 overflow-y-auto scroll-stable overscroll-contain">
+            <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain">
               {importReport.error && (
                 <section className="flex flex-col gap-2">
                   <h3 className="m-0 text-body font-semibold">

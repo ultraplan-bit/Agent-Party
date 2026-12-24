@@ -1034,7 +1034,7 @@ export function UnifiedProviderLibraryPage({
 
                 <div
                   data-local-scroll
-                  className="min-h-0 flex-1 overflow-y-auto scroll-stable p-2.5"
+                  className="min-h-0 flex-1 overflow-y-auto p-2.5"
                 >
                   {filtered.length === 0 ? (
                     <div className="rounded-panel border border-dashed border-border bg-subtle/40 px-4 py-8 text-center text-caption text-fg-2">

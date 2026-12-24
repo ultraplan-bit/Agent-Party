@@ -32,7 +32,7 @@ export function PromptDrawer({
     >
       <SheetPageContent title={title} closeLabel={t("common.back")}>
         <SheetDescription className="sr-only">{description}</SheetDescription>
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto scroll-stable overscroll-contain px-6 pb-6 pt-5">
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-6 pb-6 pt-5">
           {children}
         </div>
         <div className="flex h-14 shrink-0 items-center gap-2 border-t border-border px-6">

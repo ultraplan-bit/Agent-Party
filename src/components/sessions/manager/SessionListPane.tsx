@@ -422,7 +422,7 @@ export function SessionListPane({
             })}
             ref={listScrollRef}
             className={cn(
-              "mx-6 mt-3 min-h-0 shrink overflow-y-auto scroll-stable overscroll-contain",
+              "mx-6 mt-3 min-h-0 shrink overflow-y-auto overscroll-contain",
               SURFACE_CARD_CLASS,
             )}
             style={{ scrollPaddingTop: groupMode === "project" ? 44 : 8 }}
