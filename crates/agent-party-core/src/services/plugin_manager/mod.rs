@@ -21,6 +21,7 @@ mod agy;
 #[cfg(test)]
 mod cli_fixtures;
 mod copilot;
+mod dsh;
 mod gemini;
 mod grok;
 mod hermes;
@@ -87,6 +88,7 @@ pub enum PluginApp {
     Pi,
     Omp,
     Copilot,
+    Dsh,
     Agy,
 }
 
@@ -104,6 +106,7 @@ impl PluginApp {
             PluginApp::Pi => "pi",
             PluginApp::Omp => "omp",
             PluginApp::Copilot => "copilot",
+            PluginApp::Dsh => "dsh",
             PluginApp::Agy => "agy",
         }
     }
@@ -122,6 +125,7 @@ impl PluginApp {
             PluginApp::Pi => AppType::Pi,
             PluginApp::Omp => AppType::Omp,
             PluginApp::Copilot => AppType::Copilot,
+            PluginApp::Dsh => AppType::Dsh,
             PluginApp::Agy => AppType::Agy,
         }
     }
@@ -237,6 +241,7 @@ fn validate_app_plugin_id(app: PluginApp, id: &str) -> Result<(), String> {
         PluginApp::Gemini => return gemini::validate_installed_id(id),
         PluginApp::Hermes => return hermes::validate_plugin_id(id),
         PluginApp::Opencode => return opencode::validate_source(id),
+        PluginApp::Dsh => return dsh::validate_installed_id(id),
     };
     if ok {
         Ok(())
@@ -245,13 +250,14 @@ fn validate_app_plugin_id(app: PluginApp, id: &str) -> Result<(), String> {
     }
 }
 
-/// 按应用校验安装参数：Antigravity / Copilot / Gemini 目录条目和已安装条目的 id 形态不同。
+/// 按应用校验安装参数：Antigravity / Copilot / Gemini / DSH 目录条目和已安装条目的 id 形态不同。
 fn validate_install_plugin_id(app: PluginApp, id: &str) -> Result<(), String> {
     match app {
         PluginApp::Agy => agy::validate_install_id(id),
         PluginApp::Copilot => copilot::validate_install_id(id),
         PluginApp::Omp => omp::validate_install_id(id),
         PluginApp::Gemini => gemini::validate_install_id(id),
+        PluginApp::Dsh => dsh::validate_install_id(id),
         _ => validate_app_plugin_id(app, id),
     }
 }
@@ -323,9 +329,8 @@ fn run_list(app: PluginApp, with_catalog: bool) -> Result<PluginListing, String>
         | PluginApp::Omp
         | PluginApp::Gemini
         | PluginApp::Hermes
-        | PluginApp::Opencode => {
-            return Err(unsupported(app, "plugin list --available"))
-        }
+        | PluginApp::Opencode
+        | PluginApp::Dsh => return Err(unsupported(app, "plugin list --available")),
     })
 }
 
@@ -341,6 +346,7 @@ pub fn list_installed(app: PluginApp) -> Result<Vec<PluginEntry>, String> {
         PluginApp::Gemini => gemini::list_installed(),
         PluginApp::Hermes => hermes::list_installed(),
         PluginApp::Opencode => opencode::list_installed(),
+        PluginApp::Dsh => dsh::list_installed(),
         _ => run_list(app, false).map(|listing| listing.installed),
     }
 }
@@ -356,6 +362,7 @@ pub fn list_catalog(app: PluginApp) -> Result<Vec<PluginEntry>, String> {
         PluginApp::Omp => omp::list_catalog(),
         PluginApp::Gemini => gemini::list_catalog(),
         PluginApp::Hermes => hermes::list_catalog(),
+        PluginApp::Dsh => dsh::list_catalog(),
         PluginApp::Opencode => Err(unsupported(app, "plugin catalog")),
         _ => run_list(app, true).map(catalog_from_listing),
     }
@@ -391,6 +398,7 @@ pub fn list_marketplaces(app: PluginApp) -> Result<Vec<PluginMarketplace>, Strin
     match app {
         PluginApp::Copilot => return copilot::list_marketplaces(),
         PluginApp::Omp => return omp::list_marketplaces(),
+        PluginApp::Dsh => return dsh::list_marketplaces(),
         PluginApp::Mcode
         | PluginApp::Openclaw
         | PluginApp::Pi
@@ -431,6 +439,9 @@ fn ok_outcome(value: &Value) -> PluginActionOutcome {
 }
 
 pub fn add_marketplace(app: PluginApp, source: &str) -> Result<PluginActionOutcome, String> {
+    if app == PluginApp::Dsh {
+        return dsh::add_marketplace(source);
+    }
     let source = validate_marketplace_source(source)?;
     match app {
         PluginApp::Claude | PluginApp::Codex => {
@@ -451,6 +462,7 @@ pub fn add_marketplace(app: PluginApp, source: &str) -> Result<PluginActionOutco
             &["plugin", "marketplace", "add", &source],
             NETWORK_TIMEOUT,
         ),
+        PluginApp::Dsh => unreachable!(),
         PluginApp::Mcode
         | PluginApp::Openclaw
         | PluginApp::Pi
@@ -482,6 +494,7 @@ pub fn remove_marketplace(app: PluginApp, name: &str) -> Result<PluginActionOutc
             &["plugin", "marketplace", "remove", name],
             TOGGLE_TIMEOUT,
         ),
+        PluginApp::Dsh => dsh::remove_marketplace(name),
         PluginApp::Mcode
         | PluginApp::Openclaw
         | PluginApp::Pi
@@ -554,6 +567,7 @@ pub fn refresh_marketplaces(app: PluginApp) -> Result<PluginActionOutcome, Strin
         .map(|v| ok_outcome(&v)),
         PluginApp::Copilot => copilot::refresh_marketplaces(),
         PluginApp::Omp => omp::refresh_marketplaces(),
+        PluginApp::Dsh => dsh::refresh_marketplaces(),
         // 目录是直接查远端接口（npm registry / gstatic / geminicli.com）或由 CLI 在线搜索刷新，前端随后重读目录
         PluginApp::Pi | PluginApp::Agy | PluginApp::Gemini | PluginApp::Hermes => {
             Ok(PluginActionOutcome {

@@ -5740,6 +5740,7 @@
     "addMarketplace": "Pazar yeri ekle",
     "addMarketplaceTitle": "{{app}} pazar yeri ekle",
     "addMarketplaceBody": "GitHub owner/repo, bir Git URL'si veya yerel bir klasör (eğik çizgi kullanın, boşluk olmasın).",
+    "addMarketplaceBodyDsh": "DSH format 1 eklenti dizini JSON dosyasının HTTPS URL'si (ör. https://dsh-market-pro.com/index.json); yönlendirmeler izlenmez.",
     "addMarketplaceWaiting": "Pazar yeri deposu indiriliyor. Büyük depolar birkaç dakika sürebilir (en fazla 5). Bu pencereyi kapatabilirsiniz; bittiğinde bildirim alırsınız.",
     "sourceLabel": "Kaynak",
     "removeMarketplace": "Kaldır",

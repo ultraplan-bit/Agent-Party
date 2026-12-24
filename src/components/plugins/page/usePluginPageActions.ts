@@ -124,7 +124,10 @@ export function usePluginPageActions({
         describeError: (error) =>
           error === PLUGIN_NEEDS_TERMINAL_CONFIRM
             ? t("pluginsPage.toast.installNeedsTerminal", {
-                command: `claude plugin install ${entry.id}`,
+                command:
+                  app === "dsh"
+                    ? `dsh plugin --profile web add ${entry.id}`
+                    : `${PLUGIN_CLI_NAME[app]} plugin install ${entry.id}`,
               })
             : undefined,
       },
@@ -183,7 +186,9 @@ export function usePluginPageActions({
                   command:
                     app === "gemini"
                       ? `gemini extensions update ${entry.id}`
-                      : `${PLUGIN_CLI_NAME[app]} plugin update ${entry.id}`,
+                      : app === "dsh"
+                        ? `dsh plugin --profile web update ${entry.id}`
+                        : `${PLUGIN_CLI_NAME[app]} plugin update ${entry.id}`,
                 })
               : undefined,
       },

@@ -5,7 +5,7 @@ use super::codex::{
     codex_toggle_epoch, restore_codex_plugin_disabled_if_needed, write_codex_plugin_enabled,
 };
 use super::{
-    agy, copilot, gemini, grok, hermes, ok_outcome, omp, openclaw, opencode, pi, split_id,
+    agy, copilot, dsh, gemini, grok, hermes, ok_outcome, omp, openclaw, opencode, pi, split_id,
     unsupported, validate_app_plugin_id, validate_install_plugin_id, PluginActionOutcome,
     PluginApp, NETWORK_TIMEOUT, TOGGLE_TIMEOUT,
 };
@@ -53,6 +53,7 @@ pub fn install_plugin(app: PluginApp, id: &str) -> Result<PluginActionOutcome, S
         PluginApp::Gemini => gemini::install_plugin(id),
         PluginApp::Hermes => hermes::install_plugin(id),
         PluginApp::Opencode => opencode::install_plugin(id),
+        PluginApp::Dsh => dsh::install_plugin(id),
     }
 }
 
@@ -111,6 +112,7 @@ pub fn uninstall_plugin(
         PluginApp::Gemini => gemini::uninstall_plugin(id),
         PluginApp::Hermes => hermes::uninstall_plugin(id),
         PluginApp::Opencode => opencode::uninstall_plugin(id),
+        PluginApp::Dsh => dsh::uninstall_plugin(id),
     }
 }
 
@@ -147,11 +149,14 @@ pub fn set_plugin_enabled(
             changed,
             ..Default::default()
         }),
-        PluginApp::Agy | PluginApp::Copilot => run_action(app, &["plugin", verb, id], TOGGLE_TIMEOUT),
+        PluginApp::Agy | PluginApp::Copilot => {
+            run_action(app, &["plugin", verb, id], TOGGLE_TIMEOUT)
+        }
         PluginApp::Omp => omp::set_plugin_enabled(id, enabled),
         PluginApp::Gemini => gemini::set_plugin_enabled(id, enabled),
         PluginApp::Hermes => hermes::set_plugin_enabled(id, enabled),
         PluginApp::Opencode => opencode::set_plugin_enabled(id, enabled),
+        PluginApp::Dsh => dsh::set_plugin_enabled(id, enabled),
     }
 }
 
@@ -242,6 +247,7 @@ pub fn update_plugin(
         PluginApp::Gemini => gemini::update_plugin(id),
         PluginApp::Hermes => hermes::update_plugin(id),
         PluginApp::Opencode => opencode::update_plugin(id),
+        PluginApp::Dsh => dsh::update_plugin(id),
         PluginApp::Mcode => Err(unsupported(app, "plugin update")),
     }
 }

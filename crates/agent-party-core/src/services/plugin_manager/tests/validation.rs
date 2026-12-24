@@ -32,6 +32,7 @@ fn app_ids_match_the_frontend() {
         (PluginApp::Pi, "pi"),
         (PluginApp::Omp, "omp"),
         (PluginApp::Copilot, "copilot"),
+        (PluginApp::Dsh, "dsh"),
         (PluginApp::Agy, "agy"),
     ] {
         assert_eq!(serde_json::to_value(app).unwrap(), json!(id));
@@ -55,9 +56,7 @@ fn plugin_ids_are_validated_per_app() {
     assert!(
         validate_app_plugin_id(PluginApp::Agy, "gcalendar@antigravity-plugins-official").is_err()
     );
-    assert!(
-        validate_install_plugin_id(PluginApp::Copilot, "frontend@awesome-copilot").is_ok()
-    );
+    assert!(validate_install_plugin_id(PluginApp::Copilot, "frontend@awesome-copilot").is_ok());
     assert!(validate_install_plugin_id(PluginApp::Copilot, "frontend").is_err());
     assert!(validate_app_plugin_id(PluginApp::Copilot, "frontend").is_ok());
 
@@ -81,6 +80,12 @@ fn plugin_ids_are_validated_per_app() {
 
     assert!(validate_app_plugin_id(PluginApp::Opencode, "@acme/opencode-plugin@1.2.0").is_ok());
     assert!(validate_app_plugin_id(PluginApp::Opencode, "-acme").is_err());
+
+    assert!(validate_install_plugin_id(PluginApp::Dsh, "dshmarket@1.2.3").is_ok());
+    assert!(validate_install_plugin_id(PluginApp::Dsh, "@team/dsh-bar@0.3.0").is_ok());
+    assert!(validate_app_plugin_id(PluginApp::Dsh, "dshmarket").is_ok());
+    assert!(validate_app_plugin_id(PluginApp::Dsh, "@team/dsh-bar").is_ok());
+    assert!(validate_app_plugin_id(PluginApp::Dsh, "dshmarket@1.2.3").is_err());
 
     for ok in ["memory-lancedb", "@openclaw/memory-lancedb", "a2a"] {
         assert!(

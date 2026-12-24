@@ -5809,6 +5809,7 @@
     "addMarketplace": "Добавить маркетплейс",
     "addMarketplaceTitle": "Добавить маркетплейс {{app}}",
     "addMarketplaceBody": "GitHub owner/repo, Git URL или локальная папка (используйте прямые слэши, без пробелов).",
+    "addMarketplaceBodyDsh": "HTTPS URL файла индекса плагинов DSH формата 1 (например, https://dsh-market-pro.com/index.json); перенаправления не поддерживаются.",
     "addMarketplaceWaiting": "Загружается репозиторий маркетплейса. Большие репозитории могут загружаться несколько минут (до 5). Это окно можно закрыть — по завершении появится уведомление.",
     "sourceLabel": "Источник",
     "removeMarketplace": "Удалить",

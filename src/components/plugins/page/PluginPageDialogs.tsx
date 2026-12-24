@@ -141,7 +141,11 @@ export function PluginPageDialogs({
               {t("pluginsPage.addMarketplaceTitle", { app: appName })}
             </DialogTitle>
             <DialogDescription className="text-body text-fg-2">
-              {t("pluginsPage.addMarketplaceBody")}
+              {t(
+                app === "dsh"
+                  ? "pluginsPage.addMarketplaceBodyDsh"
+                  : "pluginsPage.addMarketplaceBody",
+              )}
             </DialogDescription>
           </div>
           <label className="flex flex-col gap-1.5">
@@ -150,7 +154,9 @@ export function PluginPageDialogs({
               autoFocus
               className={cn(FIELD_CLASS, "font-mono text-caption")}
               value={source}
-              placeholder="owner/repo"
+              placeholder={
+                app === "dsh" ? "https://.../index.json" : "owner/repo"
+              }
               spellCheck={false}
               autoCapitalize="off"
               autoCorrect="off"

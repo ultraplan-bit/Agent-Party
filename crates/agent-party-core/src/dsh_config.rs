@@ -22,7 +22,11 @@ pub use initialization::{has_uninitialized_profiles, initialize_profiles};
 pub use mcp::{mcp_entries, sync_mcp_and_commit};
 #[cfg(test)]
 pub use plugin_patch::sync_runtime_plugin_for_test_edit;
-pub use plugin_patch::{has_runtime_plugin, live_profile_names, sync_runtime_plugin};
+pub use plugin_patch::{
+    edit_market_indexes_in_yaml, edit_profile_package_json, has_runtime_plugin, live_profile_names,
+    parse_market_indexes_from_yaml, read_profile_market_indexes, sync_runtime_plugin,
+    write_profile_market_indexes,
+};
 pub use provider_sync::{save_and_commit, set_provider};
 pub use providers::{get_providers, provider_key_exists, validate_provider};
 pub use yaml_patch::entries;

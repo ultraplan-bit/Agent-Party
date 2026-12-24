@@ -182,12 +182,13 @@ export function installedFromCatalog(
     ...entry,
     id,
     name: id === entry.id ? entry.name : id,
-    // 没有市场概念的应用（OpenClaw、Pi、Gemini、OpenCode）已装条目不显示来源
+    // 没有固定市场归属的应用（OpenClaw、Pi、Gemini、OpenCode、DSH）已装条目不显示来源
     marketplace:
       app === "openclaw" ||
       app === "pi" ||
       app === "gemini" ||
-      app === "opencode"
+      app === "opencode" ||
+      app === "dsh"
         ? ""
         : entry.marketplace,
     installedId: null,

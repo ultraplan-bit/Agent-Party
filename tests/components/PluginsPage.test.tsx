@@ -1446,4 +1446,98 @@ describe("PluginsPage", () => {
       screen.queryByRole("tab", { name: "pluginsPage.viewMarketplaces" }),
     ).not.toBeInTheDocument();
   });
+
+  it("manages DeepSeek Harness plugins and format-1 marketplaces with install confirmation", async () => {
+    m.listInstalled.mockResolvedValue([
+      plugin({
+        id: "dshmarket",
+        name: "dshmarket",
+        displayName: "DSH Market",
+        marketplace: "",
+        scope: null,
+        enabled: true,
+        removable: true,
+      }),
+    ]);
+    m.listCatalog.mockResolvedValue([
+      catalogItem({
+        id: "dshmarket@1.2.0",
+        name: "dshmarket",
+        displayName: "DSH Market",
+        marketplace: "dsh-plugin-catalog",
+        installedId: "dshmarket",
+      }),
+      catalogItem({
+        id: "dsh-plugin-foo@1.1.0",
+        name: "dsh-plugin-foo",
+        displayName: "Foo",
+        marketplace: "dsh-plugin-catalog",
+        installedId: "dsh-plugin-foo",
+        description: "Adds foo tool",
+      }),
+    ]);
+    m.listMarketplaces.mockResolvedValue([
+      {
+        name: "dsh-plugin-catalog",
+        source: "https://cdn.jsdelivr.net/npm/dsh-plugin-catalog/index.json",
+        removable: false,
+      },
+    ]);
+    m.install.mockResolvedValue({ changed: true });
+
+    renderPage({ apps: ["dsh"] });
+
+    expect(await screen.findByText("DSH Market")).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: "pluginsPage.viewMarketplaces" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "pluginsPage.refreshMarketplaces" }),
+    ).toBeInTheDocument();
+
+    // 添加市场弹窗使用 DSH 专属 format-1 索引 URL 说明和 placeholder
+    await userEvent.click(
+      screen.getByRole("button", { name: "pluginsPage.addMarketplace" }),
+    );
+    const addDialog = await screen.findByRole("dialog");
+    expect(
+      within(addDialog).getByText("pluginsPage.addMarketplaceBodyDsh"),
+    ).toBeInTheDocument();
+    const input = within(addDialog).getByRole("textbox");
+    expect(input).toHaveAttribute("placeholder", "https://.../index.json");
+    await userEvent.type(input, "https://dsh-market-pro.com/index.json");
+    await userEvent.click(
+      within(addDialog).getByRole("button", { name: "common.add" }),
+    );
+    await waitFor(() =>
+      expect(m.addMarketplace).toHaveBeenCalledWith(
+        "dsh",
+        "https://dsh-market-pro.com/index.json",
+      ),
+    );
+
+    // 发现页隐藏已装的 dshmarket，安装 dsh-plugin-foo@1.1.0 前弹确认框
+    await userEvent.click(
+      screen.getByRole("tab", { name: "pluginsPage.viewDiscoverCount" }),
+    );
+    expect(await screen.findByText("Foo")).toBeInTheDocument();
+    expect(screen.queryByText("DSH Market")).not.toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "pluginsPage.install" }),
+    );
+    expect(m.install).not.toHaveBeenCalled();
+    const confirmDialog = await screen.findByRole("dialog");
+    expect(
+      within(confirmDialog).getByText("dsh-plugin-foo@1.1.0"),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      within(confirmDialog).getByRole("button", {
+        name: "pluginsPage.install",
+      }),
+    );
+    await waitFor(() =>
+      expect(m.install).toHaveBeenCalledWith("dsh", "dsh-plugin-foo@1.1.0"),
+    );
+  });
 });

@@ -106,6 +106,11 @@ pub(super) fn cli_context(app: PluginApp) -> (Vec<(&'static str, String)>, PathB
             let env = vec![("OPENCODE_CONFIG_DIR", dir.to_string_lossy().into_owned())];
             (dir, env)
         }
+        PluginApp::Dsh => {
+            let dir = crate::dsh_config::data_dir();
+            let env = vec![("DSH_HOME", dir.to_string_lossy().into_owned())];
+            (dir, env)
+        }
         PluginApp::Agy => (crate::agy_config::agy_dir(), Vec::new()),
     };
     // Agent Party 启动时给自己设了 RUST_BACKTRACE=1（panic_hook），子进程会继承：Codex 这类
@@ -167,14 +172,35 @@ pub(super) fn run_cli(
         &working_dir,
     )
     .map_err(not_installed)?;
-    // WSL 里 `command -v` 找不到工具时外层脚本 exit 127。
+    let stdout = crate::tool_runtime::output::decode_command_output(&output.stdout);
+    let stderr = crate::tool_runtime::output::decode_command_output(&output.stderr);
+    // 仅在 Windows WSL（外层脚本 `command -v` 找不到工具）或 stderr 明确报目标工具缺失时
+    // 才映射为 CLI_NOT_INSTALLED；已定位到的本地脚本因缺 node/python3/pnpm 报 127 应保留原错误。
     if output.status.code() == Some(127) {
-        return Err(CLI_NOT_INSTALLED.to_string());
+        let stderr_lower = stderr.to_ascii_lowercase();
+        let is_wsl_tool = {
+            #[cfg(target_os = "windows")]
+            {
+                crate::tool_runtime::environment::wsl_distro_for_tool(tool).is_some()
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                false
+            }
+        };
+        let is_dsh_missing_pnpm =
+            app == PluginApp::Dsh && stderr_lower.contains("pnpm was not found");
+        let mentions_missing_tool = stderr_lower.contains(&format!("{tool}: command not found"))
+            || stderr_lower.contains(&format!("{tool}: not found"))
+            || stderr_lower.contains(&format!("unknown command: {tool}"));
+        if !is_dsh_missing_pnpm && (is_wsl_tool || mentions_missing_tool) {
+            return Err(CLI_NOT_INSTALLED.to_string());
+        }
     }
     Ok(CliOutput {
         success: output.status.success(),
-        stdout: crate::tool_runtime::output::decode_command_output(&output.stdout),
-        stderr: crate::tool_runtime::output::decode_command_output(&output.stderr),
+        stdout,
+        stderr,
     })
 }
 

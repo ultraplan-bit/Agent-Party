@@ -5,9 +5,10 @@
 
 use super::file_transaction::edit_files_and_commit;
 use super::mcp::plugin_entries;
-use super::yaml_patch::replace_patch;
+use super::yaml_patch::{replace_entry, replace_patch};
 use super::{entries, path_identity, profile_dir, profile_path, read_text};
 use crate::error::AppError;
+use serde_json::Value as JsonValue;
 use serde_yaml::{Mapping, Value as Yaml};
 use std::path::PathBuf;
 
@@ -216,4 +217,168 @@ fn remove_at(
             }
         }
     }
+}
+
+const PLUGIN_MARKET_ENTRY_ID: &str = "plugin-market";
+
+/// 持 DSH 原生 `package.json.lock` 文件锁并原子编辑指定 profile 的 `package.json`。
+pub fn edit_profile_package_json(
+    profile: &str,
+    edit: impl FnOnce(&mut JsonValue) -> Result<bool, AppError>,
+) -> Result<bool, AppError> {
+    let pkg_path = profile_dir(profile).join("package.json");
+    if !pkg_path.exists() {
+        return Err(AppError::Config(format!(
+            "DeepSeek Harness profile '{profile}' is not initialized ({})",
+            pkg_path.display()
+        )));
+    }
+    let mut changed = false;
+    edit_files_and_commit(
+        std::slice::from_ref(&pkg_path),
+        |texts| {
+            let current = &texts[0];
+            if current.trim().is_empty() {
+                return Err(AppError::Config(format!(
+                    "DeepSeek Harness profile '{profile}' package.json is empty"
+                )));
+            }
+            let mut value: JsonValue = serde_json::from_str(current).map_err(|err| {
+                AppError::Config(format!(
+                    "Invalid DeepSeek Harness profile '{profile}' package.json: {err}"
+                ))
+            })?;
+            if edit(&mut value)? {
+                changed = true;
+                let mut serialized = serde_json::to_string_pretty(&value)
+                    .map_err(|err| AppError::Config(err.to_string()))?;
+                serialized.push('\n');
+                Ok(vec![serialized])
+            } else {
+                Ok(vec![current.clone()])
+            }
+        },
+        || Ok(()),
+    )?;
+    Ok(changed)
+}
+
+/// 从 `cordis.patch.yml` 文本提取 `id: plugin-market` 节点的 `config.indexes` 列表。
+pub fn parse_market_indexes_from_yaml(text: &str) -> Result<Vec<String>, AppError> {
+    let parsed = entries(text)?;
+    let mut urls = Vec::new();
+    for entry in &parsed {
+        if entry["id"].as_str() != Some(PLUGIN_MARKET_ENTRY_ID) {
+            continue;
+        }
+        let Some(seq) = entry["config"]["indexes"].as_sequence() else {
+            continue;
+        };
+        for item in seq {
+            if let Some(url) = item.as_str().map(str::trim).filter(|u| !u.is_empty()) {
+                if !urls.iter().any(|existing: &String| existing == url) {
+                    urls.push(url.to_string());
+                }
+            }
+        }
+    }
+    Ok(urls)
+}
+
+/// 更新 `cordis.patch.yml` 文本中 `id: plugin-market` 节点的 `config.indexes`，保留其余节点与 `!!js` 标签。
+pub fn edit_market_indexes_in_yaml(
+    text: &str,
+    indexes: &[String],
+) -> Result<(String, bool), AppError> {
+    let existing = parse_market_indexes_from_yaml(text)?;
+    if existing == indexes {
+        return Ok((text.to_owned(), false));
+    }
+
+    let parsed = entries(text)?;
+    let current_entry = parsed
+        .iter()
+        .find(|entry| entry["id"].as_str() == Some(PLUGIN_MARKET_ENTRY_ID))
+        .cloned();
+
+    let next_entry = if indexes.is_empty() {
+        match current_entry {
+            None => None,
+            Some(mut entry) => {
+                if let Some(config) = entry
+                    .as_mapping_mut()
+                    .and_then(|map| map.get_mut(Yaml::from("config")))
+                    .and_then(Yaml::as_mapping_mut)
+                {
+                    config.remove(Yaml::from("indexes"));
+                    if config.is_empty() {
+                        if let Some(map) = entry.as_mapping_mut() {
+                            map.remove(Yaml::from("config"));
+                        }
+                    }
+                }
+                let only_id = entry
+                    .as_mapping()
+                    .is_some_and(|map| map.len() == 1 && map.contains_key(Yaml::from("id")));
+                if only_id {
+                    None
+                } else {
+                    Some(entry)
+                }
+            }
+        }
+    } else {
+        let mut entry = current_entry.unwrap_or_else(|| {
+            let mut map = Mapping::new();
+            map.insert(Yaml::from("id"), Yaml::from(PLUGIN_MARKET_ENTRY_ID));
+            Yaml::Mapping(map)
+        });
+        let map = entry.as_mapping_mut().ok_or_else(|| {
+            AppError::Config("DeepSeek Harness plugin-market entry must be a mapping".into())
+        })?;
+        let config_key = Yaml::from("config");
+        if !map.contains_key(&config_key) {
+            map.insert(config_key.clone(), Yaml::Mapping(Mapping::new()));
+        }
+        let config = map
+            .get_mut(&config_key)
+            .and_then(Yaml::as_mapping_mut)
+            .ok_or_else(|| {
+                AppError::Config(
+                    "DeepSeek Harness plugin-market config must be a YAML mapping".into(),
+                )
+            })?;
+        let seq = indexes
+            .iter()
+            .map(|url| Yaml::from(url.as_str()))
+            .collect::<Vec<_>>();
+        config.insert(Yaml::from("indexes"), Yaml::Sequence(seq));
+        Some(entry)
+    };
+
+    let updated = replace_entry(text, PLUGIN_MARKET_ENTRY_ID, next_entry)?;
+    Ok((updated, true))
+}
+
+/// 读取指定 profile 的自定义插件市场索引 URL 列表（与 DSH 原生 `@deepseek-ai/dsh-plugin-market` 互通）。
+pub fn read_profile_market_indexes(profile: &str) -> Result<Vec<String>, AppError> {
+    let path = profile_path(profile);
+    let text = read_text(&path)?;
+    parse_market_indexes_from_yaml(&text)
+}
+
+/// 原子写入指定 profile 的自定义插件市场索引 URL 列表。
+pub fn write_profile_market_indexes(profile: &str, indexes: &[String]) -> Result<bool, AppError> {
+    let path = profile_path(profile);
+    let mut changed = false;
+    edit_files_and_commit(
+        &[path],
+        |texts| {
+            let (next, did_change) = edit_market_indexes_in_yaml(&texts[0], indexes)?;
+            changed = did_change;
+            Ok(vec![next])
+        },
+        || Ok(()),
+    )?;
+    Ok(changed)
 }

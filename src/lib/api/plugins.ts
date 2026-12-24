@@ -118,6 +118,15 @@ export const PLUGIN_APP_FEATURES: Record<PluginApp, PluginAppFeatures> = {
     confirmInstall: false,
     restartNote: "session",
   },
+  // 管理 CLI profile（默认 web）的插件生命周期与 DSH format-1 自定义索引市场；插件可执行代码，安装前先确认
+  dsh: {
+    discover: true,
+    marketplaces: true,
+    refresh: true,
+    update: true,
+    confirmInstall: true,
+    restartNote: "session",
+  },
   // 官方与合作伙伴目录由 gstatic 托管，没有自定义市场；安装和更新走 `agy plugin install`
   agy: {
     discover: true,
@@ -157,6 +166,7 @@ export const PLUGIN_CLI_NAME: Record<PluginApp, string> = {
   pi: "pi",
   omp: "omp",
   copilot: "copilot",
+  dsh: "dsh",
   agy: "agy",
 };
 
