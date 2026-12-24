@@ -1,5 +1,4 @@
 import { useMemo, useState, useEffect } from "react";
-import { motion } from "framer-motion";
 import {
   Activity,
   Copy,
@@ -82,17 +81,11 @@ interface ProviderCardProps {
   dragHandleProps?: DragHandleProps;
 }
 
-/** 当前那张：克制的柔和底色 + 细腻外描边 + 左侧 3px 圆角强调条。 */
+/** 当前那张：克制的柔和底色 + 细腻外描边。 */
 const TONE_CLASS: Record<CardTone, string> = {
   direct: "border-direct-border bg-direct-soft shadow-v7-card",
   route: "border-route-border bg-route-soft shadow-v7-card",
   stack: "border-stack-border bg-stack-soft shadow-v7-card",
-};
-
-const TONE_ACCENT_BAR: Record<CardTone, string> = {
-  direct: "bg-direct",
-  route: "bg-route",
-  stack: "bg-stack",
 };
 
 /** 判断是否为官方供应商（无自定义 base URL / API key，直连官方 API） */
@@ -446,17 +439,6 @@ export function ProviderCard({
         dragHandleProps?.isDragging && "cursor-grabbing shadow-v7-md",
       )}
     >
-      {presentation.tone && (
-        <motion.span
-          layoutId={`provider-active-bar-${appId}-${presentation.tone}`}
-          transition={{ type: "spring", stiffness: 520, damping: 38 }}
-          aria-hidden="true"
-          className={cn(
-            "pointer-events-none absolute inset-y-2 start-0 w-[3px] rounded-e-full",
-            TONE_ACCENT_BAR[presentation.tone],
-          )}
-        />
-      )}
       <div className="flex flex-1 flex-col gap-2.5 p-4 pb-3">
         <div className="flex items-start gap-2.5">
           {dragHandleProps ? (

@@ -47,4 +47,9 @@ describe("ProviderCard layout", () => {
     expect(listSource).not.toContain("pi.gatewayReason");
     expect(listSource).not.toContain("pi.route");
   });
+
+  it("does not render a left vertical accent bar on active cards", () => {
+    expect(source).not.toContain("TONE_ACCENT_BAR");
+    expect(source).not.toContain("provider-active-bar");
+  });
 });
