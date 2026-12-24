@@ -21,7 +21,7 @@ const OUTPUT_THROTTLE: Duration = Duration::from_millis(150);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) enum ToolLifecycleStage {
+pub(crate) enum ToolLifecycleStage {
     /// 前面还有别的工具在安装或升级
     Queued,
     /// 轮到这次操作，命令已开始执行
@@ -32,7 +32,7 @@ pub(super) enum ToolLifecycleStage {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct ToolLifecycleProgressPayload {
+pub(crate) struct ToolLifecycleProgressPayload {
     pub tools: Vec<String>,
     pub stage: ToolLifecycleStage,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -43,7 +43,7 @@ type Sink = Arc<dyn Fn(ToolLifecycleProgressPayload) + Send + Sync>;
 
 /// 给一次操作涉及的工具发进度事件。克隆开销很小，可以分别交给排队回调和执行闭包。
 #[derive(Clone)]
-pub(super) struct ToolLifecycleProgress {
+pub(crate) struct ToolLifecycleProgress {
     tools: Vec<String>,
     sink: Sink,
 }
@@ -109,7 +109,7 @@ impl ToolLifecycleProgress {
 
 /// 和 `Command::output()` 一样执行到结束并收齐 stdout / stderr，
 /// 同时把清洗后的每一行（按 `\n` 或 `\r` 断行）节流后交给 `progress`。
-pub(super) fn run_with_progress(
+pub(crate) fn run_with_progress(
     mut command: Command,
     progress: &ToolLifecycleProgress,
 ) -> std::io::Result<Output> {

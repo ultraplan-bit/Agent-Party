@@ -1,4 +1,12 @@
 export type { AppId } from "./types";
+export { baseRuntimesApi } from "./baseRuntimes";
+export type {
+  BaseRuntimeId,
+  BaseRuntimeAction,
+  BaseRuntimeActionCapability,
+  BaseRuntimeStatus,
+  BaseRuntimeProgressEvent,
+} from "./baseRuntimes";
 export { piApi } from "./pi";
 export { providersApi, providerLibraryApi } from "./providers";
 export { settingsApi } from "./settings";

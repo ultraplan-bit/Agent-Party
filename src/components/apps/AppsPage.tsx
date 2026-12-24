@@ -18,6 +18,7 @@ import {
 } from "@dnd-kit/sortable";
 import { Download } from "lucide-react";
 import { settingsApi, type AppId } from "@/lib/api";
+import type { BaseRuntimeId } from "@/lib/api/baseRuntimes";
 import { providersApi } from "@/lib/api/providers";
 import type { VisibleApps } from "@/types";
 import { DEFAULT_VISIBLE_APPS, orderAppIds } from "@/config/appConfig";
@@ -47,6 +48,8 @@ import { AppRow, SortableAppRow, SectionTitle } from "./page/AppRow";
 import { ToolRow } from "./page/ToolRow";
 import { AppsPageHeader } from "./page/AppsPageHeader";
 import { AppsPageDialogs } from "./page/AppsPageDialogs";
+import { BaseRuntimesSection } from "./page/BaseRuntimesSection";
+import { useBaseRuntimes } from "./runtimes/useBaseRuntimes";
 /**
  * 「应用」页（v7）：每个应用一行 = 安装状态 / 版本 + 安装 / 升级 + 在侧栏显示的开关 + 「⋯」菜单（卸载）。
  * 隐藏一个应用只影响界面（侧栏、MCP / Skills 的列、提示词和会话的下拉），配置照常同步。
@@ -54,6 +57,19 @@ import { AppsPageDialogs } from "./page/AppsPageDialogs";
 export function AppsPage() {
   const { t, i18n } = useTranslation();
   const tools = useToolManagement();
+  const baseRuntimes = useBaseRuntimes({
+    onRuntimeMutated: () => tools.refreshLocalTools(),
+  });
+  const [runtimesExpandedRequest, setRuntimesExpandedRequest] = useState(false);
+  const [focusedRuntimeId, setFocusedRuntimeId] =
+    useState<BaseRuntimeId | null>(null);
+  const handleFocusBaseRuntime = (id: BaseRuntimeId) => {
+    setRuntimesExpandedRequest(true);
+    setFocusedRuntimeId(id);
+    document
+      .getElementById("base-runtimes-section")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const { settings, updateSettings, autoSaveSettings } = useSettings();
   const { data: desktopStatus, refetch: refetchDesktopStatus } = useQuery({
     queryKey: ["claudeDesktopStatus"],
@@ -267,6 +283,8 @@ export function AppsPage() {
         key={row.tool}
         tool={row.tool}
         tools={tools}
+        baseRuntimes={baseRuntimes}
+        onFocusBaseRuntime={handleFocusBaseRuntime}
         onUninstall={() => setPendingUninstall(row.tool)}
         expanded={expanded[row.tool] ?? false}
         onToggleExpanded={() =>
@@ -287,6 +305,7 @@ export function AppsPage() {
         updatableCount={updatableCount}
         refetchDesktopStatus={refetchDesktopStatus}
         refetchWorkbuddyStatus={refetchWorkbuddyStatus}
+        refreshBaseRuntimes={baseRuntimes.checkForUpdates}
         setShowCommands={setShowCommands}
         setShowUninstallCommands={setShowUninstallCommands}
       />
@@ -296,6 +315,11 @@ export function AppsPage() {
         className="min-h-0 flex-1 overflow-y-auto scroll-stable"
       >
         <div className={cn(WORKSPACE_CONTAINER_CLASS, "space-y-6 pb-10 pt-5")}>
+          <BaseRuntimesSection
+            controller={baseRuntimes}
+            forceExpanded={runtimesExpandedRequest}
+            focusedRuntimeId={focusedRuntimeId}
+          />
           {sections.map((section) => {
             const showInstalledHeader = section.key !== "notInstalled";
             return (

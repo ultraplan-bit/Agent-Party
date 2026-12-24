@@ -272,6 +272,18 @@ export function useToolInventory(
     ]);
   }, [loadAllToolVersions, loadInstallations]);
 
+  const refreshLocalTools = useCallback(async () => {
+    const idleTools = TOOL_NAMES.filter(
+      (toolName) => !toolManagementState.busyTools.has(toolName),
+    );
+    await Promise.all([
+      ...idleTools.map((toolName) =>
+        refreshToolVersions([toolName], wslShellByTool, { skipRemote: true }),
+      ),
+      loadInstallations({ force: true }),
+    ]);
+  }, [wslShellByTool, refreshToolVersions, loadInstallations]);
+
   const handleCopyInstallCommands = useCallback(async () => {
     try {
       await copyText(ONE_CLICK_INSTALL_COMMANDS);
@@ -467,6 +479,7 @@ export function useToolInventory(
     handleToolShellChange,
     handleToolShellFlagChange,
     checkForUpdates,
+    refreshLocalTools,
     handleCopyInstallCommands,
     diagnoseToolSilently,
     checkTool,

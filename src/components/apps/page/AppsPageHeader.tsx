@@ -25,6 +25,7 @@ export function AppsPageHeader({
   updatableCount,
   refetchDesktopStatus,
   refetchWorkbuddyStatus,
+  refreshBaseRuntimes,
   setShowCommands,
   setShowUninstallCommands,
 }: {
@@ -33,6 +34,7 @@ export function AppsPageHeader({
   updatableCount: number;
   refetchDesktopStatus: () => Promise<unknown>;
   refetchWorkbuddyStatus: () => Promise<unknown>;
+  refreshBaseRuntimes?: () => Promise<unknown>;
   setShowCommands: (open: boolean) => void;
   setShowUninstallCommands: (open: boolean) => void;
 }) {
@@ -82,6 +84,7 @@ export function AppsPageHeader({
                 tools.checkForUpdates(),
                 refetchDesktopStatus(),
                 refetchWorkbuddyStatus(),
+                refreshBaseRuntimes?.(),
               ])
             }
           >

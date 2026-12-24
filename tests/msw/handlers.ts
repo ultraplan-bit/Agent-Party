@@ -647,6 +647,121 @@ export const handlers = [
     const { ids } = await withJson<{ ids?: string[] }>(request);
     return success(ids ?? []);
   }),
+  http.post(`${TAURI_ENDPOINT}/get_base_runtimes`, () =>
+    success([
+      {
+        id: "node",
+        display_name: "Node.js",
+        tier: "core",
+        installed: true,
+        version: "22.14.0",
+        latest_version: null,
+        path: "/usr/local/bin/node",
+        real_path: "/usr/local/bin/node",
+        source: "official",
+        platform: "macos",
+        broken: false,
+        warning_code: null,
+        extra_path: null,
+        error: null,
+        official_url: "https://nodejs.org/",
+        install: {
+          supported: true,
+          method: "homebrew",
+          command: "brew install node",
+          unavailable_reason: null,
+        },
+        upgrade: {
+          supported: true,
+          method: "homebrew",
+          command: "brew upgrade node",
+          unavailable_reason: null,
+        },
+        uninstall: {
+          supported: true,
+          method: "homebrew",
+          command: "brew uninstall node",
+          unavailable_reason: null,
+        },
+      },
+      {
+        id: "git",
+        display_name: "Git",
+        tier: "core",
+        installed: true,
+        version: "2.47.1",
+        latest_version: null,
+        path: "/usr/bin/git",
+        real_path: "/usr/bin/git",
+        source: "system",
+        platform: "macos",
+        broken: false,
+        warning_code: null,
+        extra_path: null,
+        error: null,
+        official_url: "https://git-scm.com/downloads",
+        install: {
+          supported: false,
+          method: "manual",
+          command: "xcode-select --install",
+          unavailable_reason: "no_package_manager",
+        },
+        upgrade: {
+          supported: false,
+          method: "manual",
+          command: "softwareupdate --install -a",
+          unavailable_reason: "system_managed",
+        },
+        uninstall: {
+          supported: false,
+          method: "manual",
+          command: "",
+          unavailable_reason: "system_managed",
+        },
+      },
+    ]),
+  ),
+  http.post(`${TAURI_ENDPOINT}/run_base_runtime_action`, async ({ request }) => {
+    const { runtime, action } = await withJson<{
+      runtime: string;
+      action: string;
+    }>(request);
+    return success({
+      id: runtime,
+      display_name: runtime === "node" ? "Node.js" : runtime.toUpperCase(),
+      tier: runtime === "node" || runtime === "git" ? "core" : "optional",
+      installed: action !== "uninstall",
+      version: action === "uninstall" ? null : "24.0.0",
+      latest_version: null,
+      path: action === "uninstall" ? null : `/usr/local/bin/${runtime}`,
+      real_path: action === "uninstall" ? null : `/usr/local/bin/${runtime}`,
+      source: "official",
+      platform: "macos",
+      broken: false,
+      warning_code: null,
+      extra_path: null,
+      error: null,
+      official_url: "https://nodejs.org/",
+      install: {
+        supported: true,
+        method: "official",
+        command: "",
+        unavailable_reason: null,
+      },
+      upgrade: {
+        supported: true,
+        method: "official",
+        command: "",
+        unavailable_reason: null,
+      },
+      uninstall: {
+        supported: true,
+        method: "official",
+        command: "",
+        unavailable_reason: null,
+      },
+    });
+  }),
   http.post(`${TAURI_ENDPOINT}/get_claude_desktop_status`, () =>
     success({
       supported: true,

@@ -1,4 +1,5 @@
 mod balance;
+mod base_runtime;
 mod coding_plan;
 mod config;
 mod cpa;
@@ -42,6 +43,7 @@ mod provider_concurrency_tests;
 mod startup_tests;
 
 pub use balance::*;
+pub use base_runtime::*;
 pub use coding_plan::*;
 pub use config::*;
 pub use cpa::*;

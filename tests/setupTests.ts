@@ -5,6 +5,7 @@ import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { server } from "./msw/server";
 import { resetProviderState } from "./msw/state";
+import { resetBaseRuntimeStore } from "@/components/apps/runtimes/baseRuntimeStore";
 import "./msw/tauriMocks";
 
 // A request without a handler fails the test that made it, instead of only
@@ -41,6 +42,7 @@ afterEach(() => {
       localStorage.removeItem(key);
   }
   resetProviderState();
+  resetBaseRuntimeStore();
   server.resetHandlers();
   vi.clearAllMocks();
   const unhandled = unhandledRequests.splice(0);

@@ -45,7 +45,7 @@ pub(super) mod tool_discovery;
 #[path = "tool_lifecycle_command.rs"]
 mod tool_lifecycle_command;
 #[path = "tool_lifecycle_progress.rs"]
-mod tool_lifecycle_progress;
+pub(crate) mod tool_lifecycle_progress;
 #[path = "tool_node_requirement.rs"]
 mod tool_node_requirement;
 #[path = "tool_uninstall.rs"]
@@ -504,7 +504,7 @@ pub async fn run_tool_lifecycle_action(
 /// Propagate the app's configured global outbound proxy to tool lifecycle
 /// subprocesses (PowerShell installers, curl, npm, etc.) when set.
 /// Preserves inherited proxy variables when no app-level proxy is active.
-fn apply_lifecycle_proxy_env(command: &mut std::process::Command, proxy_url: Option<&str>) {
+pub(crate) fn apply_lifecycle_proxy_env(command: &mut std::process::Command, proxy_url: Option<&str>) {
     let Some(proxy) = proxy_url.map(str::trim).filter(|url| !url.is_empty()) else {
         return;
     };
@@ -587,7 +587,7 @@ fn run_tool_lifecycle_silently(
 }
 
 #[cfg(not(target_os = "windows"))]
-fn execute_tool_lifecycle_silently(
+pub(crate) fn execute_tool_lifecycle_silently(
     command_line: &str,
     _label: &str,
     progress: &ToolLifecycleProgress,
@@ -618,7 +618,7 @@ fn execute_tool_lifecycle_silently(
 /// Windows 静默执行：command_line 是 .bat 内容（chcp 65001 + @echo off + call/wsl 行，CRLF 分隔），
 /// 写临时 .bat 后用 `cmd /C` 执行，`CREATE_NO_WINDOW` 抑制 console 窗口。
 #[cfg(target_os = "windows")]
-fn execute_tool_lifecycle_silently(
+pub(crate) fn execute_tool_lifecycle_silently(
     command_line: &str,
     label: &str,
     progress: &ToolLifecycleProgress,
@@ -664,7 +664,7 @@ fn windows_lifecycle_command(bat_file: &Path, effective_path: &str) -> std::proc
 
 /// 把子进程退出结果转成 `Result`：成功返回 `Ok`；失败提取 stderr（空则回退 stdout）
 /// 的末尾若干行作为错误详情，避免把整段安装日志塞进 toast。
-fn finish_lifecycle_output(output: &std::process::Output) -> Result<(), String> {
+pub(crate) fn finish_lifecycle_output(output: &std::process::Output) -> Result<(), String> {
     if output.status.success() {
         return Ok(());
     }

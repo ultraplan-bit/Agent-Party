@@ -343,6 +343,8 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::prepare_tool_uninstall,
         commands::probe_tool_installations,
         commands::list_tool_installations,
+        commands::get_base_runtimes,
+        commands::run_base_runtime_action,
         // Provider terminal
         commands::open_provider_terminal,
         // Unified Provider Library (统一供应商库)

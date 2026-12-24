@@ -14,6 +14,7 @@ import type {
   ToolInstallMethod,
   ToolInstallationReport,
 } from "@/lib/api/settings";
+import type { BaseRuntimeId } from "@/lib/api/baseRuntimes";
 import { isUpdateAvailable } from "@/lib/version";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -46,6 +47,16 @@ import {
 import { SOURCE_LABEL, isToolPresent } from "./appRows";
 import { AppRow, Pill } from "./AppRow";
 import { ToolVersionSelect } from "./ToolVersionSelect";
+import type { BaseRuntimesController } from "../runtimes/useBaseRuntimes";
+
+const NPM_ONLY_TOOLS = new Set<ToolName>([
+  "codex",
+  "gemini",
+  "openclaw",
+  "pi",
+  "dsh",
+  "copilot",
+]);
 
 function installMethodLabel(
   method: ToolInstallMethod,
@@ -68,6 +79,8 @@ function installMethodLabel(
 export function ToolRow({
   tool,
   tools,
+  baseRuntimes,
+  onFocusBaseRuntime,
   onUninstall,
   expanded,
   onToggleExpanded,
@@ -75,6 +88,8 @@ export function ToolRow({
 }: {
   tool: ToolName;
   tools: ReturnType<typeof useToolManagement>;
+  baseRuntimes?: BaseRuntimesController;
+  onFocusBaseRuntime?: (id: BaseRuntimeId) => void;
   onUninstall?: () => void;
   expanded: boolean;
   onToggleExpanded: () => void;
@@ -431,17 +446,121 @@ export function ToolRow({
       <ToolErrorMessage message={checkError} />
     ) : null;
 
+  const nodeRuntime = baseRuntimes?.runtimeById.get("node");
+  const gitRuntime = baseRuntimes?.runtimeById.get("git");
+  const isNodeBusy = Boolean(baseRuntimes?.busyRuntimes.has("node"));
+  const isGitBusy = Boolean(baseRuntimes?.busyRuntimes.has("git"));
+
   const nodeLine =
     !isVersionLoading && nodeGap ? (
-      <p className="flex items-start gap-1 text-caption text-warning-text">
-        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        {t("appsPage.updateNeedsNode", {
-          version: info?.latest_version,
-          required: nodeGap.required,
-          current: nodeGap.current,
-        })}
-      </p>
+      <div className="flex flex-wrap items-center gap-2 text-caption text-warning-text">
+        <span className="flex min-w-0 flex-1 items-start gap-1">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            {t("appsPage.updateNeedsNode", {
+              version: info?.latest_version,
+              required: nodeGap.required,
+              current: nodeGap.current,
+            })}
+          </span>
+        </span>
+        {baseRuntimes && nodeRuntime && (
+          <Button
+            variant="neutral"
+            size="compact"
+            disabled={isNodeBusy}
+            onClick={() => {
+              if (nodeRuntime.upgrade.supported) {
+                void baseRuntimes.runAction("node", "upgrade");
+              } else {
+                onFocusBaseRuntime?.("node");
+              }
+            }}
+          >
+            {isNodeBusy ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <ArrowUpCircle className="h-3 w-3" />
+            )}
+            {nodeRuntime.upgrade.supported
+              ? t("appsPage.baseRuntimes.upgradeNode")
+              : t("appsPage.baseRuntimes.upgradeGuide")}
+          </Button>
+        )}
+      </div>
     ) : null;
+
+  const needsWindowsGitBash =
+    tool === "claude" &&
+    info?.env_type !== "wsl" &&
+    gitRuntime?.platform === "windows" &&
+    gitRuntime.warning_code === "git_bash_missing";
+
+  const needsNodeForInstall =
+    !isVersionLoading &&
+    !info?.version &&
+    info?.env_type !== "wsl" &&
+    nodeRuntime?.installed === false &&
+    (NPM_ONLY_TOOLS.has(tool) ||
+      (tool === "opencode" && nodeRuntime.platform === "windows"));
+
+  const prereqLine = needsWindowsGitBash && baseRuntimes && gitRuntime ? (
+    <div className="flex flex-wrap items-center gap-2 text-caption text-warning-text">
+      <span className="flex min-w-0 flex-1 items-start gap-1">
+        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        <span>{t("appsPage.baseRuntimes.claudeNeedsGitBash")}</span>
+      </span>
+      <Button
+        variant="neutral"
+        size="compact"
+        disabled={isGitBusy}
+        onClick={() => {
+          if (gitRuntime.install.supported) {
+            void baseRuntimes.runAction("git", "install");
+          } else {
+            onFocusBaseRuntime?.("git");
+          }
+        }}
+      >
+        {isGitBusy ? (
+          <Loader2 className="h-3 w-3 animate-spin" />
+        ) : (
+          <Download className="h-3 w-3" />
+        )}
+        {gitRuntime.install.supported
+          ? t("appsPage.baseRuntimes.installGit")
+          : t("appsPage.baseRuntimes.manualGuide")}
+      </Button>
+    </div>
+  ) : needsNodeForInstall && baseRuntimes && nodeRuntime ? (
+    <div className="flex flex-wrap items-center gap-2 text-caption text-warning-text">
+      <span className="flex min-w-0 flex-1 items-start gap-1">
+        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        <span>{t("appsPage.baseRuntimes.toolNeedsNode")}</span>
+      </span>
+      <Button
+        variant="neutral"
+        size="compact"
+        disabled={isNodeBusy}
+        onClick={() => {
+          if (nodeRuntime.install.supported) {
+            void baseRuntimes.runAction("node", "install");
+          } else {
+            onFocusBaseRuntime?.("node");
+          }
+        }}
+      >
+        {isNodeBusy ? (
+          <Loader2 className="h-3 w-3 animate-spin" />
+        ) : (
+          <Download className="h-3 w-3" />
+        )}
+        {nodeRuntime.install.supported
+          ? t("appsPage.baseRuntimes.installNode")
+          : t("appsPage.baseRuntimes.manualGuide")}
+      </Button>
+    </div>
+  ) : null;
 
   const conflictList =
     expanded && installs && installs.length > 1 ? (
@@ -460,10 +579,11 @@ export function ToolRow({
     ) : null;
 
   const footer =
-    wslControls || errorLine || nodeLine || conflictList ? (
+    wslControls || errorLine || nodeLine || prereqLine || conflictList ? (
       <div className="space-y-2">
         {errorLine}
         {nodeLine}
+        {prereqLine}
         {wslControls}
         {conflictList}
       </div>
