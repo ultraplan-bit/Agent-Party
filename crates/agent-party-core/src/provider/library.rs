@@ -13,7 +13,9 @@ use crate::settings::CustomEndpoint;
 pub enum ProviderProtocol {
     #[default]
     Anthropic,
+    #[serde(rename = "openai_responses")]
     OpenAiResponses,
+    #[serde(rename = "openai_chat")]
     OpenAiChat,
     Gemini,
     Bedrock,
@@ -281,4 +283,31 @@ pub struct ProviderReference {
     pub kind: String,
     pub scope: String,
     pub label: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ProviderProtocol;
+
+    #[test]
+    fn provider_protocol_serde_matches_as_str() {
+        let all = [
+            ProviderProtocol::Anthropic,
+            ProviderProtocol::OpenAiResponses,
+            ProviderProtocol::OpenAiChat,
+            ProviderProtocol::Gemini,
+            ProviderProtocol::Bedrock,
+            ProviderProtocol::Vertex,
+            ProviderProtocol::Azure,
+            ProviderProtocol::Mistral,
+            ProviderProtocol::Official,
+        ];
+        for proto in all {
+            let serialized = serde_json::to_string(&proto).expect("serialize");
+            assert_eq!(serialized, format!("\"{}\"", proto.as_str()));
+            let roundtrip: ProviderProtocol =
+                serde_json::from_str(&serialized).expect("deserialize");
+            assert_eq!(roundtrip, proto);
+        }
+    }
 }

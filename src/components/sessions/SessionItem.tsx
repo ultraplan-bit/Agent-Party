@@ -1,5 +1,14 @@
-import { useId, useState } from "react";
-import { Copy, Folder, MoreHorizontal, Play } from "lucide-react";
+import { useId, useMemo, useState } from "react";
+import {
+  Check,
+  Copy,
+  FileCode2,
+  Folder,
+  Hash,
+  MoreHorizontal,
+  Play,
+  Trash2,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -10,7 +19,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { HoverTip } from "@/components/ui/hover-tip";
+import {
+  PointerContextMenu,
+  type ContextMenuItemDef,
+  type ContextMenuPosition,
+} from "@/components/ui/pointer-context-menu";
 import { AppGlyph } from "@/components/shell/AppGlyph";
+import { useCopyFeedback } from "@/hooks/useCopyFeedback";
 import { cn } from "@/lib/utils";
 import type { SessionContentHit, SessionMeta } from "@/types";
 import {
@@ -108,6 +123,11 @@ export function SessionItem({
   const whyId = useId();
   const checkboxId = useId();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [contextPos, setContextPos] = useState<ContextMenuPosition | null>(
+    null,
+  );
+  const { copied: copiedResume, markCopied: markCopiedResume } =
+    useCopyFeedback();
 
   const title = formatSessionTitle(session);
   const untitled = !session.title && !session.projectDir;
@@ -145,12 +165,85 @@ export function SessionItem({
       })
     : null;
 
+  const handleCopyResumeClick = () => {
+    markCopiedResume();
+    onCopyResume();
+  };
+
+  const contextItems = useMemo<ContextMenuItemDef[]>(() => {
+    const items: ContextMenuItemDef[] = [];
+    if (launchTerminal && hasCommand) {
+      items.push({
+        key: "launch",
+        label: t("sessionManager.resumeIn", {
+          defaultValue: "在 {{terminal}} 中恢复",
+          terminal: launchTerminal,
+        }),
+        icon: <Play className="h-3.5 w-3.5" />,
+        onSelect: onLaunch,
+      });
+    }
+    if (hasCommand) {
+      items.push({
+        key: "copyResume",
+        label: t("sessionManager.copyResumeCommand", {
+          defaultValue: "复制恢复命令",
+        }),
+        icon: <Copy className="h-3.5 w-3.5" />,
+        onSelect: handleCopyResumeClick,
+      });
+    }
+    items.push(
+      {
+        key: "copyId",
+        label: t("sessionManager.copySessionId", {
+          defaultValue: "复制会话 ID",
+        }),
+        icon: <Hash className="h-3.5 w-3.5" />,
+        onSelect: onCopyId,
+      },
+      {
+        key: "copySource",
+        label: t("sessionManager.copySourcePath", {
+          defaultValue: "复制源文件路径",
+        }),
+        icon: <FileCode2 className="h-3.5 w-3.5" />,
+        disabled: !session.sourcePath,
+        onSelect: onCopySource,
+      },
+      { key: "sep-del", type: "separator" },
+      {
+        key: "delete",
+        label: t("sessionManager.deleteEllipsis", { defaultValue: "删除…" }),
+        icon: <Trash2 className="h-3.5 w-3.5" />,
+        danger: true,
+        disabled: !deletable,
+        description: deleteReason ?? undefined,
+        onSelect: onDelete,
+      },
+    );
+    return items;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    launchTerminal,
+    hasCommand,
+    session.sourcePath,
+    deletable,
+    deleteReason,
+    t,
+  ]);
+
   const row = (
     <div
+      onContextMenu={(event) => {
+        if (selectionMode) return;
+        event.preventDefault();
+        setContextPos({ x: event.clientX, y: event.clientY });
+      }}
       className={cn(
         "group relative flex h-14 items-center gap-2.5 bg-surface pe-3 ps-4 transition-colors hover:bg-subtle focus-within:bg-subtle",
         bordered && "border-t border-border",
-        menuOpen && "bg-subtle",
+        (menuOpen || contextPos !== null) && "bg-subtle",
       )}
     >
       {selectionMode ? (
@@ -321,9 +414,13 @@ export function SessionItem({
             )}
             {hasCommand && (
               <HoverTip
-                content={t("sessionManager.copyResumeCommand", {
-                  defaultValue: "复制恢复命令",
-                })}
+                content={
+                  copiedResume
+                    ? t("common.copied")
+                    : t("sessionManager.copyResumeCommand", {
+                        defaultValue: "复制恢复命令",
+                      })
+                }
               >
                 <button
                   type="button"
@@ -331,10 +428,20 @@ export function SessionItem({
                     defaultValue: "复制「{{title}}」的恢复命令",
                     title,
                   })}
-                  onClick={onCopyResume}
-                  className={rowIconButton}
+                  onClick={handleCopyResumeClick}
+                  className={cn(
+                    rowIconButton,
+                    copiedResume && "text-success-text hover:text-success-text",
+                  )}
                 >
-                  <Copy className="h-[15px] w-[15px]" strokeWidth={1.5} />
+                  {copiedResume ? (
+                    <Check
+                      className="h-[15px] w-[15px] animate-in zoom-in-75 duration-150"
+                      strokeWidth={2}
+                    />
+                  ) : (
+                    <Copy className="h-[15px] w-[15px]" strokeWidth={1.5} />
+                  )}
                 </button>
               </HoverTip>
             )}
@@ -400,6 +507,13 @@ export function SessionItem({
           </div>
         )}
       </div>
+      <PointerContextMenu
+        open={contextPos !== null}
+        position={contextPos}
+        items={contextItems}
+        onClose={() => setContextPos(null)}
+        ariaLabel={title}
+      />
     </div>
   );
 

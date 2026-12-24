@@ -107,6 +107,7 @@
     "formatSuccess": "格式化成功",
     "formatError": "格式化失敗：{{error}}",
     "copy": "複製",
+    "copied": "已複製",
     "view": "檢視",
     "back": "返回",
     "refresh": "重新整理",
@@ -180,7 +181,8 @@
     "show": "顯示 API Key",
     "hide": "隱藏 API Key",
     "copied": "API Key 已複製",
-    "copyFailed": "API Key 複製失敗"
+    "copyFailed": "API Key 複製失敗",
+    "pasteCleaned": "已自動清理貼上的 API Key 前綴與引號"
   },
   "jsonEditor": {
     "mustBeObject": "設定必須是 JSON 物件，不能是陣列或其他類型",
@@ -690,6 +692,12 @@
     "themeSystem": "跟隨系統",
     "importExport": "SQL 匯入匯出",
     "importExportHint": "匯入/匯出資料庫 SQL 備份（僅支援匯入由 Agent Party 匯出的備份），便於備份或遷移。",
+    "fileDrop": {
+      "title": "放開以載入 SQL 備份檔",
+      "description": "載入後不會自動覆寫，點擊「匯入」確認生效",
+      "onlySql": "請拖入 .sql 格式的備份檔",
+      "readyToImport": "已載入備份檔，點擊「匯入」確認還原"
+    },
     "exportConfig": "匯出 SQL 備份",
     "selectConfigFile": "選擇 SQL 檔案",
     "noFileSelected": "尚未選擇設定檔。",
@@ -2068,7 +2076,16 @@
     "smartPasteApply": "識別並填入",
     "smartPasteNoMatch": "未在貼上內容中識別到 Base URL、API Key 或 .env 欄位。",
     "smartFillApplied": "已自動識別並填入連線資訊",
-    "smartPasteQuickBarPlaceholder": "直接貼上 API Key、中轉站位址或 export 指令，自動辨識填入…"
+    "smartPasteQuickBarPlaceholder": "直接貼上 API Key、中轉站位址或 export 指令，自動辨識填入…",
+    "smartPasteBannerTitle": "智慧貼上填表",
+    "smartPasteBannerHint": "貼上環境變數、JSON 或位址與金鑰，一鍵辨識填充",
+    "smartPasteDetectedLabel": "已辨識：",
+    "smartPasteFields": {
+      "name": "名稱",
+      "baseUrl": "介面位址",
+      "apiKey": "API Key",
+      "model": "模型"
+    }
   },
   "copilot": {
     "automaticFormat": "由路由依模型自動選擇",
@@ -4876,6 +4893,7 @@
     "configDirectory": "設定目錄",
     "installAndUpgrade": "安裝與升級",
     "hideFromSidebar": "在側欄隱藏",
+    "hiddenFromSidebarToast": "已從側邊欄隱藏 {{name}}",
     "providers": "供應商",
     "workspace": "工作區",
     "openclawConfig": "設定",
@@ -5225,6 +5243,28 @@
     }
   },
   "mcpPage": {
+    "fileDrop": {
+      "title": "放開以掃描並匯入 MCP 設定",
+      "description": "支援 .json / .toml / .yaml 設定檔或專案資料夾"
+    },
+    "smartPaste": {
+      "trigger": "貼上設定",
+      "title": "貼上 MCP 設定快速匯入",
+      "description": "直接貼上文件中的 JSON 設定、npx/uvx 指令或 HTTP/SSE 連結，自動解析並填好表單。",
+      "supportedLabel": "點擊看範例：",
+      "tryExample": "填入範例",
+      "formats": {
+        "json": "JSON 設定",
+        "command": "npx / uvx 指令",
+        "url": "HTTP / SSE 連結"
+      },
+      "inputLabel": "貼上設定或指令",
+      "placeholder": "將 JSON、npx/uvx 啟動指令或 MCP 服務連結貼到這裡（{{shortcut}}）…",
+      "detectedSummary": "已辨識 {{count}} 個伺服器（{{format}}）",
+      "unnamedServer": "未命名伺服器",
+      "continueOne": "繼續填入表單",
+      "continueMany": "繼續批次新增（{{count}} 個）"
+    },
     "checkConnectivity": "檢查連通性",
     "testConnection": "測試連線",
     "connection": {
@@ -5499,25 +5539,15 @@
         "official": "官方 v0.1",
         "github": "GitHub",
         "modelscope": "魔搭廣場",
-        "docker": "Docker",
-        "smithery": "Smithery",
-        "glama": "Glama",
-        "custom": "自訂 v0.1"
+        "docker": "Docker"
       },
       "poweredBy": "資料來源：{{source}}",
       "marketSettings": "市場設定",
       "marketSettingsTitle": "線上 MCP 市場設定",
-      "marketSettingsDescription": "設定選用的個人 API Key（僅儲存於本機），或填入任何相容 MCP Registry v0.1 規範的自訂子市場。",
+      "marketSettingsDescription": "設定選用的個人存取權杖（僅儲存於本機），用於提升請求額度或解鎖託管 MCP 端點。",
       "marketSettingsSaved": "市場設定已儲存",
-      "configureMarket": "前往設定市場",
-      "customSubregistryUrl": "自訂 v0.1 Subregistry 網址",
-      "customSubregistryHeaders": "自訂標頭（JSON，選用）",
-      "fillPulseMcpTemplate": "填入 PulseMCP 範本",
-      "glamaKeyRequired": "Glama MCP 目錄需要個人 API Key（BYOK）。請在市場設定中填入你的 Glama Key 後瀏覽與搜尋。",
-      "customUrlRequired": "請在市場設定中填入相容 MCP Generic Registry v0.1 的子市場網址（例如 PulseMCP 或企業私有市場）。",
       "detailLoadedOnInstall": "點擊安裝時將自動取得完整執行設定與所需環境變數。",
-      "resolveFailed": "取得伺服器設定失敗：{{error}}",
-      "viewOnGlama": "在 Glama 檢視"
+      "resolveFailed": "取得伺服器設定失敗：{{error}}"
     },
     "importMenu": {
       "trigger": "匯入",
@@ -5546,6 +5576,10 @@
     }
   },
   "skillsPage": {
+    "fileDrop": {
+      "title": "放開以匯入 Skills",
+      "description": "支援 Skill 資料夾、.zip 壓縮檔或 SKILL.md 檔案"
+    },
     "noun": "Skill",
     "helpTitle": "Skills 怎麼同步",
     "help": "主副本儲存在 Agent Party 的目錄中。在各 Agent 的 Skills 頁籤中啟用或停用技能。使用「批次管理」可同時處理多個項目。Claude Desktop、OpenClaw 不支援 Skills。",
@@ -5687,8 +5721,11 @@
       "skillsmpPlaceholder": "至少 2 個字，按 Enter 搜尋 SkillsMP",
       "skillsmpHint": "在上方輸入至少 2 個字並按 Enter，搜尋 SkillsMP（450 萬+ 公開 GitHub 技能）。",
       "marketError": "市場載入失敗",
+      "marketLoading": "正在載入 {{source}}...",
+      "marketSearching": "正在搜尋 {{source}}...",
       "wellKnownUrlAria": "Well-Known agent-skills 網域或網址",
       "wellKnownLoad": "探索",
+      "wellKnownLoading": "正在探索 Well-Known...",
       "wellKnownEmptyTitle": "透過 /.well-known/agent-skills/index.json 探索技能",
       "wellKnownEmptyBody": "在上方輸入任何 HTTPS 網域或索引網址，依 Cloudflare RFC 0.2.0 探索並驗證 SHA-256 技能。",
       "verifiedBadge": "認證發布者",
@@ -6674,7 +6711,51 @@
     "groupProvidersForApp": "{{app}} 供應商",
     "groupActions": "快速操作",
     "activeBadge": "使用中",
-    "addProvider": "為 {{app}} 新增供應商"
+    "addProvider": "為 {{app}} 新增供應商",
+    "groupRecent": "最近使用",
+    "groupMcp": "MCP 伺服器",
+    "groupSkills": "已安裝 Skills",
+    "footer": {
+      "run": "執行",
+      "terminal": "開啟終端機",
+      "edit": "編輯",
+      "close": "關閉"
+    }
+  },
+  "smartPaste": {
+    "readClipboard": "讀取剪貼簿",
+    "clipboardEmpty": "剪貼簿為空",
+    "manualPasteHint": "請按 {{shortcut}} 貼上到輸入框"
+  },
+  "batchSelection": {
+    "shiftHint": "按住 Shift 點擊可連選"
+  },
+  "shortcuts": {
+    "title": "鍵盤快速鍵",
+    "description": "導覽、常用操作與批次選擇的快速方式",
+    "groups": {
+      "navigation": "導覽",
+      "actions": "操作與編輯",
+      "selectionAndView": "多選與檢視"
+    },
+    "items": {
+      "commandPalette": "開啟命令面板",
+      "switchAgent": "切換第 1–9 個 Agent",
+      "historyBack": "返回上一頁",
+      "historyForward": "前進下一頁",
+      "toggleSidebar": "展開 / 收合側邊欄",
+      "openSettings": "開啟設定",
+      "showShortcuts": "檢視快速鍵一覽",
+      "searchList": "搜尋目前清單",
+      "saveChanges": "儲存變更",
+      "paletteTerminal": "在命令面板中直接開啟選取供應商終端機",
+      "paletteEdit": "在命令面板中編輯選取供應商",
+      "rangeSelect": "批次模式下連續區間勾選",
+      "selectAll": "全選目前篩選結果",
+      "zoomInOut": "放大 / 縮小介面",
+      "zoomReset": "重設介面縮放",
+      "closeOrBack": "關閉彈層 / 結束批次模式"
+    }
   },
   "resourceHub": {
     "subtitle": "統一維護設定，按目標 Agent 格式編譯分發",

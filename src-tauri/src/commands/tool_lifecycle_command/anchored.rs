@@ -207,6 +207,13 @@ pub(super) fn package_manager_anchored_command_from_paths(
             let volta = sibling_bin(bin_path, "volta")?;
             return Some(format!("{} install {pkg}", quote_path_if_spaced(&volta)));
         }
+        "pnpm" => {
+            let pnpm = sibling_bin(bin_path, "pnpm")?;
+            return Some(format!(
+                "{} add -g {pkg}@latest",
+                quote_path_if_spaced(&pnpm)
+            ));
+        }
         "bun" => {
             let bun = sibling_bin(bin_path, "bun")?;
             return Some(format!(

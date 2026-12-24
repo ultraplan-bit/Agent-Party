@@ -2,6 +2,7 @@ import * as React from "react";
 import { Loader2, Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { HoverTip } from "@/components/ui/hover-tip";
+import { isPrimaryMod } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
 export interface SearchFieldProps
@@ -48,7 +49,7 @@ export const SearchField = React.forwardRef<HTMLInputElement, SearchFieldProps>(
       const onGlobalKeyDown = (event: KeyboardEvent) => {
         if (event.defaultPrevented) return;
         if (
-          !(event.metaKey || event.ctrlKey) ||
+          !isPrimaryMod(event) ||
           event.altKey ||
           event.shiftKey ||
           event.key.toLowerCase() !== "f"

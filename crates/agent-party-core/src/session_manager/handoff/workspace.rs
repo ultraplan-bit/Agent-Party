@@ -120,6 +120,11 @@ fn run_git(dir: &Path, args: &[&str], deadline: Option<CommandDeadline>) -> Opti
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(crate::tool_runtime::shell::CREATE_NO_WINDOW);
     }
+    #[cfg(not(target_os = "windows"))]
+    {
+        crate::tool_runtime::environment::scrub_appimage_env(&mut cmd);
+        crate::tool_runtime::process::isolate_child_process_group(&mut cmd);
+    }
 
     let child = cmd.spawn().ok()?;
     let output = wait_child_output(child, deadline).ok()?;

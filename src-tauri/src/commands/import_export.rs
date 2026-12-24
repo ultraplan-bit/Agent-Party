@@ -99,27 +99,33 @@ pub async fn save_file_dialog<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     #[allow(non_snake_case)] defaultName: String,
 ) -> Result<Option<String>, String> {
-    let dialog = app.dialog();
-    let result = dialog
-        .file()
-        .add_filter("SQL", &["sql"])
-        .set_file_name(&defaultName)
-        .blocking_save_file();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("SQL", &["sql"])
+            .set_file_name(&defaultName)
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("打开保存对话框失败: {e}"))?;
 
-    Ok(result.map(|p| p.to_string()))
+    Ok(result.map(file_path_to_string))
 }
 
 #[tauri::command]
 pub async fn open_file_dialog<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<Option<String>, String> {
-    let dialog = app.dialog();
-    let result = dialog
-        .file()
-        .add_filter("SQL", &["sql"])
-        .blocking_pick_file();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("SQL", &["sql"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("打开文件选择器失败: {e}"))?;
 
-    Ok(result.map(|p| p.to_string()))
+    Ok(result.map(file_path_to_string))
 }
 
 fn file_path_to_string(path: tauri_plugin_dialog::FilePath) -> String {
@@ -151,14 +157,23 @@ pub async fn open_mcp_file_dialog<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<Option<String>, String> {
     let result = tauri::async_runtime::spawn_blocking(move || {
-        app.dialog()
-            .file()
-            .add_filter(
-                "MCP Config (.mcp.json / JSON / TOML / YAML)",
-                &["json", "jsonc", "json5", "toml", "yaml", "yml"],
-            )
-            .add_filter("All Files", &["*"])
-            .blocking_pick_file()
+        let dialog = app.dialog().file();
+        // macOS `NSOpenPanel::setAllowedFileTypes` 会把所有 filter 扩展名合并且把 "*" 当作
+        // 字面扩展名导致无后缀/非常规后缀无法选中；因此在 macOS 上不传 `"*"` 过滤器。
+        #[cfg(target_os = "macos")]
+        {
+            dialog.blocking_pick_file()
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            dialog
+                .add_filter(
+                    "MCP Config (.mcp.json / JSON / TOML / YAML)",
+                    &["json", "jsonc", "json5", "toml", "yaml", "yml"],
+                )
+                .add_filter("All Files", &["*"])
+                .blocking_pick_file()
+        }
     })
     .await
     .map_err(|e| format!("打开文件选择器失败: {e}"))?;

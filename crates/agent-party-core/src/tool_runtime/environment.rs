@@ -348,6 +348,7 @@ pub fn login_shell_path(deadline: Option<CommandDeadline>) -> Option<String> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    scrub_appimage_env(&mut cmd);
     isolate_child_process_group(&mut cmd);
     let child = cmd.spawn().ok()?;
     let out = wait_child_output(child, deadline).ok()?;
@@ -482,6 +483,38 @@ pub fn scrub_appimage_env(cmd: &mut std::process::Command) {
 
 #[cfg(not(target_os = "linux"))]
 pub fn scrub_appimage_env(_cmd: &mut std::process::Command) {}
+
+/// 当处于 Linux AppImage 环境时，从冒号分隔的路径列表环境变量（如 `PATH`、`LD_LIBRARY_PATH`）
+/// 中移除 `$APPDIR` 挂载点下的条目，避免宿主外部进程加载 AppImage 内部库或工具。
+#[cfg(target_os = "linux")]
+pub fn scrub_appimage_path_list(value: &std::ffi::OsStr) -> Option<std::ffi::OsString> {
+    use std::path::PathBuf;
+
+    let Some(appimage) = std::env::var_os("APPIMAGE").filter(|v| !v.is_empty()) else {
+        return Some(value.to_os_string());
+    };
+    let _ = appimage;
+    let Some(appdir) = std::env::var_os("APPDIR").filter(|v| !v.is_empty()) else {
+        return Some(value.to_os_string());
+    };
+    let root = PathBuf::from(appdir);
+    if !root.is_absolute() {
+        return Some(value.to_os_string());
+    }
+
+    let kept: Vec<PathBuf> = std::env::split_paths(value)
+        .filter(|segment| !segment.as_os_str().is_empty() && !segment.starts_with(&root))
+        .collect();
+    if kept.is_empty() {
+        return None;
+    }
+    std::env::join_paths(kept).ok()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn scrub_appimage_path_list(value: &std::ffi::OsStr) -> Option<std::ffi::OsString> {
+    Some(value.to_os_string())
+}
 
 /// 在当前进程 `PATH`（及登录 shell `PATH`）中查找可执行的宿主命令，不依赖外部 `which`，
 /// 并在 AppImage 环境下自动跳过挂载点 `$APPDIR`。

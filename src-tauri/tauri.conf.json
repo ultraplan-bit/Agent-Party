@@ -20,7 +20,7 @@
         "width": 1000,
         "height": 650,
         "minWidth": 900,
-        "minHeight": 600,
+        "minHeight": 560,
         "visible": false,
         "resizable": true,
         "fullscreen": false,

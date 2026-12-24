@@ -207,7 +207,7 @@ export function AppPageHeader({
           {actions}
         </div>
       )}
-      {windowControls && (
+      {!disableDrag && windowControls && (
         <div className="flex shrink-0 items-center gap-1" style={NO_DRAG}>
           {windowControls}
         </div>

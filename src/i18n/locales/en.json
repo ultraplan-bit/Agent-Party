@@ -142,6 +142,7 @@
     "formatSuccess": "Formatted successfully",
     "formatError": "Format failed: {{error}}",
     "copy": "Copy",
+    "copied": "Copied",
     "view": "View",
     "back": "Back",
     "refresh": "Refresh",
@@ -215,7 +216,8 @@
     "show": "Show API Key",
     "hide": "Hide API Key",
     "copied": "API Key copied",
-    "copyFailed": "Failed to copy API Key"
+    "copyFailed": "Failed to copy API Key",
+    "pasteCleaned": "Cleaned pasted API Key automatically"
   },
   "jsonEditor": {
     "mustBeObject": "Configuration must be a JSON object, not an array or other type",
@@ -730,6 +732,12 @@
     "themeSystem": "System",
     "importExport": "SQL Import/Export",
     "importExportHint": "Import or export database SQL backups for migration or restore (import supports only backups exported by Agent Party).",
+    "fileDrop": {
+      "title": "Drop SQL backup file",
+      "description": "Release to load the backup file for confirmation",
+      "onlySql": "Please drop a .sql backup file",
+      "readyToImport": "Backup file loaded. Click Import to apply."
+    },
     "exportConfig": "Export SQL Backup",
     "selectConfigFile": "Select SQL File",
     "noFileSelected": "No configuration file selected.",
@@ -2165,7 +2173,16 @@
     "smartPasteApply": "Recognize & Fill",
     "smartPasteNoMatch": "No Base URL, API Key, or .env fields detected in pasted text.",
     "smartFillApplied": "Connection details filled automatically",
-    "smartPasteQuickBarPlaceholder": "Paste API key, relay URL, or export command here to auto-fill..."
+    "smartPasteQuickBarPlaceholder": "Paste API key, relay URL, or export command here to auto-fill...",
+    "smartPasteBannerTitle": "Smart Paste",
+    "smartPasteBannerHint": "Paste env vars, JSON, or URL + Key to fill fields automatically",
+    "smartPasteDetectedLabel": "Detected:",
+    "smartPasteFields": {
+      "name": "Name",
+      "baseUrl": "Base URL",
+      "apiKey": "API Key",
+      "model": "Model"
+    }
   },
   "copilot": {
     "automaticFormat": "Selected automatically by routing",
@@ -4973,6 +4990,7 @@
     "configDirectory": "Config directory",
     "installAndUpgrade": "Install and upgrade",
     "hideFromSidebar": "Hide from sidebar",
+    "hiddenFromSidebarToast": "Hidden {{name}} from sidebar",
     "providers": "Providers",
     "projectModelsConfig": "Models & Config",
     "workspace": "Workspace",
@@ -5323,6 +5341,28 @@
     }
   },
   "mcpPage": {
+    "fileDrop": {
+      "title": "Drop to import MCP config",
+      "description": "Supports .json, .toml, .yaml files or a project folder"
+    },
+    "smartPaste": {
+      "trigger": "Paste Config",
+      "title": "Paste MCP Configuration",
+      "description": "Paste JSON config, an npx/uvx command, or an HTTP/SSE URL to parse and fill automatically.",
+      "supportedLabel": "Click to try an example:",
+      "tryExample": "Insert example",
+      "formats": {
+        "json": "JSON Config",
+        "command": "npx / uvx Command",
+        "url": "HTTP / SSE URL"
+      },
+      "inputLabel": "Configuration or Command",
+      "placeholder": "Paste JSON, npx/uvx command, or MCP server URL here ({{shortcut}})…",
+      "detectedSummary": "Recognized {{count}} server(s) ({{format}})",
+      "unnamedServer": "Unnamed Server",
+      "continueOne": "Continue to Form",
+      "continueMany": "Continue to Batch Add ({{count}})"
+    },
     "checkConnectivity": "Check connectivity",
     "testConnection": "Test connection",
     "connection": {
@@ -5597,25 +5637,15 @@
         "official": "Official v0.1",
         "github": "GitHub",
         "modelscope": "ModelScope",
-        "docker": "Docker",
-        "smithery": "Smithery",
-        "glama": "Glama",
-        "custom": "Custom v0.1"
+        "docker": "Docker"
       },
       "poweredBy": "Powered by {{source}}",
       "marketSettings": "Market settings",
       "marketSettingsTitle": "Online MCP Market Settings",
-      "marketSettingsDescription": "Configure optional API keys (stored locally only) or a custom MCP Generic Registry v0.1 subregistry.",
+      "marketSettingsDescription": "Configure optional API tokens (stored locally only) to raise rate limits or unlock hosted MCP endpoints.",
       "marketSettingsSaved": "Market settings saved",
-      "configureMarket": "Configure market",
-      "customSubregistryUrl": "Custom v0.1 Subregistry URL",
-      "customSubregistryHeaders": "Custom Subregistry Headers (JSON, optional)",
-      "fillPulseMcpTemplate": "Use PulseMCP template",
-      "glamaKeyRequired": "Glama MCP Directory requires a personal API key (BYOK). Configure your key in Market settings to browse and search Glama.",
-      "customUrlRequired": "Enter any MCP Generic Registry v0.1 compatible subregistry URL (such as PulseMCP or an internal company registry) in Market settings.",
       "detailLoadedOnInstall": "Configuration will be fetched when you click Install.",
-      "resolveFailed": "Failed to fetch server configuration: {{error}}",
-      "viewOnGlama": "View on Glama"
+      "resolveFailed": "Failed to fetch server configuration: {{error}}"
     },
     "importMenu": {
       "trigger": "Import",
@@ -5644,6 +5674,10 @@
     }
   },
   "skillsPage": {
+    "fileDrop": {
+      "title": "Drop to import Skills",
+      "description": "Supports a Skill folder, .zip archive, or SKILL.md file"
+    },
     "noun": "Skills",
     "helpTitle": "How Skills sync",
     "help": "The main copy stays in Agent Party's folder. Enable or disable skills on each Agent’s Skills tab. Use Batch manage to work with multiple skills. Claude Desktop and OpenClaw do not support Skills.",
@@ -5785,8 +5819,11 @@
       "skillsmpPlaceholder": "At least 2 characters, press Enter to search SkillsMP",
       "skillsmpHint": "Type at least 2 characters above and press Enter to search SkillsMP (4.5M+ public GitHub skills).",
       "marketError": "Failed to load marketplace",
+      "marketLoading": "Loading {{source}}...",
+      "marketSearching": "Searching {{source}}...",
       "wellKnownUrlAria": "Well-Known agent-skills domain or URL",
       "wellKnownLoad": "Discover",
+      "wellKnownLoading": "Discovering Well-Known skills...",
       "wellKnownEmptyTitle": "Discover skills via /.well-known/agent-skills/index.json",
       "wellKnownEmptyBody": "Enter any HTTPS domain or index URL above to discover SHA-256 verified skills (Cloudflare RFC 0.2.0).",
       "verifiedBadge": "Verified publisher",
@@ -6894,7 +6931,51 @@
     "groupProvidersForApp": "{{app}} Providers",
     "groupActions": "Quick Actions",
     "activeBadge": "Active",
-    "addProvider": "Add provider for {{app}}"
+    "addProvider": "Add provider for {{app}}",
+    "groupRecent": "Recent",
+    "groupMcp": "MCP Servers",
+    "groupSkills": "Installed Skills",
+    "footer": {
+      "run": "Run",
+      "terminal": "Terminal",
+      "edit": "Edit",
+      "close": "Close"
+    }
+  },
+  "smartPaste": {
+    "readClipboard": "Paste from Clipboard",
+    "clipboardEmpty": "Clipboard is empty",
+    "manualPasteHint": "Press {{shortcut}} to paste into the box"
+  },
+  "batchSelection": {
+    "shiftHint": "Shift+Click to select range"
+  },
+  "shortcuts": {
+    "title": "Keyboard Shortcuts",
+    "description": "Quick keys for navigation, actions, and batch selection",
+    "groups": {
+      "navigation": "Navigation",
+      "actions": "Actions & Editing",
+      "selectionAndView": "Selection & View"
+    },
+    "items": {
+      "commandPalette": "Open Command Palette",
+      "switchAgent": "Switch to Agent 1–9",
+      "historyBack": "Navigate Back",
+      "historyForward": "Navigate Forward",
+      "toggleSidebar": "Toggle Sidebar",
+      "openSettings": "Open Settings",
+      "showShortcuts": "Show Keyboard Shortcuts",
+      "searchList": "Search Current List",
+      "saveChanges": "Save Changes",
+      "paletteTerminal": "Open Terminal for Selected Provider (in Command Palette)",
+      "paletteEdit": "Edit Selected Provider (in Command Palette)",
+      "rangeSelect": "Range Select in Batch Mode",
+      "selectAll": "Select All Filtered Items",
+      "zoomInOut": "Zoom In / Out",
+      "zoomReset": "Reset Zoom",
+      "closeOrBack": "Close Overlay / Exit Batch Mode"
+    }
   },
   "resourceHub": {
     "subtitle": "Manage once, compile and distribute to each Agent format",

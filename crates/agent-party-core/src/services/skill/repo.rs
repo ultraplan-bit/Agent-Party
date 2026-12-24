@@ -42,10 +42,15 @@ impl SkillService {
             return None;
         }
 
-        // 显式拒绝两种分隔符，不能依赖 components() 的平台语义：
-        // `\` 在 Linux/macOS 上不是分隔符，会被当成合法单段名放行，
-        // 但同一个值同步/还原到 Windows 上就变成了嵌套路径。
-        if trimmed.contains('/') || trimmed.contains('\\') {
+        // 显式拒绝两种分隔符及 Windows 非法文件名字符，保证三端行为一致：
+        // `\`、`:`、`*`、`?`、`"`、`<`、`>`、`|` 在 Unix 上虽可创建文件，
+        // 但同步或跨端导入到 Windows 时会在 create_dir_all 失败。
+        if trimmed.contains('/')
+            || trimmed.contains('\\')
+            || trimmed.chars().any(|c| {
+                matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control()
+            })
+        {
             return None;
         }
 

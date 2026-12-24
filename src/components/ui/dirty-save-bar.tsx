@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Loader2, RotateCcw, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { isMac } from "@/lib/platform";
+import { isMac, isPrimaryMod } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
 interface DirtySaveBarProps {
@@ -40,7 +40,7 @@ export function DirtySaveBar({
     if (!dirty || !enableShortcut || disabled || saving) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (
-        (event.metaKey || event.ctrlKey) &&
+        isPrimaryMod(event) &&
         !event.altKey &&
         !event.shiftKey &&
         event.key.toLowerCase() === "s"

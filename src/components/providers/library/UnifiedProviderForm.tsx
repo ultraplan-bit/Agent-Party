@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { EndpointChanges } from "@/lib/api/providers";
+import { isPrimaryMod } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import type { ProviderAuth, ProviderProtocol, UnifiedProvider } from "@/types";
 import { generateUUID } from "@/utils/uuid";
@@ -515,7 +516,7 @@ export function UnifiedProviderForm({
     const onKeyDown = (event: KeyboardEvent) => {
       if (isSaving) return;
       if (
-        (event.metaKey || event.ctrlKey) &&
+        isPrimaryMod(event) &&
         !event.altKey &&
         !event.shiftKey &&
         event.key.toLowerCase() === "s"

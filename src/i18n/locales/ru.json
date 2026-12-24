@@ -107,6 +107,7 @@
     "formatSuccess": "Форматирование выполнено",
     "formatError": "Не удалось форматировать: {{error}}",
     "copy": "Копировать",
+    "copied": "Скопировано",
     "view": "Просмотр",
     "back": "Назад",
     "refresh": "Обновить",
@@ -180,7 +181,8 @@
     "show": "Показать API-ключ",
     "hide": "Скрыть API-ключ",
     "copied": "API-ключ скопирован",
-    "copyFailed": "Не удалось скопировать API-ключ"
+    "copyFailed": "Не удалось скопировать API-ключ",
+    "pasteCleaned": "Вставленный API-ключ автоматически очищен"
   },
   "jsonEditor": {
     "mustBeObject": "Конфигурация должна быть JSON-объектом, а не массивом или другим типом",
@@ -690,6 +692,12 @@
     "themeSystem": "Системная",
     "importExport": "Импорт/экспорт SQL",
     "importExportHint": "Импортируйте или экспортируйте SQL-резервные копии базы данных для миграции или восстановления (импорт поддерживает только резервные копии, экспортированные Agent Party).",
+    "fileDrop": {
+      "title": "Отпустите файл резервной копии SQL",
+      "description": "Файл будет загружен без перезаписи; нажмите «Импорт» для подтверждения",
+      "onlySql": "Пожалуйста, перетащите файл резервной копии .sql",
+      "readyToImport": "Файл резервной копии загружен. Нажмите «Импорт»."
+    },
     "exportConfig": "Экспорт SQL-резервной копии",
     "selectConfigFile": "Выберите SQL-файл",
     "noFileSelected": "Файл конфигурации не выбран.",
@@ -2068,7 +2076,16 @@
     "smartPasteApply": "Распознать и заполнить",
     "smartPasteNoMatch": "Не удалось распознать Base URL, API-ключ или поля .env во вставленном тексте.",
     "smartFillApplied": "Параметры подключения заполнены автоматически",
-    "smartPasteQuickBarPlaceholder": "Вставьте API Key, URL или команду export для автозаполнения…"
+    "smartPasteQuickBarPlaceholder": "Вставьте API Key, URL или команду export для автозаполнения…",
+    "smartPasteBannerTitle": "Умная вставка",
+    "smartPasteBannerHint": "Вставьте переменные окружения, JSON или URL + ключ для автозаполнения",
+    "smartPasteDetectedLabel": "Распознано:",
+    "smartPasteFields": {
+      "name": "Имя",
+      "baseUrl": "Base URL",
+      "apiKey": "API-ключ",
+      "model": "Модель"
+    }
   },
   "copilot": {
     "automaticFormat": "Выбирается маршрутизацией автоматически",
@@ -4874,6 +4891,7 @@
     "configDirectory": "Каталог конфигурации",
     "installAndUpgrade": "Установка и обновление",
     "hideFromSidebar": "Скрыть из боковой панели",
+    "hiddenFromSidebarToast": "{{name}} скрыт из боковой панели",
     "providers": "Провайдеры",
     "workspace": "Рабочая область",
     "openclawConfig": "Конфигурация",
@@ -5223,6 +5241,28 @@
     }
   },
   "mcpPage": {
+    "fileDrop": {
+      "title": "Отпустите для импорта конфигурации MCP",
+      "description": "Поддерживаются .json, .toml, .yaml или папка проекта"
+    },
+    "smartPaste": {
+      "trigger": "Вставить конфиг",
+      "title": "Быстрая вставка конфигурации MCP",
+      "description": "Вставьте JSON, команду npx/uvx или URL HTTP/SSE для автоматического заполнения формы.",
+      "supportedLabel": "Нажмите для примера:",
+      "tryExample": "Вставить пример",
+      "formats": {
+        "json": "JSON-конфиг",
+        "command": "Команда npx / uvx",
+        "url": "URL HTTP / SSE"
+      },
+      "inputLabel": "Конфигурация или команда",
+      "placeholder": "Вставьте JSON, команду npx/uvx или URL MCP сюда ({{shortcut}})…",
+      "detectedSummary": "Распознано серверов: {{count}} ({{format}})",
+      "unnamedServer": "Сервер без имени",
+      "continueOne": "Перейти к форме",
+      "continueMany": "Перейти к пакетному добавлению ({{count}})"
+    },
     "checkConnectivity": "Проверить доступность",
     "testConnection": "Проверить подключение",
     "connection": {
@@ -5497,25 +5537,15 @@
         "official": "Official v0.1",
         "github": "GitHub",
         "modelscope": "ModelScope",
-        "docker": "Docker",
-        "smithery": "Smithery",
-        "glama": "Glama",
-        "custom": "Custom v0.1"
+        "docker": "Docker"
       },
       "poweredBy": "Powered by {{source}}",
       "marketSettings": "Market settings",
       "marketSettingsTitle": "Online MCP Market Settings",
-      "marketSettingsDescription": "Configure optional API keys (stored locally only) or a custom MCP Generic Registry v0.1 subregistry.",
+      "marketSettingsDescription": "Configure optional API tokens (stored locally only) to raise rate limits or unlock hosted MCP endpoints.",
       "marketSettingsSaved": "Market settings saved",
-      "configureMarket": "Configure market",
-      "customSubregistryUrl": "Custom v0.1 Subregistry URL",
-      "customSubregistryHeaders": "Custom Subregistry Headers (JSON, optional)",
-      "fillPulseMcpTemplate": "Use PulseMCP template",
-      "glamaKeyRequired": "Glama MCP Directory requires a personal API key (BYOK). Configure your key in Market settings to browse and search Glama.",
-      "customUrlRequired": "Enter any MCP Generic Registry v0.1 compatible subregistry URL (such as PulseMCP or an internal company registry) in Market settings.",
       "detailLoadedOnInstall": "Configuration will be fetched when you click Install.",
-      "resolveFailed": "Failed to fetch server configuration: {{error}}",
-      "viewOnGlama": "View on Glama"
+      "resolveFailed": "Failed to fetch server configuration: {{error}}"
     },
     "importMenu": {
       "trigger": "Импорт",
@@ -5544,6 +5574,10 @@
     }
   },
   "skillsPage": {
+    "fileDrop": {
+      "title": "Отпустите для импорта Skills",
+      "description": "Поддерживаются папка Skill, архив .zip или файл SKILL.md"
+    },
     "noun": "навыков",
     "helpTitle": "Как синхронизируются навыки",
     "help": "Основная копия хранится в папке Agent Party. Включайте и отключайте навыки на вкладке «Навыки» нужного агента. Для групповых действий откройте «Групповое управление». Claude Desktop и OpenClaw не поддерживают навыки.",
@@ -5685,8 +5719,11 @@
       "skillsmpPlaceholder": "At least 2 characters, press Enter to search SkillsMP",
       "skillsmpHint": "Type at least 2 characters above and press Enter to search SkillsMP (4.5M+ public GitHub skills).",
       "marketError": "Failed to load marketplace",
+      "marketLoading": "Загрузка {{source}}...",
+      "marketSearching": "Поиск в {{source}}...",
       "wellKnownUrlAria": "Well-Known agent-skills domain or URL",
       "wellKnownLoad": "Discover",
+      "wellKnownLoading": "Поиск навыков Well-Known...",
       "wellKnownEmptyTitle": "Discover skills via /.well-known/agent-skills/index.json",
       "wellKnownEmptyBody": "Enter any HTTPS domain or index URL above to discover SHA-256 verified skills (Cloudflare RFC 0.2.0).",
       "verifiedBadge": "Verified publisher",
@@ -6672,7 +6709,51 @@
     "groupProvidersForApp": "Провайдеры {{app}}",
     "groupActions": "Быстрые действия",
     "activeBadge": "Активен",
-    "addProvider": "Добавить провайдера для {{app}}"
+    "addProvider": "Добавить провайдера для {{app}}",
+    "groupRecent": "Недавние",
+    "groupMcp": "MCP-серверы",
+    "groupSkills": "Установленные Skills",
+    "footer": {
+      "run": "Выполнить",
+      "terminal": "Терминал",
+      "edit": "Изменить",
+      "close": "Закрыть"
+    }
+  },
+  "smartPaste": {
+    "readClipboard": "Вставить из буфера",
+    "clipboardEmpty": "Буфер обмена пуст",
+    "manualPasteHint": "Нажмите {{shortcut}}, чтобы вставить в поле"
+  },
+  "batchSelection": {
+    "shiftHint": "Shift+клик для выбора диапазона"
+  },
+  "shortcuts": {
+    "title": "Горячие клавиши",
+    "description": "Быстрые сочетания для навигации, действий и массового выбора",
+    "groups": {
+      "navigation": "Навигация",
+      "actions": "Действия и редактирование",
+      "selectionAndView": "Выбор и масштаб"
+    },
+    "items": {
+      "commandPalette": "Открыть палитру команд",
+      "switchAgent": "Переключиться на Agent 1–9",
+      "historyBack": "Назад по истории",
+      "historyForward": "Вперёд по истории",
+      "toggleSidebar": "Свернуть / развернуть боковую панель",
+      "openSettings": "Открыть настройки",
+      "showShortcuts": "Показать горячие клавиши",
+      "searchList": "Поиск в текущем списке",
+      "saveChanges": "Сохранить изменения",
+      "paletteTerminal": "Открыть терминал для выбранного провайдера",
+      "paletteEdit": "Редактировать выбранного провайдера",
+      "rangeSelect": "Выбор диапазона в пакетном режиме",
+      "selectAll": "Выбрать все отфильтрованные элементы",
+      "zoomInOut": "Увеличить / уменьшить масштаб",
+      "zoomReset": "Сбросить масштаб",
+      "closeOrBack": "Закрыть окно / выйти из пакетного режима"
+    }
   },
   "resourceHub": {
     "subtitle": "Единое управление с компиляцией и распределением по форматам Agent",

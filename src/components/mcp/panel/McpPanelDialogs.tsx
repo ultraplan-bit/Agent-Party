@@ -11,6 +11,7 @@ import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { settingsApi } from "@/lib/api";
 import McpFormModal from "../McpFormModal";
 import { McpLocalImportDialog } from "../McpLocalImportDialog";
+import { McpSmartPasteDialog } from "../McpSmartPasteDialog";
 import { ompDiscoveryColumnNote } from "../AppMatrix";
 import { DisclosureButton, V7ConfirmDialog, V7Dialog } from "../formBits";
 import { IMPORT_SOURCE_FILES, failKey } from "./mcpPanelState";
@@ -27,6 +28,8 @@ export function McpPanelDialogs({
     | "appIds"
     | "drawer"
     | "setDrawer"
+    | "smartPaste"
+    | "setSmartPaste"
     | "deleteId"
     | "setDeleteId"
     | "importReport"
@@ -61,6 +64,7 @@ export function McpPanelDialogs({
     | "handleSaveMcpTags"
     | "handleBatchUpdateMcpTags"
     | "handleConfirmLocalImport"
+    | "handleApplySmartPaste"
   >;
 }) {
   const { t } = useTranslation();
@@ -70,6 +74,8 @@ export function McpPanelDialogs({
     appIds,
     drawer,
     setDrawer,
+    smartPaste,
+    setSmartPaste,
     deleteId,
     setDeleteId,
     importReport,
@@ -103,6 +109,7 @@ export function McpPanelDialogs({
     handleSaveMcpTags,
     handleBatchUpdateMcpTags,
     handleConfirmLocalImport,
+    handleApplySmartPaste,
   } = actions;
   return (
     <>
@@ -190,13 +197,18 @@ export function McpPanelDialogs({
               ? `edit:${drawer.id}`
               : drawer.preset
                 ? `add:${drawer.preset.id}`
-                : "add"
+                : drawer.initialPasteText
+                  ? `add:paste:${drawer.initialPasteText.length}`
+                  : "add"
           }
           editingId={drawer.mode === "edit" ? drawer.id : undefined}
           initialData={
             drawer.mode === "edit" ? serversMap?.[drawer.id] : undefined
           }
           initialPreset={drawer.mode === "add" ? drawer.preset : undefined}
+          initialPasteText={
+            drawer.mode === "add" ? drawer.initialPasteText : undefined
+          }
           existingServers={serversMap ?? {}}
           agentApp={agentApp}
           visibleAppIds={appIds}
@@ -208,6 +220,13 @@ export function McpPanelDialogs({
           onClose={() => setDrawer(null)}
         />
       )}
+
+      <McpSmartPasteDialog
+        open={smartPaste.open}
+        initialText={smartPaste.initialText}
+        onApply={handleApplySmartPaste}
+        onClose={() => setSmartPaste({ open: false, initialText: "" })}
+      />
 
       <V7ConfirmDialog
         open={deleteId !== null}

@@ -23,7 +23,7 @@ describe("Multi-source MCP & Skill marketplaces", () => {
     vi.restoreAllMocks();
   });
 
-  it("switches MCP registry sources, resolves ModelScope detail on install, and prompts BYOK for Glama", async () => {
+  it("switches MCP registry sources, resolves ModelScope detail on install, and excludes removed sources", async () => {
     const user = userEvent.setup();
     const onInstall = vi.fn();
 
@@ -115,13 +115,10 @@ describe("Multi-source MCP & Skill marketplaces", () => {
       );
     });
 
-    // Switch to Glama without API key -> shows BYOK prompt instead of calling API
-    const callsBeforeGlama = searchSpy.mock.calls.length;
-    await user.click(screen.getByRole("button", { name: "Glama" }));
-    expect(
-      await screen.findByText(/Glama MCP Directory requires a personal API key/i),
-    ).toBeInTheDocument();
-    expect(searchSpy.mock.calls.length).toBe(callsBeforeGlama);
+    // Removed markets (Smithery / Glama / Custom v0.1) are no longer offered
+    expect(screen.queryByRole("button", { name: "Smithery" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Glama" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Custom v0.1" })).toBeNull();
   });
 
   it("lists recommended official Skill repositories in RepoManagerPanel and adds one on click", async () => {

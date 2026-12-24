@@ -169,11 +169,9 @@ export function useSkillTransferActions(
     reportEnableFailures(failures);
   };
 
-  const handleInstallFromZip = async () => {
+  const installFromZipPath = async (filePath: string) => {
     if (!beginWrite()) return;
     try {
-      const filePath = await skillsApi.openZipFileDialog();
-      if (!filePath) return;
       let skipped: ZipSkippedSkill[] = [];
       const { installed, failures } = await installTo(async (firstApp) => {
         const result = await installFromZipMutation.mutateAsync({
@@ -191,11 +189,22 @@ export function useSkillTransferActions(
     }
   };
 
-  const handleInstallFromMdFile = async () => {
+  const handleInstallFromZip = async () => {
+    if (!beginWrite()) return;
+    let filePath: string | null = null;
+    try {
+      filePath = await skillsApi.openZipFileDialog();
+    } catch (error) {
+      toast.error(t("skills.installFailed"), { description: String(error) });
+    } finally {
+      endWrite();
+    }
+    if (filePath) await installFromZipPath(filePath);
+  };
+
+  const installFromMdPath = async (filePath: string) => {
     if (!beginWrite()) return;
     try {
-      const filePath = await skillsApi.openSkillMdFileDialog();
-      if (!filePath) return;
       let skipped: ZipSkippedSkill[] = [];
       const { installed, failures } = await installTo(async (firstApp) => {
         const result = await installFromMdMutation.mutateAsync({
@@ -215,11 +224,27 @@ export function useSkillTransferActions(
     }
   };
 
-  const handleImportFromFolder = async (fromOpenDialog = false) => {
+  const handleInstallFromMdFile = async () => {
+    if (!beginWrite()) return;
+    let filePath: string | null = null;
+    try {
+      filePath = await skillsApi.openSkillMdFileDialog();
+    } catch (error) {
+      toast.error(t("skills.installFailed"), {
+        description: extractErrorMessage(error) || String(error),
+      });
+    } finally {
+      endWrite();
+    }
+    if (filePath) await installFromMdPath(filePath);
+  };
+
+  const importFromFolderPath = async (
+    folderPath: string,
+    fromOpenDialog = false,
+  ) => {
     if (!beginWrite(fromOpenDialog)) return;
     try {
-      const folderPath = await settingsApi.selectConfigDirectory();
-      if (!folderPath) return;
       const scanned = await skillsApi.scanLocalFolder(folderPath);
       if (scanned.length === 0) {
         toast.info(t("skillsPage.localImport.noneFound"), {
@@ -236,6 +261,35 @@ export function useSkillTransferActions(
     } finally {
       endWrite();
     }
+  };
+
+  const handleImportFromFolder = async (fromOpenDialog = false) => {
+    if (!beginWrite(fromOpenDialog)) return;
+    let folderPath: string | null = null;
+    try {
+      folderPath = await settingsApi.selectConfigDirectory();
+    } catch (error) {
+      toast.error(t("common.error"), {
+        description: extractErrorMessage(error) || String(error),
+      });
+    } finally {
+      endWrite();
+    }
+    if (folderPath) await importFromFolderPath(folderPath, fromOpenDialog);
+  };
+
+  const handleDropPaths = async (paths: string[]) => {
+    const target = paths[0];
+    if (!target) return;
+    if (/\.zip$/i.test(target)) {
+      await installFromZipPath(target);
+      return;
+    }
+    if (/\.md$/i.test(target)) {
+      await installFromMdPath(target);
+      return;
+    }
+    await importFromFolderPath(target);
   };
 
   const handleConfirmLocalFolderImport = async (
@@ -408,6 +462,7 @@ export function useSkillTransferActions(
     handleInstallFromZip,
     handleInstallFromMdFile,
     handleImportFromFolder,
+    handleDropPaths,
     handleConfirmLocalFolderImport,
     handleOpenRestoreFromBackup,
     handleRestoreFromBackup,

@@ -48,10 +48,7 @@ export type McpRegistrySource =
   | "official"
   | "github"
   | "modelscope"
-  | "docker"
-  | "smithery"
-  | "glama"
-  | "custom";
+  | "docker";
 
 export interface McpRegistryInput {
   key: string;
@@ -92,9 +89,7 @@ export interface McpRegistrySearchResult {
 export interface McpRegistrySearchOptions {
   source?: McpRegistrySource;
   cursor?: string;
-  customUrl?: string;
   apiKey?: string;
-  customHeaders?: Record<string, string>;
 }
 
 export const mcpApi = {
@@ -114,9 +109,7 @@ export const mcpApi = {
       forceRefresh,
       source: options?.source,
       cursor: options?.cursor,
-      customUrl: options?.customUrl,
       apiKey: options?.apiKey,
-      customHeaders: options?.customHeaders,
     });
   },
 

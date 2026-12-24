@@ -34,6 +34,7 @@ import { Form } from "@/components/ui/form";
 import { type ProviderFormData } from "@/lib/schemas/provider";
 import { useDarkMode } from "@/hooks/useDarkMode";
 import { ProviderPresetSelector } from "./ProviderPresetSelector";
+import { ProviderSmartPasteBanner } from "./ProviderSmartPasteBanner";
 import { BasicFormFields } from "./BasicFormFields";
 import { FormSectionCard, type DirectModeFormatNotice } from "./shared";
 import { useAppMode } from "@/lib/query/proxy";
@@ -648,6 +649,13 @@ function ProviderFormFull({
               presetCategoryLabels={presetCategoryLabels}
               onPresetChange={handlePresetChange}
               category={category}
+              onSmartFill={handleSmartFill}
+            />
+          )}
+
+          {!initialData && !connectionsOnly && !inlineEdit && (
+            <ProviderSmartPasteBanner
+              presetEntries={presetEntries}
               onSmartFill={handleSmartFill}
             />
           )}

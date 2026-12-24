@@ -1,5 +1,7 @@
 //! Exit, restart, and window-state coordination.
-use crate::{store, tray};
+use crate::store;
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+use crate::tray;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Manager, RunEvent};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
@@ -253,6 +255,7 @@ pub(crate) fn handle_run_event(app_handle: &tauri::AppHandle, event: RunEvent) {
             // 不会向 Windows Shell 发送 NIM_DELETE，导致已退出的进程
             // 注册的图标仍残留在系统托盘（鼠标悬停 Shell 才会重绘发现进程已死）。
             remove_tray_icon_before_exit(&app_handle);
+            destroy_single_instance_lock(&app_handle);
             log::info!("清理完成，退出应用");
 
             // 短暂等待确保所有 I/O 操作（如数据库写入）刷新到磁盘

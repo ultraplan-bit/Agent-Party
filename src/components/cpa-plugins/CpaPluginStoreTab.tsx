@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListSkeleton } from "@/components/ui/skeleton";
 import { SearchField } from "@/components/ui/search-field";
+import { isLinux, isMac, isWindows } from "@/lib/platform";
 import {
   Sheet,
   SheetBody,
@@ -86,18 +87,14 @@ function resolveCurrentPlatform(target?: string): {
           : null;
     return { goos, goarch };
   }
-  if (typeof navigator !== "undefined") {
-    const ua = navigator.userAgent.toLowerCase();
-    const goos = ua.includes("win")
-      ? "windows"
-      : ua.includes("mac")
-        ? "darwin"
-        : ua.includes("linux")
-          ? "linux"
-          : null;
-    return { goos, goarch: null };
-  }
-  return { goos: null, goarch: null };
+  const goos = isWindows()
+    ? "windows"
+    : isMac()
+      ? "darwin"
+      : isLinux()
+        ? "linux"
+        : null;
+  return { goos, goarch: null };
 }
 
 function parseSourcesFromConfig(

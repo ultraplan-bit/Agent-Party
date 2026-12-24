@@ -546,12 +546,20 @@ fn unix_shell_rc_targets() -> Vec<(PathBuf, bool)> {
     match shell_name.as_str() {
         "zsh" => push_unique(home.join(".zshrc"), false),
         "bash" => {
-            if home.join(".bashrc").exists() {
+            let has_bashrc = home.join(".bashrc").exists();
+            let has_bash_profile = home.join(".bash_profile").exists();
+            if has_bashrc {
                 push_unique(home.join(".bashrc"), false);
-            } else if home.join(".bash_profile").exists() {
+            }
+            if has_bash_profile {
                 push_unique(home.join(".bash_profile"), false);
-            } else {
-                push_unique(home.join(".bashrc"), false);
+            }
+            if !has_bashrc && !has_bash_profile {
+                if cfg!(target_os = "macos") {
+                    push_unique(home.join(".bash_profile"), false);
+                } else {
+                    push_unique(home.join(".bashrc"), false);
+                }
             }
         }
         "fish" => push_unique(home.join(".config").join("fish").join("config.fish"), true),
@@ -568,6 +576,7 @@ fn unix_shell_rc_targets() -> Vec<(PathBuf, bool)> {
     for (candidate, is_fish) in [
         (home.join(".zshrc"), false),
         (home.join(".bashrc"), false),
+        (home.join(".bash_profile"), false),
         (home.join(".profile"), false),
         (home.join(".config").join("fish").join("config.fish"), true),
     ] {

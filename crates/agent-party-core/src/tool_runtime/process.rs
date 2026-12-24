@@ -3,12 +3,14 @@
 #[cfg(target_os = "windows")]
 use super::discovery::build_windows_tool_command;
 use super::discovery::locate_default_tool;
+#[cfg(not(target_os = "windows"))]
+use super::environment::cached_login_shell_path;
 #[cfg(target_os = "windows")]
 use super::environment::effective_path_string;
 #[cfg(not(target_os = "windows"))]
-use super::environment::login_shell_path;
-#[cfg(not(target_os = "windows"))]
 use super::environment::merge_path_segments;
+#[cfg(not(target_os = "windows"))]
+use super::environment::scrub_appimage_env;
 #[cfg(target_os = "windows")]
 use super::environment::wsl_distro_for_tool;
 use super::registry::known_tool;
@@ -242,9 +244,10 @@ pub fn run_detected_tool_command_with_timeout(
     #[cfg(not(target_os = "windows"))]
     let current_path = {
         let inherited = std::env::var_os("PATH")
+            .and_then(|value| super::environment::scrub_appimage_path_list(&value))
             .map(|value| value.to_string_lossy().into_owned())
             .unwrap_or_default();
-        match login_shell_path(deadline) {
+        match cached_login_shell_path() {
             Some(login_path) => merge_path_segments(&login_path, &inherited),
             None => inherited,
         }
@@ -268,6 +271,7 @@ pub fn run_detected_tool_command_with_timeout(
 
         let mut cmd = Command::new(&tool_path);
         // stdin 置 null：继承来的终端（`pnpm dev`）会让要确认的 CLI 一直等到超时。
+        scrub_appimage_env(&mut cmd);
         cmd.args(args)
             .env("PATH", format!("{}:{current_path}", dir.display()))
             .current_dir(working_dir)

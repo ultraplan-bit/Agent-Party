@@ -6,7 +6,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { isMac } from "@/lib/platform";
+import { isMac, isPrimaryMod } from "@/lib/platform";
 
 /** 窗口窄于这个宽度时侧栏自动收成图标轨（用户手动选过就按手动的来）。 */
 export const SIDEBAR_AUTO_COLLAPSE_WIDTH = 960;
@@ -161,11 +161,7 @@ export function useSidebarCollapsed(navRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // 忽略 AltGr（Windows 下同时置位 ctrlKey + altKey）与输入框聚焦，避免拦掉国际键盘输入反斜杠 `\`
-      if (
-        (event.metaKey || event.ctrlKey) &&
-        !event.altKey &&
-        event.key === "\\"
-      ) {
+      if (isPrimaryMod(event) && !event.altKey && event.key === "\\") {
         const target = event.target as HTMLElement | null;
         if (
           target &&

@@ -1,11 +1,34 @@
 import React, { useState } from "react";
-import { Copy, Eye, EyeOff } from "lucide-react";
+import { Check, Copy, Eye, EyeOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { fieldClass } from "@/components/ui/input";
-import { copyText } from "@/lib/clipboard";
+import { useCopyFeedback } from "@/hooks/useCopyFeedback";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { parseProviderPaste } from "./helpers/smartPaste";
 import { REQUIRED_LABEL } from "./BasicFormFields";
+
+function sanitizePastedApiKey(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  // 去掉常见的 "Bearer " 前缀或成对引号
+  let cleaned = trimmed.replace(/^bearer\s+/i, "").trim();
+  if (
+    (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+    (cleaned.startsWith("'") && cleaned.endsWith("'"))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+  if (cleaned !== raw && !/\s/.test(cleaned) && cleaned.length > 0) {
+    return cleaned;
+  }
+  // 多行环境变量 / JSON 配置被贴进 API Key 框时，自动提取其中的 apiKey
+  if (/[\r\n=]/.test(trimmed)) {
+    const parsed = parseProviderPaste(trimmed);
+    if (parsed.apiKey) return parsed.apiKey;
+  }
+  return null;
+}
 
 interface ApiKeyInputProps {
   value: string;
@@ -34,15 +57,27 @@ const ApiKeyInput: React.FC<ApiKeyInputProps> = ({
 }) => {
   const { t } = useTranslation();
   const [showKey, setShowKey] = useState(false);
+  const { copied, copy } = useCopyFeedback();
   // 复制和显示条件都按 trim 后判断，与表单「是否已填」的校验保持一致
   const trimmedValue = value.trim();
 
   const handleCopy = async () => {
-    try {
-      await copyText(trimmedValue);
+    const ok = await copy(trimmedValue);
+    if (ok) {
       toast.success(t("apiKeyInput.copied"));
-    } catch {
+    } else {
       toast.error(t("apiKeyInput.copyFailed"));
+    }
+  };
+
+  const handlePaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = event.clipboardData.getData("text");
+    if (!pasted) return;
+    const cleaned = sanitizePastedApiKey(pasted);
+    if (cleaned && cleaned !== pasted) {
+      event.preventDefault();
+      onChange(cleaned);
+      toast.info(t("apiKeyInput.pasteCleaned"), { closeButton: true });
     }
   };
 
@@ -64,10 +99,22 @@ const ApiKeyInput: React.FC<ApiKeyInputProps> = ({
             <button
               type="button"
               onClick={handleCopy}
-              className="flex items-center gap-1 text-caption text-fg-2 transition-colors hover:text-fg-1"
+              className={cn(
+                "flex items-center gap-1 text-caption transition-colors",
+                copied
+                  ? "text-success-text"
+                  : "text-fg-2 hover:text-fg-1",
+              )}
             >
-              <Copy className="h-3.5 w-3.5" />
-              {t("common.copy")}
+              {copied ? (
+                <Check
+                  className="h-3.5 w-3.5 animate-in zoom-in-75 duration-150"
+                  strokeWidth={2.25}
+                />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+              {copied ? t("common.copied") : t("common.copy")}
             </button>
           )}
           {labelAside}
@@ -79,6 +126,7 @@ const ApiKeyInput: React.FC<ApiKeyInputProps> = ({
           id={id}
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          onPaste={handlePaste}
           placeholder={placeholder ?? t("apiKeyInput.placeholder")}
           disabled={disabled}
           // 只标给读屏，不用原生 required：空 Key 由表单校验弹「仍要保存」确认，

@@ -24,8 +24,8 @@ pub fn launch_terminal(
 
     #[cfg(target_os = "macos")]
     {
-        match target {
-            "terminal" => launch_macos_terminal(command, cwd),
+        let result = match target {
+            "terminal" => return launch_macos_terminal(command, cwd),
             "iTerm" | "iterm" => launch_iterm(command, cwd),
             "ghostty" => launch_ghostty(command, cwd),
             "kitty" => launch_kitty(command, cwd),
@@ -36,7 +36,23 @@ pub fn launch_terminal(
             "warp" => launch_warp(command, cwd),
             "custom" => launch_custom(command, cwd, custom_config),
             _ => Err(format!("Unsupported terminal target: {target}")),
+        };
+        if result.is_ok() {
+            return Ok(());
         }
+        if target == "custom" {
+            return result;
+        }
+        log::warn!(
+            "Preferred macOS terminal '{target}' failed ({:?}); falling back to Terminal.app",
+            result.as_ref().err()
+        );
+        launch_macos_terminal(command, cwd).map_err(|fallback_err| {
+            format!(
+                "{} (fallback to Terminal.app failed: {fallback_err})",
+                result.unwrap_err()
+            )
+        })
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
@@ -177,15 +193,17 @@ fn launch_linux_resume_terminal(
     command: &str,
     cwd: Option<&str>,
 ) -> Result<(), String> {
+    use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
-    use std::sync::atomic::{AtomicU64, Ordering};
 
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-    let script_file = std::env::temp_dir().join(format!(
-        "agent_party_resume_{}_{seq}.sh",
-        std::process::id()
-    ));
+    let mut script_tmp = tempfile::Builder::new()
+        .prefix("agent_party_resume_")
+        .suffix(".sh")
+        .permissions(std::fs::Permissions::from_mode(0o700))
+        .disable_cleanup(true)
+        .tempfile()
+        .map_err(|e| format!("Failed to create launcher script: {e}"))?;
+    let script_file = script_tmp.path().to_path_buf();
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".to_string());
     let cd_line = match cwd.map(str::trim).filter(|s| !s.is_empty()) {
         Some(dir) => format!("cd {} || exit 1\n", shell_escape(dir)),
@@ -202,22 +220,35 @@ fn launch_linux_resume_terminal(
         "#!/usr/bin/env sh\ntrap 'rm -f -- {script_path_quoted}' EXIT\n{path_export}{cd_line}{command}\nrm -f -- {script_path_quoted}\nexec {}\n",
         shell_escape(&shell)
     );
-    std::fs::write(&script_file, content)
+    script_tmp
+        .write_all(content.as_bytes())
         .map_err(|e| format!("Failed to write launcher script: {e}"))?;
-    std::fs::set_permissions(&script_file, std::fs::Permissions::from_mode(0o700))
-        .map_err(|e| format!("Failed to chmod launcher script: {e}"))?;
+    drop(script_tmp);
 
-    let defaults: [(&str, &[&str]); 6] = [
+    let defaults: [(&str, &[&str]); 12] = [
         ("gnome-terminal", &["--"]),
+        ("ptyxis", &["--"]),
         ("konsole", &["-e"]),
         ("xfce4-terminal", &["-x"]),
+        ("mate-terminal", &["-x"]),
+        ("lxterminal", &["-e"]),
         ("alacritty", &["-e"]),
         ("kitty", &["-e"]),
         ("ghostty", &["-e"]),
+        ("wezterm", &["start", "--"]),
+        ("foot", &["--"]),
+        ("x-terminal-emulator", &["-e"]),
     ];
     let mut candidates: Vec<(&str, &[&str])> = Vec::new();
-    if let Some(found) = defaults.iter().find(|(name, _)| *name == target) {
+    let preferred = target.trim();
+    if let Some(found) = defaults.iter().find(|(name, _)| *name == preferred) {
         candidates.push(*found);
+    } else if !preferred.is_empty()
+        && preferred != "default"
+        && preferred != "auto"
+        && !preferred.chars().any(char::is_whitespace)
+    {
+        candidates.push((preferred, &["-e"]));
     }
     for item in defaults {
         if !candidates.iter().any(|(name, _)| *name == item.0) {
@@ -227,7 +258,12 @@ fn launch_linux_resume_terminal(
 
     let mut last_err = "No supported Linux terminal emulator found".to_string();
     for (term, args) in candidates {
-        let mut cmd = Command::new(term);
+        let Some(executable) =
+            crate::tool_runtime::environment::find_host_executable_in_path(term)
+        else {
+            continue;
+        };
+        let mut cmd = Command::new(&executable);
         cmd.args(args).arg("sh").arg(&script_file);
         crate::tool_runtime::environment::scrub_appimage_env(&mut cmd);
         match cmd.spawn() {
@@ -534,9 +570,10 @@ fn build_wezterm_compatible_args_with_shell(
         args.push(dir.to_string());
     }
 
-    // Invoke shell to run the command string (to handle pipes, etc)
+    // Invoke login shell so Homebrew / nvm / ~/.local/bin are on PATH when launched from GUI
     args.push("--".to_string());
     args.push(shell.to_string());
+    args.push("-l".to_string());
     args.push("-c".to_string());
     args.push(full_command);
     args
@@ -547,46 +584,60 @@ fn launch_warp(command: &str, cwd: Option<&str>) -> Result<(), String> {
     use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
 
-    let cwd = cwd.ok_or("Failed to resume session without cwd")?;
-
     let mut script_file = tempfile::Builder::new()
+        .prefix("agent_party_warp_")
+        .suffix(".sh")
         .disable_cleanup(true)
-        .permissions(std::fs::Permissions::from_mode(0o755))
-        .tempfile_in(cwd)
+        .permissions(std::fs::Permissions::from_mode(0o700))
+        .tempfile()
         .map_err(|e| format!("Failed to create temporary script file for launching Warp: {e}"))?;
+    let script_path = script_file.path().to_path_buf();
 
+    let path_export = match crate::tool_runtime::environment::cached_login_shell_path() {
+        Some(login_path) if !login_path.is_empty() => {
+            format!("export PATH={}:$PATH\n", shell_escape(&login_path))
+        }
+        _ => String::new(),
+    };
+    let cd_line = match cwd.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(dir) => format!("cd {} || exit 1\n", shell_escape(dir)),
+        None => String::new(),
+    };
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
     writeln!(
         &mut script_file,
-        r#"#!/usr/bin/env sh
-
-        rm -- "$0"
-
-        exec {command}
-        "#,
+        "#!/usr/bin/env sh\nrm -f -- \"$0\"\n{path_export}{cd_line}exec {} -l -c {}",
+        shell_escape(&shell),
+        shell_escape(command),
     )
     .map_err(|e| format!("Failed to write to temporary script file for Warp: {e}"))?;
+    drop(script_file);
 
     let mut warp_url = url::Url::parse("warp://action/new_tab").unwrap();
     warp_url
         .query_pairs_mut()
-        .append_pair("path", &script_file.path().to_string_lossy());
+        .append_pair("path", &script_path.to_string_lossy());
     let warp_url = warp_url.to_string();
 
     let status = Command::new("open")
         .args(["-a", "Warp", &warp_url])
         .status()
-        .map_err(|e| format!("Failed to launch Warp: {e}"))?;
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&script_path);
+            format!("Failed to launch Warp: {e}")
+        })?;
 
     if status.success() {
         Ok(())
     } else {
+        let _ = std::fs::remove_file(&script_path);
         Err("Failed to launch Warp.".to_string())
     }
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn launch_alacritty(command: &str, cwd: Option<&str>) -> Result<(), String> {
-    // Alacritty: open -na Alacritty --args --working-directory ... -e shell -c command
+    // Alacritty: open -na Alacritty --args --working-directory ... -e shell -l -c command
     let full_command = build_shell_command(command, None);
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
 
@@ -599,6 +650,7 @@ fn launch_alacritty(command: &str, cwd: Option<&str>) -> Result<(), String> {
 
     args.push("-e");
     args.push(&shell);
+    args.push("-l");
     args.push("-c");
     args.push(&full_command);
 
@@ -760,6 +812,7 @@ mod tests {
                 "/tmp/project dir".to_string(),
                 "--".to_string(),
                 "/bin/zsh".to_string(),
+                "-l".to_string(),
                 "-c".to_string(),
                 "claude --resume abc-123".to_string(),
             ]

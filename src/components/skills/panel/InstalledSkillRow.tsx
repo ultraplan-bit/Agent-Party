@@ -1,7 +1,24 @@
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowUpCircle, Loader2, MoreHorizontal } from "lucide-react";
+import {
+  ArrowUpCircle,
+  Check,
+  Copy,
+  ExternalLink,
+  FolderOpen,
+  Loader2,
+  MoreHorizontal,
+  Tag,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  PointerContextMenu,
+  type ContextMenuItemDef,
+  type ContextMenuPosition,
+} from "@/components/ui/pointer-context-menu";
 import { Switch } from "@/components/ui/switch";
+import { useCopyFeedback } from "@/hooks/useCopyFeedback";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,7 +51,7 @@ interface InstalledRowProps {
   fails: Record<string, WriteFailure>;
   disabled: boolean;
   sourceText: string;
-  onPick: (checked: boolean) => void;
+  onPick: (checked: boolean, shiftKey?: boolean) => void;
   onToggleAgent?: (enabled: boolean) => void;
   onUsage: () => void;
   onOpenSource: () => void;
@@ -80,18 +97,107 @@ export function InstalledRow({
   onUninstall,
 }: InstalledRowProps) {
   const { t } = useTranslation();
+  const { copied, markCopied } = useCopyFeedback();
+  const [contextPos, setContextPos] = useState<ContextMenuPosition | null>(null);
   const failedApp = appIds.find((app) => fails[failKey(skill.id, app)]);
   const failure = failedApp ? fails[failKey(skill.id, failedApp)] : undefined;
   const failId = `sk-fail-${skill.id}`;
   const hasRepo = Boolean(skill.repoOwner && skill.repoName);
 
+  const handleCopyNameClick = () => {
+    markCopied();
+    onCopyName();
+  };
+
+  const contextItems = useMemo<ContextMenuItemDef[]>(() => {
+    const items: ContextMenuItemDef[] = [];
+    if (hasUpdate) {
+      items.push({
+        key: "update",
+        label: t("skills.update"),
+        icon: <ArrowUpCircle className="h-3.5 w-3.5" />,
+        disabled: disabled || isUpdating,
+        onSelect: onUpdate,
+      });
+    }
+    if (agentApp && onToggleAgent) {
+      const enabled = Boolean(skill.apps[agentApp]);
+      items.push({
+        key: "toggle",
+        label: enabled
+          ? t("resourceUsage.disableGlobal")
+          : t("resourceUsage.enableGlobal"),
+        disabled,
+        onSelect: () => onToggleAgent(!enabled),
+      });
+    }
+    items.push(
+      {
+        key: "copy",
+        label: t("common.copy"),
+        icon: <Copy className="h-3.5 w-3.5" />,
+        onSelect: handleCopyNameClick,
+      },
+      {
+        key: "tags",
+        label: t("resourceTags.editTags"),
+        icon: <Tag className="h-3.5 w-3.5" />,
+        disabled,
+        onSelect: onEditTags,
+      },
+    );
+    if (skill.readmeUrl || hasRepo) {
+      items.push({
+        key: "docs",
+        label: t("mcpPage.openDocs"),
+        icon: <ExternalLink className="h-3.5 w-3.5" />,
+        onSelect: onOpenDocs,
+      });
+    }
+    items.push(
+      {
+        key: "dir",
+        label: t("skillsPage.openDir"),
+        icon: <FolderOpen className="h-3.5 w-3.5" />,
+        onSelect: onOpenDir,
+      },
+      { key: "sep-del", type: "separator" },
+      {
+        key: "uninstall",
+        label: t("skillsPage.uninstallEllipsis"),
+        icon: <Trash2 className="h-3.5 w-3.5" />,
+        danger: true,
+        disabled,
+        onSelect: onUninstall,
+      },
+    );
+    return items;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    hasUpdate,
+    disabled,
+    isUpdating,
+    agentApp,
+    skill.apps,
+    skill.readmeUrl,
+    hasRepo,
+    t,
+  ]);
+
   return (
     <li
       id={`sk-row-${skill.id}`}
       tabIndex={-1}
+      onContextMenu={(event) => {
+        const target = event.target as HTMLElement | null;
+        if (target?.closest("input, textarea")) return;
+        event.preventDefault();
+        setContextPos({ x: event.clientX, y: event.clientY });
+      }}
       className={cn(
         "group relative flex min-h-14 items-center py-1.5 pe-2 outline-none transition-colors duration-150 hover:bg-subtle",
         !first && "border-t border-border",
+        contextPos && "bg-subtle",
         // 黄色垫在内容下面的一层，靠它的透明度闪
         highlighted &&
           "isolate before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-warning-soft before:opacity-0 before:content-[''] before:animate-row-flash motion-reduce:before:animate-row-fade",
@@ -117,7 +223,13 @@ export function InstalledRow({
               disabled={disabled}
               aria-label={t("skillsPage.selectAria", { name: skill.name })}
               checked={checked}
-              onChange={(event) => onPick(event.target.checked)}
+              onClick={(event) => {
+                if (event.shiftKey) {
+                  event.preventDefault();
+                  onPick(!checked, true);
+                }
+              }}
+              onChange={(event) => onPick(event.target.checked, false)}
             />
           </span>
         )}
@@ -125,10 +237,17 @@ export function InstalledRow({
           <div className="flex min-w-0 items-center gap-1.5">
             <button
               type="button"
-              onClick={onCopyName}
-              className="min-w-0 cursor-copy truncate text-start text-body font-medium hover:text-fg-1 hover:underline hover:underline-offset-[3px]"
+              onClick={handleCopyNameClick}
+              className="inline-flex min-w-0 cursor-copy items-center gap-1 truncate text-start text-body font-medium hover:text-fg-1 hover:underline hover:underline-offset-[3px]"
             >
-              {skill.name}
+              <span className="truncate">{skill.name}</span>
+              {copied && (
+                <Check
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5 shrink-0 text-success-text animate-in zoom-in-75 duration-150"
+                  strokeWidth={2.25}
+                />
+              )}
             </button>
             {hasRepo ? (
               <button
@@ -281,6 +400,13 @@ export function InstalledRow({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <PointerContextMenu
+        open={contextPos !== null}
+        position={contextPos}
+        items={contextItems}
+        onClose={() => setContextPos(null)}
+        ariaLabel={skill.name}
+      />
     </li>
   );
 }

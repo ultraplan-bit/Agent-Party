@@ -303,8 +303,20 @@ impl SkillService {
             .await
             .map_err(|_| anyhow!(Self::download_timeout_error(repo)))?
     }
-    /// 递归复制目录
+    /// 递归复制目录（带软链环检测与悬空软链跳过，避免 Unix 下无限递归或中断导入）
     pub(super) fn copy_dir_recursive(src: &Path, dest: &Path) -> Result<()> {
+        let mut visited_dirs: HashSet<PathBuf> = HashSet::new();
+        if let Ok(canon) = fs::canonicalize(src) {
+            visited_dirs.insert(canon);
+        }
+        Self::copy_dir_recursive_inner(src, dest, &mut visited_dirs)
+    }
+
+    fn copy_dir_recursive_inner(
+        src: &Path,
+        dest: &Path,
+        visited_dirs: &mut HashSet<PathBuf>,
+    ) -> Result<()> {
         fs::create_dir_all(dest)?;
 
         for entry in fs::read_dir(src)? {
@@ -312,9 +324,34 @@ impl SkillService {
             let path = entry.path();
             let dest_path = dest.join(entry.file_name());
 
-            if path.is_dir() {
-                Self::copy_dir_recursive(&path, &dest_path)?;
+            let sym_meta = fs::symlink_metadata(&path)?;
+            let is_symlink = sym_meta.file_type().is_symlink();
+            let target_meta = if is_symlink {
+                match fs::metadata(&path) {
+                    Ok(meta) => meta,
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                        log::warn!("跳过悬空软链接: {}", path.display());
+                        continue;
+                    }
+                    Err(err) => return Err(err.into()),
+                }
             } else {
+                sym_meta
+            };
+
+            if target_meta.is_dir() {
+                if let Ok(canon) = fs::canonicalize(&path) {
+                    if !visited_dirs.insert(canon.clone()) {
+                        log::warn!("跳过循环软链接目录: {}", path.display());
+                        continue;
+                    }
+                    let res = Self::copy_dir_recursive_inner(&path, &dest_path, visited_dirs);
+                    visited_dirs.remove(&canon);
+                    res?;
+                } else {
+                    Self::copy_dir_recursive_inner(&path, &dest_path, visited_dirs)?;
+                }
+            } else if target_meta.is_file() {
                 fs::copy(&path, &dest_path)?;
             }
         }

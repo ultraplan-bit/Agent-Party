@@ -12,7 +12,8 @@ use super::installers::{
 };
 #[cfg(not(target_os = "windows"))]
 use super::layout::{
-    anchored_npm_command, is_brew_managed_path, parent_dir, quote_path_if_spaced, sibling_bin,
+    anchored_npm_command, existing_sibling_bin, is_brew_managed_path, parent_dir,
+    quote_path_if_spaced,
 };
 #[cfg(target_os = "windows")]
 use super::layout::sibling_bin_with_ext;
@@ -325,8 +326,10 @@ pub(in crate::commands::misc) fn current_install_method_for(
     if tool == "kimi" && kimi_native_install_root(&inst.path, &real).is_some() {
         return Some(ToolInstallMethod::Official);
     }
+    // 独立版 Codex 没有 `official_install_command_for_shell`，与 Homebrew 一样返回 None，
+    // 避免 UI 展示不可用的切换选项或在版本更新时触发 "does not have an official installer"。
     if tool == "codex" && codex_standalone_install(&inst.path, &real).is_some() {
-        return Some(ToolInstallMethod::Official);
+        return None;
     }
     #[cfg(not(target_os = "windows"))]
     if is_brew_managed_path(&real) {
@@ -336,6 +339,22 @@ pub(in crate::commands::misc) fn current_install_method_for(
         && (real_lower.contains("/cellar/") || real_lower.contains("/caskroom/"))
     {
         return None;
+    }
+    // OpenCode（POSIX）与 Oh My Pi（全平台）的官方脚本均写入独立原生二进制（非 node_modules / 非包管理器）
+    if tool == "opencode"
+        && cfg!(not(target_os = "windows"))
+        && !real_lower.contains("/node_modules/")
+        && !matches!(inst.source.as_str(), "pnpm" | "bun" | "volta" | "nvm" | "fnm" | "mise")
+        && (real_lower.contains("/.opencode/") || is_unmanaged_native_install(inst))
+    {
+        return Some(ToolInstallMethod::Official);
+    }
+    if tool == "omp"
+        && !real_lower.contains("/node_modules/")
+        && !matches!(inst.source.as_str(), "pnpm" | "bun" | "volta" | "nvm" | "fnm" | "mise" | "scoop")
+        && is_unmanaged_native_install(inst)
+    {
+        return Some(ToolInstallMethod::Official);
     }
     if is_unmanaged_native_install(inst) {
         return None;
@@ -477,11 +496,17 @@ fn anchored_package_manager_command(
     let ver = version.unwrap_or("latest");
     let spec = tool_spec(tool);
 
-    // 若已有默认安装且与所选安装方式一致，继续锚定到原安装目录的包管理器。
+    // 若已有默认安装且与所选安装方式一致，继续锚定到原安装目录真实存在的包管理器；
+    // 若同目录不存在对应管理器（如 Homebrew 装的 pnpm/bun/volta），落到下方 `pms.path_for(method)`。
     if let Some(inst) = default_install(installs) {
         let source = infer_install_source(Path::new(&inst.path));
+        let real = inst.real.to_string_lossy();
         match method {
-            ToolInstallMethod::Npm if matches!(source, "nvm" | "fnm" | "mise" | "homebrew") => {
+            ToolInstallMethod::Npm
+                if matches!(source, "nvm" | "fnm" | "mise" | "homebrew")
+                    && !is_brew_managed_path(&real)
+                    && existing_sibling_bin(&inst.path, "npm").is_some() =>
+            {
                 if let Some(cmd) = anchored_npm_command(
                     &inst.path,
                     &format!("i -g {pkg}@{ver}{}", spec.npm_install_args),
@@ -490,7 +515,7 @@ fn anchored_package_manager_command(
                 }
             }
             ToolInstallMethod::Pnpm if source == "pnpm" => {
-                if let Some(pnpm) = sibling_bin(&inst.path, "pnpm") {
+                if let Some(pnpm) = existing_sibling_bin(&inst.path, "pnpm") {
                     let dir = parent_dir(&inst.path);
                     return Ok(format!(
                         "PATH={}:\"$PATH\" {} add -g {pkg}@{ver}",
@@ -500,7 +525,7 @@ fn anchored_package_manager_command(
                 }
             }
             ToolInstallMethod::Bun if source == "bun" => {
-                if let Some(bun) = sibling_bin(&inst.path, "bun") {
+                if let Some(bun) = existing_sibling_bin(&inst.path, "bun") {
                     return Ok(format!(
                         "{} add -g {pkg}@{ver}",
                         quote_path_if_spaced(&bun)
@@ -508,7 +533,7 @@ fn anchored_package_manager_command(
                 }
             }
             ToolInstallMethod::Volta if source == "volta" => {
-                if let Some(volta) = sibling_bin(&inst.path, "volta") {
+                if let Some(volta) = existing_sibling_bin(&inst.path, "volta") {
                     return Ok(format!(
                         "{} install {pkg}@{ver}",
                         quote_path_if_spaced(&volta)

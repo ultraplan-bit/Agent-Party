@@ -353,7 +353,20 @@ pub fn run() {
 
     let builder = builder
         // 注册 deep-link 插件（处理 macOS AppleEvent 和其他平台的深链接）
-        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_deep_link::init());
+
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .menu(build_macos_app_menu)
+        .on_menu_event(|app, event| {
+            if event.id().as_ref() == MACOS_SELECT_ALL_MENU_ID {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.emit("app-select-all", ());
+                }
+            }
+        });
+
+    let builder = builder
         // 拦截窗口关闭：根据设置决定是否最小化到托盘
         .on_window_event(|window, event| {
             // 托盘面板自己处理关闭（只隐藏），不走主窗口的「最小化到托盘 / 退出」
@@ -409,6 +422,106 @@ pub fn run() {
         .expect("error while running tauri application");
 
     app.run(shutdown::handle_run_event);
+}
+
+#[cfg(target_os = "macos")]
+const MACOS_SELECT_ALL_MENU_ID: &str = "edit_select_all";
+
+/// 构建 macOS 原生菜单栏：保留标准 App/File/Edit/View/Window/Help 菜单项，
+/// 仅将 Edit → Select All (`⌘A`) 改为自定义事件派发，避免 AppKit 菜单在 DOM
+/// `keydown` 之前吞掉 `⌘A` 导致列表批量全选失效（输入框内由前端回退全选文本）。
+#[cfg(target_os = "macos")]
+fn build_macos_app_menu<R: tauri::Runtime>(
+    app_handle: &tauri::AppHandle<R>,
+) -> tauri::Result<tauri::menu::Menu<R>> {
+    use tauri::menu::{
+        Menu, MenuItem, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID,
+    };
+
+    let app_name = app_handle
+        .config()
+        .product_name
+        .clone()
+        .unwrap_or_else(|| "Agent Party".to_string());
+
+    let app_menu = Submenu::with_items(
+        app_handle,
+        app_name,
+        true,
+        &[
+            &PredefinedMenuItem::about(app_handle, None, None)?,
+            &PredefinedMenuItem::separator(app_handle)?,
+            &PredefinedMenuItem::services(app_handle, None)?,
+            &PredefinedMenuItem::separator(app_handle)?,
+            &PredefinedMenuItem::hide(app_handle, None)?,
+            &PredefinedMenuItem::hide_others(app_handle, None)?,
+            &PredefinedMenuItem::separator(app_handle)?,
+            &PredefinedMenuItem::quit(app_handle, None)?,
+        ],
+    )?;
+
+    let file_menu = Submenu::with_items(
+        app_handle,
+        "File",
+        true,
+        &[&PredefinedMenuItem::close_window(app_handle, None)?],
+    )?;
+
+    let select_all_item = MenuItem::with_id(
+        app_handle,
+        MACOS_SELECT_ALL_MENU_ID,
+        "Select All",
+        true,
+        Some("CmdOrCtrl+A"),
+    )?;
+    let edit_menu = Submenu::with_items(
+        app_handle,
+        "Edit",
+        true,
+        &[
+            &PredefinedMenuItem::undo(app_handle, None)?,
+            &PredefinedMenuItem::redo(app_handle, None)?,
+            &PredefinedMenuItem::separator(app_handle)?,
+            &PredefinedMenuItem::cut(app_handle, None)?,
+            &PredefinedMenuItem::copy(app_handle, None)?,
+            &PredefinedMenuItem::paste(app_handle, None)?,
+            &select_all_item,
+        ],
+    )?;
+
+    let view_menu = Submenu::with_items(
+        app_handle,
+        "View",
+        true,
+        &[&PredefinedMenuItem::fullscreen(app_handle, None)?],
+    )?;
+
+    let window_menu = Submenu::with_id_and_items(
+        app_handle,
+        WINDOW_SUBMENU_ID,
+        "Window",
+        true,
+        &[
+            &PredefinedMenuItem::minimize(app_handle, None)?,
+            &PredefinedMenuItem::maximize(app_handle, None)?,
+            &PredefinedMenuItem::separator(app_handle)?,
+            &PredefinedMenuItem::close_window(app_handle, None)?,
+        ],
+    )?;
+
+    let help_menu = Submenu::with_id_and_items(app_handle, HELP_SUBMENU_ID, "Help", true, &[])?;
+
+    Menu::with_items(
+        app_handle,
+        &[
+            &app_menu,
+            &file_menu,
+            &edit_menu,
+            &view_menu,
+            &window_menu,
+            &help_menu,
+        ],
+    )
 }
 
 fn initialize_common_config_snippets(state: &store::AppState) {

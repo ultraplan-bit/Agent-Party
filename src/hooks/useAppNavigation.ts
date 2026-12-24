@@ -20,7 +20,9 @@ import {
   type View,
 } from "@/lib/navigation";
 import { appHas } from "@/config/appSpecs";
+import { orderAppIds } from "@/config/appConfig";
 import { hasUnsavedChanges } from "@/lib/unsavedChanges";
+import { isMac, isPrimaryMod } from "@/lib/platform";
 import { isTextEditableTarget } from "@/utils/domUtils";
 import { setZoom, stepZoom } from "@/lib/interfacePrefs";
 import {
@@ -34,11 +36,13 @@ interface AppNavigationOptions {
   currentView: View;
   setCurrentView: Dispatch<SetStateAction<View>>;
   sidebarVisibleApps: VisibleApps;
+  appOrder?: string[];
   firstVisibleApp: AppId | undefined;
   isSettingsPending: boolean;
   isAvailabilityPending: boolean;
   closeProviderPanels: () => void;
   openAddProvider: (mode: AppMode | undefined) => void;
+  onToggleShortcuts?: () => void;
 }
 
 /** All shell navigation shares the same unsaved-edit and running-operation guards. */
@@ -48,11 +52,13 @@ export function useAppNavigation({
   currentView,
   setCurrentView,
   sidebarVisibleApps,
+  appOrder,
   firstVisibleApp,
   isSettingsPending,
   isAvailabilityPending,
   closeProviderPanels,
   openAddProvider,
+  onToggleShortcuts,
 }: AppNavigationOptions) {
   const sharedFeatureApp = sharedFeatureAppOf(activeApp);
   const activeAppVisible = sidebarVisibleApps[activeApp];
@@ -222,15 +228,138 @@ export function useAppNavigation({
 
   const openSettingsRef = useRef(openSettings);
   openSettingsRef.current = openSettings;
+  const selectAppRef = useRef(selectApp);
+  selectAppRef.current = selectApp;
+  const onToggleShortcutsRef = useRef(onToggleShortcuts);
+  onToggleShortcutsRef.current = onToggleShortcuts;
+  const orderedVisibleAppsRef = useRef<AppId[]>([]);
+  orderedVisibleAppsRef.current = orderAppIds(appOrder).filter(
+    (app) => sidebarVisibleApps[app],
+  );
   const [usageAppFilter, setUsageAppFilter] = useState<AppTypeFilter>("all");
+
+  // 浏览器风格前进/后退导航历史栈
+  type HistoryEntry = {
+    app: AppId;
+    view: View;
+    section: SettingsSection;
+  };
+  const historyRef = useRef<HistoryEntry[]>([
+    { app: activeApp, view: currentView, section: settingsSection },
+  ]);
+  const historyIndexRef = useRef(0);
+  const restoringHistoryRef = useRef(false);
+
+  useEffect(() => {
+    if (restoringHistoryRef.current) {
+      restoringHistoryRef.current = false;
+      return;
+    }
+    const list = historyRef.current;
+    const current = list[historyIndexRef.current];
+    if (
+      current &&
+      current.app === activeApp &&
+      current.view === currentView &&
+      current.section === settingsSection
+    ) {
+      return;
+    }
+    const next = [
+      ...list.slice(0, historyIndexRef.current + 1),
+      { app: activeApp, view: currentView, section: settingsSection },
+    ].slice(-30);
+    historyRef.current = next;
+    historyIndexRef.current = next.length - 1;
+  }, [activeApp, currentView, settingsSection]);
+
+  const navigateHistory = (delta: -1 | 1) => {
+    if (managementBusyRef.current) return;
+    const targetIdx = historyIndexRef.current + delta;
+    const target = historyRef.current[targetIdx];
+    if (!target) return;
+    const apply = () => {
+      restoringHistoryRef.current = true;
+      historyIndexRef.current = targetIdx;
+      closeProviderPanels();
+      setActiveApp(target.app);
+      localStorage.setItem(APP_STORAGE_KEY, target.app);
+      setSettingsSection(target.section);
+      setCurrentView(target.view);
+    };
+    if (!confirmLeave(apply)) apply();
+  };
+  const navigateHistoryRef = useRef(navigateHistory);
+  navigateHistoryRef.current = navigateHistory;
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      const mod = event.metaKey || event.ctrlKey;
+      const mod = isPrimaryMod(event);
+      const mac = isMac();
       if (mod && !event.altKey && event.key === ",") {
         event.preventDefault();
         openSettingsRef.current("general");
         return;
+      }
+      // 快捷键速查：⌘/ / Ctrl+/（兼容非美式键盘 Slash 物理键位）或非输入态 ?
+      if (
+        mod &&
+        !event.altKey &&
+        (event.key === "/" || event.code === "Slash")
+      ) {
+        event.preventDefault();
+        onToggleShortcutsRef.current?.();
+        return;
+      }
+      if (
+        !mod &&
+        !event.altKey &&
+        event.key === "?" &&
+        !isTextEditableTarget(event.target) &&
+        document.body.style.overflow !== "hidden"
+      ) {
+        event.preventDefault();
+        onToggleShortcutsRef.current?.();
+        return;
+      }
+      // 导航历史前进/后退：macOS ⌘[ / ⌘]，Windows/Linux Alt+← / Alt+→
+      if (
+        !isTextEditableTarget(event.target) &&
+        document.body.style.overflow !== "hidden"
+      ) {
+        if (
+          (mac && event.metaKey && !event.ctrlKey && !event.altKey && event.key === "[") ||
+          (!mac && event.altKey && !mod && event.key === "ArrowLeft")
+        ) {
+          event.preventDefault();
+          navigateHistoryRef.current(-1);
+          return;
+        }
+        if (
+          (mac && event.metaKey && !event.ctrlKey && !event.altKey && event.key === "]") ||
+          (!mac && event.altKey && !mod && event.key === "ArrowRight")
+        ) {
+          event.preventDefault();
+          navigateHistoryRef.current(1);
+          return;
+        }
+      }
+      // ⌘1~⌘9 快速切换侧栏前 9 个可见 Agent
+      if (
+        mod &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key >= "1" &&
+        event.key <= "9" &&
+        !isTextEditableTarget(event.target) &&
+        document.body.style.overflow !== "hidden"
+      ) {
+        const target = orderedVisibleAppsRef.current[Number(event.key) - 1];
+        if (target) {
+          event.preventDefault();
+          selectAppRef.current(target);
+          return;
+        }
       }
       // 界面缩放：= / +（含小键盘）放大、- 缩小、0 复原，档位见 ZOOM_LEVELS
       if (mod && !event.altKey) {
@@ -266,9 +395,22 @@ export function useAppNavigation({
       }
     };
 
+    const handleMouseUp = (event: MouseEvent) => {
+      if (document.body.style.overflow === "hidden") return;
+      if (event.button === 3) {
+        event.preventDefault();
+        navigateHistoryRef.current(-1);
+      } else if (event.button === 4) {
+        event.preventDefault();
+        navigateHistoryRef.current(1);
+      }
+    };
+
     window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("mouseup", handleMouseUp);
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("mouseup", handleMouseUp);
     };
   }, []);
 

@@ -176,13 +176,13 @@ describe("UnifiedProviderLibraryPage", () => {
     );
 
     // Filter by protocol & search
-    fireEvent.click(
-      within(listPane).getByRole("button", { name: "OpenAI Responses" }),
-    );
+    fireEvent.click(within(listPane).getByRole("combobox", { name: "按协议筛选" }));
+    fireEvent.click(await screen.findByRole("option", { name: "OpenAI Responses" }));
     expect(within(listPane).queryByText("Anthropic Relay")).toBeNull();
     expect(within(listPane).getByText("OpenAI Responses Hub")).toBeVisible();
 
-    fireEvent.click(within(listPane).getByRole("button", { name: "全部" }));
+    fireEvent.click(within(listPane).getByRole("combobox", { name: "按协议筛选" }));
+    fireEvent.click(await screen.findByRole("option", { name: "全部" }));
     fireEvent.change(screen.getByLabelText("provider.searchAriaLabel"), {
       target: { value: "team relay" },
     });
@@ -259,9 +259,10 @@ describe("UnifiedProviderLibraryPage", () => {
     renderWithQueryClient(<UnifiedProviderLibraryPage />);
     await screen.findByLabelText("供应商列表");
 
-    // Open catalog and use Smart Paste
+    // Open catalog and use inline Smart Paste directly (no redundant header CTA or duplicate button)
     fireEvent.click(screen.getByRole("button", { name: "新建供应商" }));
-    fireEvent.click(screen.getByRole("button", { name: "智能粘贴" }));
+    expect(screen.queryByRole("button", { name: "新建供应商" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "智能粘贴" })).toBeNull();
     const pasteBox = screen.getByLabelText("粘贴配置片段");
     fireEvent.change(pasteBox, {
       target: {

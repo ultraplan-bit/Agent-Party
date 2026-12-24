@@ -107,6 +107,7 @@
     "formatSuccess": "포맷팅이 완료되었습니다",
     "formatError": "포맷팅 실패: {{error}}",
     "copy": "복사",
+    "copied": "복사됨",
     "view": "보기",
     "back": "뒤로",
     "refresh": "새로 고침",
@@ -180,7 +181,8 @@
     "show": "API 키 표시",
     "hide": "API 키 숨기기",
     "copied": "API 키가 복사되었습니다",
-    "copyFailed": "API 키 복사에 실패했습니다"
+    "copyFailed": "API 키 복사에 실패했습니다",
+    "pasteCleaned": "붙여넣은 API Key의 불필요한 문자를 정리했습니다"
   },
   "jsonEditor": {
     "mustBeObject": "설정은 배열이나 다른 유형이 아닌 JSON 객체여야 합니다.",
@@ -690,6 +692,12 @@
     "themeSystem": "시스템 설정 따르기",
     "importExport": "SQL 가져오기/내보내기",
     "importExportHint": "데이터베이스 SQL 백업을 가져오거나 내보내어 백업 또는 이전에 사용할 수 있습니다(Agent Party에서 내보낸 백업만 가져올 수 있습니다).",
+    "fileDrop": {
+      "title": "놓아서 SQL 백업 파일 불러오기",
+      "description": "불러온 뒤 「가져오기」를 눌러 확인하세요",
+      "onlySql": ".sql 백업 파일을 드롭해 주세요",
+      "readyToImport": "백업 파일을 불러왔습니다. 가져오기를 눌러 적용하세요."
+    },
     "exportConfig": "SQL 백업 내보내기",
     "selectConfigFile": "SQL 파일 선택",
     "noFileSelected": "선택한 설정 파일이 없습니다.",
@@ -2068,7 +2076,16 @@
     "smartPasteApply": "인식 및 채우기",
     "smartPasteNoMatch": "붙여넣은 텍스트에서 Base URL, API Key 또는 .env 항목을 찾지 못했습니다.",
     "smartFillApplied": "연결 정보가 자동으로 채워졌습니다",
-    "smartPasteQuickBarPlaceholder": "API Key, 중계 URL 또는 export 명령을 붙여넣어 자동 입력…"
+    "smartPasteQuickBarPlaceholder": "API Key, 중계 URL 또는 export 명령을 붙여넣어 자동 입력…",
+    "smartPasteBannerTitle": "스마트 붙여넣기",
+    "smartPasteBannerHint": "환경 변수, JSON 또는 URL + 키를 붙여넣어 자동 입력",
+    "smartPasteDetectedLabel": "인식됨:",
+    "smartPasteFields": {
+      "name": "이름",
+      "baseUrl": "Base URL",
+      "apiKey": "API Key",
+      "model": "모델"
+    }
   },
   "copilot": {
     "automaticFormat": "모델에 따라 자동 선택",
@@ -4876,6 +4893,7 @@
     "configDirectory": "설정 디렉터리",
     "installAndUpgrade": "설치 및 업그레이드",
     "hideFromSidebar": "사이드바에서 숨기기",
+    "hiddenFromSidebarToast": "사이드바에서 {{name}} 숨김",
     "providers": "공급자",
     "workspace": "작업 공간",
     "openclawConfig": "설정",
@@ -5225,6 +5243,28 @@
     }
   },
   "mcpPage": {
+    "fileDrop": {
+      "title": "놓아서 MCP 설정 가져오기",
+      "description": ".json / .toml / .yaml 파일 또는 프로젝트 폴더 지원"
+    },
+    "smartPaste": {
+      "trigger": "설정 붙여넣기",
+      "title": "MCP 설정 붙여넣기 가져오기",
+      "description": "JSON 설정, npx/uvx 명령어 또는 HTTP/SSE URL을 붙여넣으면 자동으로 분석해 채워줍니다.",
+      "supportedLabel": "예시 넣기:",
+      "tryExample": "예시 채우기",
+      "formats": {
+        "json": "JSON 설정",
+        "command": "npx / uvx 명령",
+        "url": "HTTP / SSE URL"
+      },
+      "inputLabel": "설정 또는 명령어",
+      "placeholder": "JSON, npx/uvx 명령어 또는 MCP URL을 붙여넣으세요 ({{shortcut}})…",
+      "detectedSummary": "{{count}}개 서버 인식됨 ({{format}})",
+      "unnamedServer": "이름 없는 서버",
+      "continueOne": "폼으로 계속",
+      "continueMany": "일괄 추가로 계속 ({{count}}개)"
+    },
     "checkConnectivity": "연결 상태 확인",
     "testConnection": "연결 테스트",
     "connection": {
@@ -5499,25 +5539,15 @@
         "official": "공식 v0.1",
         "github": "GitHub",
         "modelscope": "ModelScope",
-        "docker": "Docker",
-        "smithery": "Smithery",
-        "glama": "Glama",
-        "custom": "사용자 지정 v0.1"
+        "docker": "Docker"
       },
       "poweredBy": "제공: {{source}}",
       "marketSettings": "마켓 설정",
       "marketSettingsTitle": "온라인 MCP 마켓 설정",
-      "marketSettingsDescription": "선택적 API 키(로컬에만 저장) 또는 사용자 지정 MCP Generic Registry v0.1 서브레지스트리를 구성합니다.",
+      "marketSettingsDescription": "선택적 액세스 토큰(로컬에만 저장)을 설정하여 요청 한도를 높이거나 호스팅 MCP 엔드포인트를 사용합니다.",
       "marketSettingsSaved": "마켓 설정이 저장되었습니다",
-      "configureMarket": "마켓 설정",
-      "customSubregistryUrl": "사용자 지정 v0.1 서브레지스트리 URL",
-      "customSubregistryHeaders": "사용자 지정 헤더 (JSON, 선택)",
-      "fillPulseMcpTemplate": "PulseMCP 템플릿 사용",
-      "glamaKeyRequired": "Glama MCP 디렉터리는 개인 API 키(BYOK)가 필요합니다. 마켓 설정에서 키를 입력하세요.",
-      "customUrlRequired": "마켓 설정에서 MCP Generic Registry v0.1 호환 서브레지스트리 URL을 입력하세요.",
       "detailLoadedOnInstall": "설치를 클릭하면 서버 구성을 자동으로 불러옵니다.",
-      "resolveFailed": "서버 구성을 불러오지 못했습니다: {{error}}",
-      "viewOnGlama": "Glama에서 보기"
+      "resolveFailed": "서버 구성을 불러오지 못했습니다: {{error}}"
     },
     "importMenu": {
       "trigger": "가져오기",
@@ -5546,6 +5576,10 @@
     }
   },
   "skillsPage": {
+    "fileDrop": {
+      "title": "놓아서 Skills 가져오기",
+      "description": "Skill 폴더, .zip 압축 파일 또는 SKILL.md 파일 지원"
+    },
     "noun": "스킬",
     "helpTitle": "스킬 동기화 방식",
     "help": "원본은 Agent Party 폴더에 저장됩니다. 각 Agent의 스킬 탭에서 스킬을 켜거나 끌 수 있습니다. 여러 스킬을 한 번에 처리하려면 일괄 관리를 사용하세요. Claude Desktop과 OpenClaw는 스킬을 지원하지 않습니다.",
@@ -5687,8 +5721,11 @@
       "skillsmpPlaceholder": "2자 이상 입력 후 Enter로 SkillsMP 검색",
       "skillsmpHint": "2자 이상 입력하고 Enter를 눌러 SkillsMP를 검색하세요.",
       "marketError": "마켓을 불러오지 못했습니다",
+      "marketLoading": "{{source}} 불러오는 중...",
+      "marketSearching": "{{source}} 검색 중...",
       "wellKnownUrlAria": "Well-Known agent-skills 도메인 또는 URL",
       "wellKnownLoad": "탐색",
+      "wellKnownLoading": "Well-Known 스킬 탐색 중...",
       "wellKnownEmptyTitle": "/.well-known/agent-skills/index.json으로 스킬 탐색",
       "wellKnownEmptyBody": "HTTPS 도메인 또는 인덱스 URL을 입력해 SHA-256 검증 스킬(Cloudflare RFC 0.2.0)을 탐색하세요.",
       "verifiedBadge": "인증된 게시자",
@@ -6674,7 +6711,51 @@
     "groupProvidersForApp": "{{app}} 공급자",
     "groupActions": "빠른 작업",
     "activeBadge": "사용 중",
-    "addProvider": "{{app}} 공급자 추가"
+    "addProvider": "{{app}} 공급자 추가",
+    "groupRecent": "최근 사용",
+    "groupMcp": "MCP 서버",
+    "groupSkills": "설치된 Skills",
+    "footer": {
+      "run": "실행",
+      "terminal": "터미널",
+      "edit": "편집",
+      "close": "닫기"
+    }
+  },
+  "smartPaste": {
+    "readClipboard": "클립보드에서 붙여넣기",
+    "clipboardEmpty": "클립보드가 비어 있습니다",
+    "manualPasteHint": "{{shortcut}} 키로 입력창에 붙여넣으세요"
+  },
+  "batchSelection": {
+    "shiftHint": "Shift+클릭으로 범위 선택"
+  },
+  "shortcuts": {
+    "title": "키보드 단축키",
+    "description": "탐색, 작업 및 일괄 선택을 위한 단축키",
+    "groups": {
+      "navigation": "탐색",
+      "actions": "작업 및 편집",
+      "selectionAndView": "선택 및 보기"
+    },
+    "items": {
+      "commandPalette": "명령 팔레트 열기",
+      "switchAgent": "Agent 1–9 전환",
+      "historyBack": "이전 페이지로 이동",
+      "historyForward": "다음 페이지로 이동",
+      "toggleSidebar": "사이드바 펼치기 / 접기",
+      "openSettings": "설정 열기",
+      "showShortcuts": "키보드 단축키 보기",
+      "searchList": "현재 목록 검색",
+      "saveChanges": "변경 사항 저장",
+      "paletteTerminal": "선택한 공급자 터미널 열기",
+      "paletteEdit": "선택한 공급자 편집",
+      "rangeSelect": "일괄 모드에서 범위 선택",
+      "selectAll": "필터링된 항목 모두 선택",
+      "zoomInOut": "확대 / 축소",
+      "zoomReset": "확대/축소 재설정",
+      "closeOrBack": "닫기 / 일괄 모드 종료"
+    }
   },
   "resourceHub": {
     "subtitle": "한곳에서 통합 관리하고 각 Agent 형식에 맞게 컴파일 배포",

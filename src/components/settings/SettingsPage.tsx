@@ -29,6 +29,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { FileDropOverlay } from "@/components/ui/file-drop-overlay";
+import { useFileDrop } from "@/hooks/useFileDrop";
 import { settingsApi, type AppId } from "@/lib/api";
 import type { SettingsSection } from "@/lib/navigation";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
@@ -110,11 +112,26 @@ export function SettingsPage({
     backupId,
     isImporting,
     selectImportFile,
+    setImportFilePath,
     importConfig,
     exportConfig,
     clearSelection,
     resetStatus,
   } = useImportExport({ onImportSuccess });
+
+  const { isDragging: isDraggingBackup } = useFileDrop({
+    enabled: section === "data" && !isImporting,
+    onDrop: (paths) => {
+      const target = paths[0];
+      if (!target) return;
+      if (!/\.sql$/i.test(target)) {
+        toast.info(t("settings.fileDrop.onlySql"), { closeButton: true });
+        return;
+      }
+      setImportFilePath(target);
+      toast.info(t("settings.fileDrop.readyToImport"), { closeButton: true });
+    },
+  });
 
   const [showRestartPrompt, setShowRestartPrompt] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -389,6 +406,12 @@ export function SettingsPage({
 
   return (
     <>
+      <FileDropOverlay
+        visible={isDraggingBackup}
+        icon={<Database className="h-6 w-6" strokeWidth={1.75} />}
+        title={t("settings.fileDrop.title")}
+        description={t("settings.fileDrop.description")}
+      />
       <AppPageHeader
         icon={<SectionIcon className="h-5 w-5" strokeWidth={1.5} />}
         title={t(`settings.sections.${section}`)}

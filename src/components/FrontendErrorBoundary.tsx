@@ -3,21 +3,41 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Minus, RefreshCw, TriangleAlert, X } from "lucide-react";
 import i18n from "@/i18n";
 import { reportFrontendError } from "@/lib/frontendLogger";
-import { DRAG_REGION_ATTR, DRAG_REGION_STYLE, isWindows } from "@/lib/platform";
+import {
+  DRAG_REGION_ATTR,
+  DRAG_REGION_STYLE,
+  isLinux,
+  isWindows,
+} from "@/lib/platform";
 import { Button } from "@/components/ui/button";
 
 interface FrontendErrorBoundaryState {
   hasError: boolean;
+  showWindowControls: boolean;
 }
 
 export class FrontendErrorBoundary extends React.Component<
   React.PropsWithChildren,
   FrontendErrorBoundaryState
 > {
-  state: FrontendErrorBoundaryState = { hasError: false };
+  state: FrontendErrorBoundaryState = {
+    hasError: false,
+    showWindowControls:
+      isWindows() ||
+      (isLinux() &&
+        typeof document !== "undefined" &&
+        document.body?.dataset?.appWindowControls === "true"),
+  };
 
-  static getDerivedStateFromError(): FrontendErrorBoundaryState {
-    return { hasError: true };
+  static getDerivedStateFromError(): Partial<FrontendErrorBoundaryState> {
+    return {
+      hasError: true,
+      showWindowControls:
+        isWindows() ||
+        (isLinux() &&
+          typeof document !== "undefined" &&
+          document.body?.dataset?.appWindowControls === "true"),
+    };
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
@@ -26,6 +46,16 @@ export class FrontendErrorBoundary extends React.Component<
       error,
       info.componentStack ?? undefined,
     );
+    if (isLinux()) {
+      void getCurrentWindow()
+        .isDecorated()
+        .then((decorated) => {
+          if (!decorated && !this.state.showWindowControls) {
+            this.setState({ showWindowControls: true });
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   render(): React.ReactNode {
@@ -33,14 +63,18 @@ export class FrontendErrorBoundary extends React.Component<
       return this.props.children;
     }
 
+    const { showWindowControls } = this.state;
+
     return (
       <main className="relative flex min-h-screen items-center justify-center bg-surface p-6 text-fg-1">
         <div
-          {...DRAG_REGION_ATTR}
+          {...(showWindowControls
+            ? { "data-tauri-drag-region": true }
+            : DRAG_REGION_ATTR)}
           style={DRAG_REGION_STYLE as React.CSSProperties}
           className="fixed inset-x-0 top-0 flex h-[52px] items-center justify-end gap-1 px-4"
         >
-          {isWindows() && (
+          {showWindowControls && (
             <>
               <button
                 type="button"

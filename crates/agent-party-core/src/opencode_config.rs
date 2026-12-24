@@ -51,6 +51,26 @@ pub fn get_opencode_dir() -> PathBuf {
         return override_dir;
     }
 
+    if let Ok(custom_dir) = std::env::var("OPENCODE_CONFIG_DIR") {
+        let trimmed = custom_dir.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
+
+    let is_flatpak = cfg!(target_os = "linux") && Path::new("/.flatpak-info").exists();
+    if !is_flatpak {
+        if let Ok(xdg_config) = std::env::var("XDG_CONFIG_HOME") {
+            let trimmed = xdg_config.trim();
+            if !trimmed.is_empty() {
+                let p = PathBuf::from(trimmed);
+                if p.is_absolute() {
+                    return p.join("opencode");
+                }
+            }
+        }
+    }
+
     crate::config::get_home_dir()
         .join(".config")
         .join("opencode")

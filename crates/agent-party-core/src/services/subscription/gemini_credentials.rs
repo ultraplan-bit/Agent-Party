@@ -40,7 +40,7 @@ pub(super) fn read_gemini_credentials() -> GeminiCredentials {
 /// 从 macOS Keychain 读取 Gemini 凭据
 #[cfg(target_os = "macos")]
 fn read_gemini_credentials_from_keychain() -> Option<GeminiCredentials> {
-    let output = std::process::Command::new("security")
+    let output = std::process::Command::new("/usr/bin/security")
         .args([
             "find-generic-password",
             "-s",

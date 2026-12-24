@@ -1,10 +1,24 @@
 use super::*;
 
+fn host_xdg_config_home(home: &Path) -> PathBuf {
+    let is_flatpak = cfg!(target_os = "linux") && Path::new("/.flatpak-info").exists();
+    if !is_flatpak {
+        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
+            let p = PathBuf::from(xdg);
+            if !p.as_os_str().is_empty() && p.is_absolute() {
+                return p;
+            }
+        }
+    }
+    home.join(".config")
+}
+
 /// Additional popular external Agent / IDE global skill directories scanned
 /// during unmanaged skill discovery & import.
 fn external_agent_skill_dirs() -> Vec<(PathBuf, &'static str)> {
     let home = crate::config::get_home_dir();
-    vec![
+    let xdg_cfg = host_xdg_config_home(&home);
+    let mut dirs = vec![
         (home.join(".cursor").join("skills"), "cursor"),
         (
             home.join(".codeium").join("windsurf").join("skills"),
@@ -15,6 +29,7 @@ fn external_agent_skill_dirs() -> Vec<(PathBuf, &'static str)> {
         (home.join(".roo").join("skills"), "roo"),
         (home.join(".trae").join("skills"), "trae"),
         (home.join(".continue").join("skills"), "continue"),
+        (xdg_cfg.join("agents").join("skills"), "xdg-agents"),
         (
             home.join(".config").join("agents").join("skills"),
             "xdg-agents",
@@ -28,8 +43,27 @@ fn external_agent_skill_dirs() -> Vec<(PathBuf, &'static str)> {
         (home.join(".codebuddy").join("skills"), "codebuddy"),
         (home.join(".kilocode").join("skills"), "kilocode"),
         (home.join(".augment").join("skills"), "augment"),
+        (xdg_cfg.join("goose").join("skills"), "goose"),
         (home.join(".config").join("goose").join("skills"), "goose"),
-    ]
+    ];
+
+    #[cfg(target_os = "windows")]
+    if let Some(appdata) = std::env::var_os("APPDATA")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(dirs::data_dir)
+    {
+        dirs.push((
+            appdata
+                .join("Block")
+                .join("goose")
+                .join("config")
+                .join("skills"),
+            "goose",
+        ));
+    }
+
+    dirs
 }
 
 fn collect_unmanaged_scan_sources() -> Vec<(PathBuf, String)> {

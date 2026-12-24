@@ -107,6 +107,7 @@
     "formatSuccess": "Başarıyla biçimlendirildi",
     "formatError": "Biçimlendirme başarısız oldu: {{error}}",
     "copy": "Kopyala",
+    "copied": "Kopyalandı",
     "view": "Görüntüle",
     "back": "Geri",
     "refresh": "Yenile",
@@ -180,7 +181,8 @@
     "show": "API Anahtarını Göster",
     "hide": "API Anahtarını Gizle",
     "copied": "API anahtarı kopyalandı",
-    "copyFailed": "API anahtarı kopyalanamadı"
+    "copyFailed": "API anahtarı kopyalanamadı",
+    "pasteCleaned": "Yapıştırılan API Anahtarı otomatik temizlendi"
   },
   "jsonEditor": {
     "mustBeObject": "Yapılandırma bir dizi veya başka türde değil, JSON nesnesi olmalıdır",
@@ -690,6 +692,12 @@
     "themeSystem": "Sistem",
     "importExport": "SQL İçe/Dışa Aktarma",
     "importExportHint": "Geçiş veya geri yükleme için veritabanı SQL yedeklerini içe veya dışa aktarın (içe aktarma yalnızca Agent Party tarafından dışa aktarılan yedeklemeleri destekler).",
+    "fileDrop": {
+      "title": "SQL yedek dosyasını bırakın",
+      "description": "Yüklemek için bırakın, onaylamak için İçe Aktar düğmesine tıklayın",
+      "onlySql": "Lütfen .sql biçiminde bir yedek dosyası bırakın",
+      "readyToImport": "Yedek dosyası yüklendi. Uygulamak için İçe Aktar düğmesine tıklayın."
+    },
     "exportConfig": "SQL Yedeklemesini Dışa Aktar",
     "selectConfigFile": "SQL Dosyasını Seçin",
     "noFileSelected": "Hiçbir yapılandırma dosyası seçilmedi.",
@@ -1997,7 +2005,16 @@
     "smartPasteApply": "Tanı ve Doldur",
     "smartPasteNoMatch": "Yapıştırılan metinde Base URL, API Anahtarı veya .env alanı algılanamadı.",
     "smartFillApplied": "Bağlantı bilgileri otomatik dolduruldu",
-    "smartPasteQuickBarPlaceholder": "Otomatik doldurmak için API Key, URL veya export komutunu yapıştırın…"
+    "smartPasteQuickBarPlaceholder": "Otomatik doldurmak için API Key, URL veya export komutunu yapıştırın…",
+    "smartPasteBannerTitle": "Akıllı Yapıştırma",
+    "smartPasteBannerHint": "Otomatik doldurmak için ortam değişkeni, JSON veya URL + anahtar yapıştırın",
+    "smartPasteDetectedLabel": "Algılanan:",
+    "smartPasteFields": {
+      "name": "Ad",
+      "baseUrl": "Base URL",
+      "apiKey": "API Anahtarı",
+      "model": "Model"
+    }
   },
   "copilot": {
     "automaticFormat": "Yönlendirme tarafından otomatik seçilir",
@@ -4805,6 +4822,7 @@
     "configDirectory": "Yapılandırma dizini",
     "installAndUpgrade": "Yükleme ve yükseltme",
     "hideFromSidebar": "Kenar çubuğundan gizle",
+    "hiddenFromSidebarToast": "{{name}} kenar çubuğundan gizlendi",
     "providers": "Sağlayıcılar",
     "workspace": "Çalışma alanı",
     "openclawConfig": "Yapılandırma",
@@ -5154,6 +5172,28 @@
     }
   },
   "mcpPage": {
+    "fileDrop": {
+      "title": "MCP yapılandırmasını içe aktarmak için bırakın",
+      "description": ".json, .toml, .yaml dosyaları veya proje klasörü desteklenir"
+    },
+    "smartPaste": {
+      "trigger": "Yapılandırma Yapıştır",
+      "title": "MCP Yapılandırmasını Yapıştır",
+      "description": "Otomatik ayrıştırıp doldurmak için JSON, npx/uvx komutu veya HTTP/SSE URL yapıştırın.",
+      "supportedLabel": "Örnek dene:",
+      "tryExample": "Örnek ekle",
+      "formats": {
+        "json": "JSON Yapılandırma",
+        "command": "npx / uvx Komutu",
+        "url": "HTTP / SSE URL"
+      },
+      "inputLabel": "Yapılandırma veya Komut",
+      "placeholder": "JSON, npx/uvx komutu veya MCP URL buraya yapıştırın ({{shortcut}})…",
+      "detectedSummary": "{{count}} sunucu tanındı ({{format}})",
+      "unnamedServer": "Adsız Sunucu",
+      "continueOne": "Forma Devam Et",
+      "continueMany": "Toplu Eklemeye Devam Et ({{count}})"
+    },
     "checkConnectivity": "Bağlantıyı kontrol et",
     "testConnection": "Bağlantıyı test et",
     "connection": {
@@ -5428,25 +5468,15 @@
         "official": "Official v0.1",
         "github": "GitHub",
         "modelscope": "ModelScope",
-        "docker": "Docker",
-        "smithery": "Smithery",
-        "glama": "Glama",
-        "custom": "Custom v0.1"
+        "docker": "Docker"
       },
       "poweredBy": "Powered by {{source}}",
       "marketSettings": "Market settings",
       "marketSettingsTitle": "Online MCP Market Settings",
-      "marketSettingsDescription": "Configure optional API keys (stored locally only) or a custom MCP Generic Registry v0.1 subregistry.",
+      "marketSettingsDescription": "Configure optional API tokens (stored locally only) to raise rate limits or unlock hosted MCP endpoints.",
       "marketSettingsSaved": "Market settings saved",
-      "configureMarket": "Configure market",
-      "customSubregistryUrl": "Custom v0.1 Subregistry URL",
-      "customSubregistryHeaders": "Custom Subregistry Headers (JSON, optional)",
-      "fillPulseMcpTemplate": "Use PulseMCP template",
-      "glamaKeyRequired": "Glama MCP Directory requires a personal API key (BYOK). Configure your key in Market settings to browse and search Glama.",
-      "customUrlRequired": "Enter any MCP Generic Registry v0.1 compatible subregistry URL (such as PulseMCP or an internal company registry) in Market settings.",
       "detailLoadedOnInstall": "Configuration will be fetched when you click Install.",
-      "resolveFailed": "Failed to fetch server configuration: {{error}}",
-      "viewOnGlama": "View on Glama"
+      "resolveFailed": "Failed to fetch server configuration: {{error}}"
     },
     "importMenu": {
       "trigger": "İçe Aktar",
@@ -5475,6 +5505,10 @@
     }
   },
   "skillsPage": {
+    "fileDrop": {
+      "title": "Skills içe aktarmak için bırakın",
+      "description": "Skill klasörü, .zip arşivi veya SKILL.md dosyası desteklenir"
+    },
     "noun": "Beceriler",
     "helpTitle": "Beceriler nasıl eşitle edilir?",
     "help": "Ana kopya Agent Party klasöründe saklanır. Becerileri ilgili Agent’ın Beceriler sekmesinde etkinleştirin veya devre dışı bırakın. Toplu işlemler için Toplu yönetim bölümünü açın. Claude Desktop ve OpenClaw Skills desteklemez.",
@@ -5616,8 +5650,11 @@
       "skillsmpPlaceholder": "At least 2 characters, press Enter to search SkillsMP",
       "skillsmpHint": "Type at least 2 characters above and press Enter to search SkillsMP (4.5M+ public GitHub skills).",
       "marketError": "Failed to load marketplace",
+      "marketLoading": "{{source}} yükleniyor...",
+      "marketSearching": "{{source}} aranıyor...",
       "wellKnownUrlAria": "Well-Known agent-skills domain or URL",
       "wellKnownLoad": "Discover",
+      "wellKnownLoading": "Well-Known becerileri keşfediliyor...",
       "wellKnownEmptyTitle": "Discover skills via /.well-known/agent-skills/index.json",
       "wellKnownEmptyBody": "Enter any HTTPS domain or index URL above to discover SHA-256 verified skills (Cloudflare RFC 0.2.0).",
       "verifiedBadge": "Verified publisher",
@@ -6674,7 +6711,51 @@
     "groupProvidersForApp": "{{app}} Sağlayıcıları",
     "groupActions": "Hızlı İşlemler",
     "activeBadge": "Aktif",
-    "addProvider": "{{app}} için sağlayıcı ekle"
+    "addProvider": "{{app}} için sağlayıcı ekle",
+    "groupRecent": "Son Kullanılanlar",
+    "groupMcp": "MCP Sunucuları",
+    "groupSkills": "Yüklü Skills",
+    "footer": {
+      "run": "Çalıştır",
+      "terminal": "Terminal",
+      "edit": "Düzenle",
+      "close": "Kapat"
+    }
+  },
+  "smartPaste": {
+    "readClipboard": "Panodan Yapıştır",
+    "clipboardEmpty": "Pano boş",
+    "manualPasteHint": "Kutuya yapıştırmak için {{shortcut}} tuşuna basın"
+  },
+  "batchSelection": {
+    "shiftHint": "Aralık seçmek için Shift+Tık"
+  },
+  "shortcuts": {
+    "title": "Klavye Kısayolları",
+    "description": "Gezinme, işlemler ve toplu seçim için kısayollar",
+    "groups": {
+      "navigation": "Gezinme",
+      "actions": "İşlemler ve Düzenleme",
+      "selectionAndView": "Seçim ve Görünüm"
+    },
+    "items": {
+      "commandPalette": "Komut Paletini Aç",
+      "switchAgent": "Agent 1–9 Arasında Geçiş",
+      "historyBack": "Geri Git",
+      "historyForward": "İleri Git",
+      "toggleSidebar": "Kenar Çubuğunu Aç / Kapat",
+      "openSettings": "Ayarları Aç",
+      "showShortcuts": "Klavye Kısayollarını Göster",
+      "searchList": "Geçerli Listede Ara",
+      "saveChanges": "Değişiklikleri Kaydet",
+      "paletteTerminal": "Seçili Sağlayıcı İçin Terminali Aç",
+      "paletteEdit": "Seçili Sağlayıcıyı Düzenle",
+      "rangeSelect": "Toplu Modda Aralık Seçimi",
+      "selectAll": "Filtrelenen Tüm Öğeleri Seç",
+      "zoomInOut": "Yakınlaştır / Uzaklaştır",
+      "zoomReset": "Yakınlaştırmayı Sıfırla",
+      "closeOrBack": "Kapat / Toplu Moddan Çık"
+    }
   },
   "resourceHub": {
     "subtitle": "Tek yerden yönetin, her Agent formatına derleyip dağıtın",

@@ -366,12 +366,14 @@ fn launch_provider_terminal(launch: &ProviderLaunch, cwd: Option<&Path>) -> Resu
 /// **Security**：`command_line` 会被原样拼进 shell/batch 脚本，调用方必须
 /// 保证它是可信字符串（当前只由后端硬编码调用）。
 pub(crate) fn launch_terminal_running(command_line: &str, label: &str) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
     let temp_dir = std::env::temp_dir();
+    #[cfg(target_os = "windows")]
     let pid = std::process::id();
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     let (script_file, script_content) = {
-        let file = temp_dir.join(format!("agent_party_{}_{}.sh", label, pid));
+        let file = unique_temp_path(&format!("agent_party_{label}"), "sh");
         let path_export = match crate::tool_runtime::environment::cached_login_shell_path() {
             Some(login_path) if !login_path.is_empty() => format!(
                 "export PATH={}:$PATH\n",
@@ -379,9 +381,11 @@ pub(crate) fn launch_terminal_running(command_line: &str, label: &str) -> Result
             ),
             _ => String::new(),
         };
+        let script_path_quoted =
+            crate::tool_runtime::shell::shell_single_quote(&file.to_string_lossy());
         let content = format!(
             r#"#!/usr/bin/env sh
-trap 'rm -f "{script_path}"' EXIT
+trap 'rm -f -- {script_path}' EXIT
 {path_export}echo "[agent-party] Starting: {label}"
 echo ""
 {cmd}
@@ -389,7 +393,7 @@ echo ""
 echo "[agent-party] Command exited. Press Enter to close."
 read -r _
 "#,
-            script_path = file.display(),
+            script_path = script_path_quoted,
             path_export = path_export,
             label = label,
             cmd = command_line,
@@ -421,15 +425,20 @@ read -r _
             _ => launch_macos_terminal_app(&script_file),
         };
 
-        if result.is_err() && terminal != "terminal" {
+        let final_result = if result.is_err() && terminal != "terminal" {
             log::warn!(
                 "首选终端 {} 启动失败，回退到 Terminal.app: {:?}",
                 terminal,
                 result.as_ref().err()
             );
-            return launch_macos_terminal_app(&script_file);
+            launch_macos_terminal_app(&script_file)
+        } else {
+            result
+        };
+        if final_result.is_err() {
+            let _ = std::fs::remove_file(&script_file);
         }
-        result
+        final_result
     }
 
     #[cfg(target_os = "linux")]

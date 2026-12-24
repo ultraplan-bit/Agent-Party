@@ -16,6 +16,7 @@ import { useAppNavigation } from "@/hooks/useAppNavigation";
 import { useProviderWorkspace } from "@/hooks/useProviderWorkspace";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { CommandPalette } from "@/components/shell/CommandPalette";
+import { KeyboardShortcutsDialog } from "@/components/shell/KeyboardShortcutsDialog";
 import {
   AgentPage,
   type OpenClawConfigTab,
@@ -70,17 +71,21 @@ function App() {
   const [currentView, setCurrentView] = useState<View>(readStoredView);
   const startup = useAppStartup(activeApp);
   const workspace = useProviderWorkspace(activeApp, currentView);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const navigation = useAppNavigation({
     activeApp,
     setActiveApp,
     currentView,
     setCurrentView,
     sidebarVisibleApps: startup.sidebarVisibleApps,
+    appOrder: startup.settingsData?.appOrder,
     firstVisibleApp: startup.firstVisibleApp,
     isSettingsPending: startup.isSettingsPending,
     isAvailabilityPending: startup.isAvailabilityPending,
     closeProviderPanels: workspace.closeProviderPanels,
     openAddProvider: workspace.openAddProvider,
+    onToggleShortcuts: () => setShortcutsOpen((open) => !open),
   });
   useAppEvents();
   const appWindowControls = useAppWindowControls(startup.settingsData);
@@ -103,7 +108,6 @@ function App() {
   const [openclawConfigTab, setOpenclawConfigTab] =
     useState<OpenClawConfigTab>("env");
   const [launchDashboardOpen, setLaunchDashboardOpen] = useState(false);
-  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const openHermesWebUI = useOpenHermesWebUI(() =>
     setLaunchDashboardOpen(true),
   );
@@ -174,6 +178,19 @@ function App() {
           visibleApps={startup.sidebarVisibleApps}
           settingsSection={settingsSection}
           onSelectApp={selectApp}
+          onSelectAgentPage={(app, page) => {
+            const navigate = () => {
+              workspace.closeProviderPanels();
+              setActiveApp(app);
+              localStorage.setItem(APP_STORAGE_KEY, app);
+              setCurrentView(page);
+            };
+            if (!navigation.confirmLeave(navigate)) navigate();
+          }}
+          onOpenUsageForApp={(appType) => {
+            navigation.setUsageAppFilter(appType);
+            navigation.openPage("usage");
+          }}
           onSelectPage={openPageFromNav}
           onSelectSettingsSection={(section) => {
             setSettingsSection(section);
@@ -219,6 +236,22 @@ function App() {
           selectApp(activeApp);
           void workspace.switchProvider(provider);
         }}
+        onEditProvider={(provider) => {
+          selectApp(activeApp);
+          workspace.editProviderStore.open(provider, workspace.currentModeView);
+        }}
+        onOpenProviderTerminal={
+          activeApp === "claude" ||
+          activeApp === "codex" ||
+          activeApp === "agy" ||
+          activeApp === "grokbuild" ||
+          activeApp === "copilot"
+            ? (provider) => {
+                selectApp(activeApp);
+                workspace.setTerminalProvider(provider);
+              }
+            : undefined
+        }
         onCreateProvider={() => {
           selectApp(activeApp);
           workspace.openAddProvider(workspace.currentModeView);
@@ -234,6 +267,12 @@ function App() {
         }}
         onSelectPage={openPageFromNav}
         onOpenSettings={navigation.openSettings}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+      />
+
+      <KeyboardShortcutsDialog
+        open={shortcutsOpen}
+        onOpenChange={setShortcutsOpen}
       />
 
       <ProviderOverlays activeApp={activeApp} workspace={workspace} />

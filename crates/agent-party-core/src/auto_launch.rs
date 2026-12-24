@@ -51,12 +51,68 @@ fn get_auto_launch() -> Result<AutoLaunch, AppError> {
 
 /// 启用开机自启
 pub fn enable_auto_launch() -> Result<(), AppError> {
+    #[cfg(target_os = "linux")]
+    ensure_linux_autostart_dir()?;
+
     let auto_launch = get_auto_launch()?;
     auto_launch
         .enable()
         .map_err(|e| AppError::Message(format!("启用开机自启失败: {e}")))?;
+
+    #[cfg(target_os = "linux")]
+    quote_linux_desktop_exec_if_needed("Agent Party");
+
     log::info!("已启用开机自启");
     Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn linux_autostart_dir() -> Option<std::path::PathBuf> {
+    dirs::config_dir().map(|dir| dir.join("autostart"))
+}
+
+#[cfg(target_os = "linux")]
+fn ensure_linux_autostart_dir() -> Result<(), AppError> {
+    if let Some(dir) = linux_autostart_dir() {
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| AppError::Message(format!("创建 autostart 目录失败: {e}")))?;
+    }
+    Ok(())
+}
+
+/// `auto-launch 0.5.0` 生成的 Linux `.desktop` 文件直接拼接 `Exec=<path>` 而不加引号；
+/// 若 AppImage 放在含空格的路径中，freedesktop 解析器会截断命令。此处按需补齐引号。
+#[cfg(target_os = "linux")]
+fn quote_linux_desktop_exec_if_needed(app_name: &str) {
+    let Some(dir) = linux_autostart_dir() else {
+        return;
+    };
+    let desktop_file = dir.join(format!("{app_name}.desktop"));
+    let Ok(content) = std::fs::read_to_string(&desktop_file) else {
+        return;
+    };
+    let mut changed = false;
+    let updated: Vec<String> = content
+        .lines()
+        .map(|line| {
+            if let Some(raw_exec) = line.strip_prefix("Exec=") {
+                let trimmed = raw_exec.trim();
+                if !trimmed.starts_with('"') && trimmed.contains(char::is_whitespace) {
+                    let escaped = trimmed.replace('\\', "\\\\").replace('"', "\\\"");
+                    changed = true;
+                    return format!("Exec=\"{escaped}\"");
+                }
+            }
+            line.to_string()
+        })
+        .collect();
+    if changed {
+        let mut out = updated.join("\n");
+        if content.ends_with('\n') {
+            out.push('\n');
+        }
+        let _ = std::fs::write(&desktop_file, out);
+    }
 }
 
 /// 禁用开机自启

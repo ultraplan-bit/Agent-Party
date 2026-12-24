@@ -75,6 +75,28 @@ export function useAppEvents() {
     };
   }, [queryClient]);
 
+  useTauriEvent("app-select-all", () => {
+    const active = document.activeElement as HTMLElement | null;
+    if (
+      active instanceof HTMLInputElement ||
+      active instanceof HTMLTextAreaElement
+    ) {
+      active.select();
+      return;
+    }
+    if (active?.isContentEditable || active?.closest(".cm-editor")) {
+      document.execCommand?.("selectAll");
+      return;
+    }
+    const customEvent = new CustomEvent("agent-party:select-all", {
+      cancelable: true,
+    });
+    window.dispatchEvent(customEvent);
+    if (!customEvent.defaultPrevented) {
+      document.execCommand?.("selectAll");
+    }
+  });
+
   useTauriEvent("universal-provider-synced", async () => {
     await queryClient.invalidateQueries({ queryKey: ["providers"] });
     await queryClient.invalidateQueries({ queryKey: ["profiles"] });

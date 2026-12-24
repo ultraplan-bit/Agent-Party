@@ -1,7 +1,9 @@
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ListSkeleton } from "@/components/ui/skeleton";
+import { useRangeSelection } from "@/hooks/useRangeSelection";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
 import { SURFACE_CARD_CLASS } from "@/lib/layout";
@@ -32,6 +34,7 @@ export function InstalledSkillsList({
     | "selected"
     | "setSelected"
     | "batchMode"
+    | "setBatchMode"
     | "setUsageId"
     | "fails"
     | "highlightId"
@@ -79,6 +82,7 @@ export function InstalledSkillsList({
     selected,
     setSelected,
     batchMode,
+    setBatchMode,
     setUsageId,
     fails,
     highlightId,
@@ -106,6 +110,21 @@ export function InstalledSkillsList({
     copyName,
     openDirectory,
   } = transfers;
+  const orderedIds = useMemo(
+    () => filteredSkills.map((skill) => skill.id),
+    [filteredSkills],
+  );
+  const { toggleItem } = useRangeSelection({
+    orderedIds,
+    enabled: batchMode,
+    disabled: controlsDisabled,
+    setSelected,
+    onExitBatchMode: () => {
+      if (interactionBlocked) return;
+      setBatchMode(false);
+      setSelected(new Set());
+    },
+  });
   if (isLoading) {
     return <ListSkeleton rows={4} label={t("skills.loading")} />;
   }
@@ -295,13 +314,8 @@ export function InstalledSkillsList({
                     ? `${skill.repoOwner}/${skill.repoName}`
                     : t("skillsPage.source.local")
                 }
-                onPick={(checked) =>
-                  setSelected((prev) => {
-                    const next = new Set(prev);
-                    if (checked) next.add(skill.id);
-                    else next.delete(skill.id);
-                    return next;
-                  })
+                onPick={(checked, shiftKey) =>
+                  toggleItem(skill.id, checked, shiftKey)
                 }
                 onToggleAgent={
                   agentApp

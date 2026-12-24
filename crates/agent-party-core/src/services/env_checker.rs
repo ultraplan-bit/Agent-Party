@@ -110,27 +110,69 @@ fn check_system_env(keywords: &[EnvKeyword]) -> Result<Vec<EnvConflict>, String>
 fn check_shell_configs(keywords: &[EnvKeyword]) -> Result<Vec<EnvConflict>, String> {
     let mut conflicts = Vec::new();
 
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
-    let config_files = vec![
-        format!("{}/.bashrc", home),
-        format!("{}/.bash_profile", home),
-        format!("{}/.zshrc", home),
-        format!("{}/.zprofile", home),
-        format!("{}/.profile", home),
-        "/etc/profile".to_string(),
-        "/etc/bashrc".to_string(),
+    let home = crate::config::get_home_dir();
+    let config_files: Vec<(std::path::PathBuf, bool)> = vec![
+        (home.join(".bashrc"), false),
+        (home.join(".bash_profile"), false),
+        (home.join(".zshrc"), false),
+        (home.join(".zprofile"), false),
+        (home.join(".zshenv"), false),
+        (home.join(".profile"), false),
+        (home.join(".config").join("fish").join("config.fish"), true),
+        (std::path::PathBuf::from("/etc/profile"), false),
+        (std::path::PathBuf::from("/etc/bashrc"), false),
+        (std::path::PathBuf::from("/etc/bash.bashrc"), false),
     ];
 
-    for file_path in config_files {
+    for (file_path, is_fish) in config_files {
         if let Ok(content) = fs::read_to_string(&file_path) {
-            // Parse lines for export statements
+            let display_path = file_path.display().to_string();
             for (line_num, line) in content.lines().enumerate() {
                 let trimmed = line.trim();
+                if trimmed.is_empty() || trimmed.starts_with('#') {
+                    continue;
+                }
+
+                if is_fish {
+                    // Match fish: `set -gx VAR value` / `set -x VAR value`
+                    let mut parts = trimmed.split_whitespace();
+                    if parts.next() == Some("set") {
+                        let mut saw_export = false;
+                        let mut var_name: Option<&str> = None;
+                        let mut value_parts: Vec<&str> = Vec::new();
+                        for token in parts {
+                            if var_name.is_none() && token.starts_with('-') {
+                                if token.contains('x') {
+                                    saw_export = true;
+                                }
+                                continue;
+                            }
+                            if var_name.is_none() {
+                                var_name = Some(token);
+                            } else {
+                                value_parts.push(token);
+                            }
+                        }
+                        if let Some(name) = var_name.filter(|_| saw_export) {
+                            if matches_env_keyword(name, keywords) {
+                                let value = value_parts.join(" ");
+                                conflicts.push(EnvConflict {
+                                    var_name: name.to_string(),
+                                    var_value: value
+                                        .trim_matches('"')
+                                        .trim_matches('\'')
+                                        .to_string(),
+                                    source_type: "file".to_string(),
+                                    source_path: format!("{}:{}", display_path, line_num + 1),
+                                });
+                            }
+                        }
+                    }
+                    continue;
+                }
 
                 // Match patterns like: export VAR=value or VAR=value
-                if trimmed.starts_with("export ")
-                    || (!trimmed.starts_with('#') && trimmed.contains('='))
-                {
+                if trimmed.starts_with("export ") || trimmed.contains('=') {
                     let export_line = trimmed.strip_prefix("export ").unwrap_or(trimmed);
 
                     if let Some(eq_pos) = export_line.find('=') {
@@ -146,7 +188,7 @@ fn check_shell_configs(keywords: &[EnvKeyword]) -> Result<Vec<EnvConflict>, Stri
                                     .trim_matches('\'')
                                     .to_string(),
                                 source_type: "file".to_string(),
-                                source_path: format!("{}:{}", file_path, line_num + 1),
+                                source_path: format!("{}:{}", display_path, line_num + 1),
                             });
                         }
                     }

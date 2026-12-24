@@ -264,9 +264,11 @@ fn generated_js_plugins_pass_node_syntax_check() {
 
 #[test]
 fn path_to_file_url_handles_unc_and_drive_colons() {
-    let unc =
-        state::path_to_file_url(Path::new(r"\\?\UNC\wsl.localhost\Ubuntu\home\a.js")).unwrap();
-    assert_eq!(unc, "file://wsl.localhost/Ubuntu/home/a.js");
+    if cfg!(windows) {
+        let unc =
+            state::path_to_file_url(Path::new(r"\\?\UNC\wsl.localhost\Ubuntu\home\a.js")).unwrap();
+        assert_eq!(unc, "file://wsl.localhost/Ubuntu/home/a.js");
+    }
 
     let unix_colon = state::path_to_file_url(Path::new("/tmp/a:b/test.js")).unwrap();
     if cfg!(not(windows)) {

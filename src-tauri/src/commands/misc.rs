@@ -6,9 +6,9 @@ use crate::tool_runtime::discovery::{
     claude_npm_placeholder_binary, claude_npm_placeholder_diagnostic,
 };
 #[cfg(not(target_os = "windows"))]
-use crate::tool_runtime::environment::login_shell_path;
-#[cfg(not(target_os = "windows"))]
-use crate::tool_runtime::environment::merge_path_segments;
+use crate::tool_runtime::environment::{
+    cached_login_shell_path, merge_path_segments, scrub_appimage_env, scrub_appimage_path_list,
+};
 #[cfg(all(test, target_os = "windows"))]
 use crate::tool_runtime::environment::merge_path_segments_win;
 #[cfg(target_os = "windows")]
@@ -99,6 +99,64 @@ pub async fn copy_text_to_clipboard(text: String) -> Result<bool, String> {
         clipboard
             .set_text(text)
             .map_err(|e| format!("写入系统剪贴板失败: {e}"))?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| format!("剪贴板任务执行失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn read_text_from_clipboard() -> Result<Option<String>, String> {
+    tokio::task::spawn_blocking(move || {
+        let mut clipboard =
+            arboard::Clipboard::new().map_err(|e| format!("访问系统剪贴板失败: {e}"))?;
+        match clipboard.get_text() {
+            Ok(text) => Ok(Some(text)),
+            Err(arboard::Error::ContentNotAvailable) => Ok(None),
+            Err(e) => Err(format!("读取系统剪贴板失败: {e}")),
+        }
+    })
+    .await
+    .map_err(|e| format!("剪贴板任务执行失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn copy_image_rgba_to_clipboard(
+    width: usize,
+    height: usize,
+    rgba_base64: String,
+) -> Result<bool, String> {
+    use base64::Engine as _;
+
+    if width == 0 || height == 0 {
+        return Err("无效的图片尺寸".to_string());
+    }
+    let expected_len = width
+        .checked_mul(height)
+        .and_then(|pixels| pixels.checked_mul(4))
+        .ok_or_else(|| "图片尺寸溢出".to_string())?;
+    // 防止异常大图占满内存（约 64 MiB RGBA 上限）
+    if expected_len > 64 * 1024 * 1024 {
+        return Err("图片尺寸超出剪贴板写入上限".to_string());
+    }
+
+    tokio::task::spawn_blocking(move || {
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(rgba_base64)
+            .map_err(|e| format!("解码图片像素数据失败: {e}"))?;
+        if bytes.len() != expected_len {
+            return Err("图片像素长度与宽高不匹配".to_string());
+        }
+        let mut clipboard =
+            arboard::Clipboard::new().map_err(|e| format!("访问系统剪贴板失败: {e}"))?;
+        let image = arboard::ImageData {
+            width,
+            height,
+            bytes: std::borrow::Cow::Owned(bytes),
+        };
+        clipboard
+            .set_image(image)
+            .map_err(|e| format!("写入图片到系统剪贴板失败: {e}"))?;
         Ok(true)
     })
     .await
@@ -538,12 +596,15 @@ fn execute_tool_lifecycle_silently(
     // command_line 是 bash 风格脚本（含 `set -e` 与多行命令）；强制用 bash 执行，
     // 避免用户默认 shell 为 fish/zsh 时 `set -e` 等语义不一致。
     let mut cmd = Command::new("bash");
+    scrub_appimage_env(&mut cmd);
     cmd.arg("-c").arg(command_line);
     // GUI App 继承的是 launchd 的窄 PATH，而锚定探测用的是登录 shell —— 见
-    // `login_shell_path` doc。命令自身用绝对路径不受影响，但工具**内部** spawn 的
-    // npm/node 等子进程、以及 install 链里裸的 npm fallback 都需要真实 PATH。
-    if let Some(login_path) = login_shell_path(None) {
-        let inherited = std::env::var("PATH").unwrap_or_default();
+    // `cached_login_shell_path` doc（带 10 秒超时，避免卡死的 rc 锁死全局生命周期锁）。
+    if let Some(login_path) = cached_login_shell_path() {
+        let inherited = std::env::var_os("PATH")
+            .and_then(|v| scrub_appimage_path_list(&v))
+            .map(|v| v.to_string_lossy().into_owned())
+            .unwrap_or_default();
         cmd.env("PATH", merge_path_segments(&login_path, &inherited));
     }
     apply_lifecycle_proxy_env(

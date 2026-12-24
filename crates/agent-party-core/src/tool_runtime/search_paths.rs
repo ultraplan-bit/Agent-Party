@@ -1,5 +1,7 @@
 //! 原生安装与包管理器的工具搜索目录。
 
+#[cfg(not(target_os = "windows"))]
+use super::environment::cached_login_shell_path;
 use super::environment::effective_path_os;
 use indexmap::IndexSet;
 use std::path::{Path, PathBuf};
@@ -157,7 +159,9 @@ fn extend_windows_cli_manager_search_paths(paths: &mut IndexSet<std::path::PathB
 
     if !home.as_os_str().is_empty() {
         push_unique_path(paths, home.join("scoop").join("shims"));
+        push_unique_path(paths, home.join(".bun").join("bin"));
     }
+    push_env_child_dir(paths, std::env::var_os("BUN_INSTALL"), "bin");
 
     if let Some(local_data) = dirs::data_local_dir() {
         push_unique_path(paths, local_data.join("pnpm"));
@@ -169,6 +173,67 @@ fn extend_windows_cli_manager_search_paths(paths: &mut IndexSet<std::path::PathB
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::PathBuf::from("C:\\ProgramData"));
     push_unique_path(paths, program_data.join("scoop").join("shims"));
+}
+
+#[cfg(not(target_os = "windows"))]
+fn extend_unix_cli_manager_search_paths(paths: &mut IndexSet<std::path::PathBuf>, home: &Path) {
+    push_env_single_dir(paths, std::env::var_os("PNPM_HOME"));
+    push_env_child_dir(paths, std::env::var_os("BUN_INSTALL"), "bin");
+    push_env_child_dir(paths, std::env::var_os("VOLTA_HOME"), "bin");
+
+    if !home.as_os_str().is_empty() {
+        push_unique_path(paths, home.join(".bun").join("bin"));
+        push_unique_path(paths, home.join(".pnpm-global").join("bin"));
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        if !home.as_os_str().is_empty() {
+            push_unique_path(paths, home.join("Library").join("pnpm"));
+            extend_existing_child_search_paths(
+                paths,
+                &home.join("Library").join("Caches").join("fnm_multishells"),
+                Some("bin"),
+            );
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let xdg_data_home = std::env::var_os("XDG_DATA_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .or_else(|| {
+                (!home.as_os_str().is_empty()).then(|| home.join(".local").join("share"))
+            });
+        if let Some(data_home) = xdg_data_home {
+            push_unique_path(paths, data_home.join("pnpm"));
+        }
+        if let Some(runtime_dir) = std::env::var_os("XDG_RUNTIME_DIR")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+        {
+            extend_existing_child_search_paths(
+                paths,
+                &runtime_dir.join("fnm_multishells"),
+                Some("bin"),
+            );
+        }
+    }
+
+    // fnm 默认别名目录（Unix 上二进制位于 aliases/default/bin）
+    let fnm_data_dir = dirs::data_dir();
+    for alias_dir in fnm_default_alias_dir_candidates(
+        std::env::var_os("FNM_DIR"),
+        home,
+        fnm_data_dir,
+    ) {
+        let bin_dir = alias_dir.join("bin");
+        if bin_dir.exists() {
+            push_unique_path(paths, bin_dir);
+        }
+    }
 }
 
 /// OpenCode install.sh 路径优先级（见 https://github.com/anomalyco/opencode README）:
@@ -422,6 +487,9 @@ pub fn build_tool_search_paths(tool: &str) -> Vec<std::path::PathBuf> {
         extend_windows_cli_manager_search_paths(&mut search_paths, &home);
     }
 
+    #[cfg(not(target_os = "windows"))]
+    extend_unix_cli_manager_search_paths(&mut search_paths, &home);
+
     let fnm_base = home.join(".local/state/fnm_multishells");
     if fnm_base.exists() {
         if let Ok(entries) = std::fs::read_dir(&fnm_base) {
@@ -457,6 +525,11 @@ pub fn build_tool_search_paths(tool: &str) -> Vec<std::path::PathBuf> {
         for path in extra_paths {
             push_unique_path(&mut search_paths, path);
         }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    if let Some(login_path) = cached_login_shell_path() {
+        extend_from_cli_path_env(&mut search_paths, Some(std::ffi::OsString::from(login_path)));
     }
 
     let path_env = effective_path_os();

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { exit } from "@tauri-apps/plugin-process";
 import {
   Database,
@@ -14,7 +15,12 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WindowControls } from "@/components/shell/WindowControls";
-import { DRAG_REGION_ATTR, DRAG_REGION_STYLE, isWindows } from "@/lib/platform";
+import {
+  DRAG_REGION_ATTR,
+  DRAG_REGION_STYLE,
+  isLinux,
+  isWindows,
+} from "@/lib/platform";
 
 const RELEASES_URL = "https://github.com/ultraplan-bit/cc-switch/releases";
 
@@ -54,7 +60,28 @@ export function DatabaseUpgrade({ payload }: DatabaseUpgradeProps) {
   const [availableVersion, setAvailableVersion] = useState<string | null>(null);
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showWindowControls, setShowWindowControls] = useState<boolean>(
+    () =>
+      isWindows() ||
+      (isLinux() && document.body.dataset.appWindowControls === "true"),
+  );
   const unlistenRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (!isLinux()) return;
+    let active = true;
+    void getCurrentWindow()
+      .isDecorated()
+      .then((decorated) => {
+        if (active && !decorated) {
+          setShowWindowControls(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const dbVersion = payload.db_version;
   const supportedVersion = payload.supported_version;
@@ -138,11 +165,13 @@ export function DatabaseUpgrade({ payload }: DatabaseUpgradeProps) {
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-surface p-6 text-fg-1">
       <div
-        {...DRAG_REGION_ATTR}
+        {...(showWindowControls
+          ? { "data-tauri-drag-region": true }
+          : DRAG_REGION_ATTR)}
         style={DRAG_REGION_STYLE as React.CSSProperties}
         className="fixed inset-x-0 top-0 flex h-[52px] items-center justify-end px-4"
       >
-        {isWindows() && <WindowControls />}
+        {showWindowControls && <WindowControls />}
       </div>
       <div className="w-full max-w-lg space-y-5 rounded-2xl border border-border/60 bg-surface p-7 shadow-xl">
         <div className="flex items-start gap-4">

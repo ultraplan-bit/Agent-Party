@@ -315,13 +315,29 @@ pub(crate) fn build_async_cli_command(
 
     #[cfg(not(target_os = "windows"))]
     let mut cmd = {
-        use crate::tool_runtime::environment::{cached_login_shell_path, merge_path_segments};
+        use crate::tool_runtime::environment::{
+            cached_login_shell_path, merge_path_segments, scrub_appimage_env,
+        };
 
         let mut c = Command::new(tool_path);
         c.args(args);
-        let current = std::env::var("PATH").unwrap_or_default();
-        if let Some(login_path) = cached_login_shell_path() {
-            c.env("PATH", merge_path_segments(&login_path, &current));
+        scrub_appimage_env(c.as_std_mut());
+        let current = std::env::var_os("PATH")
+            .and_then(|v| crate::tool_runtime::environment::scrub_appimage_path_list(&v))
+            .map(|v| v.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let base_path = match cached_login_shell_path() {
+            Some(login_path) => merge_path_segments(&login_path, &current),
+            None => current,
+        };
+        let effective_path = tool_path
+            .parent()
+            .and_then(|dir| dir.to_str())
+            .filter(|dir| !dir.is_empty())
+            .map(|dir| merge_path_segments(dir, &base_path))
+            .unwrap_or(base_path);
+        if !effective_path.is_empty() {
+            c.env("PATH", effective_path);
         }
         c
     };

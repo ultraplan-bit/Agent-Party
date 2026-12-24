@@ -25,6 +25,7 @@ const m = vi.hoisted(() => ({
   installed: [] as InstalledSkill[],
   repos: [] as SkillRepo[],
   popularSkillsSh: undefined as SkillsShPopularResult | undefined,
+  marketLoading: false,
 }));
 
 // 同一个 query 返回同一个对象，否则 useEffect([skillsShResult]) 会无限 setState
@@ -90,8 +91,8 @@ vi.mock("@/hooks/useSkills", () => ({
   useInstallMarketplaceSkill: () => ({ mutateAsync: m.install }),
   useSearchSkillMarketplace: () => ({
     data: undefined,
-    isLoading: false,
-    isFetching: false,
+    isLoading: m.marketLoading,
+    isFetching: m.marketLoading,
     isPlaceholderData: false,
     isError: false,
     error: null,
@@ -191,6 +192,7 @@ describe("SkillsPage (Discover)", () => {
     m.installed = [];
     m.repos = [];
     m.popularSkillsSh = undefined;
+    m.marketLoading = false;
     searchCache.clear();
   });
 
@@ -307,6 +309,31 @@ describe("SkillsPage (Discover)", () => {
       "x1{Enter}",
     );
     expect(screen.getByText("skills.skillssh.loading")).toBeInTheDocument();
+  });
+
+  it("shows source-specific loading labels for external marketplaces and Well-Known", async () => {
+    m.marketLoading = true;
+    renderPage();
+
+    await userEvent.click(screen.getByRole("button", { name: "ClawHub" }));
+    expect(screen.getByText("Loading ClawHub...")).toBeInTheDocument();
+    expect(
+      screen.queryByText("skills.skillssh.loading"),
+    ).not.toBeInTheDocument();
+
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "skillsPage.discover.searchAria" }),
+      "agent{Enter}",
+    );
+    expect(screen.getByText("Searching ClawHub...")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Well-Known" }));
+    expect(
+      screen.getByText("Discovering Well-Known skills..."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("skills.skillssh.loading"),
+    ).not.toBeInTheDocument();
   });
 
   it("stays on repositories when they return no skills, so a retry is possible", () => {

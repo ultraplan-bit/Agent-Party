@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { HoverTip } from "@/components/ui/hover-tip";
+import { copyImageRgbaToClipboard } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { useReaderT } from "./i18n";
@@ -26,35 +27,84 @@ export interface SessionImageLightboxProps {
   mediaType?: string;
 }
 
+const bytesToBase64 = (bytes: Uint8Array): string => {
+  const chunkSize = 0x8000;
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    parts.push(String.fromCharCode(...bytes.subarray(i, i + chunkSize)));
+  }
+  return btoa(parts.join(""));
+};
+
+const copyImageViaNative = async (url: string): Promise<void> => {
+  const blob = await fetch(url).then((response) => response.blob());
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("2d context unavailable");
+    ctx.drawImage(bitmap, 0, 0);
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const rgbaBase64 = bytesToBase64(
+      new Uint8Array(
+        imageData.data.buffer,
+        imageData.data.byteOffset,
+        imageData.data.byteLength,
+      ),
+    );
+    await copyImageRgbaToClipboard(canvas.width, canvas.height, rgbaBase64);
+  } finally {
+    bitmap.close?.();
+  }
+};
+
 /**
  * 写剪贴板：浏览器普遍只收 image/png，其他格式先经 canvas 转一次。
  * 把异步转码封装进 Promise<Blob> 后同步传入 ClipboardItem，避免 Safari/WKWebView
- * 在 await 之后丢失用户点击手势上下文而抛出 NotAllowedError。
+ * 在 await 之后丢失用户点击手势上下文而抛出 NotAllowedError；若 Web Clipboard API
+ * 不可用或被拒（如旧版 WebKitGTK / 受限 Wayland），回退到 Tauri 原生剪贴板命令。
  */
 const copyImage = async (url: string) => {
-  const pngPromise = (async (): Promise<Blob> => {
-    const blob = await fetch(url).then((response) => response.blob());
-    if (blob.type === "image/png") return blob;
-    const bitmap = await createImageBitmap(blob);
+  if (
+    typeof ClipboardItem !== "undefined" &&
+    typeof navigator !== "undefined" &&
+    navigator.clipboard &&
+    typeof navigator.clipboard.write === "function"
+  ) {
     try {
-      const canvas = document.createElement("canvas");
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
-      return await new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob(
-          (result) => (result ? resolve(result) : reject(new Error("toBlob"))),
-          "image/png",
-        ),
-      );
-    } finally {
-      bitmap.close?.();
-    }
-  })();
+      const pngPromise = (async (): Promise<Blob> => {
+        const blob = await fetch(url).then((response) => response.blob());
+        if (blob.type === "image/png") return blob;
+        const bitmap = await createImageBitmap(blob);
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+          canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
+          return await new Promise<Blob>((resolve, reject) =>
+            canvas.toBlob(
+              (result) =>
+                result ? resolve(result) : reject(new Error("toBlob")),
+              "image/png",
+            ),
+          );
+        } finally {
+          bitmap.close?.();
+        }
+      })();
 
-  await navigator.clipboard.write([
-    new ClipboardItem({ "image/png": pngPromise }),
-  ]);
+      await navigator.clipboard.write([
+        new ClipboardItem({ "image/png": pngPromise }),
+      ]);
+      return;
+    } catch {
+      // 回退到原生剪贴板写入
+    }
+  }
+
+  await copyImageViaNative(url);
 };
 
 /**

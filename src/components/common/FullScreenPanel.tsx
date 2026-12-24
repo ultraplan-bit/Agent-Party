@@ -365,7 +365,12 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
                 />
               )}
 
-              <div className="min-h-0 flex-1 overflow-y-auto scroll-stable">
+              <div
+                className={cn(
+                  "min-h-0 overflow-y-auto scroll-stable",
+                  isDialog ? "flex-auto" : "flex-1",
+                )}
+              >
                 <div
                   className={cn("w-full space-y-6 px-6 py-6", contentClassName)}
                   {...unsavedChangesHandlers}

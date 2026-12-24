@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { SearchField } from "@/components/ui/search-field";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
 import type { AppId } from "@/lib/api";
+import { readClipboardText } from "@/lib/clipboard";
+import { isMac, isPrimaryMod } from "@/lib/platform";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type {
@@ -121,6 +123,7 @@ export function PresetPicker({
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+  const smartPasteInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => searchRef.current?.focus());
@@ -131,7 +134,7 @@ export function PresetPicker({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (
-        (event.ctrlKey || event.metaKey) &&
+        isPrimaryMod(event) &&
         !event.altKey &&
         event.key.toLowerCase() === "f"
       ) {
@@ -297,12 +300,13 @@ export function PresetPicker({
           )}
         </div>
         {onSmartFill && !pasteOpen && (
-          <div className="flex items-center gap-2 rounded-panel border border-action-border/55 bg-action-soft/35 px-3 py-2">
+          <div className="flex items-center gap-2 rounded-panel border border-action-border bg-action-soft px-3 py-2">
             <Sparkles
               className="h-3.5 w-3.5 shrink-0 text-action-text"
               aria-hidden="true"
             />
             <Input
+              ref={smartPasteInputRef}
               value={pasteText}
               onChange={(event) => setPasteText(event.target.value)}
               onPaste={(event) => {
@@ -325,6 +329,34 @@ export function PresetPicker({
               placeholder={t("providerForm.smartPasteQuickBarPlaceholder")}
               className="h-control-sm border-transparent bg-transparent px-1 text-caption shadow-none focus:border-transparent focus:ring-0"
             />
+            <Button
+              type="button"
+              variant="neutral"
+              size="compact"
+              onClick={() => {
+                void (async () => {
+                  const clip = await readClipboardText();
+                  if (clip === null) {
+                    smartPasteInputRef.current?.focus();
+                    const shortcut = isMac() ? "⌘V" : "Ctrl+V";
+                    toast.info(t("smartPaste.manualPasteHint", { shortcut }), {
+                      closeButton: true,
+                    });
+                    return;
+                  }
+                  if (!clip.trim()) {
+                    toast.info(t("smartPaste.clipboardEmpty"), {
+                      closeButton: true,
+                    });
+                    return;
+                  }
+                  handleSmartPasteApply(clip);
+                })();
+              }}
+            >
+              <ClipboardPaste className="h-3.5 w-3.5" strokeWidth={1.75} />
+              {t("smartPaste.readClipboard")}
+            </Button>
             {pasteText.trim() && (
               <Button
                 type="button"

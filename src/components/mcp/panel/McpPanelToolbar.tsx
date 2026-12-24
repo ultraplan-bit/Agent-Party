@@ -1,7 +1,8 @@
 import { useTranslation } from "react-i18next";
-import { Activity, Plus, Tag } from "lucide-react";
+import { Activity, ClipboardPaste, Plus, Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { FloatingBatchBar } from "@/components/ui/floating-batch-bar";
 import { Notice, NoticeSlot } from "@/components/ui/notice";
 import {
   Select,
@@ -58,6 +59,7 @@ export function McpPanelToolbar({
     | "handleBulk"
     | "handleTagBulk"
     | "openAdd"
+    | "openSmartPaste"
     | "handleImport"
     | "handleImportFromFile"
     | "handleImportFromFolder"
@@ -97,6 +99,7 @@ export function McpPanelToolbar({
     handleBulk,
     handleTagBulk,
     openAdd,
+    openSmartPaste,
     handleImport,
     handleImportFromFile,
     handleImportFromFolder,
@@ -165,6 +168,16 @@ export function McpPanelToolbar({
                 >
                   <Activity className="h-3.5 w-3.5" strokeWidth={2} />
                   {t("mcpPage.checkConnectivity")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="compact"
+                  disabled={controlsDisabled}
+                  onClick={() => openSmartPaste()}
+                >
+                  <ClipboardPaste className="h-3.5 w-3.5" strokeWidth={2} />
+                  {t("mcpPage.smartPaste.trigger")}
                 </Button>
                 <McpImportMenu
                   size="compact"
@@ -240,107 +253,122 @@ export function McpPanelToolbar({
         </p>
       )}
 
-      {showList && batchMode && (
-        <div className="mx-6 mb-2 flex shrink-0 flex-wrap items-center gap-3 rounded-control border border-border bg-subtle px-4 py-2.5">
-          <label className="flex cursor-pointer items-center gap-2 text-caption">
-            <Checkbox
-              aria-label={t("resourceUsage.selectAll")}
-              checked={
-                filteredServerEntries.length > 0 &&
-                visibleSelected === filteredServerEntries.length
-                  ? true
-                  : visibleSelected > 0
-                    ? "indeterminate"
-                    : false
-              }
-              disabled={controlsDisabled || filteredServerEntries.length === 0}
-              onCheckedChange={(checked) => {
-                setSelected((current) => {
-                  const next = new Set(current);
-                  for (const [id] of filteredServerEntries) {
-                    if (checked) next.add(id);
-                    else next.delete(id);
-                  }
-                  return next;
-                });
-              }}
-            />
-            {t("resourceUsage.selectedCount", {
-              count: selectedEntries.length,
-            })}
-          </label>
-          {!libraryOnly && (
-            <>
-              {!agentApp && (
-                <Select
-                  value={selectedApp ?? undefined}
-                  disabled={controlsDisabled || appIds.length === 0}
-                  onValueChange={(value) =>
-                    setBatchApp(value as AppIdWith<"mcp">)
-                  }
-                >
-                  <SelectTrigger
-                    size="sm"
-                    aria-label={t("resourceUsage.globalTarget")}
-                    className="w-auto min-w-[130px] max-w-full"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {appIds.map((app) => (
-                      <SelectItem key={app} value={app}>
-                        {APP_DISPLAY_NAME[app]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-              <Button
-                type="button"
-                variant="neutral"
-                size="compact"
-                disabled={
-                  controlsDisabled ||
-                  !effectiveBatchApp ||
-                  selectedEntries.length === 0
+      <FloatingBatchBar
+        visible={showList && batchMode}
+        label={t("resourceUsage.selectedCount", {
+          count: selectedEntries.length,
+        })}
+        hint={t("batchSelection.shiftHint")}
+      >
+        <label className="flex cursor-pointer items-center gap-2 pe-1 text-caption">
+          <Checkbox
+            aria-label={t("resourceUsage.selectAll")}
+            checked={
+              filteredServerEntries.length > 0 &&
+              visibleSelected === filteredServerEntries.length
+                ? true
+                : visibleSelected > 0
+                  ? "indeterminate"
+                  : false
+            }
+            disabled={controlsDisabled || filteredServerEntries.length === 0}
+            onCheckedChange={(checked) => {
+              setSelected((current) => {
+                const next = new Set(current);
+                for (const [id] of filteredServerEntries) {
+                  if (checked) next.add(id);
+                  else next.delete(id);
                 }
-                onClick={() =>
-                  effectiveBatchApp && void handleBulk(effectiveBatchApp, true)
-                }
-              >
-                {t("resourceUsage.enableGlobal")}
-              </Button>
-              <Button
-                type="button"
-                variant="quiet"
-                size="compact"
-                disabled={
-                  controlsDisabled ||
-                  !effectiveBatchApp ||
-                  selectedEntries.length === 0
-                }
-                onClick={() =>
-                  effectiveBatchApp && void handleBulk(effectiveBatchApp, false)
-                }
-              >
-                {t("resourceUsage.disableGlobal")}
-              </Button>
-            </>
-          )}
-          <Button
-            type="button"
-            variant="quiet"
-            size="compact"
-            disabled={controlsDisabled || selectedEntries.length === 0}
-            onClick={() => {
-              if (!interactionBlocked) setBatchTagsOpen(true);
+                return next;
+              });
             }}
-          >
-            <Tag className="h-3.5 w-3.5" aria-hidden="true" />
-            {t("resourceTags.batchManage")}
-          </Button>
-        </div>
-      )}
+          />
+          {t("resourceUsage.selectAll")}
+        </label>
+        {!libraryOnly && (
+          <>
+            {!agentApp && (
+              <Select
+                value={selectedApp ?? undefined}
+                disabled={controlsDisabled || appIds.length === 0}
+                onValueChange={(value) =>
+                  setBatchApp(value as AppIdWith<"mcp">)
+                }
+              >
+                <SelectTrigger
+                  size="sm"
+                  aria-label={t("resourceUsage.globalTarget")}
+                  className="w-auto min-w-[130px] max-w-full"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {appIds.map((app) => (
+                    <SelectItem key={app} value={app}>
+                      {APP_DISPLAY_NAME[app]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <Button
+              type="button"
+              variant="neutral"
+              size="compact"
+              disabled={
+                controlsDisabled ||
+                !effectiveBatchApp ||
+                selectedEntries.length === 0
+              }
+              onClick={() =>
+                effectiveBatchApp && void handleBulk(effectiveBatchApp, true)
+              }
+            >
+              {t("resourceUsage.enableGlobal")}
+            </Button>
+            <Button
+              type="button"
+              variant="quiet"
+              size="compact"
+              disabled={
+                controlsDisabled ||
+                !effectiveBatchApp ||
+                selectedEntries.length === 0
+              }
+              onClick={() =>
+                effectiveBatchApp && void handleBulk(effectiveBatchApp, false)
+              }
+            >
+              {t("resourceUsage.disableGlobal")}
+            </Button>
+          </>
+        )}
+        <Button
+          type="button"
+          variant="quiet"
+          size="compact"
+          disabled={controlsDisabled || selectedEntries.length === 0}
+          onClick={() => {
+            if (!interactionBlocked) setBatchTagsOpen(true);
+          }}
+        >
+          <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+          {t("resourceTags.batchManage")}
+        </Button>
+        <Button
+          type="button"
+          variant="quiet"
+          size="compact"
+          className="text-fg-2"
+          onClick={() => {
+            if (interactionBlocked) return;
+            setBatchMode(false);
+            setSelected(new Set());
+          }}
+        >
+          {t("common.cancel")}
+        </Button>
+      </FloatingBatchBar>
 
       <NoticeSlot className={cn(failedApps.size > 0 && "px-6 pb-3")}>
         {Array.from(failedApps.entries()).map(([app, error]) => (

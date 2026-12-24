@@ -31,6 +31,8 @@ export interface McpFormModalProps {
   initialData?: McpServer;
   /** 从「发现」市场一键填表安装时传入的结构化条目 */
   initialPreset?: McpCatalogEntry;
+  /** 从可视化「粘贴配置」弹窗传入的待解析文本（打开即自动填入表单或批量预览） */
+  initialPasteText?: string;
   /** 现有全部服务器（查重、批量覆盖用） */
   existingServers?: Record<string, McpServer>;
   /** 在单个 Agent 页签内打开时传入：用于关联该 Agent 的配置方案选择 */

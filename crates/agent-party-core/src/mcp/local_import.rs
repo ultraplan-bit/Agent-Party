@@ -482,12 +482,30 @@ pub fn parse_mcp_file(
         containers
     };
 
+    // Continue-style array containers (`mcpServers: [...]` in YAML, or
+    // `experimental.modelContextProtocolServers: [...]` in JSON).
+    let extracted_arrays: Vec<(&[Value], &str)> = {
+        let mut arrays = Vec::new();
+        if let Some(arr) = root.get("mcpServers").and_then(Value::as_array) {
+            arrays.push((arr.as_slice(), "continue"));
+        }
+        if let Some(arr) = root
+            .get("experimental")
+            .and_then(Value::as_object)
+            .and_then(|exp| exp.get("modelContextProtocolServers"))
+            .and_then(Value::as_array)
+        {
+            arrays.push((arr.as_slice(), "continue"));
+        }
+        arrays
+    };
+
     let mut results = Vec::new();
     let mut warnings = Vec::new();
     let mut seen_in_file = HashSet::new();
     let source_path = path.display().to_string();
 
-    if !extracted.is_empty() {
+    if !extracted.is_empty() || !extracted_arrays.is_empty() {
         for (map, format) in extracted {
             for (id, raw_spec) in map {
                 if id.trim().is_empty() || crate::codex_config::is_codex_unmanaged_mcp_server(id) {
@@ -506,6 +524,43 @@ pub fn parse_mcp_file(
                                 source_path: source_path.clone(),
                                 format: format.to_string(),
                                 exists: existing_ids.contains(id),
+                                disabled_in_source,
+                            });
+                        }
+                    }
+                    Err(err) => {
+                        warnings.push(format!("{source_label} · {id}: {err}"));
+                    }
+                }
+            }
+        }
+        for (arr, format) in extracted_arrays {
+            for (idx, item) in arr.iter().enumerate() {
+                let Some(item_obj) = item.as_object() else {
+                    continue;
+                };
+                let id = item_obj
+                    .get("name")
+                    .or_else(|| item_obj.get("id"))
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| format!("{}-{}", fallback_id_from_path(path), idx + 1));
+                let raw_spec = item_obj
+                    .get("transport")
+                    .filter(|v| v.is_object())
+                    .unwrap_or(item);
+                match normalize_mcp_spec(raw_spec) {
+                    Ok((spec, disabled_in_source)) => {
+                        if seen_in_file.insert(id.clone()) {
+                            results.push(ScannedMcpServer {
+                                id: id.clone(),
+                                spec,
+                                source_label: source_label.to_string(),
+                                source_path: source_path.clone(),
+                                format: format.to_string(),
+                                exists: existing_ids.contains(&id),
                                 disabled_in_source,
                             });
                         }
@@ -656,10 +711,14 @@ fn platform_user_config_dir(home: &Path) -> PathBuf {
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
-        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
-            let p = PathBuf::from(xdg);
-            if !p.as_os_str().is_empty() {
-                return p;
+        // Flatpak 沙盒会把 XDG_CONFIG_HOME 重写到 ~/.var/app/<id>/config，
+        // 扫描宿主机编辑器/客户端配置时需回退到 ~/.config。
+        if !Path::new("/.flatpak-info").exists() {
+            if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
+                let p = PathBuf::from(xdg);
+                if !p.as_os_str().is_empty() && p.is_absolute() {
+                    return p;
+                }
             }
         }
         home.join(".config")
@@ -672,7 +731,7 @@ fn external_mcp_sources() -> Vec<(&'static str, PathBuf)> {
     let home = crate::config::get_home_dir();
     let cfg = platform_user_config_dir(&home);
 
-    vec![
+    let mut sources = vec![
         ("~/.mcp.json", home.join(".mcp.json")),
         (
             "Claude Desktop",
@@ -691,36 +750,83 @@ fn external_mcp_sources() -> Vec<(&'static str, PathBuf)> {
             "VS Code Insiders",
             cfg.join("Code - Insiders").join("User").join("mcp.json"),
         ),
+    ];
+
+    // Cline / Roo Code / Kilo Code 可能装在 VS Code、VS Code Insiders 或 Cursor 下
+    for (host_dir, cline_label, roo_label, kilo_label) in [
         (
+            "Code",
             "Cline (VS Code)",
-            cfg.join("Code")
-                .join("User")
-                .join("globalStorage")
+            "Roo Code (VS Code)",
+            "Kilo Code (VS Code)",
+        ),
+        (
+            "Code - Insiders",
+            "Cline (VS Code Insiders)",
+            "Roo Code (VS Code Insiders)",
+            "Kilo Code (VS Code Insiders)",
+        ),
+        (
+            "Cursor",
+            "Cline (Cursor)",
+            "Roo Code (Cursor)",
+            "Kilo Code (Cursor)",
+        ),
+    ] {
+        let storage = cfg.join(host_dir).join("User").join("globalStorage");
+        sources.push((
+            cline_label,
+            storage
                 .join("saoudrizwan.claude-dev")
                 .join("settings")
                 .join("cline_mcp_settings.json"),
-        ),
-        (
-            "Roo Code (VS Code)",
-            cfg.join("Code")
-                .join("User")
-                .join("globalStorage")
+        ));
+        sources.push((
+            roo_label,
+            storage
                 .join("rooveterinaryinc.roo-cline")
                 .join("settings")
                 .join("mcp_settings.json"),
-        ),
-        (
-            "Kilo Code (VS Code)",
-            cfg.join("Code")
-                .join("User")
-                .join("globalStorage")
+        ));
+        sources.push((
+            kilo_label,
+            storage
                 .join("kilocode.kilo-code")
                 .join("settings")
                 .join("mcp_settings.json"),
-        ),
+        ));
+    }
+
+    #[cfg(target_os = "windows")]
+    if let Some(local_appdata) = std::env::var_os("LOCALAPPDATA")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(dirs::data_local_dir)
+    {
+        let packages_dir = local_appdata.join("Packages");
+        if let Ok(entries) = fs::read_dir(&packages_dir) {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                if name.to_string_lossy().starts_with("Claude_") {
+                    sources.push((
+                        "Claude Desktop (Store)",
+                        entry
+                            .path()
+                            .join("LocalCache")
+                            .join("Roaming")
+                            .join("Claude")
+                            .join("claude_desktop_config.json"),
+                    ));
+                }
+            }
+        }
+    }
+
+    sources.extend([
         ("Trae", home.join(".trae").join("mcp.json")),
         ("Trae", cfg.join("Trae").join("User").join("mcp.json")),
         ("Zed", home.join(".config").join("zed").join("settings.json")),
+        ("Zed", cfg.join("zed").join("settings.json")),
         ("Zed", cfg.join("Zed").join("settings.json")),
         (
             "Amazon Q",
@@ -728,7 +834,10 @@ fn external_mcp_sources() -> Vec<(&'static str, PathBuf)> {
         ),
         ("Kiro", home.join(".kiro").join("settings").join("mcp.json")),
         ("Continue", home.join(".continue").join("config.json")),
-    ]
+        ("Continue", home.join(".continue").join("config.yaml")),
+    ]);
+
+    sources
 }
 
 /// Scan popular external local AI clients / IDEs for MCP server definitions.

@@ -22,6 +22,7 @@ import type { OpenClawProviderConfig, Provider } from "@/types";
 import { getOpencodeDeclaredModels } from "@/components/providers/forms/helpers/opencodeFormUtils";
 import type { AppId } from "@/lib/api";
 import { providersApi } from "@/lib/api/providers";
+import { isPrimaryMod } from "@/lib/platform";
 import {
   extractErrorMessage,
   translatePiProviderMutationError,
@@ -283,7 +284,7 @@ export function ProviderList({
       if (event.defaultPrevented || hasOpenFullScreenPanel()) return;
 
       const key = event.key.toLowerCase();
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && key === "f") {
+      if (isPrimaryMod(event) && !event.altKey && key === "f") {
         // 正在输入框/可编辑区域中时不抢占 Ctrl+F（例如添加供应商表单里
         // ProviderPresetSelector 的搜索框），避免与其同名快捷键冲突。
         if (isTextEditableTarget(document.activeElement)) return;

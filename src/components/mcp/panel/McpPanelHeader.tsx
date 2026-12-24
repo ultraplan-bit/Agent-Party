@@ -1,5 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { Activity, MoreHorizontal, Plus, Server } from "lucide-react";
+import {
+  Activity,
+  ClipboardPaste,
+  MoreHorizontal,
+  Plus,
+  Server,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HelpTip } from "@/components/ui/help-tip";
 import {
@@ -31,6 +37,7 @@ export function McpHeaderActions({
     McpPanelActions,
     | "handleResyncAll"
     | "openAdd"
+    | "openSmartPaste"
     | "handleImport"
     | "handleImportFromFile"
     | "handleImportFromFolder"
@@ -51,6 +58,7 @@ export function McpHeaderActions({
   const {
     handleResyncAll,
     openAdd,
+    openSmartPaste,
     handleImport,
     handleImportFromFile,
     handleImportFromFolder,
@@ -69,6 +77,16 @@ export function McpHeaderActions({
       >
         <Activity className="h-3.5 w-3.5" strokeWidth={1.75} />
         {t("mcpPage.checkConnectivity")}
+      </Button>
+      <Button
+        type="button"
+        variant="quiet"
+        size={btnSize}
+        disabled={controlsDisabled}
+        onClick={() => openSmartPaste()}
+      >
+        <ClipboardPaste className="h-3.5 w-3.5" strokeWidth={1.75} />
+        {t("mcpPage.smartPaste.trigger")}
       </Button>
       <McpImportMenu
         size={btnSize}
@@ -147,6 +165,7 @@ export function McpPanelHeader({
     McpPanelActions,
     | "handleResyncAll"
     | "openAdd"
+    | "openSmartPaste"
     | "handleImport"
     | "handleImportFromFile"
     | "handleImportFromFolder"

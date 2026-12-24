@@ -1,8 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { Check, FileUp } from "lucide-react";
+import { Check, ClipboardPaste, FileUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { mcpPresets } from "@/config/mcpPresets";
+import { readClipboardText } from "@/lib/clipboard";
+import { isMac } from "@/lib/platform";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { FieldError, LABEL_CLASS, MONO_FIELD_CLASS } from "../formBits";
 import type { McpEditor } from "./useMcpEditor";
@@ -71,15 +74,46 @@ export function McpTemplatePicker({
               ? t("mcpPage.drawer.pasteOverride")
               : t("mcpPage.drawer.paste")}
           </label>
-          <Button
-            type="button"
-            variant="quiet"
-            size="compact"
-            onClick={() => void handleLoadFromFile()}
-          >
-            <FileUp className="h-3.5 w-3.5" strokeWidth={1.75} />
-            {t("mcpPage.drawer.loadFromFile")}
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              variant="quiet"
+              size="compact"
+              onClick={() => {
+                void (async () => {
+                  const clip = await readClipboardText();
+                  if (clip === null) {
+                    const shortcut = isMac() ? "⌘V" : "Ctrl+V";
+                    document.getElementById("mcp-paste")?.focus();
+                    toast.info(
+                      t("smartPaste.manualPasteHint", { shortcut }),
+                      { closeButton: true },
+                    );
+                    return;
+                  }
+                  if (!clip.trim()) {
+                    toast.info(t("smartPaste.clipboardEmpty"), {
+                      closeButton: true,
+                    });
+                    return;
+                  }
+                  handlePaste(clip);
+                })();
+              }}
+            >
+              <ClipboardPaste className="h-3.5 w-3.5" strokeWidth={1.75} />
+              {t("smartPaste.readClipboard")}
+            </Button>
+            <Button
+              type="button"
+              variant="quiet"
+              size="compact"
+              onClick={() => void handleLoadFromFile()}
+            >
+              <FileUp className="h-3.5 w-3.5" strokeWidth={1.75} />
+              {t("mcpPage.drawer.loadFromFile")}
+            </Button>
+          </div>
         </div>
         <textarea
           id="mcp-paste"

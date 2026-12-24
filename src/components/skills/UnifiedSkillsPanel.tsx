@@ -1,8 +1,11 @@
 import { createPortal } from "react-dom";
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SkillsIcon } from "@/components/BrandIcons";
+import { FileDropOverlay } from "@/components/ui/file-drop-overlay";
 import { PageTabs } from "@/components/ui/page-tabs";
 import { ManagedProfileNotice } from "@/components/resources/ManagedProfileNotice";
+import { useFileDrop } from "@/hooks/useFileDrop";
 import { cn } from "@/lib/utils";
 import { WORKSPACE_FRAME_CLASS } from "@/lib/layout";
 import { SkillsPage } from "./SkillsPage";
@@ -52,11 +55,16 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
     discoverQuery,
     setRepoManagerOpen,
     navigationBlocked,
+    interactionBlocked,
     showInstalled,
     nInstalled,
     loadOk,
   } = state;
   const { recordEnableFailures } = writes;
+  const { isDragging } = useFileDrop({
+    enabled: !interactionBlocked,
+    onDrop: (paths) => void transfers.handleDropPaths(paths),
+  });
   // 「已安装 / 发现」换的是整块内容：页面级导航，用下划线页签（不是分段控件）。
   // 页签行只渲染一份（两段共用，下划线才滑得过去）；各段右侧的控件用 portal 放进 trailing 槽。
   const [tabsTrailingSlot, setTabsTrailingSlot] =
@@ -105,6 +113,12 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
 
   return (
     <>
+      <FileDropOverlay
+        visible={isDragging}
+        icon={<SkillsIcon size={24} />}
+        title={t("skillsPage.fileDrop.title")}
+        description={t("skillsPage.fileDrop.description")}
+      />
       {!agentApp && !inHub && (
         <SkillsPanelHeader
           state={state}

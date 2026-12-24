@@ -64,7 +64,7 @@ pub(super) fn claude_keychain_json_with(
     mut run: impl FnMut(&mut std::process::Command) -> std::io::Result<std::process::Output>,
 ) -> Option<String> {
     for account in account.into_iter().map(Some).chain(std::iter::once(None)) {
-        let mut command = std::process::Command::new("security");
+        let mut command = std::process::Command::new("/usr/bin/security");
         command.args(["find-generic-password", "-s", "Claude Code-credentials"]);
         if let Some(account) = account {
             command.args(["-a", account]);

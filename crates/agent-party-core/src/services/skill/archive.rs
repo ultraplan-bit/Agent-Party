@@ -39,6 +39,44 @@ impl SkillService {
         Ok(())
     }
 
+    /// 在 Unix 上保留归档条目声明的可执行权限位（同时剥离 setuid/setgid/sticky 位并尊重当前 umask）。
+    pub(super) fn apply_unix_exec_bit_if_needed(dest: &Path, unix_mode: Option<u32>) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let Some(mode) = unix_mode else {
+                return;
+            };
+            if (mode & 0o111) == 0 {
+                return;
+            }
+            if let Ok(meta) = fs::metadata(dest) {
+                let current = meta.permissions().mode() & 0o777;
+                // 仅给已有读权限的角色补上对应的执行位（尊重 umask 屏蔽掉的 group/other 权限）
+                let mut exec_bits = 0u32;
+                if (current & 0o400) != 0 && (mode & 0o100) != 0 {
+                    exec_bits |= 0o100;
+                }
+                if (current & 0o040) != 0 && (mode & 0o010) != 0 {
+                    exec_bits |= 0o010;
+                }
+                if (current & 0o004) != 0 && (mode & 0o001) != 0 {
+                    exec_bits |= 0o001;
+                }
+                if exec_bits != 0 {
+                    let _ = fs::set_permissions(
+                        dest,
+                        fs::Permissions::from_mode(current | exec_bits),
+                    );
+                }
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = (dest, unix_mode);
+        }
+    }
+
     /// 读取 symlink 条目声明的目标路径。
     ///
     /// 这条分支曾是唯一一处不经预算的解压：`read_to_string` 直接把整条解压流吞进
@@ -184,6 +222,7 @@ impl SkillService {
                 // 按实际写入的字节累计，而不是信任归档头里声明的 size——
                 // 压缩炸弹的声明值可以是假的。
                 Self::write_file_within_budget(&mut file, &outpath, &mut total_bytes)?;
+                Self::apply_unix_exec_bit_if_needed(&outpath, file.unix_mode());
             }
         }
 

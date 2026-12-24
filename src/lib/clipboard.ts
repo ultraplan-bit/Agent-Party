@@ -33,3 +33,54 @@ export async function copyText(text: string): Promise<void> {
     }
   }
 }
+
+async function readViaNative(): Promise<string | null> {
+  const result = await invoke<string | null>("read_text_from_clipboard");
+  return result ?? "";
+}
+
+async function readViaWeb(): Promise<string | null> {
+  if (
+    typeof navigator !== "undefined" &&
+    navigator.clipboard &&
+    typeof navigator.clipboard.readText === "function"
+  ) {
+    return await navigator.clipboard.readText();
+  }
+  throw new Error("navigator.clipboard.readText unavailable");
+}
+
+/**
+ * 读取系统剪贴板文本：优先走 Tauri 原生剪贴板命令（绕过 WKWebView / WebKitGTK
+ * 的异步读取权限限制），不可用时回退 Web Clipboard API；均失败则返回 null 由调用方温和提示手动粘贴。
+ */
+export async function readClipboardText(): Promise<string | null> {
+  const [first, second] = isLinux()
+    ? [readViaWeb, readViaNative]
+    : [readViaNative, readViaWeb];
+  try {
+    return await first();
+  } catch {
+    try {
+      return await second();
+    } catch {
+      return null;
+    }
+  }
+}
+
+/**
+ * 将 RGBA 像素数据通过 Tauri 原生剪贴板写入（供 WebKitGTK / Wayland 下
+ * `ClipboardItem` / `navigator.clipboard.write` 失败时兜底）。
+ */
+export async function copyImageRgbaToClipboard(
+  width: number,
+  height: number,
+  rgbaBase64: string,
+): Promise<void> {
+  await invoke("copy_image_rgba_to_clipboard", {
+    width,
+    height,
+    rgbaBase64,
+  });
+}

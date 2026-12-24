@@ -1981,7 +1981,7 @@ async fn try_reclaim_orphaned_resident(root_dir: &Path, server_config: &CpaServe
         #[cfg(unix)]
         if !sigkill_sent && Instant::now() >= escalate_at {
             sigkill_sent = true;
-            force_kill_pid(record.pid);
+            force_kill_pid(meta.pid);
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }

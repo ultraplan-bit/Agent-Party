@@ -1,11 +1,12 @@
-import { useContext, useRef, type ComponentType } from "react";
+import { useContext, useMemo, useRef, useState, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getVersion } from "@tauri-apps/api/app";
 import {
   ArrowLeft,
   ChartColumn,
   Database,
+  EyeOff,
   Globe,
   History,
   Info,
@@ -19,14 +20,20 @@ import {
   Settings,
   SlidersHorizontal,
 } from "lucide-react";
-import type { AppId } from "@/lib/api";
+import { settingsApi, type AppId } from "@/lib/api";
 import type { VisibleApps } from "@/types";
+import { KNOWN_APP_TYPES, type AppTypeFilter } from "@/types/usage";
 import { orderAppIds } from "@/config/appConfig";
-import type { GlobalPage, SettingsSection, View } from "@/lib/navigation";
 import {
+  agentPagesFor,
   isAppPage,
   isGatewayHubPage,
   isResourceLibraryPage,
+  sharedFeatureAppOf,
+  type AppPage,
+  type GlobalPage,
+  type SettingsSection,
+  type View,
 } from "@/lib/navigation";
 import { useUpdate } from "@/contexts/UpdateContext";
 import { sidebarWidth, useSidebarCollapsed } from "@/hooks/useSidebarCollapsed";
@@ -46,8 +53,16 @@ import {
   type AppNavStatus,
   type AppProxyHealth,
 } from "@/hooks/useSidebarStatus";
+import { showUndoToast } from "@/components/mcp/AppMatrix";
 import { HoverTip } from "@/components/ui/hover-tip";
+import {
+  PointerContextMenu,
+  type ContextMenuItemDef,
+  type ContextMenuPosition,
+} from "@/components/ui/pointer-context-menu";
 import { DRAG_REGION_ATTR, DRAG_REGION_STYLE, isMac } from "@/lib/platform";
+import { toast } from "@/lib/toast";
+import { extractErrorMessage } from "@/utils/errorUtils";
 import { WindowControlsContext } from "@/components/shell/AppPageHeader";
 import { cn } from "@/lib/utils";
 import agentpartyLogo from "@/assets/icons/logo.svg";
@@ -65,6 +80,8 @@ interface SidebarProps {
   visibleApps: VisibleApps;
   settingsSection: SettingsSection;
   onSelectApp: (app: AppId) => void;
+  onSelectAgentPage?: (app: AppId, page: AppPage) => void;
+  onOpenUsageForApp?: (appType: AppTypeFilter) => void;
   onSelectPage: (page: GlobalPage | "settings") => void;
   onSelectSettingsSection: (section: SettingsSection) => void;
   onExitSettings: () => void;
@@ -179,10 +196,15 @@ function SidebarTopBar({
 }) {
   const { t } = useTranslation();
   const tipSide = collapsed ? "right" : "left";
+  const toggleShortcut = isMac() ? "⌘\\" : "Ctrl+\\";
   const label = collapsed ? t("nav.expandSidebar") : t("nav.collapseSidebar");
   const Icon = collapsed ? PanelLeftOpen : PanelLeftClose;
   const toggleButton = (
-    <HoverTip content={label} side={tipSide} disableHoverableContent>
+    <HoverTip
+      content={`${label} (${toggleShortcut})`}
+      side={tipSide}
+      disableHoverableContent
+    >
       <button
         type="button"
         onClick={onToggle}
@@ -194,6 +216,8 @@ function SidebarTopBar({
       </button>
     </HoverTip>
   );
+
+  const windowControls = useContext(WindowControlsContext);
 
   // macOS 展开：52px 顶栏与右侧 AppPageHeader 对齐，左侧让出红绿灯，右侧放原生侧栏收起按钮；下方清爽呈现品牌
   if (!collapsed && isMac()) {
@@ -241,7 +265,6 @@ function SidebarTopBar({
     );
   }
 
-  const windowControls = useContext(WindowControlsContext);
   const dragRegionAttr = windowControls
     ? { "data-tauri-drag-region": true }
     : DRAG_REGION_ATTR;
@@ -281,13 +304,20 @@ function MainDirectory({
   view,
   visibleApps,
   onSelectApp,
+  onSelectAgentPage,
+  onOpenUsageForApp,
   onSelectPage,
   appsUpdateAvailable = false,
 }: DirectoryProps) {
   const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
   const { moneyShort } = useMoneyFormat();
   const { data: settings } = useSettingsQuery();
   const { hasUpdate } = useUpdate();
+  const [contextApp, setContextApp] = useState<{
+    app: AppId;
+    position: ContextMenuPosition;
+  } | null>(null);
   const {
     appStatus,
     todayCost,
@@ -296,6 +326,117 @@ function MainDirectory({
     todayHitRate,
     authNeedsAttention,
   } = useSidebarStatus();
+
+  const handleHideApp = async (targetApp: AppId) => {
+    try {
+      const current = await settingsApi.get();
+      await settingsApi.save({
+        ...current,
+        visibleApps: { ...visibleApps, [targetApp]: false },
+      });
+      await queryClient.invalidateQueries({ queryKey: ["settings"] });
+      showUndoToast(
+        t("appPage.hiddenFromSidebarToast", {
+          name: APP_DISPLAY_NAME[targetApp],
+        }),
+        t("appMatrix.undo"),
+        () => {
+          void (async () => {
+            try {
+              const latest = await settingsApi.get();
+              await settingsApi.save({
+                ...latest,
+                visibleApps: {
+                  ...(latest.visibleApps ?? visibleApps),
+                  [targetApp]: true,
+                },
+              });
+              await queryClient.invalidateQueries({ queryKey: ["settings"] });
+            } catch (err) {
+              toast.error(
+                t("settings.saveFailedGeneric", {
+                  defaultValue: "保存失败，请重试",
+                }),
+                { description: extractErrorMessage(err) || undefined },
+              );
+            }
+          })();
+        },
+      );
+    } catch (error) {
+      toast.error(
+        t("settings.saveFailedGeneric", { defaultValue: "保存失败，请重试" }),
+        { description: extractErrorMessage(error) || undefined },
+      );
+    }
+  };
+
+  const agentPageLabel = (page: AppPage) => {
+    switch (page) {
+      case "providers":
+        return t("appPage.providers");
+      case "agentMcp":
+        return "MCP";
+      case "agentSkills":
+        return t("nav.skills");
+      case "agentPrompts":
+        return t("nav.prompts");
+      case "agentPlugins":
+        return t("nav.plugins");
+      case "workspace":
+        return t("appPage.workspace");
+      case "openclawConfig":
+        return t("appPage.openclawConfig");
+      case "hermesMemory":
+        return t("appPage.memory");
+      case "agentSettings":
+        return t("nav.settings");
+    }
+  };
+
+  const contextMenuItems = useMemo<ContextMenuItemDef[]>(() => {
+    if (!contextApp) return [];
+    const targetApp = contextApp.app;
+    const pages = agentPagesFor(targetApp);
+    const items: ContextMenuItemDef[] = pages.map((page) => ({
+      key: `page:${page}`,
+      label: agentPageLabel(page),
+      onSelect: () => {
+        if (onSelectAgentPage) onSelectAgentPage(targetApp, page);
+        else onSelectApp(targetApp);
+      },
+    }));
+    const usageApp = sharedFeatureAppOf(targetApp);
+    const hasUsage = (KNOWN_APP_TYPES as ReadonlyArray<string>).includes(
+      usageApp,
+    );
+    items.push({ key: "sep-tools", type: "separator" });
+    if (hasUsage && onOpenUsageForApp) {
+      items.push({
+        key: "usage",
+        label: t("appPage.viewUsage"),
+        icon: <ChartColumn className="h-3.5 w-3.5" />,
+        onSelect: () => onOpenUsageForApp(usageApp as AppTypeFilter),
+      });
+    }
+    items.push(
+      {
+        key: "apps",
+        label: t("appPage.installAndUpgrade"),
+        icon: <LayoutGrid className="h-3.5 w-3.5" />,
+        onSelect: () => onSelectPage("apps"),
+      },
+      { key: "sep-hide", type: "separator" },
+      {
+        key: "hide",
+        label: t("appPage.hideFromSidebar"),
+        icon: <EyeOff className="h-3.5 w-3.5" />,
+        onSelect: () => void handleHideApp(targetApp),
+      },
+    );
+    return items;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contextApp, onSelectAgentPage, onOpenUsageForApp, onSelectPage, t]);
   // 顺序跟应用页拖出来的一致
   const apps = orderAppIds(settings?.appOrder).filter(
     (app) => visibleApps[app],
@@ -387,18 +528,28 @@ function MainDirectory({
           aria-label={t("nav.appsGroup")}
           className="flex shrink-0 flex-col gap-0.5"
         >
-          {apps.map((app) => (
+          {apps.map((app, index) => (
             <AppNavItem
               key={app}
               app={app}
+              shortcutIndex={index < 9 ? index + 1 : undefined}
               collapsed={collapsed}
               selected={onAppPage && activeApp === app}
+              contextActive={contextApp?.app === app}
               status={appStatus(app)}
               onSelect={() => onSelectApp(app)}
+              onContextMenu={(position) => setContextApp({ app, position })}
             />
           ))}
         </div>
       </div>
+      <PointerContextMenu
+        open={contextApp !== null}
+        position={contextApp?.position ?? null}
+        items={contextMenuItems}
+        onClose={() => setContextApp(null)}
+        ariaLabel={contextApp ? APP_DISPLAY_NAME[contextApp.app] : undefined}
+      />
 
       <div
         className={cn(
@@ -519,23 +670,40 @@ function modeBadge(
 
 function AppNavItem({
   app,
+  shortcutIndex,
   collapsed,
   selected,
+  contextActive = false,
   status,
   onSelect,
+  onContextMenu,
 }: {
   app: AppId;
+  shortcutIndex?: number;
   collapsed: boolean;
   selected: boolean;
+  contextActive?: boolean;
   status: AppNavStatus;
   onSelect: () => void;
+  onContextMenu?: (position: ContextMenuPosition) => void;
 }) {
   const { t } = useTranslation();
   const name = APP_DISPLAY_NAME[app];
   const health = resolveProxyHealth(status);
   const badge = modeBadge(status, t);
-  const tip = badge ? `${name} · ${badge.tip}` : name;
+  const shortcutText = shortcutIndex
+    ? `${isMac() ? "⌘" : "Ctrl+"}${shortcutIndex}`
+    : undefined;
+  const baseTip = badge ? `${name} · ${badge.tip}` : name;
+  const tip =
+    collapsed && shortcutText ? `${baseTip} (${shortcutText})` : baseTip;
   const badgeBg = selected ? "bg-selected" : "bg-sidebar";
+
+  const handleContextMenu = (event: React.MouseEvent) => {
+    if (!onContextMenu) return;
+    event.preventDefault();
+    onContextMenu({ x: event.clientX, y: event.clientY });
+  };
 
   if (collapsed) {
     const marker =
@@ -553,11 +721,13 @@ function AppNavItem({
         <button
           type="button"
           onClick={onSelect}
-          aria-label={tip}
+          onContextMenu={handleContextMenu}
+          aria-label={baseTip}
           aria-current={selected ? "page" : undefined}
           className={cn(
             "mx-auto flex h-8 w-12 shrink-0 items-center justify-center rounded-control transition-colors hover:bg-subtle",
             selected && "bg-selected hover:bg-selected",
+            contextActive && !selected && "bg-subtle",
           )}
         >
           <span className="relative flex">
@@ -582,18 +752,20 @@ function AppNavItem({
 
   return (
     <HoverTip
-      content={badge ? tip : undefined}
+      content={badge ? baseTip : undefined}
       side="right"
       disableHoverableContent
     >
       <button
         type="button"
         onClick={onSelect}
-        aria-label={badge ? tip : undefined}
+        onContextMenu={handleContextMenu}
+        aria-label={badge ? baseTip : undefined}
         aria-current={selected ? "page" : undefined}
         className={cn(
           "flex h-nav-row w-full shrink-0 items-center gap-2 rounded-[7px] px-2 text-start transition-colors hover:bg-subtle",
           selected && "bg-selected font-medium hover:bg-selected",
+          contextActive && !selected && "bg-subtle",
         )}
       >
         <AppGlyph app={app} size={16} badgeClassName={badgeBg} />

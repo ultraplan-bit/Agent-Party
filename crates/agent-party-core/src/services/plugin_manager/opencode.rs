@@ -189,34 +189,47 @@ fn is_control_or_builtin(spec: &str) -> bool {
         || spec.starts_with("opencode.")
 }
 
-/// 从 `opencode.json(c)` 的 `plugins` 数组提取（配置顺序的插件 spec 列表, 每个 id/spec 的最终启用态）。
+fn is_local_plugin_spec(spec: &str) -> bool {
+    if spec.starts_with('.') || spec.starts_with('/') || spec.starts_with("file:") {
+        return true;
+    }
+    let bytes = spec.as_bytes();
+    bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/')
+}
+
+/// 从 `opencode.json(c)` 的 `plugins` / `plugin` 数组提取（配置顺序的插件 spec 列表, 每个 id/spec 的最终启用态）。
 fn parse_config_plugins(config: &Value) -> (Vec<String>, HashMap<String, bool>) {
     let mut specs = Vec::new();
     let mut seen_specs = HashSet::new();
     let mut disabled_state: HashMap<String, bool> = HashMap::new();
 
-    let Some(items) = config.get("plugins").and_then(Value::as_array) else {
-        return (specs, disabled_state);
-    };
-    for item in items {
-        let Some(raw) = entry_spec(item).map(str::trim).filter(|s| !s.is_empty()) else {
+    for key in ["plugin", "plugins"] {
+        let Some(items) = config.get(key).and_then(Value::as_array) else {
             continue;
         };
-        if let Some(negated) = raw.strip_prefix('-') {
-            let target = negated.trim();
-            if !target.is_empty() {
-                disabled_state.insert(target.to_string(), false);
+        for item in items {
+            let Some(raw) = entry_spec(item).map(str::trim).filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            if let Some(negated) = raw.strip_prefix('-') {
+                let target = negated.trim();
+                if !target.is_empty() {
+                    disabled_state.insert(target.to_string(), false);
+                }
+                continue;
             }
-            continue;
+            if is_control_or_builtin(raw) {
+                continue;
+            }
+            if seen_specs.insert(raw.to_string()) {
+                specs.push(raw.to_string());
+            }
+            disabled_state.insert(raw.to_string(), true);
+            disabled_state.insert(package_name_of(raw), true);
         }
-        if is_control_or_builtin(raw) {
-            continue;
-        }
-        if seen_specs.insert(raw.to_string()) {
-            specs.push(raw.to_string());
-        }
-        disabled_state.insert(raw.to_string(), true);
-        disabled_state.insert(package_name_of(raw), true);
     }
 
     (specs, disabled_state)
@@ -267,9 +280,7 @@ fn merge_installed(listed: Vec<ListedRow>, config: &Value) -> Vec<PluginEntry> {
         let version = live
             .and_then(|r| r.version.clone())
             .or_else(|| pinned_version_of(&spec));
-        let is_local = spec.starts_with('.')
-            || spec.starts_with('/')
-            || spec.starts_with("file:");
+        let is_local = is_local_plugin_spec(&spec);
         entries.push(PluginEntry {
             id: spec.clone(),
             name,
@@ -361,7 +372,7 @@ fn disable_tokens_for(spec: &str, runtime_id: Option<&str>) -> Vec<String> {
     tokens
 }
 
-/// 原位编辑 `config["plugins"]` 里的否定项，返回是否有改动。
+/// 原位编辑 `config["plugins"]`（若原配置仅使用单数 `config["plugin"]` 则沿用该键）里的否定项。
 fn apply_enabled_in_config(
     config: &mut Value,
     spec: &str,
@@ -370,13 +381,33 @@ fn apply_enabled_in_config(
 ) {
     let tokens = disable_tokens_for(spec, runtime_id);
     let primary_disable = tokens[0].clone();
-    if !config.get("plugins").is_some_and(Value::is_array) {
+    let target_key = if config.get("plugins").is_some_and(Value::is_array) {
+        "plugins"
+    } else if config.get("plugin").is_some_and(Value::is_array) {
+        "plugin"
+    } else {
         if enabled {
             return;
         }
         config["plugins"] = Value::Array(Vec::new());
+        "plugins"
+    };
+
+    // 启用时同时清理两个键里可能残留的否定项，避免跨键冲突
+    if enabled {
+        for key in ["plugin", "plugins"] {
+            if let Some(arr) = config.get_mut(key).and_then(Value::as_array_mut) {
+                arr.retain(|item| {
+                    item.as_str()
+                        .map(str::trim)
+                        .is_none_or(|s| !tokens.iter().any(|t| t == s))
+                });
+            }
+        }
+        return;
     }
-    let Some(arr) = config.get_mut("plugins").and_then(Value::as_array_mut) else {
+
+    let Some(arr) = config.get_mut(target_key).and_then(Value::as_array_mut) else {
         return;
     };
 
@@ -387,9 +418,7 @@ fn apply_enabled_in_config(
             .is_none_or(|s| !tokens.iter().any(|t| t == s))
     });
 
-    if !enabled {
-        arr.push(Value::String(primary_disable));
-    }
+    arr.push(Value::String(primary_disable));
 }
 
 pub(super) fn set_plugin_enabled(spec: &str, enabled: bool) -> Result<PluginActionOutcome, String> {

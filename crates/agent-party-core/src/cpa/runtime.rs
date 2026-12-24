@@ -805,7 +805,15 @@ pub(super) fn spawn_cpa_child(
         "DYLD_LIBRARY_PATH",
     ] {
         if let Some(value) = std::env::var_os(name) {
-            command.env(name, value);
+            if matches!(name, "PATH" | "LD_LIBRARY_PATH") {
+                if let Some(scrubbed) =
+                    crate::tool_runtime::environment::scrub_appimage_path_list(&value)
+                {
+                    command.env(name, scrubbed);
+                }
+            } else {
+                command.env(name, value);
+            }
         }
     }
     command

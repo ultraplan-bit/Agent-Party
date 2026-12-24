@@ -107,6 +107,7 @@
     "formatSuccess": "整形しました",
     "formatError": "整形に失敗しました: {{error}}",
     "copy": "コピー",
+    "copied": "コピーしました",
     "view": "表示",
     "back": "戻る",
     "refresh": "更新",
@@ -180,7 +181,8 @@
     "show": "API Key を表示",
     "hide": "API Key を隠す",
     "copied": "API Key をコピーしました",
-    "copyFailed": "API Key のコピーに失敗しました"
+    "copyFailed": "API Key のコピーに失敗しました",
+    "pasteCleaned": "貼り付けた API Key の余分な文字を自動整形しました"
   },
   "jsonEditor": {
     "mustBeObject": "設定はオブジェクト形式の JSON で入力してください（配列や他の型は不可）",
@@ -690,6 +692,12 @@
     "themeSystem": "システムに合わせる",
     "importExport": "SQL インポート/エクスポート",
     "importExportHint": "移行や復元用にデータベースの SQL バックアップをインポート/エクスポートします（インポートは Agent Party がエクスポートしたバックアップのみ対応）。",
+    "fileDrop": {
+      "title": "ドロップして SQL バックアップを読み込む",
+      "description": "読み込み後に「インポート」をクリックして確認します",
+      "onlySql": ".sql 形式のバックアップファイルをドロップしてください",
+      "readyToImport": "バックアップを読み込みました。「インポート」で適用します。"
+    },
     "exportConfig": "SQL バックアップをエクスポート",
     "selectConfigFile": "SQL ファイルを選択",
     "noFileSelected": "ファイルが選択されていません。",
@@ -2068,7 +2076,16 @@
     "smartPasteApply": "認識して入力",
     "smartPasteNoMatch": "貼り付けたテキストから Base URL・API Key・.env 項目を検出できませんでした。",
     "smartFillApplied": "接続情報を自動入力しました",
-    "smartPasteQuickBarPlaceholder": "API Key・URL・export コマンドを貼り付けて自動入力…"
+    "smartPasteQuickBarPlaceholder": "API Key・URL・export コマンドを貼り付けて自動入力…",
+    "smartPasteBannerTitle": "スマート貼り付け",
+    "smartPasteBannerHint": "環境変数・JSON・URL とキーを貼り付けて自動入力",
+    "smartPasteDetectedLabel": "認識済み：",
+    "smartPasteFields": {
+      "name": "名前",
+      "baseUrl": "Base URL",
+      "apiKey": "API Key",
+      "model": "モデル"
+    }
   },
   "copilot": {
     "automaticFormat": "モデルに応じてルーティングが自動選択",
@@ -4876,6 +4893,7 @@
     "configDirectory": "設定ディレクトリ",
     "installAndUpgrade": "インストールとアップグレード",
     "hideFromSidebar": "サイドバーから隠す",
+    "hiddenFromSidebarToast": "サイドバーから {{name}} を非表示にしました",
     "providers": "プロバイダー",
     "workspace": "ワークスペース",
     "openclawConfig": "設定",
@@ -5225,6 +5243,28 @@
     }
   },
   "mcpPage": {
+    "fileDrop": {
+      "title": "ドロップして MCP 設定をインポート",
+      "description": ".json / .toml / .yaml ファイルまたはプロジェクトフォルダに対応"
+    },
+    "smartPaste": {
+      "trigger": "設定を貼り付け",
+      "title": "MCP 設定を貼り付けてインポート",
+      "description": "JSON 設定、npx/uvx コマンド、または HTTP/SSE URL を貼り付けると自動で解析して入力します。",
+      "supportedLabel": "例を試す：",
+      "tryExample": "サンプルを入力",
+      "formats": {
+        "json": "JSON 設定",
+        "command": "npx / uvx コマンド",
+        "url": "HTTP / SSE URL"
+      },
+      "inputLabel": "設定またはコマンド",
+      "placeholder": "JSON・npx/uvx コマンド・MCP URL を貼り付け（{{shortcut}}）…",
+      "detectedSummary": "{{count}} 件のサーバーを認識（{{format}}）",
+      "unnamedServer": "名称未設定サーバー",
+      "continueOne": "フォームに進む",
+      "continueMany": "一括追加へ進む（{{count}} 件）"
+    },
     "checkConnectivity": "接続を確認",
     "testConnection": "接続をテスト",
     "connection": {
@@ -5499,25 +5539,15 @@
         "official": "公式 v0.1",
         "github": "GitHub",
         "modelscope": "ModelScope",
-        "docker": "Docker",
-        "smithery": "Smithery",
-        "glama": "Glama",
-        "custom": "カスタム v0.1"
+        "docker": "Docker"
       },
       "poweredBy": "提供元: {{source}}",
       "marketSettings": "市場設定",
       "marketSettingsTitle": "オンライン MCP 市場設定",
-      "marketSettingsDescription": "任意の API キー（ローカルのみ保存）やカスタム MCP Generic Registry v0.1 サブレジストリを設定します。",
+      "marketSettingsDescription": "任意のアクセストークン（ローカルのみ保存）を設定し、レート上限の緩和やホスト型 MCP エンドポイントを利用します。",
       "marketSettingsSaved": "市場設定を保存しました",
-      "configureMarket": "市場を設定",
-      "customSubregistryUrl": "カスタム v0.1 サブレジストリ URL",
-      "customSubregistryHeaders": "カスタムヘッダー（JSON・任意）",
-      "fillPulseMcpTemplate": "PulseMCP テンプレートを使用",
-      "glamaKeyRequired": "Glama MCP ディレクトリには個人 API キー（BYOK）が必要です。市場設定でキーを設定してください。",
-      "customUrlRequired": "市場設定で MCP Generic Registry v0.1 互換のサブレジストリ URL を入力してください。",
       "detailLoadedOnInstall": "インストールをクリックすると設定が取得されます。",
-      "resolveFailed": "サーバー設定の取得に失敗しました: {{error}}",
-      "viewOnGlama": "Glama で表示"
+      "resolveFailed": "サーバー設定の取得に失敗しました: {{error}}"
     },
     "importMenu": {
       "trigger": "インポート",
@@ -5546,6 +5576,10 @@
     }
   },
   "skillsPage": {
+    "fileDrop": {
+      "title": "ドロップして Skills をインポート",
+      "description": "Skill フォルダ、.zip アーカイブ、または SKILL.md に対応"
+    },
     "noun": "Skill",
     "helpTitle": "Skills の同期のしくみ",
     "help": "本体は Agent Party のフォルダーに保存されます。各 Agent の「Skills」タブでスキルを有効または無効にできます。複数のスキルを操作するには「一括管理」を使います。Claude Desktop と OpenClaw は Skills 非対応です。",
@@ -5687,8 +5721,11 @@
       "skillsmpPlaceholder": "2 文字以上入力して Enter で SkillsMP を検索",
       "skillsmpHint": "2 文字以上入力して Enter を押すと SkillsMP を検索します。",
       "marketError": "マーケットの読み込みに失敗しました",
+      "marketLoading": "{{source}} を読み込み中...",
+      "marketSearching": "{{source}} を検索中...",
       "wellKnownUrlAria": "Well-Known agent-skills ドメインまたは URL",
       "wellKnownLoad": "検出",
+      "wellKnownLoading": "Well-Known スキルを検出中...",
       "wellKnownEmptyTitle": "/.well-known/agent-skills/index.json からスキルを検出",
       "wellKnownEmptyBody": "HTTPS ドメインまたはインデックス URL を入力すると、SHA-256 検証済みスキル（Cloudflare RFC 0.2.0）を検出します。",
       "verifiedBadge": "認証済み公開者",
@@ -6674,7 +6711,51 @@
     "groupProvidersForApp": "{{app}} プロバイダー",
     "groupActions": "クイックアクション",
     "activeBadge": "使用中",
-    "addProvider": "{{app}} にプロバイダーを追加"
+    "addProvider": "{{app}} にプロバイダーを追加",
+    "groupRecent": "最近使用",
+    "groupMcp": "MCP サーバー",
+    "groupSkills": "インストール済み Skills",
+    "footer": {
+      "run": "実行",
+      "terminal": "ターミナル",
+      "edit": "編集",
+      "close": "閉じる"
+    }
+  },
+  "smartPaste": {
+    "readClipboard": "クリップボードから貼り付け",
+    "clipboardEmpty": "クリップボードが空です",
+    "manualPasteHint": "{{shortcut}} で入力欄に貼り付けてください"
+  },
+  "batchSelection": {
+    "shiftHint": "Shift+クリックで範囲選択"
+  },
+  "shortcuts": {
+    "title": "キーボードショートカット",
+    "description": "ナビゲーション・操作・一括選択のショートカット一覧",
+    "groups": {
+      "navigation": "ナビゲーション",
+      "actions": "操作と編集",
+      "selectionAndView": "選択と表示"
+    },
+    "items": {
+      "commandPalette": "コマンドパレットを開く",
+      "switchAgent": "Agent 1〜9 に切り替え",
+      "historyBack": "前の画面に戻る",
+      "historyForward": "次の画面に進む",
+      "toggleSidebar": "サイドバーを開閉",
+      "openSettings": "設定を開く",
+      "showShortcuts": "ショートカット一覧を表示",
+      "searchList": "現在のリストを検索",
+      "saveChanges": "変更を保存",
+      "paletteTerminal": "選択中プロバイダーのターミナルを開く",
+      "paletteEdit": "選択中プロバイダーを編集",
+      "rangeSelect": "一括選択モードで範囲選択",
+      "selectAll": "絞り込み結果をすべて選択",
+      "zoomInOut": "拡大 / 縮小",
+      "zoomReset": "ズームをリセット",
+      "closeOrBack": "閉じる / 一括モード終了"
+    }
   },
   "resourceHub": {
     "subtitle": "一元管理し、各 Agent の形式にコンパイルして配布",

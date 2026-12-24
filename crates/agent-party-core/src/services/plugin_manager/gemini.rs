@@ -253,19 +253,17 @@ pub(super) fn update_plugin(name: &str) -> Result<PluginActionOutcome, String> {
     // `gemini extensions update` 在 catch 分支只打 error 日志，进程可能仍 exit 0。
     if !lower_stdout.contains("successfully updated")
         && !lower_stdout.contains("already up to date")
-    {
-        if lower_stderr.contains("not found")
+        && (lower_stderr.contains("not found")
             || lower_stderr.contains("failed")
             || lower_stderr.contains("error")
             || needs_consent_detail(&out.stderr)
-            || needs_consent_detail(&out.stdout)
-        {
-            let detail = failure_detail(&out);
-            if needs_consent_detail(&detail) {
-                return Err(NEEDS_TERMINAL_CONFIRM.to_string());
-            }
-            return Err(detail);
+            || needs_consent_detail(&out.stdout))
+    {
+        let detail = failure_detail(&out);
+        if needs_consent_detail(&detail) {
+            return Err(NEEDS_TERMINAL_CONFIRM.to_string());
         }
+        return Err(detail);
     }
     Ok(PluginActionOutcome {
         changed: !lower_stdout.contains("already up to date"),

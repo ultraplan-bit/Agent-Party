@@ -1600,9 +1600,8 @@ fn extract_tar_gz_safe(gz_bytes: &[u8]) -> Result<tempfile::TempDir> {
     let mut gnu_long_name: Option<String> = None;
 
     loop {
-        match read_exact_or_eof(&mut decoder, &mut header)? {
-            false => break,
-            true => {}
+        if !read_exact_or_eof(&mut decoder, &mut header)? {
+            break;
         }
         if header.iter().all(|&b| b == 0) {
             break;
@@ -1671,8 +1670,10 @@ fn extract_tar_gz_safe(gz_bytes: &[u8]) -> Result<tempfile::TempDir> {
                     if let Some(parent) = out.parent() {
                         SkillService::create_dir_all_within_budget(parent, &mut total_bytes)?;
                     }
+                    let entry_mode = parse_tar_octal(&header[100..108]).ok().map(|m| m as u32);
                     let mut limited = (&mut decoder).take(size);
                     SkillService::write_file_within_budget(&mut limited, &out, &mut total_bytes)?;
+                    SkillService::apply_unix_exec_bit_if_needed(&out, entry_mode);
                     if padded_rem > 0 {
                         let mut pad = [0u8; 512];
                         decoder.read_exact(&mut pad[..padded_rem])?;

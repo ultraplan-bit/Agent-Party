@@ -5,19 +5,14 @@
 //! - `github`: GitHub MCP Registry v0.1 (`https://api.mcp.github.com/v0.1/servers`)
 //! - `modelscope`: ModelScope MCP Marketplace (`https://www.modelscope.cn/openapi/v1/mcp/servers`)
 //! - `docker`: Official Docker MCP Catalog (`https://desktop.docker.com/mcp/catalog/v2/catalog.yaml`)
-//! - `smithery`: Smithery MCP Registry (`https://registry.smithery.ai/servers`)
-//! - `glama`: Glama MCP Directory (`https://glama.ai/api/mcp/v1`, BYOK API key required)
-//! - `custom`: Any MCP Generic Registry v0.1 compatible subregistry (including PulseMCP & private hubs)
 //!
 //! Also resolves direct GitHub (Python / Node.js), PyPI, and npm URLs/package names,
 //! and applies a strict Docker runtime option allowlist (inspired by yetone/magpie, MIT).
 
 mod direct_resolve;
 mod docker;
-mod glama;
 mod modelscope;
 mod official;
-mod smithery;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
@@ -104,11 +99,7 @@ pub struct McpRegistrySearchRequest {
     #[serde(default)]
     pub force_refresh: bool,
     #[serde(default)]
-    pub custom_url: Option<String>,
-    #[serde(default)]
     pub api_key: Option<String>,
-    #[serde(default)]
-    pub custom_headers: Option<HashMap<String, String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -188,9 +179,7 @@ pub async fn search_registry(
         limit,
         cursor: None,
         force_refresh,
-        custom_url: None,
         api_key: None,
-        custom_headers: None,
     })
     .await
 }
@@ -255,7 +244,6 @@ pub async fn search_registry_with_request(
                 limit,
                 cursor,
                 None,
-                None,
                 true,
             )
             .await
@@ -280,7 +268,6 @@ pub async fn search_registry_with_request(
                 limit,
                 cursor,
                 token.as_deref(),
-                None,
                 false,
             )
             .await
@@ -289,29 +276,6 @@ pub async fn search_registry_with_request(
             modelscope::search(&registry_query, limit, cursor, req.api_key.as_deref()).await
         }
         "docker" => docker::search(&registry_query, limit, cursor, req.force_refresh).await,
-        "smithery" => {
-            smithery::search(&registry_query, limit, cursor, req.api_key.as_deref()).await
-        }
-        "glama" => glama::search(&registry_query, limit, cursor, req.api_key.as_deref()).await,
-        "custom" => {
-            let custom_url = req
-                .custom_url
-                .as_deref()
-                .map(str::trim)
-                .filter(|u| !u.is_empty())
-                .ok_or_else(|| anyhow!("Custom MCP Registry URL is required"))?;
-            official::fetch_v01_registry(
-                custom_url,
-                "custom",
-                &registry_query,
-                limit,
-                cursor,
-                req.api_key.as_deref(),
-                req.custom_headers.as_ref(),
-                true,
-            )
-            .await
-        }
         other => Err(anyhow!("Unsupported MCP Registry source: {other}")),
     };
 
@@ -378,13 +342,12 @@ pub async fn search_registry_with_request(
 }
 
 /// Resolve full runnable configuration for entries that require a detail fetch before install
-/// (e.g. ModelScope `server_config` / `env_schema` or Smithery `connections`).
+/// (e.g. ModelScope `server_config` / `env_schema`).
 pub async fn resolve_registry_entry(req: McpRegistryResolveRequest) -> Result<McpRegistryEntry> {
     match req.source.trim().to_ascii_lowercase().as_str() {
         "modelscope" => {
             modelscope::resolve_detail(&req.registry_id, req.api_key.as_deref()).await
         }
-        "smithery" => smithery::resolve_detail(&req.registry_id, req.api_key.as_deref()).await,
         other => Err(anyhow!(
             "Source '{other}' does not require separate detail resolution"
         )),
@@ -981,33 +944,6 @@ mod tests {
         assert_eq!(
             serena.server["args"],
             json!(["serena-agent", "start-mcp-server"])
-        );
-    }
-
-    #[test]
-    fn normalizes_custom_v01_subregistry_urls_and_rejects_insecure_http() {
-        assert_eq!(
-            official::normalize_v01_servers_url("https://api.pulsemcp.com")
-                .unwrap()
-                .as_str(),
-            "https://api.pulsemcp.com/v0.1/servers"
-        );
-        assert_eq!(
-            official::normalize_v01_servers_url("https://api.pulsemcp.com/v0.1/")
-                .unwrap()
-                .as_str(),
-            "https://api.pulsemcp.com/v0.1/servers"
-        );
-        assert_eq!(
-            official::normalize_v01_servers_url("https://registry.example.com/v0.1/servers")
-                .unwrap()
-                .as_str(),
-            "https://registry.example.com/v0.1/servers"
-        );
-        assert!(official::normalize_v01_servers_url("http://127.0.0.1:8080").is_ok());
-        assert!(official::normalize_v01_servers_url("http://evil.example.com").is_err());
-        assert!(
-            official::normalize_v01_servers_url("https://user:pass@registry.example.com").is_err()
         );
     }
 

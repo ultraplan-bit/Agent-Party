@@ -214,36 +214,6 @@ pub(super) fn quote_path_if_spaced(p: &str) -> String {
     }
 }
 
-#[cfg(test)]
-mod posix_quote_tests {
-    use super::quote_path_if_spaced;
-
-    #[test]
-    fn quote_path_if_spaced_quotes_posix_shell_metacharacters_and_keeps_safe_paths_bare() {
-        for safe in [
-            "/opt/homebrew/bin/brew",
-            "/Users/me/.nvm/versions/node/v22.23.3/bin/npm",
-            "/home/user/.local/share/pnpm/@anthropic-ai/bin+1/claude",
-        ] {
-            assert_eq!(quote_path_if_spaced(safe), safe, "{safe}");
-        }
-
-        for (unsafe_path, expected) in [
-            ("", "''"),
-            ("/Users/my name/bin/npm", "'/Users/my name/bin/npm'"),
-            ("/Users/me/tools(dev)/npm", "'/Users/me/tools(dev)/npm'"),
-            ("/Users/me/$HOME/npm", "'/Users/me/$HOME/npm'"),
-            ("/Users/me/$(id)/npm", "'/Users/me/$(id)/npm'"),
-            ("/Users/me/a&b;c/npm", "'/Users/me/a&b;c/npm'"),
-            ("/Users/me/o'reilly/npm", r#"'/Users/me/o'"'"'reilly/npm'"#),
-            ("~user/bin/npm", "'~user/bin/npm'"),
-            ("/Users/测试/bin/npm", "'/Users/测试/bin/npm'"),
-        ] {
-            assert_eq!(quote_path_if_spaced(unsafe_path), expected, "{unsafe_path}");
-        }
-    }
-}
-
 /// Windows 版 sibling 推导:在 `<bin_path 父目录>` 下按 `ext_candidates` 顺序找
 /// 第一个存在的 `<exe_basename>.<ext>` 文件,返回该绝对路径。
 ///
@@ -307,6 +277,16 @@ pub(in crate::commands::misc) fn sibling_bin(bin_path: &str, exe: &str) -> Optio
     }
 }
 
+/// 与 `sibling_bin` 相同，但验证候选文件真实存在（用于运行时命令生成，避免把
+/// Homebrew/Corepack 装的 pnpm/bun/volta 错拼成同目录不存在的路径导致 exit 127）。
+#[cfg(not(target_os = "windows"))]
+pub(in crate::commands::misc) fn existing_sibling_bin(
+    bin_path: &str,
+    exe: &str,
+) -> Option<String> {
+    sibling_bin(bin_path, exe).filter(|candidate| Path::new(candidate).is_file())
+}
+
 /// Build an npm command anchored to the same Node installation as `bin_path`.
 ///
 /// npm's POSIX launcher is normally a JavaScript file with an
@@ -347,4 +327,34 @@ pub(in crate::commands::misc) fn is_native_executable(path: &Path) -> bool {
             | [0xfe, 0xed, 0xfa, 0xce]
             | [0xca, 0xfe, 0xba, 0xbe]
     ) || magic.starts_with(b"MZ")
+}
+
+#[cfg(test)]
+mod posix_quote_tests {
+    use super::quote_path_if_spaced;
+
+    #[test]
+    fn quote_path_if_spaced_quotes_posix_shell_metacharacters_and_keeps_safe_paths_bare() {
+        for safe in [
+            "/opt/homebrew/bin/brew",
+            "/Users/me/.nvm/versions/node/v22.23.3/bin/npm",
+            "/home/user/.local/share/pnpm/@anthropic-ai/bin+1/claude",
+        ] {
+            assert_eq!(quote_path_if_spaced(safe), safe, "{safe}");
+        }
+
+        for (unsafe_path, expected) in [
+            ("", "''"),
+            ("/Users/my name/bin/npm", "'/Users/my name/bin/npm'"),
+            ("/Users/me/tools(dev)/npm", "'/Users/me/tools(dev)/npm'"),
+            ("/Users/me/$HOME/npm", "'/Users/me/$HOME/npm'"),
+            ("/Users/me/$(id)/npm", "'/Users/me/$(id)/npm'"),
+            ("/Users/me/a&b;c/npm", "'/Users/me/a&b;c/npm'"),
+            ("/Users/me/o'reilly/npm", r#"'/Users/me/o'"'"'reilly/npm'"#),
+            ("~user/bin/npm", "'~user/bin/npm'"),
+            ("/Users/测试/bin/npm", "'/Users/测试/bin/npm'"),
+        ] {
+            assert_eq!(quote_path_if_spaced(unsafe_path), expected, "{unsafe_path}");
+        }
+    }
 }

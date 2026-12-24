@@ -1,10 +1,28 @@
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Compass, MoreHorizontal, Plus } from "lucide-react";
+import {
+  Activity,
+  ClipboardPaste,
+  Compass,
+  Copy,
+  ExternalLink,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Tag,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { HelpTip } from "@/components/ui/help-tip";
+import {
+  PointerContextMenu,
+  type ContextMenuItemDef,
+  type ContextMenuPosition,
+} from "@/components/ui/pointer-context-menu";
 import { ListSkeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { useRangeSelection } from "@/hooks/useRangeSelection";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,6 +60,7 @@ export function McpServerList({
     | "clearTags"
     | "setUsageId"
     | "batchMode"
+    | "setBatchMode"
     | "selected"
     | "setSelected"
     | "fails"
@@ -61,6 +80,7 @@ export function McpServerList({
     | "writeOne"
     | "handleRowAll"
     | "openAdd"
+    | "openSmartPaste"
     | "openEdit"
     | "openEditTags"
     | "handleImport"
@@ -85,6 +105,7 @@ export function McpServerList({
     clearTags,
     setUsageId,
     batchMode,
+    setBatchMode,
     selected,
     setSelected,
     fails,
@@ -103,6 +124,7 @@ export function McpServerList({
     writeOne,
     handleRowAll,
     openAdd,
+    openSmartPaste,
     openEdit,
     openEditTags,
     handleImport,
@@ -112,6 +134,124 @@ export function McpServerList({
     copyJson,
     openDocs,
   } = actions;
+  const orderedIds = useMemo(
+    () => filteredServerEntries.map(([id]) => id),
+    [filteredServerEntries],
+  );
+  const { toggleItem } = useRangeSelection({
+    orderedIds,
+    enabled: batchMode,
+    disabled: controlsDisabled,
+    setSelected,
+    onExitBatchMode: () => {
+      if (interactionBlocked) return;
+      setBatchMode(false);
+      setSelected(new Set());
+    },
+  });
+  const [contextMenu, setContextMenu] = useState<{
+    id: string;
+    position: ContextMenuPosition;
+  } | null>(null);
+  const contextEntry = contextMenu
+    ? filteredServerEntries.find(([id]) => id === contextMenu.id)
+    : undefined;
+  const contextItems = useMemo<ContextMenuItemDef[]>(() => {
+    if (!contextEntry) return [];
+    const [id, server] = contextEntry;
+    const enabled = appIds.some((app) => server.apps[app]);
+    const connection = enabled
+      ? (connectivity.states[id] ?? "unchecked")
+      : "disabled";
+    const hasDocs = Boolean(
+      server.docs ||
+        server.homepage ||
+        mcpPresets.find((item) => item.id === id)?.docs,
+    );
+    const items: ContextMenuItemDef[] = [
+      {
+        key: "edit",
+        label: t("common.edit"),
+        icon: <Pencil className="h-3.5 w-3.5" />,
+        disabled: controlsDisabled,
+        onSelect: () => openEdit(id),
+      },
+      {
+        key: "tags",
+        label: t("resourceTags.editTags"),
+        icon: <Tag className="h-3.5 w-3.5" />,
+        disabled: controlsDisabled,
+        onSelect: () => openEditTags(id),
+      },
+    ];
+    if (enabled) {
+      items.push({
+        key: "test",
+        label: t("mcpPage.testConnection"),
+        icon: <Activity className="h-3.5 w-3.5" />,
+        disabled: controlsDisabled || connection === "checking",
+        onSelect: () => connectivity.checkServer(id),
+      });
+    }
+    items.push({
+      key: "copy",
+      label: t("mcpPage.copyJson"),
+      icon: <Copy className="h-3.5 w-3.5" />,
+      onSelect: () =>
+        void copyJson({ [id]: server }, t("mcpPage.toast.copiedOne", { id })),
+    });
+    if (hasDocs) {
+      items.push({
+        key: "docs",
+        label: t("mcpPage.openDocs"),
+        icon: <ExternalLink className="h-3.5 w-3.5" />,
+        onSelect: () => void openDocs(server, id),
+      });
+    }
+    if (!agentApp && !libraryOnly) {
+      items.push(
+        { key: "sep-apps", type: "separator" },
+        {
+          key: "enableAll",
+          label: t("resourceUsage.enableAllGlobal"),
+          disabled: controlsDisabled || appIds.length === 0,
+          onSelect: () => void handleRowAll(id, server, true),
+        },
+        {
+          key: "disableAll",
+          label: t("resourceUsage.disableAllGlobal"),
+          disabled: controlsDisabled || appIds.length === 0,
+          onSelect: () => void handleRowAll(id, server, false),
+        },
+      );
+    }
+    items.push(
+      { key: "sep-del", type: "separator" },
+      {
+        key: "delete",
+        label: t("mcpPage.deleteEllipsis"),
+        icon: <Trash2 className="h-3.5 w-3.5" />,
+        danger: true,
+        disabled: controlsDisabled,
+        onSelect: () => setDeleteId(id),
+      },
+    );
+    return items;
+  }, [
+    contextEntry,
+    appIds,
+    connectivity,
+    t,
+    controlsDisabled,
+    openEdit,
+    openEditTags,
+    copyJson,
+    openDocs,
+    agentApp,
+    libraryOnly,
+    handleRowAll,
+    setDeleteId,
+  ]);
   return (
     <div className="flex min-h-0 flex-1 flex-col px-6 pb-5">
       {isLoading ? (
@@ -154,6 +294,16 @@ export function McpServerList({
             >
               <Compass className="h-3.5 w-3.5" strokeWidth={2} />
               {t("mcpPage.viewDiscover")}
+            </Button>
+            <Button
+              type="button"
+              variant="neutral"
+              size="regular"
+              disabled={controlsDisabled}
+              onClick={() => openSmartPaste()}
+            >
+              <ClipboardPaste className="h-3.5 w-3.5" strokeWidth={2} />
+              {t("mcpPage.smartPaste.trigger")}
             </Button>
             <McpImportMenu
               size="regular"
@@ -240,9 +390,19 @@ export function McpServerList({
                 return (
                   <li
                     key={id}
+                    onContextMenu={(event) => {
+                      const target = event.target as HTMLElement | null;
+                      if (target?.closest("input, textarea")) return;
+                      event.preventDefault();
+                      setContextMenu({
+                        id,
+                        position: { x: event.clientX, y: event.clientY },
+                      });
+                    }}
                     className={cn(
                       "flex min-h-16 items-center gap-2 px-3 py-2 transition-colors duration-150 hover:bg-subtle",
                       index > 0 && "border-t border-border",
+                      contextMenu?.id === id && "bg-subtle",
                     )}
                   >
                     {batchMode && (
@@ -253,12 +413,7 @@ export function McpServerList({
                         checked={selected.has(id)}
                         disabled={controlsDisabled}
                         onCheckedChange={(checked) =>
-                          setSelected((current) => {
-                            const next = new Set(current);
-                            if (checked) next.add(id);
-                            else next.delete(id);
-                            return next;
-                          })
+                          toggleItem(id, Boolean(checked))
                         }
                       />
                     )}
@@ -469,6 +624,13 @@ export function McpServerList({
           )}
         </div>
       )}
+      <PointerContextMenu
+        open={contextMenu !== null}
+        position={contextMenu?.position ?? null}
+        items={contextItems}
+        onClose={() => setContextMenu(null)}
+        ariaLabel={t("mcpPage.listLabel")}
+      />
     </div>
   );
 }

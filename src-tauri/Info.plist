@@ -36,5 +36,9 @@
   <!-- macOS local-network privacy prompt for LAN API endpoints -->
   <key>NSLocalNetworkUsageDescription</key>
   <string>Agent Party needs access to your local network to connect to local API endpoints.</string>
+
+  <!-- macOS Automation (AppleEvents) prompt for launching terminals and managing login items -->
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Agent Party uses Automation to open terminal sessions and configure launch-at-login items.</string>
 </dict>
 </plist>

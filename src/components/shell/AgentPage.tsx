@@ -22,6 +22,7 @@ import {
 } from "@/lib/navigation";
 import { appHas } from "@/config/appSpecs";
 import { toast } from "@/lib/toast";
+import { showUndoToast } from "@/components/mcp/AppMatrix";
 import { cn } from "@/lib/utils";
 import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { extractErrorMessage } from "@/utils/errorUtils";
@@ -220,13 +221,39 @@ export function AgentPage({
   } = navigation;
   const isOpenClawView = activeApp === "openclaw";
   const handleHideActiveApp = async () => {
+    const targetApp = activeApp;
     try {
       const current = await settingsApi.get();
       await settingsApi.save({
         ...current,
-        visibleApps: { ...visibleApps, [activeApp]: false },
+        visibleApps: { ...visibleApps, [targetApp]: false },
       });
       await queryClient.invalidateQueries({ queryKey: ["settings"] });
+      showUndoToast(
+        t("appPage.hiddenFromSidebarToast", {
+          name: APP_DISPLAY_NAME[targetApp],
+        }),
+        t("appMatrix.undo"),
+        () => {
+          void (async () => {
+            try {
+              const latest = await settingsApi.get();
+              await settingsApi.save({
+                ...latest,
+                visibleApps: { ...(latest.visibleApps ?? visibleApps), [targetApp]: true },
+              });
+              await queryClient.invalidateQueries({ queryKey: ["settings"] });
+            } catch (err) {
+              toast.error(
+                t("settings.saveFailedGeneric", {
+                  defaultValue: "保存失败，请重试",
+                }),
+                { description: extractErrorMessage(err) || undefined },
+              );
+            }
+          })();
+        },
+      );
     } catch (error) {
       toast.error(
         t("settings.saveFailedGeneric", { defaultValue: "保存失败，请重试" }),

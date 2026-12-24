@@ -28,6 +28,7 @@ export function useMcpPanelActions(
     McpPanelState,
     | "appIds"
     | "setDrawer"
+    | "setSmartPaste"
     | "deleteId"
     | "setDeleteId"
     | "setImportReport"
@@ -63,6 +64,7 @@ export function useMcpPanelActions(
   const {
     appIds,
     setDrawer,
+    setSmartPaste,
     deleteId,
     setDeleteId,
     setImportReport,
@@ -363,6 +365,16 @@ export function useMcpPanelActions(
     setDrawer({ mode: "add", preset });
   };
 
+  const openSmartPaste = (initialText = "") => {
+    if (writeLockRef.current || interactionBlocked) return;
+    setSmartPaste({ open: true, initialText });
+  };
+
+  const handleApplySmartPaste = (rawText: string) => {
+    setSmartPaste({ open: false, initialText: "" });
+    setDrawer({ mode: "add", initialPasteText: rawText });
+  };
+
   const openEdit = (id: string) => {
     if (writeLockRef.current || interactionBlocked) return;
     setDrawer({ mode: "edit", id });
@@ -448,6 +460,40 @@ export function useMcpPanelActions(
         .sort();
       setImportFilesOpen(false);
       setImportReport({ added, hadExisting: before.size > 0, error });
+    } finally {
+      endWrite();
+    }
+  };
+
+  const handleImportFromPath = async (
+    targetPath: string,
+    originHint?: "file" | "folder",
+  ) => {
+    if (!beginWrite()) return;
+    try {
+      const scan = await mcpApi.scanFromPath(targetPath);
+      const inferredOrigin =
+        originHint ??
+        (/\.(?:json|jsonc|toml|ya?ml)$/i.test(targetPath) ? "file" : "folder");
+      if (scan.servers.length === 0) {
+        toast.info(
+          t(
+            inferredOrigin === "folder"
+              ? "mcpPage.localImport.noServersInFolder"
+              : "mcpPage.localImport.noServersFound",
+          ),
+          {
+            description: scan.warnings[0],
+            closeButton: true,
+          },
+        );
+        return;
+      }
+      setLocalImport({ origin: inferredOrigin, scan, sourcePath: targetPath });
+    } catch (err) {
+      toast.error(t("common.error"), {
+        description: extractErrorMessage(err) || String(err),
+      });
     } finally {
       endWrite();
     }
@@ -619,11 +665,14 @@ export function useMcpPanelActions(
     handleRowAll,
     openAdd,
     openAddWithPreset,
+    openSmartPaste,
+    handleApplySmartPaste,
     openEdit,
     openEditTags,
     handleSaveMcpTags,
     handleBatchUpdateMcpTags,
     handleImport,
+    handleImportFromPath,
     handleImportFromFile,
     handleImportFromFolder,
     handleScanExternalClients,

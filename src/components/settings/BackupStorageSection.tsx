@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/collapsible";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { backupsApi, type BackupLocation } from "@/lib/api/settings";
+import { isMac } from "@/lib/platform";
 import { useBackupLocations } from "@/hooks/useBackupManager";
 import { extractErrorMessage } from "@/utils/errorUtils";
 
@@ -40,7 +41,11 @@ export function BackupStorageSection() {
 
   const itemText = (id: string, field: "name" | "hint") =>
     t(`settings.backupStorage.items.${id}.${field}`, { defaultValue: id });
-  const revealLabel = t("settings.backupStorage.reveal");
+  const revealLabel = isMac()
+    ? t("sessionManager.reader.path.reveal", {
+        defaultValue: "在 Finder 中显示",
+      })
+    : t("settings.backupStorage.reveal");
   const deleteLabel = t("settings.backupStorage.delete");
   const totalBytes = locations.reduce((sum, l) => sum + l.sizeBytes, 0);
 

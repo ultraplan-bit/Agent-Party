@@ -1,11 +1,10 @@
 //! Generic MCP Registry v0.1 client supporting:
 //! - Official MCP Registry (`https://registry.modelcontextprotocol.io/v0.1/servers`)
 //! - GitHub MCP Registry (`https://api.mcp.github.com/v0.1/servers`)
-//! - Any user-configured v0.1 Subregistry (e.g. enterprise registries or PulseMCP)
 
 use std::collections::{HashMap, HashSet};
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use url::Url;
@@ -140,46 +139,6 @@ pub(super) struct RegistryArg {
     pub(super) is_required: bool,
 }
 
-/// Normalize a user-supplied custom v0.1 subregistry URL into its `/v0.1/servers` endpoint.
-pub(super) fn normalize_v01_servers_url(raw: &str) -> Result<Url> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err(anyhow!("Custom MCP Registry URL is required"));
-    }
-    let parsed = Url::parse(trimmed).context("Invalid custom MCP Registry URL")?;
-    let host = parsed.host_str().unwrap_or_default().to_ascii_lowercase();
-    let is_local = host == "localhost" || host == "127.0.0.1" || host == "::1";
-    match parsed.scheme() {
-        "https" => {}
-        "http" if is_local => {}
-        _ => {
-            return Err(anyhow!(
-                "Custom MCP Registry URL must use https:// (http:// is only allowed for localhost)"
-            ));
-        }
-    }
-    if !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err(anyhow!(
-            "Custom MCP Registry URL must not contain embedded credentials"
-        ));
-    }
-
-    let path = parsed.path().trim_end_matches('/');
-    let mut normalized = parsed.clone();
-    if path.ends_with("/v0.1/servers") || path.ends_with("/v0/servers") {
-        normalized.set_path(path);
-    } else if path.ends_with("/v0.1") || path.ends_with("/v0") {
-        normalized.set_path(&format!("{path}/servers"));
-    } else if path.is_empty() {
-        normalized.set_path("/v0.1/servers");
-    } else {
-        normalized.set_path(&format!("{path}/v0.1/servers"));
-    }
-    normalized.set_query(None);
-    normalized.set_fragment(None);
-    Ok(normalized)
-}
-
 pub(super) async fn fetch_v01_registry(
     base_url: &str,
     source_id: &str,
@@ -187,7 +146,6 @@ pub(super) async fn fetch_v01_registry(
     limit: usize,
     cursor: Option<&str>,
     bearer_token: Option<&str>,
-    custom_headers: Option<&HashMap<String, String>>,
     supports_remote_search: bool,
 ) -> Result<McpRegistrySearchResult> {
     let trimmed = query.trim();
@@ -211,11 +169,7 @@ pub(super) async fn fetch_v01_registry(
         params.push(("cursor", c));
     }
 
-    let endpoint = if source_id == "custom" {
-        normalize_v01_servers_url(base_url)?
-    } else {
-        Url::parse(base_url).context("Invalid MCP Registry URL")?
-    };
+    let endpoint = Url::parse(base_url).context("Invalid MCP Registry URL")?;
     let url = Url::parse_with_params(endpoint.as_str(), &params)
         .context("Failed to construct MCP Registry URL")?;
 
@@ -227,15 +181,6 @@ pub(super) async fn fetch_v01_registry(
 
     if let Some(token) = bearer_token.map(str::trim).filter(|t| !t.is_empty()) {
         req = req.bearer_auth(token);
-    }
-    if let Some(headers) = custom_headers {
-        for (k, v) in headers {
-            let key = k.trim();
-            let val = v.trim();
-            if !key.is_empty() && !val.is_empty() {
-                req = req.header(key, val);
-            }
-        }
     }
 
     let body = req

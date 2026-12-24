@@ -80,6 +80,8 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::open_portable_update_download,
         commands::is_portable_mode,
         commands::copy_text_to_clipboard,
+        commands::read_text_from_clipboard,
+        commands::copy_image_rgba_to_clipboard,
         commands::list_installed_plugins,
         commands::list_plugin_catalog,
         commands::list_plugin_marketplaces,

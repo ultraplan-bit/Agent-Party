@@ -9,6 +9,12 @@ export function useAppWindowControls(settingsData: Settings | undefined) {
   const useAppWindowControls =
     isWindows() || (isLinux() && (settingsData?.useAppWindowControls ?? false));
   useEffect(() => {
+    document.body.dataset.appWindowControls = useAppWindowControls
+      ? "true"
+      : "false";
+  }, [useAppWindowControls]);
+
+  useEffect(() => {
     // 只有 Windows / Linux 会由应用切换窗口装饰；macOS 使用 Overlay 原生标题栏，无需发送冗余 IPC
     if (!settingsData || (!isWindows() && !isLinux())) return;
 

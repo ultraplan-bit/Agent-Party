@@ -304,6 +304,7 @@ impl SkillService {
                     Self::create_dir_all_within_budget(parent, &mut total_bytes)?;
                 }
                 Self::write_file_within_budget(&mut file, &outpath, &mut total_bytes)?;
+                Self::apply_unix_exec_bit_if_needed(&outpath, file.unix_mode());
             }
         }
 

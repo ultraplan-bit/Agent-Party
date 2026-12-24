@@ -55,6 +55,7 @@ export function useMcpEditor({
   editingId,
   initialData,
   initialPreset,
+  initialPasteText,
   existingServers = {},
   agentApp,
   visibleAppIds = APP_IDS_WITH.mcp,
@@ -387,6 +388,16 @@ export function useMcpEditor({
       count: result.items.length,
     });
   };
+
+  const appliedInitialPasteRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialPasteText || appliedInitialPasteRef.current === initialPasteText) {
+      return;
+    }
+    appliedInitialPasteRef.current = initialPasteText;
+    handlePaste(initialPasteText);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPasteText]);
 
   const handleLoadFromFile = async () => {
     try {

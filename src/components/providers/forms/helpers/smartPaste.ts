@@ -143,17 +143,37 @@ export function parseProviderPaste(raw: string): ParsedProviderPaste {
     apiKey = fromJson.apiKey;
     model = fromJson.model;
   } else {
-    // Parse .env / export lines
+    // Parse .env / POSIX export / Windows set / PowerShell $env: / fish set -gx lines
     const lines = text.split(/\r?\n/);
     for (const rawLine of lines) {
       const line = rawLine.trim();
       if (!line || line.startsWith("#")) continue;
-      const cleaned = line.replace(/^(?:export|set|setx)\s+/i, "");
-      const eqIdx = cleaned.indexOf("=");
-      if (eqIdx > 0) {
-        const key = cleaned.slice(0, eqIdx).trim().toUpperCase();
-        const val = unquote(cleaned.slice(eqIdx + 1));
-        if (!val) continue;
+
+      let key: string | null = null;
+      let val: string | null = null;
+
+      // PowerShell: `$env:KEY = "value"` or `$env:KEY='value'`
+      const psMatch = line.match(/^\$env:([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$/i);
+      // fish: `set -gx KEY value` / `set -x KEY "value"`
+      const fishMatch = line.match(
+        /^set\s+(?:-[a-zA-Z]+\s+)+([A-Za-z_][A-Za-z0-9_]*)\s+(.+)$/,
+      );
+      if (psMatch) {
+        key = psMatch[1].toUpperCase();
+        val = unquote(psMatch[2]);
+      } else if (fishMatch) {
+        key = fishMatch[1].toUpperCase();
+        val = unquote(fishMatch[2]);
+      } else {
+        const cleaned = line.replace(/^(?:export|set|setx)\s+/i, "");
+        const eqIdx = cleaned.indexOf("=");
+        if (eqIdx > 0) {
+          key = cleaned.slice(0, eqIdx).trim().toUpperCase();
+          val = unquote(cleaned.slice(eqIdx + 1));
+        }
+      }
+
+      if (key && val) {
         if (URL_ENV_KEYS.has(key) && !baseUrl) {
           baseUrl = normalizeUrl(val);
         } else if (KEY_ENV_KEYS.has(key) && !apiKey) {

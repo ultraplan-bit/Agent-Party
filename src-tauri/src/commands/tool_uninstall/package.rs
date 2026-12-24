@@ -141,37 +141,10 @@ pub(super) fn npm_prefix_for_layout(
     (owns_target || owns_shim).then(|| prefix.to_path_buf())
 }
 
-pub(super) fn node_package_uninstall_command(
-    tool: &str,
-    inst: &ToolInstallation,
-) -> Option<String> {
-    let package = tool_spec(tool).npm_package?;
-    // A source badge or a sibling manager is not proof of package ownership.
-    // pnpm/Bun commands remain available manually for the clients that document
-    // them; until their global roots are verified, do not guess or fall back to npm.
-    // Homebrew/mise can also supply Node itself: after excluding their own
-    // formulae and shims, an independently verified npm layout is still valid.
-    if !matches!(
-        inst.source.as_str(),
-        "system" | "nvm" | "fnm" | "homebrew" | "mise"
-    ) {
-        return None;
-    }
-    if tool == "mcode"
-        && (mcode_receipt_install_root(&inst.path, McodeLayout::NATIVE).is_some()
-            || mcode_script_install_root(
-                &inst.path,
-                &inst.real.to_string_lossy(),
-                McodeLayout::NATIVE,
-            )
-            .is_some())
-    {
-        return None;
-    }
-    let prefix = npm_prefix(tool, inst)?;
-    let npm = manager_next_to(&inst.path, "npm").or_else(|| {
+fn resolve_manager_executable(entry: &str, manager: &str) -> Option<String> {
+    manager_next_to(entry, manager).or_else(|| {
         resolve_path_default(
-            "npm",
+            manager,
             CommandDeadline::from_timeout(Some(INSTALL_PROBE_TIMEOUT)),
         )
         .ok()
@@ -183,17 +156,137 @@ pub(super) fn node_package_uninstall_command(
             let path = windows_shell_compatible_path(&path);
             path.to_string_lossy().into_owned()
         })
-    })?;
+    })
+}
+
+fn wrap_unix_manager_path(manager_bin: &str, command: String) -> String {
+    #[cfg(not(target_os = "windows"))]
+    if Path::new(manager_bin).is_absolute() {
+        return format!("PATH={}:\"$PATH\" {command}", quote(&parent_dir(manager_bin)));
+    }
+    #[cfg(target_os = "windows")]
+    let _ = manager_bin;
+    command
+}
+
+fn verify_package_json_name(package_dir: &Path, expected_package: &str) -> bool {
+    std::fs::read(package_dir.join("package.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|value| value.get("name")?.as_str().map(str::to_string))
+        .is_some_and(|name| name == expected_package)
+}
+
+fn verified_volta_uninstall_command(package: &str, inst: &ToolInstallation) -> Option<String> {
+    let launcher = Path::new(&inst.path);
+    let bin_dir = launcher.parent()?;
+    let volta_root = bin_dir.parent()?;
+    let receipt = volta_root
+        .join("tools")
+        .join("user")
+        .join("packages")
+        .join(format!("{package}.json"));
+    if !receipt.is_file() {
+        return None;
+    }
+    let volta = resolve_manager_executable(&inst.path, "volta")?;
+    let command = format!("{} uninstall {package}", quote(&volta));
+    Some(wrap_unix_manager_path(&volta, command))
+}
+
+fn verified_bun_uninstall_command(package: &str, inst: &ToolInstallation) -> Option<String> {
+    let launcher = Path::new(&inst.path);
+    let bin_dir = launcher.parent()?;
+    let bun_root = bin_dir.parent()?;
+    let package_dir = std::fs::canonicalize(
+        bun_root
+            .join("install")
+            .join("global")
+            .join("node_modules")
+            .join(package),
+    )
+    .ok()?;
+    if !verify_package_json_name(&package_dir, package) {
+        return None;
+    }
+    let owns_target = inst.real.starts_with(&package_dir);
+    let owns_shim = !is_native_executable(launcher)
+        && std::fs::read_to_string(launcher).is_ok_and(|script| {
+            script
+                .replace('\\', "/")
+                .contains(&format!("node_modules/{package}/"))
+        });
+    if !(owns_target || owns_shim) {
+        return None;
+    }
+    let bun = resolve_manager_executable(&inst.path, "bun")?;
+    let command = format!("{} remove -g {package}", quote(&bun));
+    Some(wrap_unix_manager_path(&bun, command))
+}
+
+fn verified_pnpm_uninstall_command(package: &str, inst: &ToolInstallation) -> Option<String> {
+    let launcher = Path::new(&inst.path);
+    let bin_dir = launcher.parent()?;
+    let global_dir = bin_dir.join("global");
+    let mut verified_pkg_dir: Option<PathBuf> = None;
+    if let Ok(entries) = std::fs::read_dir(&global_dir) {
+        for entry in entries.flatten() {
+            let candidate = entry.path().join("node_modules").join(package);
+            if let Ok(canon) = std::fs::canonicalize(&candidate) {
+                if verify_package_json_name(&canon, package) {
+                    verified_pkg_dir = Some(canon);
+                    break;
+                }
+            }
+        }
+    }
+    let package_dir = verified_pkg_dir?;
+    let owns_target = inst.real.starts_with(&package_dir);
+    let owns_shim = !is_native_executable(launcher)
+        && std::fs::read_to_string(launcher).is_ok_and(|script| {
+            script
+                .replace('\\', "/")
+                .contains(&format!("node_modules/{package}/"))
+        });
+    if !(owns_target || owns_shim) {
+        return None;
+    }
+    let pnpm = resolve_manager_executable(&inst.path, "pnpm")?;
+    let command = format!("{} remove -g {package}", quote(&pnpm));
+    Some(wrap_unix_manager_path(&pnpm, command))
+}
+
+pub(super) fn node_package_uninstall_command(
+    tool: &str,
+    inst: &ToolInstallation,
+) -> Option<String> {
+    let package = tool_spec(tool).npm_package?;
+    if tool == "mcode"
+        && (mcode_receipt_install_root(&inst.path, McodeLayout::NATIVE).is_some()
+            || mcode_script_install_root(
+                &inst.path,
+                &inst.real.to_string_lossy(),
+                McodeLayout::NATIVE,
+            )
+            .is_some())
+    {
+        return None;
+    }
+
+    match inst.source.as_str() {
+        "volta" => return verified_volta_uninstall_command(package, inst),
+        "bun" => return verified_bun_uninstall_command(package, inst),
+        "pnpm" => return verified_pnpm_uninstall_command(package, inst),
+        "system" | "nvm" | "fnm" | "homebrew" | "mise" => {}
+        _ => return None,
+    }
+
+    let prefix = npm_prefix(tool, inst)?;
+    let npm = resolve_manager_executable(&inst.path, "npm")?;
     let command = format!(
         "{} uninstall -g --prefix {} {package}",
         quote(&npm),
         quote(&prefix.to_string_lossy())
     );
-    #[cfg(not(target_os = "windows"))]
-    let command = if Path::new(&npm).is_absolute() {
-        format!("PATH={}:\"$PATH\" {command}", quote(&parent_dir(&npm)))
-    } else {
-        command
-    };
-    Some(command)
+    Some(wrap_unix_manager_path(&npm, command))
 }

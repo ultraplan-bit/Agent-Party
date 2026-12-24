@@ -51,19 +51,16 @@ pub async fn scan_mcp_repo(
         .map_err(|error| error.to_string())
 }
 
-/// Search or browse MCP Registries (Official v0.1, GitHub, ModelScope, Docker Catalog,
-/// Smithery, Glama, or Custom v0.1 Subregistry) and resolve direct GitHub/PyPI/npm URLs.
+/// Search or browse MCP Registries (Official v0.1, GitHub, ModelScope, Docker Catalog)
+/// and resolve direct GitHub/PyPI/npm URLs.
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 pub async fn search_mcp_registry(
     query: String,
     limit: Option<usize>,
     force_refresh: Option<bool>,
     source: Option<String>,
     cursor: Option<String>,
-    custom_url: Option<String>,
     api_key: Option<String>,
-    custom_headers: Option<std::collections::HashMap<String, String>>,
 ) -> Result<crate::services::mcp_registry::McpRegistrySearchResult, String> {
     crate::services::mcp_registry::search_registry_with_request(
         crate::services::mcp_registry::McpRegistrySearchRequest {
@@ -72,9 +69,7 @@ pub async fn search_mcp_registry(
             limit,
             cursor,
             force_refresh: force_refresh.unwrap_or(false),
-            custom_url,
             api_key,
-            custom_headers,
         },
     )
     .await
@@ -82,7 +77,7 @@ pub async fn search_mcp_registry(
 }
 
 /// Resolve full runnable configuration for registry entries that require a detail fetch
-/// (e.g. ModelScope `server_config` / `env_schema` or Smithery `connections`).
+/// (e.g. ModelScope `server_config` / `env_schema`).
 #[tauri::command]
 pub async fn resolve_mcp_registry_entry(
     source: String,
@@ -174,7 +169,7 @@ pub async fn scan_mcp_from_path(
     path: String,
 ) -> Result<crate::mcp::local_import::McpScanResult, String> {
     run_db_task(&state, move |state| {
-        crate::mcp::local_import::scan_mcp_from_path(&state, std::path::Path::new(&path))
+        crate::mcp::local_import::scan_mcp_from_path(state, std::path::Path::new(&path))
             .map_err(|e| e.to_string())
     })
     .await
@@ -186,7 +181,7 @@ pub async fn scan_external_mcp_configs(
     state: State<'_, AppState>,
 ) -> Result<crate::mcp::local_import::McpScanResult, String> {
     run_db_task(&state, |state| {
-        crate::mcp::local_import::scan_external_mcp_configs(&state).map_err(|e| e.to_string())
+        crate::mcp::local_import::scan_external_mcp_configs(state).map_err(|e| e.to_string())
     })
     .await
 }
@@ -199,7 +194,7 @@ pub async fn import_local_mcp_entries(
     apps: crate::app_config::McpApps,
 ) -> Result<crate::mcp::local_import::McpLocalImportResult, String> {
     run_db_task(&state, move |state| {
-        crate::mcp::local_import::import_local_mcp_entries(&state, items, apps)
+        crate::mcp::local_import::import_local_mcp_entries(state, items, apps)
             .map_err(|e| e.to_string())
     })
     .await

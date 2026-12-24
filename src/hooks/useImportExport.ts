@@ -22,6 +22,7 @@ export interface UseImportExportResult {
   backupId: string | null;
   isImporting: boolean;
   selectImportFile: () => Promise<void>;
+  setImportFilePath: (filePath: string) => void;
   clearSelection: () => void;
   importConfig: () => Promise<void>;
   exportConfig: () => Promise<void>;
@@ -45,6 +46,12 @@ export function useImportExport(
     setStatus("idle");
     setErrorMessage(null);
     setBackupId(null);
+  }, []);
+
+  const setImportFilePath = useCallback((filePath: string) => {
+    setSelectedFile(filePath);
+    setStatus("idle");
+    setErrorMessage(null);
   }, []);
 
   const selectImportFile = useCallback(async () => {
@@ -190,6 +197,7 @@ export function useImportExport(
     backupId,
     isImporting,
     selectImportFile,
+    setImportFilePath,
     clearSelection,
     importConfig,
     exportConfig,

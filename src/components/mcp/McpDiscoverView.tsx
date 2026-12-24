@@ -24,7 +24,6 @@ import {
   MCP_CATALOG_ENTRIES,
   loadCustomMcpCatalog,
   loadMcpMarketSettings,
-  parseCustomHeadersJson,
   parseCustomMcpCatalogJson,
   registryEntryToCatalogEntry,
   saveCustomMcpCatalog,
@@ -96,21 +95,6 @@ const REGISTRY_SOURCES: ReadonlyArray<{
     labelKey: "mcpPage.discover.registrySources.docker",
     fallbackLabel: "Docker",
   },
-  {
-    value: "smithery",
-    labelKey: "mcpPage.discover.registrySources.smithery",
-    fallbackLabel: "Smithery",
-  },
-  {
-    value: "glama",
-    labelKey: "mcpPage.discover.registrySources.glama",
-    fallbackLabel: "Glama",
-  },
-  {
-    value: "custom",
-    labelKey: "mcpPage.discover.registrySources.custom",
-    fallbackLabel: "Custom v0.1",
-  },
 ];
 
 const CUSTOM_CATALOG_EXAMPLE = JSON.stringify(
@@ -180,7 +164,6 @@ export function McpDiscoverView({
   const [marketSettingsOpen, setMarketSettingsOpen] = useState(false);
   const [marketSettingsDraft, setMarketSettingsDraft] =
     useState<McpMarketSettings>(marketSettings);
-  const [marketSettingsError, setMarketSettingsError] = useState("");
 
   const isRegistry = source === "registry";
 
@@ -188,25 +171,12 @@ export function McpDiscoverView({
     switch (registrySource) {
       case "modelscope":
         return marketSettings.modelscopeApiKey.trim() || undefined;
-      case "smithery":
-        return marketSettings.smitheryApiKey.trim() || undefined;
-      case "glama":
-        return marketSettings.glamaApiKey.trim() || undefined;
       case "github":
         return marketSettings.githubToken.trim() || undefined;
       default:
         return undefined;
     }
   }, [marketSettings, registrySource]);
-
-  const parsedCustomHeaders = useMemo(
-    () => parseCustomHeadersJson(marketSettings.customHeadersJson),
-    [marketSettings.customHeadersJson],
-  );
-
-  const needsConfigPrompt =
-    (registrySource === "glama" && !activeApiKey) ||
-    (registrySource === "custom" && !marketSettings.customUrl.trim());
 
   const registryResult = useQuery({
     queryKey: [
@@ -215,9 +185,7 @@ export function McpDiscoverView({
       registrySource,
       registryQuery,
       registryCursor ?? "",
-      registrySource === "custom" ? marketSettings.customUrl : "",
       activeApiKey ? "key-set" : "anon",
-      registrySource === "custom" ? marketSettings.customHeadersJson : "",
     ],
     queryFn: () => {
       const force = forceRegistryRefreshRef.current;
@@ -225,18 +193,10 @@ export function McpDiscoverView({
       return mcpApi.searchRegistry(registryQuery, 60, force, {
         source: registrySource,
         cursor: registryCursor,
-        customUrl:
-          registrySource === "custom"
-            ? marketSettings.customUrl.trim() || undefined
-            : undefined,
         apiKey: activeApiKey,
-        customHeaders:
-          registrySource === "custom" && parsedCustomHeaders.ok
-            ? parsedCustomHeaders.headers
-            : undefined,
       });
     },
-    enabled: isRegistry && !needsConfigPrompt,
+    enabled: isRegistry,
     staleTime: 5 * 60 * 1000,
     placeholderData: keepPreviousData,
   });
@@ -403,18 +363,10 @@ export function McpDiscoverView({
 
   const openMarketSettings = () => {
     setMarketSettingsDraft(marketSettings);
-    setMarketSettingsError("");
     setMarketSettingsOpen(true);
   };
 
   const handleSaveMarketSettings = () => {
-    const headersCheck = parseCustomHeadersJson(
-      marketSettingsDraft.customHeadersJson,
-    );
-    if (!headersCheck.ok) {
-      setMarketSettingsError(headersCheck.error);
-      return;
-    }
     saveMcpMarketSettings(marketSettingsDraft);
     setMarketSettings(marketSettingsDraft);
     setMarketSettingsOpen(false);
@@ -494,7 +446,6 @@ export function McpDiscoverView({
 
   const registryLoading =
     isRegistry &&
-    !needsConfigPrompt &&
     (registryResult.isLoading ||
       (registryResult.isFetching && accumulatedRegistry.length === 0));
 
@@ -568,7 +519,7 @@ export function McpDiscoverView({
                 type="button"
                 variant="neutral"
                 size="compact"
-                disabled={registryResult.isFetching || needsConfigPrompt}
+                disabled={registryResult.isFetching}
                 onClick={submitRegistrySearch}
               >
                 {t("mcpPage.discover.registrySearchSubmit")}
@@ -588,7 +539,7 @@ export function McpDiscoverView({
                 type="button"
                 variant="quiet"
                 size="compact"
-                disabled={registryResult.isFetching || needsConfigPrompt}
+                disabled={registryResult.isFetching}
                 onClick={refreshRegistry}
               >
                 <RefreshCw
@@ -692,37 +643,7 @@ export function McpDiscoverView({
       )}
 
       <div className="flex min-h-0 flex-1 flex-col px-6 pb-5">
-        {isRegistry && needsConfigPrompt ? (
-          <div
-            className={cn(
-              "flex flex-col items-center gap-3 px-6 py-10 text-center",
-              SURFACE_CARD_CLASS,
-            )}
-          >
-            <span className="max-w-[480px] text-body text-fg-2">
-              {registrySource === "glama"
-                ? t("mcpPage.discover.glamaKeyRequired", {
-                    defaultValue:
-                      "Glama MCP Directory requires a personal API key (BYOK). Configure your key in Market settings to browse and search Glama.",
-                  })
-                : t("mcpPage.discover.customUrlRequired", {
-                    defaultValue:
-                      "Enter any MCP Generic Registry v0.1 compatible subregistry URL (such as PulseMCP or an internal company registry) in Market settings.",
-                  })}
-            </span>
-            <Button
-              type="button"
-              variant="solid"
-              size="compact"
-              onClick={openMarketSettings}
-            >
-              <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
-              {t("mcpPage.discover.configureMarket", {
-                defaultValue: "Configure market",
-              })}
-            </Button>
-          </div>
-        ) : registryLoading ? (
+        {registryLoading ? (
           <div className="flex items-center justify-center gap-2 rounded-panel border border-border bg-surface px-6 py-12 text-body text-fg-2">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             <span>{t("mcpPage.discover.registryLoading")}</span>
@@ -956,11 +877,7 @@ export function McpDiscoverView({
                             aria-hidden="true"
                           />
                           <span className="truncate">
-                            {entry.registrySource === "glama"
-                              ? t("mcpPage.discover.viewOnGlama", {
-                                  defaultValue: "View on Glama",
-                                })
-                              : t("mcpPage.discover.sourceRepo")}
+                            {t("mcpPage.discover.sourceRepo")}
                           </span>
                         </button>
                       ) : (
@@ -1124,131 +1041,11 @@ export function McpDiscoverView({
             <SheetDescription>
               {t("mcpPage.discover.marketSettingsDescription", {
                 defaultValue:
-                  "Configure optional API keys (stored locally only) or a custom MCP Generic Registry v0.1 subregistry.",
+                  "Configure optional API tokens (stored locally only) to raise rate limits or unlock hosted MCP endpoints.",
               })}
             </SheetDescription>
           </SheetHeader>
           <SheetBody className="flex flex-col gap-3">
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor="mcp-custom-v01-url"
-                  className="text-caption font-medium"
-                >
-                  {t("mcpPage.discover.customSubregistryUrl", {
-                    defaultValue: "Custom v0.1 Subregistry URL",
-                  })}
-                </label>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setMarketSettingsDraft((prev) => ({
-                      ...prev,
-                      customUrl: "https://api.pulsemcp.com/v0.1/servers",
-                      customHeadersJson: JSON.stringify(
-                        {
-                          "X-API-Key": "",
-                          "X-Tenant-ID": "",
-                        },
-                        null,
-                        2,
-                      ),
-                    }))
-                  }
-                  className="text-badge text-action-text underline underline-offset-2"
-                >
-                  {t("mcpPage.discover.fillPulseMcpTemplate", {
-                    defaultValue: "Use PulseMCP template",
-                  })}
-                </button>
-              </div>
-              <input
-                id="mcp-custom-v01-url"
-                className={MONO_FIELD_CLASS}
-                placeholder="https://registry.example.com/v0.1/servers"
-                value={marketSettingsDraft.customUrl}
-                onChange={(event) => {
-                  setMarketSettingsDraft((prev) => ({
-                    ...prev,
-                    customUrl: event.target.value,
-                  }));
-                  setMarketSettingsError("");
-                }}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="mcp-custom-v01-headers"
-                className="text-caption font-medium"
-              >
-                {t("mcpPage.discover.customSubregistryHeaders", {
-                  defaultValue: "Custom Subregistry Headers (JSON, optional)",
-                })}
-              </label>
-              <textarea
-                id="mcp-custom-v01-headers"
-                rows={4}
-                spellCheck={false}
-                placeholder='{"X-API-Key": "...", "X-Tenant-ID": "..."}'
-                value={marketSettingsDraft.customHeadersJson}
-                onChange={(event) => {
-                  setMarketSettingsDraft((prev) => ({
-                    ...prev,
-                    customHeadersJson: event.target.value,
-                  }));
-                  setMarketSettingsError("");
-                }}
-                className="w-full rounded-control border border-border bg-subtle p-2.5 font-mono text-caption text-fg-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="mcp-glama-key"
-                className="text-caption font-medium"
-              >
-                Glama API Key (Bearer, required for Glama)
-              </label>
-              <input
-                id="mcp-glama-key"
-                type="password"
-                autoComplete="off"
-                className={MONO_FIELD_CLASS}
-                placeholder="glm_..."
-                value={marketSettingsDraft.glamaApiKey}
-                onChange={(event) =>
-                  setMarketSettingsDraft((prev) => ({
-                    ...prev,
-                    glamaApiKey: event.target.value,
-                  }))
-                }
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="mcp-smithery-key"
-                className="text-caption font-medium"
-              >
-                Smithery API Key (optional)
-              </label>
-              <input
-                id="mcp-smithery-key"
-                type="password"
-                autoComplete="off"
-                className={MONO_FIELD_CLASS}
-                placeholder="sm_..."
-                value={marketSettingsDraft.smitheryApiKey}
-                onChange={(event) =>
-                  setMarketSettingsDraft((prev) => ({
-                    ...prev,
-                    smitheryApiKey: event.target.value,
-                  }))
-                }
-              />
-            </div>
-
             <div className="space-y-1.5">
               <label
                 htmlFor="mcp-modelscope-key"
@@ -1294,12 +1091,6 @@ export function McpDiscoverView({
                 }
               />
             </div>
-
-            {marketSettingsError && (
-              <p role="alert" className="m-0 text-caption text-danger-text">
-                {marketSettingsError}
-              </p>
-            )}
           </SheetBody>
           <SheetFooter>
             <Button

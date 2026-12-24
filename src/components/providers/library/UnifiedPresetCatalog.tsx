@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { ClipboardPaste, Plus, Sparkles } from "lucide-react";
+import { Plus, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ProviderIcon } from "@/components/ProviderIcon";
 import { Button } from "@/components/ui/button";
@@ -262,38 +262,31 @@ export function UnifiedPresetCatalog({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Search & inline Smart Paste bar */}
-      <div className={cn(WORKSPACE_CONTAINER_CLASS, "shrink-0 space-y-2.5 pb-3 pt-3")}>
-        <div className="flex flex-wrap items-center gap-2">
-          <SearchField
-            ref={searchRef}
-            value={query}
-            onValueChange={setQuery}
-            clearLabel={t("providerPreset.clearSearch", {
-              defaultValue: "清空搜索",
-            })}
-            placeholder={t("providerLibrary.catalogSearchPlaceholder", {
-              defaultValue:
-                "搜索厂商、云服务或域名，例如 deepseek、智谱、bedrock、ollama",
-            })}
-            aria-label={t("providerPreset.searchAriaLabel", {
-              defaultValue: "搜索预设供应商",
-            })}
-            containerClassName="min-w-52 flex-1"
-            pageShortcut
-          />
-          <Button
-            type="button"
-            variant={pasteOpen ? "solid" : "neutral"}
-            size="regular"
-            onClick={() => setPasteOpen((prev) => !prev)}
-          >
-            <ClipboardPaste className="h-4 w-4" aria-hidden="true" />
-            {t("providerForm.smartPasteButton", { defaultValue: "智能粘贴" })}
-          </Button>
-        </div>
+      <div
+        className={cn(
+          WORKSPACE_CONTAINER_CLASS,
+          "shrink-0 space-y-2.5 pb-3 pt-2",
+        )}
+      >
+        <SearchField
+          ref={searchRef}
+          value={query}
+          onValueChange={setQuery}
+          clearLabel={t("providerPreset.clearSearch", {
+            defaultValue: "清空搜索",
+          })}
+          placeholder={t("providerLibrary.catalogSearchPlaceholder", {
+            defaultValue:
+              "搜索厂商、云服务或域名，例如 deepseek、智谱、bedrock、ollama",
+          })}
+          aria-label={t("providerPreset.searchAriaLabel", {
+            defaultValue: "搜索预设供应商",
+          })}
+          pageShortcut
+        />
 
         {!pasteOpen && (
-          <div className="flex items-center gap-2 rounded-panel border border-action-border/55 bg-action-soft/35 px-3 py-2">
+          <div className="flex items-center gap-2 rounded-panel border border-action-border/55 bg-action-soft/35 px-3 py-1.5">
             <Sparkles
               className="h-3.5 w-3.5 shrink-0 text-action-text"
               aria-hidden="true"
@@ -317,6 +310,9 @@ export function UnifiedPresetCatalog({
                   handleApplyPaste(pasteText);
                 }
               }}
+              aria-label={t("providerLibrary.smartPasteInputAria", {
+                defaultValue: "粘贴配置片段",
+              })}
               placeholder={t("providerForm.smartPasteQuickBarPlaceholder")}
               className="h-control-sm border-transparent bg-transparent px-1 text-caption shadow-none focus:border-transparent focus:ring-0"
             />
@@ -327,7 +323,9 @@ export function UnifiedPresetCatalog({
                 size="compact"
                 onClick={() => handleApplyPaste(pasteText)}
               >
-                {t("providerForm.smartPasteApply")}
+                {t("providerForm.smartPasteApply", {
+                  defaultValue: "解析并填充",
+                })}
               </Button>
             )}
           </div>

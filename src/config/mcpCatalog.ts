@@ -41,11 +41,7 @@ export interface McpCatalogEntry {
 }
 
 export interface McpMarketSettings {
-  customUrl: string;
-  customHeadersJson: string;
   modelscopeApiKey: string;
-  smitheryApiKey: string;
-  glamaApiKey: string;
   githubToken: string;
 }
 
@@ -53,11 +49,7 @@ const CUSTOM_MCP_CATALOG_STORAGE_KEY = "agent-party:custom-mcp-catalog:v1";
 const MCP_MARKET_SETTINGS_STORAGE_KEY = "agent-party:mcp-market-settings:v1";
 
 export const EMPTY_MCP_MARKET_SETTINGS: McpMarketSettings = {
-  customUrl: "",
-  customHeadersJson: "",
   modelscopeApiKey: "",
-  smitheryApiKey: "",
-  glamaApiKey: "",
   githubToken: "",
 };
 
@@ -69,19 +61,10 @@ export function loadMcpMarketSettings(): McpMarketSettings {
     const parsed = JSON.parse(raw);
     if (!isRecord(parsed)) return { ...EMPTY_MCP_MARKET_SETTINGS };
     return {
-      customUrl: typeof parsed.customUrl === "string" ? parsed.customUrl : "",
-      customHeadersJson:
-        typeof parsed.customHeadersJson === "string"
-          ? parsed.customHeadersJson
-          : "",
       modelscopeApiKey:
         typeof parsed.modelscopeApiKey === "string"
           ? parsed.modelscopeApiKey
           : "",
-      smitheryApiKey:
-        typeof parsed.smitheryApiKey === "string" ? parsed.smitheryApiKey : "",
-      glamaApiKey:
-        typeof parsed.glamaApiKey === "string" ? parsed.glamaApiKey : "",
       githubToken:
         typeof parsed.githubToken === "string" ? parsed.githubToken : "",
     };
@@ -96,31 +79,6 @@ export function saveMcpMarketSettings(settings: McpMarketSettings): void {
     MCP_MARKET_SETTINGS_STORAGE_KEY,
     JSON.stringify(settings),
   );
-}
-
-export function parseCustomHeadersJson(
-  raw: string,
-): { ok: true; headers?: Record<string, string> } | { ok: false; error: string } {
-  const trimmed = raw.trim();
-  if (!trimmed) return { ok: true, headers: undefined };
-  try {
-    const parsed = JSON.parse(trimmed);
-    if (!isRecord(parsed)) {
-      return { ok: false, error: "Headers must be a JSON object of string values" };
-    }
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(parsed)) {
-      if (typeof v !== "string") {
-        return { ok: false, error: `Header "${k}" must have a string value` };
-      }
-      if (k.trim() && v.trim()) {
-        out[k.trim()] = v.trim();
-      }
-    }
-    return { ok: true, headers: Object.keys(out).length > 0 ? out : undefined };
-  } catch (error) {
-    return { ok: false, error: String(error) };
-  }
 }
 
 function createNpxSpec(

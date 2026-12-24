@@ -1,6 +1,8 @@
 use serde_json::{Map, Value};
 use std::fs;
-use std::path::{Path, PathBuf};
+#[cfg(any(windows, test))]
+use std::path::Path;
+use std::path::PathBuf;
 
 use crate::config::{get_claude_mcp_path, is_wsl_path};
 use crate::error::AppError;

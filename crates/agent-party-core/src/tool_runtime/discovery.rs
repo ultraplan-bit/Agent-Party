@@ -268,6 +268,7 @@ pub fn resolve_path_default(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    super::environment::scrub_appimage_env(&mut cmd);
     isolate_child_process_group(&mut cmd);
     let child = cmd
         .spawn()

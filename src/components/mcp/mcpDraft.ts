@@ -386,16 +386,115 @@ function recognizeObject(
   return { ok: true, format, items };
 }
 
+const CLI_COMMAND_HEADS = new Set([
+  "npx",
+  "uvx",
+  "bunx",
+  "pnpx",
+  "node",
+  "python",
+  "python3",
+  "docker",
+  "deno",
+  "uv",
+]);
+
+function splitCommandArgs(line: string): string[] {
+  const tokens: string[] = [];
+  let current = "";
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      else current += ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (/\s/.test(ch)) {
+      if (current) {
+        tokens.push(current);
+        current = "";
+      }
+    } else {
+      current += ch;
+    }
+  }
+  if (current) tokens.push(current);
+  return tokens;
+}
+
+function inferNameFromCommand(args: string[]): string {
+  const pkg = args.find((arg) => !arg.startsWith("-") && !arg.includes("="));
+  if (!pkg) return "";
+  const cleaned = pkg
+    .replace(/^@[^/]+\//, "")
+    .replace(/^server-/, "")
+    .replace(/^mcp-server-/, "")
+    .replace(/^mcp-/, "")
+    .replace(/@[\w.^~-]+$/, "");
+  return cleaned.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+function recognizeCommandOrUrl(trimmed: string): PasteResult | null {
+  // 1) 单行 HTTP / SSE URL
+  if (!/[\r\n\s]/.test(trimmed) && /^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsedUrl = new URL(trimmed);
+      const isSse = /\/sse(?:\/|$|\?)/i.test(parsedUrl.pathname);
+      const hostParts = parsedUrl.hostname.split(".").filter(Boolean);
+      const inferred =
+        hostParts.length >= 2
+          ? hostParts.slice(0, -1).join("-")
+          : hostParts[0] || "";
+      return {
+        ok: true,
+        format: "single",
+        items: [
+          {
+            name: inferred.replace(/[^a-zA-Z0-9_-]+/g, "-"),
+            spec: { type: isSse ? "sse" : "http", url: trimmed },
+          },
+        ],
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  // 2) 单行 CLI 启动命令（如 npx -y @modelcontextprotocol/server-memory）
+  if (!/[\r\n]/.test(trimmed)) {
+    const tokens = splitCommandArgs(trimmed);
+    if (tokens.length >= 2 && CLI_COMMAND_HEADS.has(tokens[0].toLowerCase())) {
+      const [command, ...args] = tokens;
+      return {
+        ok: true,
+        format: "single",
+        items: [
+          {
+            name: inferNameFromCommand(args),
+            spec: { type: "stdio", command, args },
+          },
+        ],
+      };
+    }
+  }
+  return null;
+}
+
 /**
  * 识别粘贴进来的 MCP 配置：单个服务器对象、"名称": {…}、{"mcpServers": {…}}、
  * VS Code {"servers": {…}}、Zed {"context_servers": {…}}、
  * Codex 的 [mcp_servers.名称]（TOML）或 mcp_servers（JSON）、
- * OpenCode 的 mcp.local / remote、以及 YAML 格式（Hermes 等）。
+ * OpenCode 的 mcp.local / remote、YAML 格式（Hermes 等），
+ * 以及单行 npx/uvx 启动命令或 HTTP/SSE 链接。
  * 支持 JSONC 注释与尾逗号。空文本返回 null。
  */
 export function recognizePaste(text: string): PasteResult | null {
   const trimmed = text.trim();
   if (!trimmed) return null;
+
+  const direct = recognizeCommandOrUrl(trimmed);
+  if (direct) return direct;
 
   if (/^\s*\[mcp(?:_servers|\.servers)\./m.test(trimmed)) {
     try {

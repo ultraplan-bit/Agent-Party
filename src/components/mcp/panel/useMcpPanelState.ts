@@ -43,10 +43,14 @@ export function useMcpPanelState({
   );
   const [view, setView] = useState<"installed" | "discover">("installed");
   const [drawer, setDrawer] = useState<
-    | { mode: "add"; preset?: McpCatalogEntry }
+    | { mode: "add"; preset?: McpCatalogEntry; initialPasteText?: string }
     | { mode: "edit"; id: string }
     | null
   >(null);
+  const [smartPaste, setSmartPaste] = useState<{
+    open: boolean;
+    initialText: string;
+  }>({ open: false, initialText: "" });
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
   const [importFilesOpen, setImportFilesOpen] = useState(false);
@@ -108,6 +112,7 @@ export function useMcpPanelState({
     updateTagsMutation.isPending;
   const dialogOpen =
     drawer !== null ||
+    smartPaste.open ||
     deleteId !== null ||
     importReport !== null ||
     localImport !== null ||
@@ -245,6 +250,8 @@ export function useMcpPanelState({
     setView,
     drawer,
     setDrawer,
+    smartPaste,
+    setSmartPaste,
     deleteId,
     setDeleteId,
     importReport,

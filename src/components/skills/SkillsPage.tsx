@@ -141,6 +141,44 @@ export function SkillsPage({
   const isRemoteSearchable =
     isSkillsSh || (isExternalMarket && effectiveSource !== "well_known");
 
+  const modelScopeLabel = t("skillsPage.discover.sourceModelScope", {
+    defaultValue: "ModelScope",
+  });
+
+  const activeMarketLabel =
+    effectiveSource === "clawhub"
+      ? "ClawHub"
+      : effectiveSource === "skillhub"
+        ? "SkillHub"
+        : effectiveSource === "modelscope"
+          ? modelScopeLabel
+          : effectiveSource === "skillsmp"
+            ? "SkillsMP"
+            : "Well-Known";
+
+  const loadingMessage = isSkillsSh
+    ? skillsShQuery.length >= 2
+      ? t("skills.skillssh.loading")
+      : t("skillsPage.discover.marketLoading", {
+          source: "skills.sh",
+          defaultValue: "Loading {{source}}...",
+        })
+    : isExternalMarket
+      ? effectiveSource === "well_known"
+        ? t("skillsPage.discover.wellKnownLoading", {
+            defaultValue: "Discovering Well-Known skills...",
+          })
+        : marketQuery.trim()
+          ? t("skillsPage.discover.marketSearching", {
+              source: activeMarketLabel,
+              defaultValue: "Searching {{source}}...",
+            })
+          : t("skillsPage.discover.marketLoading", {
+              source: activeMarketLabel,
+              defaultValue: "Loading {{source}}...",
+            })
+      : t("skills.loading");
+
   const searchPlaceholder = isSkillsSh
     ? t("skillsPage.discover.skillsShPlaceholder")
     : effectiveSource === "skillsmp"
@@ -337,9 +375,7 @@ export function SkillsPage({
                 },
                 {
                   value: "modelscope",
-                  label: t("skillsPage.discover.sourceModelScope", {
-                    defaultValue: "ModelScope",
-                  }),
+                  label: modelScopeLabel,
                 },
                 {
                   value: "skillsmp",
@@ -468,9 +504,7 @@ export function SkillsPage({
             {loadingList ? (
               <div className="flex items-center justify-center gap-2 py-16 text-body text-fg-2">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                {isSkillsSh || isExternalMarket
-                  ? t("skills.skillssh.loading")
-                  : t("skills.loading")}
+                {loadingMessage}
               </div>
             ) : visibleRows.length === 0 ? (
               <SkillDiscoveryEmpty

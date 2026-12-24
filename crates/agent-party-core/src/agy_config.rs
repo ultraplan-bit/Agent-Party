@@ -326,6 +326,7 @@ pub fn real_agy_bin() -> Option<PathBuf> {
         vec![
             PathBuf::from("/opt/homebrew/bin"),
             PathBuf::from("/usr/local/bin"),
+            PathBuf::from("/usr/bin"),
         ]
     };
     resolve_real_agy(
@@ -386,30 +387,33 @@ fn is_real_binary(path: &Path) -> bool {
 /// 在登录 shell 里 `command -v agy`，限时 2 秒，避免用户的 rc 文件卡住界面。
 fn login_shell_agy() -> Option<PathBuf> {
     use std::process::Stdio;
-    let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty())?;
-    let mut child = Command::new(shell)
-        .args(["-l", "-c", "command -v agy"])
+    let shell = std::env::var("SHELL")
+        .ok()
+        .filter(|s| crate::tool_runtime::shell::is_valid_shell(s))?;
+    let flag = crate::tool_runtime::shell::default_flag_for_shell(&shell);
+    let mut cmd = Command::new(&shell);
+    crate::tool_runtime::environment::scrub_appimage_env(&mut cmd);
+    cmd.args([flag, "command -v agy"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    loop {
-        match child.try_wait().ok()? {
-            Some(status) if status.success() => break,
-            Some(_) => return None,
-            None if std::time::Instant::now() >= deadline => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-            None => std::thread::sleep(std::time::Duration::from_millis(25)),
-        }
+        .stderr(Stdio::null());
+    #[cfg(not(target_os = "windows"))]
+    crate::tool_runtime::process::isolate_child_process_group(&mut cmd);
+    let child = cmd.spawn().ok()?;
+    let deadline = crate::tool_runtime::process::CommandDeadline::from_timeout(Some(
+        std::time::Duration::from_secs(2),
+    ));
+    let output = crate::tool_runtime::process::wait_child_output(child, deadline).ok()?;
+    if !output.status.success() {
+        return None;
     }
-    let output = child.wait_with_output().ok()?;
     let text = String::from_utf8(output.stdout).ok()?;
-    let path = PathBuf::from(text.lines().rev().find(|l| !l.trim().is_empty())?.trim());
+    let path = PathBuf::from(
+        text.lines()
+            .rev()
+            .map(str::trim)
+            .find(|l| l.starts_with('/'))?,
+    );
     path.is_absolute().then_some(path)
 }
 

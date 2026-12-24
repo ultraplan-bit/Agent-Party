@@ -76,7 +76,7 @@ pub(super) const SECURITY_ITEM_NOT_FOUND: i32 = 44;
 #[cfg(target_os = "macos")]
 fn read_codex_keychain_secret() -> Result<Option<String>, String> {
     let account = codex_keychain_account(&crate::codex_config::get_codex_config_dir());
-    let output = std::process::Command::new("security")
+    let output = std::process::Command::new("/usr/bin/security")
         .args([
             "find-generic-password",
             "-s",

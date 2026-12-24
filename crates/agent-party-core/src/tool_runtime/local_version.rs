@@ -9,11 +9,12 @@ use super::discovery::{
     locate_default_tool_with_native_preference, resolve_path_default,
 };
 #[cfg(not(target_os = "windows"))]
-use super::environment::effective_path_os;
+use super::environment::{
+    cached_login_shell_path, effective_path_os, install_probe_base_path,
+    prepend_search_dir_to_path, scrub_appimage_env,
+};
 #[cfg(target_os = "windows")]
 use super::environment::effective_path_string;
-#[cfg(not(target_os = "windows"))]
-use super::environment::prepend_search_dir_to_path;
 use super::environment::tool_env_type_and_wsl_distro;
 use super::output::decode_command_output;
 use super::output::last_lines;
@@ -138,12 +139,15 @@ fn scan_cli_version(tool: &str) -> ShellProbe {
 
 pub(super) fn scan_cli_version_in(tool: &str, search_paths: &[std::path::PathBuf]) -> ShellProbe {
     #[cfg(not(target_os = "windows"))]
-    use std::process::Command;
+    use std::process::{Command, Stdio};
 
     #[cfg(target_os = "windows")]
     let current_path = effective_path_string();
     #[cfg(not(target_os = "windows"))]
-    let current_path = effective_path_os().unwrap_or_default();
+    let current_path = {
+        let inherited = effective_path_os().unwrap_or_default();
+        install_probe_base_path(cached_login_shell_path().as_deref(), &inherited)
+    };
 
     // 记录"可执行文件存在、但 `--version` 非零退出"时的首个诊断信息。
     // 典型场景：工具已安装但当前环境跑不起来（如 openclaw 要求 Node v22.19+）。
@@ -171,10 +175,22 @@ pub(super) fn scan_cli_version_in(tool: &str, search_paths: &[std::path::PathBuf
 
             #[cfg(not(target_os = "windows"))]
             let output = {
-                Command::new(&tool_path)
-                    .arg("--version")
+                let mut cmd = Command::new(&tool_path);
+                scrub_appimage_env(&mut cmd);
+                cmd.arg("--version")
                     .env("PATH", &new_path)
-                    .output()
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped());
+                isolate_child_process_group(&mut cmd);
+                cmd.spawn()
+                    .and_then(|child| {
+                        wait_child_output(
+                            child,
+                            CommandDeadline::from_timeout(Some(INSTALL_PROBE_TIMEOUT)),
+                        )
+                        .map_err(std::io::Error::other)
+                    })
             };
 
             let out = match output {
@@ -333,12 +349,10 @@ pub static VERSION_RE: LazyLock<Regex> = LazyLock::new(|| {
 /// WSL 版本探测载荷先打印的哨兵。用户 shell 的启动文件（Ubuntu 的 update-motd、
 /// `/etc/bash.bashrc` 的 sudo 提示、nvm 的 `Using Node vX.Y.Z` 等）输出都在它前面，
 /// 解析时只看它之后的内容（#7347）。
-#[cfg_attr(not(windows), allow(dead_code))]
 const VERSION_PROBE_SENTINEL: &str = "__AGENTPARTY_VERSION__";
 
 /// 版本探测交给用户 shell 执行的命令：先打哨兵，再跑 `--version`。
 /// 不含单引号，可以直接嵌进外层 `'...'`。
-#[cfg_attr(not(windows), allow(dead_code))]
 pub(super) fn version_probe_payload(tool: &str) -> String {
     format!("echo {VERSION_PROBE_SENTINEL}; {tool} --version")
 }
@@ -348,7 +362,6 @@ pub(super) fn version_probe_payload(tool: &str) -> String {
 /// 取最后一次：兜底链 `-lic || -lc || -c` 失败重试时会多次打印哨兵。
 /// 按子串而非整行查找：OSC 序列可能没有换行、直接粘在哨兵前面。
 /// 找不到哨兵（shell 在执行载荷之前就失败）时原样返回，保持原有行为。
-#[cfg_attr(not(windows), allow(dead_code))]
 pub(super) fn after_version_sentinel(output: &str) -> &str {
     match output.rfind(VERSION_PROBE_SENTINEL) {
         Some(i) => output[i + VERSION_PROBE_SENTINEL.len()..].trim(),
@@ -425,8 +438,9 @@ fn try_get_version(tool: &str) -> ShellProbe {
             .unwrap_or_else(|| "sh".to_string());
         let flag = default_flag_for_shell(&shell);
         let mut cmd = Command::new(shell);
+        scrub_appimage_env(&mut cmd);
         cmd.arg(flag)
-            .arg(format!("{tool} --version"))
+            .arg(version_probe_payload(tool))
             // 与 `resolve_path_default` 相同：交互式 shell（-lic）不能读到继承来的
             // stdin，也不能因持有控制终端被 SIGTTIN 停住（从终端启动时整个应用卡死）。
             .stdin(Stdio::null())
@@ -443,7 +457,8 @@ fn try_get_version(tool: &str) -> ShellProbe {
 
     match output {
         Ok(out) => {
-            let stdout = decode_command_output(&out.stdout).trim().to_string();
+            let stdout_decoded = decode_command_output(&out.stdout);
+            let stdout = after_version_sentinel(&stdout_decoded).trim().to_string();
             let stderr = decode_command_output(&out.stderr).trim().to_string();
             if out.status.success() {
                 let raw = if stdout.is_empty() { &stderr } else { &stdout };

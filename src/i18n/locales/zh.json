@@ -142,6 +142,7 @@
     "formatSuccess": "格式化成功",
     "formatError": "格式化失败：{{error}}",
     "copy": "复制",
+    "copied": "已复制",
     "view": "查看",
     "back": "返回",
     "refresh": "刷新",
@@ -215,7 +216,8 @@
     "show": "显示API Key",
     "hide": "隐藏API Key",
     "copied": "API Key 已复制",
-    "copyFailed": "API Key 复制失败"
+    "copyFailed": "API Key 复制失败",
+    "pasteCleaned": "已自动清理粘贴的 API Key 前缀和引号"
   },
   "jsonEditor": {
     "mustBeObject": "配置必须是JSON对象，不能是数组或其他类型",
@@ -730,6 +732,12 @@
     "themeSystem": "跟随系统",
     "importExport": "SQL 导入导出",
     "importExportHint": "导入/导出数据库 SQL 备份（仅支持导入由 Agent Party 导出的备份），便于备份或迁移。",
+    "fileDrop": {
+      "title": "松手载入 SQL 备份文件",
+      "description": "载入后不会自动覆盖，点击「导入」确认生效",
+      "onlySql": "请拖入 .sql 格式的备份文件",
+      "readyToImport": "已载入备份文件，点击「导入」确认恢复"
+    },
     "exportConfig": "导出 SQL 备份",
     "selectConfigFile": "选择 SQL 文件",
     "noFileSelected": "尚未选择配置文件。",
@@ -2165,7 +2173,16 @@
     "smartPasteApply": "识别并填充",
     "smartPasteNoMatch": "未在粘贴内容中识别到 Base URL、API Key 或 .env 字段。",
     "smartFillApplied": "已自动识别并填充连接信息",
-    "smartPasteQuickBarPlaceholder": "直接粘贴 API Key、中转站地址或 export 命令，自动识别填入…"
+    "smartPasteQuickBarPlaceholder": "直接粘贴 API Key、中转站地址或 export 命令，自动识别填入…",
+    "smartPasteBannerTitle": "智能粘贴填表",
+    "smartPasteBannerHint": "粘贴环境变量、JSON 或地址与密钥，一键识别填充",
+    "smartPasteDetectedLabel": "已识别：",
+    "smartPasteFields": {
+      "name": "名称",
+      "baseUrl": "接口地址",
+      "apiKey": "API Key",
+      "model": "模型"
+    }
   },
   "copilot": {
     "automaticFormat": "由路由按模型自动选择",
@@ -4973,6 +4990,7 @@
     "configDirectory": "配置目录",
     "installAndUpgrade": "安装与升级",
     "hideFromSidebar": "在侧栏隐藏",
+    "hiddenFromSidebarToast": "已从侧栏隐藏 {{name}}",
     "providers": "供应商",
     "projectModelsConfig": "模型与配置",
     "workspace": "工作区",
@@ -5323,6 +5341,28 @@
     }
   },
   "mcpPage": {
+    "fileDrop": {
+      "title": "松手扫描并导入 MCP 配置",
+      "description": "支持 .json / .toml / .yaml 配置文件或项目文件夹"
+    },
+    "smartPaste": {
+      "trigger": "粘贴配置",
+      "title": "粘贴 MCP 配置快速导入",
+      "description": "直接粘贴文档里的 JSON 配置、npx/uvx 命令或 HTTP/SSE 链接，自动解析并填好表单。",
+      "supportedLabel": "点击看示例：",
+      "tryExample": "填入示例",
+      "formats": {
+        "json": "JSON 配置",
+        "command": "npx / uvx 命令",
+        "url": "HTTP / SSE 链接"
+      },
+      "inputLabel": "粘贴配置或命令",
+      "placeholder": "把 JSON、npx/uvx 启动命令或 MCP 服务链接粘贴到这里（{{shortcut}}）…",
+      "detectedSummary": "已识别 {{count}} 个服务器（{{format}}）",
+      "unnamedServer": "未命名服务器",
+      "continueOne": "继续填入表单",
+      "continueMany": "继续批量添加（{{count}} 个）"
+    },
     "checkConnectivity": "检查连通性",
     "testConnection": "测试连接",
     "connection": {
@@ -5597,25 +5637,15 @@
         "official": "官方 v0.1",
         "github": "GitHub",
         "modelscope": "魔搭广场",
-        "docker": "Docker",
-        "smithery": "Smithery",
-        "glama": "Glama",
-        "custom": "自定义 v0.1"
+        "docker": "Docker"
       },
       "poweredBy": "数据来源：{{source}}",
       "marketSettings": "市场设置",
       "marketSettingsTitle": "在线 MCP 市场设置",
-      "marketSettingsDescription": "配置可选的个人 API Key（仅保存在本机），或填入任意兼容 MCP Registry v0.1 规范的自定义子市场。",
+      "marketSettingsDescription": "配置可选的个人访问令牌（仅保存在本机），用于提升请求额度或解锁托管 MCP 端点。",
       "marketSettingsSaved": "市场设置已保存",
-      "configureMarket": "前往配置市场",
-      "customSubregistryUrl": "自定义 v0.1 Subregistry 地址",
-      "customSubregistryHeaders": "自定义请求头（JSON，可选）",
-      "fillPulseMcpTemplate": "填入 PulseMCP 模板",
-      "glamaKeyRequired": "Glama MCP 目录需要个人 API Key（BYOK）。请在市场设置中填写你的 Glama Key 后浏览与搜索。",
-      "customUrlRequired": "请在市场设置中填写兼容 MCP Generic Registry v0.1 的子市场地址（如 PulseMCP 或企业私有市场）。",
       "detailLoadedOnInstall": "点击安装时将自动拉取完整运行配置与所需环境变量。",
-      "resolveFailed": "获取服务器配置失败：{{error}}",
-      "viewOnGlama": "在 Glama 查看"
+      "resolveFailed": "获取服务器配置失败：{{error}}"
     },
     "importMenu": {
       "trigger": "导入",
@@ -5644,6 +5674,10 @@
     }
   },
   "skillsPage": {
+    "fileDrop": {
+      "title": "松手导入 Skills",
+      "description": "支持 Skill 文件夹、.zip 压缩包或 SKILL.md 文件"
+    },
     "noun": "Skill",
     "helpTitle": "Skills 怎么同步",
     "help": "主副本保存在 Agent Party 的目录中。在各 Agent 的 Skills 页签中启用或停用技能。使用“批量管理”可同时处理多项。Claude Desktop、OpenClaw 不支持 Skills。",
@@ -5785,8 +5819,11 @@
       "skillsmpPlaceholder": "至少 2 个字，按回车搜索 SkillsMP",
       "skillsmpHint": "在上方输入至少 2 个字并按回车，检索 SkillsMP（450 万+ 公开 GitHub 技能）。",
       "marketError": "市场加载失败",
+      "marketLoading": "正在加载 {{source}}...",
+      "marketSearching": "正在搜索 {{source}}...",
       "wellKnownUrlAria": "Well-Known agent-skills 域名或地址",
       "wellKnownLoad": "探测发现",
+      "wellKnownLoading": "正在探测 Well-Known...",
       "wellKnownEmptyTitle": "通过 /.well-known/agent-skills/index.json 发现技能",
       "wellKnownEmptyBody": "在上方输入任意 HTTPS 域名或索引地址，按 Cloudflare RFC 0.2.0 协议发现并校验 SHA-256 签名技能。",
       "verifiedBadge": "认证发布者",
@@ -6894,7 +6931,51 @@
     "groupProvidersForApp": "{{app}} 供应商",
     "groupActions": "快捷操作",
     "activeBadge": "使用中",
-    "addProvider": "为 {{app}} 新增供应商"
+    "addProvider": "为 {{app}} 新增供应商",
+    "groupRecent": "最近使用",
+    "groupMcp": "MCP 服务器",
+    "groupSkills": "已安装 Skills",
+    "footer": {
+      "run": "执行",
+      "terminal": "打开终端",
+      "edit": "编辑",
+      "close": "关闭"
+    }
+  },
+  "smartPaste": {
+    "readClipboard": "读取剪贴板",
+    "clipboardEmpty": "剪贴板为空",
+    "manualPasteHint": "请按 {{shortcut}} 粘贴到输入框"
+  },
+  "batchSelection": {
+    "shiftHint": "按住 Shift 点击可连选"
+  },
+  "shortcuts": {
+    "title": "键盘快捷键",
+    "description": "导航、常用操作与批量选择的快捷方式",
+    "groups": {
+      "navigation": "导航",
+      "actions": "操作与编辑",
+      "selectionAndView": "多选与视图"
+    },
+    "items": {
+      "commandPalette": "打开命令面板",
+      "switchAgent": "切换第 1–9 个 Agent",
+      "historyBack": "返回上一页",
+      "historyForward": "前进下一页",
+      "toggleSidebar": "展开 / 收起侧栏",
+      "openSettings": "打开设置",
+      "showShortcuts": "查看快捷键速查",
+      "searchList": "搜索当前列表",
+      "saveChanges": "保存修改",
+      "paletteTerminal": "在命令面板中直接打开选中供应商终端",
+      "paletteEdit": "在命令面板中编辑选中供应商",
+      "rangeSelect": "批量模式下连续区间勾选",
+      "selectAll": "全选当前筛选结果",
+      "zoomInOut": "放大 / 缩小界面",
+      "zoomReset": "重置界面缩放",
+      "closeOrBack": "关闭弹层 / 退出批量模式"
+    }
   },
   "resourceHub": {
     "subtitle": "统一维护配置，按目标 Agent 格式编译分发",

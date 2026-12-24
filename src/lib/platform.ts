@@ -30,6 +30,16 @@ export const isLinux = (): boolean => {
   }
 };
 
+/**
+ * 平台主修饰键判定：macOS 只认 Command（避免劫持 Cocoa 原生 Ctrl+K/Ctrl+F/Ctrl+A 光标键），
+ * Windows / Linux 只认 Ctrl（避免透传的 Super/Meta 键误触）。
+ */
+export const isPrimaryMod = (event: {
+  metaKey: boolean;
+  ctrlKey: boolean;
+}): boolean =>
+  isMac() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+
 // Linux 上禁用所有 drag region，规避 Wayland 下 gtk_window_begin_move_drag
 // 相关的窗口事件异常（Tauri #13440）。Windows 保留 Tauri 的事件拖拽和
 // 双击最大化，但不启用原生拖拽 CSS，避免 WebView2 更新拖拽区域时持续
@@ -63,7 +73,7 @@ export function adaptPathPlaceholder(
       ? `/Users/<user>/${folder}`
       : `/home/<user>/${folder}`;
   return placeholder.replace(
-    /(?:[A-Za-z]:\\+Users\\+[^,\s]+|\/(?:home|Users)\/[^,\s]+)/,
+    /(?:[A-Za-z]:\\+Users\\+(?:<[^>]+>|[^,\s])+|\/(?:home|Users)\/(?:<[^>]+>|[^,\s])+)/,
     platformPath,
   );
 }

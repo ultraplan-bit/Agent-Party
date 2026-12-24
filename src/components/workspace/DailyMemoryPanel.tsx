@@ -11,7 +11,7 @@ import { Calendar, Trash2, Plus, Search, X, FolderOpen } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
-import { isMac } from "@/lib/platform";
+import { isMac, isPrimaryMod } from "@/lib/platform";
 import { Input } from "@/components/ui/input";
 import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -45,7 +45,10 @@ const DailyMemoryPanel: React.FC<DailyMemoryPanelProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const nonMacFindShortcut = i18n.language.toLowerCase().startsWith("de")
+    ? "Strg+F"
+    : "Ctrl+F";
 
   // List state
   const [files, setFiles] = useState<DailyMemoryFileInfo[]>([]);
@@ -152,11 +155,7 @@ const DailyMemoryPanel: React.FC<DailyMemoryPanelProps> = ({
     if (!isOpen || editingFile) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (
-        (e.metaKey || e.ctrlKey) &&
-        !e.altKey &&
-        e.key.toLowerCase() === "f"
-      ) {
+      if (isPrimaryMod(e) && !e.altKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
         if (!isSearchOpen) {
           openSearch();
@@ -378,7 +377,7 @@ const DailyMemoryPanel: React.FC<DailyMemoryPanelProps> = ({
                     ? t("workspace.dailyMemory.searchScopeHint")
                     : t("workspace.dailyMemory.searchScopeHint").replace(
                         "⌘F",
-                        "Ctrl+F",
+                        nonMacFindShortcut,
                       )
                 }
               >
@@ -391,7 +390,7 @@ const DailyMemoryPanel: React.FC<DailyMemoryPanelProps> = ({
                       ? t("workspace.dailyMemory.searchScopeHint")
                       : t("workspace.dailyMemory.searchScopeHint").replace(
                           "⌘F",
-                          "Ctrl+F",
+                          nonMacFindShortcut,
                         )
                   }
                   aria-expanded={isSearchOpen}

@@ -304,8 +304,8 @@ export const SessionHandoffDialog = memo(function SessionHandoffDialog({
           />
         </div>
 
-        {/* 可编辑的交接上下文正文 */}
-        <div className="flex min-h-0 flex-1 flex-col gap-1">
+        {/* 可编辑的交接上下文正文：h-fit 弹窗内必须用 flex-auto，避免 WebKit 将 flex-1 压扁为 0 高 */}
+        <div className="flex min-h-0 flex-auto flex-col gap-1">
           <div className="flex items-center justify-between">
             <span className="text-caption font-medium text-fg-1">
               {t("sessionManager.handoff.previewBodyLabel", {

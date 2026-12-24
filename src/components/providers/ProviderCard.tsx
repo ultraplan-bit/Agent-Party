@@ -1,5 +1,17 @@
 import { useMemo, useState, useEffect } from "react";
-import { GripVertical, ChevronDown, ChevronUp } from "lucide-react";
+import { motion } from "framer-motion";
+import {
+  Activity,
+  Copy,
+  Gauge,
+  GripVertical,
+  ChevronDown,
+  ChevronUp,
+  Pencil,
+  Sparkles,
+  SquareTerminal,
+  Trash2,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {
   DraggableAttributes,
@@ -10,6 +22,11 @@ import type { AppId } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { ProviderIconBox } from "@/components/ProviderIconBox";
 import { HoverTip } from "@/components/ui/hover-tip";
+import {
+  PointerContextMenu,
+  type ContextMenuItemDef,
+  type ContextMenuPosition,
+} from "@/components/ui/pointer-context-menu";
 import UsageFooter from "@/components/UsageFooter";
 import SubscriptionQuotaFooter from "@/components/SubscriptionQuotaFooter";
 import { TEMPLATE_TYPES } from "@/config/constants";
@@ -233,7 +250,9 @@ export function ProviderCard({
     usage.data.length > 1;
 
   const [isExpanded, setIsExpanded] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [contextPos, setContextPos] = useState<ContextMenuPosition | null>(
+    null,
+  );
   const expandLabel = isExpanded
     ? t("usage.collapse", { defaultValue: "收起" })
     : t("usage.expand", { defaultValue: "展开" });
@@ -267,8 +286,148 @@ export function ProviderCard({
     const target = event.target as HTMLElement | null;
     if (target?.closest("input, textarea")) return;
     event.preventDefault();
-    setMenuOpen(true);
+    setContextPos({ x: event.clientX, y: event.clientY });
   };
+
+  const canOpenTerminal = Boolean(
+    onOpenTerminal && terminalAvailable(provider, appId, isCurrent),
+  );
+  const openTerminalDisabledReason = terminalNeedsRoute(provider, appId)
+    ? t("provider.openTerminalNeedsRoute")
+    : appId === "copilot" &&
+        !isOfficial &&
+        provider.meta?.liveConfigManaged !== true
+      ? t("copilot.terminalNeedsAdd")
+      : undefined;
+  const canDuplicate = Boolean(
+    onDuplicate && !(appId === "kimi" && isOfficial),
+  );
+  const canTest = Boolean(onTest && supportsConnectivityCheck(appId, provider));
+  const canTestModel = Boolean(
+    onTestModel && supportsConnectivityCheck(appId, provider),
+  );
+  const canConfigureUsage = !(isOfficial && !supportsOfficialSubscription);
+
+  const contextItems = useMemo<ContextMenuItemDef[]>(() => {
+    const items: ContextMenuItemDef[] = [];
+    for (const button of presentation.buttons) {
+      items.push({
+        key: `primary-${button.key}`,
+        label: button.label,
+        disabled: Boolean(button.disabledReason),
+        description: button.disabledReason,
+        onSelect: button.onClick,
+      });
+    }
+    for (const item of presentation.menuItems ?? []) {
+      items.push({
+        key: `mode-${item.key}`,
+        label: item.label,
+        disabled: Boolean(item.disabledReason),
+        description: item.disabledReason,
+        onSelect: item.onSelect,
+        submenu:
+          item.submenu && !item.disabledReason
+            ? item.submenu.options.map((opt) => ({
+                key: opt.key,
+                label: opt.label,
+                description: opt.detail,
+                onSelect: opt.onSelect,
+              }))
+            : undefined,
+      });
+    }
+    if (items.length > 0) {
+      items.push({ key: "sep-primary", type: "separator" });
+    }
+    items.push({
+      key: "edit",
+      label: t("common.edit"),
+      icon: <Pencil className="h-3.5 w-3.5" />,
+      disabled: Boolean(presentation.editDisabledReason),
+      description: presentation.editDisabledReason,
+      onSelect: () => onEdit(provider),
+    });
+    if (canOpenTerminal && onOpenTerminal) {
+      items.push({
+        key: "terminal",
+        label: t(
+          terminalIsIsolated(provider, appId)
+            ? "provider.openTerminalIsolated"
+            : "provider.openTerminal",
+        ),
+        icon: <SquareTerminal className="h-3.5 w-3.5" />,
+        disabled: Boolean(openTerminalDisabledReason),
+        description: openTerminalDisabledReason,
+        onSelect: () => onOpenTerminal(provider),
+      });
+    }
+    if (canDuplicate && onDuplicate) {
+      items.push({
+        key: "duplicate",
+        label: t("provider.duplicate"),
+        icon: <Copy className="h-3.5 w-3.5" />,
+        onSelect: () => onDuplicate(provider),
+      });
+    }
+    if (canTest && onTest) {
+      items.push({
+        key: "test",
+        label: t("provider.connectivityCheck"),
+        icon: <Activity className="h-3.5 w-3.5" />,
+        disabled: isTesting,
+        onSelect: () => onTest(provider),
+      });
+    }
+    if (canTestModel && onTestModel) {
+      items.push({
+        key: "testModel",
+        label: t("provider.modelConnectivityTest"),
+        icon: <Sparkles className="h-3.5 w-3.5" />,
+        onSelect: () => onTestModel(provider),
+      });
+    }
+    if (canConfigureUsage) {
+      items.push({
+        key: "usage",
+        label: t("provider.configureUsage"),
+        icon: <Gauge className="h-3.5 w-3.5" />,
+        onSelect: () => onConfigureUsage(provider),
+      });
+    }
+    items.push(
+      { key: "sep-delete", type: "separator" },
+      {
+        key: "delete",
+        label: t("common.delete"),
+        icon: <Trash2 className="h-3.5 w-3.5" />,
+        danger: true,
+        disabled: Boolean(presentation.deleteDisabledReason),
+        description: presentation.deleteDisabledReason,
+        onSelect: () => onDelete(provider),
+      },
+    );
+    return items;
+  }, [
+    presentation,
+    t,
+    onEdit,
+    provider,
+    canOpenTerminal,
+    onOpenTerminal,
+    appId,
+    openTerminalDisabledReason,
+    canDuplicate,
+    onDuplicate,
+    canTest,
+    onTest,
+    isTesting,
+    canTestModel,
+    onTestModel,
+    canConfigureUsage,
+    onConfigureUsage,
+    onDelete,
+  ]);
 
   return (
     <div
@@ -283,7 +442,9 @@ export function ProviderCard({
       )}
     >
       {presentation.tone && (
-        <span
+        <motion.span
+          layoutId={`provider-active-bar-${appId}-${presentation.tone}`}
+          transition={{ type: "spring", stiffness: 520, damping: 38 }}
           aria-hidden="true"
           className={cn(
             "pointer-events-none absolute inset-y-2 start-0 w-[3px] rounded-e-full",
@@ -458,17 +619,7 @@ export function ProviderCard({
                 : undefined
             }
             openTerminalIsolated={terminalIsIsolated(provider, appId)}
-            openTerminalDisabledReason={
-              terminalNeedsRoute(provider, appId)
-                ? t("provider.openTerminalNeedsRoute")
-                : appId === "copilot" &&
-                    !isOfficial &&
-                    provider.meta?.liveConfigManaged !== true
-                  ? t("copilot.terminalNeedsAdd")
-                  : undefined
-            }
-            menuOpen={menuOpen}
-            onMenuOpenChange={setMenuOpen}
+            openTerminalDisabledReason={openTerminalDisabledReason}
           />
         </div>
       </div>
@@ -484,6 +635,14 @@ export function ProviderCard({
           />
         </div>
       )}
+
+      <PointerContextMenu
+        open={contextPos !== null}
+        position={contextPos}
+        items={contextItems}
+        onClose={() => setContextPos(null)}
+        ariaLabel={provider.name}
+      />
     </div>
   );
 }

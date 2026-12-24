@@ -30,6 +30,13 @@ import {
 import { PageSubHeader } from "@/components/ui/page-sub-header";
 import { PageTabs } from "@/components/ui/page-tabs";
 import { SearchField } from "@/components/ui/search-field";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ListSkeleton } from "@/components/ui/skeleton";
 import { providersApi, type AppId } from "@/lib/api";
 import { appHas } from "@/config/appSpecs";
@@ -266,159 +273,158 @@ function ProviderDetailWorkspace({
     protocolToCpaBucket(provider.protocol) !== null;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scroll-stable px-5 pb-8 pt-4 lg:px-6">
-      <div className="mx-auto w-full max-w-3xl space-y-5">
-        {/* Narrow viewport back bar */}
-        <div className="lg:hidden">
-          <Button
-            type="button"
-            size="compact"
-            variant="quiet"
-            onClick={onBackMobile}
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            {t("providerLibrary.backToList", { defaultValue: "返回列表" })}
-          </Button>
-        </div>
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scroll-stable">
+      {/* Narrow viewport back bar */}
+      <div className="border-b border-border/70 px-4 py-2 lg:hidden">
+        <Button
+          type="button"
+          size="compact"
+          variant="quiet"
+          onClick={onBackMobile}
+        >
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          {t("providerLibrary.backToList", { defaultValue: "返回列表" })}
+        </Button>
+      </div>
 
-        {/* Summary header */}
-        <div className="space-y-3 rounded-panel border border-black/[0.07] bg-surface p-4 shadow-v7-card dark:border-white/[0.08]">
-          <div className="flex flex-wrap items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-border bg-subtle">
-              <ProviderIcon
-                icon={provider.icon}
-                name={provider.name}
-                size={24}
-              />
-            </div>
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate text-base font-semibold text-fg-1">
-                  {provider.name}
-                </h2>
-                <Badge variant="outline" className="text-badge">
-                  {PROTOCOL_LABELS[provider.protocol] ?? provider.protocol}
-                </Badge>
-                <Badge variant="secondary" className="text-badge">
-                  {authLabel}
-                </Badge>
-              </div>
-              {provider.connection.baseUrl && (
-                <p className="truncate font-mono text-xs text-fg-2">
-                  {provider.connection.baseUrl}
-                </p>
-              )}
-            </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {onApplyToApp && compatibleApps.length > 0 && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      type="button"
-                      size="compact"
-                      variant="solid"
-                      disabled={Boolean(applyingToApp)}
-                    >
-                      {applyingToApp ? (
-                        <Loader2
-                          className="h-3.5 w-3.5 animate-spin"
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                      {t("providerLibrary.applyToAgent")}
-                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="min-w-[200px]">
-                    <DropdownMenuLabel>
-                      {t("providerLibrary.applyToAgentMenuLabel")}
-                    </DropdownMenuLabel>
-                    {compatibleApps.map((targetApp) => (
-                      <DropdownMenuItem
-                        key={targetApp}
-                        onSelect={() => void onApplyToApp(provider, targetApp)}
-                      >
-                        <AppGlyph
-                          app={targetApp}
-                          size={16}
-                          badgeClassName="bg-surface"
-                        />
-                        <span className="truncate">
-                          {APP_DISPLAY_NAME[targetApp]}
-                        </span>
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-              {canCopyToCpa && onCopyToCpa && (
-                <Button
-                  type="button"
-                  size="compact"
-                  variant="neutral"
-                  disabled={copyingToCpa}
-                  onClick={() => void onCopyToCpa(provider)}
-                >
-                  {copyingToCpa ? (
-                    <Loader2
-                      className="h-3.5 w-3.5 animate-spin"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  {t("providerLibrary.copyToCpa", {
-                    defaultValue: "复制到 CPA 渠道",
-                  })}
-                </Button>
-              )}
-            </div>
-          </div>
-
-          {caps.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {caps.map((cap) => (
-                <span
-                  key={cap}
-                  className="rounded-full border border-border bg-subtle/70 px-2 py-0.5 text-[11px] text-fg-2"
-                >
-                  {cap}
-                </span>
-              ))}
-            </div>
-          )}
-
-          {/* Live reference indicator */}
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2.5 text-caption text-fg-2">
-            <Link2
-              className="h-3.5 w-3.5 shrink-0 text-fg-3"
-              aria-hidden="true"
+      {/* Summary header strip */}
+      <div className="space-y-2.5 border-b border-border/70 bg-subtle/35 px-6 py-4">
+        <div className="flex flex-wrap items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-border bg-surface shadow-v7-card">
+            <ProviderIcon
+              icon={provider.icon}
+              name={provider.name}
+              size={24}
             />
-            {refsQuery.isPending ? (
-              <span>{t("common.loading")}</span>
-            ) : refs.length > 0 ? (
-              <span>
-                {t("providerLibrary.referencedBy", {
-                  count: refs.length,
-                  defaultValue: `正在被 ${refs.length} 处使用：`,
-                })}{" "}
-                <span className="font-medium text-fg-1">{formattedRefs}</span>
-              </span>
-            ) : (
-              <span className="text-fg-3">
-                {t("providerLibrary.noReferences", {
-                  defaultValue: "暂未被任何全局方案或项目引用",
+          </div>
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="truncate text-base font-semibold text-fg-1">
+                {provider.name}
+              </h2>
+              <Badge variant="outline" className="text-badge">
+                {PROTOCOL_LABELS[provider.protocol] ?? provider.protocol}
+              </Badge>
+              <Badge variant="secondary" className="text-badge">
+                {authLabel}
+              </Badge>
+            </div>
+            {provider.connection.baseUrl && (
+              <p className="truncate font-mono text-xs text-fg-2">
+                {provider.connection.baseUrl}
+              </p>
+            )}
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {onApplyToApp && compatibleApps.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    size="compact"
+                    variant="solid"
+                    disabled={Boolean(applyingToApp)}
+                  >
+                    {applyingToApp ? (
+                      <Loader2
+                        className="h-3.5 w-3.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {t("providerLibrary.applyToAgent")}
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-[200px]">
+                  <DropdownMenuLabel>
+                    {t("providerLibrary.applyToAgentMenuLabel")}
+                  </DropdownMenuLabel>
+                  {compatibleApps.map((targetApp) => (
+                    <DropdownMenuItem
+                      key={targetApp}
+                      onSelect={() => void onApplyToApp(provider, targetApp)}
+                    >
+                      <AppGlyph
+                        app={targetApp}
+                        size={16}
+                        badgeClassName="bg-surface"
+                      />
+                      <span className="truncate">
+                        {APP_DISPLAY_NAME[targetApp]}
+                      </span>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            {canCopyToCpa && onCopyToCpa && (
+              <Button
+                type="button"
+                size="compact"
+                variant="neutral"
+                disabled={copyingToCpa}
+                onClick={() => void onCopyToCpa(provider)}
+              >
+                {copyingToCpa ? (
+                  <Loader2
+                    className="h-3.5 w-3.5 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {t("providerLibrary.copyToCpa", {
+                  defaultValue: "复制到 CPA 渠道",
                 })}
-              </span>
+              </Button>
             )}
           </div>
         </div>
 
-        {/* Inline edit form + in-place sticky footer delete confirmation */}
-        <div className="rounded-panel border border-black/[0.07] bg-surface p-5 shadow-v7-card dark:border-white/[0.08]">
-          <UnifiedProviderForm
+        {caps.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {caps.map((cap) => (
+              <span
+                key={cap}
+                className="rounded-full border border-border bg-surface/80 px-2 py-0.5 text-[11px] text-fg-2"
+              >
+                {cap}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Live reference indicator */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-caption text-fg-2">
+          <Link2
+            className="h-3.5 w-3.5 shrink-0 text-fg-3"
+            aria-hidden="true"
+          />
+          {refsQuery.isPending ? (
+            <span>{t("common.loading")}</span>
+          ) : refs.length > 0 ? (
+            <span>
+              {t("providerLibrary.referencedBy", {
+                count: refs.length,
+                defaultValue: `正在被 ${refs.length} 处使用：`,
+              })}{" "}
+              <span className="font-medium text-fg-1">{formattedRefs}</span>
+            </span>
+          ) : (
+            <span className="text-fg-3">
+              {t("providerLibrary.noReferences", {
+                defaultValue: "暂未被任何全局方案或项目引用",
+              })}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Inline edit form + in-place sticky footer delete confirmation */}
+      <div className="px-6 py-5">
+        <UnifiedProviderForm
             key={provider.id}
             provider={provider}
             isSaving={isSaving}
@@ -523,7 +529,6 @@ function ProviderDetailWorkspace({
           />
         </div>
       </div>
-    </div>
   );
 }
 
@@ -750,7 +755,7 @@ export function UnifiedProviderLibraryPage({
           defaultValue: "新建 CPA 渠道",
         })}
       </Button>
-    ) : (
+    ) : tab === "library" ? (
       <Button
         type="button"
         variant="solid"
@@ -760,7 +765,7 @@ export function UnifiedProviderLibraryPage({
         <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
         {t("providerLibrary.add", { defaultValue: "新建供应商" })}
       </Button>
-    );
+    ) : undefined;
 
   return (
     <>
@@ -970,130 +975,136 @@ export function UnifiedProviderLibraryPage({
             </div>
           </div>
         ) : (
-          /* Master-Detail Split Workspace (wide screen) / List <-> Detail (narrow screen) */
-          <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[340px_minmax(0,1fr)]">
-            {/* Left Master Pane */}
-            <aside
-              aria-label={t("providerLibrary.listAria", {
-                defaultValue: "供应商列表",
-              })}
+          /* Master-Detail Split Workspace aligned to WORKSPACE_CONTAINER_CLASS */
+          <div
+            className={cn(
+              WORKSPACE_CONTAINER_CLASS,
+              "flex min-h-0 flex-1 flex-col pb-5 pt-2",
+            )}
+          >
+            <div
               className={cn(
-                "flex min-h-0 flex-col border-border lg:border-e",
-                mobileDetailOpen
-                  ? "hidden lg:flex"
-                  : "flex flex-1 lg:flex-none",
+                SURFACE_CARD_CLASS,
+                "flex min-h-0 flex-1 flex-col overflow-hidden lg:grid lg:grid-cols-[288px_minmax(0,1fr)]",
               )}
             >
-              <div className="shrink-0 space-y-2.5 border-b border-border px-4 py-3">
-                <SearchField
-                  value={search}
-                  onValueChange={setSearch}
-                  clearLabel={t("common.clear", { defaultValue: "清除" })}
-                  placeholder={t("provider.searchPlaceholder")}
-                  aria-label={t("provider.searchAriaLabel")}
-                  pageShortcut
-                />
-                <div
-                  role="group"
-                  aria-label={t("providerLibrary.filterAria", {
-                    defaultValue: "按协议筛选",
-                  })}
-                  className="flex flex-wrap gap-1.5"
-                >
-                  {filterChips.map(([key, label]) => {
-                    const active = filter === key;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setFilter(key)}
-                        className={cn(
-                          "inline-flex h-6 items-center rounded-full border px-2.5 text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                          active
-                            ? "border-action-border bg-action-soft font-medium text-action-text"
-                            : "border-border bg-surface text-fg-2 hover:bg-subtle hover:text-fg-1",
-                        )}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div
-                data-local-scroll
-                className="min-h-0 flex-1 overflow-y-auto scroll-stable p-2.5"
-              >
-                {filtered.length === 0 ? (
-                  <div className="rounded-panel border border-dashed border-border bg-subtle/40 px-4 py-8 text-center text-caption text-fg-2">
-                    {t("provider.noSearchResults")}
-                  </div>
-                ) : (
-                  <ul className="space-y-1">
-                    {filtered.map((item) => (
-                      <MasterProviderItem
-                        key={item.id}
-                        provider={item}
-                        selected={effectiveSelected?.id === item.id}
-                        onSelect={() => {
-                          setSelectedId(item.id);
-                          setMobileDetailOpen(true);
-                        }}
-                      />
-                    ))}
-                  </ul>
+              {/* Left Master Pane */}
+              <aside
+                aria-label={t("providerLibrary.listAria", {
+                  defaultValue: "供应商列表",
+                })}
+                className={cn(
+                  "flex min-h-0 flex-col border-border/80 bg-subtle/30 lg:border-e",
+                  mobileDetailOpen
+                    ? "hidden lg:flex"
+                    : "flex flex-1 lg:flex-none",
                 )}
-              </div>
-            </aside>
-
-            {/* Right Detail & Editor Pane */}
-            <section
-              aria-label={t("providerLibrary.detailAria", {
-                defaultValue: "供应商详情与编辑",
-              })}
-              className={cn(
-                "min-h-0 flex-1 flex-col bg-app",
-                mobileDetailOpen ? "flex" : "hidden lg:flex",
-              )}
-            >
-              {effectiveSelected ? (
-                <ProviderDetailWorkspace
-                  provider={effectiveSelected}
-                  isSaving={saveMutation.isPending}
-                  isDeleting={deleteMutation.isPending}
-                  cpaRunning={cpaResident.data?.running === true}
-                  copyingToCpa={saveCpaGroupMutation.isPending}
-                  onCopyToCpa={handleCopyToCpa}
-                  onApplyToApp={handleApplyToApp}
-                  applyingToApp={applyingToApp}
-                  visibleApps={visibleApps}
-                  onBackMobile={() => setMobileDetailOpen(false)}
-                  onSave={async (next, endpointChanges) => {
-                    await saveMutation.mutateAsync({
-                      provider: next,
-                      endpointChanges,
-                    });
-                    setSelectedId(next.id);
-                  }}
-                  onDelete={(id) => {
-                    deleteMutation.mutate(id, {
-                      onSuccess: () => {
-                        setSelectedId(null);
-                        setMobileDetailOpen(false);
-                      },
-                    });
-                  }}
-                />
-              ) : (
-                <div className="flex flex-1 items-center justify-center p-8 text-caption text-fg-3">
-                  {t("providerLibrary.selectPrompt", {
-                    defaultValue: "在左侧选择一个供应商查看或编辑配置",
-                  })}
+              >
+                <div className="shrink-0 space-y-2 border-b border-border/70 p-3">
+                  <SearchField
+                    value={search}
+                    onValueChange={setSearch}
+                    clearLabel={t("common.clear", { defaultValue: "清除" })}
+                    placeholder={t("provider.searchPlaceholder")}
+                    aria-label={t("provider.searchAriaLabel")}
+                    pageShortcut
+                  />
+                  <Select
+                    value={filter}
+                    onValueChange={(value) => setFilter(value as LibraryFilter)}
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      aria-label={t("providerLibrary.filterAria", {
+                        defaultValue: "按协议筛选",
+                      })}
+                      className="w-full"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {filterChips.map(([key, label]) => (
+                        <SelectItem key={key} value={key}>
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-              )}
-            </section>
+
+                <div
+                  data-local-scroll
+                  className="min-h-0 flex-1 overflow-y-auto scroll-stable p-2.5"
+                >
+                  {filtered.length === 0 ? (
+                    <div className="rounded-panel border border-dashed border-border bg-subtle/40 px-4 py-8 text-center text-caption text-fg-2">
+                      {t("provider.noSearchResults")}
+                    </div>
+                  ) : (
+                    <ul className="space-y-1">
+                      {filtered.map((item) => (
+                        <MasterProviderItem
+                          key={item.id}
+                          provider={item}
+                          selected={effectiveSelected?.id === item.id}
+                          onSelect={() => {
+                            setSelectedId(item.id);
+                            setMobileDetailOpen(true);
+                          }}
+                        />
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </aside>
+
+              {/* Right Detail & Editor Pane */}
+              <section
+                aria-label={t("providerLibrary.detailAria", {
+                  defaultValue: "供应商详情与编辑",
+                })}
+                className={cn(
+                  "min-h-0 flex-1 flex-col bg-surface",
+                  mobileDetailOpen ? "flex" : "hidden lg:flex",
+                )}
+              >
+                {effectiveSelected ? (
+                  <ProviderDetailWorkspace
+                    provider={effectiveSelected}
+                    isSaving={saveMutation.isPending}
+                    isDeleting={deleteMutation.isPending}
+                    cpaRunning={cpaResident.data?.running === true}
+                    copyingToCpa={saveCpaGroupMutation.isPending}
+                    onCopyToCpa={handleCopyToCpa}
+                    onApplyToApp={handleApplyToApp}
+                    applyingToApp={applyingToApp}
+                    visibleApps={visibleApps}
+                    onBackMobile={() => setMobileDetailOpen(false)}
+                    onSave={async (next, endpointChanges) => {
+                      await saveMutation.mutateAsync({
+                        provider: next,
+                        endpointChanges,
+                      });
+                      setSelectedId(next.id);
+                    }}
+                    onDelete={(id) => {
+                      deleteMutation.mutate(id, {
+                        onSuccess: () => {
+                          setSelectedId(null);
+                          setMobileDetailOpen(false);
+                        },
+                      });
+                    }}
+                  />
+                ) : (
+                  <div className="flex flex-1 items-center justify-center p-8 text-caption text-fg-3">
+                    {t("providerLibrary.selectPrompt", {
+                      defaultValue: "在左侧选择一个供应商查看或编辑配置",
+                    })}
+                  </div>
+                )}
+              </section>
+            </div>
           </div>
         )}
       </div>

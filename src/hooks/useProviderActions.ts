@@ -299,6 +299,17 @@ export function useProviderActions(
         return;
       }
 
+      const previousState = queryClient.getQueryData<{
+        providers?: Record<string, Provider>;
+        currentProviderId?: string;
+      }>(["providers", activeApp]);
+      const previousProvider =
+        !appHas(activeApp, "additive") &&
+        previousState?.currentProviderId &&
+        previousState.currentProviderId !== provider.id
+          ? previousState.providers?.[previousState.currentProviderId]
+          : undefined;
+
       try {
         const result = await switchProviderMutation.mutateAsync(provider.id);
         await syncClaudePlugin(provider);
@@ -376,6 +387,19 @@ export function useProviderActions(
             : t(messageKey, { defaultValue: defaultMessage });
           toast.success(message, {
             closeButton: true,
+            ...(previousProvider
+              ? {
+                  duration: 6000,
+                  action: {
+                    label: t("appMatrix.undo"),
+                    onClick: () => {
+                      void switchProviderMutation.mutateAsync(
+                        previousProvider.id,
+                      );
+                    },
+                  },
+                }
+              : undefined),
             ...splitExtras,
           });
         } else if (splitExtras?.description) {
@@ -389,7 +413,14 @@ export function useProviderActions(
         // 错误提示由 mutation 处理
       }
     },
-    [switchProviderMutation, syncClaudePlugin, activeApp, isProxyTakeover, t],
+    [
+      switchProviderMutation,
+      syncClaudePlugin,
+      activeApp,
+      isProxyTakeover,
+      queryClient,
+      t,
+    ],
   );
 
   // 删除供应商

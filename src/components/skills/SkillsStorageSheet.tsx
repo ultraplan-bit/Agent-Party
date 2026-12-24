@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { RADIO_CLASS, V7ConfirmDialog } from "@/components/mcp/formBits";
 import { shortenHomePath } from "@/components/sessions/utils";
 import { skillsApi } from "@/lib/api/skills";
+import { isWindows } from "@/lib/platform";
 import type { SkillStorageLocation, SkillSyncMethod } from "@/types";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { useSkillsResync } from "./useSkillsResync";
@@ -255,11 +256,12 @@ export function SkillsStorageSheet({
                   />
                   <span>
                     {t(option.labelKey)}
-                    {option.descKey && (
-                      <span className="ml-2 text-caption text-fg-2">
-                        {t(option.descKey)}
-                      </span>
-                    )}
+                    {option.descKey &&
+                      (option.id !== "symlink" || isWindows()) && (
+                        <span className="ml-2 text-caption text-fg-2">
+                          {t(option.descKey)}
+                        </span>
+                      )}
                   </span>
                 </label>
               ))}

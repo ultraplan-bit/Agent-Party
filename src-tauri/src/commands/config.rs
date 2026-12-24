@@ -237,7 +237,7 @@ pub async fn open_app_config_folder(handle: AppHandle) -> Result<bool, String> {
 
 /// 在文件管理器中定位应用诊断日志 agent-party.log；文件还没生成时打开日志目录
 #[tauri::command]
-pub async fn reveal_app_log_file() -> Result<bool, String> {
+pub async fn reveal_app_log_file(handle: AppHandle) -> Result<bool, String> {
     let log_dir = crate::panic_hook::get_log_dir();
     let log_file = log_dir.join("agent-party.log");
 
@@ -248,7 +248,7 @@ pub async fn reveal_app_log_file() -> Result<bool, String> {
         log_dir
     };
 
-    tauri_plugin_opener::reveal_item_in_dir(&target).map_err(|e| format!("打开文件夹失败: {e}"))?;
+    crate::host_open::reveal_path(&handle, &target).map_err(|e| format!("打开文件夹失败: {e}"))?;
 
     Ok(true)
 }

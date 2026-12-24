@@ -107,6 +107,7 @@
     "formatSuccess": "Erfolgreich formatiert",
     "formatError": "Formatierung fehlgeschlagen: {{error}}",
     "copy": "Kopieren",
+    "copied": "Kopiert",
     "view": "Ansehen",
     "back": "Zurück",
     "refresh": "Aktualisieren",
@@ -180,7 +181,8 @@
     "show": "API-Schlüssel anzeigen",
     "hide": "API-Schlüssel ausblenden",
     "copied": "API-Schlüssel kopiert",
-    "copyFailed": "API-Schlüssel konnte nicht kopiert werden"
+    "copyFailed": "API-Schlüssel konnte nicht kopiert werden",
+    "pasteCleaned": "Eingefügter API-Schlüssel wurde automatisch bereinigt"
   },
   "jsonEditor": {
     "mustBeObject": "Die Konfiguration muss ein JSON-Objekt sein, kein Array oder anderer Typ",
@@ -690,6 +692,12 @@
     "themeSystem": "System",
     "importExport": "SQL-Import/-Export",
     "importExportHint": "SQL-Sicherungen der Datenbank für Migration oder Wiederherstellung importieren oder exportieren (der Import unterstützt nur von Agent Party exportierte Sicherungen).",
+    "fileDrop": {
+      "title": "SQL-Sicherungsdatei ablegen",
+      "description": "Zum Laden loslassen, dann zum Bestätigen auf Importieren klicken",
+      "onlySql": "Bitte eine .sql-Sicherungsdatei ablegen",
+      "readyToImport": "Sicherungsdatei geladen. Klicken Sie auf Importieren."
+    },
     "exportConfig": "SQL-Sicherung exportieren",
     "selectConfigFile": "SQL-Datei auswählen",
     "noFileSelected": "Keine Konfigurationsdatei ausgewählt.",
@@ -2068,7 +2076,16 @@
     "smartPasteApply": "Erkennen & ausfüllen",
     "smartPasteNoMatch": "Keine Base-URL, API-Key oder .env-Felder im eingefügten Text erkannt.",
     "smartFillApplied": "Verbindungsdaten automatisch ausgefüllt",
-    "smartPasteQuickBarPlaceholder": "API-Key, URL oder export-Befehl hier einfügen zum automatischen Ausfüllen…"
+    "smartPasteQuickBarPlaceholder": "API-Key, URL oder export-Befehl hier einfügen zum automatischen Ausfüllen…",
+    "smartPasteBannerTitle": "Intelligentes Einfügen",
+    "smartPasteBannerHint": "Umgebungsvariablen, JSON oder URL + Schlüssel einfügen",
+    "smartPasteDetectedLabel": "Erkannt:",
+    "smartPasteFields": {
+      "name": "Name",
+      "baseUrl": "Base-URL",
+      "apiKey": "API-Schlüssel",
+      "model": "Modell"
+    }
   },
   "copilot": {
     "automaticFormat": "Wird automatisch vom Routing gewählt",
@@ -4876,6 +4893,7 @@
     "configDirectory": "Konfigurationsverzeichnis",
     "installAndUpgrade": "Installieren und aktualisieren",
     "hideFromSidebar": "In der Seitenleiste ausblenden",
+    "hiddenFromSidebarToast": "{{name}} in der Seitenleiste ausgeblendet",
     "providers": "Anbieter",
     "workspace": "Workspace",
     "openclawConfig": "Konfiguration",
@@ -5225,6 +5243,28 @@
     }
   },
   "mcpPage": {
+    "fileDrop": {
+      "title": "Ablegen zum Importieren der MCP-Konfiguration",
+      "description": "Unterstützt .json-, .toml-, .yaml-Dateien oder Projektordner"
+    },
+    "smartPaste": {
+      "trigger": "Konfiguration einfügen",
+      "title": "MCP-Konfiguration einfügen",
+      "description": "JSON-Konfiguration, npx/uvx-Befehl oder HTTP/SSE-URL einfügen, um das Formular automatisch auszufüllen.",
+      "supportedLabel": "Beispiel ausprobieren:",
+      "tryExample": "Beispiel einfügen",
+      "formats": {
+        "json": "JSON-Konfiguration",
+        "command": "npx / uvx Befehl",
+        "url": "HTTP / SSE URL"
+      },
+      "inputLabel": "Konfiguration oder Befehl",
+      "placeholder": "JSON, npx/uvx-Befehl oder MCP-URL hier einfügen ({{shortcut}})…",
+      "detectedSummary": "{{count}} Server erkannt ({{format}})",
+      "unnamedServer": "Unbenannter Server",
+      "continueOne": "Weiter zum Formular",
+      "continueMany": "Weiter zum Stapelimport ({{count}})"
+    },
     "checkConnectivity": "Konnektivität prüfen",
     "testConnection": "Verbindung testen",
     "connection": {
@@ -5499,25 +5539,15 @@
         "official": "Official v0.1",
         "github": "GitHub",
         "modelscope": "ModelScope",
-        "docker": "Docker",
-        "smithery": "Smithery",
-        "glama": "Glama",
-        "custom": "Custom v0.1"
+        "docker": "Docker"
       },
       "poweredBy": "Powered by {{source}}",
       "marketSettings": "Market settings",
       "marketSettingsTitle": "Online MCP Market Settings",
-      "marketSettingsDescription": "Configure optional API keys (stored locally only) or a custom MCP Generic Registry v0.1 subregistry.",
+      "marketSettingsDescription": "Configure optional API tokens (stored locally only) to raise rate limits or unlock hosted MCP endpoints.",
       "marketSettingsSaved": "Market settings saved",
-      "configureMarket": "Configure market",
-      "customSubregistryUrl": "Custom v0.1 Subregistry URL",
-      "customSubregistryHeaders": "Custom Subregistry Headers (JSON, optional)",
-      "fillPulseMcpTemplate": "Use PulseMCP template",
-      "glamaKeyRequired": "Glama MCP Directory requires a personal API key (BYOK). Configure your key in Market settings to browse and search Glama.",
-      "customUrlRequired": "Enter any MCP Generic Registry v0.1 compatible subregistry URL (such as PulseMCP or an internal company registry) in Market settings.",
       "detailLoadedOnInstall": "Configuration will be fetched when you click Install.",
-      "resolveFailed": "Failed to fetch server configuration: {{error}}",
-      "viewOnGlama": "View on Glama"
+      "resolveFailed": "Failed to fetch server configuration: {{error}}"
     },
     "importMenu": {
       "trigger": "Importieren",
@@ -5546,6 +5576,10 @@
     }
   },
   "skillsPage": {
+    "fileDrop": {
+      "title": "Ablegen zum Importieren von Skills",
+      "description": "Unterstützt Skill-Ordner, .zip-Archive oder SKILL.md-Dateien"
+    },
     "noun": "Skills",
     "helpTitle": "So werden Skills synchronisiert",
     "help": "Die Hauptkopie bleibt im Ordner von Agent Party. Aktivieren oder deaktivieren Sie Skills im Tab „Skills“ des jeweiligen Agents. Für Sammelaktionen öffnen Sie „Mehrere verwalten“. Claude Desktop und OpenClaw unterstützen keine Skills.",
@@ -5687,8 +5721,11 @@
       "skillsmpPlaceholder": "At least 2 characters, press Enter to search SkillsMP",
       "skillsmpHint": "Type at least 2 characters above and press Enter to search SkillsMP (4.5M+ public GitHub skills).",
       "marketError": "Failed to load marketplace",
+      "marketLoading": "{{source}} wird geladen …",
+      "marketSearching": "{{source}} wird durchsucht …",
       "wellKnownUrlAria": "Well-Known agent-skills domain or URL",
       "wellKnownLoad": "Discover",
+      "wellKnownLoading": "Well-Known-Skills werden gesucht …",
       "wellKnownEmptyTitle": "Discover skills via /.well-known/agent-skills/index.json",
       "wellKnownEmptyBody": "Enter any HTTPS domain or index URL above to discover SHA-256 verified skills (Cloudflare RFC 0.2.0).",
       "verifiedBadge": "Verified publisher",
@@ -6674,7 +6711,51 @@
     "groupProvidersForApp": "{{app}} Anbieter",
     "groupActions": "Schnellaktionen",
     "activeBadge": "Aktiv",
-    "addProvider": "Anbieter für {{app}} hinzufügen"
+    "addProvider": "Anbieter für {{app}} hinzufügen",
+    "groupRecent": "Zuletzt verwendet",
+    "groupMcp": "MCP-Server",
+    "groupSkills": "Installierte Skills",
+    "footer": {
+      "run": "Ausführen",
+      "terminal": "Terminal",
+      "edit": "Bearbeiten",
+      "close": "Schließen"
+    }
+  },
+  "smartPaste": {
+    "readClipboard": "Aus Zwischenablage einfügen",
+    "clipboardEmpty": "Zwischenablage ist leer",
+    "manualPasteHint": "Drücken Sie {{shortcut}} zum Einfügen"
+  },
+  "batchSelection": {
+    "shiftHint": "Umschalt+Klick für Bereichsauswahl"
+  },
+  "shortcuts": {
+    "title": "Tastenkürzel",
+    "description": "Schnellzugriffe für Navigation, Aktionen und Mehrfachauswahl",
+    "groups": {
+      "navigation": "Navigation",
+      "actions": "Aktionen & Bearbeitung",
+      "selectionAndView": "Auswahl & Ansicht"
+    },
+    "items": {
+      "commandPalette": "Befehlspalette öffnen",
+      "switchAgent": "Zu Agent 1–9 wechseln",
+      "historyBack": "Zurück navigieren",
+      "historyForward": "Vorwärts navigieren",
+      "toggleSidebar": "Seitenleiste ein-/ausblenden",
+      "openSettings": "Einstellungen öffnen",
+      "showShortcuts": "Tastenkürzel anzeigen",
+      "searchList": "Aktuelle Liste durchsuchen",
+      "saveChanges": "Änderungen speichern",
+      "paletteTerminal": "Terminal für gewählten Anbieter öffnen",
+      "paletteEdit": "Gewählten Anbieter bearbeiten",
+      "rangeSelect": "Bereich im Stapelmodus auswählen",
+      "selectAll": "Alle gefilterten Einträge auswählen",
+      "zoomInOut": "Vergrößern / Verkleinern",
+      "zoomReset": "Zoom zurücksetzen",
+      "closeOrBack": "Schließen / Stapelmodus beenden"
+    }
   },
   "resourceHub": {
     "subtitle": "Zentral verwalten und im nativen Format an jeden Agent verteilen",

@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
+import { FloatingBatchBar } from "@/components/ui/floating-batch-bar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -331,108 +332,7 @@ export function InstalledSkillsView({
                 total: updateProgress.total,
               })}
             </Button>
-          ) : selectionActive ? (
-            <div className="flex shrink-0 flex-wrap items-center gap-0.5">
-              <span className="shrink-0 whitespace-nowrap pe-1.5 text-body font-medium tabular-nums">
-                {t("skillsPage.bulk.selected", { count: selected.size })}
-              </span>
-              {/* 批量操作只作用于明确选中的资源。 */}
-              {agentApp ? (
-                <>
-                  <Button
-                    type="button"
-                    variant="neutral"
-                    size="compact"
-                    className="px-2"
-                    disabled={controlsDisabled}
-                    onClick={() => handleSelectionToggle(agentApp, true)}
-                  >
-                    {t("resourceUsage.enableGlobal")}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="quiet"
-                    size="compact"
-                    className="px-2"
-                    disabled={controlsDisabled}
-                    onClick={() => handleSelectionToggle(agentApp, false)}
-                  >
-                    {t("resourceUsage.disableGlobal")}
-                  </Button>
-                </>
-              ) : !libraryOnly ? (
-                <>
-                  <AppMenuButton
-                    label={t("skillsPage.bulk.enableTo")}
-                    ariaLabel={t("skillsPage.bulk.enableToAria", {
-                      count: selected.size,
-                    })}
-                    apps={appIds}
-                    disabled={controlsDisabled}
-                    onPick={(app) => handleSelectionToggle(app, true)}
-                  />
-                  <AppMenuButton
-                    label={t("skillsPage.bulk.disable")}
-                    ariaLabel={t("skillsPage.bulk.disableAria", {
-                      count: selected.size,
-                    })}
-                    apps={appIds}
-                    disabled={controlsDisabled}
-                    onPick={(app) => handleSelectionToggle(app, false)}
-                  />
-                </>
-              ) : null}
-              <Button
-                type="button"
-                variant="quiet"
-                size="compact"
-                className="px-2"
-                disabled={controlsDisabled}
-                onClick={() => setBatchTagsOpen(true)}
-              >
-                <Tag className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("resourceTags.batchManage")}
-              </Button>
-              <Button
-                type="button"
-                variant="quiet"
-                size="compact"
-                className="px-2"
-                disabled={controlsDisabled}
-                onClick={() => {
-                  const ids = [...selected].filter((id) => updatesMap[id]);
-                  if (ids.length === 0) {
-                    toast.info(t("skillsPage.toast.noUpdatesInSelection"), {
-                      closeButton: true,
-                    });
-                    return;
-                  }
-                  void updateIds(ids);
-                }}
-              >
-                {t("skills.update")}
-              </Button>
-              <Button
-                type="button"
-                variant="quiet"
-                size="compact"
-                className="px-2 text-danger-text hover:text-danger-text"
-                disabled={controlsDisabled}
-                onClick={() => askUninstall([...selected])}
-              >
-                {t("skillsPage.bulk.uninstall")}
-              </Button>
-              <Button
-                type="button"
-                variant="quiet"
-                size="compact"
-                className="px-2 text-fg-2"
-                onClick={() => setSelected(new Set())}
-              >
-                {t("common.cancel")}
-              </Button>
-            </div>
-          ) : (
+          ) : !selectionActive ? (
             <HoverTip
               content={
                 lastCheckedText
@@ -475,9 +375,110 @@ export function InstalledSkillsView({
                 </Button>
               )}
             </HoverTip>
-          )}
+          ) : null}
         </div>
       )}
+
+      <FloatingBatchBar
+        visible={Boolean(showInstalledToolbar && !updateProgress && selectionActive)}
+        label={t("skillsPage.bulk.selected", { count: selected.size })}
+        hint={t("batchSelection.shiftHint")}
+      >
+        {agentApp ? (
+          <>
+            <Button
+              type="button"
+              variant="neutral"
+              size="compact"
+              className="px-2"
+              disabled={controlsDisabled}
+              onClick={() => handleSelectionToggle(agentApp, true)}
+            >
+              {t("resourceUsage.enableGlobal")}
+            </Button>
+            <Button
+              type="button"
+              variant="quiet"
+              size="compact"
+              className="px-2"
+              disabled={controlsDisabled}
+              onClick={() => handleSelectionToggle(agentApp, false)}
+            >
+              {t("resourceUsage.disableGlobal")}
+            </Button>
+          </>
+        ) : !libraryOnly ? (
+          <>
+            <AppMenuButton
+              label={t("skillsPage.bulk.enableTo")}
+              ariaLabel={t("skillsPage.bulk.enableToAria", {
+                count: selected.size,
+              })}
+              apps={appIds}
+              disabled={controlsDisabled}
+              onPick={(app) => handleSelectionToggle(app, true)}
+            />
+            <AppMenuButton
+              label={t("skillsPage.bulk.disable")}
+              ariaLabel={t("skillsPage.bulk.disableAria", {
+                count: selected.size,
+              })}
+              apps={appIds}
+              disabled={controlsDisabled}
+              onPick={(app) => handleSelectionToggle(app, false)}
+            />
+          </>
+        ) : null}
+        <Button
+          type="button"
+          variant="quiet"
+          size="compact"
+          className="px-2"
+          disabled={controlsDisabled}
+          onClick={() => setBatchTagsOpen(true)}
+        >
+          <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+          {t("resourceTags.batchManage")}
+        </Button>
+        <Button
+          type="button"
+          variant="quiet"
+          size="compact"
+          className="px-2"
+          disabled={controlsDisabled}
+          onClick={() => {
+            const ids = [...selected].filter((id) => updatesMap[id]);
+            if (ids.length === 0) {
+              toast.info(t("skillsPage.toast.noUpdatesInSelection"), {
+                closeButton: true,
+              });
+              return;
+            }
+            void updateIds(ids);
+          }}
+        >
+          {t("skills.update")}
+        </Button>
+        <Button
+          type="button"
+          variant="quiet"
+          size="compact"
+          className="px-2 text-danger-text hover:text-danger-text"
+          disabled={controlsDisabled}
+          onClick={() => askUninstall([...selected])}
+        >
+          {t("skillsPage.bulk.uninstall")}
+        </Button>
+        <Button
+          type="button"
+          variant="quiet"
+          size="compact"
+          className="px-2 text-fg-2"
+          onClick={() => setSelected(new Set())}
+        >
+          {t("common.cancel")}
+        </Button>
+      </FloatingBatchBar>
 
       {showInstalledToolbar && tagOptions.length > 0 && (
         <ResourceTagFilterBar
