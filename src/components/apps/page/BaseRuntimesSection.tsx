@@ -30,6 +30,7 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { isUpdateAvailable } from "@/lib/version";
 import { Button } from "@/components/ui/button";
+import { CancellableActionButton } from "@/components/ui/cancellable-action-button";
 import { HelpTip } from "@/components/ui/help-tip";
 import { HoverTip } from "@/components/ui/hover-tip";
 import {
@@ -116,6 +117,7 @@ function BaseRuntimeRow({
 
   const busyAction = controller.busyRuntimes.get(runtime.id);
   const isBusy = Boolean(busyAction);
+  const isCancelling = controller.cancellingRuntimes.has(runtime.id);
   const progress = isBusy ? controller.runtimeProgress.get(runtime.id) : undefined;
   const actionError = controller.runtimeErrors[runtime.id];
   const hasUpdate = isUpdateAvailable(runtime.version, runtime.latest_version);
@@ -209,15 +211,26 @@ function BaseRuntimeRow({
 
   const primaryAction = (() => {
     if (isBusy) {
+      if (busyAction === "uninstall") {
+        return (
+          <Button variant="neutral" size="compact" disabled aria-busy>
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            {t("appsPage.baseRuntimes.uninstalling")}
+          </Button>
+        );
+      }
       return (
-        <Button variant="neutral" size="compact" disabled aria-busy>
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          {busyAction === "install"
-            ? t("appsPage.baseRuntimes.installing")
-            : busyAction === "upgrade"
-              ? t("appsPage.baseRuntimes.upgrading")
-              : t("appsPage.baseRuntimes.uninstalling")}
-        </Button>
+        <CancellableActionButton
+          busyLabel={
+            progress?.stage === "queued"
+              ? t("appsPage.toolQueuedShort", { defaultValue: "Queued" })
+              : busyAction === "install"
+                ? t("appsPage.baseRuntimes.installing")
+                : t("appsPage.baseRuntimes.upgrading")
+          }
+          cancelling={isCancelling}
+          onCancel={() => void controller.cancelAction(runtime.id)}
+        />
       );
     }
 

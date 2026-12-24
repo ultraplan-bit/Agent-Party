@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { settingsApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { CancellableActionButton } from "@/components/ui/cancellable-action-button";
 import { Switch } from "@/components/ui/switch";
 import { HoverTip } from "@/components/ui/hover-tip";
 import {
@@ -30,17 +31,21 @@ import { pluginLabel } from "./pluginPageData";
 export function PluginRow({
   entry,
   busyAction,
+  cancelling = false,
   canUpdate,
   onInstall,
+  onCancel,
   onToggle,
   onUpdate,
   onUninstall,
 }: {
   entry: PluginEntry;
   busyAction?: string;
+  cancelling?: boolean;
   /** 这个应用的 CLI 有更新命令 */
   canUpdate: boolean;
   onInstall: () => void;
+  onCancel?: () => void;
   onToggle: (enabled: boolean) => void;
   onUpdate: () => void;
   onUninstall: () => void;
@@ -147,7 +152,7 @@ export function PluginRow({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {busy && (
+            {busy && busyAction !== "install" && busyAction !== "update" && (
               <Loader2
                 className="h-4 w-4 shrink-0 animate-spin text-fg-2"
                 aria-label={t("pluginsPage.working")}
@@ -218,7 +223,13 @@ export function PluginRow({
 
         <div className="flex shrink-0 items-center gap-1.5">
           {entry.installed ? (
-            showMenu ? (
+            busyAction === "update" && onCancel ? (
+              <CancellableActionButton
+                busyLabel={t("appsPage.baseRuntimes.upgrading")}
+                cancelling={cancelling}
+                onCancel={onCancel}
+              />
+            ) : showMenu ? (
               <DropdownMenu>
                 <HoverTip content={t("common.more")}>
                   <DropdownMenuTrigger asChild>
@@ -249,18 +260,26 @@ export function PluginRow({
               </DropdownMenu>
             ) : null
           ) : entry.installable ? (
-            <Button
-              type="button"
-              variant="solid"
-              size="compact"
-              disabled={busy}
-              onClick={onInstall}
-            >
-              <Download className="h-3.5 w-3.5" />
-              {busyAction === "install"
-                ? t("pluginsPage.installing")
-                : t("pluginsPage.install")}
-            </Button>
+            busyAction === "install" && onCancel ? (
+              <CancellableActionButton
+                busyLabel={t("pluginsPage.installing")}
+                cancelling={cancelling}
+                onCancel={onCancel}
+              />
+            ) : (
+              <Button
+                type="button"
+                variant="solid"
+                size="compact"
+                disabled={busy}
+                onClick={onInstall}
+              >
+                <Download className="h-3.5 w-3.5" />
+                {busyAction === "install"
+                  ? t("pluginsPage.installing")
+                  : t("pluginsPage.install")}
+              </Button>
+            )
           ) : (
             <span className="shrink-0 text-caption text-fg-3">
               {t("pluginsPage.notInstallable")}

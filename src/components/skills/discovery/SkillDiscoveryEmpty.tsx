@@ -16,11 +16,9 @@ export function SkillDiscoveryEmpty({
   skillsShError,
   isSkillsSh,
   isExternalMarket,
-  effectiveSource,
   marketQuery,
   marketError,
   marketErrorValue,
-  wellKnownUrl,
   refreshMarket,
   enabledRepos,
   retrySkillsSh,
@@ -42,11 +40,9 @@ export function SkillDiscoveryEmpty({
   | "skillsShError"
   | "isSkillsSh"
   | "isExternalMarket"
-  | "effectiveSource"
   | "marketQuery"
   | "marketError"
   | "marketErrorValue"
-  | "wellKnownUrl"
   | "refreshMarket"
   | "enabledRepos"
   | "retrySkillsSh"
@@ -79,22 +75,9 @@ export function SkillDiscoveryEmpty({
       });
       body = String(marketErrorValue ?? "");
       buttons = [{ label: t("common.retry"), onClick: refreshMarket }];
-    } else if (effectiveSource === "well_known" && !wellKnownUrl.trim()) {
-      title = t("skillsPage.discover.wellKnownEmptyTitle", {
-        defaultValue: "Discover skills via /.well-known/agent-skills/index.json",
-      });
-      body = t("skillsPage.discover.wellKnownEmptyBody", {
-        defaultValue:
-          "Enter any HTTPS domain or index URL above to discover SHA-256 verified skills (Cloudflare RFC 0.2.0).",
-      });
-    } else if (effectiveSource === "skillsmp" && marketQuery.trim().length < 2) {
-      body = t("skillsPage.discover.skillsmpHint", {
-        defaultValue:
-          "Type at least 2 characters above and press Enter to search SkillsMP (4.5M+ public GitHub skills).",
-      });
     } else {
       title = t("skillsPage.noMatch", {
-        query: (marketQuery || query || wellKnownUrl).trim(),
+        query: (marketQuery || query).trim(),
       });
       buttons = [{ label: t("common.retry"), onClick: refreshMarket }];
     }

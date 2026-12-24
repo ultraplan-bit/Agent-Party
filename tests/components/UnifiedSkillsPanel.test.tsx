@@ -1105,7 +1105,9 @@ describe("UnifiedSkillsPanel", () => {
       screen.getByRole("button", { name: /skillsPage.add/ }),
     );
     await userEvent.click(
-      await screen.findByRole("menuitem", { name: "skillsPage.addMenu.folder" }),
+      await screen.findByRole("menuitem", {
+        name: "skillsPage.addMenu.folder",
+      }),
     );
 
     const dialog = await screen.findByRole("dialog");
@@ -1134,7 +1136,9 @@ describe("UnifiedSkillsPanel", () => {
       .spyOn(skillsApi, "openSkillMdFileDialog")
       .mockResolvedValue("/tmp/quick-helper.md");
     m.installFromMd.mockResolvedValueOnce({
-      installed: [makeSkill({ id: "local:quick-helper", name: "Quick Helper" })],
+      installed: [
+        makeSkill({ id: "local:quick-helper", name: "Quick Helper" }),
+      ],
       skipped: [],
     });
 
@@ -1435,5 +1439,36 @@ describe("UnifiedSkillsPanel", () => {
     expect(m.updateTags).not.toHaveBeenCalledWith(
       expect.objectContaining({ id: "s3" }),
     );
+  });
+
+  it("lets Agent-mode Discover toggle between enabling the current Agent and library-only", async () => {
+    renderPanel({ agentApp: "claude", initialView: "discover" });
+
+    const toggle = screen.getByRole("checkbox", {
+      name: "skillsPage.installTo.enableInApp",
+    });
+    expect(toggle).toBeChecked();
+    expect(
+      screen.queryByRole("button", { name: /skillsPage.installTo.prefix/ }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+
+    await userEvent.click(toggle);
+    expect(toggle).toBeChecked();
+  });
+
+  it("hides install-target controls in libraryOnly Discover view", () => {
+    renderPanel({ libraryOnly: true, initialView: "discover" });
+
+    expect(
+      screen.queryByRole("checkbox", {
+        name: "skillsPage.installTo.enableInApp",
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /skillsPage.installTo.prefix/ }),
+    ).not.toBeInTheDocument();
   });
 });

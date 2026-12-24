@@ -56,4 +56,44 @@ describe("useSkillInstallTargets", () => {
     });
     expect(outcome.failures).toEqual([{ id: "skill", app: "codex", error }]);
   });
+
+  it("allows toggling between the current Agent and library-only without touching localStorage when persist is false", async () => {
+    localStorage.setItem("agent-party:skills:install-to", '["codex"]');
+    const { result } = renderHook(() =>
+      useSkillInstallTargets(["claude"], {
+        defaultTargets: ["claude"],
+        persist: false,
+      }),
+    );
+
+    expect(result.current.targets).toEqual(["claude"]);
+
+    act(() => result.current.setTargets([]));
+    expect(result.current.targets).toEqual([]);
+    expect(localStorage.getItem("agent-party:skills:install-to")).toBe(
+      '["codex"]',
+    );
+
+    const install = vi.fn().mockResolvedValue([{ id: "skill" }]);
+    await result.current.installTo(install);
+    expect(install).toHaveBeenCalledWith(null);
+
+    act(() => result.current.setTargets(["claude"]));
+    expect(result.current.targets).toEqual(["claude"]);
+    await result.current.installTo(install);
+    expect(install).toHaveBeenLastCalledWith("claude");
+  });
+
+  it("keeps fixedTargets locked and ignores setTargets", () => {
+    localStorage.setItem("agent-party:skills:install-to", '["claude"]');
+    const { result } = renderHook(() =>
+      useSkillInstallTargets(["claude", "codex"], { fixedTargets: [] }),
+    );
+    expect(result.current.targets).toEqual([]);
+    act(() => result.current.setTargets(["claude"]));
+    expect(result.current.targets).toEqual([]);
+    expect(localStorage.getItem("agent-party:skills:install-to")).toBe(
+      '["claude"]',
+    );
+  });
 });

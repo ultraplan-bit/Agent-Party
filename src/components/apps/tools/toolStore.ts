@@ -61,6 +61,7 @@ interface ToolManagementState {
   isCheckingUpdates: boolean;
   loadingTools: Record<string, boolean>;
   busyTools: ReadonlyMap<ToolName, ToolLifecycleAction>;
+  cancellingTools: ReadonlySet<ToolName>;
   toolProgress: ReadonlyMap<ToolName, ToolProgress>;
   pendingUpgrades: readonly PendingUpgrade[];
   batchAction: ToolLifecycleAction | null;
@@ -84,6 +85,7 @@ export let toolManagementState: ToolManagementState = {
   isCheckingUpdates: false,
   loadingTools: {},
   busyTools: new Map(),
+  cancellingTools: new Set(),
   toolProgress: new Map(),
   pendingUpgrades: [],
   batchAction: null,

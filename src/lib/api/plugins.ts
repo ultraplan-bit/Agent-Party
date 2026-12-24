@@ -212,6 +212,8 @@ export interface PluginActionOutcome {
   needsConfiguration?: boolean;
 }
 
+export const PLUGIN_ACTION_CANCELLED = "PLUGIN_ACTION_CANCELLED";
+
 export const pluginsApi = {
   /** 已安装的插件（便宜，每次操作后都会重读） */
   listInstalled: (app: PluginApp) =>
@@ -223,6 +225,8 @@ export const pluginsApi = {
     invoke<PluginMarketplace[]>("list_plugin_marketplaces", { app }),
   install: (app: PluginApp, id: string) =>
     invoke<PluginActionOutcome>("install_plugin", { app, id }),
+  cancelAction: (app: PluginApp, id: string) =>
+    invoke<boolean>("cancel_plugin_action", { app, id }),
   uninstall: (app: PluginApp, id: string) =>
     invoke<PluginActionOutcome>("uninstall_plugin", { app, id }),
   setEnabled: (app: PluginApp, id: string, enabled: boolean) =>

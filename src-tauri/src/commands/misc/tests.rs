@@ -173,6 +173,46 @@ async fn lifecycle_coordinator_reports_queue_only_while_waiting() {
 }
 
 #[tokio::test]
+async fn lifecycle_coordinator_cancels_queued_task_immediately() {
+    use crate::tool_runtime::cancellation::CancelSignal;
+    let coordinator = Arc::new(ToolLifecycleCoordinator::default());
+    let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+    let (finish_tx, finish_rx) = std::sync::mpsc::channel::<()>();
+
+    let first = {
+        let coordinator = coordinator.clone();
+        tokio::spawn(async move {
+            coordinator
+                .run(vec!["codex"], move |_| {
+                    started_tx.send(()).unwrap();
+                    finish_rx.recv().unwrap();
+                    Ok(())
+                })
+                .await
+        })
+    };
+    started_rx.await.unwrap();
+
+    let signal = CancelSignal::new();
+    let second = coordinator.run_with_queue_notice_cancellable(
+        vec!["claude"],
+        || {},
+        Some(Arc::clone(&signal)),
+        |_| panic!("cancelled queued task must not run"),
+    );
+    tokio::pin!(second);
+    assert!(futures::poll!(second.as_mut()).is_pending());
+
+    signal.cancel();
+    assert_eq!(second.await, Err(TOOL_ACTION_CANCELLED.to_string()));
+
+    // 取消后 claude 工具锁必须已释放，新的请求不应报 TOOL_ACTION_IN_PROGRESS。
+    finish_tx.send(()).unwrap();
+    first.await.unwrap().unwrap();
+    coordinator.run(vec!["claude"], |_| Ok(())).await.unwrap();
+}
+
+#[tokio::test]
 async fn lifecycle_coordinator_keeps_running_locks_when_caller_is_cancelled() {
     let coordinator = Arc::new(ToolLifecycleCoordinator::default());
     let (started_tx, started_rx) = tokio::sync::oneshot::channel();

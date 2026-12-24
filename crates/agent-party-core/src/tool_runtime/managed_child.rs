@@ -177,22 +177,28 @@ impl Drop for WindowsJob {
 
 #[cfg(windows)]
 fn attach_child_to_job(child: &Child) -> io::Result<WindowsJob> {
+    let process_handle = child.raw_handle().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Spawned child process handle is unavailable",
+        )
+    })?;
+    attach_raw_handle_to_job(process_handle as windows_sys::Win32::Foundation::HANDLE)
+}
+
+#[cfg(windows)]
+fn attach_raw_handle_to_job(
+    process_handle: windows_sys::Win32::Foundation::HANDLE,
+) -> io::Result<WindowsJob> {
     use std::{mem, ptr};
     use windows_sys::Win32::{
-        Foundation::{CloseHandle, HANDLE},
+        Foundation::CloseHandle,
         System::JobObjects::{
             AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
             SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
             JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
         },
     };
-
-    let process_handle = child.raw_handle().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "Spawned child process handle is unavailable",
-        )
-    })? as HANDLE;
 
     // SAFETY: Win32 Job Object calls operate on freshly created job handle and live child handle.
     unsafe {
@@ -222,6 +228,72 @@ fn attach_child_to_job(child: &Child) -> io::Result<WindowsJob> {
         }
 
         Ok(WindowsJob(job))
+    }
+}
+
+/// 同步 `std::process::Child` 的跨平台进程树守卫：
+/// - Windows：将子进程绑定到 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` 的 Job Object，
+///   可一次性终止 `cmd`/`powershell`/包管理器及其全部孙子进程；
+/// - Unix：配合 `isolate_child_process_group`（独立会话/进程组），先 `SIGTERM` 宽限再 `SIGKILL`。
+pub struct StdChildTreeGuard {
+    #[cfg(windows)]
+    job: Option<WindowsJob>,
+}
+
+impl StdChildTreeGuard {
+    pub fn attach(child: &std::process::Child) -> Self {
+        #[cfg(windows)]
+        {
+            use std::os::windows::io::AsRawHandle;
+            let job = attach_raw_handle_to_job(
+                child.as_raw_handle() as windows_sys::Win32::Foundation::HANDLE,
+            )
+            .ok();
+            Self { job }
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = child;
+            Self {}
+        }
+    }
+
+    pub fn terminate(&mut self, child: &mut std::process::Child) -> bool {
+        #[cfg(windows)]
+        {
+            let job_ok = self
+                .job
+                .as_ref()
+                .is_some_and(|job| job.terminate(1).is_ok());
+            if matches!(child.try_wait(), Ok(Some(_))) {
+                return true;
+            }
+            let fallback_ok = super::process::terminate_child_tree(child);
+            job_ok || fallback_ok
+        }
+
+        #[cfg(unix)]
+        {
+            use std::time::{Duration, Instant};
+
+            let pgid = -(child.id() as libc::pid_t);
+            // 先发送 SIGTERM 让包管理器/下载器有机会清理临时锁，再在短宽限后 SIGKILL 整组。
+            // SAFETY: 调用方 spawn 前通过 isolate_child_process_group 建立了独立进程组。
+            let _ = unsafe { libc::kill(pgid, libc::SIGTERM) };
+            let deadline = Instant::now() + Duration::from_millis(250);
+            while Instant::now() < deadline {
+                if matches!(child.try_wait(), Ok(Some(_))) {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            super::process::terminate_child_tree(child)
+        }
+
+        #[cfg(not(any(windows, unix)))]
+        {
+            child.kill().is_ok()
+        }
     }
 }
 

@@ -5,12 +5,32 @@
 //! 「在下载一个 100 MB 的包」「排在别人后面」和「真卡住了」。
 
 use crate::sync_utils::MutexExt;
+use crate::tool_runtime::cancellation::{current_thread_cancel, OPERATION_CANCELLED_ERROR};
+use crate::tool_runtime::managed_child::StdChildTreeGuard;
 use regex::Regex;
 use serde::Serialize;
+use std::fmt;
 use std::io::Read;
 use std::process::{Command, Output, Stdio};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
+
+#[derive(Debug)]
+pub(crate) enum RunProgressError {
+    Cancelled,
+    Io(std::io::Error),
+}
+
+impl fmt::Display for RunProgressError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Cancelled => f.write_str(OPERATION_CANCELLED_ERROR),
+            Self::Io(err) => err.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for RunProgressError {}
 
 pub(super) const TOOL_LIFECYCLE_PROGRESS_EVENT: &str = "tool-lifecycle-progress";
 
@@ -109,15 +129,26 @@ impl ToolLifecycleProgress {
 
 /// 和 `Command::output()` 一样执行到结束并收齐 stdout / stderr，
 /// 同时把清洗后的每一行（按 `\n` 或 `\r` 断行）节流后交给 `progress`。
+///
+/// 若当前线程绑定了 `CancelSignal`（见 `with_thread_cancel`），会每 50ms 轮询取消信号；
+/// 一旦触发则立即终止整个子进程树（Windows Job Object / Unix 进程组）并返回 `RunProgressError::Cancelled`。
 pub(crate) fn run_with_progress(
     mut command: Command,
     progress: &ToolLifecycleProgress,
-) -> std::io::Result<Output> {
+) -> Result<Output, RunProgressError> {
+    let cancel = current_thread_cancel();
+    if cancel.as_deref().is_some_and(|c| c.is_cancelled()) {
+        return Err(RunProgressError::Cancelled);
+    }
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = command.spawn()?;
+    #[cfg(not(target_os = "windows"))]
+    crate::tool_runtime::process::isolate_child_process_group(&mut command);
+
+    let mut child = command.spawn().map_err(RunProgressError::Io)?;
+    let mut tree_guard = StdChildTreeGuard::attach(&child);
     let throttle = Arc::new(LineThrottle::new(OUTPUT_THROTTLE));
     let readers = [
         child
@@ -136,7 +167,23 @@ pub(crate) fn run_with_progress(
             std::thread::spawn(move || read_lines(pipe, &progress, &throttle))
         })
     });
-    let status = child.wait()?;
+    let status = match cancel.as_deref() {
+        None => child.wait().map_err(RunProgressError::Io)?,
+        Some(signal) => loop {
+            if signal.is_cancelled() {
+                if tree_guard.terminate(&mut child) {
+                    let _ = child.wait();
+                }
+                // 取消后不 join 管道读线程：若存在脱管孙子进程持有写端，join 会永久阻塞。
+                drop(readers);
+                return Err(RunProgressError::Cancelled);
+            }
+            match child.try_wait().map_err(RunProgressError::Io)? {
+                Some(status) => break status,
+                None => std::thread::sleep(Duration::from_millis(50)),
+            }
+        },
+    };
     let [stdout, stderr] = readers.map(|reader| {
         reader
             .and_then(|handle| handle.join().ok())
@@ -376,6 +423,43 @@ mod tests {
             .map(|event| event.line.clone().unwrap())
             .collect();
         assert_eq!(lines, ["first", "third"]);
+    }
+
+    #[test]
+    fn run_with_progress_cancels_running_child() {
+        use crate::tool_runtime::cancellation::{with_thread_cancel, CancelSignal};
+
+        let (progress, _events) = recording(&["claude"]);
+        #[cfg(target_os = "windows")]
+        let command = {
+            use std::os::windows::process::CommandExt;
+            let mut cmd = Command::new("cmd");
+            cmd.args(["/C", "ping -n 30 127.0.0.1 >nul"])
+                .creation_flags(0x0800_0000);
+            cmd
+        };
+        #[cfg(not(target_os = "windows"))]
+        let command = {
+            let mut cmd = Command::new("sh");
+            cmd.args(["-c", "sleep 30"]);
+            cmd
+        };
+
+        let signal = CancelSignal::new();
+        let trigger = Arc::clone(&signal);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            trigger.cancel();
+        });
+
+        let started = Instant::now();
+        let result = with_thread_cancel(signal, || run_with_progress(command, &progress));
+        assert!(matches!(result, Err(RunProgressError::Cancelled)));
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "expected prompt cancellation, elapsed: {:?}",
+            started.elapsed()
+        );
     }
 
     #[cfg(unix)]

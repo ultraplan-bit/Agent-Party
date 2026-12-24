@@ -67,13 +67,18 @@ export function useSkillsPanelState({
     () => (agentApp ? [agentApp] : visibleAppIds),
     [agentApp, visibleAppIds],
   );
-  const fixedTargets = useMemo(
-    () => (agentApp ? [agentApp] : libraryOnly ? [] : undefined),
+  const installTargetOptions = useMemo(
+    () =>
+      agentApp
+        ? { defaultTargets: [agentApp], persist: false }
+        : libraryOnly
+          ? { fixedTargets: [] as const }
+          : undefined,
     [agentApp, libraryOnly],
   );
   const { targets, setTargets, installTo } = useSkillInstallTargets(
     appIds,
-    fixedTargets,
+    installTargetOptions,
   );
 
   const [view, setView] = useState<SkillsView>(initialView);

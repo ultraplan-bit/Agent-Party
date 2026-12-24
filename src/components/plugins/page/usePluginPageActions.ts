@@ -2,11 +2,14 @@ import { toast } from "@/lib/toast";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import {
   installedFromCatalog,
+  isPluginCancelling,
   isPluginWriteBusy,
+  markPluginCancelling,
   pluginPatches,
   usePluginWrites,
 } from "@/hooks/usePlugins";
 import {
+  PLUGIN_ACTION_CANCELLED,
   PLUGIN_AUTH_REQUIRED,
   PLUGIN_CLI_NAME,
   PLUGIN_IN_USE,
@@ -27,6 +30,7 @@ type WriteMessages = {
   success: (outcome: PluginActionOutcome) => string;
   successDescription?: (outcome: PluginActionOutcome) => string;
   failure: string;
+  cancelled?: string;
   /** 后端返回已知错误码时换成的说明；没给或不认识时显示原始报错。 */
   describeError?: (error: string) => string | undefined;
 };
@@ -51,7 +55,22 @@ export function usePluginPageActions({
   setAddOpen,
   installedQuery,
 }: PluginPageActionsOptions) {
-  const { busy, run: runWrite } = usePluginWrites(app);
+  const { busy, cancelling, run: runWrite } = usePluginWrites(app);
+
+  const cancel = async (entry: PluginEntry) => {
+    const action = busy[entry.id];
+    if (action !== "install" && action !== "update") return;
+    if (isPluginCancelling(app, entry.id)) return;
+    markPluginCancelling(app, entry.id);
+    try {
+      await pluginsApi.cancelAction(app, entry.id);
+    } catch (error) {
+      console.error(
+        `[usePluginPageActions] Failed to cancel ${action} for ${entry.id}`,
+        error,
+      );
+    }
+  };
 
   /** 跑一次写操作，成功失败各弹一条。乐观更新和后台对账在 usePluginWrites 里。 */
   const run = async (
@@ -68,6 +87,16 @@ export function usePluginPageActions({
       });
     } else {
       const error = extractErrorMessage(result.error) || String(result.error);
+      if (error === PLUGIN_ACTION_CANCELLED) {
+        toast.info(
+          messages.cancelled ??
+            t("pluginsPage.toast.actionCancelled", {
+              defaultValue: "Operation cancelled",
+            }),
+          { closeButton: true },
+        );
+        return false;
+      }
       toast.error(messages.failure, {
         description:
           messages.describeError?.(error) ??
@@ -114,6 +143,10 @@ export function usePluginPageActions({
             : restartNote,
         failure: t("pluginsPage.toast.installFailed", {
           name: pluginLabel(entry),
+        }),
+        cancelled: t("pluginsPage.toast.installCancelled", {
+          name: pluginLabel(entry),
+          defaultValue: `Cancelled installing ${pluginLabel(entry)}`,
         }),
         describeError: (error) =>
           error === PLUGIN_NEEDS_TERMINAL_CONFIRM
@@ -171,6 +204,10 @@ export function usePluginPageActions({
           ),
         failure: t("pluginsPage.toast.updateFailed", {
           name: pluginLabel(entry),
+        }),
+        cancelled: t("pluginsPage.toast.updateCancelled", {
+          name: pluginLabel(entry),
+          defaultValue: `Cancelled updating ${pluginLabel(entry)}`,
         }),
         describeError: (error) =>
           error === PLUGIN_UPDATE_NEEDS_REINSTALL
@@ -269,7 +306,9 @@ export function usePluginPageActions({
 
   return {
     busy,
+    cancelling,
     install,
+    cancel,
     toggle,
     update,
     uninstall,

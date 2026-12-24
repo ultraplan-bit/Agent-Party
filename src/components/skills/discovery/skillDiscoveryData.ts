@@ -15,8 +15,6 @@ export type SkillsPageSource = "repos" | "skillssh" | SkillMarketplaceSource;
 export const MARKETPLACE_SOURCES: readonly SkillMarketplaceSource[] = [
   "clawhub",
   "modelscope",
-  "skillsmp",
-  "well_known",
 ];
 
 export function isExternalMarketplaceSource(
@@ -26,51 +24,33 @@ export function isExternalMarketplaceSource(
 }
 
 export interface SkillMarketSettings {
-  skillsmpApiKey: string;
   modelscopeApiKey: string;
-  wellKnownSites: string[];
 }
 
 const SKILL_MARKET_SETTINGS_KEY = "agent-party:skill-market-settings:v1";
 
 export const DEFAULT_SKILL_MARKET_SETTINGS: SkillMarketSettings = {
-  skillsmpApiKey: "",
   modelscopeApiKey: "",
-  wellKnownSites: ["https://skillsmp.com"],
 };
 
 export function loadSkillMarketSettings(): SkillMarketSettings {
   if (typeof window === "undefined") {
-    return {
-      ...DEFAULT_SKILL_MARKET_SETTINGS,
-      wellKnownSites: [...DEFAULT_SKILL_MARKET_SETTINGS.wellKnownSites],
-    };
+    return { ...DEFAULT_SKILL_MARKET_SETTINGS };
   }
   try {
     const raw = window.localStorage.getItem(SKILL_MARKET_SETTINGS_KEY);
     if (!raw) {
-      return {
-        ...DEFAULT_SKILL_MARKET_SETTINGS,
-        wellKnownSites: [...DEFAULT_SKILL_MARKET_SETTINGS.wellKnownSites],
-      };
+      return { ...DEFAULT_SKILL_MARKET_SETTINGS };
     }
     const parsed = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) {
       return { ...DEFAULT_SKILL_MARKET_SETTINGS };
     }
-    const sites = Array.isArray(parsed.wellKnownSites)
-      ? parsed.wellKnownSites.filter(
-          (s: unknown): s is string => typeof s === "string" && Boolean(s.trim()),
-        )
-      : [...DEFAULT_SKILL_MARKET_SETTINGS.wellKnownSites];
     return {
-      skillsmpApiKey:
-        typeof parsed.skillsmpApiKey === "string" ? parsed.skillsmpApiKey : "",
       modelscopeApiKey:
         typeof parsed.modelscopeApiKey === "string"
           ? parsed.modelscopeApiKey
           : "",
-      wellKnownSites: sites,
     };
   } catch {
     return { ...DEFAULT_SKILL_MARKET_SETTINGS };

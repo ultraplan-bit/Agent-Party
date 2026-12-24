@@ -23,7 +23,11 @@ import {
 } from "@/utils/formatMarketMeta";
 import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { settingsApi } from "@/lib/api";
-import { mcpApi, type McpRegistrySource } from "@/lib/api/mcp";
+import {
+  MCP_RESOLVE_CANCELLED,
+  mcpApi,
+  type McpRegistrySource,
+} from "@/lib/api/mcp";
 import { parseRepoUrl, isInsecureRepoUrl } from "@/components/skills/repoUrl";
 import { MONO_FIELD_CLASS } from "./formBits";
 import type { McpServer } from "@/types";
@@ -40,6 +44,7 @@ import {
   type McpMarketSettings,
 } from "@/config/mcpCatalog";
 import { Button } from "@/components/ui/button";
+import { CancellableActionButton } from "@/components/ui/cancellable-action-button";
 import {
   Sheet,
   SheetBody,
@@ -141,6 +146,8 @@ export function McpDiscoverView({
     McpCatalogEntry[]
   >([]);
   const [resolvingKey, setResolvingKey] = useState<string | null>(null);
+  const [cancellingKey, setCancellingKey] = useState<string | null>(null);
+  const cancelledResolveRef = useRef<Set<string>>(new Set());
   const forceRegistryRefreshRef = useRef(false);
 
   const [category, setCategory] = useState<CategoryFilter>("all");
@@ -342,8 +349,29 @@ export function McpDiscoverView({
     void registryResult.refetch();
   };
 
+  const handleCancelResolve = async (entry: McpCatalogEntry) => {
+    const key = entry.registryId ?? entry.id;
+    if (resolvingKey !== key || cancellingKey === key) return;
+    setCancellingKey(key);
+    cancelledResolveRef.current.add(key);
+    if (entry.registryId) {
+      try {
+        await mcpApi.cancelRegistryResolve(
+          entry.registrySource ?? registrySource,
+          entry.registryId,
+        );
+      } catch (error) {
+        console.error(
+          `[McpDiscoverView] Failed to cancel resolve for ${entry.registryId}`,
+          error,
+        );
+      }
+    }
+  };
+
   const handleInstallEntry = async (entry: McpCatalogEntry) => {
     const key = entry.registryId ?? entry.id;
+    cancelledResolveRef.current.delete(key);
     setResolvingKey(key);
     try {
       if (entry.needsDetail && entry.registryId) {
@@ -352,19 +380,45 @@ export function McpDiscoverView({
           entry.registryId,
           activeApiKey,
         );
+        if (cancelledResolveRef.current.has(key)) {
+          toast.info(
+            t("mcpPage.discover.resolveCancelled", {
+              name: entry.name,
+              defaultValue: `Cancelled installing ${entry.name}`,
+            }),
+            { closeButton: true },
+          );
+          return;
+        }
         await onInstall(registryEntryToCatalogEntry(resolved));
       } else {
         await onInstall(entry);
       }
     } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      if (
+        detail.includes(MCP_RESOLVE_CANCELLED) ||
+        cancelledResolveRef.current.has(key)
+      ) {
+        toast.info(
+          t("mcpPage.discover.resolveCancelled", {
+            name: entry.name,
+            defaultValue: `Cancelled installing ${entry.name}`,
+          }),
+          { closeButton: true },
+        );
+        return;
+      }
       toast.error(
         t("mcpPage.discover.resolveFailed", {
-          error: String(error),
-          defaultValue: `Failed to fetch server configuration: ${String(error)}`,
+          error: detail,
+          defaultValue: `Failed to fetch server configuration: ${detail}`,
         }),
       );
     } finally {
-      setResolvingKey(null);
+      cancelledResolveRef.current.delete(key);
+      setResolvingKey((prev) => (prev === key ? null : prev));
+      setCancellingKey((prev) => (prev === key ? null : prev));
     }
   };
 
@@ -1038,35 +1092,40 @@ export function McpDiscoverView({
                       ) : (
                         <span />
                       )}
-                      <Button
-                        type="button"
-                        variant={installed ? "neutral" : "solid"}
-                        size="compact"
-                        disabled={disabled || resolving}
-                        onClick={() => {
-                          if (installed && onEdit) {
-                            onEdit(entry.id);
-                          } else {
-                            void handleInstallEntry(entry);
-                          }
-                        }}
-                      >
-                        {resolving ? (
-                          <Loader2
-                            className="h-3.5 w-3.5 animate-spin"
-                            aria-hidden="true"
-                          />
-                        ) : installed && onEdit ? (
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        ) : (
-                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                        {installed
-                          ? onEdit
-                            ? t("mcpPage.discover.openEdit")
-                            : t("mcpPage.discover.installAgain")
-                          : t("mcpPage.discover.install")}
-                      </Button>
+                      {resolving ? (
+                        <CancellableActionButton
+                          busyLabel={t("mcpPage.discover.resolving", {
+                            defaultValue: "Preparing…",
+                          })}
+                          cancelling={cancellingKey === entryKey}
+                          onCancel={() => void handleCancelResolve(entry)}
+                        />
+                      ) : (
+                        <Button
+                          type="button"
+                          variant={installed ? "neutral" : "solid"}
+                          size="compact"
+                          disabled={disabled}
+                          onClick={() => {
+                            if (installed && onEdit) {
+                              onEdit(entry.id);
+                            } else {
+                              void handleInstallEntry(entry);
+                            }
+                          }}
+                        >
+                          {installed && onEdit ? (
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          {installed
+                            ? onEdit
+                              ? t("mcpPage.discover.openEdit")
+                              : t("mcpPage.discover.installAgain")
+                            : t("mcpPage.discover.install")}
+                        </Button>
+                      )}
                     </div>
                   </li>
                 );

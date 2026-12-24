@@ -20,6 +20,7 @@ export interface AppsPageMocks {
   probeToolInstallations: Mock;
   listToolInstallations: Mock;
   runToolLifecycleAction: Mock;
+  cancelToolLifecycleAction?: Mock;
   prepareToolUninstall: Mock;
   copyText: Mock;
   info: Mock;
@@ -125,6 +126,14 @@ export function isReady(name: string) {
 
 export function updateButton(name: string) {
   return card(name).getByRole("button", { name: "settings.toolUpdate" });
+}
+
+export function busyActionButton(name: string) {
+  const buttons = card(name)
+    .getAllByRole("button")
+    .filter((button) => button.getAttribute("aria-busy") === "true");
+  expect(buttons).toHaveLength(1);
+  return buttons[0];
 }
 
 export function mountApps(AppsPage: () => JSX.Element) {

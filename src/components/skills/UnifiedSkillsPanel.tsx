@@ -149,6 +149,7 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
             <SkillsPage
               key={discoverQuery}
               initialQuery={discoverQuery}
+              libraryOnly={libraryOnly}
               renderViewTabs={(trailing) =>
                 viewTabsTrailing("discover", trailing)
               }

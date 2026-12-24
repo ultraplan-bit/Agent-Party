@@ -11,6 +11,7 @@ import type { ToolInstallationReport } from "@/lib/api/settings";
 import type { DndContextProps, DragEndEvent } from "@dnd-kit/core";
 import { emitTauriEvent } from "../msw/tauriMocks";
 import {
+  busyActionButton,
   card,
   createToolState,
   deferred,
@@ -33,6 +34,7 @@ const mocks = vi.hoisted(() => ({
   probeToolInstallations: vi.fn(),
   listToolInstallations: vi.fn(),
   runToolLifecycleAction: vi.fn(),
+  cancelToolLifecycleAction: vi.fn(async () => true),
   prepareToolUninstall: vi.fn(),
   copyText: vi.fn(),
   info: vi.fn(),
@@ -100,8 +102,8 @@ describe("AppsPage concurrent CLI upgrades", () => {
     await renderApps();
 
     fireEvent.click(updateButton("Claude Code"));
-    fireEvent.click(updateButton("Claude Code"));
-    expect(updateButton("Claude Code")).toBeDisabled();
+    fireEvent.click(busyActionButton("Claude Code"));
+    expect(busyActionButton("Claude Code")).toHaveAttribute("aria-busy", "true");
     expect(updateButton("Codex")).toBeEnabled();
     fireEvent.click(updateButton("Codex"));
     expect(mocks.probeToolInstallations.mock.calls).toEqual([
@@ -114,13 +116,13 @@ describe("AppsPage concurrent CLI upgrades", () => {
       codexProbe.resolve([report("codex")]);
     });
     expect(mocks.runToolLifecycleAction).toHaveBeenCalledTimes(2);
-    expect(updateButton("Claude Code")).toBeDisabled();
-    expect(updateButton("Codex")).toBeDisabled();
+    expect(busyActionButton("Claude Code")).toHaveAttribute("aria-busy", "true");
+    expect(busyActionButton("Codex")).toHaveAttribute("aria-busy", "true");
     expect(updateButton("Gemini CLI")).toBeEnabled();
 
     await act(async () => codexRun.resolve());
     expect(isReady("Codex")).toBe(true);
-    expect(updateButton("Claude Code")).toBeDisabled();
+    expect(busyActionButton("Claude Code")).toHaveAttribute("aria-busy", "true");
     await act(async () => claudeRun.resolve());
     expect(isReady("Claude Code")).toBe(true);
     expect(mocks.success).toHaveBeenCalledTimes(2);
@@ -161,7 +163,7 @@ describe("AppsPage concurrent CLI upgrades", () => {
     });
     expect(isReady("Gemini CLI")).toBe(true);
     expect(isReady("Codex")).toBe(true);
-    expect(updateButton("Claude Code")).toBeDisabled();
+    expect(busyActionButton("Claude Code")).toHaveAttribute("aria-busy", "true");
     await act(async () => runs.get("claude")!.resolve());
   });
 
@@ -190,10 +192,12 @@ describe("AppsPage concurrent CLI upgrades", () => {
       view.unmount();
       await renderApps();
       const versionChecks = mocks.getToolVersions.mock.calls.length;
-      expect(actionButton()).toBeDisabled();
-      expect(actionButton()).toHaveAttribute("aria-busy", "true");
+      expect(busyActionButton("Claude Code")).toHaveAttribute(
+        "aria-busy",
+        "true",
+      );
       expect(updateButton("Codex")).toBeEnabled();
-      fireEvent.click(actionButton());
+      fireEvent.click(busyActionButton("Claude Code"));
       expect(mocks.runToolLifecycleAction).toHaveBeenCalledTimes(1);
       expect(mocks.getToolVersions).toHaveBeenCalledTimes(versionChecks);
       expect(mocks.info).not.toHaveBeenCalled();
@@ -372,12 +376,18 @@ describe("AppsPage concurrent CLI upgrades", () => {
     expect(updateAll).toBeDisabled();
     expect(updateAll).toHaveAttribute("aria-busy", "true");
     expect(isReady("Codex")).toBe(true);
-    expect(updateButton("Claude Code")).toHaveAttribute("aria-busy", "true");
-    expect(updateButton("Gemini CLI")).toBeDisabled();
+    expect(busyActionButton("Claude Code")).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    expect(busyActionButton("Gemini CLI")).toHaveAttribute("aria-busy", "true");
 
     await act(async () => runs.get("gemini")!.resolve());
     expect(isReady("Gemini CLI")).toBe(true);
-    expect(updateButton("Claude Code")).toBeDisabled();
+    expect(busyActionButton("Claude Code")).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
     expect(updateAll).toHaveAttribute("aria-busy", "true");
     await act(async () => runs.get("claude")!.resolve());
     expect(isReady("Claude Code")).toBe(true);
@@ -401,8 +411,10 @@ describe("AppsPage concurrent CLI upgrades", () => {
     fireEvent.click(updateButton("Claude Code"));
     view.unmount();
     const remounted = await renderApps();
-    expect(updateButton("Claude Code")).toBeDisabled();
-    expect(updateButton("Claude Code")).toHaveAttribute("aria-busy", "true");
+    expect(busyActionButton("Claude Code")).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
     expect(mocks.probeToolInstallations).toHaveBeenCalledTimes(1);
     await act(async () =>
       preflight.resolve([report("claude", { needs_confirmation: true })]),
@@ -432,7 +444,10 @@ describe("AppsPage concurrent CLI upgrades", () => {
       );
       view.unmount();
       await renderApps();
-      expect(updateButton("Claude Code")).toBeDisabled();
+      expect(busyActionButton("Claude Code")).toHaveAttribute(
+        "aria-busy",
+        "true",
+      );
       await act(async () => running.reject(new Error("installer failed")));
       expect(updateButton("Claude Code")).toBeEnabled();
       expect(mocks.error).toHaveBeenCalledWith("settings.toolActionFailed", {
@@ -530,7 +545,7 @@ describe("AppsPage concurrent CLI upgrades", () => {
     );
     await act(async () => firstRun.reject(new Error("upgrade failed")));
     expect(updateButton("Claude Code")).toBeEnabled();
-    expect(updateButton("Codex")).toBeDisabled();
+    expect(busyActionButton("Codex")).toHaveAttribute("aria-busy", "true");
     fireEvent.click(updateButton("Claude Code"));
     await waitFor(() =>
       expect(mocks.runToolLifecycleAction).toHaveBeenCalledTimes(4),
@@ -539,7 +554,10 @@ describe("AppsPage concurrent CLI upgrades", () => {
       codexRun.resolve();
       geminiRun.resolve();
     });
-    expect(updateButton("Claude Code")).toBeDisabled();
+    expect(busyActionButton("Claude Code")).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
     expect(mocks.warning).toHaveBeenCalledWith(
       "settings.toolActionPartial",
       expect.objectContaining({ description: "Claude Code: upgrade failed" }),
@@ -591,7 +609,10 @@ describe("AppsPage concurrent CLI upgrades", () => {
     fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(updateButton("Codex")).toBeEnabled();
-    expect(updateButton("Claude Code")).toBeDisabled();
+    expect(busyActionButton("Claude Code")).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
     await act(async () => claudeRun.resolve());
   });
 
@@ -698,7 +719,10 @@ describe("AppsPage concurrent CLI upgrades", () => {
       "install",
       {},
     );
-    expect(updateButton("Claude Code")).toBeDisabled();
+    expect(busyActionButton("Claude Code")).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
     await act(async () => claudeRun.resolve());
   });
 
@@ -780,8 +804,10 @@ describe("AppsPage concurrent CLI upgrades", () => {
     } finally {
       now.mockRestore();
     }
-    expect(updateButton("Claude Code")).toBeDisabled();
-    expect(updateButton("Claude Code")).toHaveAttribute("aria-busy", "true");
+    expect(busyActionButton("Claude Code")).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
     // 缓存过期，重新挂载时别的工具会重新探测版本；等探测完、按钮出来再点「全部更新」，
     // 不然机器慢时这几行还在加载
     await waitFor(() => {
@@ -832,5 +858,31 @@ describe("AppsPage concurrent CLI upgrades", () => {
       "settings.toolUpgradeUnmanagedTitle",
       expect.anything(),
     );
+  });
+
+  it("cancels an in-progress upgrade on second click without reporting an error", async () => {
+    const running = deferred<void>();
+    mocks.runToolLifecycleAction.mockImplementationOnce(() => running.promise);
+    await renderApps();
+    fireEvent.click(updateButton("Claude Code"));
+    await waitFor(() =>
+      expect(mocks.runToolLifecycleAction).toHaveBeenCalledTimes(1),
+    );
+
+    // 等待 400ms 防双击误触窗口结束
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    });
+    fireEvent.click(busyActionButton("Claude Code"));
+    expect(mocks.cancelToolLifecycleAction).toHaveBeenCalledWith("claude");
+    expect(busyActionButton("Claude Code")).toBeDisabled();
+
+    await act(async () => running.reject(new Error("TOOL_ACTION_CANCELLED")));
+    expect(updateButton("Claude Code")).toBeEnabled();
+    expect(mocks.info).toHaveBeenCalledWith(
+      "Cancelled Claude Code",
+      expect.objectContaining({ closeButton: true }),
+    );
+    expect(mocks.error).not.toHaveBeenCalled();
   });
 });

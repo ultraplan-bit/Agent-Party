@@ -227,7 +227,9 @@ function PluginsForApp({
 
   const {
     busy,
+    cancelling,
     install,
+    cancel,
     toggle,
     update,
     uninstall,
@@ -437,8 +439,10 @@ function PluginsForApp({
                     key={`${entry.id}:${entry.scope ?? ""}`}
                     entry={entry}
                     busyAction={busy[entry.id]}
+                    cancelling={Boolean(cancelling[entry.id])}
                     canUpdate={features.update}
                     onInstall={() => void install(entry)}
+                    onCancel={() => void cancel(entry)}
                     onToggle={(enabled) => void toggle(entry, enabled)}
                     onUpdate={() => void update(entry)}
                     onUninstall={() => setUninstallTarget(entry)}

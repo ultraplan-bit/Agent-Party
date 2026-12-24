@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  BASE_RUNTIME_ACTION_CANCELLED,
   baseRuntimesApi,
   type BaseRuntimeAction,
   type BaseRuntimeId,
@@ -92,6 +93,24 @@ export function useBaseRuntimes(options?: UseBaseRuntimesOptions) {
     updateBaseRuntimeState({ runtimeErrors: next });
   }, []);
 
+  const cancelAction = useCallback(async (id: BaseRuntimeId) => {
+    const busyAction = baseRuntimeState.busyRuntimes.get(id);
+    if (!busyAction || busyAction === "uninstall") return;
+    if (baseRuntimeState.cancellingRuntimes.has(id)) return;
+
+    const nextCancelling = new Set(baseRuntimeState.cancellingRuntimes);
+    nextCancelling.add(id);
+    updateBaseRuntimeState({ cancellingRuntimes: nextCancelling });
+    try {
+      await baseRuntimesApi.cancelBaseRuntimeAction(id);
+    } catch (error) {
+      console.error(
+        `[useBaseRuntimes] Failed to cancel action for ${id}`,
+        error,
+      );
+    }
+  }, []);
+
   const runAction = useCallback(
     async (id: BaseRuntimeId, action: BaseRuntimeAction) => {
       if (baseRuntimeState.busyRuntimes.has(id)) return null;
@@ -150,6 +169,33 @@ export function useBaseRuntimes(options?: UseBaseRuntimesOptions) {
         return updated;
       } catch (error) {
         const detail = extractErrorMessage(error) || String(error);
+        if (detail === BASE_RUNTIME_ACTION_CANCELLED) {
+          const displayName =
+            baseRuntimeState.runtimes.find((r) => r.id === id)?.display_name ??
+            id;
+          toast.info(
+            t("appsPage.baseRuntimes.toastCancelled", {
+              name: displayName,
+              defaultValue: `Cancelled ${displayName}`,
+            }),
+            { closeButton: true },
+          );
+          // 取消后重新做一次本地探测，反映本机真实状态。
+          void baseRuntimesApi
+            .getBaseRuntimes([id], true)
+            .then((refreshed) => {
+              if (refreshed.length > 0) {
+                updateBaseRuntimeState({
+                  runtimes: mergeBaseRuntimes(refreshed, {
+                    preserveLatestIfMissing: true,
+                  }),
+                  checkedAt: Date.now(),
+                });
+              }
+            })
+            .catch(() => undefined);
+          return null;
+        }
         if (detail.includes("BASE_RUNTIME_ACTION_IN_PROGRESS")) {
           return null;
         }
@@ -176,10 +222,13 @@ export function useBaseRuntimes(options?: UseBaseRuntimesOptions) {
       } finally {
         const cleanedBusy = new Map(baseRuntimeState.busyRuntimes);
         cleanedBusy.delete(id);
+        const cleanedCancelling = new Set(baseRuntimeState.cancellingRuntimes);
+        cleanedCancelling.delete(id);
         const cleanedProgress = new Map(baseRuntimeState.runtimeProgress);
         cleanedProgress.delete(id);
         updateBaseRuntimeState({
           busyRuntimes: cleanedBusy,
+          cancellingRuntimes: cleanedCancelling,
           runtimeProgress: cleanedProgress,
         });
       }
@@ -248,6 +297,7 @@ export function useBaseRuntimes(options?: UseBaseRuntimesOptions) {
     refreshLocal,
     checkForUpdates,
     runAction,
+    cancelAction,
     runInstallMissingCore,
     clearError,
   };

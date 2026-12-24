@@ -31,7 +31,9 @@ const installedCacheKey = (app: PluginApp) => `plugins:${app}:installed`;
 const pending = new Map<PluginApp, number>();
 const reconcileTargets = new Map<PluginApp, Set<ReconcileTarget>>();
 const EMPTY_BUSY: Readonly<Record<string, string>> = Object.freeze({});
+const EMPTY_CANCELLING: Readonly<Record<string, boolean>> = Object.freeze({});
 const busyByApp = new Map<PluginApp, Readonly<Record<string, string>>>();
+const cancellingByApp = new Map<PluginApp, Readonly<Record<string, boolean>>>();
 const busyListeners = new Set<() => void>();
 
 function emitBusy() {
@@ -49,14 +51,40 @@ function busySnapshot(app: PluginApp): Readonly<Record<string, string>> {
   return busyByApp.get(app) ?? EMPTY_BUSY;
 }
 
+function cancellingSnapshot(app: PluginApp): Readonly<Record<string, boolean>> {
+  return cancellingByApp.get(app) ?? EMPTY_CANCELLING;
+}
+
 function setBusyKey(app: PluginApp, key: string, action: string) {
   busyByApp.set(app, { ...busySnapshot(app), [key]: action });
   emitBusy();
 }
 
+export function markPluginCancelling(app: PluginApp, key: string) {
+  if (cancellingSnapshot(app)[key]) return;
+  cancellingByApp.set(app, { ...cancellingSnapshot(app), [key]: true });
+  emitBusy();
+}
+
+function clearCancellingKey(app: PluginApp, key: string) {
+  const prev = cancellingByApp.get(app);
+  if (!prev || !(key in prev)) return;
+  const next = { ...prev };
+  delete next[key];
+  if (Object.keys(next).length === 0) {
+    cancellingByApp.delete(app);
+  } else {
+    cancellingByApp.set(app, next);
+  }
+}
+
 function clearBusyKey(app: PluginApp, key: string) {
   const prev = busyByApp.get(app);
-  if (!prev || !(key in prev)) return;
+  clearCancellingKey(app, key);
+  if (!prev || !(key in prev)) {
+    emitBusy();
+    return;
+  }
   const next = { ...prev };
   delete next[key];
   if (Object.keys(next).length === 0) {
@@ -70,6 +98,9 @@ function clearBusyKey(app: PluginApp, key: string) {
 export const isPluginWriteBusy = (app: PluginApp, key: string) =>
   Boolean(busySnapshot(app)[key]);
 
+export const isPluginCancelling = (app: PluginApp, key: string) =>
+  Boolean(cancellingSnapshot(app)[key]);
+
 export const hasPendingPluginWrites = (app: PluginApp) =>
   (pending.get(app) ?? 0) > 0;
 
@@ -82,6 +113,7 @@ export function resetPluginWriteState() {
   reconcileTargets.clear();
   prefetched.clear();
   busyByApp.clear();
+  cancellingByApp.clear();
   emitBusy();
 }
 
@@ -262,6 +294,11 @@ export function usePluginWrites(app: PluginApp) {
     () => busySnapshot(app),
     () => EMPTY_BUSY,
   );
+  const cancelling = useSyncExternalStore(
+    subscribeBusy,
+    () => cancellingSnapshot(app),
+    () => EMPTY_CANCELLING,
+  );
 
   const run = useCallback(
     async (write: PluginWrite): Promise<PluginWriteResult> => {
@@ -295,5 +332,5 @@ export function usePluginWrites(app: PluginApp) {
     [app, queryClient],
   );
 
-  return { busy, run };
+  return { busy, cancelling, run };
 }

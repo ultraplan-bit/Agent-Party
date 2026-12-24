@@ -1,10 +1,8 @@
-//! Multi-marketplace Skill discovery and secure archive / well-known installation.
+//! Multi-marketplace Skill discovery and secure archive installation.
 //!
-//! Supported marketplaces & protocols:
+//! Supported marketplaces:
 //! - `clawhub`: OpenClaw ClawHub (`https://clawhub.ai/api/v1`)
 //! - `modelscope`: ModelScope Skills (`https://www.modelscope.cn/openapi/v1/skills`)
-//! - `skillsmp`: SkillsMP (`https://skillsmp.com/api/v1/skills/search`, optional BYOK API key)
-//! - `well_known`: Cloudflare Agent Skills Discovery RFC 0.2.0 (`/.well-known/agent-skills/index.json`)
 
 use std::io::{Cursor, Read, Write};
 use std::sync::{Mutex, OnceLock};
@@ -12,7 +10,6 @@ use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, Context, Result};
 use flate2::read::GzDecoder;
-use regex::Regex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use url::Url;
@@ -22,24 +19,14 @@ use super::*;
 const MARKETPLACE_TIMEOUT: Duration = Duration::from_secs(15);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60);
 const MARKETPLACE_CACHE_TTL: Duration = Duration::from_secs(15 * 60);
-const MAX_SINGLE_SKILL_MD_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_DOWNLOAD_ARCHIVE_BYTES: u64 = 128 * 1024 * 1024;
 
 const CLAWHUB_BASE: &str = "https://clawhub.ai";
 const MODELSCOPE_BASE: &str = "https://www.modelscope.cn";
-const SKILLSMP_SEARCH_URL: &str = "https://skillsmp.com/api/v1/skills/search";
-const WELL_KNOWN_SCHEMA_V02: &str = "https://schemas.agentskills.io/discovery/0.2.0/schema.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum SkillDownloadSource {
-    GitRepo {
-        host: String,
-        owner: String,
-        name: String,
-        branch: String,
-        subdir: String,
-    },
     ClawHub {
         slug: String,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -49,11 +36,6 @@ pub enum SkillDownloadSource {
         url: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         fallback_url: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        sha256: Option<String>,
-    },
-    SingleSkillMd {
-        url: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         sha256: Option<String>,
     },
@@ -105,8 +87,6 @@ pub struct SkillMarketplaceSearchRequest {
     #[serde(default)]
     pub force_refresh: bool,
     #[serde(default)]
-    pub well_known_url: Option<String>,
-    #[serde(default)]
     pub api_key: Option<String>,
 }
 
@@ -136,18 +116,8 @@ fn marketplace_cache() -> &'static Mutex<HashMap<String, CachedMarketplaceBrowse
     MARKETPLACE_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn rfc_skill_name_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^[a-z0-9]+(?:-[a-z0-9]+)*$").expect("valid RFC skill name regex"))
-}
-
-fn sha256_digest_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^sha256:([0-9a-f]{64})$").expect("valid sha256 regex"))
-}
-
 impl SkillService {
-    /// Search or browse a public Skill marketplace or RFC 0.2.0 Well-Known endpoint.
+    /// Search or browse a public Skill marketplace.
     pub async fn search_marketplace(
         req: SkillMarketplaceSearchRequest,
     ) -> Result<SkillMarketplaceSearchResult> {
@@ -172,16 +142,6 @@ impl SkillService {
         let result = match source.as_str() {
             "clawhub" => search_clawhub(query, limit, cursor).await?,
             "modelscope" => search_modelscope_skills(query, limit, cursor, req.api_key.as_deref()).await?,
-            "skillsmp" => search_skillsmp(query, limit, cursor, req.api_key.as_deref()).await?,
-            "well_known" | "well-known" => {
-                let target = req
-                    .well_known_url
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .ok_or_else(|| anyhow!("Please enter a domain or /.well-known/agent-skills/index.json URL"))?;
-                discover_well_known(target, query).await?
-            }
             other => return Err(anyhow!("Unsupported Skill marketplace source: {other}")),
         };
 
@@ -200,7 +160,7 @@ impl SkillService {
         Ok(result)
     }
 
-    /// Install a skill discovered from any external marketplace or well-known URL.
+    /// Install a skill discovered from an external marketplace.
     pub async fn install_marketplace_skill(
         &self,
         db: &Arc<Database>,
@@ -219,38 +179,6 @@ impl SkillService {
             })?;
 
         match &item.download {
-            SkillDownloadSource::GitRepo {
-                host,
-                owner,
-                name,
-                branch,
-                subdir,
-            } => {
-                let discoverable = DiscoverableSkill {
-                    key: item.key.clone(),
-                    name: item.name.clone(),
-                    description: item.description.clone(),
-                    directory: if subdir.is_empty() {
-                        install_name
-                    } else {
-                        subdir.clone()
-                    },
-                    readme_url: item.detail_url.clone(),
-                    repo_host: if host.is_empty() {
-                        GITHUB_HOST.to_string()
-                    } else {
-                        host.clone()
-                    },
-                    repo_owner: owner.clone(),
-                    repo_name: name.clone(),
-                    repo_branch: if branch.is_empty() {
-                        "main".to_string()
-                    } else {
-                        branch.clone()
-                    },
-                };
-                self.install(db, &discoverable, current_app).await
-            }
             SkillDownloadSource::ClawHub { slug, version } => {
                 self.install_from_clawhub(db, item, &install_name, slug, version.as_deref(), current_app)
                     .await
@@ -268,17 +196,6 @@ impl SkillService {
                     fallback_url.as_deref(),
                     sha256.as_deref(),
                     api_key,
-                    current_app,
-                )
-                .await
-            }
-            SkillDownloadSource::SingleSkillMd { url, sha256 } => {
-                self.install_from_single_skill_md(
-                    db,
-                    item,
-                    &install_name,
-                    url,
-                    sha256.as_deref(),
                     current_app,
                 )
                 .await
@@ -391,32 +308,6 @@ impl SkillService {
             expected_sha256,
             current_app,
         )
-    }
-
-    async fn install_from_single_skill_md(
-        &self,
-        db: &Arc<Database>,
-        item: &MarketplaceSkill,
-        install_name: &str,
-        url: &str,
-        expected_sha256: Option<&str>,
-        current_app: Option<&AppType>,
-    ) -> Result<InstalledSkill> {
-        validate_download_url(url)?;
-        let (bytes, _) = download_bytes_bounded(url, MAX_SINGLE_SKILL_MD_BYTES, None)
-            .await
-            .context("Failed to download SKILL.md")?;
-
-        if let Some(expected) = expected_sha256 {
-            verify_sha256(&bytes, expected)?;
-        }
-
-        let staging = tempfile::tempdir()?;
-        let skill_md_path = staging.path().join("SKILL.md");
-        fs::write(&skill_md_path, &bytes)?;
-
-        let meta = Self::parse_skill_metadata_static(&skill_md_path).ok();
-        self.commit_staged_skill_dir(db, item, install_name, staging.path(), meta, current_app)
     }
 
     fn finalize_archive_bytes_install(
@@ -1026,382 +917,6 @@ fn modelscope_skill_to_entry(item: ModelScopeSkillItem) -> Option<MarketplaceSki
     })
 }
 
-// ───────────────────────────── SkillsMP ─────────────────────────────
-
-#[derive(Debug, Deserialize)]
-struct SkillsMpEnvelope {
-    #[serde(default)]
-    data: Option<SkillsMpData>,
-}
-
-#[derive(Debug, Default, Deserialize)]
-struct SkillsMpData {
-    #[serde(default)]
-    skills: Vec<SkillsMpItem>,
-    #[serde(default)]
-    pagination: Option<SkillsMpPagination>,
-}
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SkillsMpPagination {
-    #[serde(default)]
-    page: usize,
-    #[serde(default)]
-    has_next: bool,
-    #[serde(default)]
-    total: usize,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SkillsMpItem {
-    #[serde(default)]
-    id: String,
-    #[serde(default)]
-    name: String,
-    #[serde(default)]
-    author: String,
-    #[serde(default)]
-    description: String,
-    #[serde(default)]
-    github_url: String,
-    #[serde(default)]
-    skill_url: String,
-    #[serde(default)]
-    stars: u64,
-    #[serde(default)]
-    category: Option<String>,
-    #[serde(default)]
-    tags: Vec<String>,
-    #[serde(default)]
-    updated_at: Option<String>,
-}
-
-async fn search_skillsmp(
-    query: &str,
-    limit: usize,
-    cursor: Option<&str>,
-    api_key: Option<&str>,
-) -> Result<SkillMarketplaceSearchResult> {
-    if query.chars().count() < 2 {
-        return Ok(SkillMarketplaceSearchResult {
-            skills: Vec::new(),
-            source: "skillsmp".to_string(),
-            query: query.to_string(),
-            next_cursor: None,
-            total_count: None,
-            attribution: Some("SkillsMP".to_string()),
-        });
-    }
-
-    let page = cursor
-        .and_then(|c| c.parse::<usize>().ok())
-        .filter(|&p| p >= 1)
-        .unwrap_or(1);
-    let page_str = page.to_string();
-    let limit_str = limit.clamp(1, 50).to_string();
-
-    let url = Url::parse_with_params(
-        SKILLSMP_SEARCH_URL,
-        &[
-            ("q", query),
-            ("limit", limit_str.as_str()),
-            ("page", page_str.as_str()),
-        ],
-    )?;
-
-    let client = crate::proxy::http_client::get();
-    let mut req = client
-        .get(url)
-        .header("Accept", "application/json")
-        .timeout(MARKETPLACE_TIMEOUT);
-    if let Some(token) = api_key.map(str::trim).filter(|t| !t.is_empty()) {
-        req = req.bearer_auth(token);
-    }
-
-    let resp = req
-        .send()
-        .await
-        .context("Failed to connect to SkillsMP")?;
-    if resp.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
-        return Err(anyhow!(
-            "SkillsMP anonymous rate limit reached (50/day). Configure a free API key from skillsmp.com/developers."
-        ));
-    }
-    let envelope = resp
-        .error_for_status()
-        .context("SkillsMP returned an error status")?
-        .json::<SkillsMpEnvelope>()
-        .await
-        .context("Failed to parse SkillsMP response")?;
-
-    let data = envelope.data.unwrap_or_default();
-    let skills: Vec<MarketplaceSkill> = data
-        .skills
-        .into_iter()
-        .filter_map(skillsmp_item_to_skill)
-        .collect();
-
-    let next_cursor = data
-        .pagination
-        .as_ref()
-        .filter(|p| p.has_next && !skills.is_empty())
-        .map(|p| (p.page.max(page) + 1).to_string());
-    let total_count = data.pagination.map(|p| p.total);
-
-    Ok(SkillMarketplaceSearchResult {
-        skills,
-        source: "skillsmp".to_string(),
-        query: query.to_string(),
-        next_cursor,
-        total_count,
-        attribution: Some("SkillsMP".to_string()),
-    })
-}
-
-fn skillsmp_item_to_skill(item: SkillsMpItem) -> Option<MarketplaceSkill> {
-    let parsed_gh = parse_github_tree_url(&item.github_url)?;
-    let (owner, repo, branch, subdir) = parsed_gh;
-    SkillService::validate_repo_ref(&owner, &repo, &branch).ok()?;
-
-    let last_segment = subdir
-        .rsplit('/')
-        .next()
-        .filter(|s| !s.is_empty())
-        .unwrap_or(&item.name);
-    let dir = SkillService::sanitize_install_name(last_segment)
-        .or_else(|| SkillService::sanitize_install_name(&item.name))?;
-    let name = non_empty_string(&item.name).unwrap_or_else(|| dir.clone());
-    let detail_url = non_empty_string(&item.skill_url)
-        .filter(|u| u.starts_with("https://"))
-        .or_else(|| non_empty_string(&item.github_url).filter(|u| u.starts_with("https://")));
-
-    Some(MarketplaceSkill {
-        key: if !item.id.trim().is_empty() {
-            format!("skillsmp:{}", item.id.trim())
-        } else {
-            format!("skillsmp:{owner}/{repo}:{subdir}")
-        },
-        source: "skillsmp".to_string(),
-        name,
-        description: item.description.trim().to_string(),
-        directory: dir,
-        publisher: non_empty_string(&item.author).or(Some(owner.clone())),
-        version: None,
-        installs: None,
-        stars: (item.stars > 0).then_some(item.stars),
-        category: item.category.as_deref().and_then(non_empty_string),
-        tags: collect_skill_tags(&[&item.tags], 5),
-        updated_at: item.updated_at.as_deref().and_then(non_empty_string),
-        verified: false,
-        audited: false,
-        detail_url,
-        digest: None,
-        download: SkillDownloadSource::GitRepo {
-            host: GITHUB_HOST.to_string(),
-            owner,
-            name: repo,
-            branch,
-            subdir,
-        },
-    })
-}
-
-fn parse_github_tree_url(raw: &str) -> Option<(String, String, String, String)> {
-    let parsed = Url::parse(raw.trim()).ok()?;
-    let host = parsed.host_str()?;
-    if !host.eq_ignore_ascii_case("github.com") && !host.eq_ignore_ascii_case("www.github.com") {
-        return None;
-    }
-    let segs: Vec<&str> = parsed.path().trim_matches('/').split('/').collect();
-    if segs.len() < 2 {
-        return None;
-    }
-    let owner = segs[0].to_string();
-    let repo = segs[1].strip_suffix(".git").unwrap_or(segs[1]).to_string();
-    let (branch, subdir) = if segs.len() >= 4 && matches!(segs[2], "tree" | "blob") {
-        let b = segs[3].to_string();
-        let mut sub = &segs[4..];
-        if segs[2] == "blob" && !sub.is_empty() {
-            sub = &sub[..sub.len() - 1];
-        }
-        (b, sub.join("/"))
-    } else {
-        ("main".to_string(), String::new())
-    };
-    Some((owner, repo, branch, subdir))
-}
-
-// ───────────────────── Well-Known RFC 0.2.0 Discovery ─────────────────────
-
-#[derive(Debug, Deserialize)]
-struct WellKnownIndex {
-    #[serde(rename = "$schema", default)]
-    schema: Option<String>,
-    #[serde(default)]
-    skills: Vec<WellKnownSkillEntry>,
-}
-
-#[derive(Debug, Deserialize)]
-struct WellKnownSkillEntry {
-    #[serde(default)]
-    name: String,
-    #[serde(rename = "type", default)]
-    dist_type: String,
-    #[serde(default)]
-    description: String,
-    #[serde(default)]
-    url: String,
-    #[serde(default)]
-    digest: String,
-}
-
-pub(crate) fn normalize_well_known_index_url(raw: &str) -> Result<Url> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err(anyhow!("Well-known domain or URL is required"));
-    }
-    let with_scheme = if trimmed.contains("://") {
-        trimmed.to_string()
-    } else {
-        format!("https://{trimmed}")
-    };
-    let mut parsed = Url::parse(&with_scheme).context("Invalid well-known URL")?;
-    validate_https_or_local(&parsed)?;
-
-    let path = parsed.path().trim_end_matches('/');
-    if !path.ends_with("/.well-known/agent-skills/index.json") {
-        if path.ends_with("/.well-known/agent-skills") {
-            parsed.set_path(&format!("{path}/index.json"));
-        } else if path.is_empty() {
-            parsed.set_path("/.well-known/agent-skills/index.json");
-        } else {
-            parsed.set_path(&format!("{path}/.well-known/agent-skills/index.json"));
-        }
-    }
-    parsed.set_query(None);
-    parsed.set_fragment(None);
-    Ok(parsed)
-}
-
-async fn discover_well_known(
-    target: &str,
-    query: &str,
-) -> Result<SkillMarketplaceSearchResult> {
-    let index_url = normalize_well_known_index_url(target)?;
-    let client = crate::proxy::http_client::get();
-    let text = client
-        .get(index_url.clone())
-        .header("Accept", "application/json")
-        .timeout(MARKETPLACE_TIMEOUT)
-        .send()
-        .await
-        .with_context(|| format!("Failed to fetch {}", index_url))?
-        .error_for_status()
-        .with_context(|| format!("Endpoint {} returned an error status", index_url))?
-        .text()
-        .await
-        .context("Failed to read well-known index response")?;
-
-    let mut skills = parse_well_known_index(&index_url, &text)?;
-    let needle = query.trim().to_lowercase();
-    if !needle.is_empty() {
-        skills.retain(|s| {
-            s.name.to_lowercase().contains(&needle)
-                || s.description.to_lowercase().contains(&needle)
-                || s.directory.to_lowercase().contains(&needle)
-        });
-    }
-
-    let host = index_url.host_str().unwrap_or("well-known").to_string();
-    Ok(SkillMarketplaceSearchResult {
-        skills,
-        source: "well_known".to_string(),
-        query: query.to_string(),
-        next_cursor: None,
-        total_count: None,
-        attribution: Some(host),
-    })
-}
-
-pub(crate) fn parse_well_known_index(
-    index_url: &Url,
-    raw_json: &str,
-) -> Result<Vec<MarketplaceSkill>> {
-    let index: WellKnownIndex =
-        serde_json::from_str(raw_json).context("Invalid well-known agent-skills index JSON")?;
-
-    if let Some(schema) = index.schema.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        if schema != WELL_KNOWN_SCHEMA_V02 {
-            return Err(anyhow!(
-                "Unsupported well-known agent-skills schema URI: {schema}"
-            ));
-        }
-    }
-
-    let host = index_url.host_str().unwrap_or("well-known").to_string();
-    let mut out = Vec::new();
-
-    for entry in index.skills {
-        let name = entry.name.trim();
-        if name.is_empty() || name.len() > 64 || !rfc_skill_name_re().is_match(name) {
-            continue;
-        }
-        let Some(hex_digest) = parse_sha256_digest(&entry.digest) else {
-            // RFC 0.2.0 mandates sha256:{64 hex} digest for integrity verification.
-            continue;
-        };
-        let raw_url = entry.url.trim();
-        let resolved_url = if raw_url.is_empty() && entry.dist_type == "skill-md" {
-            index_url.join(&format!("/.well-known/agent-skills/{name}/SKILL.md")).ok()
-        } else {
-            index_url.join(raw_url).ok()
-        };
-        let Some(artifact_url) = resolved_url else {
-            continue;
-        };
-        if validate_https_or_local(&artifact_url).is_err() {
-            continue;
-        }
-
-        let download = match entry.dist_type.trim() {
-            "skill-md" => SkillDownloadSource::SingleSkillMd {
-                url: artifact_url.to_string(),
-                sha256: Some(hex_digest.clone()),
-            },
-            "archive" => SkillDownloadSource::ArchiveUrl {
-                url: artifact_url.to_string(),
-                fallback_url: None,
-                sha256: Some(hex_digest.clone()),
-            },
-            _ => continue,
-        };
-
-        out.push(MarketplaceSkill {
-            key: format!("wellknown:{host}/{name}"),
-            source: "well_known".to_string(),
-            name: name.to_string(),
-            description: entry.description.trim().to_string(),
-            directory: name.to_string(),
-            publisher: Some(host.clone()),
-            version: None,
-            installs: None,
-            stars: None,
-            category: None,
-            tags: Vec::new(),
-            updated_at: None,
-            verified: true,
-            audited: true, // Verified via SHA-256 content digest
-            detail_url: Some(index_url.to_string()),
-            digest: Some(format!("sha256:{hex_digest}")),
-            download,
-        });
-    }
-
-    Ok(out)
-}
-
 // ───────────────────── Safe Download, SHA-256 & Archive Extraction ─────────────────────
 
 fn validate_https_or_local(parsed: &Url) -> Result<()> {
@@ -1475,11 +990,6 @@ async fn download_bytes_bounded(
     }
 
     Ok((buf, content_type))
-}
-
-fn parse_sha256_digest(raw: &str) -> Option<String> {
-    let caps = sha256_digest_re().captures(raw.trim())?;
-    Some(caps[1].to_string())
 }
 
 pub(crate) fn verify_sha256(bytes: &[u8], expected_hex_or_prefixed: &str) -> Result<()> {
@@ -1731,78 +1241,6 @@ mod tests {
     use flate2::{write::GzEncoder, Compression};
 
     #[test]
-    fn parses_well_known_rfc_v02_index_and_enforces_schema_name_and_digest() {
-        let index_url = normalize_well_known_index_url("developers.example.com").unwrap();
-        assert_eq!(
-            index_url.as_str(),
-            "https://developers.example.com/.well-known/agent-skills/index.json"
-        );
-
-        let digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        let payload = format!(
-            r#"{{
-              "$schema": "{WELL_KNOWN_SCHEMA_V02}",
-              "skills": [
-                {{
-                  "name": "code-review",
-                  "type": "skill-md",
-                  "description": "Review PRs",
-                  "url": "/.well-known/agent-skills/code-review/SKILL.md",
-                  "digest": "{digest}"
-                }},
-                {{
-                  "name": "wrangler",
-                  "type": "archive",
-                  "description": "Cloudflare Workers",
-                  "url": "wrangler.tar.gz",
-                  "digest": "{digest}"
-                }},
-                {{
-                  "name": "Invalid_Name",
-                  "type": "skill-md",
-                  "description": "Should be skipped",
-                  "url": "/bad.md",
-                  "digest": "{digest}"
-                }},
-                {{
-                  "name": "missing-digest",
-                  "type": "skill-md",
-                  "description": "No digest",
-                  "url": "/nodigest.md",
-                  "digest": "md5:1234"
-                }},
-                {{
-                  "name": "http-insecure",
-                  "type": "skill-md",
-                  "description": "Insecure HTTP",
-                  "url": "http://evil.example.com/SKILL.md",
-                  "digest": "{digest}"
-                }}
-              ]
-            }}"#
-        );
-
-        let skills = parse_well_known_index(&index_url, &payload).unwrap();
-        assert_eq!(skills.len(), 2);
-        assert_eq!(skills[0].name, "code-review");
-        assert_eq!(skills[0].digest.as_deref(), Some(digest));
-        assert!(matches!(
-            &skills[0].download,
-            SkillDownloadSource::SingleSkillMd { url, .. }
-                if url == "https://developers.example.com/.well-known/agent-skills/code-review/SKILL.md"
-        ));
-        assert_eq!(skills[1].name, "wrangler");
-        assert!(matches!(
-            &skills[1].download,
-            SkillDownloadSource::ArchiveUrl { url, .. }
-                if url == "https://developers.example.com/.well-known/agent-skills/wrangler.tar.gz"
-        ));
-
-        let bad_schema = r#"{"$schema":"https://example.com/unknown.json","skills":[]}"#;
-        assert!(parse_well_known_index(&index_url, bad_schema).is_err());
-    }
-
-    #[test]
     fn verifies_sha256_integrity_strictly() {
         let data = b"---\nname: demo\ndescription: test\n---\nhello";
         let mut h = Sha256::new();
@@ -1827,34 +1265,6 @@ mod tests {
         assert!(skill_md.exists());
         assert!(!dir.path().join("escape.txt").exists());
         assert!(!dir.path().parent().unwrap().join("escape.txt").exists());
-    }
-
-    #[test]
-    fn parses_skillsmp_github_tree_item() {
-        let item = SkillsMpItem {
-            id: "openclaw-nano-pdf".into(),
-            name: "nano-pdf".into(),
-            author: "openclaw".into(),
-            description: "Edit PDFs".into(),
-            github_url: "https://github.com/openclaw/openclaw/tree/main/skills/nano-pdf".into(),
-            skill_url: "https://skillsmp.com/creators/openclaw/openclaw/skills-nano-pdf".into(),
-            stars: 1200,
-            category: Some("documents".into()),
-            tags: vec!["pdf".into()],
-            updated_at: Some("2026-12-01T00:00:00Z".into()),
-        };
-        let skill = skillsmp_item_to_skill(item).unwrap();
-        assert_eq!(skill.directory, "nano-pdf");
-        assert_eq!(skill.stars, Some(1200));
-        assert_eq!(skill.installs, None);
-        assert_eq!(skill.category.as_deref(), Some("documents"));
-        assert_eq!(skill.tags, vec!["pdf"]);
-        assert!(!skill.audited);
-        assert!(matches!(
-            skill.download,
-            SkillDownloadSource::GitRepo { owner, name, branch, subdir, .. }
-                if owner == "openclaw" && name == "openclaw" && branch == "main" && subdir == "skills/nano-pdf"
-        ));
     }
 
     fn build_test_tar_gz(entries: &[(&str, &[u8])]) -> Vec<u8> {

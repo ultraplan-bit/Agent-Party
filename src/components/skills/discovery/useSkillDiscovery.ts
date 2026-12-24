@@ -17,10 +17,12 @@ import {
   useSkillRepos,
 } from "@/hooks/useSkills";
 import type { AppId } from "@/lib/api/types";
-import type {
-  InstalledSkill,
-  MarketplaceSkill,
-  SkillsShDiscoverableSkill,
+import {
+  SKILL_INSTALL_CANCELLED,
+  skillsApi,
+  type InstalledSkill,
+  type MarketplaceSkill,
+  type SkillsShDiscoverableSkill,
 } from "@/lib/api/skills";
 import { formatSkillError } from "@/lib/errors/skillErrorParser";
 import { useSkillRepoActions } from "./useSkillRepoActions";
@@ -62,7 +64,7 @@ export function useSkillDiscovery({
     [],
   );
 
-  // External marketplaces (ClawHub, ModelScope, SkillsMP, Well-Known)
+  // External marketplaces (ClawHub, ModelScope)
   const [marketQuery, setMarketQuery] = useState("");
   const [marketCursor, setMarketCursor] = useState<string | undefined>(
     undefined,
@@ -74,14 +76,9 @@ export function useSkillDiscovery({
   const [marketSettings, setMarketSettings] = useState<SkillMarketSettings>(
     () => loadSkillMarketSettings(),
   );
-  const [wellKnownInput, setWellKnownInput] = useState(
-    () => marketSettings.wellKnownSites[0] ?? "",
-  );
-  const [wellKnownUrl, setWellKnownUrl] = useState(
-    () => marketSettings.wellKnownSites[0] ?? "",
-  );
 
   const [installing, setInstalling] = useState<Set<string>>(new Set());
+  const [cancelling, setCancelling] = useState<Set<string>>(new Set());
   const [failed, setFailed] = useState<Record<string, string>>({});
 
   const {
@@ -131,22 +128,13 @@ export function useSkillDiscovery({
   const enabledRepos = repos.filter((repo) => repo.enabled);
 
   const activeMarketApiKey = useMemo(() => {
-    if (effectiveSource === "skillsmp") {
-      return marketSettings.skillsmpApiKey.trim() || undefined;
-    }
     if (effectiveSource === "modelscope") {
       return marketSettings.modelscopeApiKey.trim() || undefined;
     }
     return undefined;
   }, [effectiveSource, marketSettings]);
 
-  const marketEnabled =
-    isExternalMarket &&
-    (effectiveSource === "well_known"
-      ? Boolean(wellKnownUrl.trim())
-      : effectiveSource === "skillsmp"
-        ? marketQuery.trim().length >= 2
-        : true);
+  const marketEnabled = isExternalMarket;
 
   const {
     data: marketResult,
@@ -159,12 +147,10 @@ export function useSkillDiscovery({
   } = useSearchSkillMarketplace(
     {
       source: isExternalMarket ? effectiveSource : "clawhub",
-      query: effectiveSource === "well_known" ? "" : marketQuery,
+      query: marketQuery,
       limit: 24,
       cursor: marketCursor,
       forceRefresh: marketForceRefresh,
-      wellKnownUrl:
-        effectiveSource === "well_known" ? wellKnownUrl.trim() : undefined,
       apiKey: activeMarketApiKey,
     },
     marketEnabled,
@@ -235,8 +221,7 @@ export function useSkillDiscovery({
       setSkillsShQuery(trimmed);
       return;
     }
-    if (isExternalMarket && effectiveSource !== "well_known") {
-      if (effectiveSource === "skillsmp" && trimmed.length < 2) return;
+    if (isExternalMarket) {
       setMarketCursor(undefined);
       setMarketAccumulated([]);
       if (trimmed === marketQuery) {
@@ -246,36 +231,6 @@ export function useSkillDiscovery({
         setMarketQuery(trimmed);
       }
     }
-  };
-
-  const submitWellKnownSite = (overrideUrl?: string) => {
-    const next = (overrideUrl ?? wellKnownInput).trim();
-    if (!next) return;
-    setWellKnownInput(next);
-    setMarketCursor(undefined);
-    setMarketAccumulated([]);
-    if (!marketSettings.wellKnownSites.includes(next)) {
-      const updated: SkillMarketSettings = {
-        ...marketSettings,
-        wellKnownSites: [next, ...marketSettings.wellKnownSites].slice(0, 8),
-      };
-      setMarketSettings(updated);
-      saveSkillMarketSettings(updated);
-    }
-    if (next === wellKnownUrl) {
-      void refetchMarket();
-    } else {
-      setWellKnownUrl(next);
-    }
-  };
-
-  const removeWellKnownSite = (site: string) => {
-    const updated: SkillMarketSettings = {
-      ...marketSettings,
-      wellKnownSites: marketSettings.wellKnownSites.filter((s) => s !== site),
-    };
-    setMarketSettings(updated);
-    saveSkillMarketSettings(updated);
   };
 
   const updateMarketSettings = (next: SkillMarketSettings) => {
@@ -468,13 +423,7 @@ export function useSkillDiscovery({
           ),
         )
     : isExternalMarket
-      ? effectiveSource === "well_known" && normalizedQuery
-        ? marketRows.filter((row) =>
-            [row.name, row.directory, row.description, row.repoOwner].some(
-              (value) => value?.toLowerCase().includes(normalizedQuery),
-            ),
-          )
-        : marketRows
+      ? marketRows
       : repoRows.filter((row) => {
           if (
             statusFilter === "uninstalled" &&
@@ -537,6 +486,19 @@ export function useSkillDiscovery({
   const names = (apps: AppId[]) =>
     apps.map((app) => APP_DISPLAY_NAME[app]).join(t("mcpPage.listSeparator"));
 
+  const handleCancelInstall = async (row: DiscoverRow) => {
+    if (!installing.has(row.key) || cancelling.has(row.key)) return;
+    setCancelling((prev) => new Set(prev).add(row.key));
+    try {
+      await skillsApi.cancelInstall(row.key);
+    } catch (error) {
+      console.error(
+        `[useSkillDiscovery] Failed to cancel install for ${row.key}`,
+        error,
+      );
+    }
+  };
+
   const handleInstall = async (row: DiscoverRow) => {
     if (installing.has(row.key)) return;
     setInstalling((prev) => new Set(prev).add(row.key));
@@ -581,6 +543,16 @@ export function useSkillDiscovery({
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      if (message.includes(SKILL_INSTALL_CANCELLED)) {
+        toast.info(
+          t("skillsPage.toast.installCancelled", {
+            name: row.name,
+            defaultValue: `Cancelled installing ${row.name}`,
+          }),
+          { closeButton: true },
+        );
+        return;
+      }
       const { title, description } = formatSkillError(
         message,
         t,
@@ -589,6 +561,12 @@ export function useSkillDiscovery({
       setFailed((prev) => ({ ...prev, [row.key]: description || title }));
     } finally {
       setInstalling((prev) => {
+        const next = new Set(prev);
+        next.delete(row.key);
+        return next;
+      });
+      setCancelling((prev) => {
+        if (!prev.has(row.key)) return prev;
         const next = new Set(prev);
         next.delete(row.key);
         return next;
@@ -648,6 +626,7 @@ export function useSkillDiscovery({
     setSkillsShOffset,
     accumulated,
     installing,
+    cancelling,
     failed,
     discoverable,
     fetchingDiscoverable,
@@ -680,6 +659,7 @@ export function useSkillDiscovery({
     rowVirtualizer,
     names,
     handleInstall,
+    handleCancelInstall,
     reload,
     installToLabel,
     loadingList,
@@ -696,11 +676,6 @@ export function useSkillDiscovery({
     refreshMarket,
     marketSettings,
     updateMarketSettings,
-    wellKnownInput,
-    setWellKnownInput,
-    wellKnownUrl,
-    submitWellKnownSite,
-    removeWellKnownSite,
   };
 }
 

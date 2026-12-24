@@ -327,6 +327,10 @@ export const settingsApi = {
     });
   },
 
+  async cancelToolLifecycleAction(tool: string): Promise<boolean> {
+    return await invoke("cancel_tool_lifecycle_action", { tool });
+  },
+
   /** List every installation with its read-only uninstall preview; execution checks the chosen one is still current. */
   async prepareToolUninstall(
     tool: string,
@@ -361,6 +365,8 @@ export const settingsApi = {
     return await invoke("set_log_config", { config });
   },
 };
+
+export const TOOL_ACTION_CANCELLED = "TOOL_ACTION_CANCELLED";
 
 export interface ToolUninstallPlan {
   tool: string;

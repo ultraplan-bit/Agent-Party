@@ -72,7 +72,7 @@ pub fn terminate_child_tree(child: &mut std::process::Child) -> bool {
 }
 
 #[cfg(not(target_os = "windows"))]
-pub(super) fn isolate_child_process_group(cmd: &mut std::process::Command) {
+pub fn isolate_child_process_group(cmd: &mut std::process::Command) {
     use std::os::unix::process::CommandExt;
 
     // setsid 而非 process_group(0)：新会话自带新进程组（组长=自身，
@@ -93,11 +93,21 @@ pub(super) fn isolate_child_process_group(cmd: &mut std::process::Command) {
 }
 
 pub fn wait_child_output(
+    child: std::process::Child,
+    deadline: Option<CommandDeadline>,
+) -> Result<std::process::Output, String> {
+    let cancel = super::cancellation::current_thread_cancel();
+    wait_child_output_cancellable(child, deadline, cancel.as_deref())
+}
+
+pub fn wait_child_output_cancellable(
     mut child: std::process::Child,
     deadline: Option<CommandDeadline>,
+    cancel: Option<&super::cancellation::CancelSignal>,
 ) -> Result<std::process::Output, String> {
     use std::io::Read;
 
+    let mut tree_guard = super::managed_child::StdChildTreeGuard::attach(&child);
     let stdout_pipe = child.stdout.take();
     let stderr_pipe = child.stderr.take();
 
@@ -116,19 +126,31 @@ pub fn wait_child_output(
         })
     });
 
-    let status = match deadline {
-        None => child
+    let status = if deadline.is_none() && cancel.is_none() {
+        child
             .wait()
-            .map_err(|e| format!("Failed to wait for command: {e}"))?,
-        Some(deadline) => {
-            loop {
-                match child.try_wait() {
-                    Ok(Some(status)) => break status,
-                    Ok(None) => {
-                        let remaining = match deadline.remaining() {
-                            Ok(remaining) => remaining,
+            .map_err(|e| format!("Failed to wait for command: {e}"))?
+    } else {
+        loop {
+            if cancel.is_some_and(|c| c.is_cancelled()) {
+                if tree_guard.terminate(&mut child) {
+                    let _ = child.wait();
+                }
+                drop(stdout_handle);
+                drop(stderr_handle);
+                return Err(super::cancellation::OPERATION_CANCELLED_ERROR.to_string());
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) => {
+                    let mut sleep_for = std::time::Duration::from_millis(50);
+                    if let Some(deadline) = deadline {
+                        match deadline.remaining() {
+                            Ok(remaining) => {
+                                sleep_for = std::cmp::min(sleep_for, remaining);
+                            }
                             Err(error) => {
-                                if terminate_child_tree(&mut child) {
+                                if tree_guard.terminate(&mut child) {
                                     let _ = child.wait();
                                 }
                                 // Do not join pipe readers on timeout. If tree termination fails,
@@ -137,24 +159,21 @@ pub fn wait_child_output(
                                 drop(stderr_handle);
                                 return Err(error);
                             }
-                        };
-                        std::thread::sleep(std::cmp::min(
-                            std::time::Duration::from_millis(50),
-                            remaining,
-                        ));
-                    }
-                    Err(e) => {
-                        if terminate_child_tree(&mut child) {
-                            let _ = child.wait();
                         }
-                        return Err(format!("Failed to wait for command: {e}"));
                     }
+                    std::thread::sleep(sleep_for);
+                }
+                Err(e) => {
+                    if tree_guard.terminate(&mut child) {
+                        let _ = child.wait();
+                    }
+                    return Err(format!("Failed to wait for command: {e}"));
                 }
             }
         }
     };
 
-    if let Some(deadline) = deadline {
+    if deadline.is_some() || cancel.is_some() {
         while stdout_handle
             .as_ref()
             .is_some_and(|handle| !handle.is_finished())
@@ -162,19 +181,27 @@ pub fn wait_child_output(
                 .as_ref()
                 .is_some_and(|handle| !handle.is_finished())
         {
-            let remaining = match deadline.remaining() {
-                Ok(remaining) => remaining,
-                Err(error) => {
-                    let _ = terminate_child_tree(&mut child);
-                    drop(stdout_handle);
-                    drop(stderr_handle);
-                    return Err(error);
+            if cancel.is_some_and(|c| c.is_cancelled()) {
+                let _ = tree_guard.terminate(&mut child);
+                drop(stdout_handle);
+                drop(stderr_handle);
+                return Err(super::cancellation::OPERATION_CANCELLED_ERROR.to_string());
+            }
+            let mut sleep_for = std::time::Duration::from_millis(50);
+            if let Some(deadline) = deadline {
+                match deadline.remaining() {
+                    Ok(remaining) => {
+                        sleep_for = std::cmp::min(sleep_for, remaining);
+                    }
+                    Err(error) => {
+                        let _ = tree_guard.terminate(&mut child);
+                        drop(stdout_handle);
+                        drop(stderr_handle);
+                        return Err(error);
+                    }
                 }
-            };
-            std::thread::sleep(std::cmp::min(
-                std::time::Duration::from_millis(50),
-                remaining,
-            ));
+            }
+            std::thread::sleep(sleep_for);
         }
     }
 
@@ -231,6 +258,9 @@ pub fn run_detected_tool_command_with_timeout(
     extra_env: &[(&str, String)],
     working_dir: &Path,
 ) -> Result<std::process::Output, String> {
+    if super::cancellation::is_current_thread_cancelled() {
+        return Err(super::cancellation::OPERATION_CANCELLED_ERROR.to_string());
+    }
     if known_tool(tool).is_none() {
         return Err(format!("Unsupported tool: {tool}"));
     }
@@ -310,6 +340,9 @@ pub fn run_detected_tool_command_with_timeout(
 /// 只确认能找到工具的默认入口（规则同 [`run_detected_tool_command_with_timeout`]），不运行它。
 /// 配置在 WSL 里的工具这里不探测、直接放行，运行时由 WSL 里的 `command -v` 判断。
 pub fn locate_detected_tool(tool: &str, timeout: std::time::Duration) -> Result<(), String> {
+    if super::cancellation::is_current_thread_cancelled() {
+        return Err(super::cancellation::OPERATION_CANCELLED_ERROR.to_string());
+    }
     if known_tool(tool).is_none() {
         return Err(format!("Unsupported tool: {tool}"));
     }

@@ -210,11 +210,17 @@ impl Default for BaseRuntimeCoordinator {
     }
 }
 
+pub(crate) const BASE_RUNTIME_ACTION_CANCELLED: &str = "BASE_RUNTIME_ACTION_CANCELLED";
+
+static BASE_RUNTIME_CANCELS: LazyLock<crate::tool_runtime::cancellation::CancelRegistry> =
+    LazyLock::new(crate::tool_runtime::cancellation::CancelRegistry::new);
+
 impl BaseRuntimeCoordinator {
     async fn run_with_queue_notice<Q, F, T>(
         &self,
         runtime: BaseRuntimeId,
         on_queued: Q,
+        cancel: Option<Arc<crate::tool_runtime::cancellation::CancelSignal>>,
         operation: F,
     ) -> Result<T, String>
     where
@@ -222,6 +228,11 @@ impl BaseRuntimeCoordinator {
         F: FnOnce() -> Result<T, String> + Send + 'static,
         T: Send + 'static,
     {
+        use crate::tool_runtime::cancellation::{with_thread_cancel, OPERATION_CANCELLED_ERROR};
+
+        if cancel.as_deref().is_some_and(|c| c.is_cancelled()) {
+            return Err(BASE_RUNTIME_ACTION_CANCELLED.to_string());
+        }
         let runtime_guard = self
             .runtimes
             .get(&runtime)
@@ -233,13 +244,38 @@ impl BaseRuntimeCoordinator {
             Ok(guard) => guard,
             Err(_) => {
                 on_queued();
-                self.execution.clone().lock_owned().await
+                let lock_fut = self.execution.clone().lock_owned();
+                match cancel.as_deref() {
+                    Some(signal) => tokio::select! {
+                        biased;
+                        _ = signal.cancelled() => return Err(BASE_RUNTIME_ACTION_CANCELLED.to_string()),
+                        guard = lock_fut => guard,
+                    },
+                    None => lock_fut.await,
+                }
             }
         };
+        if cancel.as_deref().is_some_and(|c| c.is_cancelled()) {
+            return Err(BASE_RUNTIME_ACTION_CANCELLED.to_string());
+        }
         tokio::task::spawn_blocking(move || {
             let _execution_guard = execution_guard;
             let _runtime_guard = runtime_guard;
-            operation()
+            match cancel {
+                Some(signal) => {
+                    if signal.is_cancelled() {
+                        return Err(BASE_RUNTIME_ACTION_CANCELLED.to_string());
+                    }
+                    let res = with_thread_cancel(Arc::clone(&signal), operation);
+                    match res {
+                        Err(e) if e == OPERATION_CANCELLED_ERROR || signal.is_cancelled() => {
+                            Err(BASE_RUNTIME_ACTION_CANCELLED.to_string())
+                        }
+                        other => other,
+                    }
+                }
+                None => operation(),
+            }
         })
         .await
         .map_err(|e| format!("base runtime lifecycle task join error: {e}"))?
@@ -314,10 +350,20 @@ pub async fn run_base_runtime_action(
     let progress = make_progress(app, runtime_id, action_kind);
     let queued = progress.clone();
 
+    // 卸载操作不开放中途强杀，避免系统包管理器或文件删除停在半途。
+    let cancel_reg = match action_kind {
+        BaseRuntimeAction::Install | BaseRuntimeAction::Upgrade => {
+            Some(BASE_RUNTIME_CANCELS.register(runtime_id.as_str()))
+        }
+        BaseRuntimeAction::Uninstall => None,
+    };
+    let cancel_signal = cancel_reg.as_ref().map(|reg| reg.signal());
+
     BASE_RUNTIME_LIFECYCLE
         .run_with_queue_notice(
             runtime_id,
             move || queued.queued(),
+            cancel_signal,
             move || {
                 progress.running();
                 lifecycle::execute_runtime_action(runtime_id, action_kind, &progress)?;
@@ -325,4 +371,13 @@ pub async fn run_base_runtime_action(
             },
         )
         .await
+}
+
+/// 取消指定基础运行环境正在排队或正在执行的安装 / 升级操作。
+#[tauri::command]
+pub fn cancel_base_runtime_action(runtime: String) -> bool {
+    let key = BaseRuntimeId::from_str(&runtime)
+        .map(|id| id.as_str().to_string())
+        .unwrap_or_else(|_| runtime.trim().to_ascii_lowercase());
+    BASE_RUNTIME_CANCELS.cancel(&key)
 }

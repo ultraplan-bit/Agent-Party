@@ -8,6 +8,57 @@ use crate::tool_runtime::output::decode_command_output;
 /// 同时锚定 setsid 改造后的语义——child 是新会话/新进程组组长，
 /// terminate_child_tree 的 kill(-pid) 仍能命中（回归红线：改回 process_group
 /// 或去掉隔离都会让本测试的击杀路径失效）。
+#[test]
+fn thread_cancel_signal_terminates_running_child_promptly() {
+    use crate::tool_runtime::cancellation::{
+        with_thread_cancel, CancelSignal, OPERATION_CANCELLED_ERROR,
+    };
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = Command::new("cmd");
+        c.args(["/C", "ping -n 30 127.0.0.1 >nul"])
+            .creation_flags(CREATE_NO_WINDOW);
+        c
+    };
+    #[cfg(not(target_os = "windows"))]
+    let mut cmd = {
+        let mut c = Command::new("/bin/sh");
+        c.args(["-c", "sleep 30"]);
+        isolate_child_process_group(&mut c);
+        c
+    };
+
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let child = cmd.spawn().expect("spawn sleeping child");
+    let signal = CancelSignal::new();
+    let trigger = std::sync::Arc::clone(&signal);
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(150));
+        trigger.cancel();
+    });
+
+    let started = Instant::now();
+    let result = with_thread_cancel(signal, || {
+        wait_child_output(
+            child,
+            CommandDeadline::from_timeout(Some(Duration::from_secs(20))),
+        )
+    });
+
+    assert_eq!(result.err().as_deref(), Some(OPERATION_CANCELLED_ERROR));
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "cancel should terminate child promptly, elapsed: {:?}",
+        started.elapsed()
+    );
+}
+
 #[cfg(not(target_os = "windows"))]
 #[test]
 fn isolated_hung_child_is_killed_on_deadline() {

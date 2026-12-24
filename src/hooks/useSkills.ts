@@ -813,7 +813,6 @@ export function useSearchSkillMarketplace(
       request.source,
       request.query,
       request.cursor ?? "",
-      request.wellKnownUrl ?? "",
       request.apiKey ? "key-set" : "anon",
     ],
     queryFn: () => skillsApi.searchMarketplace(request),

@@ -1,8 +1,18 @@
 use crate::error::AppError;
+use crate::tool_runtime::cancellation::{race_cancel, CancelRegistry};
 use indexmap::IndexMap;
 use std::str::FromStr;
+use std::sync::LazyLock;
 
 use tauri::State;
+
+pub const MCP_RESOLVE_CANCELLED: &str = "MCP_RESOLVE_CANCELLED";
+
+static MCP_RESOLVE_CANCELS: LazyLock<CancelRegistry> = LazyLock::new(CancelRegistry::new);
+
+fn mcp_resolve_cancel_key(source: &str, registry_id: &str) -> String {
+    format!("{}:{}", source.trim(), registry_id.trim())
+}
 
 use super::run_db_task;
 use crate::app_config::AppType;
@@ -84,15 +94,31 @@ pub async fn resolve_mcp_registry_entry(
     registry_id: String,
     api_key: Option<String>,
 ) -> Result<crate::services::mcp_registry::McpRegistryEntry, String> {
-    crate::services::mcp_registry::resolve_registry_entry(
-        crate::services::mcp_registry::McpRegistryResolveRequest {
-            source,
-            registry_id,
-            api_key,
+    let cancel_reg = MCP_RESOLVE_CANCELS.register(mcp_resolve_cancel_key(&source, &registry_id));
+    let signal = cancel_reg.signal();
+
+    race_cancel(
+        &signal,
+        async {
+            crate::services::mcp_registry::resolve_registry_entry(
+                crate::services::mcp_registry::McpRegistryResolveRequest {
+                    source,
+                    registry_id,
+                    api_key,
+                },
+            )
+            .await
+            .map_err(|error| error.to_string())
         },
+        || MCP_RESOLVE_CANCELLED.to_string(),
     )
     .await
-    .map_err(|error| error.to_string())
+}
+
+/// 取消指定 MCP 市场条目的详情解析请求。
+#[tauri::command]
+pub fn cancel_mcp_registry_resolve(source: String, registry_id: String) -> bool {
+    MCP_RESOLVE_CANCELS.cancel(&mcp_resolve_cancel_key(&source, &registry_id))
 }
 
 /// 获取所有 MCP 服务器（统一结构）

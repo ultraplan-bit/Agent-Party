@@ -22,6 +22,7 @@ import { toast } from "@/lib/toast";
 import { isUpdateAvailable } from "@/lib/version";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { CancellableActionButton } from "@/components/ui/cancellable-action-button";
 import { HoverTip } from "@/components/ui/hover-tip";
 import {
   DropdownMenu,
@@ -131,6 +132,8 @@ export function ToolRow({
   const checkError = tools.toolCheckErrors[tool] || info?.error;
   const isBusy = tools.busyTools.has(tool);
   const busyAction = tools.busyTools.get(tool);
+  const isCancelling = tools.cancellingTools.has(tool);
+  const progress = isBusy ? tools.toolProgress.get(tool) : undefined;
   const canUninstall = isToolPresent(info, report);
 
   const currentMethodInList = Boolean(
@@ -433,33 +436,44 @@ export function ToolRow({
   );
 
   const actionButton = actionKind ? (
-    <Button
-      variant={actionKind === "update" || actionKind === "switch" ? "solid" : "neutral"}
-      size="compact"
-      onClick={handleTriggerAction}
-      disabled={isVersionLoading || isBusy}
-      aria-busy={isBusy}
-    >
-      {isBusy && busyAction !== "uninstall" ? (
-        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-      ) : actionKind === "install" ? (
-        <Download className="h-3.5 w-3.5" />
-      ) : actionKind === "switch" ? (
-        <ArrowLeftRight className="h-3.5 w-3.5" />
-      ) : (
-        <ArrowUpCircle className="h-3.5 w-3.5" />
-      )}
-      {actionKind === "install"
-        ? t("settings.toolInstall")
-        : actionKind === "switch"
-          ? t("appsPage.switchVersion")
-          : t("settings.toolUpdate")}
-    </Button>
+    isBusy && busyAction !== "uninstall" ? (
+      <CancellableActionButton
+        busyLabel={
+          progress?.stage === "queued"
+            ? t("appsPage.toolQueuedShort", { defaultValue: "Queued" })
+            : busyAction === "install"
+              ? t("appsPage.baseRuntimes.installing")
+              : t("appsPage.baseRuntimes.upgrading")
+        }
+        cancelling={isCancelling}
+        onCancel={() => void tools.handleCancelToolAction(tool)}
+      />
+    ) : (
+      <Button
+        variant={actionKind === "update" || actionKind === "switch" ? "solid" : "neutral"}
+        size="compact"
+        onClick={handleTriggerAction}
+        disabled={isVersionLoading || isBusy}
+        aria-busy={isBusy}
+      >
+        {actionKind === "install" ? (
+          <Download className="h-3.5 w-3.5" />
+        ) : actionKind === "switch" ? (
+          <ArrowLeftRight className="h-3.5 w-3.5" />
+        ) : (
+          <ArrowUpCircle className="h-3.5 w-3.5" />
+        )}
+        {actionKind === "install"
+          ? t("settings.toolInstall")
+          : actionKind === "switch"
+            ? t("appsPage.switchVersion")
+            : t("settings.toolUpdate")}
+      </Button>
+    )
   ) : null;
 
   const installHint = t(`appsPage.installHint.${tool}`, { defaultValue: "" });
   // 执行期间副行换成进度：排队中，或已用时间 + 命令最新一行输出
-  const progress = isBusy ? tools.toolProgress.get(tool) : undefined;
   const progressMeta =
     progress?.stage === "queued" ? (
       <span className="truncate">{t("appsPage.toolQueued")}</span>

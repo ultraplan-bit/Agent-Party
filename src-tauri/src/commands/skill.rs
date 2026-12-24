@@ -14,9 +14,14 @@ use crate::services::skill::{
 };
 use crate::services::skill_repo_tokens::RepoTokenList;
 use crate::store::AppState;
+use crate::tool_runtime::cancellation::{race_cancel, CancelRegistry};
 use std::str::FromStr;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use tauri::{AppHandle, State};
+
+pub const SKILL_INSTALL_CANCELLED: &str = "SKILL_INSTALL_CANCELLED";
+
+static SKILL_INSTALL_CANCELS: LazyLock<CancelRegistry> = LazyLock::new(CancelRegistry::new);
 
 /// SkillService 状态包装
 pub struct SkillServiceState(pub Arc<SkillService>);
@@ -94,12 +99,27 @@ pub async fn install_skill_unified(
     app_state: State<'_, AppState>,
 ) -> Result<InstalledSkill, String> {
     let app_type = current_app.as_deref().map(parse_app_type).transpose()?;
+    let cancel_reg = SKILL_INSTALL_CANCELS.register(skill.key.clone());
+    let signal = cancel_reg.signal();
 
-    service
-        .0
-        .install(&app_state.db, &skill, app_type.as_ref())
-        .await
-        .map_err(|e| e.to_string())
+    race_cancel(
+        &signal,
+        async {
+            service
+                .0
+                .install(&app_state.db, &skill, app_type.as_ref())
+                .await
+                .map_err(|e| e.to_string())
+        },
+        || SKILL_INSTALL_CANCELLED.to_string(),
+    )
+    .await
+}
+
+/// 取消指定 key 正在进行的 Skill 下载与安装。
+#[tauri::command]
+pub fn cancel_skill_install(key: String) -> bool {
+    SKILL_INSTALL_CANCELS.cancel(key.trim())
 }
 
 /// 卸载 Skill（新版统一卸载）
@@ -329,7 +349,7 @@ pub async fn get_popular_skills_sh(
     Ok(SkillService::get_popular_skills_sh(force_refresh.unwrap_or(false)).await)
 }
 
-/// 搜索或浏览公共 Skill 市场（ClawHub / ModelScope / SkillsMP / Well-Known）
+/// 搜索或浏览公共 Skill 市场（ClawHub / ModelScope）
 #[tauri::command]
 pub async fn search_skill_marketplace(
     request: crate::services::skill::SkillMarketplaceSearchRequest,
@@ -339,7 +359,7 @@ pub async fn search_skill_marketplace(
         .map_err(|e| e.to_string())
 }
 
-/// 从公共 Skill 市场或 Well-Known 源安装 Skill（支持 ZIP / tar.gz / 单文件 SKILL.md / Git 移交）
+/// 从公共 Skill 市场安装 Skill（支持 ZIP / tar.gz / Git 移交）
 #[tauri::command]
 pub async fn install_marketplace_skill(
     skill: crate::services::skill::MarketplaceSkill,
@@ -349,11 +369,26 @@ pub async fn install_marketplace_skill(
     app_state: State<'_, AppState>,
 ) -> Result<InstalledSkill, String> {
     let app_type = current_app.as_deref().map(parse_app_type).transpose()?;
-    service
-        .0
-        .install_marketplace_skill(&app_state.db, &skill, app_type.as_ref(), api_key.as_deref())
-        .await
-        .map_err(|e| e.to_string())
+    let cancel_reg = SKILL_INSTALL_CANCELS.register(skill.key.clone());
+    let signal = cancel_reg.signal();
+
+    race_cancel(
+        &signal,
+        async {
+            service
+                .0
+                .install_marketplace_skill(
+                    &app_state.db,
+                    &skill,
+                    app_type.as_ref(),
+                    api_key.as_deref(),
+                )
+                .await
+                .map_err(|e| e.to_string())
+        },
+        || SKILL_INSTALL_CANCELLED.to_string(),
+    )
+    .await
 }
 
 // ========== 仓库管理命令 ==========

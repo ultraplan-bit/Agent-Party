@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type { AppId } from "@/lib/api/types";
 
+export const SKILL_INSTALL_CANCELLED = "SKILL_INSTALL_CANCELLED";
+
 export type AppType =
   | "claude"
   | "claude-desktop"
@@ -217,21 +219,9 @@ export interface SkillsShPopularResult {
   fromFallback: boolean;
 }
 
-export type SkillMarketplaceSource =
-  | "clawhub"
-  | "modelscope"
-  | "skillsmp"
-  | "well_known";
+export type SkillMarketplaceSource = "clawhub" | "modelscope";
 
 export type SkillDownloadSource =
-  | {
-      kind: "gitRepo";
-      host: string;
-      owner: string;
-      name: string;
-      branch: string;
-      subdir: string;
-    }
   | {
       kind: "clawHub";
       slug: string;
@@ -241,11 +231,6 @@ export type SkillDownloadSource =
       kind: "archiveUrl";
       url: string;
       fallbackUrl?: string;
-      sha256?: string;
-    }
-  | {
-      kind: "singleSkillMd";
-      url: string;
       sha256?: string;
     };
 
@@ -275,7 +260,6 @@ export interface SkillMarketplaceSearchRequest {
   limit?: number;
   cursor?: string;
   forceRefresh?: boolean;
-  wellKnownUrl?: string;
   apiKey?: string;
 }
 
@@ -332,6 +316,11 @@ export const skillsApi = {
     currentApp: AppId | null,
   ): Promise<InstalledSkill> {
     return await invoke("install_skill_unified", { skill, currentApp });
+  },
+
+  /** 取消正在进行的 Skill 下载/安装 */
+  async cancelInstall(key: string): Promise<boolean> {
+    return await invoke("cancel_skill_install", { key });
   },
 
   /** 卸载 Skill（统一卸载） */
@@ -448,14 +437,14 @@ export const skillsApi = {
     return await invoke("get_popular_skills_sh", { forceRefresh });
   },
 
-  /** 搜索或浏览公共 Skill 市场 / Well-Known 端点 */
+  /** 搜索或浏览公共 Skill 市场 */
   async searchMarketplace(
     request: SkillMarketplaceSearchRequest,
   ): Promise<SkillMarketplaceSearchResult> {
     return await invoke("search_skill_marketplace", { request });
   },
 
-  /** 从公共 Skill 市场或 Well-Known 端点安装 Skill */
+  /** 从公共 Skill 市场安装 Skill */
   async installMarketplaceSkill(
     skill: MarketplaceSkill,
     currentApp: AppId | null,

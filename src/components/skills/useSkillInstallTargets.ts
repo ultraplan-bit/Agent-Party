@@ -1,10 +1,19 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppId } from "@/lib/api/types";
 import { useToggleSkillApp } from "@/hooks/useSkills";
 import { APP_IDS_WITH, appHas } from "@/config/appSpecs";
 
 const STORAGE_KEY = "agent-party:skills:install-to";
 const DEFAULT_TARGETS: AppId[] = ["claude", "codex"];
+
+export interface UseSkillInstallTargetsOptions {
+  /** 锁定的安装目标（如纯资源库 `[]`），不允许更改 */
+  fixedTargets?: readonly AppId[];
+  /** 非持久化模式的初始目标（如 Agent 页签默认 `[agentApp]`，允许切换为仅存资源库 `[]`） */
+  defaultTargets?: readonly AppId[];
+  /** 是否持久化到 localStorage（默认 true；Agent 页签内设为 false，避免覆盖全局选择） */
+  persist?: boolean;
+}
 
 function readStored(): AppId[] | null {
   try {
@@ -33,15 +42,30 @@ function writeStored(apps: AppId[]) {
  */
 export function useSkillInstallTargets(
   visibleAppIds: readonly AppId[],
-  fixedTargets?: readonly AppId[],
+  options?: UseSkillInstallTargetsOptions,
 ) {
-  const [stored, setStored] = useState<AppId[]>(
-    () => readStored() ?? DEFAULT_TARGETS,
+  const persist = options?.persist ?? true;
+  const fixedTargets = options?.fixedTargets;
+  const defaultTargets = options?.defaultTargets;
+  const defaultTargetsKey = defaultTargets ? defaultTargets.join(",") : "";
+
+  const [stored, setStored] = useState<AppId[]>(() =>
+    persist
+      ? (readStored() ?? DEFAULT_TARGETS)
+      : [...(defaultTargets ?? DEFAULT_TARGETS)],
   );
+  const prevDefaultKeyRef = useRef(defaultTargetsKey);
+  useEffect(() => {
+    if (!persist && prevDefaultKeyRef.current !== defaultTargetsKey) {
+      prevDefaultKeyRef.current = defaultTargetsKey;
+      setStored([...(defaultTargets ?? DEFAULT_TARGETS)]);
+    }
+  }, [persist, defaultTargetsKey, defaultTargets]);
+
   const toggleMutation = useToggleSkillApp();
 
   // 隐藏的应用不参与安装；空选择不会偷偷启用其他应用。
-  // 当传入 fixedTargets 时（如 Agent 页签固定 `[agentApp]`，纯资源库固定 `[]`），直接使用它。
+  // 当传入 fixedTargets 时（如纯资源库固定 `[]`），直接使用它。
   const targets =
     fixedTargets !== undefined
       ? APP_IDS_WITH.skills.filter(
@@ -51,10 +75,16 @@ export function useSkillInstallTargets(
           (app) => stored.includes(app) && visibleAppIds.includes(app),
         );
 
-  const setTargets = useCallback((apps: AppId[]) => {
-    setStored(apps);
-    writeStored(apps);
-  }, []);
+  const setTargets = useCallback(
+    (apps: AppId[]) => {
+      if (fixedTargets !== undefined) return;
+      setStored(apps);
+      if (persist) {
+        writeStored(apps);
+      }
+    },
+    [fixedTargets, persist],
+  );
 
   /**
    * 先用 first 应用调用 install，再把其余应用逐个打开。

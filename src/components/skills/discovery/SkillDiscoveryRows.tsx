@@ -1,16 +1,15 @@
 import {
-  AlertTriangle,
   Check,
   ChevronRight,
   Download,
   ExternalLink,
-  Loader2,
   Plus,
   ShieldCheck,
   Star,
 } from "lucide-react";
 import { settingsApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { CancellableActionButton } from "@/components/ui/cancellable-action-button";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { cn } from "@/lib/utils";
 import { SURFACE_CARD_CLASS } from "@/lib/layout";
@@ -26,6 +25,7 @@ export function SkillDiscoveryRows({
   t,
   i18n,
   installing,
+  cancelling,
   failed,
   isSkillsSh,
   isExternalMarket,
@@ -37,12 +37,14 @@ export function SkillDiscoveryRows({
   columns,
   rowVirtualizer,
   handleInstall,
+  handleCancelInstall,
   onShowInstalled,
 }: Pick<
   SkillDiscovery,
   | "t"
   | "i18n"
   | "installing"
+  | "cancelling"
   | "failed"
   | "isSkillsSh"
   | "isExternalMarket"
@@ -54,6 +56,7 @@ export function SkillDiscoveryRows({
   | "columns"
   | "rowVirtualizer"
   | "handleInstall"
+  | "handleCancelInstall"
 > &
   Pick<SkillsPageProps, "onShowInstalled">) {
   return (
@@ -70,9 +73,7 @@ export function SkillDiscoveryRows({
             className="absolute inset-x-0 top-0 grid gap-3"
             style={{
               gridTemplateColumns:
-                columns === 2
-                  ? "repeat(2, minmax(0, 1fr))"
-                  : "minmax(0, 1fr)",
+                columns === 2 ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)",
               transform: `translateY(${item.start}px)`,
             }}
           >
@@ -84,10 +85,6 @@ export function SkillDiscoveryRows({
               const line2Id = `sk-d-${index}-line2`;
               const repo = `${row.repoOwner}/${row.repoName}`;
               const docsUrl = discoverDocsUrl(row);
-              const isUnauditedCommunity =
-                isExternalMarket &&
-                row.marketSource === "skillsmp" &&
-                !row.audited;
               const updatedLabel = formatShortDate(row.updatedAt);
               const tags = row.tags?.filter(Boolean).slice(0, 4) ?? [];
               const hasExtraMeta =
@@ -144,24 +141,6 @@ export function SkillDiscoveryRows({
                                 defaultValue: "Audited",
                               })}
                             </span>
-                          )}
-                          {isUnauditedCommunity && (
-                            <HoverTip
-                              content={t("skillsPage.discover.unauditedHint", {
-                                defaultValue:
-                                  "Crawled from public GitHub without automated security review.",
-                              })}
-                            >
-                              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-subtle px-1.5 py-0.5 text-badge text-fg-3">
-                                <AlertTriangle
-                                  className="h-2.5 w-2.5"
-                                  aria-hidden="true"
-                                />
-                                {t("skillsPage.discover.unauditedBadge", {
-                                  defaultValue: "Unaudited",
-                                })}
-                              </span>
-                            </HoverTip>
                           )}
                           {row.version && (
                             <span className="shrink-0 font-mono text-badge tabular-nums text-fg-3">
@@ -296,7 +275,10 @@ export function SkillDiscoveryRows({
                           })}
                         >
                           {t("skillsPage.discover.installed")}
-                          <ChevronRight className="h-3.5 w-3.5" strokeWidth={2} />
+                          <ChevronRight
+                            className="h-3.5 w-3.5"
+                            strokeWidth={2}
+                          />
                         </Button>
                       ) : status.kind === "conflict" ? (
                         <Button
@@ -318,19 +300,14 @@ export function SkillDiscoveryRows({
                           />
                         </Button>
                       ) : isInstalling ? (
-                        <Button
-                          type="button"
-                          variant="neutral"
-                          size="compact"
-                          aria-disabled="true"
+                        <CancellableActionButton
+                          busyLabel={t("skillsPage.discover.installing")}
+                          cancelling={cancelling.has(row.key)}
                           aria-label={t("skillsPage.discover.installingAria", {
                             name: row.name,
                           })}
-                          className="cursor-not-allowed ps-2.5"
-                        >
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          {t("skillsPage.discover.installing")}
-                        </Button>
+                          onCancel={() => void handleCancelInstall(row)}
+                        />
                       ) : (
                         <Button
                           type="button"

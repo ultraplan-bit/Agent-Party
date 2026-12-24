@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Globe, Loader2, RefreshCw, Settings2, X } from "lucide-react";
+import { Loader2, RefreshCw, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -31,7 +31,7 @@ import { SkillDiscoveryRows } from "./discovery/SkillDiscoveryRows";
 export { useSkillRepoActions } from "./discovery/useSkillRepoActions";
 export type { SkillsPageSource } from "./discovery/skillDiscoveryData";
 
-/** Skills 的发现页：仓库目录、skills.sh、ClawHub、ModelScope、SkillsMP 与 Well-Known 共用安装目标和结果列表。 */
+/** Skills 的发现页：仓库目录、skills.sh、ClawHub 与 ModelScope 共用安装目标和结果列表。 */
 export function SkillsPage({
   renderViewTabs,
   visibleAppIds,
@@ -57,6 +57,7 @@ export function SkillsPage({
     setSkillsShOffset,
     accumulated,
     installing,
+    cancelling,
     failed,
     discoverable,
     fetchingDiscoverable,
@@ -87,6 +88,7 @@ export function SkillsPage({
     rowVirtualizer,
     names,
     handleInstall,
+    handleCancelInstall,
     reload,
     installToLabel,
     loadingList,
@@ -101,11 +103,6 @@ export function SkillsPage({
     refreshMarket,
     marketSettings,
     updateMarketSettings,
-    wellKnownInput,
-    setWellKnownInput,
-    wellKnownUrl,
-    submitWellKnownSite,
-    removeWellKnownSite,
   } = useSkillDiscovery({
     visibleAppIds,
     installTargets,
@@ -139,21 +136,14 @@ export function SkillsPage({
     );
   };
 
-  const isRemoteSearchable =
-    isSkillsSh || (isExternalMarket && effectiveSource !== "well_known");
+  const isRemoteSearchable = isSkillsSh || isExternalMarket;
 
   const modelScopeLabel = t("skillsPage.discover.sourceModelScope", {
     defaultValue: "ModelScope",
   });
 
   const activeMarketLabel =
-    effectiveSource === "clawhub"
-      ? "ClawHub"
-      : effectiveSource === "modelscope"
-        ? modelScopeLabel
-        : effectiveSource === "skillsmp"
-          ? "SkillsMP"
-          : "Well-Known";
+    effectiveSource === "clawhub" ? "ClawHub" : modelScopeLabel;
 
   const loadingMessage = isSkillsSh
     ? skillsShQuery.length >= 2
@@ -163,32 +153,24 @@ export function SkillsPage({
           defaultValue: "Loading {{source}}...",
         })
     : isExternalMarket
-      ? effectiveSource === "well_known"
-        ? t("skillsPage.discover.wellKnownLoading", {
-            defaultValue: "Discovering Well-Known skills...",
+      ? marketQuery.trim()
+        ? t("skillsPage.discover.marketSearching", {
+            source: activeMarketLabel,
+            defaultValue: "Searching {{source}}...",
           })
-        : marketQuery.trim()
-          ? t("skillsPage.discover.marketSearching", {
-              source: activeMarketLabel,
-              defaultValue: "Searching {{source}}...",
-            })
-          : t("skillsPage.discover.marketLoading", {
-              source: activeMarketLabel,
-              defaultValue: "Loading {{source}}...",
-            })
+        : t("skillsPage.discover.marketLoading", {
+            source: activeMarketLabel,
+            defaultValue: "Loading {{source}}...",
+          })
       : t("skills.loading");
 
   const searchPlaceholder = isSkillsSh
     ? t("skillsPage.discover.skillsShPlaceholder")
-    : effectiveSource === "skillsmp"
-      ? t("skillsPage.discover.skillsmpPlaceholder", {
-          defaultValue: "At least 2 characters, press Enter to search SkillsMP",
+    : isExternalMarket
+      ? t("skillsPage.discover.marketSearchPlaceholder", {
+          defaultValue: "Search marketplace and press Enter",
         })
-      : isExternalMarket && effectiveSource !== "well_known"
-        ? t("skillsPage.discover.marketSearchPlaceholder", {
-            defaultValue: "Search marketplace and press Enter",
-          })
-        : t("skillsPage.discover.searchPlaceholder");
+      : t("skillsPage.discover.searchPlaceholder");
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -235,8 +217,7 @@ export function SkillsPage({
             </Button>
           ) : isExternalMarket ? (
             <>
-              {(effectiveSource === "skillsmp" ||
-                effectiveSource === "modelscope") && (
+              {effectiveSource === "modelscope" && (
                 <Button
                   type="button"
                   variant="quiet"
@@ -366,14 +347,6 @@ export function SkillsPage({
                 value: "modelscope",
                 label: modelScopeLabel,
               },
-              {
-                value: "skillsmp",
-                label: "SkillsMP",
-              },
-              {
-                value: "well_known",
-                label: "Well-Known",
-              },
             ]}
           />
           {!isSkillsSh && !isExternalMarket && (
@@ -414,83 +387,6 @@ export function SkillsPage({
           )}
         </div>
 
-        {effectiveSource === "well_known" && (
-          <div
-            className={cn(
-              "mb-3 flex shrink-0 flex-col gap-2 px-3 py-2.5",
-              SURFACE_CARD_CLASS,
-            )}
-          >
-            <div className="flex items-center gap-2">
-              <Globe
-                className="h-4 w-4 shrink-0 text-fg-3"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                value={wellKnownInput}
-                onChange={(event) => setWellKnownInput(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    submitWellKnownSite();
-                  }
-                }}
-                placeholder="https://example.com or https://example.com/.well-known/agent-skills/index.json"
-                className={cn(MONO_FIELD_CLASS, "h-8 flex-1")}
-                aria-label={t("skillsPage.discover.wellKnownUrlAria", {
-                  defaultValue: "Well-Known agent-skills domain or URL",
-                })}
-              />
-              <Button
-                type="button"
-                variant="neutral"
-                size="compact"
-                disabled={fetchingMarket || !wellKnownInput.trim()}
-                onClick={() => submitWellKnownSite()}
-              >
-                {t("skillsPage.discover.wellKnownLoad", {
-                  defaultValue: "Discover",
-                })}
-              </Button>
-            </div>
-            {marketSettings.wellKnownSites.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {marketSettings.wellKnownSites.map((site) => {
-                  const active = site === wellKnownUrl;
-                  return (
-                    <span
-                      key={site}
-                      className={cn(
-                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-badge",
-                        active
-                          ? "border-action-border bg-action-soft text-action-text"
-                          : "border-border bg-subtle text-fg-2",
-                      )}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => submitWellKnownSite(site)}
-                        className="hover:underline"
-                      >
-                        {site}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={t("common.delete")}
-                        onClick={() => removeWellKnownSite(site)}
-                        className="text-fg-3 hover:text-fg-1"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </span>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
         <div
           ref={listScrollRef}
           className="min-h-0 flex-1 overflow-y-auto scroll-stable"
@@ -520,11 +416,9 @@ export function SkillsPage({
                 skillsShError={skillsShError}
                 isSkillsSh={isSkillsSh}
                 isExternalMarket={isExternalMarket}
-                effectiveSource={effectiveSource}
                 marketQuery={marketQuery}
                 marketError={marketError}
                 marketErrorValue={marketErrorValue}
-                wellKnownUrl={wellKnownUrl}
                 refreshMarket={refreshMarket}
                 enabledRepos={enabledRepos}
                 retrySkillsSh={retrySkillsSh}
@@ -545,6 +439,7 @@ export function SkillsPage({
                 t={t}
                 i18n={i18n}
                 installing={installing}
+                cancelling={cancelling}
                 failed={failed}
                 isSkillsSh={isSkillsSh}
                 isExternalMarket={isExternalMarket}
@@ -556,6 +451,7 @@ export function SkillsPage({
                 columns={columns}
                 rowVirtualizer={rowVirtualizer}
                 handleInstall={handleInstall}
+                handleCancelInstall={handleCancelInstall}
                 onShowInstalled={onShowInstalled}
               />
             </div>
@@ -612,7 +508,7 @@ export function SkillsPage({
         )}
       </div>
 
-      {/* Optional BYOK API keys for SkillsMP / ModelScope */}
+      {/* Optional BYOK API key for ModelScope */}
       <Sheet open={marketSettingsOpen} onOpenChange={setMarketSettingsOpen}>
         <SheetContent width={480} closeLabel={t("common.close")}>
           <SheetHeader>
@@ -629,28 +525,6 @@ export function SkillsPage({
             </SheetDescription>
           </SheetHeader>
           <SheetBody className="flex flex-col gap-3">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="skills-skillsmp-key"
-                className="text-caption font-medium"
-              >
-                SkillsMP API Key (optional, raises 50/day anonymous limit)
-              </label>
-              <input
-                id="skills-skillsmp-key"
-                type="password"
-                autoComplete="off"
-                className={MONO_FIELD_CLASS}
-                placeholder="sk_live_..."
-                value={settingsDraft.skillsmpApiKey}
-                onChange={(event) =>
-                  setSettingsDraft((prev) => ({
-                    ...prev,
-                    skillsmpApiKey: event.target.value,
-                  }))
-                }
-              />
-            </div>
             <div className="space-y-1.5">
               <label
                 htmlFor="skills-modelscope-key"

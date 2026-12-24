@@ -35,6 +35,7 @@ export function useToolManagement() {
     toolVersionsCache,
     installedTools,
     busyTools,
+    cancellingTools,
     toolProgress,
     pendingUpgrades,
     batchAction,
@@ -78,8 +79,12 @@ export function useToolManagement() {
     handleDiagnoseAll,
     loadToolAvailableVersions,
   } = inventory;
-  const { handleRunToolAction, handleConfirmUpgrade, handleCancelUpgrade } =
-    useToolLifecycle(inventory, pendingUpgrade);
+  const {
+    handleRunToolAction,
+    handleCancelToolAction,
+    handleConfirmUpgrade,
+    handleCancelUpgrade,
+  } = useToolLifecycle(inventory, pendingUpgrade);
   // 全量刷新和诊断仍等待升级结束；各工具的操作只受自身忙碌状态影响。
   const isAnyBusy = busyTools.size > 0;
   // 最近一次全量检查完成的时刻；0 表示还没完整查过一次
@@ -99,6 +104,7 @@ export function useToolManagement() {
     isLoadingTools,
     loadingTools,
     busyTools,
+    cancellingTools,
     toolProgress,
     batchAction,
     pendingUpgrade,
@@ -116,6 +122,7 @@ export function useToolManagement() {
     handleToolShellFlagChange,
     handleDiagnoseAll,
     handleRunToolAction,
+    handleCancelToolAction,
     handleConfirmUpgrade,
     handleCancelUpgrade,
     handleCopyInstallCommands,

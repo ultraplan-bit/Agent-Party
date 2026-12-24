@@ -25,7 +25,7 @@ import { APP_IDS_WITH } from "@/config/appSpecs";
 const POPOVER_CLASS =
   "z-[110] rounded-panel border border-border bg-surface p-1 text-fg-1 shadow-v7-md outline-none";
 
-// ─── 「安装到」弹层 ──────────────────────────────────────────────────────
+// ─── 「安装到」控件（单 Agent 页内直接勾选切换；多 Agent 时用弹层多选） ───
 export function InstallToPopover({
   label,
   fullLabel,
@@ -41,6 +41,32 @@ export function InstallToPopover({
 }) {
   const { t } = useTranslation();
   const apps = APP_IDS_WITH.skills.filter((app) => visibleAppIds.includes(app));
+  if (apps.length === 1) {
+    const singleApp = apps[0];
+    const enabled = targets.includes(singleApp);
+    const appName = APP_DISPLAY_NAME[singleApp];
+    return (
+      <div className="flex shrink-0 items-center gap-0.5">
+        <label className="flex h-7 shrink-0 cursor-pointer items-center gap-2 rounded-control px-2 text-body text-fg-2 transition-colors hover:bg-subtle hover:text-fg-1">
+          <input
+            type="checkbox"
+            className={CHECKBOX_CLASS}
+            checked={enabled}
+            onChange={(event) =>
+              onChange(event.target.checked ? [singleApp] : [])
+            }
+          />
+          <AppGlyph app={singleApp} size={15} badgeClassName="bg-surface" />
+          <span className="whitespace-nowrap">
+            {t("skillsPage.installTo.enableInApp", { app: appName })}
+          </span>
+        </label>
+        <HelpTip title={t("skillsPage.installTo.singleAppHelpTitle")}>
+          {t("skillsPage.installTo.singleAppHelp", { app: appName })}
+        </HelpTip>
+      </div>
+    );
+  }
   return (
     <Popover>
       <PopoverTrigger asChild>

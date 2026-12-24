@@ -40,6 +40,8 @@ export interface BaseRuntimeProgressEvent {
   line?: string;
 }
 
+export const BASE_RUNTIME_ACTION_CANCELLED = "BASE_RUNTIME_ACTION_CANCELLED";
+
 export const baseRuntimesApi = {
   async getBaseRuntimes(
     runtimes?: BaseRuntimeId[],
@@ -59,5 +61,9 @@ export const baseRuntimesApi = {
       runtime,
       action,
     });
+  },
+
+  async cancelBaseRuntimeAction(runtime: BaseRuntimeId): Promise<boolean> {
+    return await invoke("cancel_base_runtime_action", { runtime });
   },
 };

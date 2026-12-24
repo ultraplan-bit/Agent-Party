@@ -295,6 +295,11 @@ impl Default for ToolLifecycleCoordinator {
     }
 }
 
+pub(crate) const TOOL_ACTION_CANCELLED: &str = "TOOL_ACTION_CANCELLED";
+
+static TOOL_LIFECYCLE_CANCELS: LazyLock<crate::tool_runtime::cancellation::CancelRegistry> =
+    LazyLock::new(crate::tool_runtime::cancellation::CancelRegistry::new);
+
 impl ToolLifecycleCoordinator {
     #[cfg(test)]
     async fn run<F>(&self, tools: Vec<&'static str>, operation: F) -> Result<(), String>
@@ -316,6 +321,26 @@ impl ToolLifecycleCoordinator {
         Q: FnOnce(),
         F: FnOnce(&[&str]) -> Result<(), String> + Send + 'static,
     {
+        self.run_with_queue_notice_cancellable(tools, on_queued, None, operation)
+            .await
+    }
+
+    async fn run_with_queue_notice_cancellable<Q, F>(
+        &self,
+        tools: Vec<&'static str>,
+        on_queued: Q,
+        cancel: Option<Arc<crate::tool_runtime::cancellation::CancelSignal>>,
+        operation: F,
+    ) -> Result<(), String>
+    where
+        Q: FnOnce(),
+        F: FnOnce(&[&str]) -> Result<(), String> + Send + 'static,
+    {
+        use crate::tool_runtime::cancellation::{with_thread_cancel, OPERATION_CANCELLED_ERROR};
+
+        if cancel.as_deref().is_some_and(|c| c.is_cancelled()) {
+            return Err(TOOL_ACTION_CANCELLED.to_string());
+        }
         let tool_guards = tools
             .iter()
             .map(|tool| {
@@ -332,21 +357,48 @@ impl ToolLifecycleCoordinator {
             Ok(guard) => guard,
             Err(_) => {
                 on_queued();
-                self.execution.clone().lock_owned().await
+                let lock_fut = self.execution.clone().lock_owned();
+                match cancel.as_deref() {
+                    Some(signal) => tokio::select! {
+                        biased;
+                        _ = signal.cancelled() => return Err(TOOL_ACTION_CANCELLED.to_string()),
+                        guard = lock_fut => guard,
+                    },
+                    None => lock_fut.await,
+                }
             }
         };
+
+        if cancel.as_deref().is_some_and(|c| c.is_cancelled()) {
+            return Err(TOOL_ACTION_CANCELLED.to_string());
+        }
 
         // 必须把锁移进 blocking 任务：即使等待它的 IPC future 被取消，
         // 子进程仍会继续运行，直到它真正退出前都不能允许下一次写入。
         // 局部变量按声明的逆序释放：工具锁要先于执行锁放开，否则排队的下一个写入
         // 拿到执行锁、跑完之后，紧接着对这个工具的请求还会撞上没放开的工具锁。
-        tokio::task::spawn_blocking(move || {
+        let result = tokio::task::spawn_blocking(move || {
             let _execution_guard = execution_guard;
             let _tool_guards = tool_guards;
-            operation(&tools)
+            match cancel {
+                Some(signal) => {
+                    if signal.is_cancelled() {
+                        return Err(TOOL_ACTION_CANCELLED.to_string());
+                    }
+                    let res = with_thread_cancel(Arc::clone(&signal), || operation(&tools));
+                    match res {
+                        Err(e) if e == OPERATION_CANCELLED_ERROR || signal.is_cancelled() => {
+                            Err(TOOL_ACTION_CANCELLED.to_string())
+                        }
+                        other => other,
+                    }
+                }
+                None => operation(&tools),
+            }
         })
         .await
-        .map_err(|e| format!("tool lifecycle task join error: {e}"))?
+        .map_err(|e| format!("tool lifecycle task join error: {e}"))?;
+        result
     }
 }
 
@@ -459,12 +511,22 @@ pub async fn run_tool_lifecycle_action(
             "Target version or install method can only be specified for a single tool".to_string(),
         );
     }
+    let cancel_signal = crate::tool_runtime::cancellation::CancelSignal::new();
+    let _cancel_registrations: Vec<_> = requested
+        .iter()
+        .map(|tool| TOOL_LIFECYCLE_CANCELS.register_with_signal(*tool, Arc::clone(&cancel_signal)))
+        .collect();
+
     if matches!(action, ToolLifecycleAction::Update) || normalized_target_version.is_some() {
         for tool in &requested {
-            tool_node_requirement::ensure_target_version_node(
-                tool,
-                normalized_target_version.as_deref(),
-                install_method,
+            crate::tool_runtime::cancellation::race_cancel(
+                &cancel_signal,
+                tool_node_requirement::ensure_target_version_node(
+                    tool,
+                    normalized_target_version.as_deref(),
+                    install_method,
+                ),
+                || TOOL_ACTION_CANCELLED.to_string(),
             )
             .await?;
         }
@@ -479,9 +541,10 @@ pub async fn run_tool_lifecycle_action(
     let progress = ToolLifecycleProgress::from_app(app, &requested);
     let queued = progress.clone();
     let result = TOOL_LIFECYCLE
-        .run_with_queue_notice(
+        .run_with_queue_notice_cancellable(
             requested,
             move || queued.queued(),
+            Some(cancel_signal),
             move |tools| {
                 progress.running();
                 let command_line = build_tool_lifecycle_command_with_options(
@@ -499,6 +562,12 @@ pub async fn run_tool_lifecycle_action(
         crate::tray::refresh_app_availability(&availability_app);
     }
     result
+}
+
+/// 取消指定 Agent 工具正在排队或正在执行的安装 / 升级操作。
+#[tauri::command]
+pub fn cancel_tool_lifecycle_action(tool: String) -> bool {
+    TOOL_LIFECYCLE_CANCELS.cancel(tool.trim())
 }
 
 /// Propagate the app's configured global outbound proxy to tool lifecycle
@@ -611,8 +680,14 @@ pub(crate) fn execute_tool_lifecycle_silently(
         &mut cmd,
         crate::proxy::http_client::get_current_proxy_url().as_deref(),
     );
-    tool_lifecycle_progress::run_with_progress(cmd, progress)
-        .map_err(|e| format!("启动安装进程失败: {e}"))
+    tool_lifecycle_progress::run_with_progress(cmd, progress).map_err(|e| match e {
+        tool_lifecycle_progress::RunProgressError::Cancelled => {
+            crate::tool_runtime::cancellation::OPERATION_CANCELLED_ERROR.to_string()
+        }
+        tool_lifecycle_progress::RunProgressError::Io(err) => {
+            format!("启动安装进程失败: {err}")
+        }
+    })
 }
 
 /// Windows 静默执行：command_line 是 .bat 内容（chcp 65001 + @echo off + call/wsl 行，CRLF 分隔），
@@ -635,7 +710,14 @@ pub(crate) fn execute_tool_lifecycle_silently(
         windows_lifecycle_command(&bat_file, &effective_path_string()),
         progress,
     )
-    .map_err(|e| format!("启动安装进程失败: {e}"))
+    .map_err(|e| match e {
+        tool_lifecycle_progress::RunProgressError::Cancelled => {
+            crate::tool_runtime::cancellation::OPERATION_CANCELLED_ERROR.to_string()
+        }
+        tool_lifecycle_progress::RunProgressError::Io(err) => {
+            format!("启动安装进程失败: {err}")
+        }
+    })
 }
 
 #[cfg(target_os = "windows")]

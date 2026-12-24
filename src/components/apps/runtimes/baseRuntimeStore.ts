@@ -23,6 +23,7 @@ export interface BaseRuntimeStoreState {
   isLoading: boolean;
   isCheckingUpdates: boolean;
   busyRuntimes: Map<BaseRuntimeId, BaseRuntimeAction>;
+  cancellingRuntimes: Set<BaseRuntimeId>;
   runtimeProgress: Map<BaseRuntimeId, BaseRuntimeProgress>;
   runtimeErrors: Partial<Record<BaseRuntimeId, string>>;
   loadError: string | null;
@@ -36,6 +37,7 @@ function createInitialState(): BaseRuntimeStoreState {
     isLoading: false,
     isCheckingUpdates: false,
     busyRuntimes: new Map(),
+    cancellingRuntimes: new Set(),
     runtimeProgress: new Map(),
     runtimeErrors: {},
     loadError: null,

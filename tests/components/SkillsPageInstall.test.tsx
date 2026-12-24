@@ -212,6 +212,39 @@ describe("SkillsPage (Discover)", () => {
     expect(onChange).toHaveBeenLastCalledWith([]);
   });
 
+  it("renders a direct inline toggle in single-Agent mode instead of a popover", async () => {
+    const onChange = vi.fn();
+    renderPage({
+      visibleAppIds: ["claude"],
+      installTargets: ["claude"],
+      onInstallTargetsChange: onChange,
+    });
+    expect(
+      screen.queryByRole("button", { name: /skillsPage.installTo.prefix/ }),
+    ).not.toBeInTheDocument();
+    const toggle = screen.getByRole("checkbox", {
+      name: "skillsPage.installTo.enableInApp",
+    });
+    expect(toggle).toBeChecked();
+    await userEvent.click(toggle);
+    expect(onChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it("checks the single-Agent toggle back on from library-only state", async () => {
+    const onChange = vi.fn();
+    renderPage({
+      visibleAppIds: ["claude"],
+      installTargets: [],
+      onInstallTargetsChange: onChange,
+    });
+    const toggle = screen.getByRole("checkbox", {
+      name: "skillsPage.installTo.enableInApp",
+    });
+    expect(toggle).not.toBeChecked();
+    await userEvent.click(toggle);
+    expect(onChange).toHaveBeenLastCalledWith(["claude"]);
+  });
+
   it("passes a library-only installation through the existing discovery mutation", async () => {
     m.repos = [makeRepo()];
     m.discoverable = [makeDiscoverable()];
@@ -311,9 +344,16 @@ describe("SkillsPage (Discover)", () => {
     expect(screen.getByText("skills.skillssh.loading")).toBeInTheDocument();
   });
 
-  it("shows source-specific loading labels for external marketplaces and Well-Known", async () => {
+  it("shows source-specific loading labels for external marketplaces and omits removed sources", async () => {
     m.marketLoading = true;
     renderPage();
+
+    expect(
+      screen.queryByRole("button", { name: "SkillsMP" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Well-Known" }),
+    ).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "ClawHub" }));
     expect(screen.getByText("Loading ClawHub...")).toBeInTheDocument();
@@ -327,13 +367,8 @@ describe("SkillsPage (Discover)", () => {
     );
     expect(screen.getByText("Searching ClawHub...")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Well-Known" }));
-    expect(
-      screen.getByText("Discovering Well-Known skills..."),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText("skills.skillssh.loading"),
-    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "ModelScope" }));
+    expect(screen.getByText("Searching ModelScope...")).toBeInTheDocument();
   });
 
   it("stays on repositories when they return no skills, so a retry is possible", () => {

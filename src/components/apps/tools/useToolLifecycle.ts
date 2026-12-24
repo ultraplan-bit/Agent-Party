@@ -2,10 +2,11 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/toast";
 import { settingsApi } from "@/lib/api";
-import type {
-  ToolInstallMethod,
-  ToolInstallationReport,
-  ToolUninstallPlan,
+import {
+  TOOL_ACTION_CANCELLED,
+  type ToolInstallMethod,
+  type ToolInstallationReport,
+  type ToolUninstallPlan,
 } from "@/lib/api/settings";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { isUpdateAvailable } from "@/lib/version";
@@ -49,12 +50,36 @@ export function useToolLifecycle(
   const releaseTools = useCallback((toolNames: ToolName[]) => {
     if (toolNames.length === 0) return;
     const next = new Map(toolManagementState.busyTools);
+    const cancelling = new Set(toolManagementState.cancellingTools);
     const progress = new Map(toolManagementState.toolProgress);
     toolNames.forEach((name) => {
       next.delete(name);
+      cancelling.delete(name);
       progress.delete(name);
     });
-    updateToolManagementState({ busyTools: next, toolProgress: progress });
+    updateToolManagementState({
+      busyTools: next,
+      cancellingTools: cancelling,
+      toolProgress: progress,
+    });
+  }, []);
+
+  const handleCancelToolAction = useCallback(async (toolName: ToolName) => {
+    const busyAction = toolManagementState.busyTools.get(toolName);
+    if (!busyAction || busyAction === "uninstall") return;
+    if (toolManagementState.cancellingTools.has(toolName)) return;
+
+    const nextCancelling = new Set(toolManagementState.cancellingTools);
+    nextCancelling.add(toolName);
+    updateToolManagementState({ cancellingTools: nextCancelling });
+    try {
+      await settingsApi.cancelToolLifecycleAction(toolName);
+    } catch (error) {
+      console.error(
+        `[useToolManagement] Failed to cancel tool action for ${toolName}`,
+        error,
+      );
+    }
   }, []);
 
   // 已通过必要的确认后，各工具独立提交、刷新和解锁；安装写入由后端串行调度。
@@ -92,6 +117,16 @@ export function useToolLifecycle(
           const sameEnvironment = () =>
             toolEnvironmentRevisions.get(toolName) === environmentRevision;
           try {
+            if (toolManagementState.cancellingTools.has(toolName)) {
+              toast.info(
+                t("settings.toolActionCancelled", {
+                  tool: TOOL_DISPLAY_NAMES[toolName],
+                  defaultValue: `Cancelled ${TOOL_DISPLAY_NAMES[toolName]}`,
+                }),
+                { closeButton: true },
+              );
+              return;
+            }
             const previousTool = toolVersionByName.get(toolName);
             const previousVersion = previousTool?.version ?? null;
             const previousLatestVersion = previousTool?.latest_version ?? null;
@@ -221,6 +256,20 @@ export function useToolLifecycle(
           } catch (error) {
             if (!sameEnvironment()) return;
             const detail = extractErrorMessage(error) || String(error);
+            if (detail === TOOL_ACTION_CANCELLED) {
+              toast.info(
+                t("settings.toolActionCancelled", {
+                  tool: TOOL_DISPLAY_NAMES[toolName],
+                  defaultValue: `Cancelled ${TOOL_DISPLAY_NAMES[toolName]}`,
+                }),
+                { closeButton: true },
+              );
+              // 中断后刷新一次本地状态，确保半装或未改动状态准确反映在界面上。
+              void refreshToolVersions([toolName], wslOverrides).then(() =>
+                diagnoseToolSilently(toolName),
+              );
+              return;
+            }
             if (detail === "TOOL_ACTION_IN_PROGRESS") {
               actionError = t("settings.toolActionInProgressDetail", {
                 tool: TOOL_DISPLAY_NAMES[toolName],
@@ -519,5 +568,10 @@ export function useToolLifecycle(
     });
     releaseTools(pendingUpgrade.toolNames);
   }, [pendingUpgrade, releaseTools]);
-  return { handleRunToolAction, handleConfirmUpgrade, handleCancelUpgrade };
+  return {
+    handleRunToolAction,
+    handleCancelToolAction,
+    handleConfirmUpgrade,
+    handleCancelUpgrade,
+  };
 }

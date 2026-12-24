@@ -99,6 +99,8 @@ export interface McpRegistrySearchOptions {
   apiKey?: string;
 }
 
+export const MCP_RESOLVE_CANCELLED = "MCP_RESOLVE_CANCELLED";
+
 export const mcpApi = {
   async scanRepo(repo: SkillRepo): Promise<unknown> {
     return await invoke("scan_mcp_repo", { repo });
@@ -129,6 +131,16 @@ export const mcpApi = {
       source,
       registryId,
       apiKey,
+    });
+  },
+
+  async cancelRegistryResolve(
+    source: string,
+    registryId: string,
+  ): Promise<boolean> {
+    return await invoke("cancel_mcp_registry_resolve", {
+      source,
+      registryId,
     });
   },
 

@@ -1,5 +1,6 @@
 //! Shared CLI discovery, environment and process execution. No IPC dependencies.
 
+pub mod cancellation;
 pub mod discovery;
 pub mod environment;
 pub mod local_version;
