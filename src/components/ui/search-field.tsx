@@ -78,19 +78,19 @@ export const SearchField = React.forwardRef<HTMLInputElement, SearchFieldProps>(
         data-search-input
         className={cn("relative min-w-0", containerClassName)}
       >
-        {busy ? (
-          <Loader2
-            aria-hidden="true"
-            strokeWidth={1.5}
-            className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-fg-3 motion-reduce:animate-none"
-          />
-        ) : (
-          <Search
-            aria-hidden="true"
-            strokeWidth={1.5}
-            className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-3"
-          />
-        )}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 start-2.5 flex items-center text-fg-3"
+        >
+          {busy ? (
+            <Loader2
+              strokeWidth={1.5}
+              className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+            />
+          ) : (
+            <Search strokeWidth={1.5} className="h-3.5 w-3.5" />
+          )}
+        </span>
         <Input
           ref={inputRef}
           type="text"

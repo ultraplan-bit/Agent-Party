@@ -202,7 +202,13 @@ export function McpDiscoverView({
   });
 
   useEffect(() => {
-    if (!registryResult.data || registryResult.isPlaceholderData) return;
+    if (
+      !registryResult.data ||
+      registryResult.isPlaceholderData ||
+      registryResult.data.source !== registrySource
+    ) {
+      return;
+    }
     const mapped = registryResult.data.entries.map(registryEntryToCatalogEntry);
     if (!registryCursor) {
       setAccumulatedRegistry(mapped);
@@ -220,10 +226,28 @@ export function McpDiscoverView({
         return next;
       });
     }
-  }, [registryResult.data, registryResult.isPlaceholderData, registryCursor]);
+  }, [
+    registryResult.data,
+    registryResult.dataUpdatedAt,
+    registryResult.isPlaceholderData,
+    registryCursor,
+    registrySource,
+  ]);
 
-  const nextCursor = registryResult.data?.nextCursor;
-  const attribution = registryResult.data?.attribution;
+  const activeRegistryMeta =
+    REGISTRY_SOURCES.find((item) => item.value === registrySource) ??
+    REGISTRY_SOURCES[0];
+  const activeRegistryLabel = t(activeRegistryMeta.labelKey, {
+    defaultValue: activeRegistryMeta.fallbackLabel,
+  });
+
+  const activeRegistryData =
+    !registryResult.isPlaceholderData &&
+    registryResult.data?.source === registrySource
+      ? registryResult.data
+      : undefined;
+  const nextCursor = activeRegistryData?.nextCursor;
+  const attribution = activeRegistryData?.attribution;
 
   const allEntries = useMemo<McpCatalogEntry[]>(() => {
     const byId = new Map<string, McpCatalogEntry>();
@@ -285,6 +309,7 @@ export function McpDiscoverView({
   const selectRegistrySource = (next: McpRegistrySource) => {
     if (next === registrySource) return;
     setRegistrySource(next);
+    setRegistryQuery(registryInput.trim());
     setRegistryCursor(undefined);
     setAccumulatedRegistry([]);
     setTransport("all");
@@ -446,12 +471,16 @@ export function McpDiscoverView({
 
   const registryLoading =
     isRegistry &&
-    (registryResult.isLoading ||
-      (registryResult.isFetching && accumulatedRegistry.length === 0));
+    accumulatedRegistry.length === 0 &&
+    (registryResult.isPending || registryResult.isFetching);
+
+  const showResultCount =
+    !registryLoading &&
+    !(isRegistry && registryResult.isError && filteredEntries.length === 0);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-3 px-6 py-2">
+      <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-2.5 px-6 py-2">
         <SegmentedControl<DiscoverSource>
           size="sm"
           aria-label={t("mcpPage.discover.sourceAria")}
@@ -471,24 +500,42 @@ export function McpDiscoverView({
             },
           ]}
         />
-        <div className="w-[300px] min-w-[180px] shrink">
+        <div className="flex min-w-[240px] max-w-[520px] flex-1 items-center gap-2">
           {isRegistry ? (
-            <SearchField
-              value={registryInput}
-              onValueChange={handleRegistryInputChange}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  submitRegistrySearch();
-                }
-              }}
-              busy={registryResult.isFetching}
-              clearLabel={t("mcpPage.clearSearch")}
-              aria-label={t("mcpPage.discover.registrySearchAria")}
-              placeholder={t("mcpPage.discover.registrySearchPlaceholder")}
-            />
+            <>
+              <SearchField
+                containerClassName="flex-1"
+                value={registryInput}
+                onValueChange={handleRegistryInputChange}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    submitRegistrySearch();
+                  }
+                }}
+                busy={registryResult.isFetching}
+                clearLabel={t("mcpPage.clearSearch")}
+                aria-label={t("mcpPage.discover.registrySearchAria", {
+                  source: activeRegistryLabel,
+                })}
+                placeholder={t("mcpPage.discover.registrySearchPlaceholder", {
+                  source: activeRegistryLabel,
+                })}
+              />
+              <Button
+                type="button"
+                variant="neutral"
+                size="compact"
+                className="shrink-0"
+                disabled={registryResult.isFetching}
+                onClick={submitRegistrySearch}
+              >
+                {t("mcpPage.discover.registrySearchSubmit")}
+              </Button>
+            </>
           ) : (
             <SearchField
+              containerClassName="flex-1"
               value={search}
               onValueChange={setSearch}
               clearLabel={t("mcpPage.clearSearch")}
@@ -497,33 +544,9 @@ export function McpDiscoverView({
             />
           )}
         </div>
-        <SegmentedControl<TransportFilter>
-          size="sm"
-          aria-label={t("mcpPage.discover.transportAria")}
-          value={transport}
-          onValueChange={setTransport}
-          items={[
-            { value: "all", label: t("mcpPage.discover.transportAll") },
-            { value: "stdio", label: "stdio" },
-            { value: "http", label: "HTTP" },
-            { value: "sse", label: "SSE" },
-          ]}
-        />
-        <span className="shrink-0 text-caption tabular-nums text-fg-2">
-          {t("mcpPage.discover.count", { count: filteredEntries.length })}
-        </span>
-        <div className="ms-auto flex items-center gap-2">
+        <div className="ms-auto flex shrink-0 items-center gap-1.5">
           {isRegistry ? (
             <>
-              <Button
-                type="button"
-                variant="neutral"
-                size="compact"
-                disabled={registryResult.isFetching}
-                onClick={submitRegistrySearch}
-              >
-                {t("mcpPage.discover.registrySearchSubmit")}
-              </Button>
               <Button
                 type="button"
                 variant="quiet"
@@ -567,35 +590,86 @@ export function McpDiscoverView({
         </div>
       </div>
 
-      {isRegistry && (
-        <div
-          role="group"
-          aria-label={t("mcpPage.discover.registrySourceAria", {
-            defaultValue: "MCP Registry provider",
-          })}
-          className="flex shrink-0 flex-wrap items-center gap-1.5 px-6 pb-2"
-        >
-          {REGISTRY_SOURCES.map((item) => {
-            const active = registrySource === item.value;
-            return (
-              <button
-                key={item.value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => selectRegistrySource(item.value)}
-                className={cn(
-                  "inline-flex h-7 items-center rounded-full border px-3 text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  active
-                    ? "border-action-border bg-action-soft font-medium text-action-text"
-                    : "border-border bg-surface text-fg-2 hover:bg-subtle hover:text-fg-1",
-                )}
-              >
-                {t(item.labelKey, { defaultValue: item.fallbackLabel })}
-              </button>
-            );
-          })}
-          {attribution && (
-            <span className="ms-auto text-badge text-fg-3">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 px-6 pb-2.5">
+        {isRegistry ? (
+          <div
+            role="group"
+            aria-label={t("mcpPage.discover.registrySourceAria", {
+              defaultValue: "MCP Registry provider",
+            })}
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            {REGISTRY_SOURCES.map((item) => {
+              const active = registrySource === item.value;
+              return (
+                <button
+                  key={item.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => selectRegistrySource(item.value)}
+                  className={cn(
+                    "inline-flex h-7 items-center rounded-full border px-3 text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    active
+                      ? "border-action-border bg-action-soft font-medium text-action-text"
+                      : "border-border bg-surface text-fg-2 hover:bg-subtle hover:text-fg-1",
+                  )}
+                >
+                  {t(item.labelKey, { defaultValue: item.fallbackLabel })}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div
+            role="group"
+            aria-label={t("mcpPage.discover.categoryAria")}
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            {CATEGORIES.map((item) => {
+              const active = category === item;
+              return (
+                <button
+                  key={item}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setCategory(item)}
+                  className={cn(
+                    "inline-flex h-7 items-center rounded-full border px-3 text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    active
+                      ? "border-action-border bg-action-soft font-medium text-action-text"
+                      : "border-border bg-surface text-fg-2 hover:bg-subtle hover:text-fg-1",
+                  )}
+                >
+                  {t(`mcpPage.discover.categories.${item}`)}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <span
+          aria-hidden="true"
+          className="hidden h-4 w-px shrink-0 bg-border sm:inline-block"
+        />
+        <SegmentedControl<TransportFilter>
+          size="sm"
+          aria-label={t("mcpPage.discover.transportAria")}
+          value={transport}
+          onValueChange={setTransport}
+          items={[
+            { value: "all", label: t("mcpPage.discover.transportAll") },
+            { value: "stdio", label: "stdio" },
+            { value: "http", label: "HTTP" },
+            { value: "sse", label: "SSE" },
+          ]}
+        />
+        <div className="ms-auto flex shrink-0 items-center gap-2.5 text-caption tabular-nums text-fg-2">
+          {showResultCount && (
+            <span>
+              {t("mcpPage.discover.count", { count: filteredEntries.length })}
+            </span>
+          )}
+          {isRegistry && attribution && (
+            <span className="text-badge text-fg-3">
               {t("mcpPage.discover.poweredBy", {
                 source: attribution,
                 defaultValue: `Powered by ${attribution}`,
@@ -603,35 +677,7 @@ export function McpDiscoverView({
             </span>
           )}
         </div>
-      )}
-
-      {!isRegistry && (
-        <div
-          role="group"
-          aria-label={t("mcpPage.discover.categoryAria")}
-          className="flex shrink-0 flex-wrap items-center gap-1.5 px-6 pb-2"
-        >
-          {CATEGORIES.map((item) => {
-            const active = category === item;
-            return (
-              <button
-                key={item}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setCategory(item)}
-                className={cn(
-                  "inline-flex h-7 items-center rounded-full border px-3 text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  active
-                    ? "border-action-border bg-action-soft font-medium text-action-text"
-                    : "border-border bg-surface text-fg-2 hover:bg-subtle hover:text-fg-1",
-                )}
-              >
-                {t(`mcpPage.discover.categories.${item}`)}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      </div>
 
       {!isRegistry && tagOptions.length > 0 && (
         <ResourceTagFilterBar
@@ -644,9 +690,18 @@ export function McpDiscoverView({
 
       <div className="flex min-h-0 flex-1 flex-col px-6 pb-5">
         {registryLoading ? (
-          <div className="flex items-center justify-center gap-2 rounded-panel border border-border bg-surface px-6 py-12 text-body text-fg-2">
+          <div
+            className={cn(
+              "flex items-center justify-center gap-2 px-6 py-12 text-body text-fg-2",
+              SURFACE_CARD_CLASS,
+            )}
+          >
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            <span>{t("mcpPage.discover.registryLoading")}</span>
+            <span>
+              {t("mcpPage.discover.registryLoading", {
+                source: activeRegistryLabel,
+              })}
+            </span>
           </div>
         ) : isRegistry &&
           registryResult.isError &&
@@ -658,7 +713,9 @@ export function McpDiscoverView({
             )}
           >
             <span className="text-body text-fg-2">
-              {t("mcpPage.discover.registryError")}
+              {t("mcpPage.discover.registryError", {
+                source: activeRegistryLabel,
+              })}
             </span>
             {registryResult.error && (
               <span className="max-w-[520px] break-words text-caption text-fg-3">
@@ -695,7 +752,9 @@ export function McpDiscoverView({
           >
             <span className="text-body text-fg-2">
               {isRegistry
-                ? t("mcpPage.discover.registryEmpty")
+                ? t("mcpPage.discover.registryEmpty", {
+                    source: activeRegistryLabel,
+                  })
                 : t("mcpPage.discover.empty")}
             </span>
             <Button
@@ -764,7 +823,9 @@ export function McpDiscoverView({
                             )}
                             {entry.fromRegistry && (
                               <Globe
-                                aria-label={t("mcpPage.discover.sourceRegistry")}
+                                aria-label={t(
+                                  "mcpPage.discover.sourceRegistry",
+                                )}
                                 className="h-3.5 w-3.5 shrink-0 text-fg-3"
                               />
                             )}

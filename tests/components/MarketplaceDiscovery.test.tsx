@@ -71,7 +71,9 @@ describe("Multi-source MCP & Skill marketplaces", () => {
           command: "npx",
           args: ["-y", "@amap/amap-maps-mcp-server"],
         },
-        requiredEnv: [{ key: "AMAP_MAPS_API_KEY", secret: true, required: true }],
+        requiredEnv: [
+          { key: "AMAP_MAPS_API_KEY", secret: true, required: true },
+        ],
         needsDetail: false,
         verified: true,
       });
@@ -119,6 +121,97 @@ describe("Multi-source MCP & Skill marketplaces", () => {
     expect(screen.queryByRole("button", { name: "Smithery" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Glama" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Custom v0.1" })).toBeNull();
+  });
+
+  it("hides stale attribution and zero count while switching registry sources and keeps results after refresh", async () => {
+    const user = userEvent.setup();
+    let resolveGithub!: (
+      value: Awaited<ReturnType<typeof mcpApi.searchRegistry>>,
+    ) => void;
+
+    vi.spyOn(mcpApi, "searchRegistry").mockImplementation(
+      async (query, _limit, _force, options) => {
+        if (options?.source === "modelscope") {
+          return {
+            query,
+            source: "modelscope",
+            attribution: "ModelScope",
+            entries: [
+              {
+                id: "amap-maps",
+                registryId: "@amap/amap-maps",
+                name: "Amap Maps",
+                source: "modelscope",
+                description: "Amap MCP server",
+                transport: "stdio",
+                server: { type: "stdio", command: "", args: [] },
+                needsDetail: true,
+                verified: true,
+              },
+            ],
+          };
+        }
+        if (options?.source === "github") {
+          return new Promise((resolve) => {
+            resolveGithub = resolve;
+          });
+        }
+        return {
+          query,
+          source: options?.source ?? "official",
+          entries: [],
+        };
+      },
+    );
+
+    const queryClient = createTestQueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <McpDiscoverView existingServers={{}} onInstall={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByText("mcpPage.discover.sourceRegistry"));
+    await user.click(screen.getByRole("button", { name: "ModelScope" }));
+
+    expect(await screen.findByText("Amap Maps")).toBeInTheDocument();
+    expect(screen.getByText("Powered by ModelScope")).toBeInTheDocument();
+
+    // Refreshing with identical payload must repopulate instead of sticking at 0 items
+    await user.click(screen.getByRole("button", { name: "common.refresh" }));
+    expect(await screen.findByText("Amap Maps")).toBeInTheDocument();
+
+    // Switch to GitHub while its request is still pending
+    await user.click(screen.getByRole("button", { name: "GitHub" }));
+
+    // Stale ModelScope attribution and result count must not show during GitHub loading
+    expect(screen.queryByText("Powered by ModelScope")).toBeNull();
+    expect(screen.queryByText("mcpPage.discover.count")).toBeNull();
+    expect(
+      screen.getByText("mcpPage.discover.registryLoading"),
+    ).toBeInTheDocument();
+
+    // Resolve GitHub request
+    resolveGithub({
+      query: "",
+      source: "github",
+      entries: [
+        {
+          id: "github-mcp",
+          registryId: "github/github-mcp",
+          name: "GitHub MCP",
+          source: "github",
+          description: "Official GitHub MCP server",
+          transport: "http",
+          server: { type: "http", url: "https://api.githubcopilot.com/mcp/" },
+          needsDetail: false,
+          verified: true,
+        },
+      ],
+    });
+
+    expect(await screen.findByText("GitHub MCP")).toBeInTheDocument();
+    expect(screen.queryByText("Powered by ModelScope")).toBeNull();
   });
 
   it("lists recommended official Skill repositories in RepoManagerPanel and adds one on click", async () => {

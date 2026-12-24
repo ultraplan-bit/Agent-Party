@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { AppId } from "@/lib/api";
 import type { GlobalPage } from "@/lib/navigation";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
+import { PageSubHeader } from "@/components/ui/page-sub-header";
 import { PageTabs } from "@/components/ui/page-tabs";
 
 const UnifiedProviderLibraryPage = lazy(
@@ -59,26 +60,26 @@ export function ResourceHubPage({
       <AppPageHeader
         icon={<Layers className="h-[18px] w-[18px]" strokeWidth={1.75} />}
         title={t("nav.resourceHub")}
-        subtitle={
-          <span className="hidden xl:inline">{t("resourceHub.subtitle")}</span>
-        }
-        className="border-border/55"
-        actions={
-          <PageTabs<ResourceTab>
-            aria-label={t("nav.resourceHub")}
-            idPrefix="resource-hub"
-            controls="main-content"
-            value={activeTab}
-            onValueChange={onSelectTab}
-            items={[
-              { value: "providerLibrary", label: t("resourceHub.tabs.providers") },
-              { value: "mcp", label: "MCP" },
-              { value: "skills", label: t("nav.skills") },
-              { value: "prompts", label: t("nav.prompts") },
-            ]}
-          />
-        }
+        subtitle={t("resourceHub.subtitle")}
       />
+      <PageSubHeader>
+        <PageTabs<ResourceTab>
+          aria-label={t("nav.resourceHub")}
+          idPrefix="resource-hub"
+          controls="main-content"
+          value={activeTab}
+          onValueChange={onSelectTab}
+          items={[
+            {
+              value: "providerLibrary",
+              label: t("resourceHub.tabs.providers"),
+            },
+            { value: "mcp", label: "MCP" },
+            { value: "skills", label: t("nav.skills") },
+            { value: "prompts", label: t("nav.prompts") },
+          ]}
+        />
+      </PageSubHeader>
 
       <div id="main-content" className="flex min-h-0 flex-1 flex-col">
         <Suspense
