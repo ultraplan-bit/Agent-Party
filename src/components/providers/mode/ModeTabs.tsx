@@ -228,7 +228,9 @@ export function ModeTabs({
           className="flex min-w-0 shrink items-center empty:hidden"
         />
       )}
-      <div className="flex shrink-0 items-center gap-2">{actions}</div>
+      <div className="flex shrink-0 items-center gap-2 empty:hidden">
+        {actions}
+      </div>
     </div>
   );
 }

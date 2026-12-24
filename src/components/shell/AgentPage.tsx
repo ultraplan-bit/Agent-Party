@@ -10,7 +10,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Layers, MoreHorizontal, Plus } from "lucide-react";
+import { ExternalLink, Layers, MoreHorizontal } from "lucide-react";
 import { settingsApi, type AppId } from "@/lib/api";
 import type { VisibleApps } from "@/types";
 import { KNOWN_APP_TYPES, type AppTypeFilter } from "@/types/usage";
@@ -121,8 +121,7 @@ interface AgentPageProps {
   workspace: Pick<
     ProviderWorkspace,
     "openclawHealthWarnings" | "modeAppId" | "providers" | "closeProviderPanels"
-  > &
-    Partial<Pick<ProviderWorkspace, "openAddProvider" | "currentModeView">>;
+  >;
   navigation: Pick<
     AppNavigation,
     | "openPage"
@@ -209,8 +208,6 @@ export function AgentPage({
     openclawHealthWarnings,
     modeAppId,
     closeProviderPanels,
-    openAddProvider,
-    currentModeView,
   } = workspace;
   const {
     openPage,
@@ -374,21 +371,6 @@ export function AgentPage({
               <HermesMemorySaveButton />
             </Suspense>
           )}
-          {currentView === "providers" &&
-            !selectedProfile &&
-            profileTarget === "global" &&
-            openAddProvider &&
-            !appHas(activeApp, "piFamily") && (
-              <Button
-                type="button"
-                variant="solid"
-                size="regular"
-                onClick={() => openAddProvider(currentModeView)}
-              >
-                <Plus className="h-4 w-4" strokeWidth={1.75} />
-                {t("provider.addProvider")}
-              </Button>
-            )}
           {appMenu}
         </>
       }

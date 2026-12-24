@@ -91,7 +91,9 @@ export function ProviderWorkspaceList({
       searchOpen={providerSearchOpen}
       hideSearchToggle={Object.keys(providers).length >= 4}
       onToggleSearch={() => setProviderSearchOpen((open) => !open)}
-      onCreate={listCallbacks.onCreate}
+      onCreate={
+        appHas(activeApp, "piFamily") ? undefined : listCallbacks.onCreate
+      }
     />
   );
   const { data: residentStatus } = useCpaResidentStatus(!modeAppId);

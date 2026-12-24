@@ -640,13 +640,16 @@ describe("App integration with MSW", () => {
         within(header).getByRole("heading", { name: appName }),
       ).toBeVisible();
       expect(
-        within(header).getByRole("button", { name: "provider.addProvider" }),
-      ).toBeVisible();
+        within(header).queryByRole("button", { name: "provider.addProvider" }),
+      ).toBeNull();
 
       const modeControls = screen.getByRole("group", {
         name: "mode.tabsLabel",
       });
       const toolbar = within(modeControls.parentElement!);
+      expect(
+        toolbar.getByRole("button", { name: "provider.addProvider" }),
+      ).toBeVisible();
       fireEvent.click(
         toolbar.getByRole("button", { name: "provider.searchAriaLabel" }),
       );
@@ -679,8 +682,11 @@ describe("App integration with MSW", () => {
 
       fireEvent.click(screen.getByRole("tab", { name: /^appPage.providers/ }));
       expect(await screen.findByTestId("provider-list")).toBeVisible();
+      const restoredToolbar = within(
+        screen.getByRole("group", { name: "mode.tabsLabel" }).parentElement!,
+      );
       fireEvent.click(
-        within(header).getByRole("button", { name: "provider.addProvider" }),
+        restoredToolbar.getByRole("button", { name: "provider.addProvider" }),
       );
       expect(await screen.findByTestId("add-provider-dialog")).toBeVisible();
     },
