@@ -96,7 +96,10 @@ export function InstalledSkillsView({
   >;
   transfers: Pick<
     SkillTransferActions,
-    "handleOpenImport" | "handleInstallFromZip"
+    | "handleOpenImport"
+    | "handleImportFromFolder"
+    | "handleInstallFromZip"
+    | "handleInstallFromMdFile"
   >;
   children: React.ReactNode;
   viewTabsTrailing: (
@@ -161,7 +164,12 @@ export function InstalledSkillsView({
     updateIds,
     handleCheckUpdates,
   } = writes;
-  const { handleOpenImport, handleInstallFromZip } = transfers;
+  const {
+    handleOpenImport,
+    handleImportFromFolder,
+    handleInstallFromZip,
+    handleInstallFromMdFile,
+  } = transfers;
   const canEnableTagMatched = Boolean(
     agentApp && filteredSkills.some((skill) => !skill.apps[agentApp]),
   );
@@ -202,16 +210,22 @@ export function InstalledSkillsView({
           <ChevronDown className="h-3.5 w-3.5" strokeWidth={2} />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-[220px]">
+      <DropdownMenuContent align="end" className="min-w-[240px]">
         <DropdownMenuItem onSelect={() => setView("discover")}>
           {t("skillsPage.addMenu.discover")}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void handleInstallFromZip()}>
-          {t("skillsPage.addMenu.zip")}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void handleOpenImport()}>
           <span className="flex-1">{t("skillsPage.addMenu.import")}</span>
           {nUnmanaged > 0 && <NeutralBadge>{nUnmanaged}</NeutralBadge>}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void handleImportFromFolder()}>
+          {t("skillsPage.addMenu.folder")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void handleInstallFromZip()}>
+          {t("skillsPage.addMenu.zip")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void handleInstallFromMdFile()}>
+          {t("skillsPage.addMenu.file")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

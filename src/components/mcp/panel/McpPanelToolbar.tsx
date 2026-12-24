@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Activity, Download, Plus, Tag } from "lucide-react";
+import { Activity, Plus, Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Notice, NoticeSlot } from "@/components/ui/notice";
@@ -17,6 +17,7 @@ import { ResourceTagFilterBar } from "@/components/resources/ResourceTagFilterBa
 import { cn } from "@/lib/utils";
 import { MatrixSearch } from "../AppMatrix";
 import { type AppIdWith } from "@/config/appSpecs";
+import { McpImportMenu } from "./McpImportMenu";
 import type { McpPanelState } from "./useMcpPanelState";
 import type { McpPanelActions } from "./useMcpPanelActions";
 export function McpPanelToolbar({
@@ -53,7 +54,14 @@ export function McpPanelToolbar({
   >;
   actions: Pick<
     McpPanelActions,
-    "retryApp" | "handleBulk" | "handleTagBulk" | "openAdd" | "handleImport"
+    | "retryApp"
+    | "handleBulk"
+    | "handleTagBulk"
+    | "openAdd"
+    | "handleImport"
+    | "handleImportFromFile"
+    | "handleImportFromFolder"
+    | "handleScanExternalClients"
   >;
 }) {
   const { t } = useTranslation();
@@ -84,8 +92,16 @@ export function McpPanelToolbar({
     failedApps,
     showList,
   } = state;
-  const { retryApp, handleBulk, handleTagBulk, openAdd, handleImport } =
-    actions;
+  const {
+    retryApp,
+    handleBulk,
+    handleTagBulk,
+    openAdd,
+    handleImport,
+    handleImportFromFile,
+    handleImportFromFolder,
+    handleScanExternalClients,
+  } = actions;
   const effectiveBatchApp = agentApp ?? selectedApp;
   const enabledCountForAgent = agentApp
     ? serverEntries.filter(([, server]) => Boolean(server.apps[agentApp]))
@@ -150,16 +166,15 @@ export function McpPanelToolbar({
                   <Activity className="h-3.5 w-3.5" strokeWidth={2} />
                   {t("mcpPage.checkConnectivity")}
                 </Button>
-                <Button
-                  type="button"
-                  variant="quiet"
+                <McpImportMenu
                   size="compact"
                   disabled={controlsDisabled}
-                  onClick={() => void handleImport()}
-                >
-                  <Download className="h-3.5 w-3.5" strokeWidth={2} />
-                  {t("mcpPage.importFromApps")}
-                </Button>
+                  canImportFromApps={appIds.length > 0}
+                  onImportFromApps={() => void handleImport()}
+                  onImportFromFile={() => void handleImportFromFile()}
+                  onImportFromFolder={() => void handleImportFromFolder()}
+                  onScanExternalClients={() => void handleScanExternalClients()}
+                />
                 <Button
                   type="button"
                   variant="solid"

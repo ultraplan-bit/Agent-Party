@@ -5312,14 +5312,17 @@
       "pasteOverride": "スマート貼り付けで上書き",
       "pasteOverridePlaceholder": "新しい JSON または TOML を貼り付けて接続設定を上書きします（キー名は維持）",
       "pasteOverrideOk": "{{format}} を認識し、下の接続設定を上書きしました",
-      "pasteHelp": "認識できません。対応：単一サーバーのオブジェクト、\"名前\": {…}、{\"mcpServers\": {…}}、Codex の [mcp_servers.名前]、OpenCode の local / remote 形式。",
+      "pasteHelp": "認識できません。単一サーバー、\"名前\": {…}、{\"mcpServers\": {…}}、VS Code {\"servers\": {…}}、Zed {\"context_servers\": {…}}、Codex [mcp_servers.name]、OpenCode local / remote、YAML（JSONC コメント対応）に対応しています。",
       "pasteFormats": {
         "mcpServers": "mcpServers 形式",
         "opencode": "OpenCode 形式",
         "codex": "Codex 形式",
         "codexToml": "Codex の TOML 形式",
         "single": "単一サーバーの設定",
-        "named": "\"名前\": {…} 形式"
+        "named": "\"名前\": {…} 形式",
+        "vscode": "VS Code servers 形式",
+        "zed": "Zed context_servers 形式",
+        "yaml": "YAML 形式"
       },
       "batchTitle": "{{count}} 件のサーバーを認識（{{format}}）",
       "batchClear": "クリアして 1 件ずつ追加",
@@ -5403,7 +5406,8 @@
       "writeToGlobalTarget": "{{app}} の現在のグローバル設定",
       "addToProfiles": "以下のプロファイルにも追加",
       "globalOnlyActiveProfileWarn": "有効なプロファイル「{{profile}}」はリソースを独立管理しています。未選択のままでは一時的にグローバルへ書き込まれ、再適用時に上書きされます。",
-      "profileSyncFailed": "MCP は保存されましたが、次のプロファイルへの同期に失敗しました：{{profiles}}"
+      "profileSyncFailed": "MCP は保存されましたが、次のプロファイルへの同期に失敗しました：{{profiles}}",
+      "loadFromFile": "ファイルから読込"
     },
     "resync": "ここのスイッチで各アプリの設定を書き直す",
     "viewAria": "MCP views",
@@ -5514,6 +5518,31 @@
       "detailLoadedOnInstall": "インストールをクリックすると設定が取得されます。",
       "resolveFailed": "サーバー設定の取得に失敗しました: {{error}}",
       "viewOnGlama": "Glama で表示"
+    },
+    "importMenu": {
+      "trigger": "インポート",
+      "fromFile": "設定ファイルからインポート (.mcp.json / TOML / YAML)",
+      "fromFolder": "プロジェクトフォルダをスキャン (.mcp.json など)",
+      "fromClients": "他のローカルクライアントをスキャン"
+    },
+    "localImport": {
+      "titleFile": "設定ファイルから MCP をインポート",
+      "titleFolder": "フォルダから MCP をインポート",
+      "titleClients": "ローカルクライアントから MCP をインポート",
+      "leadPath": "{{path}}（{{files}} 件のファイルをスキャン）で {{count}} 件の MCP サーバーが見つかりました。",
+      "leadScanned": "{{files}} 件のローカルクライアント設定から {{count}} 件の MCP サーバーが見つかりました。",
+      "searchPlaceholder": "名前・ソース・コマンドを検索",
+      "searchAria": "インポートする MCP を検索",
+      "disabledInSource": "元設定で無効",
+      "warningsTitle": "スキャン通知 ({{count}})",
+      "appsTitle": "インポート後に有効化するアプリ",
+      "appsHint": "未選択の場合はライブラリのみに保存",
+      "submit": "{{count}} 件をインポート",
+      "submitReplace": "{{count}} 件を追加、{{replaced}} 件を上書き",
+      "noServersFound": "このファイルに有効な MCP サーバー設定が見つかりませんでした。",
+      "noServersInFolder": "このフォルダ内に .mcp.json などの MCP 設定ファイルが見つかりませんでした。",
+      "noExternalClientsFound": "Claude Desktop・Cursor・VS Code・Windsurf・Cline・Zed などの設定に MCP は見つかりませんでした。",
+      "partialFailed": "{{added}} 件追加・{{updated}} 件更新・{{failed}} 件失敗"
     }
   },
   "skillsPage": {
@@ -5523,8 +5552,10 @@
     "add": "Skill を追加",
     "addMenu": {
       "discover": "「見つける」で探す",
-      "zip": "ZIP からインストール",
-      "import": "このコンピューターから取り込む"
+      "zip": "アーカイブからインストール (ZIP / .skill / tar.gz)",
+      "import": "このコンピューターから取り込む",
+      "folder": "ローカルフォルダからインポート",
+      "file": "SKILL.md ファイルからインポート"
     },
     "moreMenu": {
       "restore": "バックアップから復元",
@@ -5693,7 +5724,8 @@
       "appsTitle": "取り込み後に有効にするアプリ",
       "appsHelpTitle": "既定でチェックされるアプリ",
       "appsHelp": "「見つかった場所」のアプリは既定でチェックされ、そこで見つかった Skill だけを有効にします。追加でチェックしたアプリでは取り込むすべての Skill を有効にします。Pi はフォルダーで判定するためここにはありません。",
-      "submit": "{{count}} 件を取り込む"
+      "submit": "{{count}} 件を取り込む",
+      "browseFolder": "別のフォルダをスキャン…"
     },
     "restore": {
       "lead": "バックアップを選ぶとファイルを復元してリストに戻し、{{apps}} で有効にします（「見つける」の「インストール先」で決まります）。",
@@ -5718,6 +5750,13 @@
       "uninstallNote": "Files are already missing for {{count}} of them: only their records are removed, and actual files in app folders are kept.",
       "confirmButton": "Remove records",
       "listAria": "Records to remove"
+    },
+    "localImport": {
+      "title": "ローカルフォルダから Skills をインポート",
+      "lead": "{{path}} で {{count}} 件の Skill が見つかりました。",
+      "noneFound": "このフォルダに SKILL.md を含むスキルディレクトリは見つかりませんでした。",
+      "submitReplace": "{{count}} 件を追加、{{replaced}} 件を上書き",
+      "partialFailed": "{{installed}} 件インポート、{{failed}} 件失敗"
     }
   },
   "pluginsPage": {

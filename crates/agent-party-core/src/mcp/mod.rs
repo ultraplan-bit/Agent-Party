@@ -20,6 +20,7 @@ mod gemini;
 mod grokbuild;
 mod hermes;
 mod json_file;
+pub mod local_import;
 pub(crate) mod omp;
 mod opencode;
 pub(crate) mod validation;

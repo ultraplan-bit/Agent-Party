@@ -9,6 +9,7 @@ import {
   useAllMcpServers,
   useBulkToggleMcpApp,
   useDeleteMcpServer,
+  useImportLocalMcpEntries,
   useImportMcpFromApps,
   useResyncMcpToApps,
   useToggleMcpApp,
@@ -27,6 +28,7 @@ import {
   WriteFailure,
   UnifiedMcpPanelProps,
   ImportReport,
+  LocalMcpImportSession,
 } from "./mcpPanelState";
 export function useMcpPanelState({
   agentApp,
@@ -48,6 +50,9 @@ export function useMcpPanelState({
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
   const [importFilesOpen, setImportFilesOpen] = useState(false);
+  const [localImport, setLocalImport] = useState<LocalMcpImportSession | null>(
+    null,
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [usageId, setUsageId] = useState<string | null>(null);
@@ -89,6 +94,7 @@ export function useMcpPanelState({
   const bulkToggleAppMutation = useBulkToggleMcpApp();
   const deleteServerMutation = useDeleteMcpServer();
   const importMutation = useImportMcpFromApps();
+  const importLocalMutation = useImportLocalMcpEntries();
   const resyncMutation = useResyncMcpToApps();
   const updateTagsMutation = useUpdateMcpTags();
 
@@ -97,12 +103,14 @@ export function useMcpPanelState({
     bulkToggleAppMutation.isPending ||
     deleteServerMutation.isPending ||
     importMutation.isPending ||
+    importLocalMutation.isPending ||
     resyncMutation.isPending ||
     updateTagsMutation.isPending;
   const dialogOpen =
     drawer !== null ||
     deleteId !== null ||
     importReport !== null ||
+    localImport !== null ||
     usageId !== null ||
     editingTagsId !== null ||
     batchTagsOpen;
@@ -122,6 +130,7 @@ export function useMcpPanelState({
     editorSaving ||
     deleteId !== null ||
     importReport !== null ||
+    localImport !== null ||
     usageId !== null ||
     editingTagsId !== null ||
     batchTagsOpen;
@@ -242,6 +251,8 @@ export function useMcpPanelState({
     setImportReport,
     importFilesOpen,
     setImportFilesOpen,
+    localImport,
+    setLocalImport,
     searchQuery,
     setSearchQuery,
     tagOptions,
@@ -280,6 +291,7 @@ export function useMcpPanelState({
     bulkToggleAppMutation,
     deleteServerMutation,
     importMutation,
+    importLocalMutation,
     resyncMutation,
     updateTagsMutation,
     mutationPending,

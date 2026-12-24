@@ -7,6 +7,7 @@ import { ResourceTagsDialog } from "@/components/resources/ResourceTagsDialog";
 import { BatchResourceTagsDialog } from "@/components/resources/BatchResourceTagsDialog";
 import { V7ConfirmDialog } from "@/components/mcp/formBits";
 import { SkillImportDialog } from "../SkillImportDialog";
+import { SkillLocalImportDialog } from "../SkillLocalImportDialog";
 import { SkillRestoreDialog } from "../SkillRestoreDialog";
 import { SkillsStorageSheet } from "../SkillsStorageSheet";
 import { BACKUP_DIR, failKey } from "./types";
@@ -22,6 +23,7 @@ export function SkillsPanelDialogs({
   state: Pick<
     SkillsPanelState,
     | "appIds"
+    | "libraryOnly"
     | "targets"
     | "setUsageId"
     | "tagOptions"
@@ -36,6 +38,8 @@ export function SkillsPanelDialogs({
     | "setConfirm"
     | "importOpen"
     | "setImportOpen"
+    | "localFolderImport"
+    | "setLocalFolderImport"
     | "restoreOpen"
     | "setRestoreOpen"
     | "storageOpen"
@@ -52,6 +56,7 @@ export function SkillsPanelDialogs({
     | "restoreBackupMutation"
     | "unmanagedSkills"
     | "importMutation"
+    | "importLocalPathsMutation"
     | "isCheckingUpdates"
     | "mutationPending"
     | "names"
@@ -75,6 +80,8 @@ export function SkillsPanelDialogs({
   transfers: Pick<
     SkillTransferActions,
     | "handleImport"
+    | "handleImportFromFolder"
+    | "handleConfirmLocalFolderImport"
     | "handleRestoreFromBackup"
     | "confirmDeleteBackup"
     | "openDocs"
@@ -83,6 +90,7 @@ export function SkillsPanelDialogs({
   const { t } = useTranslation();
   const {
     appIds,
+    libraryOnly,
     targets,
     setUsageId,
     tagOptions,
@@ -97,6 +105,8 @@ export function SkillsPanelDialogs({
     setConfirm,
     importOpen,
     setImportOpen,
+    localFolderImport,
+    setLocalFolderImport,
     restoreOpen,
     setRestoreOpen,
     storageOpen,
@@ -113,6 +123,7 @@ export function SkillsPanelDialogs({
     restoreBackupMutation,
     unmanagedSkills,
     importMutation,
+    importLocalPathsMutation,
     isCheckingUpdates,
     mutationPending,
     names,
@@ -134,6 +145,8 @@ export function SkillsPanelDialogs({
   } = writes;
   const {
     handleImport,
+    handleImportFromFolder,
+    handleConfirmLocalFolderImport,
     handleRestoreFromBackup,
     confirmDeleteBackup,
     openDocs,
@@ -273,9 +286,24 @@ export function SkillsPanelDialogs({
         <SkillImportDialog
           skills={unmanagedSkills}
           visibleAppIds={appIds}
+          libraryOnly={libraryOnly}
           isImporting={importMutation.isPending}
           onImport={(imports) => void handleImport(imports)}
+          onBrowseFolder={() => void handleImportFromFolder(true)}
           onClose={() => setImportOpen(false)}
+        />
+      )}
+
+      {localFolderImport && (
+        <SkillLocalImportDialog
+          folderPath={localFolderImport.folderPath}
+          skills={localFolderImport.skills}
+          visibleAppIds={appIds}
+          defaultApps={targets}
+          libraryOnly={libraryOnly}
+          isImporting={importLocalPathsMutation.isPending}
+          onImport={(items) => void handleConfirmLocalFolderImport(items)}
+          onClose={() => setLocalFolderImport(null)}
         />
       )}
 

@@ -437,7 +437,7 @@ pub async fn delete_skill_repo_token(
         .map_err(|e| e.to_string())
 }
 
-/// 从 ZIP 文件安装 Skills；目录名已被占用的如实列在 `skipped` 里（#3749）
+/// 从归档文件（ZIP / .skill / .tar.gz / .tgz）安装 Skills；目录名已被占用的如实列在 `skipped` 里（#3749）
 #[tauri::command]
 pub async fn install_skills_from_zip(
     file_path: String,
@@ -448,6 +448,47 @@ pub async fn install_skills_from_zip(
     run_db_task(&app_state, move |state| {
         let path = std::path::Path::new(&file_path);
         SkillService::install_from_zip(&state.db, path, app_type.as_ref())
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// 扫描用户选择的本地文件夹（单个 Skill 目录、Agent Skills 目录或包含 .claude/skills 等的项目目录）
+#[tauri::command]
+pub async fn scan_local_skills_folder(
+    folder_path: String,
+    app_state: State<'_, AppState>,
+) -> Result<Vec<crate::services::skill::LocalScannedSkill>, String> {
+    run_db_task(&app_state, move |state| {
+        let path = std::path::Path::new(&folder_path);
+        SkillService::scan_local_folder(&state.db, path).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// 从扫描出的本地 Skill 文件夹路径批量导入 Skills
+#[tauri::command]
+pub async fn import_skills_from_local_paths(
+    items: Vec<crate::services::skill::LocalSkillImportItem>,
+    app_state: State<'_, AppState>,
+) -> Result<crate::services::skill::LocalSkillImportResult, String> {
+    run_db_task(&app_state, move |state| {
+        SkillService::import_from_local_paths(&state.db, items).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// 从单个本地 SKILL.md / .md 文件安装 Skill
+#[tauri::command]
+pub async fn install_skill_from_md_file(
+    file_path: String,
+    current_app: Option<String>,
+    app_state: State<'_, AppState>,
+) -> Result<ZipInstallResult, String> {
+    let app_type = current_app.as_deref().map(parse_app_type).transpose()?;
+    run_db_task(&app_state, move |state| {
+        let path = std::path::Path::new(&file_path);
+        SkillService::install_from_md_file(&state.db, path, app_type.as_ref())
             .map_err(|e| e.to_string())
     })
     .await

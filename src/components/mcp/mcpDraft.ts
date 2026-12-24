@@ -1,4 +1,5 @@
 import { parse as parseToml } from "smol-toml";
+import { parse as parseYaml } from "yaml";
 import type { McpServerSpec } from "@/types";
 import { normalizeTomlText } from "@/utils/textNormalization";
 
@@ -139,7 +140,7 @@ export function secretCountOf(conn: McpDraftConnection): number {
   return rows.filter((row) => row.key.trim()).length;
 }
 
-// ─── 写法归一（OpenCode local/remote、streamable-http、http_headers） ─────────
+// ─── 写法归一（OpenCode local/remote、Zed command.path、streamable-http、http_headers） ───
 function fromOpenCode(value: Record<string, unknown>): McpServerSpec {
   if (
     value.type === "remote" ||
@@ -167,6 +168,21 @@ function fromOpenCode(value: Record<string, unknown>): McpServerSpec {
 }
 
 export function normalizeSpec(value: Record<string, unknown>): McpServerSpec {
+  // Zed context_servers: { command: { path, args, env } }
+  if (isObject(value.command) && typeof value.command.path === "string") {
+    const cmdPath = value.command.path;
+    const cmdObj = value.command;
+    const spec: McpServerSpec = { type: "stdio", command: cmdPath };
+    if (Array.isArray(cmdObj.args) && cmdObj.args.length > 0) {
+      spec.args = cmdObj.args.map(String);
+    }
+    if (isObject(cmdObj.env)) {
+      spec.env = Object.fromEntries(
+        Object.entries(cmdObj.env).map(([k, v]) => [k, v == null ? "" : String(v)]),
+      );
+    }
+    return spec;
+  }
   if (
     Array.isArray(value.command) ||
     value.type === "local" ||
@@ -175,9 +191,23 @@ export function normalizeSpec(value: Record<string, unknown>): McpServerSpec {
     return fromOpenCode(value);
   }
   const spec = JSON.parse(JSON.stringify(value)) as McpServerSpec;
-  const rawType = String(spec.type ?? "");
-  if (rawType === "streamable-http" || rawType === "streamableHttp") {
+  if (!spec.url && typeof spec.serverUrl === "string") {
+    spec.url = spec.serverUrl;
+    delete spec.serverUrl;
+  } else if (!spec.url && typeof spec.server_url === "string") {
+    spec.url = spec.server_url;
+    delete spec.server_url;
+  }
+  const rawType = String(spec.type ?? spec.transport ?? "");
+  if ("transport" in spec) delete spec.transport;
+  if (
+    rawType === "streamable-http" ||
+    rawType === "streamableHttp" ||
+    rawType === "streamable_http"
+  ) {
     spec.type = "http";
+  } else if (rawType && !spec.type) {
+    spec.type = rawType as McpServerSpec["type"];
   }
   if (!spec.type) {
     spec.type =
@@ -187,6 +217,12 @@ export function normalizeSpec(value: Record<string, unknown>): McpServerSpec {
     spec.headers = spec.http_headers as Record<string, string>;
     delete spec.http_headers;
   }
+  if (isObject(spec.environment) && !spec.env) {
+    spec.env = spec.environment as Record<string, string>;
+    delete spec.environment;
+  }
+  delete spec.enabled;
+  delete spec.disabled;
   return spec;
 }
 
@@ -195,25 +231,102 @@ function looksLikeSpec(value: unknown): value is Record<string, unknown> {
     isObject(value) &&
     (typeof value.command === "string" ||
       Array.isArray(value.command) ||
-      typeof value.url === "string")
+      (isObject(value.command) && typeof value.command.path === "string") ||
+      typeof value.url === "string" ||
+      typeof value.serverUrl === "string" ||
+      typeof value.server_url === "string")
   );
 }
 
 function entriesOf(map: Record<string, unknown>) {
   return Object.entries(map)
-    .filter(([, value]) => isObject(value))
+    .filter(([, value]) => isObject(value) && looksLikeSpec(value))
     .map(([name, value]) => ({
       name,
       spec: normalizeSpec(value as Record<string, unknown>),
     }));
 }
 
+/**
+ * Strip `//` line comments, `/* ... *\/` block comments, and trailing commas
+ * outside JSON strings so JSONC snippets (VS Code / Cursor / Zed / OpenCode)
+ * parse cleanly without corrupting URLs inside string literals.
+ */
+function stripJsonc(input: string): string {
+  let out = "";
+  let inString = false;
+  let escape = false;
+  let i = 0;
+  while (i < input.length) {
+    const ch = input[i];
+    const next = input[i + 1];
+    if (inString) {
+      out += ch;
+      if (escape) escape = false;
+      else if (ch === "\\") escape = true;
+      else if (ch === '"') inString = false;
+      i += 1;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < input.length && input[i] !== "\n") i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < input.length && !(input[i] === "*" && input[i + 1] === "/")) {
+        i += 1;
+      }
+      i += 2;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  // Remove trailing commas before `}` or `]` outside strings
+  let cleaned = "";
+  inString = false;
+  escape = false;
+  for (let j = 0; j < out.length; j += 1) {
+    const ch = out[j];
+    if (inString) {
+      cleaned += ch;
+      if (escape) escape = false;
+      else if (ch === "\\") escape = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      cleaned += ch;
+      continue;
+    }
+    if (ch === ",") {
+      let k = j + 1;
+      while (k < out.length && /\s/.test(out[k])) k += 1;
+      if (out[k] === "}" || out[k] === "]") continue;
+    }
+    cleaned += ch;
+  }
+  return cleaned;
+}
+
 // ─── 粘贴识别 ────────────────────────────────────────────────────────────
 export type PasteFormat =
   | "mcpServers"
+  | "vscode"
   | "opencode"
+  | "zed"
   | "codex"
   | "codexToml"
+  | "yaml"
   | "single"
   | "named";
 
@@ -227,31 +340,46 @@ export type PasteResult =
   | { ok: true; format: PasteFormat; items: PastedServer[] }
   | { ok: false };
 
-function recognizeObject(obj: Record<string, unknown>): PasteResult {
+function recognizeObject(
+  obj: Record<string, unknown>,
+  formatOverride?: PasteFormat,
+): PasteResult {
   let items: PastedServer[] | null = null;
-  let format: PasteFormat = "single";
+  let format: PasteFormat = formatOverride ?? "single";
   if (isObject(obj.mcpServers)) {
     items = entriesOf(obj.mcpServers);
-    format = "mcpServers";
+    format = formatOverride ?? "mcpServers";
+  } else if (isObject(obj.servers)) {
+    items = entriesOf(obj.servers);
+    format = formatOverride ?? "vscode";
+  } else if (isObject(obj.context_servers)) {
+    items = entriesOf(obj.context_servers);
+    format = formatOverride ?? "zed";
   } else if (isObject(obj.mcp)) {
-    items = Object.entries(obj.mcp)
-      .filter(([, value]) => isObject(value))
-      .map(([name, value]) => ({
-        name,
-        spec: fromOpenCode(value as Record<string, unknown>),
-      }));
-    format = "opencode";
+    const mcpObj = obj.mcp;
+    if (isObject(mcpObj.servers)) {
+      items = entriesOf(mcpObj.servers);
+      format = formatOverride ?? "mcpServers";
+    } else {
+      items = Object.entries(mcpObj)
+        .filter(([, value]) => isObject(value))
+        .map(([name, value]) => ({
+          name,
+          spec: fromOpenCode(value as Record<string, unknown>),
+        }));
+      format = formatOverride ?? "opencode";
+    }
   } else if (isObject(obj.mcp_servers)) {
     items = entriesOf(obj.mcp_servers);
-    format = "codex";
+    format = formatOverride ?? "codex";
   } else if (looksLikeSpec(obj)) {
     items = [{ name: "", spec: normalizeSpec(obj) }];
-    format = "single";
+    format = formatOverride ?? "single";
   } else {
     const keys = Object.keys(obj);
     if (keys.length && keys.every((key) => looksLikeSpec(obj[key]))) {
       items = entriesOf(obj);
-      format = "named";
+      format = formatOverride ?? "named";
     }
   }
   if (!items || items.length === 0) return { ok: false };
@@ -260,18 +388,27 @@ function recognizeObject(obj: Record<string, unknown>): PasteResult {
 
 /**
  * 识别粘贴进来的 MCP 配置：单个服务器对象、"名称": {…}、{"mcpServers": {…}}、
- * Codex 的 [mcp_servers.名称]（TOML）或 mcp_servers（JSON）、OpenCode 的 mcp.local / remote。
- * 空文本返回 null。
+ * VS Code {"servers": {…}}、Zed {"context_servers": {…}}、
+ * Codex 的 [mcp_servers.名称]（TOML）或 mcp_servers（JSON）、
+ * OpenCode 的 mcp.local / remote、以及 YAML 格式（Hermes 等）。
+ * 支持 JSONC 注释与尾逗号。空文本返回 null。
  */
 export function recognizePaste(text: string): PasteResult | null {
   const trimmed = text.trim();
   if (!trimmed) return null;
 
-  if (/^\s*\[mcp_servers\./m.test(trimmed)) {
+  if (/^\s*\[mcp(?:_servers|\.servers)\./m.test(trimmed)) {
     try {
-      const parsed = parseToml(normalizeTomlText(trimmed));
-      const servers = (parsed as Record<string, unknown>).mcp_servers;
-      if (!isObject(servers)) return { ok: false };
+      const parsed = parseToml(normalizeTomlText(trimmed)) as Record<
+        string,
+        unknown
+      >;
+      const servers = isObject(parsed.mcp_servers)
+        ? parsed.mcp_servers
+        : isObject(parsed.mcp) && isObject(parsed.mcp.servers)
+          ? parsed.mcp.servers
+          : null;
+      if (!servers) return { ok: false };
       const items = entriesOf(servers);
       return items.length
         ? { ok: true, format: "codexToml", items }
@@ -282,17 +419,33 @@ export function recognizePaste(text: string): PasteResult | null {
   }
 
   let parsed: unknown = null;
+  const jsonCandidate = stripJsonc(trimmed).trim();
   try {
-    parsed = JSON.parse(trimmed);
+    parsed = JSON.parse(jsonCandidate);
   } catch {
     try {
-      parsed = JSON.parse(`{${trimmed.replace(/,\s*$/, "")}}`);
+      parsed = JSON.parse(`{${jsonCandidate.replace(/,\s*$/, "")}}`);
     } catch {
       parsed = null;
     }
   }
-  if (!isObject(parsed)) return { ok: false };
-  return recognizeObject(parsed);
+  if (isObject(parsed)) {
+    return recognizeObject(parsed);
+  }
+
+  // Fallback: YAML (Hermes config.yaml or standalone YAML MCP config)
+  if (trimmed.includes(":")) {
+    try {
+      const yamlParsed: unknown = parseYaml(trimmed);
+      if (isObject(yamlParsed)) {
+        return recognizeObject(yamlParsed, "yaml");
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  return { ok: false };
 }
 
 // ─── JSON 页签的文字 → spec ─────────────────────────────────────────────

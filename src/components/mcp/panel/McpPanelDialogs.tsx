@@ -10,6 +10,7 @@ import { BatchResourceTagsDialog } from "@/components/resources/BatchResourceTag
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { settingsApi } from "@/lib/api";
 import McpFormModal from "../McpFormModal";
+import { McpLocalImportDialog } from "../McpLocalImportDialog";
 import { ompDiscoveryColumnNote } from "../AppMatrix";
 import { DisclosureButton, V7ConfirmDialog, V7Dialog } from "../formBits";
 import { IMPORT_SOURCE_FILES, failKey } from "./mcpPanelState";
@@ -32,6 +33,9 @@ export function McpPanelDialogs({
     | "setImportReport"
     | "importFilesOpen"
     | "setImportFilesOpen"
+    | "localImport"
+    | "setLocalImport"
+    | "importLocalMutation"
     | "usageId"
     | "setUsageId"
     | "editingTagsServer"
@@ -56,6 +60,7 @@ export function McpPanelDialogs({
     | "confirmDelete"
     | "handleSaveMcpTags"
     | "handleBatchUpdateMcpTags"
+    | "handleConfirmLocalImport"
   >;
 }) {
   const { t } = useTranslation();
@@ -71,6 +76,9 @@ export function McpPanelDialogs({
     setImportReport,
     importFilesOpen,
     setImportFilesOpen,
+    localImport,
+    setLocalImport,
+    importLocalMutation,
     usageId,
     setUsageId,
     editingTagsServer,
@@ -94,6 +102,7 @@ export function McpPanelDialogs({
     confirmDelete,
     handleSaveMcpTags,
     handleBatchUpdateMcpTags,
+    handleConfirmLocalImport,
   } = actions;
   return (
     <>
@@ -217,6 +226,20 @@ export function McpPanelDialogs({
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeleteId(null)}
       />
+
+      {localImport && (
+        <McpLocalImportDialog
+          origin={localImport.origin}
+          scan={localImport.scan}
+          sourcePath={localImport.sourcePath}
+          visibleAppIds={appIds}
+          defaultEnabledApps={agentApp ? [agentApp] : []}
+          libraryOnly={libraryOnly}
+          isImporting={importLocalMutation.isPending}
+          onImport={(items, apps) => void handleConfirmLocalImport(items, apps)}
+          onClose={() => setLocalImport(null)}
+        />
+      )}
 
       <V7Dialog
         open={importReport !== null}

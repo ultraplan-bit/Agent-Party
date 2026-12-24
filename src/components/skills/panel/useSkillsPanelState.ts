@@ -9,6 +9,8 @@ import {
   useCheckSkillUpdates,
   useDeleteSkillBackup,
   useImportSkillsFromApps,
+  useImportSkillsFromLocalPaths,
+  useInstallSkillFromMdFile,
   useInstallSkillsFromZip,
   useInstalledSkills,
   useMissingSkills,
@@ -22,6 +24,7 @@ import {
   useUpdateSkill,
   useUpdateSkillTags,
 } from "@/hooks/useSkills";
+import type { LocalScannedSkill } from "@/lib/api/skills";
 import {
   collectTagCounts,
   matchesSelectedTags,
@@ -101,6 +104,10 @@ export function useSkillsPanelState({
   const [fails, setFails] = useState<Record<string, WriteFailure>>({});
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [localFolderImport, setLocalFolderImport] = useState<{
+    folderPath: string;
+    skills: LocalScannedSkill[];
+  } | null>(null);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [storageOpen, setStorageOpen] = useState(false);
   const [repoManagerOpen, setRepoManagerOpen] = useState(false);
@@ -149,7 +156,9 @@ export function useSkillsPanelState({
   const { data: unmanagedSkills, refetch: scanUnmanaged } =
     useScanUnmanagedSkills({ enabled: true });
   const importMutation = useImportSkillsFromApps();
+  const importLocalPathsMutation = useImportSkillsFromLocalPaths();
   const installFromZipMutation = useInstallSkillsFromZip();
+  const installFromMdMutation = useInstallSkillFromMdFile();
   const {
     data: updateCheck,
     refetch: checkUpdates,
@@ -174,12 +183,15 @@ export function useSkillsPanelState({
     removeMissingMutation.isPending ||
     restoreBackupMutation.isPending ||
     importMutation.isPending ||
+    importLocalPathsMutation.isPending ||
     installFromZipMutation.isPending ||
+    installFromMdMutation.isPending ||
     updateSkillMutation.isPending ||
     updateTagsMutation.isPending ||
     isUpdatingMany;
   const dialogOpen =
     importOpen ||
+    localFolderImport !== null ||
     restoreOpen ||
     confirm !== null ||
     repoManagerOpen ||
@@ -479,6 +491,8 @@ export function useSkillsPanelState({
     setConfirm,
     importOpen,
     setImportOpen,
+    localFolderImport,
+    setLocalFolderImport,
     restoreOpen,
     setRestoreOpen,
     storageOpen,
@@ -516,7 +530,9 @@ export function useSkillsPanelState({
     unmanagedSkills,
     scanUnmanaged,
     importMutation,
+    importLocalPathsMutation,
     installFromZipMutation,
+    installFromMdMutation,
     updateCheck,
     checkUpdates,
     isCheckingUpdates,

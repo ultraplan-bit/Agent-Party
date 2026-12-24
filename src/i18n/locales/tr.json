@@ -5241,14 +5241,17 @@
       "pasteOverride": "Akıllı yapıştırma ile üzerine yaz",
       "pasteOverridePlaceholder": "Aşağıdaki bağlantı ayarlarının üzerine yazmak için yeni bir JSON veya TOML yapıştırın (anahtar korunur)",
       "pasteOverrideOk": "{{format}} tanındı ve aşağıdaki bağlantı ayarları güncellendi",
-      "pasteHelp": "Biçim tanınamadı. Desteklenenler: tek bir sunucu nesnesi, \"name\": {…}, {\"mcpServers\": {…}}, Codex için [mcp_servers.name] ve OpenCode için local / remote biçimi.",
+      "pasteHelp": "Tanınamadı. Desteklenenler: tek sunucu nesnesi, \"ad\": {…}, {\"mcpServers\": {…}}, VS Code {\"servers\": {…}}, Zed {\"context_servers\": {…}}, Codex [mcp_servers.name], OpenCode local / remote ve YAML (JSONC yorumları desteklenir).",
       "pasteFormats": {
         "mcpServers": "mcpServers biçimi",
         "opencode": "OpenCode biçimi",
         "codex": "Codex biçimi",
         "codexToml": "Codex TOML biçimi",
         "single": "tek bir sunucu yapılandırması",
-        "named": "\"ad\": {…} biçimi"
+        "named": "\"ad\": {…} biçimi",
+        "vscode": "VS Code servers biçimi",
+        "zed": "Zed context_servers biçimi",
+        "yaml": "YAML biçimi"
       },
       "batchTitle": "{{count}} sunucuları bulundu ({{format}})",
       "batchClear": "Temizleyin ve birer birer ekleyin",
@@ -5332,7 +5335,8 @@
       "writeToGlobalTarget": "{{app}} mevcut genel yapılandırma",
       "addToProfiles": "Şu profillere de ekle",
       "globalOnlyActiveProfileWarn": "Etkin profil \"{{profile}}\" kaynakları bağımsız yönetir; seçilmezse profil yeniden uygulanana kadar yalnızca geçici olarak genel yapılandırmaya yazılır.",
-      "profileSyncFailed": "MCP kaydedildi ancak şu profillerle eşitlenemedi: {{profiles}}"
+      "profileSyncFailed": "MCP kaydedildi ancak şu profillerle eşitlenemedi: {{profiles}}",
+      "loadFromFile": "Dosyadan yükle"
     },
     "resync": "Bu anahtarlardan her uygulamanın yapılandırmasını yeniden yazın",
     "viewAria": "MCP views",
@@ -5443,6 +5447,31 @@
       "detailLoadedOnInstall": "Configuration will be fetched when you click Install.",
       "resolveFailed": "Failed to fetch server configuration: {{error}}",
       "viewOnGlama": "View on Glama"
+    },
+    "importMenu": {
+      "trigger": "İçe Aktar",
+      "fromFile": "Yapılandırma dosyasından (.mcp.json / TOML / YAML)",
+      "fromFolder": "Proje klasörünü tara (.mcp.json vb.)",
+      "fromClients": "Diğer yerel istemcileri tara"
+    },
+    "localImport": {
+      "titleFile": "Yapılandırma dosyasından MCP içe aktar",
+      "titleFolder": "Klasörden MCP içe aktar",
+      "titleClients": "Yerel istemcilerden MCP içe aktar",
+      "leadPath": "{{path}} konumunda {{count}} MCP sunucusu bulundu ({{files}} dosya tarandı).",
+      "leadScanned": "{{files}} yerel istemci yapılandırmasında {{count}} MCP sunucusu bulundu.",
+      "searchPlaceholder": "Ad, kaynak veya komut ara",
+      "searchAria": "İçe aktarılacak MCP sunucularını ara",
+      "disabledInSource": "Kaynakta devre dışı",
+      "warningsTitle": "Tarama uyarıları ({{count}})",
+      "appsTitle": "İçe aktarma sonrası uygulamalarda etkinleştir",
+      "appsHint": "Yalnızca paylaşılan kütüphaneye kaydetmek için boş bırakın",
+      "submit": "{{count}} öğeyi içe aktar",
+      "submitReplace": "{{count}} ekle, {{replaced}} üzerine yaz",
+      "noServersFound": "Bu dosyada geçerli MCP sunucu yapılandırması bulunamadı.",
+      "noServersInFolder": "Bu klasörde .mcp.json gibi MCP yapılandırma dosyaları bulunamadı.",
+      "noExternalClientsFound": "Claude Desktop, Cursor, VS Code, Windsurf, Cline, Zed veya diğer yerel istemcilerde MCP yapılandırması bulunamadı.",
+      "partialFailed": "{{added}} eklendi, {{updated}} güncellendi, {{failed}} başarısız"
     }
   },
   "skillsPage": {
@@ -5452,8 +5481,10 @@
     "add": "Beceri Ekle",
     "addMenu": {
       "discover": "Keşfet'te Göz Atın",
-      "zip": "ZIP'ten yükle",
-      "import": "Bu bilgisayardan içe aktar"
+      "zip": "Arşivden yükle (ZIP / .skill / tar.gz)",
+      "import": "Bu bilgisayardan içe aktar",
+      "folder": "Yerel klasörden içe aktar",
+      "file": "SKILL.md dosyasından içe aktar"
     },
     "moreMenu": {
       "restore": "Yedeklemeden geri yükle",
@@ -5622,7 +5653,8 @@
       "appsTitle": "İçe aktardıktan sonra bu uygulamalarda etkinleştirin",
       "appsHelpTitle": "Varsayılan olarak hangi uygulamalar işaretlenir",
       "appsHelp": "\"Bulundu\" altında listelenen uygulamalar işaretlenir ve yalnızca orada bulunan Becerileri etkinleştirir; işaretlediğiniz herhangi bir uygulama, içe aktarılan her Beceriyi etkinleştirir. Pi, klasörüne göre belirlendiğinden listelenmez.",
-      "submit": "{{count}}'yi içe aktar"
+      "submit": "{{count}}'yi içe aktar",
+      "browseFolder": "Başka klasör tara…"
     },
     "restore": {
       "lead": "Dosyalarını geri yüklemek için bir yedek seçin ve onu {{apps}}'de etkinleştirilen listeye geri ekleyin (Keşfet'te \"Yükle\" ile ayarlanır).",
@@ -5647,6 +5679,13 @@
       "uninstallNote": "Files are already missing for {{count}} of them: only their records are removed, and actual files in app folders are kept.",
       "confirmButton": "Remove records",
       "listAria": "Records to remove"
+    },
+    "localImport": {
+      "title": "Yerel klasörden Skills içe aktar",
+      "lead": "{{path}} konumunda {{count}} Skill bulundu.",
+      "noneFound": "Bu dizinde SKILL.md içeren Skill klasörü bulunamadı.",
+      "submitReplace": "{{count}} ekle, {{replaced}} üzerine yaz",
+      "partialFailed": "{{installed}} içe aktarıldı, {{failed}} başarısız"
     }
   },
   "pluginsPage": {

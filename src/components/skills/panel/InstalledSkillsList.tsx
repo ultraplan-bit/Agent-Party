@@ -54,7 +54,11 @@ export function InstalledSkillsList({
   writes: Pick<SkillWriteActions, "updateIds" | "writeOne" | "askUninstall">;
   transfers: Pick<
     SkillTransferActions,
-    "handleOpenImport" | "openDocs" | "copyName" | "openDirectory"
+    | "handleOpenImport"
+    | "handleImportFromFolder"
+    | "openDocs"
+    | "copyName"
+    | "openDirectory"
   >;
 }) {
   const { t } = useTranslation();
@@ -95,7 +99,13 @@ export function InstalledSkillsList({
     nUnmanaged,
   } = state;
   const { updateIds, writeOne, askUninstall } = writes;
-  const { handleOpenImport, openDocs, copyName, openDirectory } = transfers;
+  const {
+    handleOpenImport,
+    handleImportFromFolder,
+    openDocs,
+    copyName,
+    openDirectory,
+  } = transfers;
   if (isLoading) {
     return <ListSkeleton rows={4} label={t("skills.loading")} />;
   }
@@ -143,6 +153,15 @@ export function InstalledSkillsList({
             {nUnmanaged
               ? t("skillsPage.importCount", { count: nUnmanaged })
               : t("skillsPage.addMenu.import")}
+          </Button>
+          <Button
+            type="button"
+            variant="neutral"
+            size="regular"
+            disabled={controlsDisabled}
+            onClick={() => void handleImportFromFolder()}
+          >
+            {t("skillsPage.addMenu.folder")}
           </Button>
         </div>
       </div>

@@ -43,6 +43,7 @@ vi.mock("@/hooks/useMcp", () => ({
   }),
   useDeleteMcpServer: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useImportMcpFromApps: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useImportLocalMcpEntries: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useResyncMcpToApps: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useUpdateMcpTags: () => ({
     mutateAsync: mocks.updateTags,

@@ -115,6 +115,9 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::delete_mcp_server,
         commands::toggle_mcp_app,
         commands::import_mcp_from_apps,
+        commands::scan_mcp_from_path,
+        commands::scan_external_mcp_configs,
+        commands::import_local_mcp_entries,
         commands::resync_mcp_to_apps,
         // Prompt management
         commands::get_prompts,
@@ -192,6 +195,8 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::save_file_dialog,
         commands::open_file_dialog,
         commands::open_zip_file_dialog,
+        commands::open_mcp_file_dialog,
+        commands::open_skill_md_file_dialog,
         commands::create_db_backup,
         commands::list_db_backups,
         commands::list_backup_locations,
@@ -246,6 +251,9 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::set_skill_repo_token,
         commands::delete_skill_repo_token,
         commands::install_skills_from_zip,
+        commands::scan_local_skills_folder,
+        commands::import_skills_from_local_paths,
+        commands::install_skill_from_md_file,
         // Auto launch
         commands::set_auto_launch,
         // Proxy server management

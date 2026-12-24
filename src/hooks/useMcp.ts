@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { mcpApi } from "@/lib/api/mcp";
-import type { McpServer, McpServersMap } from "@/types";
+import { mcpApi, type LocalMcpImportItem } from "@/lib/api/mcp";
+import type { McpApps, McpServer, McpServersMap } from "@/types";
 import type { AppId } from "@/lib/api/types";
 import { runSequentialBulkAction } from "@/lib/utils/sequentialBulkAction";
 
@@ -161,5 +161,26 @@ export function useImportMcpFromApps() {
     // 服务器已经入库，失败时也要刷新列表。
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: ["mcp", "all"] }),
+  });
+}
+
+/**
+ * 从本地文件 / 项目目录 / 其他客户端导入用户勾选的 MCP 条目
+ */
+export function useImportLocalMcpEntries() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      items,
+      apps,
+    }: {
+      items: LocalMcpImportItem[];
+      apps: McpApps;
+    }) => mcpApi.importLocalEntries(items, apps),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["mcp", "all"] }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
+      ]),
   });
 }

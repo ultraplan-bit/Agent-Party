@@ -5312,14 +5312,17 @@
       "pasteOverride": "스마트 붙여넣기로 덮어쓰기",
       "pasteOverridePlaceholder": "새 JSON 또는 TOML을 붙여넣어 아래 연결 설정을 덮어씁니다 (키 이름 유지)",
       "pasteOverrideOk": "{{format}}을(를) 인식하여 아래 연결 설정을 덮어썼습니다",
-      "pasteHelp": "형식을 인식하지 못했습니다. 단일 서버 객체, \"name\": {…}, {\"mcpServers\": {…}}, Codex의 [mcp_servers.name], OpenCode의 local / remote 형식을 지원합니다.",
+      "pasteHelp": "인식할 수 없습니다. 단일 서버, \"이름\": {…}, {\"mcpServers\": {…}}, VS Code {\"servers\": {…}}, Zed {\"context_servers\": {…}}, Codex [mcp_servers.name], OpenCode local / remote, YAML(JSONC 주석 포함)을 지원합니다.",
       "pasteFormats": {
         "mcpServers": "mcpServers 형식",
         "opencode": "OpenCode 형식",
         "codex": "Codex 형식",
         "codexToml": "Codex TOML 형식",
         "single": "단일 서버 설정",
-        "named": "\"name\": {…} 형식"
+        "named": "\"name\": {…} 형식",
+        "vscode": "VS Code servers 형식",
+        "zed": "Zed context_servers 형식",
+        "yaml": "YAML 형식"
       },
       "batchTitle": "서버 {{count}}개 발견 ({{format}})",
       "batchClear": "비우고 하나씩 추가",
@@ -5403,7 +5406,8 @@
       "writeToGlobalTarget": "{{app}} 현재 전역 설정",
       "addToProfiles": "다음 프로필에도 추가",
       "globalOnlyActiveProfileWarn": "현재 활성 프로필 \"{{profile}}\"은(는) 리소스를 독립적으로 관리합니다. 선택하지 않으면 전역에 임시로만 기록되며 프로필을 다시 적용하면 덮어씌워집니다.",
-      "profileSyncFailed": "MCP는 저장되었지만 다음 프로필에 동기화하지 못했습니다: {{profiles}}"
+      "profileSyncFailed": "MCP는 저장되었지만 다음 프로필에 동기화하지 못했습니다: {{profiles}}",
+      "loadFromFile": "파일에서 불러오기"
     },
     "resync": "이 스위치 상태에 따라 모든 앱의 설정 다시 쓰기",
     "viewAria": "MCP views",
@@ -5514,6 +5518,31 @@
       "detailLoadedOnInstall": "설치를 클릭하면 서버 구성을 자동으로 불러옵니다.",
       "resolveFailed": "서버 구성을 불러오지 못했습니다: {{error}}",
       "viewOnGlama": "Glama에서 보기"
+    },
+    "importMenu": {
+      "trigger": "가져오기",
+      "fromFile": "설정 파일에서 가져오기 (.mcp.json / TOML / YAML)",
+      "fromFolder": "프로젝트 폴더 스캔 (.mcp.json 등)",
+      "fromClients": "다른 로컬 클라이언트 스캔"
+    },
+    "localImport": {
+      "titleFile": "설정 파일에서 MCP 가져오기",
+      "titleFolder": "폴더에서 MCP 가져오기",
+      "titleClients": "로컬 클라이언트에서 MCP 가져오기",
+      "leadPath": "{{path}}({{files}}개 파일 스캔)에서 MCP 서버 {{count}}개를 찾았습니다.",
+      "leadScanned": "{{files}}개 로컬 클라이언트 설정에서 MCP 서버 {{count}}개를 찾았습니다.",
+      "searchPlaceholder": "이름, 출처 또는 명령 검색",
+      "searchAria": "가져올 MCP 검색",
+      "disabledInSource": "원본 설정에서 비활성화됨",
+      "warningsTitle": "스캔 알림 ({{count}})",
+      "appsTitle": "가져온 후 활성화할 앱",
+      "appsHint": "선택하지 않으면 공유 라이브러리만 저장",
+      "submit": "{{count}}개 가져오기",
+      "submitReplace": "{{count}}개 추가, {{replaced}}개 덮어쓰기",
+      "noServersFound": "이 파일에서 유효한 MCP 서버 설정을 찾지 못했습니다.",
+      "noServersInFolder": "이 폴더에서 .mcp.json 등의 MCP 설정 파일을 찾지 못했습니다.",
+      "noExternalClientsFound": "Claude Desktop, Cursor, VS Code, Windsurf, Cline, Zed 등 로컬 클라이언트에서 MCP 설정을 찾지 못했습니다.",
+      "partialFailed": "{{added}}개 추가, {{updated}}개 업데이트, {{failed}}개 실패"
     }
   },
   "skillsPage": {
@@ -5523,8 +5552,10 @@
     "add": "스킬 추가",
     "addMenu": {
       "discover": "탐색에서 찾아보기",
-      "zip": "ZIP에서 설치",
-      "import": "이 컴퓨터에서 가져오기"
+      "zip": "압축 파일에서 설치 (ZIP / .skill / tar.gz)",
+      "import": "이 컴퓨터에서 가져오기",
+      "folder": "로컬 폴더에서 가져오기",
+      "file": "SKILL.md 파일에서 가져오기"
     },
     "moreMenu": {
       "restore": "백업에서 복원",
@@ -5693,7 +5724,8 @@
       "appsTitle": "가져온 후 다음 앱에서 활성화",
       "appsHelpTitle": "기본으로 선택되는 앱",
       "appsHelp": "“발견 위치”에 있는 앱은 기본으로 선택되며 그 위치에서 발견한 스킬만 활성화합니다. 추가로 선택한 앱에서는 가져온 모든 스킬을 활성화합니다. Pi는 폴더로 판단하므로 목록에 표시되지 않습니다.",
-      "submit": "{{count}}개 가져오기"
+      "submit": "{{count}}개 가져오기",
+      "browseFolder": "다른 폴더 스캔…"
     },
     "restore": {
       "lead": "복원할 백업을 선택하면 파일을 복원하고 목록에 다시 추가하며 {{apps}}에서 활성화합니다 (탐색의 “설치 대상” 설정 사용).",
@@ -5718,6 +5750,13 @@
       "uninstallNote": "Files are already missing for {{count}} of them: only their records are removed, and actual files in app folders are kept.",
       "confirmButton": "Remove records",
       "listAria": "Records to remove"
+    },
+    "localImport": {
+      "title": "로컬 폴더에서 Skills 가져오기",
+      "lead": "{{path}}에서 {{count}}개의 Skill을 찾았습니다.",
+      "noneFound": "이 디렉터리에서 SKILL.md가 포함된 스킬 폴더를 찾지 못했습니다.",
+      "submitReplace": "{{count}}개 추가, {{replaced}}개 덮어쓰기",
+      "partialFailed": "{{installed}}개 가져옴, {{failed}}개 실패"
     }
   },
   "pluginsPage": {

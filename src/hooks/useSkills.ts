@@ -16,6 +16,7 @@ import {
   type SkillRepo,
   type ImportSkillSelection,
   type InstalledSkill,
+  type LocalSkillImportItem,
   type SkillDiscoveryResult,
   type SkillUpdateCheckResult,
   type SkillUpdateInfo,
@@ -633,6 +634,60 @@ export function useInstallSkillsFromZip() {
     },
     // A ZIP can install multiple Skills before a later item or config sync
     // fails, so refresh even when the mutation rejects.
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["skills", "installed"] }),
+        queryClient.invalidateQueries({ queryKey: ["skills", "unmanaged"] }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
+      ]),
+  });
+}
+
+/**
+ * 从用户选择的本地文件夹路径导入 Skills
+ */
+export function useImportSkillsFromLocalPaths() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: "always",
+    mutationFn: (items: LocalSkillImportItem[]) =>
+      skillsApi.importFromLocalPaths(items),
+    onSuccess: (result) => {
+      queryClient.setQueryData<InstalledSkill[]>(
+        ["skills", "installed"],
+        (oldData) => mergeImportedSkills(oldData, result.installed),
+      );
+    },
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["skills", "installed"] }),
+        queryClient.invalidateQueries({ queryKey: ["skills", "unmanaged"] }),
+        queryClient.invalidateQueries({ queryKey: ["skills", "backups"] }),
+        queryClient.invalidateQueries({ queryKey: ["profiles"] }),
+      ]),
+  });
+}
+
+/**
+ * 从单个本地 SKILL.md / .md 文件安装 Skill
+ */
+export function useInstallSkillFromMdFile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: "always",
+    mutationFn: ({
+      filePath,
+      currentApp,
+    }: {
+      filePath: string;
+      currentApp: AppId | null;
+    }) => skillsApi.installFromMdFile(filePath, currentApp),
+    onSuccess: (result) => {
+      queryClient.setQueryData<InstalledSkill[]>(
+        ["skills", "installed"],
+        (oldData) => mergeImportedSkills(oldData, result.installed),
+      );
+    },
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["skills", "installed"] }),

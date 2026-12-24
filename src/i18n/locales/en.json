@@ -5410,14 +5410,17 @@
       "pasteOverride": "Smart paste to overwrite",
       "pasteOverridePlaceholder": "Paste a new JSON or TOML snippet to overwrite the connection settings below (key stays locked)",
       "pasteOverrideOk": "Recognized {{format}} and updated the connection settings below",
-      "pasteHelp": "Couldn't recognize this. Supported: a single server object, \"name\": {…}, {\"mcpServers\": {…}}, Codex's [mcp_servers.name], and OpenCode's local / remote format.",
+      "pasteHelp": "Couldn't recognize this. Supported: single server object, \"name\": {…}, {\"mcpServers\": {…}}, VS Code {\"servers\": {…}}, Zed {\"context_servers\": {…}}, Codex [mcp_servers.name], OpenCode local / remote, and YAML (JSONC comments supported).",
       "pasteFormats": {
         "mcpServers": "mcpServers format",
         "opencode": "OpenCode format",
         "codex": "Codex format",
         "codexToml": "Codex TOML format",
         "single": "a single server config",
-        "named": "\"name\": {…} format"
+        "named": "\"name\": {…} format",
+        "vscode": "VS Code servers format",
+        "zed": "Zed context_servers format",
+        "yaml": "YAML format"
       },
       "batchTitle": "Found {{count}} servers ({{format}})",
       "batchClear": "Clear and add one at a time",
@@ -5501,7 +5504,8 @@
       "writeToGlobalTarget": "{{app}} current global config",
       "addToProfiles": "Also add to these profiles",
       "globalOnlyActiveProfileWarn": "Active profile \"{{profile}}\" manages resources independently; leaving it unchecked writes to global config temporarily until the profile is re-applied.",
-      "profileSyncFailed": "MCP saved, but failed to sync to these profiles: {{profiles}}"
+      "profileSyncFailed": "MCP saved, but failed to sync to these profiles: {{profiles}}",
+      "loadFromFile": "Load from file"
     },
     "resync": "Rewrite every app's config from these switches",
     "viewAria": "MCP views",
@@ -5612,6 +5616,31 @@
       "detailLoadedOnInstall": "Configuration will be fetched when you click Install.",
       "resolveFailed": "Failed to fetch server configuration: {{error}}",
       "viewOnGlama": "View on Glama"
+    },
+    "importMenu": {
+      "trigger": "Import",
+      "fromFile": "Import from config file (.mcp.json / TOML / YAML)",
+      "fromFolder": "Scan project folder (.mcp.json, etc.)",
+      "fromClients": "Scan other local clients"
+    },
+    "localImport": {
+      "titleFile": "Import MCP from config file",
+      "titleFolder": "Import MCP from folder",
+      "titleClients": "Import MCP from local clients",
+      "leadPath": "Found {{count}} MCP servers in {{path}} ({{files}} files scanned).",
+      "leadScanned": "Found {{count}} MCP servers across {{files}} local client configs.",
+      "searchPlaceholder": "Search name, source or command",
+      "searchAria": "Search MCP servers to import",
+      "disabledInSource": "Disabled in source",
+      "warningsTitle": "Scan notices ({{count}})",
+      "appsTitle": "Enable in apps after import",
+      "appsHint": "Leave unchecked to save to library only",
+      "submit": "Import {{count}}",
+      "submitReplace": "Import {{count}}, replace {{replaced}}",
+      "noServersFound": "No valid MCP server entries found in this file.",
+      "noServersInFolder": "No MCP config files (.mcp.json, etc.) found in this folder.",
+      "noExternalClientsFound": "No MCP configs found in Claude Desktop, Cursor, VS Code, Windsurf, Cline, Zed, or other local clients.",
+      "partialFailed": "Added {{added}}, updated {{updated}}, {{failed}} failed"
     }
   },
   "skillsPage": {
@@ -5621,8 +5650,10 @@
     "add": "Add Skill",
     "addMenu": {
       "discover": "Browse in Discover",
-      "zip": "Install from ZIP",
-      "import": "Import from this computer"
+      "zip": "Install from archive (ZIP / .skill / tar.gz)",
+      "import": "Import from this computer",
+      "folder": "Import from local folder",
+      "file": "Import from SKILL.md file"
     },
     "moreMenu": {
       "restore": "Restore from backup",
@@ -5791,7 +5822,8 @@
       "appsTitle": "Enable in these apps after importing",
       "appsHelpTitle": "Which apps are ticked by default",
       "appsHelp": "Apps listed under “Found in” are ticked and only enable the Skills found there; any other app you tick enables every imported Skill. Pi is decided by its folder, so it isn't listed.",
-      "submit": "Import {{count}}"
+      "submit": "Import {{count}}",
+      "browseFolder": "Scan another folder…"
     },
     "restore": {
       "lead": "Pick a backup to restore its files and add it back to the list, enabled in {{apps}} (set by “Install to” in Discover).",
@@ -5816,6 +5848,13 @@
       "uninstallNote": "Files are already missing for {{count}} of them: only their records are removed, and actual files in app folders are kept.",
       "confirmButton": "Remove records",
       "listAria": "Records to remove"
+    },
+    "localImport": {
+      "title": "Import Skills from local folder",
+      "lead": "Found {{count}} Skills in {{path}}.",
+      "noneFound": "No Skill folders containing SKILL.md were found in this directory.",
+      "submitReplace": "Import {{count}}, replace {{replaced}}",
+      "partialFailed": "Imported {{installed}}, {{failed}} failed"
     }
   },
   "pluginsPage": {

@@ -122,17 +122,64 @@ pub async fn open_file_dialog<R: tauri::Runtime>(
     Ok(result.map(|p| p.to_string()))
 }
 
+fn file_path_to_string(path: tauri_plugin_dialog::FilePath) -> String {
+    let fallback = path.to_string();
+    path.simplified()
+        .into_path()
+        .map(|resolved| resolved.to_string_lossy().to_string())
+        .unwrap_or(fallback)
+}
+
 #[tauri::command]
 pub async fn open_zip_file_dialog<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<Option<String>, String> {
-    let dialog = app.dialog();
-    let result = dialog
-        .file()
-        .add_filter("ZIP / Skill", &["zip", "skill"])
-        .blocking_pick_file();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("Skill Archive", &["zip", "skill", "tgz", "gz"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("打开文件选择器失败: {e}"))?;
 
-    Ok(result.map(|p| p.to_string()))
+    Ok(result.map(file_path_to_string))
+}
+
+#[tauri::command]
+pub async fn open_mcp_file_dialog<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Option<String>, String> {
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter(
+                "MCP Config (.mcp.json / JSON / TOML / YAML)",
+                &["json", "jsonc", "json5", "toml", "yaml", "yml"],
+            )
+            .add_filter("All Files", &["*"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("打开文件选择器失败: {e}"))?;
+
+    Ok(result.map(file_path_to_string))
+}
+
+#[tauri::command]
+pub async fn open_skill_md_file_dialog<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Option<String>, String> {
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("Skill Markdown (SKILL.md)", &["md", "markdown"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("打开文件选择器失败: {e}"))?;
+
+    Ok(result.map(file_path_to_string))
 }
 
 // ─── Database backup management ─────────────────────────────

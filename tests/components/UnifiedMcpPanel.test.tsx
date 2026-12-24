@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import UnifiedMcpPanel from "@/components/mcp/UnifiedMcpPanel";
 import { settingsApi } from "@/lib/api";
+import { mcpApi } from "@/lib/api/mcp";
 import type { McpApps, McpServer, McpServerSpec } from "@/types";
 import { server } from "../msw/server";
 import { waitForOverlayTransition } from "../utils/overlayTransition";
@@ -22,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   bulkToggle: vi.fn(),
   deleteServer: vi.fn(),
   importServers: vi.fn(),
+  importLocalEntries: vi.fn(),
   resync: vi.fn(),
   updateTags: vi.fn(),
   refetch: vi.fn(),
@@ -61,6 +63,10 @@ vi.mock("@/hooks/useMcp", () => ({
   }),
   useImportMcpFromApps: () => ({
     mutateAsync: mocks.importServers,
+    isPending: false,
+  }),
+  useImportLocalMcpEntries: () => ({
+    mutateAsync: mocks.importLocalEntries,
     isPending: false,
   }),
   useResyncMcpToApps: () => ({
@@ -196,6 +202,12 @@ describe("UnifiedMcpPanel", () => {
     }));
     mocks.deleteServer.mockReset().mockResolvedValue(true);
     mocks.importServers.mockReset().mockResolvedValue(0);
+    mocks.importLocalEntries.mockReset().mockResolvedValue({
+      added: [],
+      updated: [],
+      skipped: [],
+      errors: [],
+    });
     mocks.updateTags.mockReset().mockResolvedValue([]);
     mocks.resync.mockReset().mockImplementation(async (apps?: string[]) =>
       (apps ?? ["claude", "codex", "gemini"]).map((app) => ({
@@ -243,14 +255,16 @@ describe("UnifiedMcpPanel", () => {
     expect(screen.getByText("mcpPage.noMatch")).toBeInTheDocument();
   });
 
-  it("does not import or resync when no Agent is available", async () => {
+  it("does not import from apps or resync when no Agent is available", async () => {
     mocks.visibleApps = [];
     renderPanel();
-    for (const button of screen.getAllByRole("button", {
-      name: "mcpPage.importFromApps",
-    })) {
-      expect(button).toBeDisabled();
-    }
+    await userEvent.click(
+      screen.getAllByRole("button", { name: "mcpPage.importMenu.trigger" })[0],
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "mcpPage.importFromApps" }),
+    ).toHaveAttribute("data-disabled");
+    await userEvent.keyboard("{Escape}");
     await userEvent.click(
       screen.getByRole("button", { name: "mcpPage.moreActions" }),
     );
@@ -822,7 +836,10 @@ describe("UnifiedMcpPanel", () => {
     });
     renderPanel();
     await userEvent.click(
-      screen.getAllByRole("button", { name: "mcpPage.importFromApps" })[0],
+      screen.getAllByRole("button", { name: "mcpPage.importMenu.trigger" })[0],
+    );
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "mcpPage.importFromApps" }),
     );
     await waitFor(() =>
       expect(screen.getByText("mcpPage.import.title")).toBeInTheDocument(),
@@ -833,6 +850,64 @@ describe("UnifiedMcpPanel", () => {
       "gemini",
     ]);
     expect(screen.getByText("mcpPage.import.added")).toBeInTheDocument();
+  });
+
+  it("imports MCP servers selected from a local .mcp.json file", async () => {
+    mocks.serversMap = {};
+    const openDialog = vi
+      .spyOn(mcpApi, "openConfigFileDialog")
+      .mockResolvedValue("/repo/.mcp.json");
+    const scanPath = vi.spyOn(mcpApi, "scanFromPath").mockResolvedValue({
+      servers: [
+        {
+          id: "project-fs",
+          spec: { type: "stdio", command: "npx", args: ["-y", "fs-mcp"] },
+          sourceLabel: ".mcp.json",
+          sourcePath: "/repo/.mcp.json",
+          format: "mcpServers",
+          exists: false,
+        },
+      ],
+      scannedFiles: ["/repo/.mcp.json"],
+      warnings: [],
+    });
+    mocks.importLocalEntries.mockResolvedValueOnce({
+      added: ["project-fs"],
+      updated: [],
+      skipped: [],
+      errors: [],
+    });
+
+    renderPanel();
+    await userEvent.click(
+      screen.getAllByRole("button", { name: "mcpPage.importMenu.trigger" })[0],
+    );
+    await userEvent.click(
+      await screen.findByRole("menuitem", {
+        name: "mcpPage.importMenu.fromFile",
+      }),
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText("mcpPage.localImport.titleFile"),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("project-fs")).toBeInTheDocument();
+
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "mcpPage.localImport.submit" }),
+    );
+
+    await waitFor(() => expect(mocks.importLocalEntries).toHaveBeenCalledTimes(1));
+    expect(mocks.importLocalEntries.mock.calls[0][0].items).toEqual([
+      {
+        id: "project-fs",
+        spec: { type: "stdio", command: "npx", args: ["-y", "fs-mcp"] },
+        overwrite: false,
+      },
+    ]);
+    openDialog.mockRestore();
+    scanPath.mockRestore();
   });
 
   it("locks navigation while the editor page is saving", async () => {

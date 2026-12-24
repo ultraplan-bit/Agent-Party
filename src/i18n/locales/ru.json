@@ -5310,14 +5310,17 @@
       "pasteOverride": "Умная вставка для замены",
       "pasteOverridePlaceholder": "Вставьте новый фрагмент JSON или TOML, чтобы заменить параметры подключения ниже (ключ сохраняется)",
       "pasteOverrideOk": "Распознан {{format}}; параметры подключения ниже обновлены",
-      "pasteHelp": "Не удалось распознать. Поддерживаются: объект одного сервера, \"name\": {…}, {\"mcpServers\": {…}}, [mcp_servers.name] из Codex и формат local / remote из OpenCode.",
+      "pasteHelp": "Не удалось распознать. Поддерживаются: один объект сервера, \"имя\": {…}, {\"mcpServers\": {…}}, VS Code {\"servers\": {…}}, Zed {\"context_servers\": {…}}, Codex [mcp_servers.name], OpenCode local / remote и YAML (включая комментарии JSONC).",
       "pasteFormats": {
         "mcpServers": "формат mcpServers",
         "opencode": "формат OpenCode",
         "codex": "формат Codex",
         "codexToml": "формат Codex TOML",
         "single": "конфигурация одного сервера",
-        "named": "формат \"name\": {…}"
+        "named": "формат \"name\": {…}",
+        "vscode": "формат VS Code servers",
+        "zed": "формат Zed context_servers",
+        "yaml": "формат YAML"
       },
       "batchTitle": "Найдено серверов: {{count}} ({{format}})",
       "batchClear": "Очистить и добавлять по одному",
@@ -5401,7 +5404,8 @@
       "writeToGlobalTarget": "Текущая глобальная конфигурация {{app}}",
       "addToProfiles": "Также добавить в следующие профили",
       "globalOnlyActiveProfileWarn": "Активный профиль «{{profile}}» управляет ресурсами независимо; без отметки запись в глобальную конфигурацию будет временной до повторного применения профиля.",
-      "profileSyncFailed": "MCP сохранён, но не удалось синхронизировать со следующими профилями: {{profiles}}"
+      "profileSyncFailed": "MCP сохранён, но не удалось синхронизировать со следующими профилями: {{profiles}}",
+      "loadFromFile": "Загрузить из файла"
     },
     "resync": "Перезаписать конфигурацию всех приложений по этим переключателям",
     "viewAria": "MCP views",
@@ -5512,6 +5516,31 @@
       "detailLoadedOnInstall": "Configuration will be fetched when you click Install.",
       "resolveFailed": "Failed to fetch server configuration: {{error}}",
       "viewOnGlama": "View on Glama"
+    },
+    "importMenu": {
+      "trigger": "Импорт",
+      "fromFile": "Из файла конфигурации (.mcp.json / TOML / YAML)",
+      "fromFolder": "Сканировать папку проекта (.mcp.json и др.)",
+      "fromClients": "Сканировать другие локальные клиенты"
+    },
+    "localImport": {
+      "titleFile": "Импорт MCP из файла конфигурации",
+      "titleFolder": "Импорт MCP из папки",
+      "titleClients": "Импорт MCP из локальных клиентов",
+      "leadPath": "Найдено серверов MCP: {{count}} в {{path}} (проверено файлов: {{files}}).",
+      "leadScanned": "Найдено серверов MCP: {{count}} в {{files}} конфигурациях локальных клиентов.",
+      "searchPlaceholder": "Поиск по имени, источнику или команде",
+      "searchAria": "Поиск MCP для импорта",
+      "disabledInSource": "Отключён в источнике",
+      "warningsTitle": "Предупреждения сканирования ({{count}})",
+      "appsTitle": "Включить в приложениях после импорта",
+      "appsHint": "Оставьте пустым, чтобы сохранить только в библиотеку",
+      "submit": "Импортировать ({{count}})",
+      "submitReplace": "Добавить {{count}}, заменить {{replaced}}",
+      "noServersFound": "В этом файле не найдено корректных конфигураций MCP.",
+      "noServersInFolder": "В выбранной папке не найдены файлы конфигурации MCP (.mcp.json и др.).",
+      "noExternalClientsFound": "Конфигурации MCP не найдены в Claude Desktop, Cursor, VS Code, Windsurf, Cline, Zed и других локальных клиентах.",
+      "partialFailed": "Добавлено: {{added}}, обновлено: {{updated}}, ошибок: {{failed}}"
     }
   },
   "skillsPage": {
@@ -5521,8 +5550,10 @@
     "add": "Добавить навык",
     "addMenu": {
       "discover": "Обзор в каталоге",
-      "zip": "Установить из ZIP",
-      "import": "Импорт с этого компьютера"
+      "zip": "Установить из архива (ZIP / .skill / tar.gz)",
+      "import": "Импорт с этого компьютера",
+      "folder": "Импорт из локальной папки",
+      "file": "Импорт из файла SKILL.md"
     },
     "moreMenu": {
       "restore": "Восстановить из резервной копии",
@@ -5691,7 +5722,8 @@
       "appsTitle": "Включить в этих приложениях после импорта",
       "appsHelpTitle": "Какие приложения отмечены по умолчанию",
       "appsHelp": "Приложения из списка «Найдено в» отмечены и включают только найденные в них навыки; любое другое отмеченное приложение включает все импортированные навыки. Для Pi всё решает наличие каталога, поэтому его здесь нет.",
-      "submit": "Импортировать ({{count}})"
+      "submit": "Импортировать ({{count}})",
+      "browseFolder": "Сканировать другую папку…"
     },
     "restore": {
       "lead": "Выберите резервную копию, чтобы восстановить её файлы и вернуть навык в список; он будет включён в {{apps}} (задаётся параметром «Установить в» в обзоре).",
@@ -5716,6 +5748,13 @@
       "uninstallNote": "Files are already missing for {{count}} of them: only their records are removed, and actual files in app folders are kept.",
       "confirmButton": "Remove records",
       "listAria": "Records to remove"
+    },
+    "localImport": {
+      "title": "Импорт Skills из локальной папки",
+      "lead": "Найдено навыков в {{path}}: {{count}}.",
+      "noneFound": "В выбранной папке не найдено каталогов с файлом SKILL.md.",
+      "submitReplace": "Добавить {{count}}, заменить {{replaced}}",
+      "partialFailed": "Импортировано: {{installed}}, ошибок: {{failed}}"
     }
   },
   "pluginsPage": {

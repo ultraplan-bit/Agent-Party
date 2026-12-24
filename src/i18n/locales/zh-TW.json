@@ -5312,14 +5312,17 @@
       "pasteOverride": "智慧貼上覆寫設定",
       "pasteOverridePlaceholder": "貼上新的 JSON 或 TOML 片段，自動覆寫下方連線設定（鍵名不變）",
       "pasteOverrideOk": "已辨識為 {{format}}，並覆寫下方連線設定",
-      "pasteHelp": "無法辨識。支援：單一伺服器物件、\"名稱\": {…}、{\"mcpServers\": {…}}、Codex 的 [mcp_servers.名稱]、OpenCode 的 local / remote 寫法。",
+      "pasteHelp": "無法識別。支援：單個伺服器物件、\"名稱\": {…}、{\"mcpServers\": {…}}、VS Code {\"servers\": {…}}、Zed {\"context_servers\": {…}}、Codex 的 [mcp_servers.名稱]、OpenCode 的 local / remote 與 YAML（支援 JSONC 註解）。",
       "pasteFormats": {
         "mcpServers": "mcpServers 格式",
         "opencode": "OpenCode 的寫法",
         "codex": "Codex 的寫法",
         "codexToml": "Codex 的 TOML 寫法",
         "single": "單一伺服器設定",
-        "named": "\"名稱\": {…} 寫法"
+        "named": "\"名稱\": {…} 寫法",
+        "vscode": "VS Code servers 格式",
+        "zed": "Zed context_servers 格式",
+        "yaml": "YAML 格式"
       },
       "batchTitle": "辨識到 {{count}} 個伺服器（{{format}}）",
       "batchClear": "清空，改為逐個新增",
@@ -5403,7 +5406,8 @@
       "writeToGlobalTarget": "{{app}} 全域目前設定",
       "addToProfiles": "同時加入以下設定方案",
       "globalOnlyActiveProfileWarn": "目前生效方案「{{profile}}」獨立管理資源，未勾選時僅暫時寫入全域，重新套用該方案後會被覆蓋。",
-      "profileSyncFailed": "MCP 已儲存，但未能同步到以下方案：{{profiles}}"
+      "profileSyncFailed": "MCP 已儲存，但未能同步到以下方案：{{profiles}}",
+      "loadFromFile": "從檔案讀取"
     },
     "resync": "按這裡的開關重寫各應用設定",
     "viewAria": "MCP 檢視",
@@ -5514,6 +5518,31 @@
       "detailLoadedOnInstall": "點擊安裝時將自動取得完整執行設定與所需環境變數。",
       "resolveFailed": "取得伺服器設定失敗：{{error}}",
       "viewOnGlama": "在 Glama 檢視"
+    },
+    "importMenu": {
+      "trigger": "匯入",
+      "fromFile": "從設定檔匯入（.mcp.json / TOML / YAML）",
+      "fromFolder": "掃描專案資料夾（.mcp.json 等）",
+      "fromClients": "掃描其他本機用戶端"
+    },
+    "localImport": {
+      "titleFile": "從設定檔匯入 MCP",
+      "titleFolder": "從專案資料夾匯入 MCP",
+      "titleClients": "從本機其他用戶端匯入 MCP",
+      "leadPath": "在 {{path}}（已掃描 {{files}} 個檔案）中發現 {{count}} 個 MCP 伺服器。",
+      "leadScanned": "在 {{files}} 個本機用戶端設定中發現 {{count}} 個 MCP 伺服器。",
+      "searchPlaceholder": "搜尋名稱、來源或命令",
+      "searchAria": "搜尋待匯入的 MCP",
+      "disabledInSource": "來源設定中已停用",
+      "warningsTitle": "掃描提示（{{count}}）",
+      "appsTitle": "匯入後啟用到",
+      "appsHint": "不勾選則僅儲存到共享資源庫",
+      "submit": "匯入 {{count}} 個",
+      "submitReplace": "匯入 {{count}} 個，覆蓋 {{replaced}} 個",
+      "noServersFound": "該檔案中未發現有效的 MCP 伺服器設定。",
+      "noServersInFolder": "所選資料夾中未發現 .mcp.json 等 MCP 設定檔。",
+      "noExternalClientsFound": "未在 Claude Desktop、Cursor、VS Code、Windsurf、Cline、Zed 等本機用戶端中發現 MCP 設定。",
+      "partialFailed": "已新增 {{added}} 個、更新 {{updated}} 個，{{failed}} 個匯入失敗"
     }
   },
   "skillsPage": {
@@ -5523,8 +5552,10 @@
     "add": "新增 Skill",
     "addMenu": {
       "discover": "在探索裡瀏覽",
-      "zip": "從 ZIP 安裝",
-      "import": "匯入本機已有"
+      "zip": "從壓縮檔安裝（ZIP / .skill / tar.gz）",
+      "import": "匯入本機已有",
+      "folder": "從本機資料夾匯入",
+      "file": "從 SKILL.md 檔案匯入"
     },
     "moreMenu": {
       "restore": "從備份還原",
@@ -5693,7 +5724,8 @@
       "appsTitle": "匯入後在這些應用裡啟用",
       "appsHelpTitle": "預設勾選哪些應用",
       "appsHelp": "預設勾選「發現於」裡的應用，只在發現它的應用裡啟用；另外勾選的應用，所有匯入的 Skill 都會啟用。Pi 按目錄判斷，不在這裡選。",
-      "submit": "匯入 {{count}} 個"
+      "submit": "匯入 {{count}} 個",
+      "browseFolder": "掃描其他資料夾…"
     },
     "restore": {
       "lead": "選一個備份，把檔案還原到本機並重新加入列表，並在 {{apps}} 啟用（「探索」裡的「安裝到」決定）。",
@@ -5718,6 +5750,13 @@
       "uninstallNote": "其中 {{count}} 个的文件已不在，只移除记录，应用目录里的实际文件会保留。",
       "confirmButton": "移除记录",
       "listAria": "将要移除的记录"
+    },
+    "localImport": {
+      "title": "從本機資料夾匯入 Skills",
+      "lead": "在 {{path}} 中發現 {{count}} 個 Skill。",
+      "noneFound": "所選資料夾中未發現包含 SKILL.md 的技能目錄。",
+      "submitReplace": "匯入 {{count}} 個，覆蓋 {{replaced}} 個",
+      "partialFailed": "已匯入 {{installed}} 個，{{failed}} 項發生錯誤"
     }
   },
   "pluginsPage": {

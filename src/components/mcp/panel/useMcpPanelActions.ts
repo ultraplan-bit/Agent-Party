@@ -1,8 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/toast";
 import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
-import type { McpServer } from "@/types";
-import { type McpAppSyncOutcome } from "@/lib/api/mcp";
+import type { McpApps, McpServer } from "@/types";
+import {
+  mcpApi,
+  type LocalMcpImportItem,
+  type McpAppSyncOutcome,
+} from "@/lib/api/mcp";
 import { mcpPresets } from "@/config/mcpPresets";
 import type { McpCatalogEntry } from "@/config/mcpCatalog";
 import { settingsApi } from "@/lib/api";
@@ -28,6 +32,7 @@ export function useMcpPanelActions(
     | "setDeleteId"
     | "setImportReport"
     | "setImportFilesOpen"
+    | "setLocalImport"
     | "usageId"
     | "setEditingTagsId"
     | "setBatchTagsOpen"
@@ -42,6 +47,7 @@ export function useMcpPanelActions(
     | "bulkToggleAppMutation"
     | "deleteServerMutation"
     | "importMutation"
+    | "importLocalMutation"
     | "resyncMutation"
     | "updateTagsMutation"
     | "interactionBlocked"
@@ -61,6 +67,7 @@ export function useMcpPanelActions(
     setDeleteId,
     setImportReport,
     setImportFilesOpen,
+    setLocalImport,
     usageId,
     setEditingTagsId,
     setBatchTagsOpen,
@@ -75,6 +82,7 @@ export function useMcpPanelActions(
     bulkToggleAppMutation,
     deleteServerMutation,
     importMutation,
+    importLocalMutation,
     resyncMutation,
     updateTagsMutation,
     interactionBlocked,
@@ -445,6 +453,118 @@ export function useMcpPanelActions(
     }
   };
 
+  const handleImportFromFile = async () => {
+    if (!beginWrite()) return;
+    try {
+      const filePath = await mcpApi.openConfigFileDialog();
+      if (!filePath) return;
+      const scan = await mcpApi.scanFromPath(filePath);
+      if (scan.servers.length === 0) {
+        toast.info(t("mcpPage.localImport.noServersFound"), {
+          description: scan.warnings[0],
+          closeButton: true,
+        });
+        return;
+      }
+      setLocalImport({ origin: "file", scan, sourcePath: filePath });
+    } catch (err) {
+      toast.error(t("common.error"), {
+        description: extractErrorMessage(err) || String(err),
+      });
+    } finally {
+      endWrite();
+    }
+  };
+
+  const handleImportFromFolder = async () => {
+    if (!beginWrite()) return;
+    try {
+      const folderPath = await settingsApi.selectConfigDirectory();
+      if (!folderPath) return;
+      const scan = await mcpApi.scanFromPath(folderPath);
+      if (scan.servers.length === 0) {
+        toast.info(t("mcpPage.localImport.noServersInFolder"), {
+          description: scan.warnings[0],
+          closeButton: true,
+        });
+        return;
+      }
+      setLocalImport({ origin: "folder", scan, sourcePath: folderPath });
+    } catch (err) {
+      toast.error(t("common.error"), {
+        description: extractErrorMessage(err) || String(err),
+      });
+    } finally {
+      endWrite();
+    }
+  };
+
+  const handleScanExternalClients = async () => {
+    if (!beginWrite()) return;
+    try {
+      const scan = await mcpApi.scanExternalConfigs();
+      if (scan.servers.length === 0) {
+        toast.info(t("mcpPage.localImport.noExternalClientsFound"), {
+          description: scan.warnings[0],
+          closeButton: true,
+        });
+        return;
+      }
+      setLocalImport({ origin: "clients", scan });
+    } catch (err) {
+      toast.error(t("common.error"), {
+        description: extractErrorMessage(err) || String(err),
+      });
+    } finally {
+      endWrite();
+    }
+  };
+
+  const handleConfirmLocalImport = async (
+    items: LocalMcpImportItem[],
+    apps: McpApps,
+  ) => {
+    if (!beginWrite(true)) return;
+    try {
+      const result = await importLocalMutation.mutateAsync({ items, apps });
+      setLocalImport(null);
+      if (result.errors.length > 0) {
+        toast.warning(
+          t("mcpPage.localImport.partialFailed", {
+            added: result.added.length,
+            updated: result.updated.length,
+            failed: result.errors.length,
+          }),
+          {
+            description: result.errors.join("; "),
+            closeButton: true,
+          },
+        );
+      } else if (result.updated.length > 0) {
+        toast.success(
+          t("mcpPage.toast.batchAddedReplaced", {
+            count: result.added.length,
+            replaced: result.updated.length,
+          }),
+          { closeButton: true },
+        );
+      } else if (result.added.length > 0) {
+        toast.success(
+          t("mcpPage.toast.batchAdded", { count: result.added.length }),
+          { closeButton: true },
+        );
+      } else {
+        toast.info(t("mcpPage.import.none"), { closeButton: true });
+      }
+    } catch (err) {
+      toast.error(t("common.error"), {
+        description: extractErrorMessage(err) || String(err),
+      });
+    } finally {
+      endWrite();
+    }
+  };
+
   const copyJson = async (servers: Record<string, McpServer>, text: string) => {
     const mcpServers = Object.fromEntries(
       Object.entries(servers).map(([id, server]) => [id, server.server]),
@@ -504,6 +624,10 @@ export function useMcpPanelActions(
     handleSaveMcpTags,
     handleBatchUpdateMcpTags,
     handleImport,
+    handleImportFromFile,
+    handleImportFromFolder,
+    handleScanExternalClients,
+    handleConfirmLocalImport,
     copyJson,
     openDocs,
     confirmDelete,

@@ -1,9 +1,78 @@
 use super::*;
 
+/// Additional popular external Agent / IDE global skill directories scanned
+/// during unmanaged skill discovery & import.
+fn external_agent_skill_dirs() -> Vec<(PathBuf, &'static str)> {
+    let home = crate::config::get_home_dir();
+    vec![
+        (home.join(".cursor").join("skills"), "cursor"),
+        (
+            home.join(".codeium").join("windsurf").join("skills"),
+            "windsurf",
+        ),
+        (home.join(".windsurf").join("skills"), "windsurf"),
+        (home.join(".cline").join("skills"), "cline"),
+        (home.join(".roo").join("skills"), "roo"),
+        (home.join(".trae").join("skills"), "trae"),
+        (home.join(".continue").join("skills"), "continue"),
+        (
+            home.join(".config").join("agents").join("skills"),
+            "xdg-agents",
+        ),
+        (
+            home.join(".gemini").join("antigravity").join("skills"),
+            "antigravity",
+        ),
+        (home.join(".kiro").join("skills"), "kiro"),
+        (home.join(".qoder").join("skills"), "qoder"),
+        (home.join(".codebuddy").join("skills"), "codebuddy"),
+        (home.join(".kilocode").join("skills"), "kilocode"),
+        (home.join(".augment").join("skills"), "augment"),
+        (home.join(".config").join("goose").join("skills"), "goose"),
+    ]
+}
+
+fn collect_unmanaged_scan_sources() -> Vec<(PathBuf, String)> {
+    let mut sources: Vec<(PathBuf, String)> = Vec::new();
+    let mut seen_canonical: HashSet<PathBuf> = HashSet::new();
+
+    for app in AppType::all() {
+        if let Ok(d) = SkillService::get_app_skills_dir(&app) {
+            if let Ok(canon) = d.canonicalize() {
+                seen_canonical.insert(canon);
+            }
+            sources.push((d, app.as_str().to_string()));
+        }
+    }
+    if let Some(agents_dir) = get_agents_skills_dir() {
+        if let Ok(canon) = agents_dir.canonicalize() {
+            seen_canonical.insert(canon);
+        }
+        sources.push((agents_dir, "agents".to_string()));
+    }
+    if let Ok(ssot_dir) = SkillService::get_ssot_dir() {
+        if let Ok(canon) = ssot_dir.canonicalize() {
+            seen_canonical.insert(canon);
+        }
+        sources.push((ssot_dir, "agent-party".to_string()));
+    }
+    for (dir, label) in external_agent_skill_dirs() {
+        if !dir.is_dir() {
+            continue;
+        }
+        let canon = dir.canonicalize().unwrap_or_else(|_| dir.clone());
+        if seen_canonical.insert(canon) {
+            sources.push((dir, label.to_string()));
+        }
+    }
+
+    sources
+}
+
 impl SkillService {
     /// 扫描未管理的 Skills
     ///
-    /// 扫描各应用目录，找出未被 Agent Party 管理的 Skills
+    /// 扫描各应用目录及常见第三方 Agent / IDE 技能目录，找出未被 Agent Party 管理的 Skills
     pub fn scan_unmanaged(db: &Arc<Database>) -> Result<Vec<UnmanagedSkill>> {
         let _state_guard = skill_state_read_guard();
         let managed_skills = db.get_all_installed_skills()?;
@@ -12,19 +81,7 @@ impl SkillService {
             .map(|s| s.directory.clone())
             .collect();
 
-        // 收集所有待扫描的目录及其来源标签
-        let mut scan_sources: Vec<(PathBuf, String)> = Vec::new();
-        for app in AppType::all() {
-            if let Ok(d) = Self::get_app_skills_dir(&app) {
-                scan_sources.push((d, app.as_str().to_string()));
-            }
-        }
-        if let Some(agents_dir) = get_agents_skills_dir() {
-            scan_sources.push((agents_dir, "agents".to_string()));
-        }
-        if let Ok(ssot_dir) = Self::get_ssot_dir() {
-            scan_sources.push((ssot_dir, "agent-party".to_string()));
-        }
+        let scan_sources = collect_unmanaged_scan_sources();
 
         let mut unmanaged: HashMap<String, UnmanagedSkill> = HashMap::new();
 
@@ -51,7 +108,11 @@ impl SkillService {
 
                 unmanaged
                     .entry(dir_name.clone())
-                    .and_modify(|s| s.found_in.push(label.clone()))
+                    .and_modify(|s| {
+                        if !s.found_in.contains(label) {
+                            s.found_in.push(label.clone());
+                        }
+                    })
                     .or_insert(UnmanagedSkill {
                         directory: dir_name,
                         name,
@@ -86,17 +147,8 @@ impl SkillService {
             imports.iter().map(|selection| selection.directory.as_str()),
         );
 
-        // 收集所有候选搜索目录
-        let mut search_sources: Vec<(PathBuf, String)> = Vec::new();
-        for app in AppType::all() {
-            if let Ok(d) = Self::get_app_skills_dir(&app) {
-                search_sources.push((d, app.as_str().to_string()));
-            }
-        }
-        if let Some(agents_dir) = get_agents_skills_dir() {
-            search_sources.push((agents_dir, "agents".to_string()));
-        }
-        search_sources.push((ssot_dir.clone(), "agent-party".to_string()));
+        // 收集所有候选搜索目录（与 scan_unmanaged 保持一致）
+        let search_sources = collect_unmanaged_scan_sources();
 
         'imports: for selection in imports {
             // selection.directory 由前端 IPC 直接传入、此前全程无校验，而它既被

@@ -21,7 +21,9 @@ const m = vi.hoisted(() => ({
   bulkToggle: vi.fn(),
   uninstall: vi.fn(),
   importSkills: vi.fn(),
+  importLocalPaths: vi.fn(),
   installFromZip: vi.fn(),
+  installFromMd: vi.fn(),
   deleteBackup: vi.fn(),
   restoreBackup: vi.fn(),
   checkUpdates: vi.fn(),
@@ -107,8 +109,16 @@ vi.mock("@/hooks/useSkills", () => ({
     mutateAsync: m.importSkills,
     isPending: false,
   }),
+  useImportSkillsFromLocalPaths: () => ({
+    mutateAsync: m.importLocalPaths,
+    isPending: false,
+  }),
   useInstallSkillsFromZip: () => ({
     mutateAsync: m.installFromZip,
+    isPending: false,
+  }),
+  useInstallSkillFromMdFile: () => ({
+    mutateAsync: m.installFromMd,
     isPending: false,
   }),
   useCheckSkillUpdates: () => ({
@@ -270,6 +280,11 @@ describe("UnifiedSkillsPanel", () => {
       .mockImplementation(async ({ ids }) => ({ succeeded: ids, failed: [] }));
     m.uninstall.mockReset().mockResolvedValue({});
     m.importSkills.mockReset().mockResolvedValue([]);
+    m.importLocalPaths.mockReset().mockResolvedValue({
+      installed: [],
+      skipped: [],
+      errors: [],
+    });
     m.deleteBackup.mockReset();
     m.restoreBackup.mockReset();
     m.refetchBackups.mockReset().mockResolvedValue({ data: [] });
@@ -277,6 +292,7 @@ describe("UnifiedSkillsPanel", () => {
       .mockReset()
       .mockResolvedValue({ data: { updates: [], failures: [] } });
     m.installFromZip.mockReset();
+    m.installFromMd.mockReset();
     m.resync.mockReset().mockResolvedValue([]);
     m.updateSkill
       .mockReset()
@@ -1059,6 +1075,88 @@ describe("UnifiedSkillsPanel", () => {
       expect.anything(),
     );
     dialog.mockRestore();
+  });
+
+  it("scans a local project folder and imports selected Skills", async () => {
+    m.installed = [makeSkill()];
+    const pickDir = vi
+      .spyOn(settingsApi, "selectConfigDirectory")
+      .mockResolvedValue("/repo/my-project");
+    const scanFolder = vi
+      .spyOn(skillsApi, "scanLocalFolder")
+      .mockResolvedValue([
+        {
+          directory: "code-audit",
+          name: "Code Audit",
+          description: "Audit pull requests",
+          path: "/repo/my-project/.claude/skills/code-audit",
+          sourceLabel: ".claude/skills",
+          alreadyInstalled: false,
+        },
+      ]);
+    m.importLocalPaths.mockResolvedValueOnce({
+      installed: [makeSkill({ id: "local:code-audit", name: "Code Audit" })],
+      skipped: [],
+      errors: [],
+    });
+
+    renderPanel();
+    await userEvent.click(
+      screen.getByRole("button", { name: /skillsPage.add/ }),
+    );
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "skillsPage.addMenu.folder" }),
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText("skillsPage.localImport.title"),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("Code Audit")).toBeInTheDocument();
+
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "skillsPage.import.submit" }),
+    );
+    await waitFor(() => expect(m.importLocalPaths).toHaveBeenCalledTimes(1));
+    expect(m.importLocalPaths.mock.calls[0][0][0]).toMatchObject({
+      sourcePath: "/repo/my-project/.claude/skills/code-audit",
+      directory: "code-audit",
+      overwrite: false,
+    });
+    pickDir.mockRestore();
+    scanFolder.mockRestore();
+  });
+
+  it("installs a Skill from a standalone SKILL.md file", async () => {
+    localStorage.setItem("agent-party:skills:install-to", "[]");
+    m.installed = [makeSkill()];
+    const mdDialog = vi
+      .spyOn(skillsApi, "openSkillMdFileDialog")
+      .mockResolvedValue("/tmp/quick-helper.md");
+    m.installFromMd.mockResolvedValueOnce({
+      installed: [makeSkill({ id: "local:quick-helper", name: "Quick Helper" })],
+      skipped: [],
+    });
+
+    renderPanel();
+    await userEvent.click(
+      screen.getByRole("button", { name: /skillsPage.add/ }),
+    );
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "skillsPage.addMenu.file" }),
+    );
+
+    await waitFor(() =>
+      expect(m.installFromMd).toHaveBeenCalledWith({
+        filePath: "/tmp/quick-helper.md",
+        currentApp: null,
+      }),
+    );
+    expect(m.toastSuccess).toHaveBeenCalledWith(
+      "skillsPage.toast.savedToLibrary",
+      expect.anything(),
+    );
+    mdDialog.mockRestore();
   });
 
   it("blocks actions but not navigation while checking updates", async () => {

@@ -1,14 +1,57 @@
-//! 从本地 ZIP 文件安装。
+//! 从本地归档文件（ZIP / .skill / .tar.gz / .tgz）安装。
 
 use super::*;
 
-impl SkillService {
-    // ========== 从 ZIP 文件安装 ==========
+/// Known hidden dot-directories that commonly hold Skills inside project archives.
+pub(super) const KNOWN_HIDDEN_SKILL_ROOTS: &[&str] = &[
+    ".claude",
+    ".agents",
+    ".cursor",
+    ".codex",
+    ".gemini",
+    ".github",
+    ".opencode",
+    ".windsurf",
+    ".roo",
+    ".cline",
+    ".trae",
+    ".kilocode",
+    ".continue",
+    ".copilot",
+    ".hermes",
+    ".grok",
+    ".pi",
+    ".omp",
+    ".kiro",
+];
 
-    /// 从本地 ZIP 文件安装 Skills
+fn archive_file_stem(path: &Path) -> Option<String> {
+    let name = path.file_name()?.to_str()?;
+    let lower = name.to_ascii_lowercase();
+    for suffix in [".tar.gz", ".tgz", ".zip", ".skill"] {
+        if lower.ends_with(suffix) && name.len() > suffix.len() {
+            return Some(name[..name.len() - suffix.len()].to_string());
+        }
+    }
+    path.file_stem().and_then(|s| s.to_str()).map(str::to_string)
+}
+
+fn is_gzip_archive(path: &Path) -> Result<bool> {
+    use std::io::Read;
+    let mut file = fs::File::open(path)
+        .with_context(|| format!("Failed to open archive file: {}", path.display()))?;
+    let mut magic = [0u8; 2];
+    let n = file.read(&mut magic)?;
+    Ok(n == 2 && magic == [0x1f, 0x8b])
+}
+
+impl SkillService {
+    // ========== 从本地归档文件安装（ZIP / .skill / .tar.gz / .tgz） ==========
+
+    /// 从本地归档文件安装 Skills
     ///
     /// 流程：
-    /// 1. 解压 ZIP 到临时目录
+    /// 1. 解压归档（自动识别 ZIP 或 gzip/tar.gz）到临时目录
     /// 2. 扫描目录查找包含 SKILL.md 的技能
     /// 3. 复制到 SSOT 并保存到数据库
     /// 4. 同步到当前应用目录
@@ -17,8 +60,24 @@ impl SkillService {
         zip_path: &Path,
         current_app: Option<&AppType>,
     ) -> Result<ZipInstallResult> {
-        // 解压到临时目录
-        let temp_guard = Self::extract_local_zip(zip_path)?;
+        // 解压到临时目录（自动识别 .tar.gz/.tgz 与 .zip/.skill）
+        let temp_guard = if is_gzip_archive(zip_path)? {
+            let meta = fs::metadata(zip_path)
+                .with_context(|| format!("Failed to stat archive: {}", zip_path.display()))?;
+            if meta.len() > MAX_ARCHIVE_TOTAL_BYTES {
+                let limit_mb = (MAX_ARCHIVE_TOTAL_BYTES / 1024 / 1024).to_string();
+                return Err(anyhow!(format_skill_error(
+                    "ARCHIVE_TOO_LARGE",
+                    &[("limit_mb", &limit_mb)],
+                    Some("checkZipContent"),
+                )));
+            }
+            let bytes = fs::read(zip_path)
+                .with_context(|| format!("Failed to read archive: {}", zip_path.display()))?;
+            marketplace::extract_archive_bytes_safe(&bytes)?
+        } else {
+            Self::extract_local_zip(zip_path)?
+        };
         let temp_dir = temp_guard.path();
 
         // 扫描所有包含 SKILL.md 的目录
@@ -37,10 +96,7 @@ impl SkillService {
         let mut installed = Vec::new();
         let mut skipped = Vec::new();
         let existing_skills = db.get_all_installed_skills()?;
-        let zip_stem = zip_path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .map(|s| s.to_string());
+        let zip_stem = archive_file_stem(zip_path);
 
         for skill_dir in skill_dirs {
             // 解析元数据（提前解析，用于确定安装名）
@@ -279,9 +335,11 @@ impl SkillService {
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.is_dir() {
-                    // 跳过隐藏目录
+                    // 跳过常规隐藏目录，但允许常见 Agent 技能根目录（如 .claude / .agents / .cursor / .github）
                     let dir_name = entry.file_name().to_string_lossy().to_string();
-                    if dir_name.starts_with('.') {
+                    if dir_name.starts_with('.')
+                        && !KNOWN_HIDDEN_SKILL_ROOTS.contains(&dir_name.as_str())
+                    {
                         continue;
                     }
                     Self::scan_skills_recursive(&path, results)?;

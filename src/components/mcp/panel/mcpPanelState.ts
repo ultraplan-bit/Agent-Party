@@ -1,4 +1,6 @@
 import type { McpServer } from "@/types";
+import type { McpScanResult } from "@/lib/api/mcp";
+import type { McpLocalImportOrigin } from "../McpLocalImportDialog";
 import { type AppIdWith } from "@/config/appSpecs";
 export function getMcpSearchText(id: string, server: McpServer): string {
   const spec = server.server ?? {};
@@ -86,4 +88,10 @@ export interface ImportReport {
   added: string[];
   hadExisting: boolean;
   error?: string;
+}
+
+export interface LocalMcpImportSession {
+  origin: McpLocalImportOrigin;
+  scan: McpScanResult;
+  sourcePath?: string;
 }

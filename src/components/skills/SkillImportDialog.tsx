@@ -23,8 +23,26 @@ interface SkillImportDialogProps {
   libraryOnly?: boolean;
   isImporting: boolean;
   onImport: (imports: ImportSkillSelection[]) => void;
+  onBrowseFolder?: () => void;
   onClose: () => void;
 }
+
+const EXTERNAL_SOURCE_LABELS: Record<string, string> = {
+  cursor: "Cursor",
+  windsurf: "Windsurf",
+  cline: "Cline",
+  roo: "Roo Code",
+  trae: "Trae",
+  continue: "Continue",
+  antigravity: "Antigravity",
+  kiro: "Kiro",
+  qoder: "Qoder",
+  goose: "Goose",
+  codebuddy: "CodeBuddy",
+  kilocode: "Kilo Code",
+  augment: "Augment",
+  "xdg-agents": "~/.config/agents/skills",
+};
 
 const isAppId = (value: string): value is AppId =>
   (APP_IDS_WITH.skills as string[]).includes(value);
@@ -36,6 +54,7 @@ export function SkillImportDialog({
   libraryOnly = false,
   isImporting,
   onImport,
+  onBrowseFolder,
   onClose,
 }: SkillImportDialogProps) {
   const { t } = useTranslation();
@@ -62,6 +81,7 @@ export function SkillImportDialog({
     if (isAppId(found)) return APP_DISPLAY_NAME[found];
     if (found === "agents") return "~/.agents/skills";
     if (found === "agent-party") return t("skillsPage.import.foundAgentParty");
+    if (found in EXTERNAL_SOURCE_LABELS) return EXTERNAL_SOURCE_LABELS[found];
     return found;
   };
 
@@ -255,7 +275,19 @@ export function SkillImportDialog({
         </div>
       </section>}
 
-      <div className="flex shrink-0 justify-end gap-2 pt-1">
+      <div className="flex shrink-0 items-center justify-end gap-2 pt-1">
+        {onBrowseFolder && (
+          <Button
+            type="button"
+            variant="quiet"
+            size="regular"
+            className="me-auto"
+            disabled={isImporting}
+            onClick={onBrowseFolder}
+          >
+            {t("skillsPage.import.browseFolder")}
+          </Button>
+        )}
         <Button
           type="button"
           variant="neutral"

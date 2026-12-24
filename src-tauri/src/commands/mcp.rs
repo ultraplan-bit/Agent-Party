@@ -167,6 +167,44 @@ pub async fn import_mcp_from_apps(
     McpService::import_from_apps(&state, &targets)
 }
 
+/// 扫描单个本地 MCP 配置文件（.mcp.json / JSON / TOML / YAML）或项目文件夹。
+#[tauri::command]
+pub async fn scan_mcp_from_path(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<crate::mcp::local_import::McpScanResult, String> {
+    run_db_task(&state, move |state| {
+        crate::mcp::local_import::scan_mcp_from_path(&state, std::path::Path::new(&path))
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// 扫描本机其他常见 AI 客户端（Claude Desktop / Cursor / VS Code / Windsurf / Cline / Zed 等）的 MCP 配置。
+#[tauri::command]
+pub async fn scan_external_mcp_configs(
+    state: State<'_, AppState>,
+) -> Result<crate::mcp::local_import::McpScanResult, String> {
+    run_db_task(&state, |state| {
+        crate::mcp::local_import::scan_external_mcp_configs(&state).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// 将用户勾选的本地扫描 MCP 条目导入资源库（并可选启用到指定应用）。
+#[tauri::command]
+pub async fn import_local_mcp_entries(
+    state: State<'_, AppState>,
+    items: Vec<crate::mcp::local_import::LocalMcpImportItem>,
+    apps: crate::app_config::McpApps,
+) -> Result<crate::mcp::local_import::McpLocalImportResult, String> {
+    run_db_task(&state, move |state| {
+        crate::mcp::local_import::import_local_mcp_entries(&state, items, apps)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
 /// 按数据库里的开关把 MCP 重新写进各应用的 live 配置，逐应用返回结果。
 ///
 /// 只同步 `apps` 中的应用，空列表不做任何写入。每个应用先拿它的切换锁再写，

@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Compass, Download, MoreHorizontal, Plus } from "lucide-react";
+import { Compass, MoreHorizontal, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { HelpTip } from "@/components/ui/help-tip";
@@ -20,6 +20,7 @@ import { extractErrorMessage } from "@/utils/errorUtils";
 import { cn } from "@/lib/utils";
 import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { summaryOf } from "../mcpDraft";
+import { McpImportMenu } from "./McpImportMenu";
 import { failKey } from "./mcpPanelState";
 import type { McpPanelState } from "./useMcpPanelState";
 import type { McpPanelActions } from "./useMcpPanelActions";
@@ -63,6 +64,9 @@ export function McpServerList({
     | "openEdit"
     | "openEditTags"
     | "handleImport"
+    | "handleImportFromFile"
+    | "handleImportFromFolder"
+    | "handleScanExternalClients"
     | "copyJson"
     | "openDocs"
   >;
@@ -102,6 +106,9 @@ export function McpServerList({
     openEdit,
     openEditTags,
     handleImport,
+    handleImportFromFile,
+    handleImportFromFolder,
+    handleScanExternalClients,
     copyJson,
     openDocs,
   } = actions;
@@ -148,16 +155,16 @@ export function McpServerList({
               <Compass className="h-3.5 w-3.5" strokeWidth={2} />
               {t("mcpPage.viewDiscover")}
             </Button>
-            <Button
-              type="button"
-              variant="neutral"
+            <McpImportMenu
               size="regular"
-              disabled={controlsDisabled || appIds.length === 0}
-              onClick={() => void handleImport()}
-            >
-              <Download className="h-3.5 w-3.5" strokeWidth={2} />
-              {t("mcpPage.importFromApps")}
-            </Button>
+              variant="neutral"
+              disabled={controlsDisabled}
+              canImportFromApps={appIds.length > 0}
+              onImportFromApps={() => void handleImport()}
+              onImportFromFile={() => void handleImportFromFile()}
+              onImportFromFolder={() => void handleImportFromFolder()}
+              onScanExternalClients={() => void handleScanExternalClients()}
+            />
             <Button
               type="button"
               variant="neutral"

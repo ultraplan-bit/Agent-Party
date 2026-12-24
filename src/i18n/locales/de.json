@@ -5312,14 +5312,17 @@
       "pasteOverride": "Smart-Einfügen zum Überschreiben",
       "pasteOverridePlaceholder": "Neues JSON oder TOML einfügen, um die Verbindungseinstellungen unten zu überschreiben (Schlüssel bleibt gesperrt)",
       "pasteOverrideOk": "{{format}} erkannt und Verbindungseinstellungen unten aktualisiert",
-      "pasteHelp": "Das konnte nicht erkannt werden. Unterstützt werden: ein einzelnes Server-Objekt, „name“: {…}, {„mcpServers“: {…}}, [mcp_servers.name] von Codex sowie das local-/remote-Format von OpenCode.",
+      "pasteHelp": "Nicht erkannt. Unterstützt: einzelnes Serverobjekt, \"name\": {…}, {\"mcpServers\": {…}}, VS Code {\"servers\": {…}}, Zed {\"context_servers\": {…}}, Codex [mcp_servers.name], OpenCode local / remote und YAML (JSONC-Kommentare unterstützt).",
       "pasteFormats": {
         "mcpServers": "mcpServers-Format",
         "opencode": "OpenCode-Format",
         "codex": "Codex-Format",
         "codexToml": "Codex-TOML-Format",
         "single": "eine einzelne Serverkonfiguration",
-        "named": "„name“: {…}-Format"
+        "named": "„name“: {…}-Format",
+        "vscode": "VS-Code-servers-Format",
+        "zed": "Zed-context_servers-Format",
+        "yaml": "YAML-Format"
       },
       "batchTitle": "{{count}} Server gefunden ({{format}})",
       "batchClear": "Leeren und einzeln hinzufügen",
@@ -5403,7 +5406,8 @@
       "writeToGlobalTarget": "{{app}} aktuelle globale Konfiguration",
       "addToProfiles": "Auch zu diesen Profilen hinzufügen",
       "globalOnlyActiveProfileWarn": "Das aktive Profil „{{profile}}“ verwaltet Ressourcen unabhängig; ohne Auswahl wird nur vorübergehend global geschrieben, bis das Profil erneut angewendet wird.",
-      "profileSyncFailed": "MCP gespeichert, aber Synchronisierung mit folgenden Profilen fehlgeschlagen: {{profiles}}"
+      "profileSyncFailed": "MCP gespeichert, aber Synchronisierung mit folgenden Profilen fehlgeschlagen: {{profiles}}",
+      "loadFromFile": "Aus Datei laden"
     },
     "resync": "Konfiguration jeder App anhand dieser Schalter neu schreiben",
     "viewAria": "MCP views",
@@ -5514,6 +5518,31 @@
       "detailLoadedOnInstall": "Configuration will be fetched when you click Install.",
       "resolveFailed": "Failed to fetch server configuration: {{error}}",
       "viewOnGlama": "View on Glama"
+    },
+    "importMenu": {
+      "trigger": "Importieren",
+      "fromFile": "Aus Konfigurationsdatei (.mcp.json / TOML / YAML)",
+      "fromFolder": "Projektordner scannen (.mcp.json usw.)",
+      "fromClients": "Andere lokale Clients scannen"
+    },
+    "localImport": {
+      "titleFile": "MCP aus Konfigurationsdatei importieren",
+      "titleFolder": "MCP aus Ordner importieren",
+      "titleClients": "MCP aus lokalen Clients importieren",
+      "leadPath": "{{count}} MCP-Server in {{path}} gefunden ({{files}} Dateien gescannt).",
+      "leadScanned": "{{count}} MCP-Server in {{files}} lokalen Client-Konfigurationen gefunden.",
+      "searchPlaceholder": "Name, Quelle oder Befehl suchen",
+      "searchAria": "Zu importierende MCP-Server suchen",
+      "disabledInSource": "In Quelle deaktiviert",
+      "warningsTitle": "Scan-Hinweise ({{count}})",
+      "appsTitle": "Nach dem Import in Apps aktivieren",
+      "appsHint": "Leer lassen, um nur in der Bibliothek zu speichern",
+      "submit": "{{count}} importieren",
+      "submitReplace": "{{count}} importieren, {{replaced}} ersetzen",
+      "noServersFound": "Keine gültigen MCP-Servereinträge in dieser Datei gefunden.",
+      "noServersInFolder": "Keine MCP-Konfigurationsdateien (.mcp.json usw.) in diesem Ordner gefunden.",
+      "noExternalClientsFound": "Keine MCP-Konfigurationen in Claude Desktop, Cursor, VS Code, Windsurf, Cline, Zed oder anderen lokalen Clients gefunden.",
+      "partialFailed": "{{added}} hinzugefügt, {{updated}} aktualisiert, {{failed}} fehlgeschlagen"
     }
   },
   "skillsPage": {
@@ -5523,8 +5552,10 @@
     "add": "Skill hinzufügen",
     "addMenu": {
       "discover": "In „Entdecken“ durchsuchen",
-      "zip": "Aus ZIP installieren",
-      "import": "Von diesem Computer importieren"
+      "zip": "Aus Archiv installieren (ZIP / .skill / tar.gz)",
+      "import": "Von diesem Computer importieren",
+      "folder": "Aus lokalem Ordner importieren",
+      "file": "Aus SKILL.md-Datei importieren"
     },
     "moreMenu": {
       "restore": "Aus Sicherung wiederherstellen",
@@ -5693,7 +5724,8 @@
       "appsTitle": "Nach dem Import in diesen Apps aktivieren",
       "appsHelpTitle": "Welche Apps standardmäßig angehakt sind",
       "appsHelp": "Apps, die unter „Gefunden in“ aufgeführt sind, sind angehakt und aktivieren nur die dort gefundenen Skills; jede andere App, die Sie anhaken, aktiviert jeden importierten Skill. Pi wird anhand seines Ordners bestimmt und ist daher nicht aufgeführt.",
-      "submit": "{{count}} importieren"
+      "submit": "{{count}} importieren",
+      "browseFolder": "Anderen Ordner scannen…"
     },
     "restore": {
       "lead": "Wählen Sie eine Sicherung aus, um ihre Dateien wiederherzustellen und sie wieder zur Liste hinzuzufügen, aktiviert in {{apps}} (festgelegt durch „Installieren für“ unter „Entdecken“).",
@@ -5718,6 +5750,13 @@
       "uninstallNote": "Files are already missing for {{count}} of them: only their records are removed, and actual files in app folders are kept.",
       "confirmButton": "Remove records",
       "listAria": "Records to remove"
+    },
+    "localImport": {
+      "title": "Skills aus lokalem Ordner importieren",
+      "lead": "{{count}} Skills in {{path}} gefunden.",
+      "noneFound": "Keine Skill-Ordner mit SKILL.md in diesem Verzeichnis gefunden.",
+      "submitReplace": "{{count}} importieren, {{replaced}} ersetzen",
+      "partialFailed": "{{installed}} importiert, {{failed}} fehlgeschlagen"
     }
   },
   "pluginsPage": {

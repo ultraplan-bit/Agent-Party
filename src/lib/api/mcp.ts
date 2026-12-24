@@ -1,7 +1,42 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { McpServer, McpServersMap, UnreadableEntry } from "@/types";
+import type {
+  McpApps,
+  McpServer,
+  McpServerSpec,
+  McpServersMap,
+  UnreadableEntry,
+} from "@/types";
 import type { AppId } from "./types";
 import type { SkillRepo } from "./skills";
+
+export interface ScannedMcpServer {
+  id: string;
+  spec: McpServerSpec;
+  sourceLabel: string;
+  sourcePath: string;
+  format: string;
+  exists: boolean;
+  disabledInSource?: boolean;
+}
+
+export interface McpScanResult {
+  servers: ScannedMcpServer[];
+  scannedFiles: string[];
+  warnings: string[];
+}
+
+export interface LocalMcpImportItem {
+  id: string;
+  spec: McpServerSpec;
+  overwrite: boolean;
+}
+
+export interface McpLocalImportResult {
+  added: string[];
+  updated: string[];
+  skipped: string[];
+  errors: string[];
+}
 
 export interface McpConnectivityResult {
   serverId: string;
@@ -164,6 +199,29 @@ export const mcpApi = {
    */
   async importFromApps(apps: AppId[]): Promise<number> {
     return await invoke("import_mcp_from_apps", { apps });
+  },
+
+  /** 打开本地 MCP 配置文件选择框（.mcp.json / JSON / TOML / YAML） */
+  async openConfigFileDialog(): Promise<string | null> {
+    return await invoke("open_mcp_file_dialog");
+  },
+
+  /** 扫描单个本地 MCP 配置文件或项目文件夹 */
+  async scanFromPath(path: string): Promise<McpScanResult> {
+    return await invoke("scan_mcp_from_path", { path });
+  },
+
+  /** 扫描本机其他常见 AI 客户端的 MCP 配置 */
+  async scanExternalConfigs(): Promise<McpScanResult> {
+    return await invoke("scan_external_mcp_configs");
+  },
+
+  /** 导入用户勾选的本地 MCP 条目 */
+  async importLocalEntries(
+    items: LocalMcpImportItem[],
+    apps: McpApps,
+  ): Promise<McpLocalImportResult> {
+    return await invoke("import_local_mcp_entries", { items, apps });
   },
 
   /**

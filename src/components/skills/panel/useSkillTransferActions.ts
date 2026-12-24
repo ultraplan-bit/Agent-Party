@@ -10,7 +10,10 @@ import { settingsApi, skillsApi } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { repoWebUrl } from "../repoUrl";
-import type { ZipSkippedSkill } from "@/lib/api/skills";
+import type {
+  LocalSkillImportItem,
+  ZipSkippedSkill,
+} from "@/lib/api/skills";
 import type { SkillsPanelState } from "./useSkillsPanelState";
 import type { SkillWriteActions } from "./useSkillWriteActions";
 export function useSkillTransferActions(
@@ -20,13 +23,16 @@ export function useSkillTransferActions(
     | "installTo"
     | "setConfirm"
     | "setImportOpen"
+    | "setLocalFolderImport"
     | "setRestoreOpen"
     | "refetchSkillBackups"
     | "deleteBackupMutation"
     | "restoreBackupMutation"
     | "scanUnmanaged"
     | "importMutation"
+    | "importLocalPathsMutation"
     | "installFromZipMutation"
+    | "installFromMdMutation"
     | "beginWrite"
     | "endWrite"
     | "listSeparator"
@@ -40,13 +46,16 @@ export function useSkillTransferActions(
     installTo,
     setConfirm,
     setImportOpen,
+    setLocalFolderImport,
     setRestoreOpen,
     refetchSkillBackups,
     deleteBackupMutation,
     restoreBackupMutation,
     scanUnmanaged,
     importMutation,
+    importLocalPathsMutation,
     installFromZipMutation,
+    installFromMdMutation,
     beginWrite,
     endWrite,
     listSeparator,
@@ -97,6 +106,69 @@ export function useSkillTransferActions(
     );
   };
 
+  const reportArchiveOrFileInstall = (
+    installed: InstalledSkill[],
+    skipped: ZipSkippedSkill[],
+    failures: Array<{ id: string; app: AppId; error: unknown }>,
+  ) => {
+    if (skipped.length > 0) {
+      // #3749：同名被跳过要说清楚跳过了哪些、被谁占用，不能说成「ZIP 里没有技能」
+      const list = skipped
+        .map((item) =>
+          t("skills.installFromZip.skippedItem", {
+            directory: item.directory,
+            name: item.existingName,
+          }),
+        )
+        .join(listSeparator);
+      toast.warning(
+        installed.length === 0
+          ? t("skills.installFromZip.allSkipped", { count: skipped.length })
+          : t("skills.installFromZip.skippedTitle", {
+              count: skipped.length,
+            }),
+        {
+          description: t("skills.installFromZip.skippedBody", { list }),
+          closeButton: true,
+        },
+      );
+    }
+    if (installed.length === 0) {
+      if (skipped.length === 0) {
+        toast.info(t("skills.installFromZip.noSkillsFound"), {
+          closeButton: true,
+        });
+      }
+    } else if (installed.length === 1) {
+      toast.success(
+        t(
+          targets.length
+            ? "skillsPage.toast.installed"
+            : "skillsPage.toast.savedToLibrary",
+          {
+            name: installed[0].name,
+            apps: names(targets),
+          },
+        ),
+        { closeButton: true },
+      );
+    } else {
+      toast.success(
+        t(
+          targets.length
+            ? "skillsPage.toast.installedMany"
+            : "skillsPage.toast.savedManyToLibrary",
+          {
+            count: installed.length,
+            apps: names(targets),
+          },
+        ),
+        { closeButton: true },
+      );
+    }
+    reportEnableFailures(failures);
+  };
+
   const handleInstallFromZip = async () => {
     if (!beginWrite()) return;
     try {
@@ -111,64 +183,96 @@ export function useSkillTransferActions(
         skipped = result.skipped;
         return result.installed;
       });
-      if (skipped.length > 0) {
-        // #3749：同名被跳过要说清楚跳过了哪些、被谁占用，不能说成「ZIP 里没有技能」
-        const list = skipped
-          .map((item) =>
-            t("skills.installFromZip.skippedItem", {
-              directory: item.directory,
-              name: item.existingName,
-            }),
-          )
-          .join(listSeparator);
+      reportArchiveOrFileInstall(installed, skipped, failures);
+    } catch (error) {
+      toast.error(t("skills.installFailed"), { description: String(error) });
+    } finally {
+      endWrite();
+    }
+  };
+
+  const handleInstallFromMdFile = async () => {
+    if (!beginWrite()) return;
+    try {
+      const filePath = await skillsApi.openSkillMdFileDialog();
+      if (!filePath) return;
+      let skipped: ZipSkippedSkill[] = [];
+      const { installed, failures } = await installTo(async (firstApp) => {
+        const result = await installFromMdMutation.mutateAsync({
+          filePath,
+          currentApp: firstApp,
+        });
+        skipped = result.skipped;
+        return result.installed;
+      });
+      reportArchiveOrFileInstall(installed, skipped, failures);
+    } catch (error) {
+      toast.error(t("skills.installFailed"), {
+        description: extractErrorMessage(error) || String(error),
+      });
+    } finally {
+      endWrite();
+    }
+  };
+
+  const handleImportFromFolder = async (fromOpenDialog = false) => {
+    if (!beginWrite(fromOpenDialog)) return;
+    try {
+      const folderPath = await settingsApi.selectConfigDirectory();
+      if (!folderPath) return;
+      const scanned = await skillsApi.scanLocalFolder(folderPath);
+      if (scanned.length === 0) {
+        toast.info(t("skillsPage.localImport.noneFound"), {
+          closeButton: true,
+        });
+        return;
+      }
+      setImportOpen(false);
+      setLocalFolderImport({ folderPath, skills: scanned });
+    } catch (error) {
+      toast.error(t("common.error"), {
+        description: extractErrorMessage(error) || String(error),
+      });
+    } finally {
+      endWrite();
+    }
+  };
+
+  const handleConfirmLocalFolderImport = async (
+    items: LocalSkillImportItem[],
+  ) => {
+    if (!beginWrite(true)) return;
+    try {
+      const result = await importLocalPathsMutation.mutateAsync(items);
+      setLocalFolderImport(null);
+      if (result.errors.length > 0) {
         toast.warning(
-          installed.length === 0
-            ? t("skills.installFromZip.allSkipped", { count: skipped.length })
-            : t("skills.installFromZip.skippedTitle", {
-                count: skipped.length,
-              }),
+          t("skillsPage.localImport.partialFailed", {
+            installed: result.installed.length,
+            failed: result.errors.length,
+          }),
           {
-            description: t("skills.installFromZip.skippedBody", { list }),
+            description: result.errors.join("; "),
             closeButton: true,
           },
         );
-      }
-      if (installed.length === 0) {
-        if (skipped.length === 0) {
-          toast.info(t("skills.installFromZip.noSkillsFound"), {
-            closeButton: true,
-          });
-        }
-      } else if (installed.length === 1) {
+      } else if (result.installed.length > 0) {
         toast.success(
-          t(
-            targets.length
-              ? "skillsPage.toast.installed"
-              : "skillsPage.toast.savedToLibrary",
-            {
-              name: installed[0].name,
-              apps: names(targets),
-            },
-          ),
+          t("skills.importSuccess", { count: result.installed.length }),
           { closeButton: true },
         );
-      } else {
-        toast.success(
-          t(
-            targets.length
-              ? "skillsPage.toast.installedMany"
-              : "skillsPage.toast.savedManyToLibrary",
-            {
-              count: installed.length,
-              apps: names(targets),
-            },
-          ),
+      } else if (result.skipped.length > 0) {
+        toast.warning(
+          t("skills.installFromZip.allSkipped", {
+            count: result.skipped.length,
+          }),
           { closeButton: true },
         );
       }
-      reportEnableFailures(failures);
     } catch (error) {
-      toast.error(t("skills.installFailed"), { description: String(error) });
+      toast.error(t("common.error"), {
+        description: extractErrorMessage(error) || String(error),
+      });
     } finally {
       endWrite();
     }
@@ -302,6 +406,9 @@ export function useSkillTransferActions(
     handleOpenImport,
     handleImport,
     handleInstallFromZip,
+    handleInstallFromMdFile,
+    handleImportFromFolder,
+    handleConfirmLocalFolderImport,
     handleOpenRestoreFromBackup,
     handleRestoreFromBackup,
     confirmDeleteBackup,

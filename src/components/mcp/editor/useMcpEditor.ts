@@ -22,6 +22,7 @@ import {
   translateMcpBackendError,
 } from "@/utils/errorUtils";
 import { useUpsertMcpServer } from "@/hooks/useMcp";
+import { mcpApi } from "@/lib/api/mcp";
 import {
   connectionOf,
   jsonTextOf,
@@ -387,6 +388,80 @@ export function useMcpEditor({
     });
   };
 
+  const handleLoadFromFile = async () => {
+    try {
+      const filePath = await mcpApi.openConfigFileDialog();
+      if (!filePath) return;
+      const scan = await mcpApi.scanFromPath(filePath);
+      if (scan.servers.length === 0) {
+        toast.info(t("mcpPage.localImport.noServersFound"), {
+          closeButton: true,
+        });
+        return;
+      }
+      const detectedFormat = (
+        [
+          "mcpServers",
+          "vscode",
+          "opencode",
+          "zed",
+          "codex",
+          "codexToml",
+          "yaml",
+          "single",
+          "named",
+        ].includes(scan.servers[0].format)
+          ? scan.servers[0].format
+          : "mcpServers"
+      ) as PasteFormat;
+      setPasteText("");
+      setTemplate(null);
+      if (isEdit || scan.servers.length === 1) {
+        const [item] = scan.servers;
+        if (!isEdit) {
+          setName(item.id);
+          setMeta(emptyMeta());
+        }
+        setConn(connectionOf(item.spec));
+        setBatch(null);
+        setTab("form");
+        setJsonError(null);
+        setAttempted(false);
+        setRevealed({});
+        setPaste({
+          ok: true,
+          format: detectedFormat,
+          name: isEdit ? (editingId ?? item.id) : item.id,
+          count: 1,
+        });
+        return;
+      }
+      setBatch({
+        format: detectedFormat,
+        items: scan.servers.map((item) => {
+          const exists = existingIds.includes(item.id);
+          return {
+            name: item.id,
+            spec: item.spec,
+            exists,
+            include: !exists,
+          };
+        }),
+      });
+      setBatchError(false);
+      setPaste({
+        ok: true,
+        format: detectedFormat,
+        name: "",
+        count: scan.servers.length,
+      });
+    } catch (error) {
+      toast.error(t("common.error"), {
+        description: extractErrorMessage(error) || String(error),
+      });
+    }
+  };
+
   // ─── 表单 ⇄ JSON ─────────────────────────────────────────────────────
   const switchTab = (next: "form" | "json") => {
     if (next === tab) return;
@@ -685,6 +760,7 @@ export function useMcpEditor({
     formatLabel,
     pickTemplate,
     handlePaste,
+    handleLoadFromFile,
     switchTab,
     handleJsonChange,
     toggleRevealJson,

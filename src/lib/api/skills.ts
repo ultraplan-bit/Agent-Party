@@ -149,6 +149,32 @@ export interface ZipInstallResult {
   skipped: ZipSkippedSkill[];
 }
 
+/** 扫描本地文件夹发现的 Skill */
+export interface LocalScannedSkill {
+  directory: string;
+  name: string;
+  description?: string;
+  path: string;
+  sourceLabel: string;
+  alreadyInstalled: boolean;
+  existingName?: string;
+}
+
+/** 从本地文件夹导入时提交的单项 */
+export interface LocalSkillImportItem {
+  sourcePath: string;
+  directory: string;
+  overwrite: boolean;
+  apps: SkillApps;
+}
+
+/** 从本地文件夹导入的结果 */
+export interface LocalSkillImportResult {
+  installed: InstalledSkill[];
+  skipped: ZipSkippedSkill[];
+  errors: string[];
+}
+
 /** 「立即重新同步」里单个应用的结果 */
 export interface SkillAppSyncOutcome {
   app: AppType;
@@ -475,16 +501,46 @@ export const skillsApi = {
 
   // ========== ZIP 安装 ==========
 
-  /** 打开 ZIP 文件选择对话框 */
+  /** 打开归档文件选择对话框（ZIP / .skill / .tar.gz / .tgz） */
   async openZipFileDialog(): Promise<string | null> {
     return await invoke("open_zip_file_dialog");
   },
 
-  /** 从 ZIP 文件安装 Skills */
+  /** 从归档文件安装 Skills */
   async installFromZip(
     filePath: string,
     currentApp: AppId | null,
   ): Promise<ZipInstallResult> {
     return await invoke("install_skills_from_zip", { filePath, currentApp });
+  },
+
+  // ========== 本地文件夹 & SKILL.md 文件导入 ==========
+
+  /** 扫描本地文件夹（单 Skill 目录、Agent Skills 目录或项目目录） */
+  async scanLocalFolder(folderPath: string): Promise<LocalScannedSkill[]> {
+    return await invoke("scan_local_skills_folder", { folderPath });
+  },
+
+  /** 从扫描出的本地 Skill 文件夹路径批量导入 Skills */
+  async importFromLocalPaths(
+    items: LocalSkillImportItem[],
+  ): Promise<LocalSkillImportResult> {
+    return await invoke("import_skills_from_local_paths", { items });
+  },
+
+  /** 打开单个 SKILL.md / .md 文件选择对话框 */
+  async openSkillMdFileDialog(): Promise<string | null> {
+    return await invoke("open_skill_md_file_dialog");
+  },
+
+  /** 从单个本地 SKILL.md / .md 文件安装 Skill */
+  async installFromMdFile(
+    filePath: string,
+    currentApp: AppId | null,
+  ): Promise<ZipInstallResult> {
+    return await invoke("install_skill_from_md_file", {
+      filePath,
+      currentApp,
+    });
   },
 };

@@ -35,7 +35,11 @@ export function SkillsHeaderActions({
   writes: Pick<SkillWriteActions, "handleCheckUpdates" | "handleResyncToApps">;
   transfers: Pick<
     SkillTransferActions,
-    "handleOpenImport" | "handleInstallFromZip" | "handleOpenRestoreFromBackup"
+    | "handleOpenImport"
+    | "handleImportFromFolder"
+    | "handleInstallFromZip"
+    | "handleInstallFromMdFile"
+    | "handleOpenRestoreFromBackup"
   >;
   compact?: boolean;
 }) {
@@ -53,7 +57,9 @@ export function SkillsHeaderActions({
   const { handleCheckUpdates, handleResyncToApps } = writes;
   const {
     handleOpenImport,
+    handleImportFromFolder,
     handleInstallFromZip,
+    handleInstallFromMdFile,
     handleOpenRestoreFromBackup,
   } = transfers;
   return (
@@ -72,16 +78,22 @@ export function SkillsHeaderActions({
             <ChevronDown className="h-3.5 w-3.5" strokeWidth={2} />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-[220px]">
+        <DropdownMenuContent align="end" className="min-w-[240px]">
           <DropdownMenuItem onSelect={() => setView("discover")}>
             {t("skillsPage.addMenu.discover")}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void handleInstallFromZip()}>
-            {t("skillsPage.addMenu.zip")}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => void handleOpenImport()}>
             <span className="flex-1">{t("skillsPage.addMenu.import")}</span>
             {nUnmanaged > 0 && <NeutralBadge>{nUnmanaged}</NeutralBadge>}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void handleImportFromFolder()}>
+            {t("skillsPage.addMenu.folder")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void handleInstallFromZip()}>
+            {t("skillsPage.addMenu.zip")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void handleInstallFromMdFile()}>
+            {t("skillsPage.addMenu.file")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -158,7 +170,11 @@ export function SkillsPanelHeader({
   writes: Pick<SkillWriteActions, "handleCheckUpdates" | "handleResyncToApps">;
   transfers: Pick<
     SkillTransferActions,
-    "handleOpenImport" | "handleInstallFromZip" | "handleOpenRestoreFromBackup"
+    | "handleOpenImport"
+    | "handleImportFromFolder"
+    | "handleInstallFromZip"
+    | "handleInstallFromMdFile"
+    | "handleOpenRestoreFromBackup"
   >;
 }) {
   const { t } = useTranslation();

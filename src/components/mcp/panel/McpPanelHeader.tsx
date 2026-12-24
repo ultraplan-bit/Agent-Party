@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Activity, Download, MoreHorizontal, Plus, Server } from "lucide-react";
+import { Activity, MoreHorizontal, Plus, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HelpTip } from "@/components/ui/help-tip";
 import {
@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
+import { McpImportMenu } from "./McpImportMenu";
 import type { McpPanelState } from "./useMcpPanelState";
 import type { McpPanelActions } from "./useMcpPanelActions";
 export function McpHeaderActions({
@@ -28,7 +29,13 @@ export function McpHeaderActions({
   >;
   actions: Pick<
     McpPanelActions,
-    "handleResyncAll" | "openAdd" | "handleImport" | "copyJson"
+    | "handleResyncAll"
+    | "openAdd"
+    | "handleImport"
+    | "handleImportFromFile"
+    | "handleImportFromFolder"
+    | "handleScanExternalClients"
+    | "copyJson"
   >;
   compact?: boolean;
 }) {
@@ -41,7 +48,15 @@ export function McpHeaderActions({
     serverEntries,
     hasServers,
   } = state;
-  const { handleResyncAll, openAdd, handleImport, copyJson } = actions;
+  const {
+    handleResyncAll,
+    openAdd,
+    handleImport,
+    handleImportFromFile,
+    handleImportFromFolder,
+    handleScanExternalClients,
+    copyJson,
+  } = actions;
   const btnSize = compact ? "compact" : "regular";
   return (
     <div className="flex items-center gap-1.5">
@@ -55,16 +70,15 @@ export function McpHeaderActions({
         <Activity className="h-3.5 w-3.5" strokeWidth={1.75} />
         {t("mcpPage.checkConnectivity")}
       </Button>
-      <Button
-        type="button"
-        variant="quiet"
+      <McpImportMenu
         size={btnSize}
-        disabled={controlsDisabled || appIds.length === 0}
-        onClick={() => void handleImport()}
-      >
-        <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
-        {t("mcpPage.importFromApps")}
-      </Button>
+        disabled={controlsDisabled}
+        canImportFromApps={appIds.length > 0}
+        onImportFromApps={() => void handleImport()}
+        onImportFromFile={() => void handleImportFromFile()}
+        onImportFromFolder={() => void handleImportFromFolder()}
+        onScanExternalClients={() => void handleScanExternalClients()}
+      />
       <Button
         type="button"
         variant="solid"
@@ -131,7 +145,13 @@ export function McpPanelHeader({
   >;
   actions: Pick<
     McpPanelActions,
-    "handleResyncAll" | "openAdd" | "handleImport" | "copyJson"
+    | "handleResyncAll"
+    | "openAdd"
+    | "handleImport"
+    | "handleImportFromFile"
+    | "handleImportFromFolder"
+    | "handleScanExternalClients"
+    | "copyJson"
   >;
 }) {
   const { t } = useTranslation();

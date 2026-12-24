@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { Check } from "lucide-react";
+import { Check, FileUp } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { mcpPresets } from "@/config/mcpPresets";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,7 @@ export function McpTemplatePicker({
     | "formatLabel"
     | "pickTemplate"
     | "handlePaste"
+    | "handleLoadFromFile"
   >;
 }) {
   const { t } = useTranslation();
@@ -28,6 +30,7 @@ export function McpTemplatePicker({
     formatLabel,
     pickTemplate,
     handlePaste,
+    handleLoadFromFile,
   } = editor;
   return (
     <>
@@ -62,11 +65,22 @@ export function McpTemplatePicker({
         </div>
       )}
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="mcp-paste" className={LABEL_CLASS}>
-          {isEdit
-            ? t("mcpPage.drawer.pasteOverride")
-            : t("mcpPage.drawer.paste")}
-        </label>
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor="mcp-paste" className={LABEL_CLASS}>
+            {isEdit
+              ? t("mcpPage.drawer.pasteOverride")
+              : t("mcpPage.drawer.paste")}
+          </label>
+          <Button
+            type="button"
+            variant="quiet"
+            size="compact"
+            onClick={() => void handleLoadFromFile()}
+          >
+            <FileUp className="h-3.5 w-3.5" strokeWidth={1.75} />
+            {t("mcpPage.drawer.loadFromFile")}
+          </Button>
+        </div>
         <textarea
           id="mcp-paste"
           value={pasteText}

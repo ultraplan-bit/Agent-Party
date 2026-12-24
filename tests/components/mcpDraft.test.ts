@@ -117,6 +117,68 @@ describe("mcpDraft paste recognition", () => {
     expect(recognizePaste("not json")).toEqual({ ok: false });
     expect(recognizePaste("   ")).toBeNull();
   });
+
+  it("recognizes VS Code servers, Zed context_servers, JSONC comments, and YAML", () => {
+    const vscode = recognizePaste(`{
+      // VS Code .vscode/mcp.json
+      "servers": {
+        "github": {
+          "type": "http",
+          "url": "https://api.githubcopilot.com/mcp/",
+        },
+      }
+    }`);
+    expect(vscode && vscode.ok && vscode.format).toBe("vscode");
+    expect(vscode && vscode.ok && vscode.items).toEqual([
+      {
+        name: "github",
+        spec: { type: "http", url: "https://api.githubcopilot.com/mcp/" },
+      },
+    ]);
+
+    const zed = recognizePaste(
+      JSON.stringify({
+        context_servers: {
+          sqlite: {
+            command: { path: "uvx", args: ["mcp-server-sqlite"], env: { A: "1" } },
+          },
+        },
+      }),
+    );
+    expect(zed && zed.ok && zed.format).toBe("zed");
+    expect(zed && zed.ok && zed.items).toEqual([
+      {
+        name: "sqlite",
+        spec: {
+          type: "stdio",
+          command: "uvx",
+          args: ["mcp-server-sqlite"],
+          env: { A: "1" },
+        },
+      },
+    ]);
+
+    const yamlText = [
+      "mcp_servers:",
+      "  hermes-fs:",
+      "    command: npx",
+      "    args:",
+      "      - -y",
+      "      - '@modelcontextprotocol/server-filesystem'",
+    ].join("\n");
+    const yamlRes = recognizePaste(yamlText);
+    expect(yamlRes && yamlRes.ok && yamlRes.format).toBe("yaml");
+    expect(yamlRes && yamlRes.ok && yamlRes.items).toEqual([
+      {
+        name: "hermes-fs",
+        spec: {
+          type: "stdio",
+          command: "npx",
+          args: ["-y", "@modelcontextprotocol/server-filesystem"],
+        },
+      },
+    ]);
+  });
 });
 
 describe("mcpDraft form ⇄ JSON", () => {
