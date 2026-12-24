@@ -5708,7 +5708,8 @@
       "marketSettingsDescription": "配置可选的个人访问令牌（仅保存在本机），用于提升请求额度或解锁托管 MCP 端点。",
       "marketSettingsSaved": "市场设置已保存",
       "detailLoadedOnInstall": "点击安装时将自动拉取完整运行配置与所需环境变量。",
-      "resolveFailed": "获取服务器配置失败：{{error}}"
+      "resolveFailed": "获取服务器配置失败：{{error}}",
+      "installedToast": "已安装 {{name}}"
     },
     "importMenu": {
       "trigger": "导入",
@@ -6017,8 +6018,6 @@
     "confirmUninstallBody": "从 {{app}} 移除这个插件和它的缓存文件。之后可以在「发现」里重新安装。",
     "confirmUninstallNoDiscoverBody": "从 {{app}} 配置中移除这个插件。之后可以在终端里重新安装。",
     "confirmUninstallClaudeBody": "从 {{app}} 卸载插件并保留其数据目录。若这是最后一份安装，保存的选项和凭据会被删除，重新安装无法恢复。",
-    "confirmInstallTitle": "安装 {{name}}？",
-    "confirmInstallBody": "插件以你的权限运行：{{app}} 会加载它的技能、钩子和 MCP 服务器，并授予它声明的能力。只安装来源可信的插件。",
     "confirmRemoveMarketTitle": "移除市场 {{name}}？",
     "confirmRemoveMarketBody": "{{app}} 将不再列出这个市场里的插件，从这个市场装的插件也可能被一并卸载。之后可以重新添加。",
     "toast": {
@@ -7059,5 +7058,10 @@
     "manageChannels": "管理渠道",
     "advancedOptions": "高级模型与路由选项",
     "advancedOptionsHint": "渠道前缀、档位覆盖、1M 上下文"
+  },
+  "marketplaceMeta": {
+    "downloads": "{{count}} 次下载",
+    "stars": "{{count}} 个 Star",
+    "tools": "{{count}} 个工具"
   }
 }

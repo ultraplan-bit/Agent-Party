@@ -53,6 +53,10 @@ struct ModelScopeListItem {
     is_verified: bool,
     #[serde(default)]
     source_url: String,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    categories: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -210,6 +214,14 @@ fn list_item_to_entry(item: ModelScopeListItem) -> Option<McpRegistryEntry> {
         } else {
             None
         },
+        category: item.categories.iter().find_map(|c| non_empty_trimmed(c)),
+        tags: item
+            .tags
+            .iter()
+            .filter_map(|t| non_empty_trimmed(t))
+            .take(5)
+            .collect(),
+        ..Default::default()
     })
 }
 
@@ -300,6 +312,7 @@ pub(super) fn detail_to_entry(
                 verified: detail.is_verified,
                 needs_detail: false,
                 usage_count: None,
+                ..Default::default()
             });
         }
     }
@@ -335,6 +348,7 @@ pub(super) fn detail_to_entry(
         verified: detail.is_verified,
         needs_detail: false,
         usage_count: None,
+        ..Default::default()
     })
 }
 

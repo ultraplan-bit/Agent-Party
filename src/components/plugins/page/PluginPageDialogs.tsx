@@ -25,9 +25,6 @@ export function PluginPageDialogs({
   uninstallTarget,
   setUninstallTarget,
   uninstall,
-  installTarget,
-  setInstallTarget,
-  install,
   removeMarketTarget,
   setRemoveMarketTarget,
   removeMarketplace,
@@ -44,9 +41,6 @@ export function PluginPageDialogs({
   uninstallTarget: PluginEntry | null;
   setUninstallTarget: (entry: PluginEntry | null) => void;
   uninstall: (entry: PluginEntry) => Promise<boolean>;
-  installTarget: PluginEntry | null;
-  setInstallTarget: (entry: PluginEntry | null) => void;
-  install: (entry: PluginEntry) => Promise<boolean>;
   removeMarketTarget: PluginMarketplace | null;
   setRemoveMarketTarget: (market: PluginMarketplace | null) => void;
   removeMarketplace: (market: PluginMarketplace) => Promise<boolean>;
@@ -78,29 +72,6 @@ export function PluginPageDialogs({
           const target = uninstallTarget;
           setUninstallTarget(null);
           if (target) void uninstall(target);
-        }}
-      />
-
-      <V7ConfirmDialog
-        open={installTarget !== null}
-        title={t("pluginsPage.confirmInstallTitle", {
-          name: installTarget ? pluginLabel(installTarget) : "",
-        })}
-        body={t("pluginsPage.confirmInstallBody", { app: appName })}
-        details={
-          installTarget && (
-            <code className="rounded-[8px] bg-subtle px-3 py-2 font-mono text-caption text-fg-2 [overflow-wrap:anywhere]">
-              {installTarget.id}
-            </code>
-          )
-        }
-        confirmLabel={t("pluginsPage.install")}
-        danger={false}
-        onCancel={() => setInstallTarget(null)}
-        onConfirm={() => {
-          const target = installTarget;
-          setInstallTarget(null);
-          if (target) void install(target);
         }}
       />
 

@@ -12,7 +12,8 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::{
-    read_manifest_any, resolve_cli_path, str_field, PluginEntry, PluginListing, PluginMarketplace,
+    author_field, clean_http_url, read_manifest_any, resolve_cli_path, str_field, tags_field,
+    PluginEntry, PluginListing, PluginMarketplace,
 };
 
 /// 插件清单可能放的位置：Grok 自己的、Claude Code 兼容的、插件根目录。
@@ -80,6 +81,24 @@ fn parse_entry(item: &Value, config_text: &str, wsl_root: Option<&Path>) -> Opti
         catalog_id: None,
         install_path: path,
         updated_at: None,
+        author: author_field(item, "author").or(manifest.author),
+        downloads: None,
+        stars: None,
+        homepage: str_field(item, "homepage")
+            .and_then(|u| clean_http_url(&u))
+            .or(manifest.homepage),
+        repository_url: str_field(item, "repository")
+            .and_then(|u| clean_http_url(&u))
+            .or(manifest.repository_url),
+        license: str_field(item, "license").or(manifest.license),
+        tags: {
+            let t = tags_field(item, "tags", &[]);
+            if !t.is_empty() {
+                t
+            } else {
+                manifest.tags
+            }
+        },
         name,
     })
 }

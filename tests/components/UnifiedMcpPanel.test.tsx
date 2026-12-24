@@ -77,6 +77,10 @@ vi.mock("@/hooks/useMcp", () => ({
     mutateAsync: mocks.updateTags,
     isPending: false,
   }),
+  useUpsertMcpServer: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
 }));
 
 vi.mock("@/components/mcp/useVisibleAppIds", () => ({

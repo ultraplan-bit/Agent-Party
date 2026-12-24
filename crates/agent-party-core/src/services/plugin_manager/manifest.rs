@@ -1,4 +1,4 @@
-use super::{str_field, PluginApp};
+use super::{author_field, clean_http_url, str_field, tags_field, PluginApp};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -78,6 +78,11 @@ pub(super) struct ManifestInfo {
     pub(super) display_name: Option<String>,
     pub(super) description: Option<String>,
     pub(super) category: Option<String>,
+    pub(super) author: Option<String>,
+    pub(super) homepage: Option<String>,
+    pub(super) repository_url: Option<String>,
+    pub(super) license: Option<String>,
+    pub(super) tags: Vec<String>,
 }
 
 /// 依次找 `<dir>/<manifest_dir>/plugin.json`（空串表示插件根目录），用第一个读得到的。
@@ -96,10 +101,27 @@ pub(super) fn read_manifest_file(path: &Path) -> Option<ManifestInfo> {
     let text = std::fs::read_to_string(path).ok()?;
     let value = serde_json::from_str::<Value>(&text).ok()?;
     let interface = value.get("interface").cloned().unwrap_or(Value::Null);
+    let repository_url = value
+        .get("repository")
+        .and_then(|r| r.as_str().or_else(|| r.get("url").and_then(Value::as_str)))
+        .and_then(clean_http_url);
+    let tags = {
+        let kw = tags_field(&value, "keywords", &[]);
+        if !kw.is_empty() {
+            kw
+        } else {
+            tags_field(&value, "tags", &[])
+        }
+    };
     Some(ManifestInfo {
         display_name: str_field(&interface, "displayName"),
         description: str_field(&interface, "shortDescription")
             .or_else(|| str_field(&value, "description")),
-        category: str_field(&interface, "category"),
+        category: str_field(&interface, "category").or_else(|| str_field(&value, "category")),
+        author: author_field(&value, "author").or_else(|| author_field(&interface, "author")),
+        homepage: str_field(&value, "homepage").and_then(|u| clean_http_url(&u)),
+        repository_url,
+        license: str_field(&value, "license"),
+        tags,
     })
 }

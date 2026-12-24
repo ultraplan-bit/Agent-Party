@@ -75,6 +75,14 @@ pub struct MarketplaceSkill {
     pub version: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub installs: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stars: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
     #[serde(default)]
     pub verified: bool,
     #[serde(default)]
@@ -565,6 +573,12 @@ struct ClawHubListItem {
     #[serde(default)]
     description: Option<String>,
     #[serde(default)]
+    categories: Vec<String>,
+    #[serde(default)]
+    topics: Vec<String>,
+    #[serde(default)]
+    updated_at: Option<i64>,
+    #[serde(default)]
     stats: Option<ClawHubStats>,
     #[serde(default)]
     latest_version: Option<ClawHubVersion>,
@@ -576,6 +590,8 @@ struct ClawHubStats {
     downloads: u64,
     #[serde(default)]
     installs: u64,
+    #[serde(default)]
+    stars: u64,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -714,6 +730,38 @@ async fn search_clawhub(
     }
 }
 
+fn epoch_to_rfc3339(ts: i64) -> Option<String> {
+    if ts <= 0 {
+        return None;
+    }
+    let dt = if ts > 100_000_000_000 {
+        chrono::DateTime::from_timestamp_millis(ts)?
+    } else {
+        chrono::DateTime::from_timestamp(ts, 0)?
+    };
+    Some(dt.to_rfc3339())
+}
+
+fn collect_skill_tags(groups: &[&[String]], max_len: usize) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for group in groups {
+        for raw in *group {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if seen.insert(trimmed.to_ascii_lowercase()) {
+                out.push(trimmed.to_string());
+                if out.len() >= max_len {
+                    return out;
+                }
+            }
+        }
+    }
+    out
+}
+
 fn clawhub_list_item_to_skill(item: ClawHubListItem) -> Option<MarketplaceSkill> {
     let slug = item.slug.trim().to_string();
     if slug.is_empty() {
@@ -722,20 +770,36 @@ fn clawhub_list_item_to_skill(item: ClawHubListItem) -> Option<MarketplaceSkill>
     let owner = item.owner_handle.trim().to_string();
     let dir = SkillService::sanitize_install_name(&slug)?;
     let name = non_empty_string(&item.display_name).unwrap_or_else(|| slug.clone());
-    let desc = item
-        .summary
-        .as_deref()
-        .and_then(non_empty_string)
-        .or_else(|| item.description.as_deref().and_then(non_empty_string))
-        .unwrap_or_default();
+    let summary = item.summary.as_deref().and_then(non_empty_string);
+    let description = item.description.as_deref().and_then(non_empty_string);
+    let desc = match (summary, description) {
+        (Some(s), Some(d)) => {
+            if d.len() > s.len() {
+                d
+            } else {
+                s
+            }
+        }
+        (Some(s), None) => s,
+        (None, Some(d)) => d,
+        (None, None) => String::new(),
+    };
     let version = item
         .latest_version
         .map(|v| v.version)
         .filter(|v| !v.trim().is_empty());
     let installs = item
         .stats
+        .as_ref()
         .map(|s| s.downloads.max(s.installs))
         .filter(|&n| n > 0);
+    let stars = item.stats.as_ref().map(|s| s.stars).filter(|&n| n > 0);
+    let category = item
+        .categories
+        .iter()
+        .find_map(|c| non_empty_string(c));
+    let tags = collect_skill_tags(&[&item.topics, &item.categories], 5);
+    let updated_at = item.updated_at.and_then(epoch_to_rfc3339);
     let detail_url = if !owner.is_empty() {
         format!("{CLAWHUB_BASE}/{owner}/skills/{slug}")
     } else {
@@ -756,6 +820,10 @@ fn clawhub_list_item_to_skill(item: ClawHubListItem) -> Option<MarketplaceSkill>
         publisher: non_empty_string(&owner),
         version: version.clone(),
         installs,
+        stars,
+        category,
+        tags,
+        updated_at,
         verified: false,
         audited: true, // Filtered with nonSuspiciousOnly=true (ClawScan + VirusTotal)
         detail_url: Some(detail_url),
@@ -799,6 +867,10 @@ fn clawhub_search_item_to_skill(item: ClawHubSearchItem) -> Option<MarketplaceSk
         publisher: non_empty_string(&owner),
         version: version.clone(),
         installs: item.downloads.filter(|&n| n > 0),
+        stars: None,
+        category: None,
+        tags: Vec::new(),
+        updated_at: None,
         verified: item.official,
         audited: true,
         detail_url: Some(detail_url),
@@ -840,6 +912,16 @@ struct SkillHubItem {
     downloads: u64,
     #[serde(default)]
     installs: u64,
+    #[serde(default)]
+    stars: u64,
+    #[serde(default)]
+    category: Option<String>,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default, alias = "updated_at")]
+    updated_at: Option<i64>,
+    #[serde(default, alias = "created_at")]
+    created_at: Option<i64>,
     #[serde(default)]
     verified: bool,
     #[serde(default)]
@@ -962,6 +1044,10 @@ fn skillhub_item_to_skill(item: SkillHubItem) -> Option<MarketplaceSkill> {
         publisher,
         version: item.version.filter(|v| !v.trim().is_empty()),
         installs: if installs > 0 { Some(installs) } else { None },
+        stars: (item.stars > 0).then_some(item.stars),
+        category: item.category.as_deref().and_then(non_empty_string),
+        tags: collect_skill_tags(&[&item.tags], 5),
+        updated_at: item.updated_at.or(item.created_at).and_then(epoch_to_rfc3339),
         verified: item.verified || pub_verified,
         audited: true,
         detail_url: Some(detail_url),
@@ -1006,6 +1092,12 @@ struct ModelScopeSkillItem {
     downloads: u64,
     #[serde(default)]
     view_count: u64,
+    #[serde(default)]
+    stars: u64,
+    #[serde(default)]
+    category: Option<String>,
+    #[serde(default)]
+    tags: Vec<String>,
 }
 
 async fn search_modelscope_skills(
@@ -1102,6 +1194,10 @@ fn modelscope_skill_to_entry(item: ModelScopeSkillItem) -> Option<MarketplaceSki
         publisher,
         version: None,
         installs,
+        stars: (item.stars > 0).then_some(item.stars),
+        category: item.category.as_deref().and_then(non_empty_string),
+        tags: collect_skill_tags(&[&item.tags], 5),
+        updated_at: None,
         verified: false,
         audited: false,
         detail_url: Some(detail_url),
@@ -1158,6 +1254,12 @@ struct SkillsMpItem {
     skill_url: String,
     #[serde(default)]
     stars: u64,
+    #[serde(default)]
+    category: Option<String>,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    updated_at: Option<String>,
 }
 
 async fn search_skillsmp(
@@ -1271,7 +1373,11 @@ fn skillsmp_item_to_skill(item: SkillsMpItem) -> Option<MarketplaceSkill> {
         directory: dir,
         publisher: non_empty_string(&item.author).or(Some(owner.clone())),
         version: None,
-        installs: if item.stars > 0 { Some(item.stars) } else { None },
+        installs: None,
+        stars: (item.stars > 0).then_some(item.stars),
+        category: item.category.as_deref().and_then(non_empty_string),
+        tags: collect_skill_tags(&[&item.tags], 5),
+        updated_at: item.updated_at.as_deref().and_then(non_empty_string),
         verified: false,
         audited: false,
         detail_url,
@@ -1465,6 +1571,10 @@ pub(crate) fn parse_well_known_index(
             publisher: Some(host.clone()),
             version: None,
             installs: None,
+            stars: None,
+            category: None,
+            tags: Vec::new(),
+            updated_at: None,
             verified: true,
             audited: true, // Verified via SHA-256 content digest
             detail_url: Some(index_url.to_string()),
@@ -1913,9 +2023,16 @@ mod tests {
             github_url: "https://github.com/openclaw/openclaw/tree/main/skills/nano-pdf".into(),
             skill_url: "https://skillsmp.com/creators/openclaw/openclaw/skills-nano-pdf".into(),
             stars: 1200,
+            category: Some("documents".into()),
+            tags: vec!["pdf".into()],
+            updated_at: Some("2026-12-01T00:00:00Z".into()),
         };
         let skill = skillsmp_item_to_skill(item).unwrap();
         assert_eq!(skill.directory, "nano-pdf");
+        assert_eq!(skill.stars, Some(1200));
+        assert_eq!(skill.installs, None);
+        assert_eq!(skill.category.as_deref(), Some("documents"));
+        assert_eq!(skill.tags, vec!["pdf"]);
         assert!(!skill.audited);
         assert!(matches!(
             skill.download,

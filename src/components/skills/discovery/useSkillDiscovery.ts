@@ -418,7 +418,11 @@ export function useSkillDiscovery({
         repoOwner: item.publisher || item.source,
         repoName: item.source,
         installs: item.installs,
+        stars: item.stars,
         version: item.version,
+        category: item.category,
+        tags: item.tags,
+        updatedAt: item.updatedAt,
         verified: item.verified,
         audited: item.audited,
         marketSource: item.source,
@@ -487,12 +491,16 @@ export function useSkillDiscovery({
           ].some((value) => value?.toLowerCase().includes(normalizedQuery));
         });
 
-  // 列表虚拟化：几个仓库加起来上千行，只渲染可视区域和前后各几行（每行固定 56）
+  // 列表虚拟化：几个仓库加起来上千行，按行实际高度动态测量以完整展示简介与元数据
   const listScrollRef = useRef<HTMLDivElement>(null);
   const rowVirtualizer = useVirtualizer({
     count: visibleRows.length,
     getScrollElement: () => listScrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: () => ROW_HEIGHT + 16,
+    measureElement: (el) => {
+      const h = el.getBoundingClientRect().height;
+      return h > 0 ? h : ROW_HEIGHT + 16;
+    },
     getItemKey: (index) => visibleRows[index]?.key ?? index,
     overscan: 8,
   });

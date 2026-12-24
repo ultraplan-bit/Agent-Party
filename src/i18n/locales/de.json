@@ -5610,7 +5610,8 @@
       "marketSettingsDescription": "Configure optional API tokens (stored locally only) to raise rate limits or unlock hosted MCP endpoints.",
       "marketSettingsSaved": "Market settings saved",
       "detailLoadedOnInstall": "Configuration will be fetched when you click Install.",
-      "resolveFailed": "Failed to fetch server configuration: {{error}}"
+      "resolveFailed": "Failed to fetch server configuration: {{error}}",
+      "installedToast": "{{name}} installiert"
     },
     "importMenu": {
       "trigger": "Importieren",
@@ -5919,8 +5920,6 @@
     "confirmUninstallBody": "Entfernt das Plugin und seine zwischengespeicherten Dateien aus {{app}}. Sie können es unter „Entdecken“ erneut installieren.",
     "confirmUninstallNoDiscoverBody": "Entfernt das Plugin aus {{app}}. Sie können es über das Terminal erneut installieren.",
     "confirmUninstallClaudeBody": "Deinstalliert das Plugin aus {{app}} und behält sein Datenverzeichnis. Ist dies die letzte Installation, werden gespeicherte Optionen und Anmeldedaten gelöscht und bei einer Neuinstallation nicht wiederhergestellt.",
-    "confirmInstallTitle": "{{name}} installieren?",
-    "confirmInstallBody": "Plugins laufen mit Ihren Berechtigungen: {{app}} lädt ihre Skills, Hooks und MCP-Server und gewährt die deklarierten Fähigkeiten. Installieren Sie nur Plugins aus vertrauenswürdigen Quellen.",
     "confirmRemoveMarketTitle": "Marketplace {{name}} entfernen?",
     "confirmRemoveMarketBody": "{{app}} listet keine Plugins aus diesem Marketplace mehr auf und deinstalliert möglicherweise die daraus installierten Plugins. Sie können ihn später erneut hinzufügen.",
     "toast": {
@@ -6836,5 +6835,10 @@
   "cpaGateway": {
     "advancedOptions": "Erweiterte Modell- & Routing-Optionen",
     "advancedOptionsHint": "Kanal-Präfix, Tier-Überschreibungen, 1M-Kontext"
+  },
+  "marketplaceMeta": {
+    "downloads": "{{count}} Downloads",
+    "stars": "{{count}} Sterne",
+    "tools": "{{count}} Werkzeuge"
   }
 }

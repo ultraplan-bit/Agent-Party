@@ -27,11 +27,11 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use url::Url;
 
-use super::cli::CliOutput;
+use super::cli::{run_cli_with_extra_env, CliOutput};
 use super::{
-    failure_detail, is_name_segment, is_package_name, run_cli, str_field, PluginActionOutcome,
-    PluginApp, PluginEntry, PluginMarketplace, CLI_NOT_INSTALLED, LIST_TIMEOUT, MAX_SOURCE_LEN,
-    NEEDS_TERMINAL_CONFIRM, NETWORK_TIMEOUT,
+    author_field, clean_http_url, failure_detail, is_name_segment, is_package_name, run_cli,
+    str_field, PluginActionOutcome, PluginApp, PluginEntry, PluginMarketplace, CLI_NOT_INSTALLED,
+    LIST_TIMEOUT, MAX_SOURCE_LEN, NEEDS_TERMINAL_CONFIRM, NETWORK_TIMEOUT,
 };
 
 /// 默认社区 `format: 1` 插件索引（由 `dsh-market` 维护并发布到 jsDelivr CDN，加载快且无重定向）。
@@ -173,6 +173,10 @@ struct InstalledPkgMeta {
     display_name: Option<String>,
     description: Option<String>,
     install_path: Option<String>,
+    author: Option<String>,
+    homepage: Option<String>,
+    repository_url: Option<String>,
+    license: Option<String>,
 }
 
 fn pick_localized_text(value: &Value) -> Option<String> {
@@ -223,11 +227,19 @@ fn read_installed_pkg_meta(profile_dir: &Path, package_name: &str) -> InstalledP
         .and_then(|m| m.get("description"))
         .and_then(pick_localized_text)
         .or_else(|| str_field(&value, "description"));
+    let repository_url = value
+        .get("repository")
+        .and_then(|r| r.as_str().or_else(|| r.get("url").and_then(Value::as_str)))
+        .and_then(clean_http_url);
     InstalledPkgMeta {
         version: str_field(&value, "version"),
         display_name,
         description,
         install_path: Some(dir.to_string_lossy().into_owned()),
+        author: author_field(&value, "author"),
+        homepage: str_field(&value, "homepage").and_then(|u| clean_http_url(&u)),
+        repository_url,
+        license: str_field(&value, "license"),
     }
 }
 
@@ -672,6 +684,12 @@ struct MarketPluginRecord {
     title: Option<String>,
     description: Option<String>,
     category: Option<String>,
+    author: Option<String>,
+    homepage: Option<String>,
+    repository_url: Option<String>,
+    downloads: Option<u64>,
+    stars: Option<u64>,
+    tags: Vec<String>,
     versions: Vec<MarketVersionRecord>,
 }
 
@@ -814,18 +832,28 @@ fn parse_format1_index(value: &Value) -> Result<ParsedMarketIndex, String> {
     };
 
     let mut category_titles: HashMap<String, String> = HashMap::new();
-    if let Some(categories) = root
-        .get("metadata")
-        .and_then(|m| m.get("categories"))
-        .and_then(Value::as_object)
-    {
-        for (id, entry) in categories {
-            if let Some(title_val) = entry.get("title") {
-                if let Ok(label) = validate_localized_field(
-                    title_val,
-                    &format!("$.metadata.categories.{id}.title"),
-                ) {
-                    category_titles.insert(id.clone(), label);
+    let mut label_titles: HashMap<String, String> = HashMap::new();
+    if let Some(meta) = root.get("metadata") {
+        if let Some(categories) = meta.get("categories").and_then(Value::as_object) {
+            for (id, entry) in categories {
+                if let Some(title_val) = entry.get("title") {
+                    if let Ok(label) = validate_localized_field(
+                        title_val,
+                        &format!("$.metadata.categories.{id}.title"),
+                    ) {
+                        category_titles.insert(id.clone(), label);
+                    }
+                }
+            }
+        }
+        if let Some(labels) = meta.get("labels").and_then(Value::as_object) {
+            for (id, entry) in labels {
+                if let Some(title_val) = entry.get("title") {
+                    if let Ok(label) =
+                        validate_localized_field(title_val, &format!("$.metadata.labels.{id}.title"))
+                    {
+                        label_titles.insert(id.clone(), label);
+                    }
                 }
             }
         }
@@ -865,8 +893,8 @@ fn parse_format1_index(value: &Value) -> Result<ParsedMarketIndex, String> {
                 &format!("{base_path}.description"),
             )?),
         };
-        let category = obj
-            .get("metadata")
+        let plugin_meta = obj.get("metadata");
+        let category = plugin_meta
             .and_then(|m| m.get("category"))
             .and_then(Value::as_str)
             .map(|cat_id| {
@@ -875,6 +903,75 @@ fn parse_format1_index(value: &Value) -> Result<ParsedMarketIndex, String> {
                     .cloned()
                     .unwrap_or_else(|| cat_id.to_string())
             });
+        let author = obj
+            .get("author")
+            .and_then(|a| {
+                a.as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+            });
+        let homepage = obj
+            .get("homepage")
+            .and_then(Value::as_str)
+            .and_then(clean_http_url);
+        let repository_url = obj
+            .get("repository")
+            .and_then(|r| r.get("url").and_then(Value::as_str).or_else(|| r.as_str()))
+            .and_then(clean_http_url);
+
+        let sort_keys = plugin_meta
+            .and_then(|m| m.get("sortKeys"))
+            .and_then(Value::as_object);
+        let pick_sort_u64 = |candidates: &[&str]| -> Option<u64> {
+            let map = sort_keys?;
+            for key in candidates {
+                if let Some(val) = map.get(*key).and_then(Value::as_u64).filter(|&n| n > 0) {
+                    return Some(val);
+                }
+            }
+            None
+        };
+        let downloads = pick_sort_u64(&[
+            "downloads_30d",
+            "downloads",
+            "monthly_downloads",
+            "downloads_7d",
+            "weekly_downloads",
+            "installs",
+        ]);
+        let stars = pick_sort_u64(&["github_stars", "stars"]);
+
+        let mut tags = Vec::new();
+        let mut seen_tags = HashSet::new();
+        if let Some(labels) = plugin_meta
+            .and_then(|m| m.get("labels"))
+            .and_then(Value::as_array)
+        {
+            for lbl in labels {
+                if let Some(id) = lbl.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                    let display = label_titles
+                        .get(id)
+                        .cloned()
+                        .unwrap_or_else(|| id.to_string());
+                    if seen_tags.insert(display.to_ascii_lowercase()) && tags.len() < 5 {
+                        tags.push(display);
+                    }
+                }
+            }
+        }
+        if let Some(keywords) = plugin_meta
+            .and_then(|m| m.get("keywords"))
+            .and_then(Value::as_array)
+        {
+            for kw in keywords {
+                if let Some(s) = kw.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                    if seen_tags.insert(s.to_ascii_lowercase()) && tags.len() < 5 {
+                        tags.push(s.to_string());
+                    }
+                }
+            }
+        }
 
         let Some(raw_versions) = obj.get("versions").and_then(Value::as_array) else {
             return Err(format!("{base_path}.versions must be a non-empty array"));
@@ -936,6 +1033,12 @@ fn parse_format1_index(value: &Value) -> Result<ParsedMarketIndex, String> {
             title: plugin_title,
             description,
             category,
+            author,
+            homepage,
+            repository_url,
+            downloads,
+            stars,
+            tags,
             versions,
         });
     }
@@ -1211,17 +1314,298 @@ fn entries_from_index(
                 catalog_id: None,
                 install_path: None,
                 updated_at: format_timestamp(recommended.publish_timestamp),
+                author: plugin.author.clone(),
+                downloads: plugin.downloads,
+                stars: plugin.stars,
+                homepage: plugin.homepage.clone(),
+                repository_url: plugin.repository_url.clone(),
+                license: None,
+                tags: plugin.tags.clone(),
             })
         })
         .collect()
 }
 
+// ───────────────────────────── pnpm 解析与兜底 ─────────────────────────────
+
+const PNPM_BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(120);
+
+fn dir_has_executable(dir: &Path, names: &[&str]) -> Option<PathBuf> {
+    for name in names {
+        let candidate = dir.join(name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn pnpm_executable_names() -> &'static [&'static str] {
+    #[cfg(target_os = "windows")]
+    {
+        &["pnpm.cmd", "pnpm.exe", "pnpm.bat"]
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        &["pnpm"]
+    }
+}
+
+fn npm_executable_names() -> &'static [&'static str] {
+    #[cfg(target_os = "windows")]
+    {
+        &["npm.cmd", "npm.exe", "npm.bat"]
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        &["npm"]
+    }
+}
+
+fn effective_path_dirs() -> Vec<PathBuf> {
+    #[cfg(target_os = "windows")]
+    let raw = crate::tool_runtime::environment::effective_path_string();
+    #[cfg(not(target_os = "windows"))]
+    let raw = {
+        let inherited = std::env::var_os("PATH")
+            .map(|v| v.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        match crate::tool_runtime::environment::cached_login_shell_path() {
+            Some(login) => crate::tool_runtime::environment::merge_path_segments(&login, &inherited),
+            None => inherited,
+        }
+    };
+    std::env::split_paths(&raw)
+        .filter(|p| !p.as_os_str().is_empty())
+        .collect()
+}
+
+fn common_pnpm_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(pnpm_home) = std::env::var_os("PNPM_HOME").filter(|v| !v.is_empty()) {
+        dirs.push(PathBuf::from(pnpm_home));
+    }
+    let home = crate::config::get_home_dir();
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(local_data) = dirs::data_local_dir() {
+            dirs.push(local_data.join("pnpm"));
+        }
+        if let Some(roaming) = dirs::data_dir() {
+            dirs.push(roaming.join("npm"));
+        }
+        dirs.push(home.join(".pnpm-global").join("bin"));
+        dirs.push(PathBuf::from(r"C:\Program Files\nodejs"));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        dirs.push(home.join("Library").join("pnpm"));
+        dirs.push(home.join(".local").join("share").join("pnpm"));
+        dirs.push(home.join(".pnpm-global").join("bin"));
+        dirs.push(PathBuf::from("/opt/homebrew/bin"));
+        dirs.push(PathBuf::from("/usr/local/bin"));
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        dirs.push(home.join(".local").join("share").join("pnpm"));
+        dirs.push(home.join(".pnpm-global").join("bin"));
+        dirs.push(PathBuf::from("/usr/local/bin"));
+    }
+    dirs
+}
+
+fn managed_pnpm_root_dir() -> PathBuf {
+    crate::config::get_app_config_dir()
+        .join("runtime")
+        .join("dsh-pnpm")
+}
+
+fn find_npm_executable() -> Option<PathBuf> {
+    let names = npm_executable_names();
+    for dir in effective_path_dirs() {
+        if let Some(found) = dir_has_executable(&dir, names) {
+            return Some(found);
+        }
+    }
+    for dir in common_pnpm_dirs() {
+        if let Some(found) = dir_has_executable(&dir, names) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn bootstrap_managed_pnpm(root_dir: &Path) -> Result<PathBuf, String> {
+    let bin_dir = root_dir.join("node_modules").join(".bin");
+    if dir_has_executable(&bin_dir, pnpm_executable_names()).is_some() {
+        return Ok(bin_dir);
+    }
+
+    let npm_path = find_npm_executable()
+        .ok_or_else(|| "npm was not found while provisioning pnpm for DSH".to_string())?;
+    std::fs::create_dir_all(root_dir)
+        .map_err(|e| format!("Failed to create managed pnpm directory: {e}"))?;
+
+    let npm_dir = npm_path.parent().map(Path::to_path_buf);
+    let prefix = root_dir.to_string_lossy().into_owned();
+
+    let mut cmd = {
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            let is_cmd = npm_path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
+            let mut c = if is_cmd {
+                let mut shell = std::process::Command::new("cmd");
+                let npm_str = npm_path.to_string_lossy();
+                let clean_npm = npm_str.strip_prefix(r"\\?\").unwrap_or(&npm_str);
+                let clean_prefix = prefix.strip_prefix(r"\\?\").unwrap_or(&prefix);
+                shell.raw_arg(format!(
+                    "/C call \"{clean_npm}\" install --no-audit --no-fund --prefix \"{clean_prefix}\" pnpm"
+                ));
+                shell
+            } else {
+                let mut direct = std::process::Command::new(&npm_path);
+                direct.args(["install", "--no-audit", "--no-fund", "--prefix", &prefix, "pnpm"]);
+                direct
+            };
+            let current = crate::tool_runtime::environment::effective_path_string();
+            let merged = match npm_dir.as_ref() {
+                Some(d) => format!("{};{current}", d.display()),
+                None => current,
+            };
+            c.env("PATH", merged);
+            c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+            c
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let mut c = std::process::Command::new(&npm_path);
+            c.args(["install", "--no-audit", "--no-fund", "--prefix", &prefix, "pnpm"]);
+            let inherited = std::env::var_os("PATH")
+                .map(|v| v.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let login = crate::tool_runtime::environment::cached_login_shell_path();
+            let base = match login {
+                Some(l) => crate::tool_runtime::environment::merge_path_segments(&l, &inherited),
+                None => inherited,
+            };
+            let merged = match npm_dir.as_ref() {
+                Some(d) => format!("{}:{base}", d.display()),
+                None => base,
+            };
+            c.env("PATH", merged);
+            c
+        }
+    };
+
+    cmd.current_dir(root_dir)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+
+    let child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed to spawn npm to install pnpm: {e}"))?;
+    let deadline =
+        crate::tool_runtime::process::CommandDeadline::from_timeout(Some(PNPM_BOOTSTRAP_TIMEOUT));
+    let output = crate::tool_runtime::process::wait_child_output(child, deadline)?;
+    if !output.status.success() {
+        let stderr = crate::tool_runtime::output::decode_command_output(&output.stderr);
+        let stdout = crate::tool_runtime::output::decode_command_output(&output.stdout);
+        return Err(format!(
+            "Failed to provision local pnpm via npm: {}",
+            if !stderr.trim().is_empty() {
+                stderr.trim()
+            } else {
+                stdout.trim()
+            }
+        ));
+    }
+    if dir_has_executable(&bin_dir, pnpm_executable_names()).is_some() {
+        Ok(bin_dir)
+    } else {
+        Err("npm finished installing pnpm but pnpm executable was not created".to_string())
+    }
+}
+
+/// 确保 DSH 执行 `plugin add|remove|update` 时能够找到 `pnpm`：
+/// 1) 已在有效 PATH 中 → 返回 `None`（无需额外注入）；
+/// 2) 存在于常见 pnpm 目录或 Agent Party 私有运行时缓存目录 → 返回该目录用于前置 PATH；
+/// 3) 本机完全未安装 pnpm（例如仅装了 Node.js + `npm i -g @deepseek-ai/dsh` 的干净环境）→
+///    自动通过 `npm` 安装私有 `pnpm` 到 `<app_config_dir>/runtime/dsh-pnpm` 并注入其 `.bin` 目录。
+fn ensure_dsh_pnpm_path_prefix() -> Option<String> {
+    if crate::tool_runtime::environment::tool_runs_in_wsl("dsh") {
+        return None;
+    }
+    let names = pnpm_executable_names();
+    if effective_path_dirs()
+        .iter()
+        .any(|dir| dir_has_executable(dir, names).is_some())
+    {
+        return None;
+    }
+    for dir in common_pnpm_dirs() {
+        if dir_has_executable(&dir, names).is_some() {
+            return Some(dir.to_string_lossy().into_owned());
+        }
+    }
+
+    let managed_root = managed_pnpm_root_dir();
+    let managed_bin = managed_root.join("node_modules").join(".bin");
+    if dir_has_executable(&managed_bin, names).is_some() {
+        return Some(managed_bin.to_string_lossy().into_owned());
+    }
+
+    static BOOTSTRAP_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    let _guard = BOOTSTRAP_LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+
+    match bootstrap_managed_pnpm(&managed_root) {
+        Ok(bin_dir) => {
+            log::info!("Provisioned managed pnpm for DSH at {}", bin_dir.display());
+            Some(bin_dir.to_string_lossy().into_owned())
+        }
+        Err(err) => {
+            log::warn!("Could not auto-provision pnpm for DSH: {err}");
+            None
+        }
+    }
+}
+
+fn run_dsh_plugin_cli(args: &[&str], timeout: Duration) -> Result<CliOutput, String> {
+    let extra_env: Vec<(&'static str, String)> = ensure_dsh_pnpm_path_prefix()
+        .into_iter()
+        .map(|path| ("PATH", path))
+        .collect();
+    run_cli_with_extra_env(PluginApp::Dsh, args, timeout, &extra_env)
+}
+
 // ───────────────────────────── CLI 错误分类 ─────────────────────────────
 
 pub(super) fn is_pnpm_missing_output(out: &CliOutput) -> bool {
-    let combined = format!("{}\n{}", out.stdout, out.stderr).to_ascii_lowercase();
-    combined.contains("pnpm was not found")
-        || combined.contains("install pnpm and make it available on path")
+    let combined = format!("{}\n{}", out.stdout, out.stderr);
+    let lower = combined.to_ascii_lowercase();
+    if lower.contains("pnpm was not found")
+        || lower.contains("install pnpm and make it available on path")
+        || lower.contains("pnpm: command not found")
+        || lower.contains("pnpm: not found")
+    {
+        return true;
+    }
+    let mentions_pnpm = lower.contains("'pnpm'")
+        || lower.contains("\"pnpm\"")
+        || lower.contains("pnpm add")
+        || lower.contains("pnpm remove")
+        || lower.contains("pnpm update");
+    mentions_pnpm
+        && (lower.contains("is not recognized as an internal or external command")
+            || combined.contains("不是内部或外部命令")
+            || lower.contains("spawn pnpm enoent"))
 }
 
 fn needs_terminal_confirm_output(out: &CliOutput) -> bool {
@@ -1297,6 +1681,13 @@ fn build_installed_entries(profile_dir: &Path, manifest: &ProfilePackageJson) ->
             catalog_id: None,
             install_path: meta.install_path,
             updated_at: None,
+            author: meta.author,
+            downloads: None,
+            stars: None,
+            homepage: meta.homepage,
+            repository_url: meta.repository_url,
+            license: meta.license,
+            tags: Vec::new(),
         });
     }
 
@@ -1330,6 +1721,13 @@ fn build_installed_entries(profile_dir: &Path, manifest: &ProfilePackageJson) ->
                 catalog_id: None,
                 install_path: meta.install_path,
                 updated_at: None,
+                author: meta.author,
+                downloads: None,
+                stars: None,
+                homepage: meta.homepage,
+                repository_url: meta.repository_url,
+                license: meta.license,
+                tags: Vec::new(),
             });
         }
     }
@@ -1487,7 +1885,7 @@ pub(super) fn install_plugin(spec: &str) -> Result<PluginActionOutcome, String> 
         args.push(reg.as_str());
     }
 
-    let out = run_cli(PluginApp::Dsh, &args, NETWORK_TIMEOUT)?;
+    let out = run_dsh_plugin_cli(&args, NETWORK_TIMEOUT)?;
     if !out.success {
         return Err(classify_dsh_cli_error(&out));
     }
@@ -1520,8 +1918,7 @@ pub(super) fn uninstall_plugin(id: &str) -> Result<PluginActionOutcome, String> 
     }
 
     let _ = ensure_npmrc_at(&profile_dir.join(".npmrc"));
-    let out = run_cli(
-        PluginApp::Dsh,
+    let out = run_dsh_plugin_cli(
         &["plugin", "--profile", profile, "remove", id],
         NETWORK_TIMEOUT,
     )?;
@@ -1679,13 +2076,12 @@ pub(super) fn update_plugin(id: &str) -> Result<PluginActionOutcome, String> {
                     args.push("--registry");
                     args.push(reg.as_str());
                 }
-                run_cli(PluginApp::Dsh, &args, NETWORK_TIMEOUT)?
+                run_dsh_plugin_cli(&args, NETWORK_TIMEOUT)?
             } else {
                 return Err(NEEDS_TERMINAL_CONFIRM.to_string());
             }
         } else {
-            run_cli(
-                PluginApp::Dsh,
+            run_dsh_plugin_cli(
                 &["plugin", "--profile", profile, "update", id],
                 NETWORK_TIMEOUT,
             )?
@@ -1700,7 +2096,7 @@ pub(super) fn update_plugin(id: &str) -> Result<PluginActionOutcome, String> {
             args.push("--registry");
             args.push(reg.as_str());
         }
-        run_cli(PluginApp::Dsh, &args, NETWORK_TIMEOUT)?
+        run_dsh_plugin_cli(&args, NETWORK_TIMEOUT)?
     };
 
     if !out.success {
@@ -1806,8 +2202,15 @@ mod tests {
                 {
                     "name": "dsh-plugin-foo",
                     "title": "Foo",
+                    "author": "alice",
+                    "homepage": "https://example.com/foo",
+                    "repository": { "url": "https://github.com/alice/dsh-plugin-foo" },
                     "description": { "en": "Adds foo", "zh": "添加 Foo" },
-                    "metadata": { "category": "tools" },
+                    "metadata": {
+                        "category": "tools",
+                        "keywords": ["workflow", "automation"],
+                        "sortKeys": { "downloads_30d": 1720, "github_stars": 42 }
+                    },
                     "versions": [
                         {
                             "version": "2.0.0-beta.1",
@@ -1858,6 +2261,18 @@ mod tests {
         assert_eq!(entries[0].installed_id.as_deref(), Some("dsh-plugin-foo"));
         assert_eq!(entries[0].version.as_deref(), Some("1.1.0"));
         assert_eq!(entries[0].display_name.as_deref(), Some("Foo"));
+        assert_eq!(entries[0].author.as_deref(), Some("alice"));
+        assert_eq!(entries[0].downloads, Some(1720));
+        assert_eq!(entries[0].stars, Some(42));
+        assert_eq!(
+            entries[0].homepage.as_deref(),
+            Some("https://example.com/foo")
+        );
+        assert_eq!(
+            entries[0].repository_url.as_deref(),
+            Some("https://github.com/alice/dsh-plugin-foo")
+        );
+        assert_eq!(entries[0].tags, vec!["workflow", "automation"]);
         assert!(entries[0].installable);
 
         assert_eq!(
@@ -2038,6 +2453,21 @@ mod tests {
         };
         assert!(is_pnpm_missing_output(&missing));
         assert!(classify_dsh_cli_error(&missing).contains("pnpm was not found"));
+
+        let missing_win_zh = CliOutput {
+            success: false,
+            stdout: String::new(),
+            stderr: "'pnpm' 不是内部或外部命令，也不是可运行的程序\n或批处理文件。\nCommand failed with exit code 1: pnpm add \"dsh-mmd-pet@0.1.3\"".into(),
+        };
+        assert!(is_pnpm_missing_output(&missing_win_zh));
+        assert!(classify_dsh_cli_error(&missing_win_zh).contains("pnpm was not found"));
+
+        let missing_win_en = CliOutput {
+            success: false,
+            stdout: String::new(),
+            stderr: "'pnpm' is not recognized as an internal or external command,\noperable program or batch file.\nCommand failed with exit code 1: pnpm add \"foo@1.0.0\"".into(),
+        };
+        assert!(is_pnpm_missing_output(&missing_win_en));
 
         let compat = CliOutput {
             success: false,

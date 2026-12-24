@@ -150,6 +150,15 @@ pub(super) fn run_cli(
     args: &[&str],
     timeout: Duration,
 ) -> Result<CliOutput, String> {
+    run_cli_with_extra_env(app, args, timeout, &[])
+}
+
+pub(super) fn run_cli_with_extra_env(
+    app: PluginApp,
+    args: &[&str],
+    timeout: Duration,
+    extra_env: &[(&'static str, String)],
+) -> Result<CliOutput, String> {
     let tool = app.tool();
     let not_installed = |e: String| {
         if e == format!("{tool} is not installed") {
@@ -158,7 +167,8 @@ pub(super) fn run_cli(
             e
         }
     };
-    let (env, dir) = cli_context(app);
+    let (mut env, dir) = cli_context(app);
+    env.extend(extra_env.iter().cloned());
     // 预检和真正运行共用一份超时
     let started = std::time::Instant::now();
     let working_dir = prepare_working_dir(dir, || {

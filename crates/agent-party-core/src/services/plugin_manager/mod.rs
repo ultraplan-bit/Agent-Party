@@ -163,6 +163,20 @@ pub struct PluginEntry {
     pub catalog_id: Option<String>,
     pub install_path: Option<String>,
     pub updated_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub downloads: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stars: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub homepage: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
 }
 
 /// 一次 `plugin list` 的解析结果（`available` 已去掉已安装的 id）。
@@ -303,6 +317,62 @@ fn split_id(id: &str) -> (String, String) {
         Some((name, market)) => (name.to_string(), market.to_string()),
         None => (id.to_string(), String::new()),
     }
+}
+
+/// 从 JSON 对象读取作者名（支持字符串或 `{ name: "..." }`）。
+fn author_field(value: &Value, key: &str) -> Option<String> {
+    let field = value.get(key)?;
+    if let Some(s) = field.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+        return Some(s.to_string());
+    }
+    str_field(field, "name").or_else(|| str_field(field, "username"))
+}
+
+/// 从 JSON 对象读取正整数计数（支持数字类型）。
+fn u64_field(value: &Value, key: &str) -> Option<u64> {
+    value.get(key).and_then(Value::as_u64).filter(|&n| n > 0)
+}
+
+/// 清洗公开 HTTP(S) 链接（兼容 `git+https://...git` 形式），拒绝非 http(s) 或含凭据链接。
+fn clean_http_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let stripped = trimmed
+        .strip_prefix("git+")
+        .unwrap_or(trimmed)
+        .trim_end_matches(".git");
+    let parsed = url::Url::parse(stripped).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https")
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return None;
+    }
+    Some(stripped.to_string())
+}
+
+/// 从 JSON 对象读取去重后的标签/关键词列表（最多 5 个，过滤空串）。
+fn tags_field(value: &Value, key: &str, exclude: &[&str]) -> Vec<String> {
+    let Some(items) = value.get(key).and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for item in items {
+        let Some(tag) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        let lower = tag.to_ascii_lowercase();
+        if exclude.iter().any(|e| e.eq_ignore_ascii_case(&lower)) {
+            continue;
+        }
+        if seen.insert(lower) {
+            out.push(tag.to_string());
+            if out.len() >= 5 {
+                break;
+            }
+        }
+    }
+    out
 }
 
 /// `plugin list [--available] --json`（Claude Code、Codex、MiniMax Code、Grok Build 都是这条）。

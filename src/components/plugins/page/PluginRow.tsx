@@ -1,6 +1,13 @@
 import { useTranslation } from "react-i18next";
-import { Download, Loader2, MoreHorizontal } from "lucide-react";
+import {
+  Download,
+  ExternalLink,
+  Loader2,
+  MoreHorizontal,
+  Star,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
+import { settingsApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { HoverTip } from "@/components/ui/hover-tip";
@@ -12,6 +19,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { isRemovable } from "@/hooks/usePlugins";
 import { type PluginEntry } from "@/lib/api/plugins";
+import {
+  formatCompactCount,
+  formatShortDate,
+  safeExternalUrl,
+} from "@/utils/formatMarketMeta";
 import { pluginLabel } from "./pluginPageData";
 
 export function PluginRow({
@@ -34,23 +46,35 @@ export function PluginRow({
   onUpdate: () => void;
   onUninstall: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const label = pluginLabel(entry);
   const busy = Boolean(busyAction);
   const readOnlyScope = entry.installed && !entry.manageable;
   // 随应用自带、只能开关的插件（OpenClaw 的 bundled）
   const builtIn = entry.installed && entry.manageable && !isRemovable(entry);
   const showMenu = entry.installed && !builtIn;
+  const externalUrl =
+    safeExternalUrl(entry.homepage) ?? safeExternalUrl(entry.repositoryUrl);
+  const updatedLabel = formatShortDate(entry.updatedAt);
+  const tags = entry.tags?.filter(Boolean).slice(0, 4) ?? [];
+  const hasSecondaryMeta =
+    Boolean(entry.author) ||
+    Boolean(entry.category) ||
+    (typeof entry.downloads === "number" && entry.downloads > 0) ||
+    (typeof entry.stars === "number" && entry.stars > 0) ||
+    Boolean(entry.license) ||
+    Boolean(updatedLabel) ||
+    tags.length > 0;
 
   return (
     <div
       className={cn(
-        "flex items-center gap-3 px-4 py-2.5",
+        "flex items-start gap-3 px-4 py-3",
         !isLast && "border-b border-border",
       )}
     >
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <span className="truncate text-body font-medium text-fg-1">
             {label}
           </span>
@@ -88,83 +112,156 @@ export function PluginRow({
           )}
         </div>
         {entry.description && (
-          <p
-            className="m-0 truncate text-caption text-fg-2"
-            title={entry.description}
-          >
+          <p className="m-0 whitespace-normal break-words text-caption leading-relaxed text-fg-2">
             {entry.description}
           </p>
         )}
+        {hasSecondaryMeta && (
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5 text-badge text-fg-3">
+            {entry.category && (
+              <span className="rounded-full bg-subtle px-2 py-0.5 text-fg-2">
+                {entry.category}
+              </span>
+            )}
+            {entry.author && (
+              <span className="truncate font-mono">{entry.author}</span>
+            )}
+            {typeof entry.downloads === "number" && entry.downloads > 0 && (
+              <span
+                className="inline-flex items-center gap-0.5 tabular-nums text-fg-2"
+                title={t("marketplaceMeta.downloads", {
+                  count: entry.downloads,
+                  defaultValue: "{{count}} downloads",
+                })}
+              >
+                <Download
+                  className="h-3 w-3 shrink-0"
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+                {formatCompactCount(entry.downloads, i18n.language)}
+              </span>
+            )}
+            {typeof entry.stars === "number" && entry.stars > 0 && (
+              <span
+                className="inline-flex items-center gap-0.5 tabular-nums text-fg-2"
+                title={t("marketplaceMeta.stars", {
+                  count: entry.stars,
+                  defaultValue: "{{count}} stars",
+                })}
+              >
+                <Star
+                  className="h-3 w-3 shrink-0"
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+                {formatCompactCount(entry.stars, i18n.language)}
+              </span>
+            )}
+            {entry.license && (
+              <span className="font-mono">{entry.license}</span>
+            )}
+            {updatedLabel && (
+              <span className="tabular-nums">{updatedLabel}</span>
+            )}
+            {tags.map((tag) => (
+              <span
+                key={tag}
+                className="rounded-full border border-border bg-subtle/60 px-1.5 py-0.5 text-fg-3"
+              >
+                #{tag}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
-      {busy && (
-        <Loader2
-          className="h-4 w-4 shrink-0 animate-spin text-fg-2"
-          aria-label={t("pluginsPage.working")}
-        />
-      )}
+      <div className="flex shrink-0 items-center gap-2 pt-0.5">
+        {externalUrl && (
+          <HoverTip content={t("mcpPage.openDocs")}>
+            <Button
+              type="button"
+              variant="quiet"
+              size="icon-compact"
+              aria-label={t("mcpPage.openDocs")}
+              onClick={() =>
+                void settingsApi.openExternal(externalUrl).catch(() => undefined)
+              }
+            >
+              <ExternalLink className="h-[15px] w-[15px]" strokeWidth={1.5} />
+            </Button>
+          </HoverTip>
+        )}
 
-      {entry.installed ? (
-        <>
-          <Switch
-            size="sm"
-            checked={entry.enabled}
-            disabled={busy || readOnlyScope}
-            aria-label={t("pluginsPage.enableAria", { name: label })}
-            onCheckedChange={onToggle}
+        {busy && (
+          <Loader2
+            className="h-4 w-4 shrink-0 animate-spin text-fg-2"
+            aria-label={t("pluginsPage.working")}
           />
-          {showMenu ? (
-            <DropdownMenu>
-              <HoverTip content={t("common.more")}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="quiet"
-                    size="icon-compact"
-                    disabled={busy || readOnlyScope}
-                    aria-label={t("pluginsPage.moreActions", { name: label })}
+        )}
+
+        {entry.installed ? (
+          <>
+            <Switch
+              size="sm"
+              checked={entry.enabled}
+              disabled={busy || readOnlyScope}
+              aria-label={t("pluginsPage.enableAria", { name: label })}
+              onCheckedChange={onToggle}
+            />
+            {showMenu ? (
+              <DropdownMenu>
+                <HoverTip content={t("common.more")}>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="quiet"
+                      size="icon-compact"
+                      disabled={busy || readOnlyScope}
+                      aria-label={t("pluginsPage.moreActions", { name: label })}
+                    >
+                      <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </HoverTip>
+                <DropdownMenuContent align="end" className="min-w-[180px]">
+                  {canUpdate && (
+                    <DropdownMenuItem onSelect={onUpdate}>
+                      {t("pluginsPage.update")}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem
+                    className="text-danger-text focus:text-danger-text"
+                    onSelect={onUninstall}
                   >
-                    <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
-                  </Button>
-                </DropdownMenuTrigger>
-              </HoverTip>
-              <DropdownMenuContent align="end" className="min-w-[180px]">
-                {canUpdate && (
-                  <DropdownMenuItem onSelect={onUpdate}>
-                    {t("pluginsPage.update")}
+                    {t("pluginsPage.uninstall")}
                   </DropdownMenuItem>
-                )}
-                <DropdownMenuItem
-                  className="text-danger-text focus:text-danger-text"
-                  onSelect={onUninstall}
-                >
-                  {t("pluginsPage.uninstall")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : (
-            // 占住菜单按钮的位置，开关和其它行对齐
-            <span aria-hidden="true" className="size-7 shrink-0" />
-          )}
-        </>
-      ) : entry.installable ? (
-        <Button
-          type="button"
-          variant="neutral"
-          size="compact"
-          disabled={busy}
-          onClick={onInstall}
-        >
-          <Download className="h-3.5 w-3.5" />
-          {busyAction === "install"
-            ? t("pluginsPage.installing")
-            : t("pluginsPage.install")}
-        </Button>
-      ) : (
-        <span className="shrink-0 text-caption text-fg-3">
-          {t("pluginsPage.notInstallable")}
-        </span>
-      )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              // 占住菜单按钮的位置，开关和其它行对齐
+              <span aria-hidden="true" className="size-7 shrink-0" />
+            )}
+          </>
+        ) : entry.installable ? (
+          <Button
+            type="button"
+            variant="neutral"
+            size="compact"
+            disabled={busy}
+            onClick={onInstall}
+          >
+            <Download className="h-3.5 w-3.5" />
+            {busyAction === "install"
+              ? t("pluginsPage.installing")
+              : t("pluginsPage.install")}
+          </Button>
+        ) : (
+          <span className="shrink-0 text-caption text-fg-3">
+            {t("pluginsPage.notInstallable")}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

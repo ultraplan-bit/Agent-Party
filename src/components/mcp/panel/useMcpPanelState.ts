@@ -14,6 +14,7 @@ import {
   useResyncMcpToApps,
   useToggleMcpApp,
   useUpdateMcpTags,
+  useUpsertMcpServer,
 } from "@/hooks/useMcp";
 import type { McpServer } from "@/types";
 import type { McpCatalogEntry } from "@/config/mcpCatalog";
@@ -101,6 +102,7 @@ export function useMcpPanelState({
   const importLocalMutation = useImportLocalMcpEntries();
   const resyncMutation = useResyncMcpToApps();
   const updateTagsMutation = useUpdateMcpTags();
+  const upsertServerMutation = useUpsertMcpServer();
 
   const mutationPending =
     toggleAppMutation.isPending ||
@@ -109,7 +111,8 @@ export function useMcpPanelState({
     importMutation.isPending ||
     importLocalMutation.isPending ||
     resyncMutation.isPending ||
-    updateTagsMutation.isPending;
+    updateTagsMutation.isPending ||
+    upsertServerMutation.isPending;
   const dialogOpen =
     drawer !== null ||
     smartPaste.open ||
@@ -301,6 +304,7 @@ export function useMcpPanelState({
     importLocalMutation,
     resyncMutation,
     updateTagsMutation,
+    upsertServerMutation,
     mutationPending,
     dialogOpen,
     interactionBlocked,

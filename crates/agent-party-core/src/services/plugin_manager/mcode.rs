@@ -7,7 +7,24 @@
 
 use serde_json::Value;
 
-use super::{split_id, str_field, PluginEntry, PluginListing};
+use super::{author_field, split_id, str_field, PluginEntry, PluginListing};
+
+fn capability_tags(item: &Value) -> Vec<String> {
+    let Some(caps) = item.get("capabilities").and_then(Value::as_object) else {
+        return Vec::new();
+    };
+    let mut tags = Vec::new();
+    for (key, label) in [
+        ("mcpServerCount", "MCP"),
+        ("skillCount", "Skills"),
+        ("appCount", "Apps"),
+    ] {
+        if caps.get(key).and_then(Value::as_u64).unwrap_or(0) > 0 {
+            tags.push(label.to_string());
+        }
+    }
+    tags
+}
 
 fn parse_entry(item: &Value, installed: bool) -> Option<PluginEntry> {
     let id = str_field(item, "pluginId")?;
@@ -18,7 +35,7 @@ fn parse_entry(item: &Value, installed: bool) -> Option<PluginEntry> {
         display_name: str_field(item, "displayName"),
         version: str_field(item, "version"),
         description: str_field(item, "description"),
-        category: None,
+        category: str_field(item, "category"),
         installed,
         enabled: installed
             && item
@@ -33,6 +50,13 @@ fn parse_entry(item: &Value, installed: bool) -> Option<PluginEntry> {
         catalog_id: None,
         install_path: None,
         updated_at: None,
+        author: author_field(item, "author"),
+        downloads: None,
+        stars: None,
+        homepage: None,
+        repository_url: None,
+        license: None,
+        tags: capability_tags(item),
         id,
     })
 }

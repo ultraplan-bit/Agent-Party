@@ -5,11 +5,13 @@ import {
   ExternalLink,
   Loader2,
   ShieldCheck,
+  Star,
 } from "lucide-react";
 import { settingsApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { cn } from "@/lib/utils";
+import { formatShortDate } from "@/utils/formatMarketMeta";
 import type { SkillDiscovery } from "./useSkillDiscovery";
 import {
   discoverDocsUrl,
@@ -62,19 +64,25 @@ export function SkillDiscoveryRows({
         const docsUrl = discoverDocsUrl(row);
         const isUnauditedCommunity =
           isExternalMarket && row.marketSource === "skillsmp" && !row.audited;
+        const updatedLabel = formatShortDate(row.updatedAt);
+        const tags = row.tags?.filter(Boolean).slice(0, 4) ?? [];
+        const hasExtraMeta =
+          Boolean(row.category) || Boolean(updatedLabel) || tags.length > 0;
         return (
           <li
             key={item.key}
+            data-index={index}
+            ref={rowVirtualizer.measureElement}
             aria-setsize={visibleRows.length}
             aria-posinset={index + 1}
             className={cn(
-              "absolute inset-x-0 top-0 flex h-14 items-center gap-3 pe-3 ps-4",
+              "absolute inset-x-0 top-0 flex min-h-14 items-start gap-3 py-2.5 pe-3 ps-4",
               index > 0 && "border-t border-border",
             )}
             style={{ transform: `translateY(${item.start}px)` }}
           >
-            <div className="flex min-w-0 flex-1 flex-col">
-              <div className="flex min-w-0 items-center gap-1.5">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
                 <span className="min-w-0 truncate text-body font-medium">
                   {row.name}
                 </span>
@@ -145,9 +153,9 @@ export function SkillDiscoveryRows({
                       {row.directory}
                     </span>
                   )}
-                {typeof row.installs === "number" && (
+                {typeof row.installs === "number" && row.installs > 0 && (
                   <span
-                    className="inline-flex shrink-0 items-center gap-0.5 text-caption text-fg-2"
+                    className="inline-flex shrink-0 items-center gap-0.5 text-caption tabular-nums text-fg-2"
                     title={t("skills.skillssh.installs", {
                       count: row.installs,
                     })}
@@ -160,14 +168,29 @@ export function SkillDiscoveryRows({
                     {formatInstalls(row.installs, i18n.language)}
                   </span>
                 )}
+                {typeof row.stars === "number" && row.stars > 0 && (
+                  <span
+                    className="inline-flex shrink-0 items-center gap-0.5 text-caption tabular-nums text-fg-2"
+                    title={t("marketplaceMeta.stars", {
+                      count: row.stars,
+                      defaultValue: "{{count}} stars",
+                    })}
+                  >
+                    <Star
+                      aria-hidden="true"
+                      className="h-3 w-3"
+                      strokeWidth={2}
+                    />
+                    {formatInstalls(row.stars, i18n.language)}
+                  </span>
+                )}
               </div>
               <span
                 id={line2Id}
                 className={cn(
-                  "truncate text-caption",
+                  "whitespace-normal break-words text-caption leading-relaxed",
                   failure ? "text-danger-text" : "text-fg-2",
                 )}
-                title={failure ?? row.description}
               >
                 {failure
                   ? t("skillsPage.discover.installFailed", {
@@ -178,8 +201,28 @@ export function SkillDiscoveryRows({
                     : row.description ||
                       (isExternalMarket ? `${row.marketSource} · ${row.directory}` : "")}
               </span>
+              {hasExtraMeta && !failure && (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-badge text-fg-3">
+                  {row.category && (
+                    <span className="rounded-full bg-subtle px-2 py-0.5 text-fg-2">
+                      {row.category}
+                    </span>
+                  )}
+                  {updatedLabel && (
+                    <span className="tabular-nums">{updatedLabel}</span>
+                  )}
+                  {tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded-full border border-border bg-subtle/60 px-1.5 py-0.5 text-fg-3"
+                    >
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
-            <div className="flex max-w-[180px] shrink-0 justify-end">
+            <div className="flex max-w-[180px] shrink-0 items-center justify-end pt-0.5">
               {status.kind === "installed" ? (
                 <button
                   type="button"
@@ -247,25 +290,27 @@ export function SkillDiscoveryRows({
               )}
             </div>
             {docsUrl ? (
-              <HoverTip content={t("mcpPage.openDocs")}>
-                <Button
-                  type="button"
-                  variant="quiet"
-                  size="icon-compact"
-                  className="shrink-0"
-                  aria-label={t("mcpPage.openDocs")}
-                  onClick={() =>
-                    void settingsApi
-                      .openExternal(docsUrl)
-                      .catch(() => undefined)
-                  }
-                >
-                  <ExternalLink
-                    className="h-[15px] w-[15px]"
-                    strokeWidth={1.5}
-                  />
-                </Button>
-              </HoverTip>
+              <div className="pt-0.5">
+                <HoverTip content={t("mcpPage.openDocs")}>
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    size="icon-compact"
+                    className="shrink-0"
+                    aria-label={t("mcpPage.openDocs")}
+                    onClick={() =>
+                      void settingsApi
+                        .openExternal(docsUrl)
+                        .catch(() => undefined)
+                    }
+                  >
+                    <ExternalLink
+                      className="h-[15px] w-[15px]"
+                      strokeWidth={1.5}
+                    />
+                  </Button>
+                </HoverTip>
+              </div>
             ) : (
               <span aria-hidden="true" className="w-7 shrink-0" />
             )}

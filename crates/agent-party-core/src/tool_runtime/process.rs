@@ -194,8 +194,24 @@ pub fn wait_child_output(
 
 fn apply_extra_env(cmd: &mut std::process::Command, extra_env: &[(&str, String)]) {
     for (key, value) in extra_env {
-        cmd.env(key, value);
+        if !key.eq_ignore_ascii_case("PATH") {
+            cmd.env(key, value);
+        }
     }
+}
+
+fn prepend_extra_path(extra_env: &[(&str, String)], base_path: String, sep: char) -> String {
+    let mut prefixes: Vec<&str> = extra_env
+        .iter()
+        .filter(|(k, v)| k.eq_ignore_ascii_case("PATH") && !v.trim().is_empty())
+        .map(|(_, v)| v.trim())
+        .collect();
+    if prefixes.is_empty() {
+        return base_path;
+    }
+    prefixes.push(&base_path);
+    let sep_str = sep.to_string();
+    prefixes.join(&sep_str)
 }
 
 /// 参数会经过 `cmd /C call`（双引号包裹）或 WSL 里的 `sh -c '…'`（单引号包裹后再分词），
@@ -255,10 +271,12 @@ pub fn run_detected_tool_command_with_timeout(
 
     #[cfg(target_os = "windows")]
     {
+        let merged_path =
+            prepend_extra_path(extra_env, format!("{};{current_path}", dir.display()), ';');
         run_windows_tool_command_capture(
             &tool_path,
             args,
-            &format!("{};{current_path}", dir.display()),
+            &merged_path,
             deadline,
             extra_env,
             working_dir,
@@ -269,11 +287,13 @@ pub fn run_detected_tool_command_with_timeout(
     {
         use std::process::{Command, Stdio};
 
+        let merged_path =
+            prepend_extra_path(extra_env, format!("{}:{current_path}", dir.display()), ':');
         let mut cmd = Command::new(&tool_path);
         // stdin 置 null：继承来的终端（`pnpm dev`）会让要确认的 CLI 一直等到超时。
         scrub_appimage_env(&mut cmd);
         cmd.args(args)
-            .env("PATH", format!("{}:{current_path}", dir.display()))
+            .env("PATH", merged_path)
             .current_dir(working_dir)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -387,6 +407,7 @@ fn build_wsl_env_argv(extra_env: &[(&str, String)]) -> Result<Vec<String>, Strin
                 | "COPILOT_HOME"
                 | "GEMINI_CLI_HOME"
                 | "HERMES_HOME"
+                | "DSH_HOME"
         ) {
             let Some(value) = wsl_unc_path_to_linux(Path::new(value)) else {
                 continue;

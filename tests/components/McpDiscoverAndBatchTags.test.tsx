@@ -20,6 +20,7 @@ import { createTestQueryClient } from "../utils/testQueryClient";
 const mocks = vi.hoisted(() => ({
   serversMap: {} as Record<string, McpServer>,
   updateTags: vi.fn(),
+  upsertServer: vi.fn(),
   lastModalProps: null as Record<string, unknown> | null,
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
@@ -47,6 +48,10 @@ vi.mock("@/hooks/useMcp", () => ({
   useResyncMcpToApps: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useUpdateMcpTags: () => ({
     mutateAsync: mocks.updateTags,
+    isPending: false,
+  }),
+  useUpsertMcpServer: () => ({
+    mutateAsync: mocks.upsertServer,
     isPending: false,
   }),
 }));
@@ -418,6 +423,74 @@ describe("UnifiedMcpPanel Discover view and batch tag management", () => {
     expect(await screen.findByTestId("mcp-form-modal")).toHaveTextContent(
       "preset:sentry-official",
     );
+    searchSpy.mockRestore();
+  });
+
+  it("directly installs zero-config MCP servers without opening McpFormModal and renders rich registry metadata", async () => {
+    mocks.upsertServer.mockReset().mockResolvedValue(undefined);
+    const searchSpy = vi.spyOn(mcpApi, "searchRegistry").mockResolvedValue({
+      query: "",
+      source: "docker",
+      entries: [
+        {
+          id: "aws-core",
+          registryId: "docker/aws-core-mcp-server",
+          name: "AWS Core",
+          source: "docker",
+          publisher: "awslabs",
+          description: "Starting point for AWS MCP servers.",
+          transport: "stdio",
+          runtime: "docker",
+          version: "1.2.0",
+          usageCount: 143744,
+          stars: 10062,
+          category: "devops",
+          tags: ["cloud", "aws"],
+          license: "Apache-2.0",
+          updatedAt: "2025-05-05T20:04:34Z",
+          toolCount: 4,
+          server: {
+            type: "stdio",
+            command: "docker",
+            args: ["run", "-i", "--rm", "mcp/aws-core-mcp-server"],
+          },
+        },
+      ],
+    });
+
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <UnifiedMcpPanel agentApp="claude" />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "mcpPage.viewDiscover" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "mcpPage.discover.sourceRegistry" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Docker" }));
+
+    const card = await screen.findByTestId("mcp-discover-card-aws-core");
+    expect(within(card).getByText("awslabs")).toBeInTheDocument();
+    expect(within(card).getByText("v1.2.0")).toBeInTheDocument();
+    expect(within(card).getByText("devops")).toBeInTheDocument();
+    expect(within(card).getByText("Apache-2.0")).toBeInTheDocument();
+    expect(within(card).getByText("2025-05-05")).toBeInTheDocument();
+    expect(within(card).getByText("#cloud")).toBeInTheDocument();
+
+    fireEvent.click(
+      within(card).getByRole("button", { name: "mcpPage.discover.install" }),
+    );
+    await waitFor(() => {
+      expect(mocks.upsertServer).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: "aws-core",
+          name: "AWS Core",
+          apps: expect.objectContaining({ claude: true, codex: false }),
+        }),
+      );
+    });
+    expect(screen.queryByTestId("mcp-form-modal")).toBeNull();
     searchSpy.mockRestore();
   });
 });

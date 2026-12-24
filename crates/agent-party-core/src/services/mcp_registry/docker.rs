@@ -45,6 +45,10 @@ struct DockerCatalogItem {
     env: Vec<DockerEnv>,
     #[serde(default)]
     remote: Option<DockerRemote>,
+    #[serde(default, rename = "dateAdded")]
+    date_added: String,
+    #[serde(default)]
+    tools: Vec<Value>,
     #[serde(default)]
     metadata: DockerMetadata,
 }
@@ -80,6 +84,16 @@ struct DockerRemote {
 struct DockerMetadata {
     #[serde(default)]
     pulls: u64,
+    #[serde(default)]
+    stars: u64,
+    #[serde(default)]
+    github_stars: u64,
+    #[serde(default)]
+    category: String,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    license: String,
     #[serde(default)]
     owner: String,
 }
@@ -214,6 +228,28 @@ fn convert_docker_item(slug: &str, item: DockerCatalogItem) -> Option<McpRegistr
     } else {
         None
     };
+    let stars = if item.metadata.github_stars > 0 {
+        Some(item.metadata.github_stars)
+    } else if item.metadata.stars > 0 {
+        Some(item.metadata.stars)
+    } else {
+        None
+    };
+    let category = non_empty_trimmed(&item.metadata.category);
+    let license = non_empty_trimmed(&item.metadata.license);
+    let updated_at = non_empty_trimmed(&item.date_added);
+    let tool_count = (!item.tools.is_empty()).then_some(item.tools.len());
+    let mut tags = Vec::new();
+    let mut seen_tags = std::collections::HashSet::new();
+    for t in &item.metadata.tags {
+        let trimmed = t.trim();
+        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case(slug) {
+            continue;
+        }
+        if seen_tags.insert(trimmed.to_ascii_lowercase()) && tags.len() < 5 {
+            tags.push(trimmed.to_string());
+        }
+    }
 
     // Remote Docker catalog item
     if item.item_type == "remote" {
@@ -247,6 +283,13 @@ fn convert_docker_item(slug: &str, item: DockerCatalogItem) -> Option<McpRegistr
             verified: true,
             needs_detail: false,
             usage_count,
+            stars,
+            category,
+            tags,
+            license,
+            updated_at,
+            tool_count,
+            ..Default::default()
         });
     }
 
@@ -325,6 +368,13 @@ fn convert_docker_item(slug: &str, item: DockerCatalogItem) -> Option<McpRegistr
         verified: true,
         needs_detail: false,
         usage_count,
+        stars,
+        category,
+        tags,
+        license,
+        updated_at,
+        tool_count,
+        ..Default::default()
     })
 }
 

@@ -5610,7 +5610,8 @@
       "marketSettingsDescription": "任意のアクセストークン（ローカルのみ保存）を設定し、レート上限の緩和やホスト型 MCP エンドポイントを利用します。",
       "marketSettingsSaved": "市場設定を保存しました",
       "detailLoadedOnInstall": "インストールをクリックすると設定が取得されます。",
-      "resolveFailed": "サーバー設定の取得に失敗しました: {{error}}"
+      "resolveFailed": "サーバー設定の取得に失敗しました: {{error}}",
+      "installedToast": "{{name}} をインストールしました"
     },
     "importMenu": {
       "trigger": "インポート",
@@ -5919,8 +5920,6 @@
     "confirmUninstallBody": "{{app}} からプラグインとキャッシュファイルを削除します。「見つける」から再インストールできます。",
     "confirmUninstallNoDiscoverBody": "{{app}} からプラグインを削除します。ターミナルから再インストールできます。",
     "confirmUninstallClaudeBody": "{{app}} からプラグインをアンインストールし、データディレクトリを保持します。これが最後のインストールの場合、保存済みのオプションと認証情報は削除され、再インストールしても復元されません。",
-    "confirmInstallTitle": "{{name}} をインストールしますか？",
-    "confirmInstallBody": "プラグインはあなたの権限で動作します。{{app}} はそのスキル、フック、MCP サーバーを読み込み、宣言された機能を許可します。信頼できる提供元のプラグインだけをインストールしてください。",
     "confirmRemoveMarketTitle": "マーケットプレイス {{name}} を削除しますか？",
     "confirmRemoveMarketBody": "{{app}} はこのマーケットプレイスのプラグインを表示しなくなり、ここからインストールしたプラグインも削除されることがあります。後で再追加できます。",
     "toast": {
@@ -6836,5 +6835,10 @@
   "cpaGateway": {
     "advancedOptions": "高度なモデル・ルーティング設定",
     "advancedOptionsHint": "チャネル接頭辞、ティア上書き、1M コンテキスト"
+  },
+  "marketplaceMeta": {
+    "downloads": "{{count}} ダウンロード",
+    "stars": "{{count}} スター",
+    "tools": "{{count}} ツール"
   }
 }

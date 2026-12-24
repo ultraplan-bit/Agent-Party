@@ -5610,7 +5610,8 @@
       "marketSettingsDescription": "設定選用的個人存取權杖（僅儲存於本機），用於提升請求額度或解鎖託管 MCP 端點。",
       "marketSettingsSaved": "市場設定已儲存",
       "detailLoadedOnInstall": "點擊安裝時將自動取得完整執行設定與所需環境變數。",
-      "resolveFailed": "取得伺服器設定失敗：{{error}}"
+      "resolveFailed": "取得伺服器設定失敗：{{error}}",
+      "installedToast": "已安裝 {{name}}"
     },
     "importMenu": {
       "trigger": "匯入",
@@ -5919,8 +5920,6 @@
     "confirmUninstallBody": "從 {{app}} 移除這個外掛和它的快取檔案。之後可以在「探索」裡重新安裝。",
     "confirmUninstallNoDiscoverBody": "從 {{app}} 設定中移除這個外掛。之後可以在終端機重新安裝。",
     "confirmUninstallClaudeBody": "從 {{app}} 解除安裝外掛並保留其資料目錄。若這是最後一份安裝，儲存的選項和憑證會被刪除，重新安裝無法復原。",
-    "confirmInstallTitle": "安裝 {{name}}？",
-    "confirmInstallBody": "外掛以你的權限執行：{{app}} 會載入它的技能、掛鉤和 MCP 伺服器，並授予它宣告的能力。只安裝來源可信的外掛。",
     "confirmRemoveMarketTitle": "移除市集 {{name}}？",
     "confirmRemoveMarketBody": "{{app}} 將不再列出這個市集裡的外掛，從這個市集安裝的外掛也可能一併解除安裝。之後可以重新加入。",
     "toast": {
@@ -6836,5 +6835,10 @@
   "cpaGateway": {
     "advancedOptions": "進階模型與路由選項",
     "advancedOptionsHint": "渠道前綴、檔位覆寫、1M 上下文"
+  },
+  "marketplaceMeta": {
+    "downloads": "{{count}} 次下載",
+    "stars": "{{count}} 個 Star",
+    "tools": "{{count}} 個工具"
   }
 }

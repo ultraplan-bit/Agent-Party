@@ -3,8 +3,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
   Check,
+  Download,
   ExternalLink,
-  Flame,
   Globe,
   KeyRound,
   Loader2,
@@ -12,8 +12,14 @@ import {
   RefreshCw,
   Settings2,
   ShieldCheck,
+  Star,
+  Wrench,
 } from "lucide-react";
 import { toast } from "@/lib/toast";
+import {
+  formatCompactCount,
+  formatShortDate,
+} from "@/utils/formatMarketMeta";
 import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { settingsApi } from "@/lib/api";
 import { mcpApi, type McpRegistrySource } from "@/lib/api/mcp";
@@ -59,7 +65,7 @@ type TransportFilter = "all" | "stdio" | "http" | "sse";
 interface McpDiscoverViewProps {
   existingServers: Record<string, McpServer>;
   disabled?: boolean;
-  onInstall: (entry: McpCatalogEntry) => void;
+  onInstall: (entry: McpCatalogEntry) => void | Promise<void>;
 }
 
 const CATEGORIES: readonly CategoryFilter[] = [
@@ -112,17 +118,6 @@ const CUSTOM_CATALOG_EXAMPLE = JSON.stringify(
   null,
   2,
 );
-
-function formatCompactCount(count: number, locale: string): string {
-  try {
-    return new Intl.NumberFormat(locale, {
-      notation: "compact",
-      maximumFractionDigits: 1,
-    }).format(count);
-  } catch {
-    return String(count);
-  }
-}
 
 export function McpDiscoverView({
   existingServers,
@@ -205,7 +200,7 @@ export function McpDiscoverView({
     if (
       !registryResult.data ||
       registryResult.isPlaceholderData ||
-      registryResult.data.source !== registrySource
+      (registryResult.data.source ?? "official") !== registrySource
     ) {
       return;
     }
@@ -243,7 +238,7 @@ export function McpDiscoverView({
 
   const activeRegistryData =
     !registryResult.isPlaceholderData &&
-    registryResult.data?.source === registrySource
+    (registryResult.data?.source ?? "official") === registrySource
       ? registryResult.data
       : undefined;
   const nextCursor = activeRegistryData?.nextCursor;
@@ -345,19 +340,19 @@ export function McpDiscoverView({
   };
 
   const handleInstallEntry = async (entry: McpCatalogEntry) => {
-    if (!entry.needsDetail || !entry.registryId) {
-      onInstall(entry);
-      return;
-    }
     const key = entry.registryId ?? entry.id;
     setResolvingKey(key);
     try {
-      const resolved = await mcpApi.resolveRegistryEntry(
-        entry.registrySource ?? registrySource,
-        entry.registryId,
-        activeApiKey,
-      );
-      onInstall(registryEntryToCatalogEntry(resolved));
+      if (entry.needsDetail && entry.registryId) {
+        const resolved = await mcpApi.resolveRegistryEntry(
+          entry.registrySource ?? registrySource,
+          entry.registryId,
+          activeApiKey,
+        );
+        await onInstall(registryEntryToCatalogEntry(resolved));
+      } else {
+        await onInstall(entry);
+      }
     } catch (error) {
       toast.error(
         t("mcpPage.discover.resolveFailed", {
@@ -799,6 +794,14 @@ export function McpDiscoverView({
                   ...(entry.requiredEnv ?? []),
                   ...(entry.requiredHeaders ?? []),
                 ];
+                const updatedLabel = formatShortDate(entry.updatedAt);
+                const hasMetaLine =
+                  Boolean(entry.publisher) ||
+                  Boolean(entry.registryCategory) ||
+                  (typeof entry.toolCount === "number" &&
+                    entry.toolCount > 0) ||
+                  Boolean(entry.license) ||
+                  Boolean(updatedLabel);
                 return (
                   <li
                     key={entryKey}
@@ -837,15 +840,50 @@ export function McpDiscoverView({
                             <span className="rounded-full border border-border bg-subtle px-2 py-0.5 font-mono text-badge text-fg-2">
                               {entry.transport}
                             </span>
+                            {entry.runtime && (
+                              <span className="rounded-full bg-subtle px-2 py-0.5 font-mono text-badge text-fg-2">
+                                {entry.runtime}
+                              </span>
+                            )}
+                            {entry.version && (
+                              <span className="font-mono text-badge tabular-nums text-fg-3">
+                                v{entry.version.replace(/^v/i, "")}
+                              </span>
+                            )}
                             {typeof entry.usageCount === "number" &&
                               entry.usageCount > 0 && (
-                                <span className="inline-flex items-center gap-0.5 text-badge text-fg-3">
-                                  <Flame
+                                <span
+                                  className="inline-flex items-center gap-0.5 text-badge tabular-nums text-fg-2"
+                                  title={t("marketplaceMeta.downloads", {
+                                    count: entry.usageCount,
+                                    defaultValue: "{{count}} downloads",
+                                  })}
+                                >
+                                  <Download
                                     className="h-3 w-3 shrink-0"
                                     aria-hidden="true"
                                   />
                                   {formatCompactCount(
                                     entry.usageCount,
+                                    i18n.language,
+                                  )}
+                                </span>
+                              )}
+                            {typeof entry.stars === "number" &&
+                              entry.stars > 0 && (
+                                <span
+                                  className="inline-flex items-center gap-0.5 text-badge tabular-nums text-fg-2"
+                                  title={t("marketplaceMeta.stars", {
+                                    count: entry.stars,
+                                    defaultValue: "{{count}} stars",
+                                  })}
+                                >
+                                  <Star
+                                    className="h-3 w-3 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                  {formatCompactCount(
+                                    entry.stars,
                                     i18n.language,
                                   )}
                                 </span>
@@ -864,9 +902,49 @@ export function McpDiscoverView({
                       </div>
 
                       {description && (
-                        <p className="m-0 line-clamp-3 text-caption leading-relaxed text-fg-2">
+                        <p className="m-0 whitespace-normal break-words text-caption leading-relaxed text-fg-2">
                           {description}
                         </p>
+                      )}
+
+                      {hasMetaLine && (
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-badge text-fg-3">
+                          {entry.registryCategory && (
+                            <span className="rounded-full bg-subtle px-2 py-0.5 text-fg-2">
+                              {entry.registryCategory}
+                            </span>
+                          )}
+                          {entry.publisher && (
+                            <span className="truncate font-mono">
+                              {entry.publisher}
+                            </span>
+                          )}
+                          {typeof entry.toolCount === "number" &&
+                            entry.toolCount > 0 && (
+                              <span
+                                className="inline-flex items-center gap-0.5 tabular-nums text-fg-2"
+                                title={t("marketplaceMeta.tools", {
+                                  count: entry.toolCount,
+                                  defaultValue: "{{count}} tools",
+                                })}
+                              >
+                                <Wrench
+                                  className="h-3 w-3 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                {t("marketplaceMeta.tools", {
+                                  count: entry.toolCount,
+                                  defaultValue: "{{count}} tools",
+                                })}
+                              </span>
+                            )}
+                          {entry.license && (
+                            <span className="font-mono">{entry.license}</span>
+                          )}
+                          {updatedLabel && (
+                            <span className="tabular-nums">{updatedLabel}</span>
+                          )}
+                        </div>
                       )}
 
                       {!isRegistry && entry.tags.length > 0 && (
@@ -875,6 +953,19 @@ export function McpDiscoverView({
                           activeTags={activeTags}
                           onToggleTag={toggleTag}
                         />
+                      )}
+
+                      {isRegistry && entry.tags.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1">
+                          {entry.tags.slice(0, 5).map((tag) => (
+                            <span
+                              key={tag}
+                              className="rounded-full border border-border bg-subtle/60 px-1.5 py-0.5 text-badge text-fg-3"
+                            >
+                              #{tag}
+                            </span>
+                          ))}
+                        </div>
                       )}
 
                       {requiredInputs.length > 0 ? (

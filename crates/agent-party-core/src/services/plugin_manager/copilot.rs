@@ -13,8 +13,9 @@ use std::collections::HashSet;
 use serde_json::Value;
 
 use super::{
-    failure_detail, is_name_segment, run_action, run_cli, run_json, str_field, validate_plugin_id,
-    PluginActionOutcome, PluginApp, PluginEntry, PluginMarketplace, LIST_TIMEOUT, NETWORK_TIMEOUT,
+    author_field, clean_http_url, failure_detail, is_name_segment, run_action, run_cli, run_json,
+    str_field, tags_field, u64_field, validate_plugin_id, PluginActionOutcome, PluginApp,
+    PluginEntry, PluginMarketplace, LIST_TIMEOUT, NETWORK_TIMEOUT,
 };
 
 const BUILTIN_MARKETPLACE: &str = "awesome-copilot";
@@ -75,6 +76,11 @@ pub(super) fn parse_installed(value: &Value) -> Vec<PluginEntry> {
                 catalog_id: None,
                 install_path: source_path,
                 updated_at: str_field(item, "updatedAt").or_else(|| str_field(item, "installedAt")),
+                author: author_field(item, "author"),
+                homepage: str_field(item, "homepage").and_then(|u| clean_http_url(&u)),
+                repository_url: str_field(item, "repository").and_then(|u| clean_http_url(&u)),
+                license: str_field(item, "license"),
+                ..Default::default()
             })
         })
         .collect()
@@ -144,6 +150,14 @@ pub(super) fn parse_browse(value: &Value, marketplace: &str) -> Vec<PluginEntry>
             let name = str_field(item, "name").filter(|n| is_name_segment(n))?;
             let id = format!("{name}@{marketplace}");
             let display_name = str_field(item, "displayName").filter(|d| d != &name);
+            let tags = {
+                let t = tags_field(item, "tags", &[]);
+                if !t.is_empty() {
+                    t
+                } else {
+                    tags_field(item, "keywords", &[])
+                }
+            };
             Some(PluginEntry {
                 id,
                 installed_id: Some(name.clone()),
@@ -161,7 +175,16 @@ pub(super) fn parse_browse(value: &Value, marketplace: &str) -> Vec<PluginEntry>
                 installable: true,
                 catalog_id: None,
                 install_path: None,
-                updated_at: None,
+                updated_at: str_field(item, "updatedAt"),
+                author: author_field(item, "author"),
+                downloads: u64_field(item, "downloads").or_else(|| u64_field(item, "installs")),
+                stars: u64_field(item, "stars"),
+                homepage: str_field(item, "homepage").and_then(|u| clean_http_url(&u)),
+                repository_url: str_field(item, "repository")
+                    .or_else(|| str_field(item, "url"))
+                    .and_then(|u| clean_http_url(&u)),
+                license: str_field(item, "license"),
+                tags,
             })
         })
         .collect()

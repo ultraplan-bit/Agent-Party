@@ -76,6 +76,13 @@ export interface McpRegistryEntry {
   verified?: boolean;
   needsDetail?: boolean;
   usageCount?: number;
+  version?: string;
+  stars?: number;
+  category?: string;
+  tags?: string[];
+  license?: string;
+  updatedAt?: string;
+  toolCount?: number;
 }
 
 export interface McpRegistrySearchResult {

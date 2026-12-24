@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use super::{str_field, PluginEntry};
+use super::{author_field, clean_http_url, str_field, tags_field, u64_field, PluginEntry};
 use crate::app_config::AppType;
 use crate::database::Database;
 use crate::live::engine::LiveFile;
@@ -389,6 +389,10 @@ struct PackageManifest {
     name: Option<String>,
     version: Option<String>,
     description: Option<String>,
+    author: Option<String>,
+    homepage: Option<String>,
+    repository_url: Option<String>,
+    license: Option<String>,
 }
 
 fn read_package_manifest(dir: &Path) -> PackageManifest {
@@ -399,6 +403,13 @@ fn read_package_manifest(dir: &Path) -> PackageManifest {
             name: str_field(&value, "name"),
             version: str_field(&value, "version"),
             description: str_field(&value, "description"),
+            author: author_field(&value, "author"),
+            homepage: str_field(&value, "homepage").and_then(|u| clean_http_url(&u)),
+            repository_url: value
+                .get("repository")
+                .and_then(|r| r.as_str().or_else(|| r.get("url").and_then(Value::as_str)))
+                .and_then(clean_http_url),
+            license: str_field(&value, "license"),
         })
         .unwrap_or_default()
 }
@@ -436,6 +447,10 @@ fn installed_entries(
                 installable: true,
                 catalog_id,
                 install_path,
+                author: manifest.author,
+                homepage: manifest.homepage,
+                repository_url: manifest.repository_url,
+                license: manifest.license,
                 id: source,
                 ..Default::default()
             }
@@ -483,6 +498,20 @@ fn parse_search_page(value: &Value) -> (Vec<(String, PluginEntry)>, usize) {
                 .filter_map(|item| {
                     let pkg = item.get("package")?;
                     let name = str_field(pkg, "name")?;
+                    let downloads = item
+                        .get("downloads")
+                        .and_then(|d| u64_field(d, "monthly").or_else(|| u64_field(d, "weekly")));
+                    let author = author_field(pkg, "publisher")
+                        .or_else(|| author_field(pkg, "author"));
+                    let links = pkg.get("links");
+                    let homepage = links
+                        .and_then(|l| str_field(l, "homepage"))
+                        .and_then(|u| clean_http_url(&u));
+                    let repository_url = links
+                        .and_then(|l| {
+                            str_field(l, "repository").or_else(|| str_field(l, "npm"))
+                        })
+                        .and_then(|u| clean_http_url(&u));
                     let entry = PluginEntry {
                         id: format!("npm:{name}"),
                         name: name.clone(),
@@ -493,6 +522,12 @@ fn parse_search_page(value: &Value) -> (Vec<(String, PluginEntry)>, usize) {
                         manageable: true,
                         removable: true,
                         updated_at: str_field(pkg, "date"),
+                        author,
+                        downloads,
+                        homepage,
+                        repository_url,
+                        license: str_field(pkg, "license"),
+                        tags: tags_field(pkg, "keywords", &["pi-package"]),
                         ..Default::default()
                     };
                     Some((name, entry))

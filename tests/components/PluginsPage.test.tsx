@@ -755,7 +755,7 @@ describe("PluginsPage", () => {
     expect(within(list).getByText(`market-${total - 1}`)).toBeInTheDocument();
   });
 
-  it("asks before installing for apps whose CLI needs explicit trust", async () => {
+  it("installs directly without a confirmation modal even for apps whose CLI needs --trust", async () => {
     m.listInstalled.mockResolvedValue([]);
     m.listCatalog.mockResolvedValue([
       catalogItem({ id: "hello", name: "hello", marketplace: "mkt" }),
@@ -767,13 +767,7 @@ describe("PluginsPage", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: "pluginsPage.install" }),
     );
-    // 先确认，不直接装
-    expect(m.install).not.toHaveBeenCalled();
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("hello")).toBeInTheDocument();
-    await userEvent.click(
-      within(dialog).getByRole("button", { name: "pluginsPage.install" }),
-    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await waitFor(() =>
       expect(m.install).toHaveBeenCalledWith("grokbuild", "hello"),
     );
@@ -817,7 +811,7 @@ describe("PluginsPage", () => {
     );
   });
 
-  it("installs an OpenClaw package under its plugin id after confirming", async () => {
+  it("installs an OpenClaw package directly under its plugin id", async () => {
     m.listInstalled.mockResolvedValue([]);
     m.listCatalog.mockResolvedValue([
       catalogItem({
@@ -837,10 +831,7 @@ describe("PluginsPage", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: "pluginsPage.install" }),
     );
-    const dialog = await screen.findByRole("dialog");
-    await userEvent.click(
-      within(dialog).getByRole("button", { name: "pluginsPage.install" }),
-    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await waitFor(() =>
       expect(m.install).toHaveBeenCalledWith(
         "openclaw",
@@ -911,7 +902,7 @@ describe("PluginsPage", () => {
       ),
     );
 
-    // 已装的不在「发现」里；安装前先确认
+    // 已装的不在「发现」里；点击直接安装
     await userEvent.click(
       screen.getByRole("tab", { name: "pluginsPage.viewDiscoverCount" }),
     );
@@ -922,11 +913,7 @@ describe("PluginsPage", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "pluginsPage.install" }),
     );
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("npm:pi-review")).toBeInTheDocument();
-    await userEvent.click(
-      within(dialog).getByRole("button", { name: "pluginsPage.install" }),
-    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await waitFor(() =>
       expect(m.install).toHaveBeenCalledWith("pi", "npm:pi-review"),
     );
@@ -990,12 +977,7 @@ describe("PluginsPage", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "pluginsPage.install" }),
     );
-    const installDialog = await screen.findByRole("dialog");
-    await userEvent.click(
-      within(installDialog).getByRole("button", {
-        name: "pluginsPage.install",
-      }),
-    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await waitFor(() =>
       expect(m.install).toHaveBeenCalledWith("pi", "npm:pi-pinned"),
     );
@@ -1516,7 +1498,7 @@ describe("PluginsPage", () => {
       ),
     );
 
-    // 发现页隐藏已装的 dshmarket，安装 dsh-plugin-foo@1.1.0 前弹确认框
+    // 发现页隐藏已装的 dshmarket，点击直接安装 dsh-plugin-foo@1.1.0（不再弹确认框）
     await userEvent.click(
       screen.getByRole("tab", { name: "pluginsPage.viewDiscoverCount" }),
     );
@@ -1526,18 +1508,50 @@ describe("PluginsPage", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "pluginsPage.install" }),
     );
-    expect(m.install).not.toHaveBeenCalled();
-    const confirmDialog = await screen.findByRole("dialog");
-    expect(
-      within(confirmDialog).getByText("dsh-plugin-foo@1.1.0"),
-    ).toBeInTheDocument();
-    await userEvent.click(
-      within(confirmDialog).getByRole("button", {
-        name: "pluginsPage.install",
-      }),
-    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await waitFor(() =>
       expect(m.install).toHaveBeenCalledWith("dsh", "dsh-plugin-foo@1.1.0"),
     );
+  });
+
+  it("renders rich plugin metadata (author, category, downloads, stars, license, tags, docs link)", async () => {
+    m.listInstalled.mockResolvedValue([]);
+    m.listCatalog.mockResolvedValue([
+      catalogItem({
+        id: "dsh-plan-note@0.1.2",
+        name: "dsh-plan-note",
+        displayName: "Plan Note",
+        marketplace: "dsh-plugin-catalog",
+        description:
+          "Inline annotations for plan review with complete untruncated description.",
+        category: "Workflow",
+        author: "0-0-user",
+        downloads: 1720,
+        stars: 42,
+        license: "MIT",
+        updatedAt: "2026-10-01T00:00:00Z",
+        homepage: "https://example.com/plan-note",
+        tags: ["review", "notes"],
+      }),
+    ]);
+    renderPage({ apps: ["dsh"] });
+    await userEvent.click(
+      await screen.findByRole("tab", { name: "pluginsPage.viewDiscoverCount" }),
+    );
+    expect(await screen.findByText("Plan Note")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Inline annotations for plan review with complete untruncated description.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Workflow")).toBeInTheDocument();
+    expect(screen.getByText("0-0-user")).toBeInTheDocument();
+    expect(screen.getByText("MIT")).toBeInTheDocument();
+    expect(screen.getByText("2026-10-01")).toBeInTheDocument();
+    expect(screen.getByText("#review")).toBeInTheDocument();
+    expect(screen.getByText("#notes")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "mcpPage.openDocs" }),
+    ).toBeInTheDocument();
   });
 });

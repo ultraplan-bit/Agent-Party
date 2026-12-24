@@ -11,7 +11,7 @@ export const PLUGIN_PAGE_SIZES = [20, 50, 100] as const;
 
 export const DEFAULT_PLUGIN_PAGE_SIZE = 50;
 
-/** 名字、显示名、市场、描述、分类里任一包含关键词（不分大小写）。 */
+/** 名字、显示名、市场、描述、分类、作者、标签里任一包含关键词（不分大小写）。 */
 export function filterPlugins(
   entries: PluginEntry[],
   query: string,
@@ -26,11 +26,13 @@ export function filterPlugins(
       entry.description,
       entry.category,
       entry.marketplace,
+      entry.author,
+      ...(entry.tags ?? []),
     ].some((field) => field?.toLowerCase().includes(q)),
   );
 }
 
-/** 已安装的条目缺描述、显示名（插件清单里没写）时，用目录里同一 id 的补上。 */
+/** 已安装的条目缺描述、显示名或市场元数据时，用目录里同一 id 的补上。 */
 export function withCatalogDetails(
   installed: PluginEntry[],
   catalog: PluginEntry[] | undefined,
@@ -41,12 +43,20 @@ export function withCatalogDetails(
     const item =
       byId.get(entry.id) ??
       (entry.catalogId ? byId.get(entry.catalogId) : undefined);
-    if (!item || (entry.description && entry.displayName)) return entry;
+    if (!item) return entry;
     return {
       ...entry,
       description: entry.description || item.description,
       displayName: entry.displayName || item.displayName,
       category: entry.category || item.category,
+      author: entry.author || item.author,
+      downloads: entry.downloads ?? item.downloads,
+      stars: entry.stars ?? item.stars,
+      homepage: entry.homepage || item.homepage,
+      repositoryUrl: entry.repositoryUrl || item.repositoryUrl,
+      license: entry.license || item.license,
+      updatedAt: entry.updatedAt || item.updatedAt,
+      tags: entry.tags?.length ? entry.tags : item.tags,
     };
   });
 }

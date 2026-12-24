@@ -127,7 +127,7 @@ const UnifiedMcpPanel: React.FC<UnifiedMcpPanelProps> = ({
           <McpDiscoverView
             existingServers={state.serversMap ?? {}}
             disabled={state.controlsDisabled}
-            onInstall={actions.openAddWithPreset}
+            onInstall={actions.installFromDiscover}
           />
         ) : (
           <>

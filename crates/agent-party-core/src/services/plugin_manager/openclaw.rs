@@ -12,7 +12,10 @@
 
 use serde_json::Value;
 
-use super::{run_json, str_field, PluginApp, PluginEntry, LIST_TIMEOUT};
+use super::{
+    author_field, clean_http_url, run_json, str_field, u64_field, PluginApp, PluginEntry,
+    LIST_TIMEOUT,
+};
 
 /// 托管目录的条目没有 ClawHub 以外的来源。
 const CATALOG_MARKETPLACE: &str = "clawhub";
@@ -83,6 +86,7 @@ pub(super) fn parse_installed(value: &Value) -> Vec<PluginEntry> {
                         install_path: str_field(item, "rootDir"),
                         updated_at: None,
                         id,
+                        ..Default::default()
                     })
                 })
                 .collect()
@@ -106,10 +110,20 @@ pub(super) fn parse_catalog(value: &Value) -> Vec<PluginEntry> {
                         marketplace: CATALOG_MARKETPLACE.to_string(),
                         display_name: str_field(item, "label"),
                         version: str_field(item, "version"),
+                        description: str_field(item, "description")
+                            .or_else(|| str_field(item, "summary")),
+                        category: str_field(item, "category"),
                         manageable: true,
                         removable: true,
                         installable: true,
                         installed_id,
+                        author: author_field(item, "author"),
+                        downloads: u64_field(item, "downloads")
+                            .or_else(|| u64_field(item, "installs")),
+                        stars: u64_field(item, "stars"),
+                        homepage: str_field(item, "homepage").and_then(|u| clean_http_url(&u)),
+                        repository_url: str_field(item, "repository")
+                            .and_then(|u| clean_http_url(&u)),
                         id,
                         ..Default::default()
                     })

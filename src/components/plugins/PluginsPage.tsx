@@ -140,7 +140,6 @@ function PluginsForApp({
   const [uninstallTarget, setUninstallTarget] = useState<PluginEntry | null>(
     null,
   );
-  const [installTarget, setInstallTarget] = useState<PluginEntry | null>(null);
   const [removeMarketTarget, setRemoveMarketTarget] =
     useState<PluginMarketplace | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -228,7 +227,6 @@ function PluginsForApp({
 
   const {
     busy,
-    requestInstall,
     install,
     toggle,
     update,
@@ -240,10 +238,8 @@ function PluginsForApp({
     t,
     app,
     appName,
-    features,
     restartNote,
     source,
-    setInstallTarget,
     setSource,
     setAddOpen,
     installedQuery,
@@ -447,7 +443,7 @@ function PluginsForApp({
                   isLast={index === shown.length - 1}
                   busyAction={busy[entry.id]}
                   canUpdate={features.update}
-                  onInstall={() => requestInstall(entry)}
+                  onInstall={() => void install(entry)}
                   onToggle={(enabled) => void toggle(entry, enabled)}
                   onUpdate={() => void update(entry)}
                   onUninstall={() => setUninstallTarget(entry)}
@@ -624,9 +620,6 @@ function PluginsForApp({
         uninstallTarget={uninstallTarget}
         setUninstallTarget={setUninstallTarget}
         uninstall={uninstall}
-        installTarget={installTarget}
-        setInstallTarget={setInstallTarget}
-        install={install}
         removeMarketTarget={removeMarketTarget}
         setRemoveMarketTarget={setRemoveMarketTarget}
         removeMarketplace={removeMarketplace}

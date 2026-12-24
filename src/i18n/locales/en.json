@@ -5708,7 +5708,8 @@
       "marketSettingsDescription": "Configure optional API tokens (stored locally only) to raise rate limits or unlock hosted MCP endpoints.",
       "marketSettingsSaved": "Market settings saved",
       "detailLoadedOnInstall": "Configuration will be fetched when you click Install.",
-      "resolveFailed": "Failed to fetch server configuration: {{error}}"
+      "resolveFailed": "Failed to fetch server configuration: {{error}}",
+      "installedToast": "Installed {{name}}"
     },
     "importMenu": {
       "trigger": "Import",
@@ -6017,8 +6018,6 @@
     "confirmUninstallBody": "Removes the plugin and its cached files from {{app}}. You can install it again from Discover.",
     "confirmUninstallNoDiscoverBody": "Removes the plugin from {{app}}. You can install it again from a terminal.",
     "confirmUninstallClaudeBody": "Uninstalls the plugin from {{app}} and keeps its data directory. If this is the last installation, saved options and credentials will be deleted and won't be restored by reinstalling.",
-    "confirmInstallTitle": "Install {{name}}?",
-    "confirmInstallBody": "Plugins run with your permissions: {{app}} will load its skills, hooks and MCP servers and grant the capabilities it declares. Only install plugins from sources you trust.",
     "confirmRemoveMarketTitle": "Remove marketplace {{name}}?",
     "confirmRemoveMarketBody": "{{app}} will stop listing plugins from this marketplace and may uninstall the plugins you installed from it. You can add it again later.",
     "toast": {
@@ -7059,5 +7058,10 @@
     "manageChannels": "Manage Channels",
     "advancedOptions": "Advanced model & routing options",
     "advancedOptionsHint": "Channel prefix, tier overrides, 1M context"
+  },
+  "marketplaceMeta": {
+    "downloads": "{{count}} downloads",
+    "stars": "{{count}} stars",
+    "tools": "{{count}} tools"
   }
 }

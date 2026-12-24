@@ -7,7 +7,6 @@ import {
   usePluginWrites,
 } from "@/hooks/usePlugins";
 import {
-  PLUGIN_APP_FEATURES,
   PLUGIN_AUTH_REQUIRED,
   PLUGIN_CLI_NAME,
   PLUGIN_IN_USE,
@@ -35,10 +34,8 @@ interface PluginPageActionsOptions {
   t: TFunction;
   app: PluginApp;
   appName: string;
-  features: (typeof PLUGIN_APP_FEATURES)[PluginApp];
   restartNote: string;
   source: string;
-  setInstallTarget: (entry: PluginEntry | null) => void;
   setSource: (source: string) => void;
   setAddOpen: (open: boolean) => void;
   installedQuery: { data: PluginEntry[] | undefined };
@@ -47,10 +44,8 @@ export function usePluginPageActions({
   t,
   app,
   appName,
-  features,
   restartNote,
   source,
-  setInstallTarget,
   setSource,
   setAddOpen,
   installedQuery,
@@ -90,12 +85,6 @@ export function usePluginPageActions({
       });
     }
     return result.ok;
-  };
-
-  /** CLI 要求确认信任的应用先弹确认框，其余直接装。 */
-  const requestInstall = (entry: PluginEntry) => {
-    if (features.confirmInstall) setInstallTarget(entry);
-    else void install(entry);
   };
 
   const install = (entry: PluginEntry) =>
@@ -275,7 +264,6 @@ export function usePluginPageActions({
 
   return {
     busy,
-    requestInstall,
     install,
     toggle,
     update,

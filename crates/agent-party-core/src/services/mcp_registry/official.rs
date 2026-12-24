@@ -42,9 +42,14 @@ pub(super) struct RegistryApiItem {
 }
 
 #[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct RegistryMeta {
     #[serde(default)]
     pub(super) status: String,
+    #[serde(default, alias = "updated_at")]
+    pub(super) updated_at: String,
+    #[serde(default, alias = "published_at")]
+    pub(super) published_at: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -55,6 +60,8 @@ pub(super) struct RegistryServer {
     pub(super) title: String,
     #[serde(default)]
     pub(super) description: String,
+    #[serde(default)]
+    pub(super) version: String,
     #[serde(default)]
     pub(super) website_url: String,
     #[serde(default)]
@@ -241,14 +248,21 @@ pub(super) fn convert_registry_response(
     let mut scored: Vec<(i32, McpRegistryEntry)> = Vec::new();
 
     for item in body.servers {
-        if let Some(meta) = item.meta.get("io.modelcontextprotocol.registry/official") {
+        let official_meta = item.meta.get("io.modelcontextprotocol.registry/official");
+        if let Some(meta) = official_meta {
             if !meta.status.is_empty() && meta.status != "active" {
                 continue;
             }
         }
-        let Some(entry) = from_registry_server(&item.server, source_id) else {
+        let updated_at = official_meta.and_then(|meta| {
+            non_empty_trimmed(&meta.updated_at).or_else(|| non_empty_trimmed(&meta.published_at))
+        });
+        let Some(mut entry) = from_registry_server(&item.server, source_id) else {
             continue;
         };
+        if entry.updated_at.is_none() {
+            entry.updated_at = updated_at;
+        }
         let key = server_dedup_key(&entry.server);
         if key.is_empty() || !seen_keys.insert(key) {
             continue;
@@ -312,6 +326,7 @@ pub(super) fn from_registry_server(
         .or_else(|| repo_url.clone());
 
     let publisher = extract_publisher(server);
+    let version = non_empty_trimmed(&server.version);
 
     // 1. Prefer HTTPS remote servers (streamable-http first, then sse).
     for (want_type, mapped_transport) in [("streamable-http", "http"), ("sse", "sse")] {
@@ -372,6 +387,8 @@ pub(super) fn from_registry_server(
                 verified: false,
                 needs_detail: false,
                 usage_count: None,
+                version,
+                ..Default::default()
             });
         }
     }
@@ -425,6 +442,8 @@ pub(super) fn from_registry_server(
                 verified: false,
                 needs_detail: false,
                 usage_count: None,
+                version,
+                ..Default::default()
             });
         }
     }

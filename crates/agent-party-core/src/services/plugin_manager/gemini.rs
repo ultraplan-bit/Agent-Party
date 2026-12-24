@@ -17,9 +17,9 @@ use serde_json::Value;
 
 use super::manifest::{resolve_cli_path, wsl_root_for_app};
 use super::{
-    failure_detail, is_name_segment, run_action, run_cli, run_json, str_field, PluginActionOutcome,
-    PluginApp, PluginEntry, LIST_TIMEOUT, MAX_SOURCE_LEN, NEEDS_TERMINAL_CONFIRM, NETWORK_TIMEOUT,
-    TOGGLE_TIMEOUT,
+    clean_http_url, failure_detail, is_name_segment, run_action, run_cli, run_json, str_field,
+    u64_field, PluginActionOutcome, PluginApp, PluginEntry, LIST_TIMEOUT, MAX_SOURCE_LEN,
+    NEEDS_TERMINAL_CONFIRM, NETWORK_TIMEOUT, TOGGLE_TIMEOUT,
 };
 
 const OFFICIAL_CATALOG_URL: &str = "https://geminicli.com/extensions.json";
@@ -95,6 +95,7 @@ pub(super) fn parse_installed(value: &Value, wsl_root: Option<&Path>) -> Vec<Plu
                 catalog_id: None,
                 install_path,
                 updated_at: None,
+                ..Default::default()
             })
         })
         .collect()
@@ -152,6 +153,13 @@ pub(super) fn parse_catalog(value: &Value) -> Vec<PluginEntry> {
             let marketplace = if is_google { "google" } else { "gallery" };
             let description =
                 str_field(item, "extensionDescription").or_else(|| str_field(item, "repoDescription"));
+            let author = str_field(item, "fullName")
+                .and_then(|full| full.split_once('/').map(|(owner, _)| owner.to_string()))
+                .filter(|owner| !owner.is_empty());
+            let license = str_field(item, "licenseKey")
+                .filter(|l| !l.eq_ignore_ascii_case("other") && !l.eq_ignore_ascii_case("none"))
+                .map(|l| l.to_ascii_uppercase());
+            let repository_url = clean_http_url(&url);
             Some(PluginEntry {
                 id: url,
                 installed_id: Some(name.clone()),
@@ -170,6 +178,13 @@ pub(super) fn parse_catalog(value: &Value) -> Vec<PluginEntry> {
                 catalog_id: None,
                 install_path: None,
                 updated_at: str_field(item, "lastUpdated"),
+                author,
+                downloads: u64_field(item, "downloads"),
+                stars: u64_field(item, "stars"),
+                homepage: None,
+                repository_url,
+                license,
+                tags: Vec::new(),
             })
         })
         .collect()

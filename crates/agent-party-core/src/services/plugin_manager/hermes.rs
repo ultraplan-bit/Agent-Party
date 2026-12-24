@@ -16,8 +16,9 @@ use serde_json::Value;
 
 use super::cli::strip_ansi;
 use super::{
-    failure_detail, is_name_segment, parse_json_payload, run_action, run_cli, run_json, str_field,
-    PluginActionOutcome, PluginApp, PluginEntry, LIST_TIMEOUT, NETWORK_TIMEOUT, TOGGLE_TIMEOUT,
+    author_field, clean_http_url, failure_detail, is_name_segment, parse_json_payload, run_action,
+    run_cli, run_json, str_field, tags_field, u64_field, PluginActionOutcome, PluginApp,
+    PluginEntry, LIST_TIMEOUT, NETWORK_TIMEOUT, TOGGLE_TIMEOUT,
 };
 
 /// Hermes 插件名：目录/配置名（`spotify`、`my-plugin`），或内置平台名（`platforms/photon`）。
@@ -77,6 +78,8 @@ pub(super) fn parse_installed(value: &Value) -> Vec<PluginEntry> {
                 catalog_id: None,
                 install_path: None,
                 updated_at: None,
+                author: author_field(item, "author"),
+                ..Default::default()
             })
         })
         .collect()
@@ -120,6 +123,18 @@ pub(super) fn parse_catalog(value: &Value) -> Vec<PluginEntry> {
                 str_field(item, "sha").map(|sha| sha.chars().take(8).collect::<String>())
             });
             let tier = str_field(item, "tier").unwrap_or_else(|| "community".to_string());
+            let repository_url = str_field(item, "repo_url")
+                .or_else(|| str_field(item, "repository"))
+                .or_else(|| str_field(item, "url"))
+                .and_then(|u| clean_http_url(&u));
+            let tags = {
+                let t = tags_field(item, "tags", &[]);
+                if !t.is_empty() {
+                    t
+                } else {
+                    tags_field(item, "keywords", &[])
+                }
+            };
             Some(PluginEntry {
                 id: name.clone(),
                 name,
@@ -137,7 +152,14 @@ pub(super) fn parse_catalog(value: &Value) -> Vec<PluginEntry> {
                 installed_id: None,
                 catalog_id: None,
                 install_path: None,
-                updated_at: None,
+                updated_at: str_field(item, "updated_at").or_else(|| str_field(item, "updatedAt")),
+                author: author_field(item, "author"),
+                downloads: u64_field(item, "downloads").or_else(|| u64_field(item, "installs")),
+                stars: u64_field(item, "stars"),
+                homepage: str_field(item, "homepage").and_then(|u| clean_http_url(&u)),
+                repository_url,
+                license: str_field(item, "license"),
+                tags,
             })
         })
         .collect()

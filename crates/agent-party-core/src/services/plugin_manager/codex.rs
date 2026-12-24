@@ -68,6 +68,13 @@ pub(super) fn parse_codex_entry(item: &Value, wsl_root: Option<&Path>) -> Option
         install_path: None,
         updated_at: None,
         scope: None,
+        author: manifest.author,
+        downloads: None,
+        stars: None,
+        homepage: manifest.homepage,
+        repository_url: manifest.repository_url,
+        license: manifest.license,
+        tags: manifest.tags,
         id,
     })
 }

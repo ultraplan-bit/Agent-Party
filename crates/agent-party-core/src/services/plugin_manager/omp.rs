@@ -86,6 +86,12 @@ pub(super) fn parse_installed(value: &Value, wsl_root: Option<&Path>) -> Vec<Plu
                 updated_at: entry.and_then(|e| {
                     str_field(e, "lastUpdated").or_else(|| str_field(e, "installedAt"))
                 }),
+                author: manifest.author,
+                homepage: manifest.homepage,
+                repository_url: manifest.repository_url,
+                license: manifest.license,
+                tags: manifest.tags,
+                ..Default::default()
             });
         }
     }
@@ -122,6 +128,7 @@ pub(super) fn parse_installed(value: &Value, wsl_root: Option<&Path>) -> Vec<Plu
                 catalog_id: None,
                 install_path: str_field(item, "path"),
                 updated_at: None,
+                ..Default::default()
             });
         }
     }
@@ -245,6 +252,7 @@ pub(super) fn parse_discover_text(stdout: &str, marketplace: &str) -> Vec<Plugin
                 catalog_id: None,
                 install_path: None,
                 updated_at: None,
+                ..Default::default()
             });
         }
     }

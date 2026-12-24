@@ -23,9 +23,10 @@ use std::time::Duration;
 use serde_json::Value;
 
 use super::{
-    failure_detail, is_name_segment, resolve_cli_path, run_cli, run_json, str_field,
-    validate_plugin_id, wsl_root_for_app, CliOutput, PluginActionOutcome, PluginApp, PluginEntry,
-    LIST_TIMEOUT, NETWORK_TIMEOUT, PLUGIN_IN_USE, TOGGLE_TIMEOUT, UPDATE_NEEDS_REINSTALL,
+    author_field, clean_http_url, failure_detail, is_name_segment, resolve_cli_path, run_cli,
+    run_json, str_field, tags_field, validate_plugin_id, wsl_root_for_app, CliOutput,
+    PluginActionOutcome, PluginApp, PluginEntry, LIST_TIMEOUT, NETWORK_TIMEOUT, PLUGIN_IN_USE,
+    TOGGLE_TIMEOUT, UPDATE_NEEDS_REINSTALL,
 };
 
 const OFFICIAL_MARKETPLACE: &str = "antigravity-plugins-official";
@@ -79,6 +80,10 @@ struct AgyManifest {
     version: Option<String>,
     description: Option<String>,
     category: Option<String>,
+    author: Option<String>,
+    homepage: Option<String>,
+    repository_url: Option<String>,
+    license: Option<String>,
 }
 
 fn read_manifest_file(path: &Path) -> Option<AgyManifest> {
@@ -89,6 +94,10 @@ fn read_manifest_file(path: &Path) -> Option<AgyManifest> {
         .or_else(|_| json5::from_str::<Value>(text))
         .ok()?;
     let interface = value.get("interface").cloned().unwrap_or(Value::Null);
+    let repository_url = value
+        .get("repository")
+        .and_then(|r| r.as_str().or_else(|| r.get("url").and_then(Value::as_str)))
+        .and_then(clean_http_url);
     Some(AgyManifest {
         name: str_field(&value, "name"),
         display_name: str_field(&value, "displayName")
@@ -97,6 +106,10 @@ fn read_manifest_file(path: &Path) -> Option<AgyManifest> {
         description: str_field(&value, "description")
             .or_else(|| str_field(&interface, "shortDescription")),
         category: str_field(&value, "category").or_else(|| str_field(&interface, "category")),
+        author: author_field(&value, "author"),
+        homepage: str_field(&value, "homepage").and_then(|u| clean_http_url(&u)),
+        repository_url,
+        license: str_field(&value, "license"),
     })
 }
 
@@ -169,6 +182,13 @@ pub(super) fn parse_installed(value: &Value, wsl_root: Option<&Path>) -> Vec<Plu
                         catalog_id,
                         install_path,
                         updated_at: None,
+                        author: manifest.author,
+                        downloads: None,
+                        stars: None,
+                        homepage: manifest.homepage,
+                        repository_url: manifest.repository_url,
+                        license: manifest.license,
+                        tags: Vec::new(),
                         id,
                     })
                 })
@@ -200,6 +220,18 @@ pub(super) fn parse_catalog_document(value: &Value, default_marketplace: &str) -
                     let name = str_field(item, "name").filter(|n| is_name_segment(n))?;
                     let id = format!("{name}@{marketplace}");
                     let display_name = str_field(item, "displayName").filter(|d| d != &name);
+                    let repository_url = item
+                        .get("repository")
+                        .and_then(|r| r.as_str().or_else(|| r.get("url").and_then(Value::as_str)))
+                        .and_then(clean_http_url);
+                    let tags = {
+                        let t = tags_field(item, "tags", &[]);
+                        if !t.is_empty() {
+                            t
+                        } else {
+                            tags_field(item, "keywords", &[])
+                        }
+                    };
                     Some(PluginEntry {
                         id,
                         installed_id: Some(name.clone()),
@@ -218,6 +250,13 @@ pub(super) fn parse_catalog_document(value: &Value, default_marketplace: &str) -
                         catalog_id: None,
                         install_path: None,
                         updated_at: None,
+                        author: author_field(item, "author"),
+                        downloads: None,
+                        stars: None,
+                        homepage: str_field(item, "homepage").and_then(|u| clean_http_url(&u)),
+                        repository_url,
+                        license: str_field(item, "license"),
+                        tags,
                     })
                 })
                 .collect()

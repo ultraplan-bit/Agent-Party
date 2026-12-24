@@ -1,8 +1,8 @@
 use super::cli::{failure_detail, parse_json_payload, CliOutput};
 use super::manifest::{read_manifest, resolve_cli_path};
 use super::{
-    split_id, str_field, PluginActionOutcome, PluginEntry, PluginListing, PluginMarketplace,
-    NEEDS_TERMINAL_CONFIRM,
+    author_field, clean_http_url, split_id, str_field, tags_field, u64_field, PluginActionOutcome,
+    PluginEntry, PluginListing, PluginMarketplace, NEEDS_TERMINAL_CONFIRM,
 };
 use serde_json::Value;
 use std::path::Path;
@@ -60,12 +60,38 @@ pub(super) fn parse_claude_listing(value: &Value, wsl_root: Option<&Path>) -> Pl
         .filter_map(|item| {
             let id = str_field(item, "pluginId")?;
             let (name, market) = split_id(&id);
+            let source_url = item
+                .get("source")
+                .and_then(|s| str_field(s, "url"))
+                .and_then(|u| clean_http_url(&u));
+            let repository_url = item
+                .get("repository")
+                .and_then(|r| r.as_str().or_else(|| r.get("url").and_then(Value::as_str)))
+                .and_then(clean_http_url)
+                .or(source_url);
+            let tags = {
+                let t = tags_field(item, "tags", &[]);
+                if !t.is_empty() {
+                    t
+                } else {
+                    tags_field(item, "keywords", &[])
+                }
+            };
             Some(PluginEntry {
                 name: str_field(item, "name").unwrap_or(name),
                 marketplace: str_field(item, "marketplaceName").unwrap_or(market),
                 version: str_field(item, "version"),
                 description: str_field(item, "description"),
+                category: str_field(item, "category"),
                 installable: true,
+                author: author_field(item, "author"),
+                downloads: u64_field(item, "installCount")
+                    .or_else(|| u64_field(item, "downloads")),
+                stars: u64_field(item, "stars"),
+                homepage: str_field(item, "homepage").and_then(|u| clean_http_url(&u)),
+                repository_url,
+                license: str_field(item, "license"),
+                tags,
                 id,
                 ..Default::default()
             })
@@ -84,17 +110,18 @@ pub(super) fn parse_claude_listing(value: &Value, wsl_root: Option<&Path>) -> Pl
                 .and_then(|p| resolve_cli_path(p, wsl_root))
                 .map(|p| read_manifest(&p, ".claude-plugin"))
                 .unwrap_or_default();
-            let catalog_description = available
-                .iter()
-                .find(|a| a.id == id)
-                .and_then(|a| a.description.clone());
+            let catalog_match = available.iter().find(|a| a.id == id);
             Some(PluginEntry {
                 name,
                 marketplace: market,
                 display_name: manifest.display_name,
                 version: str_field(item, "version"),
-                description: manifest.description.or(catalog_description),
-                category: manifest.category,
+                description: manifest
+                    .description
+                    .or_else(|| catalog_match.and_then(|a| a.description.clone())),
+                category: manifest
+                    .category
+                    .or_else(|| catalog_match.and_then(|a| a.category.clone())),
                 installed: true,
                 enabled: item
                     .get("enabled")
@@ -109,6 +136,25 @@ pub(super) fn parse_claude_listing(value: &Value, wsl_root: Option<&Path>) -> Pl
                 install_path,
                 updated_at: str_field(item, "lastUpdated")
                     .or_else(|| str_field(item, "installedAt")),
+                author: manifest
+                    .author
+                    .or_else(|| catalog_match.and_then(|a| a.author.clone())),
+                downloads: catalog_match.and_then(|a| a.downloads),
+                stars: catalog_match.and_then(|a| a.stars),
+                homepage: manifest
+                    .homepage
+                    .or_else(|| catalog_match.and_then(|a| a.homepage.clone())),
+                repository_url: manifest
+                    .repository_url
+                    .or_else(|| catalog_match.and_then(|a| a.repository_url.clone())),
+                license: manifest
+                    .license
+                    .or_else(|| catalog_match.and_then(|a| a.license.clone())),
+                tags: if !manifest.tags.is_empty() {
+                    manifest.tags
+                } else {
+                    catalog_match.map(|a| a.tags.clone()).unwrap_or_default()
+                },
                 id,
             })
         })

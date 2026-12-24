@@ -259,6 +259,10 @@ export interface MarketplaceSkill {
   publisher?: string;
   version?: string;
   installs?: number;
+  stars?: number;
+  category?: string;
+  tags?: string[];
+  updatedAt?: string;
   verified: boolean;
   audited: boolean;
   detailUrl?: string;

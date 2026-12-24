@@ -299,6 +299,7 @@ fn merge_installed(listed: Vec<ListedRow>, config: &Value) -> Vec<PluginEntry> {
             catalog_id: None,
             install_path: is_local.then_some(spec),
             updated_at: None,
+            ..Default::default()
         });
     }
 
@@ -341,6 +342,7 @@ fn merge_installed(listed: Vec<ListedRow>, config: &Value) -> Vec<PluginEntry> {
             catalog_id: None,
             install_path: is_local.then_some(id),
             updated_at: None,
+            ..Default::default()
         });
     }
 

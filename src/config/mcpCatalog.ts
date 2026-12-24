@@ -38,6 +38,13 @@ export interface McpCatalogEntry {
   fromRegistry?: boolean;
   needsDetail?: boolean;
   usageCount?: number;
+  runtime?: string;
+  version?: string;
+  stars?: number;
+  registryCategory?: string;
+  license?: string;
+  updatedAt?: string;
+  toolCount?: number;
 }
 
 export interface McpMarketSettings {
@@ -639,12 +646,18 @@ export const MCP_CATALOG_ENTRIES: readonly McpCatalogEntry[] = [
 export function registryEntryToCatalogEntry(
   item: McpRegistryEntry,
 ): McpCatalogEntry {
-  const tags: string[] = [item.transport];
-  if (item.runtime) {
-    tags.push(item.runtime);
-  }
-  if (item.publisher && !tags.includes(item.publisher)) {
-    tags.push(item.publisher);
+  const tags: string[] = [];
+  const seen = new Set<string>();
+  const pushTag = (raw?: string) => {
+    const trimmed = raw?.trim();
+    if (!trimmed) return;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    tags.push(trimmed);
+  };
+  for (const tag of item.tags ?? []) {
+    pushTag(tag);
   }
   return {
     id: item.id,
@@ -681,6 +694,13 @@ export function registryEntryToCatalogEntry(
     fromRegistry: true,
     needsDetail: item.needsDetail,
     usageCount: item.usageCount,
+    runtime: item.runtime,
+    version: item.version,
+    stars: item.stars,
+    registryCategory: item.category,
+    license: item.license,
+    updatedAt: item.updatedAt,
+    toolCount: item.toolCount,
   };
 }
 

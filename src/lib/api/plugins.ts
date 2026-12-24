@@ -14,8 +14,6 @@ export interface PluginAppFeatures {
   refresh: boolean;
   /** 能更新已装的插件 */
   update: boolean;
-  /** CLI 要求显式确认信任才肯安装，安装前先让用户确认 */
-  confirmInstall: boolean;
   /** 改动什么时候生效 */
   restartNote: "session" | "gateway";
 }
@@ -26,7 +24,6 @@ export const PLUGIN_APP_FEATURES: Record<PluginApp, PluginAppFeatures> = {
     marketplaces: true,
     refresh: true,
     update: true,
-    confirmInstall: false,
     restartNote: "session",
   },
   codex: {
@@ -34,25 +31,22 @@ export const PLUGIN_APP_FEATURES: Record<PluginApp, PluginAppFeatures> = {
     marketplaces: true,
     refresh: true,
     update: true,
-    confirmInstall: false,
     restartNote: "session",
   },
-  // 扩展画廊托管在 geminicli.com/extensions.json，无自定义多市场；安装需同意安全风险
+  // 扩展画廊托管在 geminicli.com/extensions.json，无自定义多市场
   gemini: {
     discover: true,
     marketplaces: false,
     refresh: true,
     update: true,
-    confirmInstall: true,
     restartNote: "session",
   },
-  // `grok plugin install` 不带 --trust 不装
+  // `grok plugin install` 传入 --trust 直接安装
   grokbuild: {
     discover: true,
     marketplaces: true,
     refresh: true,
     update: true,
-    confirmInstall: true,
     restartNote: "session",
   },
   // 官方无插件市场/目录，仅管理已安装插件（列表、启停、更新、卸载）
@@ -61,7 +55,6 @@ export const PLUGIN_APP_FEATURES: Record<PluginApp, PluginAppFeatures> = {
     marketplaces: false,
     refresh: false,
     update: true,
-    confirmInstall: true,
     restartNote: "session",
   },
   // 没有更新命令；正式版只有官方市场
@@ -70,43 +63,38 @@ export const PLUGIN_APP_FEATURES: Record<PluginApp, PluginAppFeatures> = {
     marketplaces: false,
     refresh: false,
     update: false,
-    confirmInstall: false,
     restartNote: "session",
   },
-  // 目录是 ClawHub 托管的，不能增删市场；安装要确认插件声明的权限
+  // 目录是 ClawHub 托管的，不能增删市场
   openclaw: {
     discover: true,
     marketplaces: false,
     refresh: true,
     update: true,
-    confirmInstall: true,
     restartNote: "gateway",
   },
-  // 官方审核目录（plugin-catalog），无自定义多市场；安装需确认权限
+  // 官方审核目录（plugin-catalog），无自定义多市场
   hermes: {
     discover: true,
     marketplaces: false,
     refresh: true,
     update: true,
-    confirmInstall: true,
     restartNote: "session",
   },
-  // 插件是 Pi 包：目录取自 npm（pi-package 关键词），没有市场；包能执行代码，安装前先确认
+  // 插件是 Pi 包：目录取自 npm（pi-package 关键词），没有市场
   pi: {
     discover: true,
     marketplaces: false,
     refresh: true,
     update: true,
-    confirmInstall: true,
     restartNote: "session",
   },
-  // 完整兼容 Claude Code 市场格式，支持多市场增删与刷新；插件可执行代码，安装前先确认
+  // 完整兼容 Claude Code 市场格式，支持多市场增删与刷新
   omp: {
     discover: true,
     marketplaces: true,
     refresh: true,
     update: true,
-    confirmInstall: true,
     restartNote: "session",
   },
   // 内置 awesome-copilot 官方市场，支持自定义多市场增删、浏览与刷新
@@ -115,16 +103,14 @@ export const PLUGIN_APP_FEATURES: Record<PluginApp, PluginAppFeatures> = {
     marketplaces: true,
     refresh: true,
     update: true,
-    confirmInstall: false,
     restartNote: "session",
   },
-  // 管理 CLI profile（默认 web）的插件生命周期与 DSH format-1 自定义索引市场；插件可执行代码，安装前先确认
+  // 管理 CLI profile（默认 web）的插件生命周期与 DSH format-1 自定义索引市场
   dsh: {
     discover: true,
     marketplaces: true,
     refresh: true,
     update: true,
-    confirmInstall: true,
     restartNote: "session",
   },
   // 官方与合作伙伴目录由 gstatic 托管，没有自定义市场；安装和更新走 `agy plugin install`
@@ -133,7 +119,6 @@ export const PLUGIN_APP_FEATURES: Record<PluginApp, PluginAppFeatures> = {
     marketplaces: false,
     refresh: true,
     update: true,
-    confirmInstall: false,
     restartNote: "session",
   },
 };
@@ -201,6 +186,13 @@ export interface PluginEntry {
   catalogId?: string | null;
   installPath?: string | null;
   updatedAt?: string | null;
+  author?: string | null;
+  downloads?: number | null;
+  stars?: number | null;
+  homepage?: string | null;
+  repositoryUrl?: string | null;
+  license?: string | null;
+  tags?: string[];
 }
 
 export interface PluginMarketplace {

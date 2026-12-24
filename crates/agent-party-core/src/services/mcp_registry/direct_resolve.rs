@@ -258,6 +258,7 @@ async fn resolve_github_python_mcp(repo_at: &GithubRepoAt) -> Option<McpRegistry
         verified: false,
         needs_detail: false,
         usage_count: None,
+        ..Default::default()
     })
 }
 
@@ -349,6 +350,7 @@ async fn resolve_github_node_mcp(repo_at: &GithubRepoAt) -> Option<McpRegistryEn
         verified: false,
         needs_detail: false,
         usage_count: None,
+        ..Default::default()
     })
 }
 
@@ -457,6 +459,7 @@ pub(super) async fn resolve_pypi_mcp(package: &str) -> Option<McpRegistryEntry> 
         verified: false,
         needs_detail: false,
         usage_count: None,
+        ..Default::default()
     })
 }
 
@@ -609,6 +612,7 @@ pub(super) fn npm_doc_to_entry(doc: &Value) -> Option<McpRegistryEntry> {
         verified: false,
         needs_detail: false,
         usage_count: None,
+        ..Default::default()
     })
 }
 

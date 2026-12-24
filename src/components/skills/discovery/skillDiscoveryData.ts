@@ -127,7 +127,11 @@ export interface DiscoverRow {
   repoOwner: string;
   repoName: string;
   installs?: number;
+  stars?: number;
   version?: string;
+  category?: string;
+  tags?: string[];
+  updatedAt?: string;
   verified?: boolean;
   audited?: boolean;
   marketSource?: string;

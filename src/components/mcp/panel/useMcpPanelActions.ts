@@ -8,7 +8,12 @@ import {
   type McpAppSyncOutcome,
 } from "@/lib/api/mcp";
 import { mcpPresets } from "@/config/mcpPresets";
-import type { McpCatalogEntry } from "@/config/mcpCatalog";
+import {
+  buildCatalogServerSpec,
+  type McpCatalogEntry,
+} from "@/config/mcpCatalog";
+import { connectionOf, validateDraft } from "../mcpDraft";
+import { appsOf } from "../editor/mcpEditorTypes";
 import { settingsApi } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import {
@@ -26,6 +31,8 @@ import type { McpPanelState } from "./useMcpPanelState";
 export function useMcpPanelActions(
   state: Pick<
     McpPanelState,
+    | "agentApp"
+    | "libraryOnly"
     | "appIds"
     | "setDrawer"
     | "setSmartPaste"
@@ -51,6 +58,7 @@ export function useMcpPanelActions(
     | "importLocalMutation"
     | "resyncMutation"
     | "updateTagsMutation"
+    | "upsertServerMutation"
     | "interactionBlocked"
     | "beginWrite"
     | "endWrite"
@@ -62,6 +70,8 @@ export function useMcpPanelActions(
 ) {
   const { t } = useTranslation();
   const {
+    agentApp,
+    libraryOnly,
     appIds,
     setDrawer,
     setSmartPaste,
@@ -87,6 +97,7 @@ export function useMcpPanelActions(
     importLocalMutation,
     resyncMutation,
     updateTagsMutation,
+    upsertServerMutation,
     interactionBlocked,
     beginWrite,
     endWrite,
@@ -363,6 +374,69 @@ export function useMcpPanelActions(
   const openAddWithPreset = (preset: McpCatalogEntry) => {
     if (writeLockRef.current || interactionBlocked) return;
     setDrawer({ mode: "add", preset });
+  };
+
+  /**
+   * 市场卡片点击安装：无需填写环境变量/请求头且未重名、配置完整时直接安装，不弹表单；
+   * 需要用户填密钥/请求头或再次安装需改名时再打开表单。
+   */
+  const installFromDiscover = async (preset: McpCatalogEntry) => {
+    if (writeLockRef.current || interactionBlocked) return;
+    const needsConfig =
+      Boolean(preset.requiredEnv?.length) ||
+      Boolean(preset.requiredHeaders?.length) ||
+      Boolean(serversMap?.[preset.id]);
+    if (needsConfig) {
+      setDrawer({ mode: "add", preset });
+      return;
+    }
+    const spec = buildCatalogServerSpec(preset);
+    const existingIds = Object.keys(serversMap ?? {});
+    const draftErrors = validateDraft(preset.id, connectionOf(spec), {
+      checkName: true,
+      existingIds,
+    });
+    if (Object.keys(draftErrors).length > 0) {
+      setDrawer({ mode: "add", preset });
+      return;
+    }
+    if (!beginWrite()) return;
+    try {
+      const resolvedDesc = preset.descriptionKey
+        ? t(preset.descriptionKey, {
+            defaultValue: preset.description ?? "",
+          })
+        : (preset.description ?? "");
+      const enabledApps = agentApp ? [agentApp] : libraryOnly ? [] : appIds;
+      const server: McpServer = {
+        id: preset.id,
+        name: preset.name || preset.id,
+        server: spec,
+        apps: { ...appsOf(undefined, enabledApps), openclaw: false },
+        ...(resolvedDesc ? { description: resolvedDesc } : {}),
+        ...(preset.tags.length > 0 ? { tags: preset.tags } : {}),
+        ...(preset.homepage ? { homepage: preset.homepage } : {}),
+        ...(preset.docs || preset.repoUrl
+          ? { docs: preset.docs ?? preset.repoUrl }
+          : {}),
+      };
+      await upsertServerMutation.mutateAsync(server);
+      toast.success(
+        t("mcpPage.discover.installedToast", {
+          name: preset.name || preset.id,
+          defaultValue: "Installed {{name}}",
+        }),
+        { closeButton: true },
+      );
+    } catch (error) {
+      const detail = extractErrorMessage(error) || String(error);
+      toast.error(t("common.error"), {
+        description: translateMcpBackendError(detail, t) || detail,
+        closeButton: true,
+      });
+    } finally {
+      endWrite();
+    }
   };
 
   const openSmartPaste = (initialText = "") => {
@@ -665,6 +739,7 @@ export function useMcpPanelActions(
     handleRowAll,
     openAdd,
     openAddWithPreset,
+    installFromDiscover,
     openSmartPaste,
     handleApplySmartPaste,
     openEdit,

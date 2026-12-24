@@ -5539,7 +5539,8 @@
       "marketSettingsDescription": "Configure optional API tokens (stored locally only) to raise rate limits or unlock hosted MCP endpoints.",
       "marketSettingsSaved": "Market settings saved",
       "detailLoadedOnInstall": "Configuration will be fetched when you click Install.",
-      "resolveFailed": "Failed to fetch server configuration: {{error}}"
+      "resolveFailed": "Failed to fetch server configuration: {{error}}",
+      "installedToast": "{{name}} yüklendi"
     },
     "importMenu": {
       "trigger": "İçe Aktar",
@@ -5848,8 +5849,6 @@
     "confirmUninstallBody": "Eklentiyi ve önbellek dosyalarını {{app}} uygulamasından kaldırır. Keşfet'ten yeniden yükleyebilirsiniz.",
     "confirmUninstallNoDiscoverBody": "Eklentiyi {{app}} uygulamasından kaldırır. Terminalden yeniden yükleyebilirsiniz.",
     "confirmUninstallClaudeBody": "Eklentiyi {{app}} uygulamasından kaldırır ve veri dizinini korur. Bu son kurulumsa kayıtlı seçenekler ve kimlik bilgileri silinir; yeniden yüklemek bunları geri getirmez.",
-    "confirmInstallTitle": "{{name}} yüklensin mi?",
-    "confirmInstallBody": "Eklentiler sizin izinlerinizle çalışır: {{app}} eklentinin becerilerini, kancalarını ve MCP sunucularını yükler ve bildirdiği yetenekleri verir. Yalnızca güvendiğiniz kaynaklardan eklenti yükleyin.",
     "confirmRemoveMarketTitle": "{{name}} pazar yeri kaldırılsın mı?",
     "confirmRemoveMarketBody": "{{app}} bu pazar yerindeki eklentileri artık listelemez ve buradan yüklediğiniz eklentileri de kaldırabilir. Daha sonra yeniden ekleyebilirsiniz.",
     "toast": {
@@ -6836,5 +6835,10 @@
   "cpaGateway": {
     "advancedOptions": "Gelişmiş model ve yönlendirme seçenekleri",
     "advancedOptionsHint": "Kanal öneki, katman geçersiz kılma, 1M bağlam"
+  },
+  "marketplaceMeta": {
+    "downloads": "{{count}} indirme",
+    "stars": "{{count}} yıldız",
+    "tools": "{{count}} araç"
   }
 }
