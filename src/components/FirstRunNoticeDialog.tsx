@@ -6,8 +6,8 @@ import {
   CheckCircle2,
   ClipboardPaste,
   KeyRound,
-  Layers,
   LayoutGrid,
+  Plug,
   Sparkles,
 } from "lucide-react";
 import {
@@ -31,20 +31,20 @@ import { cn } from "@/lib/utils";
 interface FirstRunNoticeDialogProps {
   onOpenApps?: () => void;
   onOpenGatewayHub?: () => void;
-  onOpenResourceHub?: () => void;
+  onOpenProviderLibrary?: () => void;
   onStartAddProvider?: () => void;
 }
 
 /**
  * 首次运行交互式 3 步引导：
  * 1. 自动展示已检测到的本机 AI 编程工具（支持一键前往安装管理）
- * 2. 提供 3 条新手一眼懂的上手路径（智能粘贴 / 官方账号登录 / 统一资源库）
+ * 2. 提供 3 条新手一眼懂的上手路径（智能粘贴 / 官方账号登录 / 供应商库）
  * 3. 极简收尾（直连 vs 智能网关 + ⌘K 快捷键提示）
  */
 export function FirstRunNoticeDialog({
   onOpenApps,
   onOpenGatewayHub,
-  onOpenResourceHub,
+  onOpenProviderLibrary,
   onStartAddProvider,
 }: FirstRunNoticeDialogProps = {}) {
   const { t } = useTranslation();
@@ -211,11 +211,11 @@ export function FirstRunNoticeDialog({
 
               <button
                 type="button"
-                onClick={() => void handleAcknowledge(onOpenResourceHub)}
+                onClick={() => void handleAcknowledge(onOpenProviderLibrary)}
                 className="flex w-full items-start gap-3 rounded-panel border border-border bg-surface p-3.5 text-start transition-colors hover:border-action-border hover:bg-action-soft/35"
               >
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-subtle text-fg-1">
-                  <Layers className="h-4 w-4" aria-hidden="true" />
+                  <Plug className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-body font-semibold text-fg-1">
@@ -250,7 +250,9 @@ export function FirstRunNoticeDialog({
                 type="button"
                 variant="quiet"
                 size="regular"
-                onClick={() => setStep((s) => (s > 0 ? ((s - 1) as 0 | 1 | 2) : 0))}
+                onClick={() =>
+                  setStep((s) => (s > 0 ? ((s - 1) as 0 | 1 | 2) : 0))
+                }
               >
                 {t("common.back")}
               </Button>
@@ -271,7 +273,7 @@ export function FirstRunNoticeDialog({
                 type="button"
                 variant="solid"
                 size="regular"
-                onClick={() => setStep((s) => ((s + 1) as 0 | 1 | 2))}
+                onClick={() => setStep((s) => (s + 1) as 0 | 1 | 2)}
               >
                 {t("firstRunNotice.next")}
               </Button>

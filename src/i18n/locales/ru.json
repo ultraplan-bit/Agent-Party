@@ -171,8 +171,8 @@
     "pathPasteDesc": "Вставьте URL, ключ или export-команду — поля заполнятся автоматически.",
     "pathOAuthTitle": "Войти через официальную подписку",
     "pathOAuthDesc": "Подключите OAuth-аккаунты Claude, Codex или Gemini для пула аккаунтов.",
-    "pathLibraryTitle": "Управлять в Единой библиотеке ресурсов",
-    "pathLibraryDesc": "Настройте провайдеры, MCP, Skills и промпты один раз и распределите по Agent.",
+    "pathLibraryTitle": "Общие провайдеры",
+    "pathLibraryDesc": "Настройте подключения и примените их к выбранному Agent.",
     "shortcutTip": "Совет: нажмите {{shortcut}} в любой момент для быстрого переключения.",
     "skip": "Пропустить",
     "next": "Далее"
@@ -4847,7 +4847,7 @@
     "providerLibrary": "Providers",
     "cpaPlugins": "CPA Plugins",
     "librariesGroup": "Общие библиотеки",
-    "resourceHub": "Библиотека ресурсов",
+    "globalGroup": "Общее",
     "gatewayHub": "Аккаунты и шлюз"
   },
   "appsPage": {
@@ -6853,12 +6853,6 @@
       "zoomInOut": "Увеличить / уменьшить масштаб",
       "zoomReset": "Сбросить масштаб",
       "closeOrBack": "Закрыть окно / выйти из пакетного режима"
-    }
-  },
-  "resourceHub": {
-    "subtitle": "Единое управление с компиляцией и распределением по форматам Agent",
-    "tabs": {
-      "providers": "Провайдеры"
     }
   },
   "gatewayHub": {

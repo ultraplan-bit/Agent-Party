@@ -206,8 +206,8 @@
     "pathPasteDesc": "Paste a relay URL, API key, or export command to auto-fill everything.",
     "pathOAuthTitle": "Sign in with Official Subscription",
     "pathOAuthDesc": "Connect Claude, Codex, or Gemini OAuth accounts for multi-account routing.",
-    "pathLibraryTitle": "Manage in Unified Resource Library",
-    "pathLibraryDesc": "Configure providers, MCP, Skills, and prompts once, then distribute to any Agent.",
+    "pathLibraryTitle": "Manage shared providers",
+    "pathLibraryDesc": "Configure provider connections and apply them to the Agent you choose.",
     "shortcutTip": "Tip: Press {{shortcut}} anytime to jump between Agents, switch providers, or open settings.",
     "skip": "Skip",
     "next": "Next"
@@ -4946,7 +4946,7 @@
     "providerLibrary": "Providers",
     "cpaPlugins": "CPA Plugins",
     "librariesGroup": "Shared Libraries",
-    "resourceHub": "Resource Library",
+    "globalGroup": "Global",
     "gatewayHub": "Accounts & Gateway"
   },
   "appsPage": {
@@ -7075,12 +7075,6 @@
       "zoomInOut": "Zoom In / Out",
       "zoomReset": "Reset Zoom",
       "closeOrBack": "Close Overlay / Exit Batch Mode"
-    }
-  },
-  "resourceHub": {
-    "subtitle": "Manage once, compile and distribute to each Agent format",
-    "tabs": {
-      "providers": "Providers"
     }
   },
   "gatewayHub": {

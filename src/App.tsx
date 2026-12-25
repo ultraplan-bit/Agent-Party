@@ -213,7 +213,7 @@ function App() {
                 : isAppPage(currentView)
                   ? "app"
                   : isResourceLibraryPage(currentView)
-                    ? "resourceHub"
+                    ? currentView
                     : isGatewayHubPage(currentView)
                       ? "gatewayHub"
                       : currentView
@@ -318,7 +318,7 @@ function App() {
       <FirstRunNoticeDialog
         onOpenApps={() => openPageFromNav("apps")}
         onOpenGatewayHub={() => openPageFromNav("auth")}
-        onOpenResourceHub={() => openPageFromNav("providerLibrary")}
+        onOpenProviderLibrary={() => openPageFromNav("providerLibrary")}
         onStartAddProvider={() => {
           selectApp(activeApp);
           workspace.openAddProvider(workspace.currentModeView);

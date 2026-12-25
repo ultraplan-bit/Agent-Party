@@ -171,8 +171,8 @@
     "pathPasteDesc": "URL・API Key・export コマンドを貼るだけで自動認識して入力します。",
     "pathOAuthTitle": "公式サブスクリプションでログイン",
     "pathOAuthDesc": "Claude・Codex・Gemini の OAuth アカウントを連携してマルチアカウント運用。",
-    "pathLibraryTitle": "統合リソースライブラリで管理",
-    "pathLibraryDesc": "プロバイダー・MCP・Skills・プロンプトを一元管理し各 Agent へ配布。",
+    "pathLibraryTitle": "共有プロバイダーを管理",
+    "pathLibraryDesc": "プロバイダー接続を設定し、選択した Agent に適用します。",
     "shortcutTip": "ヒント: {{shortcut}} でいつでもコマンドパレットを開き素早く切り替えられます。",
     "skip": "スキップ",
     "next": "次へ"
@@ -4849,7 +4849,7 @@
     "providerLibrary": "Providers",
     "cpaPlugins": "CPA Plugins",
     "librariesGroup": "共有ライブラリ",
-    "resourceHub": "リソースライブラリ",
+    "globalGroup": "グローバル",
     "gatewayHub": "アカウントとゲートウェイ"
   },
   "appsPage": {
@@ -6855,12 +6855,6 @@
       "zoomInOut": "拡大 / 縮小",
       "zoomReset": "ズームをリセット",
       "closeOrBack": "閉じる / 一括モード終了"
-    }
-  },
-  "resourceHub": {
-    "subtitle": "一元管理し、各 Agent の形式にコンパイルして配布",
-    "tabs": {
-      "providers": "プロバイダー"
     }
   },
   "gatewayHub": {

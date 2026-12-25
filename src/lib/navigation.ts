@@ -7,7 +7,7 @@ import { DIRECTORY_APPS } from "@/config/directoryApps";
  *
  * - 应用页：按 APP_SPECS 能力在 Agent 页内聚合 供应商 / MCP / Skills / 提示词 / 插件 / 设置，
  *   以及 OpenClaw（工作区/配置）、Hermes（记忆）专属页；配置方案在 Agent 顶部上下文栏管理。
- * - 全局页：共享资源库（MCP 库、Skills 库、提示词库）+ 会话、授权中心、用量统计、应用（安装与显示）。
+ * - 全局页：供应商、MCP、Skills、提示词共享库 + 会话、授权中心、用量统计、应用（安装与显示）。
  * - 设置：侧栏换成设置目录，5 个全局分组（Agent 专属配置与目录已迁至各 Agent 的「设置」页签）。
  */
 
@@ -81,7 +81,14 @@ const GLOBAL_PAGES: GlobalPage[] = [
 export const VIEW_STORAGE_KEY = "agent-party-last-view";
 export const APP_STORAGE_KEY = "agent-party-last-app";
 
-export const RESOURCE_LIBRARY_PAGES: readonly GlobalPage[] = [
+export type ResourceLibraryPage =
+  | "providerLibrary"
+  | "mcp"
+  | "skills"
+  | "skillsDiscovery"
+  | "prompts";
+
+export const RESOURCE_LIBRARY_PAGES: readonly ResourceLibraryPage[] = [
   "providerLibrary",
   "mcp",
   "skills",
@@ -95,7 +102,7 @@ export const GATEWAY_HUB_PAGES: readonly GlobalPage[] = [
   "cpaPlugins",
 ];
 
-export function isResourceLibraryPage(view: View): boolean {
+export function isResourceLibraryPage(view: View): view is ResourceLibraryPage {
   return (RESOURCE_LIBRARY_PAGES as readonly string[]).includes(view);
 }
 

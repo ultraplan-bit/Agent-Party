@@ -171,8 +171,8 @@
     "pathPasteDesc": "URL, API-Key oder export-Befehl einfügen – alles wird automatisch erkannt.",
     "pathOAuthTitle": "Mit offiziellem Abo anmelden",
     "pathOAuthDesc": "Verbinde Claude-, Codex- oder Gemini-OAuth-Konten für Multi-Account-Routing.",
-    "pathLibraryTitle": "In der Ressourcenbibliothek verwalten",
-    "pathLibraryDesc": "Anbieter, MCP, Skills und Prompts einmal pflegen und an Agents verteilen.",
+    "pathLibraryTitle": "Geteilte Anbieter verwalten",
+    "pathLibraryDesc": "Anbieterverbindungen einrichten und auf den gewünschten Agent anwenden.",
     "shortcutTip": "Tipp: Mit {{shortcut}} öffnest du jederzeit die Befehlspalette.",
     "skip": "Überspringen",
     "next": "Weiter"
@@ -4849,7 +4849,7 @@
     "providerLibrary": "Providers",
     "cpaPlugins": "CPA Plugins",
     "librariesGroup": "Geteilte Bibliotheken",
-    "resourceHub": "Ressourcenbibliothek",
+    "globalGroup": "Global",
     "gatewayHub": "Konten & Gateway"
   },
   "appsPage": {
@@ -6855,12 +6855,6 @@
       "zoomInOut": "Vergrößern / Verkleinern",
       "zoomReset": "Zoom zurücksetzen",
       "closeOrBack": "Schließen / Stapelmodus beenden"
-    }
-  },
-  "resourceHub": {
-    "subtitle": "Zentral verwalten und im nativen Format an jeden Agent verteilen",
-    "tabs": {
-      "providers": "Anbieter"
     }
   },
   "gatewayHub": {

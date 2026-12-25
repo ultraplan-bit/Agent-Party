@@ -533,7 +533,7 @@ function ProviderDetailWorkspace({
 }
 
 export interface UnifiedProviderLibraryPageProps {
-  /** 嵌入统一资源库（ResourceHubPage）时省略重复页头，把主操作按钮放入二级页签行右侧。 */
+  /** 嵌入其他页面时省略页头，将主操作放入二级页签行。 */
   embedded?: boolean;
   /** 分发到目标 Agent 后允许一键跳转查看。 */
   onOpenApp?: (app: AppId) => void;

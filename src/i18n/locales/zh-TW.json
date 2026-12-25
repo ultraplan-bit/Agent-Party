@@ -171,8 +171,8 @@
     "pathPasteDesc": "直接貼上中轉站位址、金鑰或 export 指令，自動辨識廠商與欄位。",
     "pathOAuthTitle": "登入官方訂閱帳號",
     "pathOAuthDesc": "接入 Claude、Codex、Gemini 官方 OAuth，支援多帳號輪詢與自動切換。",
-    "pathLibraryTitle": "前往統一資源庫管理",
-    "pathLibraryDesc": "統一維護供應商、MCP、Skills 與提示詞，一鍵編譯分發給各個 Agent。",
+    "pathLibraryTitle": "管理共用供應商",
+    "pathLibraryDesc": "設定供應商連線，並套用到你選擇的 Agent。",
     "shortcutTip": "小技巧：隨時按 {{shortcut}} 喚起指令面板，快速切換工具與設定。",
     "skip": "略過",
     "next": "下一步"
@@ -4849,7 +4849,7 @@
     "providerLibrary": "供應商庫",
     "cpaPlugins": "CPA 插件",
     "librariesGroup": "共用資源庫",
-    "resourceHub": "資源庫",
+    "globalGroup": "全域",
     "gatewayHub": "帳號與閘道"
   },
   "appsPage": {
@@ -6855,12 +6855,6 @@
       "zoomInOut": "放大 / 縮小介面",
       "zoomReset": "重設介面縮放",
       "closeOrBack": "關閉彈層 / 結束批次模式"
-    }
-  },
-  "resourceHub": {
-    "subtitle": "統一維護設定，按目標 Agent 格式編譯分發",
-    "tabs": {
-      "providers": "供應商"
     }
   },
   "gatewayHub": {

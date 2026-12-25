@@ -171,8 +171,8 @@
     "pathPasteDesc": "URL, 키 또는 export 명령을 붙여넣으면 자동으로 인식해 채워줍니다.",
     "pathOAuthTitle": "공식 구독 계정 로그인",
     "pathOAuthDesc": "Claude, Codex, Gemini OAuth 계정을 연결해 다중 계정 라우팅을 사용하세요.",
-    "pathLibraryTitle": "통합 리소스 라이브러리에서 관리",
-    "pathLibraryDesc": "공급자, MCP, Skills, 프롬프트를 한 번 설정하고 모든 Agent에 배포하세요.",
+    "pathLibraryTitle": "공유 공급자 관리",
+    "pathLibraryDesc": "공급자 연결을 설정하고 원하는 Agent에 적용하세요.",
     "shortcutTip": "팁: 언제든 {{shortcut}}를 눌러 도구와 공급자를 빠르게 전환할 수 있습니다.",
     "skip": "건너뛰기",
     "next": "다음"
@@ -4849,7 +4849,7 @@
     "providerLibrary": "Providers",
     "cpaPlugins": "CPA Plugins",
     "librariesGroup": "공유 라이브러리",
-    "resourceHub": "리소스 라이브러리",
+    "globalGroup": "전역",
     "gatewayHub": "계정 및 게이트웨이"
   },
   "appsPage": {
@@ -6855,12 +6855,6 @@
       "zoomInOut": "확대 / 축소",
       "zoomReset": "확대/축소 재설정",
       "closeOrBack": "닫기 / 일괄 모드 종료"
-    }
-  },
-  "resourceHub": {
-    "subtitle": "한곳에서 통합 관리하고 각 Agent 형식에 맞게 컴파일 배포",
-    "tabs": {
-      "providers": "공급자"
     }
   },
   "gatewayHub": {

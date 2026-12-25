@@ -1089,14 +1089,14 @@ describe("App integration with MSW", () => {
       ),
     );
 
-    fireEvent.click(sidebarApp("nav.resourceHub"));
-    fireEvent.click(await screen.findByRole("tab", { name: "MCP" }));
+    fireEvent.click(sidebarApp("nav.mcpLibrary"));
+    expect(await screen.findByTestId("mcp-editor")).toBeInTheDocument();
     fireEvent.input(await screen.findByLabelText("mcp-field"), {
       target: { value: "draft" },
     });
 
     // 再点当前页：不离开，所以不问，也不能把未保存登记清掉
-    fireEvent.click(screen.getByRole("tab", { name: "MCP" }));
+    fireEvent.click(sidebarApp("nav.mcpLibrary"));
     expect(
       screen.queryByRole("alertdialog", { name: "common.unsavedLeaveTitle" }),
     ).not.toBeInTheDocument();

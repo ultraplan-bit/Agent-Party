@@ -8,7 +8,6 @@ import {
   type View,
 } from "@/lib/navigation";
 import type { AppNavigation } from "@/hooks/useAppNavigation";
-import { ResourceHubPage } from "./ResourceHubPage";
 import { GatewayHubPage } from "./GatewayHubPage";
 
 const AppsPage = lazy(() =>
@@ -24,6 +23,14 @@ const SessionManagerPage = lazy(() =>
     default: m.SessionManagerPage,
   })),
 );
+const UnifiedProviderLibraryPage = lazy(
+  () => import("@/components/providers/library/UnifiedProviderLibraryPage"),
+);
+const UnifiedMcpPanel = lazy(() => import("@/components/mcp/UnifiedMcpPanel"));
+const UnifiedSkillsPanel = lazy(
+  () => import("@/components/skills/UnifiedSkillsPanel"),
+);
+const PromptPanel = lazy(() => import("@/components/prompts/PromptPanel"));
 
 export function GlobalPage({
   activeApp,
@@ -61,19 +68,38 @@ export function GlobalPage({
   } = navigation;
 
   if (isResourceLibraryPage(currentView)) {
-    return (
-      <ResourceHubPage
-        currentView={currentView as GlobalPageId}
-        promptApps={promptApps}
-        promptsApp={promptsApp}
-        onPromptsAppChange={setPromptsApp}
-        onSelectTab={(tab) => openPageFromNav(tab)}
-        onOpenApp={selectApp}
-        onMcpBusyChange={setMcpManagementBusy}
-        onSkillsBusyChange={setSkillsNavigationBusy}
-        onPromptBusyChange={setPromptNavigationBusy}
-      />
-    );
+    switch (currentView) {
+      case "providerLibrary":
+        return <UnifiedProviderLibraryPage onOpenApp={selectApp} />;
+      case "mcp":
+        return (
+          <UnifiedMcpPanel
+            libraryOnly
+            onInteractionBlockedChange={setMcpManagementBusy}
+          />
+        );
+      case "skills":
+      case "skillsDiscovery":
+        return (
+          <UnifiedSkillsPanel
+            libraryOnly
+            initialView={
+              currentView === "skillsDiscovery" ? "discover" : "installed"
+            }
+            onNavigationBlockedChange={setSkillsNavigationBusy}
+          />
+        );
+      case "prompts":
+        return (
+          <PromptPanel
+            libraryOnly
+            appId={promptsApp}
+            apps={promptApps}
+            onAppChange={setPromptsApp}
+            onNavigationBlockedChange={setPromptNavigationBusy}
+          />
+        );
+    }
   }
 
   if (isGatewayHubPage(currentView)) {

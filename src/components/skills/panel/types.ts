@@ -23,8 +23,6 @@ export interface UnifiedSkillsPanelProps {
   agentApp?: AppIdWith<"skills">;
   /** Pure shared library mode inside GlobalPage (no cross-app toggle matrix). */
   libraryOnly?: boolean;
-  /** Embedded inside unified ResourceHubPage (omits duplicate AppPageHeader). */
-  inHub?: boolean;
   /** Jump to the Agent's Profiles tab from the managed-profile banner. */
   onOpenProfiles?: () => void;
   /** 从旧的 skillsDiscovery 视图进来时直接打开「发现」段 */

@@ -21,6 +21,13 @@ describe("current navigation views", () => {
     expect(readStoredView()).toBe(view);
   });
 
+  it.each(["providerLibrary", "mcp", "skills", "prompts"] as const)(
+    "parses the independent %s library route",
+    (view) => {
+      expect(parseView(view)).toBe(view);
+    },
+  );
+
   it("keeps Agent settings last and no longer restores the profile manager as a view", () => {
     expect(parseView("profiles")).toBeNull();
     localStorage.setItem(VIEW_STORAGE_KEY, "profiles");

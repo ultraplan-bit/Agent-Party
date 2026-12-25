@@ -206,8 +206,8 @@
     "pathPasteDesc": "直接粘贴中转站地址、密钥或 export 命令，自动识别厂商与字段。",
     "pathOAuthTitle": "登录官方订阅账号",
     "pathOAuthDesc": "接入 Claude、Codex、Gemini 官方 OAuth，支持多号轮询与自动切备用。",
-    "pathLibraryTitle": "前往统一资源库管理",
-    "pathLibraryDesc": "统一维护供应商、MCP、Skills 与提示词，一键编译分发给各个 Agent。",
+    "pathLibraryTitle": "管理共享供应商",
+    "pathLibraryDesc": "配置供应商连接，并应用到你选择的 Agent。",
     "shortcutTip": "小技巧：随时按 {{shortcut}} 唤起命令面板，秒切工具、供应商与设置。",
     "skip": "跳过",
     "next": "下一步"
@@ -4946,7 +4946,7 @@
     "providerLibrary": "供应商库",
     "cpaPlugins": "CPA 插件",
     "librariesGroup": "共享资源库",
-    "resourceHub": "资源库",
+    "globalGroup": "全局",
     "gatewayHub": "账号与网关"
   },
   "appsPage": {
@@ -7075,12 +7075,6 @@
       "zoomInOut": "放大 / 缩小界面",
       "zoomReset": "重置界面缩放",
       "closeOrBack": "关闭弹层 / 退出批量模式"
-    }
-  },
-  "resourceHub": {
-    "subtitle": "统一维护配置，按目标 Agent 格式编译分发",
-    "tabs": {
-      "providers": "供应商"
     }
   },
   "gatewayHub": {

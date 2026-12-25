@@ -171,8 +171,8 @@
     "pathPasteDesc": "URL, anahtar veya export komutunu yapıştırın, otomatik doldurulsun.",
     "pathOAuthTitle": "Resmi Abonelik ile Giriş Yap",
     "pathOAuthDesc": "Çoklu hesap yönlendirme için Claude, Codex veya Gemini OAuth bağlayın.",
-    "pathLibraryTitle": "Birleşik Kaynak Kütüphanesinde Yönet",
-    "pathLibraryDesc": "Sağlayıcı, MCP, Skills ve istemleri bir kez tanımlayıp tüm Agent'lara dağıtın.",
+    "pathLibraryTitle": "Paylaşılan sağlayıcıları yönetin",
+    "pathLibraryDesc": "Sağlayıcı bağlantılarını yapılandırıp seçtiğiniz Agent'a uygulayın.",
     "shortcutTip": "İpucu: Hızlı geçiş için istediğiniz zaman {{shortcut}} tuşlarına basın.",
     "skip": "Atla",
     "next": "İleri"
@@ -4754,7 +4754,7 @@
     "providerLibrary": "Providers",
     "cpaPlugins": "CPA Plugins",
     "librariesGroup": "Paylaşılan Kitaplıklar",
-    "resourceHub": "Kaynak Kütüphanesi",
+    "globalGroup": "Genel",
     "gatewayHub": "Hesaplar ve Ağ Geçidi"
   },
   "appsPage": {
@@ -6855,12 +6855,6 @@
       "zoomInOut": "Yakınlaştır / Uzaklaştır",
       "zoomReset": "Yakınlaştırmayı Sıfırla",
       "closeOrBack": "Kapat / Toplu Moddan Çık"
-    }
-  },
-  "resourceHub": {
-    "subtitle": "Tek yerden yönetin, her Agent formatına derleyip dağıtın",
-    "tabs": {
-      "providers": "Sağlayıcılar"
     }
   },
   "gatewayHub": {

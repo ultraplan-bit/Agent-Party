@@ -12,7 +12,7 @@ import { recognizePaste } from "./mcpDraft";
 import { UnifiedMcpPanelProps } from "./panel/mcpPanelState";
 import { useMcpPanelState } from "./panel/useMcpPanelState";
 import { useMcpPanelActions } from "./panel/useMcpPanelActions";
-import { McpHeaderActions, McpPanelHeader } from "./panel/McpPanelHeader";
+import { McpPanelHeader } from "./panel/McpPanelHeader";
 import { McpPanelToolbar } from "./panel/McpPanelToolbar";
 import { McpServerList } from "./panel/McpServerList";
 import { McpPanelDialogs } from "./panel/McpPanelDialogs";
@@ -25,7 +25,6 @@ import { McpDiscoverView } from "./McpDiscoverView";
 const UnifiedMcpPanel: React.FC<UnifiedMcpPanelProps> = ({
   agentApp,
   libraryOnly = false,
-  inHub = false,
   onOpenProfiles,
   onInteractionBlockedChange,
 }) => {
@@ -80,9 +79,9 @@ const UnifiedMcpPanel: React.FC<UnifiedMcpPanelProps> = ({
         title={t("mcpPage.fileDrop.title")}
         description={t("mcpPage.fileDrop.description")}
       />
-      {!agentApp && !inHub && <McpPanelHeader state={state} actions={actions} />}
+      {!agentApp && <McpPanelHeader state={state} actions={actions} />}
       <div
-        id={agentApp || inHub ? undefined : "main-content"}
+        id={agentApp ? undefined : "main-content"}
         className={cn(WORKSPACE_FRAME_CLASS, "flex min-h-0 flex-1 flex-col")}
       >
         {agentApp && (
@@ -94,7 +93,7 @@ const UnifiedMcpPanel: React.FC<UnifiedMcpPanelProps> = ({
         )}
         <div className="shrink-0 px-6 py-1.5">
           <PageTabs<"installed" | "discover">
-            size={agentApp || inHub ? "sm" : undefined}
+            size={agentApp ? "sm" : undefined}
             aria-label={t("mcpPage.viewAria")}
             idPrefix="mcp-view"
             value={view}
@@ -102,11 +101,6 @@ const UnifiedMcpPanel: React.FC<UnifiedMcpPanelProps> = ({
               if (next === "discover" && navigationBlocked) return;
               setView(next);
             }}
-            trailing={
-              inHub ? (
-                <McpHeaderActions state={state} actions={actions} compact />
-              ) : undefined
-            }
             items={[
               {
                 value: "installed",

@@ -13,10 +13,7 @@ import { SkillsView, UnifiedSkillsPanelProps } from "./panel/types";
 import { useSkillsPanelState } from "./panel/useSkillsPanelState";
 import { useSkillWriteActions } from "./panel/useSkillWriteActions";
 import { useSkillTransferActions } from "./panel/useSkillTransferActions";
-import {
-  SkillsHeaderActions,
-  SkillsPanelHeader,
-} from "./panel/SkillsPanelHeader";
+import { SkillsPanelHeader } from "./panel/SkillsPanelHeader";
 import { InstalledSkillsView } from "./panel/InstalledSkillsView";
 import { InstalledSkillsList } from "./panel/InstalledSkillsList";
 import { SkillsPanelDialogs } from "./panel/SkillsPanelDialogs";
@@ -28,7 +25,6 @@ import { SkillsPanelDialogs } from "./panel/SkillsPanelDialogs";
 const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
   agentApp,
   libraryOnly = false,
-  inHub = false,
   onOpenProfiles,
   initialView = "installed",
   onInteractionBlockedChange,
@@ -75,7 +71,7 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
       : null;
   const viewTabs = (
     <PageTabs<SkillsView>
-      size={agentApp || inHub ? "sm" : undefined}
+      size={agentApp ? "sm" : undefined}
       aria-label={t("skillsPage.viewAria")}
       idPrefix="skills-view"
       value={view}
@@ -98,14 +94,6 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
       trailing={
         <div className="flex items-center gap-2">
           <div ref={setTabsTrailingSlot} className="flex items-center" />
-          {inHub && (
-            <SkillsHeaderActions
-              state={state}
-              writes={writes}
-              transfers={transfers}
-              compact
-            />
-          )}
         </div>
       }
     />
@@ -119,7 +107,7 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
         title={t("skillsPage.fileDrop.title")}
         description={t("skillsPage.fileDrop.description")}
       />
-      {!agentApp && !inHub && (
+      {!agentApp && (
         <SkillsPanelHeader
           state={state}
           writes={writes}
@@ -127,7 +115,7 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
         />
       )}
       <div
-        id={agentApp || inHub ? undefined : "main-content"}
+        id={agentApp ? undefined : "main-content"}
         className={cn(WORKSPACE_FRAME_CLASS, "flex min-h-0 flex-1 flex-col")}
       >
         {agentApp && (
