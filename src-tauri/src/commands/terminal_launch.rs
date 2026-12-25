@@ -98,6 +98,7 @@ pub async fn open_provider_terminal(
     let mut launch = match app_type {
         AppType::Agy => agy_terminal_launch(provider)?,
         AppType::Copilot => copilot_terminal_launch(provider)?,
+        AppType::CodeBuddy => codebuddy_terminal_launch()?,
         AppType::Codex => codex_terminal_launch(state.db.as_ref(), provider)?,
         AppType::GrokBuild => grok_terminal_launch(state.db.as_ref(), provider)?,
         AppType::Claude => {
@@ -198,6 +199,7 @@ impl ProviderLaunch {
             "codex" => "--dangerously-bypass-approvals-and-sandbox",
             "grok" => "--always-approve",
             "copilot" => "--allow-all",
+            "codebuddy" => "--dangerously-skip-permissions",
             _ => "--dangerously-skip-permissions",
         };
         self.args.push(flag.to_string());
@@ -245,6 +247,23 @@ impl ProviderLaunch {
         }
         Ok(())
     }
+}
+
+fn codebuddy_terminal_launch() -> Result<ProviderLaunch, String> {
+    let dir = crate::codebuddy_config::data_dir();
+    Ok(ProviderLaunch {
+        title: "Starting WorkBuddy Code with its current config",
+        detail: Some(dir.clone()),
+        program: "codebuddy",
+        args: Vec::new(),
+        batch_command: "call codebuddy".to_string(),
+        env: vec![(
+            "CODEBUDDY_CONFIG_DIR",
+            Some(dir.to_string_lossy().into_owned()),
+        )],
+        batch_vars: Vec::new(),
+        cleanup: Vec::new(),
+    })
 }
 
 /// 附加参数在 .bat 里经这些变量传，也是附加参数的个数上限（各平台一样）。

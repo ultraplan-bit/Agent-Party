@@ -117,6 +117,42 @@ fn sync_current_provider_for_app_skips_db_only_openclaw_provider() {
 
 #[test]
 #[serial]
+fn codebuddy_provider_add_update_and_delete_use_its_own_live_config() {
+    with_test_home(|state, home| {
+        let _config_dir = crate::test_support::EnvVars::new()
+            .set("CODEBUDDY_CONFIG_DIR", home.join(".codebuddy"));
+        let provider = Provider::with_id(
+            "codebuddy-provider".into(),
+            "CodeBuddy provider".into(),
+            json!({
+                "vendor": "Example",
+                "url": "https://api.example.com/v1/chat/completions",
+                "apiKey": "sk-codebuddy",
+                "models": [{ "id": "model-a", "supportsToolCall": true }]
+            }),
+            None,
+        );
+
+        ProviderService::add(state, AppType::CodeBuddy, provider.clone(), true)
+            .expect("add CodeBuddy provider to live config");
+        let live = crate::codebuddy_config::get_providers().expect("read CodeBuddy config");
+        assert!(live.contains_key(&provider.id));
+
+        let mut updated = provider.clone();
+        updated.settings_config["apiKey"] = json!("sk-updated");
+        ProviderService::update(state, AppType::CodeBuddy, None, updated).unwrap();
+        assert_eq!(
+            crate::codebuddy_config::get_providers().unwrap()[&provider.id]["apiKey"],
+            "sk-updated"
+        );
+
+        ProviderService::delete(state, AppType::CodeBuddy, &provider.id).unwrap();
+        assert!(crate::codebuddy_config::get_providers().unwrap().is_empty());
+    });
+}
+
+#[test]
+#[serial]
 fn full_live_sync_reports_failed_additive_provider_and_still_writes_the_rest() {
     with_test_home(|state, _| {
         // 排序在前的那家写失败，后面那家照样要写进 live。

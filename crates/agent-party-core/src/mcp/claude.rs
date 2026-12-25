@@ -76,6 +76,7 @@ pub(crate) fn import_from_document(
                         copilot: false,
                         dsh: false,
                         workbuddy: false,
+                        codebuddy: false,
                         pi: false,
                         omp: false,
                     },

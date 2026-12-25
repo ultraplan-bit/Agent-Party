@@ -638,6 +638,20 @@ pub(crate) fn build_workbuddy_settings(
     }))
 }
 
+/// CodeBuddy Code uses the same custom-model entry shape as WorkBuddy while keeping its own
+/// AppType and config directory.
+pub(crate) fn build_codebuddy_settings(
+    request: &DeepLinkImportRequest,
+) -> Result<serde_json::Value, AppError> {
+    let model = required_link_model(&AppType::CodeBuddy, request)?;
+    Ok(json!({
+        "vendor": request.name.clone().unwrap_or_default(),
+        "url": get_primary_endpoint(request),
+        "apiKey": normalize_deeplink_api_key(request.api_key.as_deref().unwrap_or_default()),
+        "models": [{ "id": model, "supportsToolCall": true }],
+    }))
+}
+
 /// 链接导入的 Kimi Code 模型的上下文窗口。Kimi 自己要求每个模型都带正数
 /// `max_context_size`（缺了拒绝运行），链接里没有这个字段。取偏小的 128K：Kimi 按它决定何时压缩，
 /// 报大了长会话会被上游拒绝，报小了只是早一点压缩。用户可在编辑器里改。

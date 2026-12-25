@@ -116,6 +116,20 @@ fn tool_executable_candidates_non_windows_uses_plain_binary_name() {
     assert_eq!(candidates, vec![PathBuf::from("/usr/local/bin/opencode")]);
 }
 
+#[cfg(not(target_os = "windows"))]
+#[test]
+fn codebuddy_executable_candidates_include_supported_command_aliases() {
+    let dir = PathBuf::from("/usr/local/bin");
+    assert_eq!(
+        tool_executable_candidates("codebuddy", &dir),
+        vec![
+            dir.join("codebuddy"),
+            dir.join("cbc"),
+            dir.join("codebuddy-code")
+        ]
+    );
+}
+
 #[test]
 fn pathext_order_decides_whether_cmd_beats_exe() {
     assert!(!pathext_prefers_cmd_over_exe(None));

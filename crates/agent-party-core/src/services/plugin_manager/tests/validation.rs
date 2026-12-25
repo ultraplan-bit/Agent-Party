@@ -32,6 +32,7 @@ fn app_ids_match_the_frontend() {
         (PluginApp::Pi, "pi"),
         (PluginApp::Omp, "omp"),
         (PluginApp::Copilot, "copilot"),
+        (PluginApp::CodeBuddy, "codebuddy"),
         (PluginApp::Dsh, "dsh"),
         (PluginApp::Agy, "agy"),
     ] {
@@ -59,6 +60,9 @@ fn plugin_ids_are_validated_per_app() {
     assert!(validate_install_plugin_id(PluginApp::Copilot, "frontend@awesome-copilot").is_ok());
     assert!(validate_install_plugin_id(PluginApp::Copilot, "frontend").is_err());
     assert!(validate_app_plugin_id(PluginApp::Copilot, "frontend").is_ok());
+    assert!(validate_install_plugin_id(PluginApp::CodeBuddy, "review@team-tools").is_ok());
+    assert!(validate_install_plugin_id(PluginApp::CodeBuddy, "review").is_err());
+    assert!(validate_app_plugin_id(PluginApp::CodeBuddy, "review@team-tools").is_ok());
 
     assert!(
         validate_install_plugin_id(PluginApp::Omp, "code-review@claude-plugins-official").is_ok()

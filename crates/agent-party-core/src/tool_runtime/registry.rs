@@ -4,6 +4,8 @@
 pub struct ToolSpec {
     pub id: &'static str,
     pub display_name: &'static str,
+    /// Additional executable names shipped by the same package.
+    pub command_aliases: &'static [&'static str],
     /// npm 上的包名：版本检查、Node 要求检查、锚定升级与卸载都读它。
     /// hermes 走自己的 CLI/installer，agy 不在 npm。
     pub npm_package: Option<&'static str>,
@@ -58,6 +60,7 @@ impl ToolSpec {
         Self {
             id,
             display_name,
+            command_aliases: &[],
             npm_package: None,
             npm_installable: true,
             npm_install_args: "",
@@ -69,6 +72,17 @@ impl ToolSpec {
     const fn npm_install_args(mut self, args: &'static str) -> Self {
         self.npm_install_args = args;
         self
+    }
+
+    const fn command_aliases(mut self, aliases: &'static [&'static str]) -> Self {
+        self.command_aliases = aliases;
+        self
+    }
+
+    pub fn binary_names(&self) -> Vec<&'static str> {
+        std::iter::once(self.id)
+            .chain(self.command_aliases.iter().copied())
+            .collect()
     }
 
     const fn not_npm_installable(mut self) -> Self {
@@ -99,7 +113,7 @@ impl ToolSpec {
 static UNKNOWN_TOOL: ToolSpec = ToolSpec::not_on_npm("", "Unknown");
 
 /// 顺序即「应用」页与批量安装 / 升级的顺序。
-pub static TOOLS: [ToolSpec; 14] = [
+pub static TOOLS: [ToolSpec; 15] = [
     ToolSpec::npm("claude", "Claude Code", "@anthropic-ai/claude-code")
         .npm_install_args(
             " --ignore-scripts=false --include=optional --allow-scripts=@anthropic-ai/claude-code",
@@ -129,6 +143,8 @@ pub static TOOLS: [ToolSpec; 14] = [
         .not_npm_installable()
         .official_update("update"),
     ToolSpec::npm("copilot", "GitHub Copilot CLI", "@github/copilot"),
+    ToolSpec::npm("codebuddy", "WorkBuddy Code", "@tencent-ai/codebuddy-code")
+        .command_aliases(&["cbc", "codebuddy-code"]),
 ];
 
 pub fn known_tool(id: &str) -> Option<&'static ToolSpec> {

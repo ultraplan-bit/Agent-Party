@@ -50,6 +50,7 @@ function buildSkillApps(selected: Set<AppId>): SkillApps {
     kimi: selected.has("kimi"),
     dsh: selected.has("dsh"),
     workbuddy: selected.has("workbuddy"),
+    codebuddy: selected.has("codebuddy"),
     agy: selected.has("agy"),
     copilot: selected.has("copilot"),
   };

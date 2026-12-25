@@ -44,6 +44,7 @@ import { KimiProviderForm } from "./KimiProviderForm";
 import { CopilotProviderForm } from "./CopilotProviderForm";
 import { McodeProviderForm } from "./McodeProviderForm";
 import { WorkBuddyProviderForm } from "./WorkBuddyProviderForm";
+import { CodeBuddyProviderForm } from "./CodeBuddyProviderForm";
 import { PiProviderForm } from "./PiProviderForm";
 import {
   useProviderCategory,
@@ -70,6 +71,7 @@ export function ProviderForm(props: ProviderFormProps) {
   if (props.appId === "mcode" || props.appId === "dsh")
     return <McodeProviderForm {...props} />;
   if (props.appId === "workbuddy") return <WorkBuddyProviderForm {...props} />;
+  if (props.appId === "codebuddy") return <CodeBuddyProviderForm {...props} />;
   if (appHas(props.appId, "piFamily")) {
     return <PiProviderForm {...props} />;
   }
@@ -423,7 +425,8 @@ function ProviderFormFull({
         defaultModel: codexModels[0] ?? "",
         modelOptions: codexModels,
         defaultPreset:
-          protocol === "anthropic" && codexEditor.localCodexImpersonateClaudeCode
+          protocol === "anthropic" &&
+          codexEditor.localCodexImpersonateClaudeCode
             ? "claude_code"
             : protocol === "openai_responses"
               ? "codex_cli"
@@ -436,7 +439,9 @@ function ProviderFormFull({
     if (appId === "gemini" || appId === "agy") {
       return {
         protocol: "gemini",
-        baseUrl: geminiEditor.geminiBaseUrl || "https://generativelanguage.googleapis.com",
+        baseUrl:
+          geminiEditor.geminiBaseUrl ||
+          "https://generativelanguage.googleapis.com",
         apiKey: geminiEditor.geminiApiKey,
         authScheme: geminiEditor.geminiApiKey.startsWith("ya29.")
           ? "bearer"
@@ -675,7 +680,9 @@ function ProviderFormFull({
                     openclawForm={openclawForm}
                     hermesForm={hermesForm}
                     isProviderKeyLocked={isProviderKeyLocked}
-                    isProviderKeyLockStateLoading={isProviderKeyLockStateLoading}
+                    isProviderKeyLockStateLoading={
+                      isProviderKeyLockStateLoading
+                    }
                     additiveExistingProviderKeys={additiveExistingProviderKeys}
                     isOpencodeProviderKeyInvalid={isOpencodeProviderKeyInvalid}
                   />

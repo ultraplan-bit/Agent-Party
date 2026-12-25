@@ -253,6 +253,15 @@ impl StreamCheckService {
                 }
                 Ok(base_url)
             }
+            AppType::CodeBuddy => {
+                let (base_url, _) = provider.resolve_usage_credentials(app_type);
+                if base_url.trim().is_empty() {
+                    return Err(AppError::Message(
+                        "CodeBuddy provider is missing `url`".to_string(),
+                    ));
+                }
+                Ok(base_url)
+            }
             _ => get_adapter(app_type)
                 .ok_or_else(|| {
                     AppError::InvalidInput(format!(

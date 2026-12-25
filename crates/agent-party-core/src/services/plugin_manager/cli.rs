@@ -84,6 +84,11 @@ pub(super) fn cli_context(app: PluginApp) -> (Vec<(&'static str, String)>, PathB
             let env = vec![("COPILOT_HOME", dir.to_string_lossy().into_owned())];
             (dir, env)
         }
+        PluginApp::CodeBuddy => {
+            let dir = crate::codebuddy_config::data_dir();
+            let env = vec![("CODEBUDDY_CONFIG_DIR", dir.to_string_lossy().into_owned())];
+            (dir, env)
+        }
         PluginApp::Gemini => {
             let dir = crate::gemini_config::get_gemini_dir();
             // Gemini CLI 读 `GEMINI_CLI_HOME` 作为家目录再拼 `.gemini`；只在显式覆盖了

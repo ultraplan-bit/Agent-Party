@@ -87,6 +87,7 @@ mod tests {
             AppType::Omp,
             AppType::Copilot,
             AppType::WorkBuddy,
+            AppType::CodeBuddy,
         ] {
             let mut provider = Provider::with_id(
                 format!("official-{app}"),
@@ -135,6 +136,9 @@ mod tests {
         ] {
             assert_eq!(check(app_type, provider_id), official, "{app_type}");
         }
+
+        let missing_codebuddy = check("codebuddy", "missing-codebuddy");
+        assert_ne!(missing_codebuddy, json!("Unsupported app id: 'codebuddy'"));
 
         let unknown = check("open-code", "official-claude");
         let unknown = unknown.as_str().unwrap();

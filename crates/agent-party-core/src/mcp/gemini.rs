@@ -64,6 +64,7 @@ pub fn import_from_gemini(config: &mut MultiAppConfig) -> Result<usize, AppError
                         copilot: false,
                         dsh: false,
                         workbuddy: false,
+                        codebuddy: false,
                         pi: false,
                         omp: false,
                     },

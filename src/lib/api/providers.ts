@@ -326,6 +326,11 @@ export const providersApi = {
   async getWorkBuddyModelOwners(): Promise<WorkBuddyModelOwner[]> {
     return await invoke("workbuddy_model_owners");
   },
+
+  /** Existing model IDs in WorkBuddy Code's independent models.json. */
+  async getCodeBuddyModelOwners(): Promise<WorkBuddyModelOwner[]> {
+    return await invoke("get_codebuddy_provider_model_owners");
+  },
 };
 
 // ============================================================================

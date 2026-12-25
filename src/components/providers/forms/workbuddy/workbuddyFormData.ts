@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { codebuddyProviderPresets } from "@/config/codebuddyProviderPresets";
 import {
   WORKBUDDY_EFFORTS,
   workbuddyOfficialPreset,
@@ -7,9 +8,9 @@ import {
   type WorkBuddySettingsConfig,
 } from "@/config/workbuddyProviderPresets";
 const OFFICIAL_PRESET_ID = "official";
-export const MODEL_OWNERS_KEY = ["workbuddy", "modelOwners"] as const;
+export type ModelApp = "workbuddy" | "codebuddy";
 
-export const PRESET_ENTRIES = [
+const WORKBUDDY_PRESET_ENTRIES = [
   { id: OFFICIAL_PRESET_ID, preset: workbuddyOfficialPreset },
   ...workbuddyProviderPresets.map((preset, index) => ({
     id: String(index),
@@ -17,12 +18,18 @@ export const PRESET_ENTRIES = [
   })),
 ];
 
-export const presetById = (id: string): WorkBuddyProviderPreset | undefined =>
-  id === "custom"
-    ? undefined
-    : id === OFFICIAL_PRESET_ID
-      ? workbuddyOfficialPreset
-      : workbuddyProviderPresets[Number(id)];
+const CODEBUDDY_PRESET_ENTRIES = codebuddyProviderPresets.map(
+  (preset, index) => ({ id: `codebuddy-${index}`, preset }),
+);
+
+export const presetEntriesFor = (app: ModelApp) =>
+  app === "codebuddy" ? CODEBUDDY_PRESET_ENTRIES : WORKBUDDY_PRESET_ENTRIES;
+
+export const presetById = (
+  app: ModelApp,
+  id: string,
+): WorkBuddyProviderPreset | undefined =>
+  presetEntriesFor(app).find((entry) => entry.id === id)?.preset;
 
 /** 官方登录卡的 key 自动生成，不让用户填（它不写进 models.json）。 */
 export const officialKey = (taken: Record<string, unknown>) => {

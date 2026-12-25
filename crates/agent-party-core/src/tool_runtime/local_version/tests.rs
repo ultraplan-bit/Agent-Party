@@ -39,6 +39,10 @@ fn version_probe_sentinel_drops_shell_startup_output() {
         version_probe_payload("claude"),
         "echo __AGENTPARTY_VERSION__; claude --version"
     );
+    assert_eq!(
+        version_probe_payload("codebuddy"),
+        "echo __AGENTPARTY_VERSION__; if command -v codebuddy >/dev/null 2>&1; then codebuddy --version; elif command -v cbc >/dev/null 2>&1; then cbc --version; elif command -v codebuddy-code >/dev/null 2>&1; then codebuddy-code --version; else exit 127; fi"
+    );
 
     // Ubuntu 的 update-motd 在当天第一个交互式 login shell 里打印 MOTD，
     // 整段取第一个版本号会拿到 24.04.4（#7347）

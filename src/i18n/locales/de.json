@@ -1319,6 +1319,7 @@
     "pi": "Pi",
     "mcode": "MiniMax Code",
     "workbuddy": "WorkBuddy",
+    "codebuddy": "WorkBuddy Code",
     "agy": "Antigravity",
     "copilot": "Copilot CLI",
     "omp": "Oh My Pi"
@@ -4870,7 +4871,8 @@
       "mcode": "Installiert mit dem offiziellen Skript, mit npm als Fallback",
       "agy": "Installiert mit dem offiziellen Skript",
       "copilot": "Installiert mit npm",
-      "omp": "Installiert mit dem offiziellen Skript"
+      "omp": "Installiert mit dem offiziellen Skript",
+      "codebuddy": "Installiert mit npm"
     },
     "officialDownload": "Offizieller Download",
     "manualInstallHint": "Nach dem Herunterladen und Installieren auf „Nach Updates suchen“ klicken, um die Installation zu erkennen.",

@@ -8,6 +8,8 @@
 //! - Codex：`codex plugin list|add|remove` 和 `codex plugin marketplace list|add|remove|upgrade`。
 //!   Codex 没有启用 / 停用命令，开关就是 `config.toml` 的 `[plugins."<id>"] enabled`，
 //!   经写入引擎原位改这一个键。
+//! - WorkBuddy Code：`codebuddy plugin list --json`、`plugin install|uninstall|enable|disable|update`，
+//!   和 `plugin marketplace add|list|update|remove`。
 //! - Grok Build、MiniMax Code、OpenClaw、Pi、Antigravity：见各自的子模块。
 //!
 //! 写锁只在 Agent Party 自己写文件时拿（Codex 和 Pi 的启停、Pi 本地包的卸载）。CLI 改自己的配置和用户手改
@@ -33,6 +35,7 @@ mod pi;
 
 mod claude;
 mod cli;
+mod codebuddy;
 mod codex;
 mod manifest;
 mod operations;
@@ -92,6 +95,7 @@ pub enum PluginApp {
     Pi,
     Omp,
     Copilot,
+    CodeBuddy,
     Dsh,
     Agy,
 }
@@ -110,6 +114,7 @@ impl PluginApp {
             PluginApp::Pi => "pi",
             PluginApp::Omp => "omp",
             PluginApp::Copilot => "copilot",
+            PluginApp::CodeBuddy => "codebuddy",
             PluginApp::Dsh => "dsh",
             PluginApp::Agy => "agy",
         }
@@ -129,6 +134,7 @@ impl PluginApp {
             PluginApp::Pi => AppType::Pi,
             PluginApp::Omp => AppType::Omp,
             PluginApp::Copilot => AppType::Copilot,
+            PluginApp::CodeBuddy => AppType::CodeBuddy,
             PluginApp::Dsh => AppType::Dsh,
             PluginApp::Agy => AppType::Agy,
         }
@@ -255,6 +261,7 @@ fn validate_app_plugin_id(app: PluginApp, id: &str) -> Result<(), String> {
         PluginApp::Pi => return pi::validate_source(id),
         PluginApp::Agy => return agy::validate_installed_id(id),
         PluginApp::Copilot => return copilot::validate_installed_id(id),
+        PluginApp::CodeBuddy => return codebuddy::validate_installed_id(id),
         PluginApp::Omp => return omp::validate_installed_id(id),
         PluginApp::Gemini => return gemini::validate_installed_id(id),
         PluginApp::Hermes => return hermes::validate_plugin_id(id),
@@ -273,6 +280,7 @@ fn validate_install_plugin_id(app: PluginApp, id: &str) -> Result<(), String> {
     match app {
         PluginApp::Agy => agy::validate_install_id(id),
         PluginApp::Copilot => copilot::validate_install_id(id),
+        PluginApp::CodeBuddy => codebuddy::validate_install_id(id),
         PluginApp::Omp => omp::validate_install_id(id),
         PluginApp::Gemini => gemini::validate_install_id(id),
         PluginApp::Dsh => dsh::validate_install_id(id),
@@ -400,6 +408,7 @@ fn run_list(app: PluginApp, with_catalog: bool) -> Result<PluginListing, String>
         | PluginApp::Pi
         | PluginApp::Agy
         | PluginApp::Copilot
+        | PluginApp::CodeBuddy
         | PluginApp::Omp
         | PluginApp::Gemini
         | PluginApp::Hermes
@@ -416,6 +425,7 @@ pub fn list_installed(app: PluginApp) -> Result<Vec<PluginEntry>, String> {
         PluginApp::Pi => pi::list_installed(),
         PluginApp::Agy => agy::list_installed(),
         PluginApp::Copilot => copilot::list_installed(),
+        PluginApp::CodeBuddy => codebuddy::list_installed(),
         PluginApp::Omp => omp::list_installed(),
         PluginApp::Gemini => gemini::list_installed(),
         PluginApp::Hermes => hermes::list_installed(),
@@ -433,6 +443,7 @@ pub fn list_catalog(app: PluginApp) -> Result<Vec<PluginEntry>, String> {
         PluginApp::Pi => pi::list_catalog(),
         PluginApp::Agy => agy::list_catalog(),
         PluginApp::Copilot => copilot::list_catalog(),
+        PluginApp::CodeBuddy => codebuddy::list_catalog(),
         PluginApp::Omp => omp::list_catalog(),
         PluginApp::Gemini => gemini::list_catalog(),
         PluginApp::Hermes => hermes::list_catalog(),
@@ -471,6 +482,7 @@ fn catalog_from_listing(listing: PluginListing) -> Vec<PluginEntry> {
 pub fn list_marketplaces(app: PluginApp) -> Result<Vec<PluginMarketplace>, String> {
     match app {
         PluginApp::Copilot => return copilot::list_marketplaces(),
+        PluginApp::CodeBuddy => return codebuddy::list_marketplaces(),
         PluginApp::Omp => return omp::list_marketplaces(),
         PluginApp::Dsh => return dsh::list_marketplaces(),
         PluginApp::Mcode
@@ -530,6 +542,7 @@ pub fn add_marketplace(app: PluginApp, source: &str) -> Result<PluginActionOutco
                 codex_action_result(&out).map(|v| codex_marketplace_add_outcome(&v))
             }
         }
+        PluginApp::CodeBuddy => codebuddy::add_marketplace(&source),
         // Grok Build、Copilot、Oh My Pi 的 `marketplace add` 均不认 `--json`
         PluginApp::Grok | PluginApp::Copilot | PluginApp::Omp => run_action(
             app,
@@ -562,6 +575,7 @@ pub fn remove_marketplace(app: PluginApp, name: &str) -> Result<PluginActionOutc
                 codex_action_result(&out).map(|v| ok_outcome(&v))
             }
         }
+        PluginApp::CodeBuddy => codebuddy::remove_marketplace(name),
         // Grok Build 会连带卸掉插件；Copilot 默认拒绝仍有已装插件的市场；Oh My Pi 保留已装插件
         PluginApp::Grok | PluginApp::Copilot | PluginApp::Omp => run_action(
             app,
@@ -640,6 +654,7 @@ pub fn refresh_marketplaces(app: PluginApp) -> Result<PluginActionOutcome, Strin
         )
         .map(|v| ok_outcome(&v)),
         PluginApp::Copilot => copilot::refresh_marketplaces(),
+        PluginApp::CodeBuddy => codebuddy::refresh_marketplaces(),
         PluginApp::Omp => omp::refresh_marketplaces(),
         PluginApp::Dsh => dsh::refresh_marketplaces(),
         // 目录是直接查远端接口（npm registry / gstatic / geminicli.com）或由 CLI 在线搜索刷新，前端随后重读目录

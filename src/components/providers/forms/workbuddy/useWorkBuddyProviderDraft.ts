@@ -27,25 +27,26 @@ import {
 } from "../modelMetadataFill";
 import type { ProviderFormProps } from "../providerFormTypes";
 import {
-  MODEL_OWNERS_KEY,
+  type ModelApp,
   presetById,
   CHAT_COMPLETIONS,
   KEY_PATTERN,
   baseUrlOf,
 } from "./workbuddyFormData";
 export function useWorkBuddyProviderDraft({
+  appId,
   providerId,
   initialData,
   onSubmitReadyChange,
 }: Pick<
   ProviderFormProps,
   "providerId" | "initialData" | "onSubmitReadyChange"
->) {
+> & { appId: ModelApp }) {
   const { t } = useTranslation();
   const isDarkMode = useDarkMode();
   // 官方登录卡存的是空对象，表单里的模型字段按默认值补齐（保存时不用它）
   const [config, setConfig] = useState<WorkBuddySettingsConfig>(() =>
-    initialData?.category === "official"
+    appId === "workbuddy" && initialData?.category === "official"
       ? WORKBUDDY_DEFAULT_CONFIG
       : ((initialData?.settingsConfig as WorkBuddySettingsConfig | undefined) ??
         WORKBUDDY_DEFAULT_CONFIG),
@@ -53,16 +54,16 @@ export function useWorkBuddyProviderDraft({
   const [jsonText, setJsonText] = useState(JSON.stringify(config, null, 2));
   const [jsonValid, setJsonValid] = useState(true);
   const [presetId, setPresetId] = useState("custom");
-  const preset = presetById(presetId);
+  const preset = presetById(appId, presetId);
   const category = initialData?.category ?? preset?.category ?? "custom";
-  const isOfficial = category === "official";
+  const isOfficial = appId === "workbuddy" && category === "official";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // The key is stored on every models.json entry this provider owns, so it is
   // fixed once the provider exists.
   const isEdit = Boolean(initialData);
   const [providerKey, setProviderKey] = useState(providerId ?? "");
-  const { data: existing } = useProvidersQuery("workbuddy");
+  const { data: existing } = useProvidersQuery(appId);
   const keyTaken =
     !isEdit &&
     Object.prototype.hasOwnProperty.call(
@@ -88,14 +89,17 @@ export function useWorkBuddyProviderDraft({
   // WorkBuddy 里模型 id 既是唯一键又是发给上游的模型名，一个 id 只能属于一张卡：
   // 别的卡（或用户自己在 WorkBuddy 里加的）已经占用的 id，这里跳过或标出来。
   const { data: modelOwners } = useQuery({
-    queryKey: MODEL_OWNERS_KEY,
-    queryFn: providersApi.getWorkBuddyModelOwners,
+    queryKey: [appId, "modelOwners"],
+    queryFn: () =>
+      appId === "codebuddy"
+        ? providersApi.getCodeBuddyModelOwners()
+        : providersApi.getWorkBuddyModelOwners(),
     enabled: !isOfficial,
     staleTime: 0,
   });
   const ownerLabel = (owner: string | null) =>
     owner === null
-      ? t("workbuddy.form.modelOwnerUser")
+      ? t(`${appId}.form.modelOwnerUser`)
       : (existing?.providers?.[owner]?.name ?? owner);
   // 编辑时自己的条目不算占用；用户自己加的（owner 为 null）总算占用。
   const takenBy = (id: string): WorkBuddyModelOwner | undefined =>
@@ -251,7 +255,7 @@ export function useWorkBuddyProviderDraft({
 
   const choosePreset = (id: string) => {
     setPresetId(id);
-    const selected = presetById(id);
+    const selected = presetById(appId, id);
     const official = selected?.category === "official";
     const presetConfig = selected?.settingsConfig ?? WORKBUDDY_DEFAULT_CONFIG;
     const skipped = presetConfig.models.filter((model) => takenBy(model.id));
@@ -280,6 +284,7 @@ export function useWorkBuddyProviderDraft({
     });
   };
   return {
+    appId,
     isDarkMode,
     config,
     setConfig,

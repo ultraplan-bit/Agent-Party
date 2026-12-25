@@ -20,6 +20,7 @@ export interface McpApps {
   kimi?: boolean;
   dsh?: boolean;
   workbuddy?: boolean;
+  codebuddy?: boolean;
   agy?: boolean;
   copilot?: boolean;
   claude: boolean;

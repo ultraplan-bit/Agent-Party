@@ -21,10 +21,7 @@ import type { AppId } from "@/lib/api";
 import type { FetchedModel } from "@/lib/api/model-fetch";
 import type { Provider } from "@/types";
 import { appHas } from "@/config/appSpecs";
-import {
-  CPA_MANAGED_ROUTE_ID,
-  type CpaAgentRouteConfig,
-} from "@/lib/api/cpa";
+import { CPA_MANAGED_ROUTE_ID, type CpaAgentRouteConfig } from "@/lib/api/cpa";
 import {
   useCpaAgentRouteConfig,
   useCpaApiKeyGroups,
@@ -76,6 +73,7 @@ const MULTI_MODEL_APPS = new Set<AppId>([
   "dsh",
   "copilot",
   "workbuddy",
+  "codebuddy",
 ]);
 
 const REQUIRES_AT_LEAST_ONE_MODEL_APPS = new Set<AppId>([
@@ -85,6 +83,7 @@ const REQUIRES_AT_LEAST_ONE_MODEL_APPS = new Set<AppId>([
   "kimi",
   "copilot",
   "workbuddy",
+  "codebuddy",
 ]);
 
 function parsePositiveInt(raw: string): number | null {

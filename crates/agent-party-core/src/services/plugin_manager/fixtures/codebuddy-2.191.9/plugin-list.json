@@ -1,0 +1,13 @@
+{
+  "plugins": [
+    {
+      "name": "review-helper",
+      "marketplace": "team-tools",
+      "version": "1.0.0",
+      "enabled": true,
+      "scope": "user",
+      "installPath": "/home/example/.codebuddy/plugins/cache/team-tools/review-helper/1.0.0"
+    }
+  ],
+  "dependencyErrors": []
+}

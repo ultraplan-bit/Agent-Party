@@ -1319,6 +1319,7 @@
     "pi": "Pi",
     "mcode": "MiniMax Code",
     "workbuddy": "WorkBuddy",
+    "codebuddy": "WorkBuddy Code",
     "agy": "Antigravity",
     "copilot": "Copilot CLI",
     "omp": "Oh My Pi"
@@ -4870,7 +4871,8 @@
       "mcode": "安裝時執行官方安裝腳本，失敗時改用 npm",
       "agy": "安裝時執行官方安裝腳本",
       "copilot": "透過 npm 安裝",
-      "omp": "安裝時執行官方安裝腳本"
+      "omp": "安裝時執行官方安裝腳本",
+      "codebuddy": "透過 npm 安裝"
     },
     "officialDownload": "前往官網下載",
     "manualInstallHint": "下載並安裝後，點擊「檢查更新」重新偵測安裝狀態。",

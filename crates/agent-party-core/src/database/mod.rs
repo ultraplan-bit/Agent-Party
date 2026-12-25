@@ -53,7 +53,8 @@ use std::sync::{Mutex, MutexGuard};
 /// 当前 Schema 版本号
 /// 当前格式唯一受支持；格式变化递增版本，不提供旧版本升级路径。
 /// 32 采用统一供应商库（providers + provider_app_bindings + omo_presets），移除 app_type 复合主键。
-pub const SCHEMA_VERSION: i32 = 32;
+/// 33 添加 CodeBuddy 的 MCP 和 Skill 独立启用标志。
+pub const SCHEMA_VERSION: i32 = 33;
 
 /// 安全地序列化 JSON，避免 unwrap panic
 pub fn to_json_string<T: Serialize>(value: &T) -> Result<String, AppError> {

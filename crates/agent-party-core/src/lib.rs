@@ -13,6 +13,7 @@ pub mod claude_desktop_config;
 pub mod claude_mcp;
 pub mod claude_plugin;
 pub mod codex_config;
+pub mod codebuddy_config;
 pub mod codex_history;
 pub mod codex_rollout_file;
 pub mod codex_state_db;

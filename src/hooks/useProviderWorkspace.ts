@@ -249,7 +249,8 @@ export function useProviderWorkspace(activeApp: AppId, currentView: View) {
       app === "dsh" ||
       app === "kimi" ||
       app === "copilot" ||
-      app === "workbuddy"
+      app === "workbuddy" ||
+      app === "codebuddy"
     ) {
       await queryClient.invalidateQueries({ queryKey: ["providers", app] });
     }

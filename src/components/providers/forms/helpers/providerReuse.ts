@@ -75,8 +75,12 @@ export function extractReusableCredentials(
     case "openclaw":
     case "pi":
     case "omp":
-    case "workbuddy":
       baseUrl = cleanStr(cfg.baseUrl) || cleanStr(cfg.baseURL);
+      apiKey = cleanStr(cfg.apiKey);
+      break;
+    case "workbuddy":
+    case "codebuddy":
+      baseUrl = cleanStr(cfg.url);
       apiKey = cleanStr(cfg.apiKey);
       break;
     case "hermes":

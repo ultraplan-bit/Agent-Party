@@ -126,7 +126,7 @@ export function usageProviderIdentity(provider: Provider, appId: AppId) {
             apiKey: root.apiKey,
             baseUrl: firstModel?.baseUrl || root.baseUrl,
           };
-        } else if (appId === "workbuddy") {
+        } else if (appId === "workbuddy" || appId === "codebuddy") {
           // WorkBuddy models.json: shared url / apiKey, or the first model's overrides.
           // url is the full chat/completions endpoint, same trim as the backend resolver.
           const root = config as any;

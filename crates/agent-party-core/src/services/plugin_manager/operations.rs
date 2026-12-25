@@ -5,8 +5,8 @@ use super::codex::{
     codex_toggle_epoch, restore_codex_plugin_disabled_if_needed, write_codex_plugin_enabled,
 };
 use super::{
-    agy, copilot, dsh, gemini, grok, hermes, ok_outcome, omp, openclaw, opencode, pi, split_id,
-    unsupported, validate_app_plugin_id, validate_install_plugin_id, PluginActionOutcome,
+    agy, codebuddy, copilot, dsh, gemini, grok, hermes, ok_outcome, omp, openclaw, opencode, pi,
+    split_id, unsupported, validate_app_plugin_id, validate_install_plugin_id, PluginActionOutcome,
     PluginApp, NETWORK_TIMEOUT, TOGGLE_TIMEOUT,
 };
 use crate::database::Database;
@@ -48,7 +48,9 @@ pub fn install_plugin(app: PluginApp, id: &str) -> Result<PluginActionOutcome, S
             run_action(app, &["install", id], NETWORK_TIMEOUT)
         }
         PluginApp::Agy => agy::install_plugin(id),
-        PluginApp::Copilot => run_action(app, &["plugin", "install", id], NETWORK_TIMEOUT),
+        PluginApp::Copilot | PluginApp::CodeBuddy => {
+            run_action(app, &["plugin", "install", id], NETWORK_TIMEOUT)
+        }
         PluginApp::Omp => omp::install_plugin(id),
         PluginApp::Gemini => gemini::install_plugin(id),
         PluginApp::Hermes => hermes::install_plugin(id),
@@ -107,7 +109,9 @@ pub fn uninstall_plugin(
         }
         PluginApp::Pi => Err(pi::terminal_hint("remove", id)),
         PluginApp::Agy => agy::uninstall_plugin(id),
-        PluginApp::Copilot => run_action(app, &["plugin", "uninstall", id], TOGGLE_TIMEOUT),
+        PluginApp::Copilot | PluginApp::CodeBuddy => {
+            run_action(app, &["plugin", "uninstall", id], TOGGLE_TIMEOUT)
+        }
         PluginApp::Omp => omp::uninstall_plugin(id),
         PluginApp::Gemini => gemini::uninstall_plugin(id),
         PluginApp::Hermes => hermes::uninstall_plugin(id),
@@ -149,7 +153,7 @@ pub fn set_plugin_enabled(
             changed,
             ..Default::default()
         }),
-        PluginApp::Agy | PluginApp::Copilot => {
+        PluginApp::Agy | PluginApp::Copilot | PluginApp::CodeBuddy => {
             run_action(app, &["plugin", verb, id], TOGGLE_TIMEOUT)
         }
         PluginApp::Omp => omp::set_plugin_enabled(id, enabled),
@@ -243,6 +247,7 @@ pub fn update_plugin(
         }
         PluginApp::Agy => agy::update_plugin(id),
         PluginApp::Copilot => copilot::update_plugin(id),
+        PluginApp::CodeBuddy => codebuddy::update_plugin(id),
         PluginApp::Omp => omp::update_plugin(id),
         PluginApp::Gemini => gemini::update_plugin(id),
         PluginApp::Hermes => hermes::update_plugin(id),

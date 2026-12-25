@@ -40,7 +40,7 @@ fn external_agent_skill_dirs() -> Vec<(PathBuf, &'static str)> {
         ),
         (home.join(".kiro").join("skills"), "kiro"),
         (home.join(".qoder").join("skills"), "qoder"),
-        (home.join(".codebuddy").join("skills"), "codebuddy"),
+        (crate::codebuddy_config::data_dir().join("skills"), "codebuddy"),
         (home.join(".kilocode").join("skills"), "kilocode"),
         (home.join(".augment").join("skills"), "augment"),
         (xdg_cfg.join("goose").join("skills"), "goose"),
@@ -64,6 +64,22 @@ fn external_agent_skill_dirs() -> Vec<(PathBuf, &'static str)> {
     }
 
     dirs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::EnvVars;
+
+    #[test]
+    #[serial_test::serial]
+    fn external_codebuddy_skill_scan_uses_config_dir_override() {
+        let temp = tempfile::tempdir().unwrap();
+        let config_dir = temp.path().join("custom-codebuddy");
+        let _env = EnvVars::new().set("CODEBUDDY_CONFIG_DIR", &config_dir);
+        let entries = external_agent_skill_dirs();
+        assert!(entries.contains(&(config_dir.join("skills"), "codebuddy")));
+    }
 }
 
 fn collect_unmanaged_scan_sources() -> Vec<(PathBuf, String)> {
@@ -245,6 +261,7 @@ impl SkillService {
                 AppType::Dsh,
                 AppType::Copilot,
                 AppType::WorkBuddy,
+                AppType::CodeBuddy,
             ] {
                 if apps.is_enabled_for(&app) {
                     let projection = (|| -> Result<()> {
@@ -298,6 +315,7 @@ impl SkillService {
                         | AppType::Omp
                         | AppType::Copilot
                         | AppType::WorkBuddy
+                        | AppType::CodeBuddy
                 ) || !apps.is_enabled_for(&app)
                     || Self::skill_exists_in_app(&dir_name, &app)
                 {

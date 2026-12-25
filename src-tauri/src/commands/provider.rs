@@ -372,6 +372,15 @@ pub async fn workbuddy_model_owners(
 }
 
 #[tauri::command]
+pub async fn get_codebuddy_provider_model_owners(
+) -> Result<Vec<crate::codebuddy_config::CodeBuddyModelOwner>, String> {
+    tokio::task::spawn_blocking(crate::codebuddy_config::model_owners)
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub async fn ensure_grokbuild_official_provider(
     state: State<'_, AppState>,
 ) -> Result<bool, String> {

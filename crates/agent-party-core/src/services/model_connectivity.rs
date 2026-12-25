@@ -925,6 +925,30 @@ fn extract_provider_connection(
                 model,
             ))
         }
+        AppType::CodeBuddy => {
+            let (base_url, api_key) = provider.resolve_usage_credentials(app_type);
+            if base_url.is_empty() {
+                return Err(AppError::localized(
+                    "model_test_base_url_missing",
+                    "无法从该供应商配置中提取请求地址",
+                    "Could not extract base URL from provider settings",
+                ));
+            }
+            let model = settings
+                .pointer("/models/0/id")
+                .or_else(|| settings.get("model"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            Ok((
+                ModelConnectivityProtocol::OpenAiChat,
+                base_url,
+                api_key,
+                Some("bearer".to_string()),
+                model,
+            ))
+        }
     }
 }
 

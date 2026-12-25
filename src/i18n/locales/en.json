@@ -1358,6 +1358,7 @@
     "hermes": "Hermes",
     "pi": "Pi",
     "mcode": "MiniMax Code",
+    "codebuddy": "WorkBuddy Code",
     "workbuddy": "WorkBuddy",
     "agy": "Antigravity",
     "copilot": "Copilot CLI",
@@ -1367,6 +1368,30 @@
     "empty": {
       "title": "No custom providers yet",
       "description": "Your MiniMax account sign-in is managed by MiniMax Code itself, so there is nothing to import. Custom providers already in config.yaml appear here automatically. Use the + button in the top-right corner to add a preset or custom provider."
+    }
+  },
+  "codebuddy": {
+    "deleteSessionHint": "Delete this session in WorkBuddy Code to update its session list and history.",
+    "empty": {
+      "title": "No WorkBuddy Code providers yet",
+      "description": "Agent Party writes custom models to ~/.codebuddy/models.json without touching WorkBuddy desktop configuration. WorkBuddy Code handles its own CLI sign-in. Use + in the top-right corner to add a provider."
+    },
+    "form": {
+      "providerKeyHint": "Use lowercase letters, numbers, and hyphens to identify this provider's models in models.json.",
+      "providerKeyLockedHint": "The provider key cannot be changed after creation.",
+      "url": "Request URL",
+      "urlHint": "Full OpenAI-compatible Chat Completions URL, usually ending in /chat/completions.",
+      "apiKeyHint": "Stored in the local models.json file. ${ENV_VAR} environment references are supported.",
+      "vendor": "Vendor label",
+      "modelsHint": "Add at least one model. Model IDs are sent to the API as model names, and each ID can belong to one provider. A blank name uses the vendor label in the model picker.",
+      "maxInputTokens": "Max input tokens",
+      "maxOutputTokens": "Max output tokens",
+      "thinkingEfforts": "Thinking effort",
+      "thinkingEffortsHint": "Selected efforts appear in the model picker and are sent to the API as reasoning_effort.",
+      "canDisableThinking": "Allow thinking to be turned off",
+      "modelIdTaken": "This model ID already belongs to “{{owner}}”. Remove it from that provider first.",
+      "modelOwnerUser": "a model added in WorkBuddy Code itself",
+      "presetModelsSkipped": "Models already owned by other providers were skipped: {{models}}."
     }
   },
   "workbuddy": {
@@ -4967,7 +4992,8 @@
       "mcode": "Installs with the official script, falls back to npm",
       "agy": "Installs with the official script",
       "copilot": "Installs with npm",
-      "omp": "Installs with the official script"
+      "omp": "Installs with the official script",
+      "codebuddy": "Installs with npm"
     },
     "officialDownload": "Official download",
     "manualInstallHint": "After downloading and installing, click “Check for updates” to detect the installation.",

@@ -50,6 +50,7 @@ pub fn prompt_file_path(app: &AppType) -> Result<PathBuf, AppError> {
         // 用户级说明是当前账号目录下的 MEMORY.md（MemoryCollector 以 <user_instructions> 注入，
         // 每次最多 4000 字）。目录随登录的账号变，没登录时是数据目录本身。
         AppType::WorkBuddy => crate::workbuddy_config::user_data_dir(),
+        AppType::CodeBuddy => crate::codebuddy_config::data_dir(),
         AppType::ClaudeDesktop => unreachable!("handled above"),
     };
 
@@ -67,6 +68,7 @@ pub fn prompt_file_path(app: &AppType) -> Result<PathBuf, AppError> {
         | AppType::Omp => "AGENTS.md",
         AppType::Copilot => "copilot-instructions.md",
         AppType::WorkBuddy => "MEMORY.md",
+        AppType::CodeBuddy => "CODEBUDDY.md",
         AppType::ClaudeDesktop => unreachable!("handled above"),
     };
 
@@ -99,6 +101,7 @@ fn get_base_dir_with_fallback(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::EnvVars;
 
     #[test]
     fn mcode_instructions_limit_counts_utf8_bytes() {
@@ -146,5 +149,15 @@ mod tests {
             path.file_name().and_then(|name| name.to_str()),
             Some("AGENTS.md")
         );
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn codebuddy_prompt_file_uses_codebuddy_config_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let config_dir = dir.path().join("codebuddy");
+        let _env = EnvVars::new().set("CODEBUDDY_CONFIG_DIR", &config_dir);
+        let path = prompt_file_path(&AppType::CodeBuddy).expect("CodeBuddy prompt path");
+        assert_eq!(path, config_dir.join("CODEBUDDY.md"));
     }
 }

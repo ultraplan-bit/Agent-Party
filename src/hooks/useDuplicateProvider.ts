@@ -168,9 +168,9 @@ export function useDuplicateProvider(
         );
         duplicatedProvider.addToLive = false;
       }
-    } else if (activeApp === "workbuddy") {
-      // WorkBuddy model IDs are unique across models.json, so a copy that kept
-      // the same models would collide; keep it out of the file until edited.
+    } else if (activeApp === "workbuddy" || activeApp === "codebuddy") {
+      // Model IDs are unique in either Agent's models.json. Keep the copy out
+      // of the file until its model list is edited.
       duplicatedProvider.providerKey = generateUniqueProviderCopyKey(
         provider.id,
         Object.keys(providers),

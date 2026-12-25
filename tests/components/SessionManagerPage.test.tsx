@@ -653,6 +653,7 @@ describe("SessionManagerPage", () => {
         omp: false,
         copilot: false,
         workbuddy: false,
+        codebuddy: false,
       },
     });
     renderPage("codex");

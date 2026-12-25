@@ -264,6 +264,7 @@ pub fn import_from_opencode(config: &mut MultiAppConfig) -> Result<usize, AppErr
                         copilot: false,
                         dsh: false,
                         workbuddy: false,
+                        codebuddy: false,
                         pi: false,
                         omp: false,
                     },

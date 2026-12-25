@@ -43,6 +43,7 @@ pub fn default_cli_binary(app: &AppType) -> Option<&'static str> {
         AppType::Omp => Some("omp"),
         AppType::Mcode => Some("mcode"),
         AppType::Dsh => Some("dsh"),
+        AppType::CodeBuddy => Some("codebuddy"),
         AppType::Hermes => Some("hermes"),
         AppType::OpenClaw => Some("openclaw"),
         AppType::ClaudeDesktop | AppType::WorkBuddy => None,

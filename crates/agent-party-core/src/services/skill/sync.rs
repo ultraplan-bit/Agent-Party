@@ -114,6 +114,7 @@ impl SkillService {
             AppType::Omp => "Oh My Pi",
             AppType::Copilot => "Copilot",
             AppType::WorkBuddy => "WorkBuddy",
+            AppType::CodeBuddy => "WorkBuddy Code",
         }
     }
 
@@ -128,6 +129,7 @@ impl SkillService {
                 | AppType::Omp
                 | AppType::Copilot
                 | AppType::WorkBuddy
+                | AppType::CodeBuddy
         )
     }
 
@@ -652,7 +654,7 @@ impl SkillService {
 
     /// 显式禁用 Skill 时从应用目录移除受管副本。
     ///
-    /// 对严格校验的原生应用（Pi/Mcode/Agy/Kimi/Dsh/Omp/Copilot/WorkBuddy）保持
+    /// 对严格校验的原生应用（Pi/Mcode/Agy/Kimi/Dsh/Omp/Copilot/WorkBuddy/CodeBuddy）保持
     /// 内容校验与失败返回；对常规受管应用（Claude/Codex/Gemini/GrokBuild/OpenCode/Hermes），
     /// 若 Copy 模式副本已偏离 SSOT（例如本地产生了 `.DS_Store` 或 `__pycache__`），
     /// 则保留本地目录并解除托管，避免用户被永久锁死在启用状态。
@@ -795,7 +797,7 @@ impl SkillService {
             .map(|skill| (skill.directory.to_lowercase(), skill))
             .collect();
 
-        // Unselected MCode, Agy, Kimi, Copilot and WorkBuddy directories may have been installed outside Agent Party.
+        // Unselected MCode, Agy, Kimi, Copilot, WorkBuddy and CodeBuddy directories may have been installed outside Agent Party.
         // Explicit disable/uninstall handles removal of managed deployments.
         if app_dir.exists()
             && !matches!(
@@ -806,6 +808,7 @@ impl SkillService {
                     | AppType::Dsh
                     | AppType::Copilot
                     | AppType::WorkBuddy
+                    | AppType::CodeBuddy
             )
         {
             for entry in fs::read_dir(&app_dir)? {

@@ -36,6 +36,7 @@ impl SkillService {
                         AppType::Dsh,
                         AppType::Copilot,
                         AppType::WorkBuddy,
+                        AppType::CodeBuddy,
                     ] {
                         if skill.apps.is_enabled_for(&app) {
                             let destination = Self::get_distinct_app_skills_dir(&ssot_dir, &app)?
@@ -134,6 +135,7 @@ impl SkillService {
                                 | AppType::OpenClaw
                                 | AppType::ClaudeDesktop
                                 | AppType::WorkBuddy
+                                | AppType::CodeBuddy
                                 | AppType::Mcode
                                 | AppType::Agy
                                 | AppType::Kimi

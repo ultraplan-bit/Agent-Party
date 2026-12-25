@@ -8,6 +8,7 @@ mod support;
 
 mod app_type_parse;
 mod copilot_commands;
+mod codebuddy_commands;
 mod deeplink_import;
 mod dsh_commands;
 mod golden;

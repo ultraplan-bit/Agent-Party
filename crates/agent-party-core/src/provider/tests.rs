@@ -260,6 +260,8 @@ fn unified_adapter_synthesizes_valid_configs_and_overlays_updates_for_all_agents
     let (_, copilot_binding) = decompose_for_app(&AppType::Copilot, &copilot);
     let workbuddy = compile_for_app(&unified, &AppType::WorkBuddy, None);
     let (_, workbuddy_binding) = decompose_for_app(&AppType::WorkBuddy, &workbuddy);
+    let codebuddy = compile_for_app(&unified, &AppType::CodeBuddy, None);
+    let (_, codebuddy_binding) = decompose_for_app(&AppType::CodeBuddy, &codebuddy);
 
     // 4. Updating base_url / api_key / protocol in UnifiedProvider propagates to ALL bindings
     unified.protocol = ProviderProtocol::OpenAiChat;
@@ -362,6 +364,12 @@ fn unified_adapter_synthesizes_valid_configs_and_overlays_updates_for_all_agents
         "https://v2.example.com/v1"
     );
     assert_eq!(workbuddy_v2.settings_config["apiKey"], "sk-updated");
+    let codebuddy_v2 = compile_for_app(&unified, &AppType::CodeBuddy, Some(&codebuddy_binding));
+    assert_eq!(
+        codebuddy_v2.settings_config["url"],
+        "https://v2.example.com/v1"
+    );
+    assert_eq!(codebuddy_v2.settings_config["apiKey"], "sk-updated");
 }
 
 #[test]
@@ -502,6 +510,37 @@ fn resolve_credentials_openclaw_camel_case() {
         (
             "https://api.deepseek.com".to_string(),
             "sk-openclaw".to_string()
+        )
+    );
+}
+
+#[test]
+fn resolve_credentials_codebuddy_uses_shared_or_per_model_fields() {
+    let shared = provider_with(json!({
+        "url": "https://api.example.com/v1/chat/completions",
+        "apiKey": "sk-codebuddy",
+        "models": [{ "id": "model-a" }]
+    }));
+    assert_eq!(
+        shared.resolve_usage_credentials(&AppType::CodeBuddy),
+        (
+            "https://api.example.com/v1".to_string(),
+            "sk-codebuddy".to_string()
+        )
+    );
+
+    let per_model = provider_with(json!({
+        "models": [{
+            "id": "model-b",
+            "url": "https://other.example.com/v1/chat/completions",
+            "apiKey": "sk-per-model"
+        }]
+    }));
+    assert_eq!(
+        per_model.resolve_usage_credentials(&AppType::CodeBuddy),
+        (
+            "https://other.example.com/v1".to_string(),
+            "sk-per-model".to_string()
         )
     );
 }

@@ -31,7 +31,7 @@ pub use agent_party_core::{
     kimi_session, launch, live, log_redaction, mcode_config, mcp, mode, model_capabilities,
     omp_config, openclaw_config, opencode_config, panic_hook, pi_config, prompt, prompt_files,
     provider, proxy, runtime, services, session_manager, settings, store, sync_utils, tool_runtime,
-    usage_events, usage_script, workbuddy_config,
+    usage_events, usage_script, workbuddy_config, codebuddy_config,
 };
 
 pub(crate) use log_redaction::url_for_log;

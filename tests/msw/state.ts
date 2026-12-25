@@ -84,6 +84,7 @@ const createDefaultProviders = (): ProvidersByApp => ({
   omp: {},
   copilot: {},
   workbuddy: {},
+  codebuddy: {},
 });
 
 const createDefaultCurrent = (): CurrentProviderState => ({
@@ -103,6 +104,7 @@ const createDefaultCurrent = (): CurrentProviderState => ({
   omp: "",
   copilot: "",
   workbuddy: "",
+  codebuddy: "",
 });
 
 let providers = createDefaultProviders();
@@ -203,6 +205,7 @@ export interface WorkBuddyModelOwnerFixture {
   owner: string | null;
 }
 let workbuddyModelOwnersState: WorkBuddyModelOwnerFixture[] = [];
+let codebuddyModelOwnersState: WorkBuddyModelOwnerFixture[] = [];
 
 export const getWorkBuddyModelOwners = () =>
   deepClone(workbuddyModelOwnersState);
@@ -211,6 +214,15 @@ export const setWorkBuddyModelOwners = (
   owners: WorkBuddyModelOwnerFixture[],
 ) => {
   workbuddyModelOwnersState = deepClone(owners);
+};
+
+export const getCodeBuddyModelOwners = () =>
+  deepClone(codebuddyModelOwnersState);
+
+export const setCodeBuddyModelOwners = (
+  owners: WorkBuddyModelOwnerFixture[],
+) => {
+  codebuddyModelOwnersState = deepClone(owners);
 };
 
 export const listCustomIcons = () => deepClone(customIconsState);
@@ -248,6 +260,7 @@ export const resetProviderState = () => {
   pendingDeepLink = null;
   customIconsState = [];
   workbuddyModelOwnersState = [];
+  codebuddyModelOwnersState = [];
   providers = createDefaultProviders();
   current = createDefaultCurrent();
   liveProviderIds = {

@@ -1321,7 +1321,8 @@
     "agy": "Antigravity",
     "omp": "Oh My Pi",
     "copilot": "Copilot CLI",
-    "workbuddy": "WorkBuddy"
+    "workbuddy": "WorkBuddy",
+    "codebuddy": "WorkBuddy Code"
   },
   "mcode": {
     "empty": {
@@ -4798,7 +4799,8 @@
       "mcode": "Resmi komut dosyasıyla yüklenir, npm'ye geri döner",
       "agy": "Resmî kurulum betiğiyle yüklenir",
       "omp": "Resmi komut dosyasıyla yüklenir",
-      "copilot": "npm ile kurulur"
+      "copilot": "npm ile kurulur",
+      "codebuddy": "npm ile kurulur"
     },
     "workbuddyHelp": "WorkBuddy bir masaüstü uygulamasıdır; buradan kurulamaz veya yükseltilemez, kendini günceller. Agent Party ona yapılandırma dosyası (~/.workbuddy/models.json) üzerinden bağlanır.",
     "officialDownload": "Resmî siteden indir",

@@ -58,6 +58,50 @@ fn npm_uninstall_uses_verified_package_and_exact_prefix() {
 }
 
 #[test]
+fn codebuddy_npm_uninstall_uses_its_verified_package_name() {
+    let temp = tempfile::tempdir().unwrap();
+    let prefix = temp.path().join("custom npm prefix");
+    let modules = prefix.join(if cfg!(target_os = "windows") {
+        "node_modules"
+    } else {
+        "lib/node_modules"
+    });
+    let package = modules.join("@tencent-ai/codebuddy-code");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(
+        package.join("package.json"),
+        r#"{"name":"@tencent-ai/codebuddy-code"}"#,
+    )
+    .unwrap();
+    let executable = package.join("bin/codebuddy");
+    std::fs::create_dir_all(executable.parent().unwrap()).unwrap();
+    std::fs::write(&executable, "#!/bin/sh\n").unwrap();
+    let entry = prefix.join(if cfg!(target_os = "windows") {
+        "codebuddy.cmd"
+    } else {
+        "bin/codebuddy"
+    });
+    std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
+    std::fs::write(
+        &entry,
+        r#"node "%dp0%\node_modules\@tencent-ai\codebuddy-code\bin\codebuddy""#,
+    )
+    .unwrap();
+    write_fixture_npm(&entry);
+    let inst = ToolInstallation {
+        real: if cfg!(target_os = "windows") {
+            std::fs::canonicalize(&entry).unwrap()
+        } else {
+            std::fs::canonicalize(&executable).unwrap()
+        },
+        ..installation(&entry)
+    };
+    let command = package_uninstall_command("codebuddy", &inst).unwrap().unwrap();
+    assert!(command.contains("uninstall -g --prefix"));
+    assert!(command.ends_with("@tencent-ai/codebuddy-code"));
+}
+
+#[test]
 fn dsh_npm_uninstall_targets_the_verified_prefix_and_preserves_user_data() {
     let temp = tempfile::tempdir().unwrap();
     let prefix = temp.path().join("custom npm prefix");

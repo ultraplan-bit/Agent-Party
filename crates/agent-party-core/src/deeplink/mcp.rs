@@ -331,6 +331,7 @@ pub(crate) fn parse_mcp_apps(apps_str: &str) -> Result<McpApps, AppError> {
         copilot: false,
         dsh: false,
         workbuddy: false,
+        codebuddy: false,
         pi: false,
         omp: false,
     };
@@ -353,6 +354,7 @@ pub(crate) fn parse_mcp_apps(apps_str: &str) -> Result<McpApps, AppError> {
             "copilot" => apps.copilot = true,
             "dsh" => apps.dsh = true,
             "workbuddy" | "work-buddy" => apps.workbuddy = true,
+            "codebuddy" => apps.codebuddy = true,
             "pi" => apps.pi = true,
             "omp" => apps.omp = true,
             other => {
@@ -396,6 +398,7 @@ mod tests {
             grokbuild: true,
             opencode: true,
             hermes: true,
+            codebuddy: true,
             ..McpApps::default()
         };
         let merged = merge_mcp_apps(&existing, &target);
@@ -406,6 +409,7 @@ mod tests {
         assert!(merged.grokbuild);
         assert!(merged.opencode);
         assert!(merged.hermes);
+        assert!(merged.codebuddy);
     }
 
     #[test]

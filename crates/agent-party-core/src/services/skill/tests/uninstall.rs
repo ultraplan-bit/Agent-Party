@@ -42,6 +42,7 @@ fn mcode_and_kimi_uninstall_keep_modified_copy_and_record_until_cleanup_succeeds
         AppType::Kimi,
         AppType::Dsh,
         AppType::WorkBuddy,
+        AppType::CodeBuddy,
     ] {
         let temp = tempdir().unwrap();
         let _home = TestHomeGuard::set(temp.path());

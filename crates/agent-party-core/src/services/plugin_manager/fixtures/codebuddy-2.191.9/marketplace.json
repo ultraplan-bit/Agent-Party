@@ -1,0 +1,12 @@
+{
+  "name": "team-tools",
+  "plugins": [
+    {
+      "name": "review-helper",
+      "source": "https://example.test/review-helper.git",
+      "description": "Review code changes",
+      "version": "1.0.0",
+      "keywords": ["review", "quality"]
+    }
+  ]
+}

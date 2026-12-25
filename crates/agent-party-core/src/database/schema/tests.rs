@@ -37,23 +37,29 @@ fn usage_logs_require_a_current_data_source() -> Result<(), AppError> {
 }
 
 #[test]
-fn workbuddy_fresh_install_has_columns_and_persists_flags_independently() -> Result<(), AppError> {
+fn agent_specific_fresh_install_persists_mcp_and_skill_flags_independently() -> Result<(), AppError> {
     let db = Database::memory()?;
     {
         let conn = db.conn.lock().unwrap();
         for table in ["mcp_servers", "skills"] {
             assert!(Database::has_column(&conn, table, "enabled_workbuddy")?);
+            assert!(Database::has_column(&conn, table, "enabled_codebuddy")?);
             assert!(Database::has_column(&conn, table, "enabled_dsh")?);
         }
         assert!(Database::has_column(&conn, "mcp_servers", "enabled_omp")?);
     }
-    let server = serde_json::from_value(serde_json::json!({"id":"m", "name":"m", "server":{"command":"echo"}, "apps":{"workbuddy":true,"dsh":true,"omp":true,"kimi":true}})).unwrap();
+    let server = serde_json::from_value(serde_json::json!({"id":"m", "name":"m", "server":{"command":"echo"}, "apps":{"workbuddy":true,"codebuddy":true,"dsh":true,"omp":true,"kimi":true}})).unwrap();
     db.save_mcp_server(&server)?;
     let saved = db.get_all_mcp_servers()?;
     assert!(saved["m"].apps.workbuddy && saved["m"].apps.dsh && saved["m"].apps.omp);
+    assert!(saved["m"].apps.codebuddy);
+    db.update_mcp_server_app_enabled("m", &crate::app_config::AppType::CodeBuddy, false)?;
+    assert!(!db.get_all_mcp_servers()?["m"].apps.codebuddy);
+    db.update_mcp_server_app_enabled("m", &crate::app_config::AppType::CodeBuddy, true)?;
     db.update_mcp_server_app_enabled("m", &crate::app_config::AppType::WorkBuddy, false)?;
     let saved = db.get_all_mcp_servers()?;
     assert!(!saved["m"].apps.workbuddy);
+    assert!(saved["m"].apps.codebuddy);
     assert!(saved["m"].apps.dsh);
     assert!(saved["m"].apps.omp);
     assert!(saved["m"].apps.kimi);
@@ -63,25 +69,28 @@ fn workbuddy_fresh_install_has_columns_and_persists_flags_independently() -> Res
     let saved = db.get_all_mcp_servers()?;
     assert!(
         saved["m"].apps.workbuddy
+            && saved["m"].apps.codebuddy
             && !saved["m"].apps.dsh
             && !saved["m"].apps.omp
             && saved["m"].apps.kimi
     );
-    let skill = serde_json::from_value(serde_json::json!({"id":"s", "name":"s", "description":"", "directory":"s", "apps":{"workbuddy":true,"dsh":true,"claude":true}, "installedAt":0})).unwrap();
+    let skill = serde_json::from_value(serde_json::json!({"id":"s", "name":"s", "description":"", "directory":"s", "apps":{"workbuddy":true,"codebuddy":true,"dsh":true,"claude":true}, "installedAt":0})).unwrap();
     db.save_skill(&skill)?;
     let saved = db.get_installed_skill("s")?.unwrap();
-    assert!(saved.apps.workbuddy && saved.apps.dsh && saved.apps.claude);
+    assert!(saved.apps.workbuddy && saved.apps.codebuddy && saved.apps.dsh && saved.apps.claude);
     let mut apps = saved.apps.clone();
     apps.workbuddy = false;
+    apps.codebuddy = false;
     db.update_skill_apps("s", &apps)?;
     let saved = &db.get_all_installed_skills()?["s"];
-    assert!(!saved.apps.workbuddy && saved.apps.dsh && saved.apps.claude);
+    assert!(!saved.apps.workbuddy && !saved.apps.codebuddy && saved.apps.dsh && saved.apps.claude);
     let mut apps = saved.apps.clone();
     apps.dsh = false;
     apps.workbuddy = true;
+    apps.codebuddy = true;
     db.update_skill_apps("s", &apps)?;
     let saved = &db.get_all_installed_skills()?["s"];
-    assert!(saved.apps.workbuddy && !saved.apps.dsh && saved.apps.claude);
+    assert!(saved.apps.workbuddy && saved.apps.codebuddy && !saved.apps.dsh && saved.apps.claude);
     Ok(())
 }
 

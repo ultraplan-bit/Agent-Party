@@ -55,6 +55,8 @@ pub struct VisibleApps {
     pub copilot: bool,
     #[serde(default = "default_true")]
     pub workbuddy: bool,
+    #[serde(default = "default_true")]
+    pub codebuddy: bool,
 }
 
 impl Default for VisibleApps {
@@ -76,6 +78,7 @@ impl Default for VisibleApps {
             omp: true,
             copilot: true,
             workbuddy: true,
+            codebuddy: true,
         }
     }
 }
@@ -100,6 +103,7 @@ impl VisibleApps {
             AppType::Omp => self.omp,
             AppType::Copilot => self.copilot,
             AppType::WorkBuddy => self.workbuddy,
+            AppType::CodeBuddy => self.codebuddy,
         }
     }
 }

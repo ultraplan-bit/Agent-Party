@@ -8,14 +8,14 @@ use super::discovery::{
     claude_npm_placeholder_binary, claude_npm_placeholder_diagnostic,
     locate_default_tool_with_native_preference, resolve_path_default,
 };
+#[cfg(target_os = "windows")]
+use super::environment::effective_path_string;
+use super::environment::tool_env_type_and_wsl_distro;
 #[cfg(not(target_os = "windows"))]
 use super::environment::{
     cached_login_shell_path, effective_path_os, install_probe_base_path,
     prepend_search_dir_to_path, scrub_appimage_env,
 };
-#[cfg(target_os = "windows")]
-use super::environment::effective_path_string;
-use super::environment::tool_env_type_and_wsl_distro;
 use super::output::decode_command_output;
 use super::output::last_lines;
 #[cfg(not(target_os = "windows"))]
@@ -23,7 +23,9 @@ use super::process::isolate_child_process_group;
 use super::process::wait_child_output;
 use super::process::CommandDeadline;
 #[cfg(target_os = "windows")]
+#[cfg(target_os = "windows")]
 use super::registry::known_tool;
+use super::registry::tool_spec;
 use super::search_paths::build_tool_search_paths;
 use super::shell::default_flag_for_shell;
 use super::shell::is_valid_shell;
@@ -183,14 +185,13 @@ pub(super) fn scan_cli_version_in(tool: &str, search_paths: &[std::path::PathBuf
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped());
                 isolate_child_process_group(&mut cmd);
-                cmd.spawn()
-                    .and_then(|child| {
-                        wait_child_output(
-                            child,
-                            CommandDeadline::from_timeout(Some(INSTALL_PROBE_TIMEOUT)),
-                        )
-                        .map_err(std::io::Error::other)
-                    })
+                cmd.spawn().and_then(|child| {
+                    wait_child_output(
+                        child,
+                        CommandDeadline::from_timeout(Some(INSTALL_PROBE_TIMEOUT)),
+                    )
+                    .map_err(std::io::Error::other)
+                })
             };
 
             let out = match output {
@@ -354,7 +355,22 @@ const VERSION_PROBE_SENTINEL: &str = "__AGENTPARTY_VERSION__";
 /// 版本探测交给用户 shell 执行的命令：先打哨兵，再跑 `--version`。
 /// 不含单引号，可以直接嵌进外层 `'...'`。
 pub(super) fn version_probe_payload(tool: &str) -> String {
-    format!("echo {VERSION_PROBE_SENTINEL}; {tool} --version")
+    let command = if tool == "codebuddy" {
+        let names = tool_spec(tool).binary_names();
+        names
+            .iter()
+            .enumerate()
+            .map(|(index, name)| {
+                let branch = if index == 0 { "if" } else { "elif" };
+                format!("{branch} command -v {name} >/dev/null 2>&1; then {name} --version")
+            })
+            .collect::<Vec<_>>()
+            .join("; ")
+            + "; else exit 127; fi"
+    } else {
+        format!("{tool} --version")
+    };
+    format!("echo {VERSION_PROBE_SENTINEL}; {command}")
 }
 
 /// 取哨兵**最后一次**出现之后的输出。

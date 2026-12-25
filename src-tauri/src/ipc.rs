@@ -53,6 +53,7 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::ensure_claude_desktop_official_provider,
         commands::ensure_grokbuild_official_provider,
         commands::workbuddy_model_owners,
+        commands::get_codebuddy_provider_model_owners,
         commands::get_config_status,
         commands::get_config_dir,
         commands::open_config_folder,

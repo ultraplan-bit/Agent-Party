@@ -553,6 +553,7 @@ command = "say"
                 copilot: false,
                 dsh: false,
                 workbuddy: false,
+                codebuddy: false,
                 pi: false,
                 omp: false,
             },

@@ -38,6 +38,51 @@ fn grok_lifecycle_metadata_is_consistent() {
 }
 
 #[test]
+fn codebuddy_lifecycle_uses_the_official_npm_package_and_aliases() {
+    let spec = tool_spec("codebuddy");
+    assert_eq!(spec.display_name, "WorkBuddy Code");
+    assert_eq!(spec.npm_package, Some("@tencent-ai/codebuddy-code"));
+    assert_eq!(
+        spec.binary_names(),
+        vec!["codebuddy", "cbc", "codebuddy-code"]
+    );
+    assert_eq!(
+        spec.npm_install_command().as_deref(),
+        Some("npm i -g @tencent-ai/codebuddy-code@latest")
+    );
+    assert_eq!(spec.official_update_args, None);
+    let pnpm = build_tool_lifecycle_command_with_options(
+        &["codebuddy"],
+        ToolLifecycleAction::Install,
+        None,
+        None,
+        Some(ToolInstallMethod::Pnpm),
+    )
+    .unwrap();
+    assert!(pnpm.contains("pnpm add -g @tencent-ai/codebuddy-code@latest"));
+    let bun = build_tool_lifecycle_command_with_options(
+        &["codebuddy"],
+        ToolLifecycleAction::Install,
+        None,
+        None,
+        Some(ToolInstallMethod::Bun),
+    )
+    .unwrap();
+    assert!(bun.contains("bun add -g @tencent-ai/codebuddy-code@latest"));
+    for shell in [
+        LifecycleCommandShell::Posix,
+        LifecycleCommandShell::WindowsBatch,
+    ] {
+        for action in [ToolLifecycleAction::Install, ToolLifecycleAction::Update] {
+            assert_eq!(
+                tool_action_shell_command_for_shell("codebuddy", action, shell),
+                spec.npm_install_command()
+            );
+        }
+    }
+}
+
+#[test]
 fn dsh_lifecycle_uses_npm_and_keeps_engine_checks_for_anchored_updates() {
     let expected = "npm i -g @deepseek-ai/dsh@latest --engine-strict";
     assert_eq!(posix_install_command_for("dsh"), expected);

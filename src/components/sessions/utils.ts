@@ -23,6 +23,7 @@ export const SESSION_APP_IDS = [
   "agy",
   "copilot",
   "workbuddy",
+  "codebuddy",
 ] as const satisfies readonly AppId[];
 
 export type SessionAppId = (typeof SESSION_APP_IDS)[number];
@@ -48,6 +49,7 @@ export const SESSION_SOURCE_PATHS: Record<SessionAppId, string[]> = {
   kimi: ["~/.kimi-code/sessions"],
   dsh: ["~/.dsh/sessions/<project>/<session>/session.v*.jsonl[.zstd]"],
   workbuddy: ["~/.workbuddy/projects"],
+  codebuddy: ["~/.codebuddy/projects"],
   agy: [
     "~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/logs",
     "~/.gemini/antigravity/brain/<conversation>/.system_generated/logs",
@@ -63,6 +65,7 @@ const NATIVE_DELETE_HINT_KEYS: Record<string, string> = {
   dsh: "dsh.deleteSessionHint",
   copilot: "sessionManager.copilotDeleteHint",
   workbuddy: "workbuddy.deleteSessionHint",
+  codebuddy: "codebuddy.deleteSessionHint",
 };
 
 /** Antigravity 只有 CLI 的会话能在这里删（后端连索引一起清）；IDE（`antigravity/brain`）

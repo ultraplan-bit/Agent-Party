@@ -1319,6 +1319,7 @@
     "pi": "Pi",
     "mcode": "MiniMax Code",
     "workbuddy": "WorkBuddy",
+    "codebuddy": "WorkBuddy Code",
     "agy": "Antigravity",
     "copilot": "Copilot CLI",
     "omp": "Oh My Pi"
@@ -4870,7 +4871,8 @@
       "mcode": "公式インストールスクリプトで入れ、失敗したら npm を使います",
       "agy": "公式インストールスクリプトでインストール",
       "copilot": "npm でインストール",
-      "omp": "公式インストールスクリプトでインストール"
+      "omp": "公式インストールスクリプトでインストール",
+      "codebuddy": "npm でインストール"
     },
     "officialDownload": "公式サイトでダウンロード",
     "manualInstallHint": "ダウンロードしてインストールした後、「更新を確認」でインストール状態を再確認してください。",

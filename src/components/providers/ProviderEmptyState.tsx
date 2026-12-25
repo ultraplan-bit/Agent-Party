@@ -12,6 +12,7 @@ import { geminiProviderPresets } from "@/config/geminiProviderPresets";
 import { opencodeProviderPresets } from "@/config/opencodeProviderPresets";
 import { openclawProviderPresets } from "@/config/openclawProviderPresets";
 import { hermesProviderPresets } from "@/config/hermesProviderPresets";
+import { codebuddyProviderPresets } from "@/config/codebuddyProviderPresets";
 
 interface QuickPresetCard {
   id: string;
@@ -93,6 +94,8 @@ function getQuickStartPresets(appId: AppId): QuickPresetCard[] {
       return mapList("openclaw", openclawProviderPresets);
     case "hermes":
       return mapList("hermes", hermesProviderPresets);
+    case "codebuddy":
+      return mapList("codebuddy", codebuddyProviderPresets);
     default:
       return [];
   }
@@ -123,7 +126,8 @@ export function ProviderEmptyState({
     appId === "mcode" ||
     appId === "kimi" ||
     appId === "omp" ||
-    appId === "workbuddy"
+    appId === "workbuddy" ||
+    appId === "codebuddy"
       ? appId
       : appId === "dsh"
         ? "dsh"

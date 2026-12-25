@@ -10,6 +10,7 @@ import {
   getSessionMessages,
   getProviders,
   getWorkBuddyModelOwners,
+  getCodeBuddyModelOwners,
   listProviders,
   listSessions,
   searchSessionContent,
@@ -65,6 +66,9 @@ export const handlers = [
 
   http.post(`${TAURI_ENDPOINT}/workbuddy_model_owners`, () =>
     success(getWorkBuddyModelOwners()),
+  ),
+  http.post(`${TAURI_ENDPOINT}/get_codebuddy_provider_model_owners`, () =>
+    success(getCodeBuddyModelOwners()),
   ),
 
   http.post(`${TAURI_ENDPOINT}/get_current_provider`, async ({ request }) => {

@@ -552,7 +552,12 @@ fn extract_default_model(app: &AppType, provider: &Provider) -> Option<String> {
                 })
             })
             .filter(|m| !m.is_empty()),
-        AppType::OpenClaw | AppType::Pi | AppType::Omp | AppType::Copilot | AppType::WorkBuddy => {
+        AppType::OpenClaw
+        | AppType::Pi
+        | AppType::Omp
+        | AppType::Copilot
+        | AppType::WorkBuddy
+        | AppType::CodeBuddy => {
             first_array_model_id(s.get("models"))
         }
         AppType::Hermes => s
@@ -1150,6 +1155,20 @@ fn overlay_connection_into_app_config(
                 }
             }
         }
+        AppType::CodeBuddy => {
+            if unified.protocol != ProviderProtocol::Official {
+                if let Some(root) = cfg.as_object_mut() {
+                    if !base_url.is_empty() {
+                        root.insert("url".to_string(), Value::String(base_url.to_string()));
+                    }
+                    if let Some(secret) = secret {
+                        if !secret.is_empty() || root.contains_key("apiKey") {
+                            root.insert("apiKey".to_string(), Value::String(secret.to_string()));
+                        }
+                    }
+                }
+            }
+        }
     }
     cfg
 }
@@ -1386,6 +1405,11 @@ pub fn synthesize_app_config(unified: &UnifiedProvider, app: &AppType) -> Value 
             })
         }
         AppType::WorkBuddy => json!({
+            "url": base_url,
+            "apiKey": secret,
+            "models": []
+        }),
+        AppType::CodeBuddy => json!({
             "url": base_url,
             "apiKey": secret,
             "models": []

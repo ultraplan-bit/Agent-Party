@@ -114,6 +114,7 @@ fn cli_env_turns_off_rust_backtraces() {
         PluginApp::Pi,
         PluginApp::Omp,
         PluginApp::Copilot,
+        PluginApp::CodeBuddy,
         PluginApp::Agy,
     ] {
         let (env, _) = cli_context(app);
@@ -167,6 +168,7 @@ fn cli_context_does_not_create_app_dirs() {
         PluginApp::Pi,
         PluginApp::Omp,
         PluginApp::Copilot,
+        PluginApp::CodeBuddy,
         PluginApp::Agy,
     ] {
         let (_, dir) = cli_context(app);

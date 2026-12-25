@@ -30,16 +30,40 @@ use std::{
     path::Path,
 };
 
-const DATA_SOURCE: &str = "workbuddy_session";
 /// 游标键前缀。改了「哪些记录算请求」时递增，让已同步过的文件从头重读；
 /// 已入库的请求由 `session_usage_dedup` 回执挡住，只补新认出的。
 const CURSOR_PREFIX: &str = "workbuddy:v2:";
 
-pub fn sync_workbuddy_usage(db: &Database) -> Result<SessionSyncResult, AppError> {
-    sync_projects(db, &workbuddy::projects_dir())
+pub(crate) struct UsageSource {
+    pub app: &'static str,
+    pub display_name: &'static str,
+    pub data_source: &'static str,
+    pub provider_id: &'static str,
+    pub cursor_prefix: &'static str,
 }
 
+const WORKBUDDY: UsageSource = UsageSource {
+    app: "workbuddy",
+    display_name: "WorkBuddy",
+    data_source: "workbuddy_session",
+    provider_id: "_workbuddy_session",
+    cursor_prefix: CURSOR_PREFIX,
+};
+
+pub fn sync_workbuddy_usage(db: &Database) -> Result<SessionSyncResult, AppError> {
+    sync_projects_for(db, &workbuddy::projects_dir(), &WORKBUDDY)
+}
+
+#[cfg(test)]
 fn sync_projects(db: &Database, projects: &Path) -> Result<SessionSyncResult, AppError> {
+    sync_projects_for(db, projects, &WORKBUDDY)
+}
+
+pub(crate) fn sync_projects_for(
+    db: &Database,
+    projects: &Path,
+    source: &UsageSource,
+) -> Result<SessionSyncResult, AppError> {
     let mut result = SessionSyncResult::default();
     let files = workbuddy::usage_files(projects);
     if files.is_empty() {
@@ -51,7 +75,7 @@ fn sync_projects(db: &Database, projects: &Path) -> Result<SessionSyncResult, Ap
             continue;
         };
         let modified = metadata_modified_nanos(&meta);
-        let key = format!("{CURSOR_PREFIX}{}", path.to_string_lossy());
+        let key = format!("{}{}", source.cursor_prefix, path.to_string_lossy());
         let cursor = cursors.get(&key);
         if cursor
             .is_some_and(|c| c.last_modified == modified && c.last_line_offset == meta.len() as i64)
@@ -62,11 +86,21 @@ fn sync_projects(db: &Database, projects: &Path) -> Result<SessionSyncResult, Ap
             .map(|c| c.last_line_offset)
             .filter(|offset| *offset >= 0 && *offset <= meta.len() as i64)
             .unwrap_or(0);
-        match sync_file(db, &path, parent_session.as_deref(), &key, modified, offset) {
+        match sync_file(
+            db,
+            &path,
+            parent_session.as_deref(),
+            &key,
+            modified,
+            offset,
+            source,
+        ) {
             Ok(part) => result.merge(part),
-            Err(error) => result
-                .errors
-                .push(format!("WorkBuddy session {}: {error}", path.display())),
+            Err(error) => result.errors.push(format!(
+                "{} session {}: {error}",
+                source.display_name,
+                path.display()
+            )),
         }
     }
     Ok(result)
@@ -81,7 +115,7 @@ struct Entry {
 }
 
 /// `parent_session`：子代理文件所属的父会话；记录里的 `sessionId` 是子代理自己的。
-fn entry(record: &Value, parent_session: Option<&str>) -> Option<Entry> {
+fn entry(record: &Value, parent_session: Option<&str>, app: &str) -> Option<Entry> {
     let usage = workbuddy::assistant_usage(record)?;
     if usage.is_empty() {
         return None;
@@ -95,7 +129,7 @@ fn entry(record: &Value, parent_session: Option<&str>) -> Option<Entry> {
     let model = usage.model.clone().unwrap_or_else(|| "unknown".into());
     let clamp = |n: u64| n.min(u32::MAX as u64) as u32;
     Some(Entry {
-        request_id: format!("workbuddy:{session_id}:{id}"),
+        request_id: format!("{app}:{session_id}:{id}"),
         session_id,
         usage: TokenUsage {
             input_tokens: clamp(usage.fresh_input),
@@ -117,6 +151,7 @@ fn sync_file(
     key: &str,
     modified: i64,
     offset: i64,
+    source: &UsageSource,
 ) -> Result<SessionSyncResult, AppError> {
     let mut file = fs::File::open(path).map_err(|error| AppError::io(path, error))?;
     file.seek(SeekFrom::Start(offset as u64))
@@ -138,7 +173,7 @@ fn sync_file(
         if let Some(entry) = serde_json::from_slice::<Value>(&buffer)
             .ok()
             .as_ref()
-            .and_then(|record| entry(record, parent_session))
+            .and_then(|record| entry(record, parent_session, source.app))
         {
             entries.push(entry);
         }
@@ -153,7 +188,7 @@ fn sync_file(
     for entry in entries {
         if tx.execute(
             "INSERT OR IGNORE INTO session_usage_dedup (data_source, request_id, semantic_id, has_entry_id) VALUES (?1, ?2, ?2, 1)",
-            [DATA_SOURCE, &entry.request_id],
+            [source.data_source, &entry.request_id],
         )? == 0
         {
             result.skipped += 1;
@@ -161,7 +196,7 @@ fn sync_file(
         }
         let usage = &entry.usage;
         let amounts = cost_columns(
-            "workbuddy",
+            source.app,
             usage,
             find_model_pricing(&tx, &entry.model).as_ref(),
             Decimal::ONE,
@@ -171,7 +206,7 @@ fn sync_file(
                 request_id, provider_id, app_type, model, request_model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
                 input_cost_usd, output_cost_usd, cache_read_cost_usd, cache_creation_cost_usd, total_cost_usd,
                 latency_ms, status_code, session_id, provider_type, is_streaming, cost_multiplier, created_at, data_source, input_token_semantics
-            ) VALUES (?1, '_workbuddy_session', 'workbuddy', ?2, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0, 200, ?12, ?13, 1, '1', ?14, ?13, ?15)",
+            ) VALUES (?1, ?16, ?17, ?2, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0, 200, ?12, ?13, 1, '1', ?14, ?13, ?15)",
             rusqlite::params![
                 entry.request_id,
                 entry.model,
@@ -185,9 +220,11 @@ fn sync_file(
                 amounts[3],
                 amounts[4],
                 entry.session_id,
-                DATA_SOURCE,
+                source.data_source,
                 entry.created_ms / 1000,
                 INPUT_TOKEN_SEMANTICS_FRESH,
+                source.provider_id,
+                source.app,
             ],
         )?;
         result.imported += 1;
@@ -352,7 +389,7 @@ mod tests {
             let conn = db.conn.lock().unwrap();
             conn.execute(
                 "INSERT INTO session_usage_dedup (data_source, request_id, semantic_id, has_entry_id) VALUES (?1, 'workbuddy:s1:a1', 'workbuddy:s1:a1', 1)",
-                [DATA_SOURCE],
+                [WORKBUDDY.data_source],
             )
             .unwrap();
             let meta = fs::metadata(&path).unwrap();

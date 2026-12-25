@@ -32,6 +32,7 @@ fn commits_with_db(app: &AppType) -> bool {
             | AppType::Omp
             | AppType::Copilot
             | AppType::WorkBuddy
+            | AppType::CodeBuddy
     )
 }
 
@@ -105,15 +106,26 @@ impl McpService {
                 save_with_omp()
             }
         };
+        let save_with_codebuddy = || {
+            if server.apps.codebuddy || prev_apps.codebuddy {
+                mcp::codebuddy::sync_and_commit(
+                    &server.id,
+                    server.apps.codebuddy.then_some(&server.server),
+                    save_with_workbuddy,
+                )
+            } else {
+                save_with_workbuddy()
+            }
+        };
         let save_with_dsh = || {
             if server.apps.dsh || prev_apps.dsh {
                 mcp::dsh::sync_and_commit(
                     &server.id,
                     server.apps.dsh.then_some(&server.server),
-                    save_with_workbuddy,
+                    save_with_codebuddy,
                 )
             } else {
-                save_with_workbuddy()
+                save_with_codebuddy()
             }
         };
         let save_with_kimi = || {
@@ -208,11 +220,18 @@ impl McpService {
                     delete_with_copilot()
                 }
             };
-            let delete_with_dsh = || {
-                if server.apps.dsh {
-                    mcp::dsh::sync_and_commit(id, None, delete_with_workbuddy)
+            let delete_with_codebuddy = || {
+                if server.apps.codebuddy {
+                    mcp::codebuddy::sync_and_commit(id, None, delete_with_workbuddy)
                 } else {
                     delete_with_workbuddy()
+                }
+            };
+            let delete_with_dsh = || {
+                if server.apps.dsh {
+                    mcp::dsh::sync_and_commit(id, None, delete_with_codebuddy)
+                } else {
+                    delete_with_codebuddy()
                 }
             };
             let delete_with_kimi = || {
@@ -326,6 +345,8 @@ impl McpService {
                     mcp::copilot::sync_and_commit(server_id, spec, commit)?;
                 } else if app == AppType::WorkBuddy {
                     mcp::workbuddy::sync_and_commit(server_id, spec, commit)?;
+                } else if app == AppType::CodeBuddy {
+                    mcp::codebuddy::sync_and_commit(server_id, spec, commit)?;
                 } else if app == AppType::Mcode {
                     mcp::mcode::sync_and_commit(server_id, spec, commit)?;
                 } else if app == AppType::Omp {
@@ -411,6 +432,7 @@ impl McpService {
             AppType::Agy => mcp::agy::sync(&server.id, Some(&server.server))?,
             AppType::Omp => mcp::sync_single_server_to_omp(&server.id, &server.server)?,
             AppType::WorkBuddy => mcp::workbuddy::sync(&server.id, Some(&server.server))?,
+            AppType::CodeBuddy => mcp::codebuddy::sync(&server.id, Some(&server.server))?,
         }
         Ok(())
     }
@@ -456,6 +478,7 @@ impl McpService {
             AppType::Agy => mcp::agy::sync(id, None)?,
             AppType::Omp => mcp::remove_server_from_omp(id)?,
             AppType::WorkBuddy => mcp::workbuddy::sync(id, None)?,
+            AppType::CodeBuddy => mcp::codebuddy::sync(id, None)?,
         }
         Ok(())
     }
@@ -603,6 +626,7 @@ impl McpService {
             AppType::Kimi => return mcp::kimi::import(state),
             AppType::Dsh => return mcp::dsh::import(state),
             AppType::WorkBuddy => return mcp::workbuddy::import(state),
+            AppType::CodeBuddy => return mcp::codebuddy::import(state),
             AppType::Agy => return mcp::agy::import(state),
             AppType::Pi => return mcp::pi::import(state),
             AppType::Omp => return mcp::omp::import(state),

@@ -59,6 +59,7 @@ pub const BUILTIN_CLIENT_SLOTS: &[&str] = &[
     "dsh",
     "copilot",
     "workbuddy",
+    "codebuddy",
     "agy",
 ];
 
@@ -952,6 +953,7 @@ impl ResidentCpaManager {
             crate::app_config::AppType::Dsh => "dsh",
             crate::app_config::AppType::Copilot => "copilot",
             crate::app_config::AppType::WorkBuddy => "workbuddy",
+            crate::app_config::AppType::CodeBuddy => "codebuddy",
             crate::app_config::AppType::Agy => "agy",
         }
     }

@@ -8,6 +8,7 @@ use super::process::wait_child_output;
 use super::process::CommandDeadline;
 #[cfg(not(target_os = "windows"))]
 use super::process::{isolate_child_process_group, CommandDeadline};
+use super::registry::tool_spec;
 use super::search_paths::{build_tool_search_paths, is_agent_party_prompt_shim_dir};
 #[cfg(target_os = "windows")]
 use super::shell::win_quote_path_for_batch;
@@ -65,23 +66,47 @@ pub fn shadowed_by_pathext_sibling(path: &Path, pathext: Option<&str>) -> bool {
 }
 
 pub fn tool_executable_candidates(tool: &str, dir: &Path) -> Vec<std::path::PathBuf> {
+    let names = tool_spec(tool).binary_names();
     #[cfg(target_os = "windows")]
     {
-        let extensionless = dir.join(tool);
-        let exe = dir.join(format!("{tool}.exe"));
-        let mut candidates = vec![dir.join(format!("{tool}.cmd"))];
-        if let Some(exe) = windows_preferred_tool_executable(tool, &exe) {
-            candidates.push(exe);
+        if tool == "codebuddy" {
+            // npm creates one Windows shim per `bin` alias. All aliases resolve to
+            // the same package, so expose only the highest-precedence existing
+            // alias from each directory instead of showing three install rows.
+            for name in &names {
+                let extensionless = dir.join(name);
+                let exe = dir.join(format!("{name}.exe"));
+                let mut existing = vec![dir.join(format!("{name}.cmd"))];
+                if let Some(exe) = windows_preferred_tool_executable(name, &exe) {
+                    existing.push(exe);
+                }
+                if windows_runnable_sibling_for_extensionless_tool(&extensionless).is_none() {
+                    existing.push(extensionless);
+                }
+                existing.retain(|candidate| candidate.is_file());
+                if !existing.is_empty() {
+                    return existing;
+                }
+            }
         }
-        if windows_runnable_sibling_for_extensionless_tool(&extensionless).is_none() {
-            candidates.push(extensionless);
+        let mut candidates = Vec::new();
+        for name in names {
+            let extensionless = dir.join(name);
+            let exe = dir.join(format!("{name}.exe"));
+            candidates.push(dir.join(format!("{name}.cmd")));
+            if let Some(exe) = windows_preferred_tool_executable(name, &exe) {
+                candidates.push(exe);
+            }
+            if windows_runnable_sibling_for_extensionless_tool(&extensionless).is_none() {
+                candidates.push(extensionless);
+            }
         }
         candidates
     }
 
     #[cfg(not(target_os = "windows"))]
     {
-        vec![dir.join(tool)]
+        names.into_iter().map(|name| dir.join(name)).collect()
     }
 }
 
@@ -261,8 +286,14 @@ pub fn resolve_path_default(
         .unwrap_or_else(|| "sh".to_string());
     let flag = default_flag_for_shell(&shell);
     let mut cmd = Command::new(shell);
+    let lookup = tool_spec(tool)
+        .binary_names()
+        .into_iter()
+        .map(|name| format!("command -v {name}"))
+        .collect::<Vec<_>>()
+        .join(" || ");
     cmd.arg(flag)
-        .arg(format!("command -v {tool}"))
+        .arg(lookup)
         // 改 spawn 后 stdin 不再像 output() 那样默认置 null，须显式关闭：
         // 继承来的 stdin 可能是终端/管道，交互式 rc 里的读操作会永久阻塞。
         .stdin(Stdio::null())
@@ -335,21 +366,23 @@ pub fn resolve_path_default(
     // form searches only the supplied environment variable while still seeing
     // registry PATH entries lost by an in-app-update relaunch (#6061).
     let current_path = effective_path_os().unwrap_or_default();
-    let child = windows_path_lookup_command(tool, &current_path)
-        .spawn()
-        .map_err(|e| format!("Failed to locate {tool}: {e}"))?;
-    let out = wait_child_output(child, deadline)?;
-    if !out.status.success() {
-        return Ok(None);
+    for name in tool_spec(tool).binary_names() {
+        let child = windows_path_lookup_command(name, &current_path)
+            .spawn()
+            .map_err(|e| format!("Failed to locate {name}: {e}"))?;
+        let out = wait_child_output(child, deadline)?;
+        if !out.status.success() {
+            continue;
+        }
+        let raw = decode_command_output(&out.stdout);
+        // `where` lists every match on PATH in order. Skip entries that cannot be
+        // safely probed (App Execution Aliases and Desktop GUI executables) and keep
+        // looking so a later real CLI can still be the PATH default.
+        if let Some(preferred) = windows_preferred_path_default(name, &raw) {
+            return Ok(std::fs::canonicalize(preferred).ok());
+        }
     }
-    let raw = decode_command_output(&out.stdout);
-    // `where` lists every match on PATH in order. Skip entries that cannot be
-    // safely probed (App Execution Aliases and Desktop GUI executables) and keep
-    // looking so a later real CLI can still be the PATH default.
-    let Some(preferred) = windows_preferred_path_default(tool, &raw) else {
-        return Ok(None);
-    };
-    Ok(std::fs::canonicalize(preferred).ok())
+    Ok(None)
 }
 
 #[cfg(target_os = "windows")]

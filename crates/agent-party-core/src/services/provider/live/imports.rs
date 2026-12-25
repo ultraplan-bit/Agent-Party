@@ -146,7 +146,8 @@ pub fn import_default_config(state: &AppState, app_type: AppType) -> Result<bool
         | AppType::Kimi
         | AppType::Dsh
         | AppType::Omp
-        | AppType::WorkBuddy => {
+        | AppType::WorkBuddy
+        | AppType::CodeBuddy => {
             unreachable!("additive mode apps are handled by early return")
         }
     };

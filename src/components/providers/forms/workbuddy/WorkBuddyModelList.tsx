@@ -33,6 +33,7 @@ export function WorkBuddyModelList({
   draft: Pick<
     WorkBuddyProviderDraft,
     | "config"
+    | "appId"
     | "models"
     | "modelIds"
     | "ownerLabel"
@@ -55,6 +56,7 @@ export function WorkBuddyModelList({
 }) {
   const { t } = useTranslation();
   const {
+    appId,
     config,
     models,
     modelIds,
@@ -75,13 +77,14 @@ export function WorkBuddyModelList({
     fillModelMetadataFor,
     applyFetchedModels,
   } = draft;
+  const formKey = `${appId}.form`;
   return (
     <FormSectionCard
       title={
         <>
           <FormLabel>{t("opencode.models")}</FormLabel>
           <HelpTip title={t("opencode.models")}>
-            {t("workbuddy.form.modelsHint")}
+            {t(`${formKey}.modelsHint`)}
           </HelpTip>
         </>
       }
@@ -123,7 +126,7 @@ export function WorkBuddyModelList({
     >
       {skippedModels.length > 0 && (
         <p role="status" className="text-xs text-fg-2">
-          {t("workbuddy.form.presetModelsSkipped", {
+          {t(`${formKey}.presetModelsSkipped`, {
             models: skippedModels.join(", "),
           })}
         </p>
@@ -174,7 +177,7 @@ export function WorkBuddyModelList({
                   </Button>
                   <div className="flex min-w-0 flex-1 gap-1">
                     <Input
-                      id={`workbuddy-model-id-${index}`}
+                      id={`${appId}-model-id-${index}`}
                       value={model.id}
                       onChange={(event) =>
                         updateModel(index, { id: event.target.value })
@@ -184,7 +187,7 @@ export function WorkBuddyModelList({
                       aria-required
                       aria-invalid={taken ? true : undefined}
                       aria-describedby={
-                        taken ? `workbuddy-model-taken-${index}` : undefined
+                        taken ? `${appId}-model-taken-${index}` : undefined
                       }
                       autoComplete="off"
                       className={cn(
@@ -203,7 +206,7 @@ export function WorkBuddyModelList({
                     )}
                   </div>
                   <Input
-                    id={`workbuddy-model-name-${index}`}
+                    id={`${appId}-model-name-${index}`}
                     value={model.name ?? ""}
                     onChange={(event) =>
                       updateModel(index, {
@@ -233,10 +236,10 @@ export function WorkBuddyModelList({
                 </div>
                 {taken && (
                   <p
-                    id={`workbuddy-model-taken-${index}`}
+                    id={`${appId}-model-taken-${index}`}
                     className="ml-11 text-xs text-destructive"
                   >
-                    {t("workbuddy.form.modelIdTaken", {
+                    {t(`${formKey}.modelIdTaken`, {
                       owner: ownerLabel(taken.owner),
                     })}
                   </p>
@@ -262,13 +265,13 @@ export function WorkBuddyModelList({
                           className="flex items-center gap-2.5"
                         >
                           <Label
-                            htmlFor={`workbuddy-model-${capability}-${index}`}
+                            htmlFor={`${appId}-model-${capability}-${index}`}
                             className="cursor-pointer"
                           >
                             {t(label)}
                           </Label>
                           <Switch
-                            id={`workbuddy-model-${capability}-${index}`}
+                            id={`${appId}-model-${capability}-${index}`}
                             checked={model[capability] === true}
                             onCheckedChange={(checked) =>
                               updateModel(index, {
@@ -282,16 +285,16 @@ export function WorkBuddyModelList({
                     {model.supportsReasoning === true && (
                       <div className="space-y-2 sm:col-span-2">
                         <div className="flex items-center gap-1">
-                          <Label id={`workbuddy-model-efforts-${index}`}>
-                            {t("workbuddy.form.thinkingEfforts")}
+                          <Label id={`${appId}-model-efforts-${index}`}>
+                            {t(`${formKey}.thinkingEfforts`)}
                           </Label>
-                          <HelpTip title={t("workbuddy.form.thinkingEfforts")}>
-                            {t("workbuddy.form.thinkingEffortsHint")}
+                          <HelpTip title={t(`${formKey}.thinkingEfforts`)}>
+                            {t(`${formKey}.thinkingEffortsHint`)}
                           </HelpTip>
                         </div>
                         <div
                           role="group"
-                          aria-labelledby={`workbuddy-model-efforts-${index}`}
+                          aria-labelledby={`${appId}-model-efforts-${index}`}
                           className="flex flex-wrap items-center gap-1.5"
                         >
                           {WORKBUDDY_EFFORTS.map((effort) => {
@@ -326,13 +329,13 @@ export function WorkBuddyModelList({
                         {model.reasoning && (
                           <div className="flex items-center gap-2.5">
                             <Label
-                              htmlFor={`workbuddy-model-can-disable-${index}`}
+                              htmlFor={`${appId}-model-can-disable-${index}`}
                               className="cursor-pointer"
                             >
-                              {t("workbuddy.form.canDisableThinking")}
+                              {t(`${formKey}.canDisableThinking`)}
                             </Label>
                             <Switch
-                              id={`workbuddy-model-can-disable-${index}`}
+                              id={`${appId}-model-can-disable-${index}`}
                               checked={
                                 model.reasoning.canDisableThinking === true
                               }
@@ -350,11 +353,11 @@ export function WorkBuddyModelList({
                       </div>
                     )}
                     <div className="space-y-2">
-                      <Label htmlFor={`workbuddy-model-input-${index}`}>
-                        {t("workbuddy.form.maxInputTokens")}
+                      <Label htmlFor={`${appId}-model-input-${index}`}>
+                        {t(`${formKey}.maxInputTokens`)}
                       </Label>
                       <Input
-                        id={`workbuddy-model-input-${index}`}
+                        id={`${appId}-model-input-${index}`}
                         type="number"
                         min={1}
                         step={1}
@@ -375,11 +378,11 @@ export function WorkBuddyModelList({
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor={`workbuddy-model-output-${index}`}>
-                        {t("workbuddy.form.maxOutputTokens")}
+                      <Label htmlFor={`${appId}-model-output-${index}`}>
+                        {t(`${formKey}.maxOutputTokens`)}
                       </Label>
                       <Input
-                        id={`workbuddy-model-output-${index}`}
+                        id={`${appId}-model-output-${index}`}
                         type="number"
                         min={1}
                         step={1}

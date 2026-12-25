@@ -130,6 +130,7 @@ export function compatibleAppsForProvider(provider: UnifiedProvider): AppId[] {
       apps.add("dsh");
       apps.add("kimi");
       apps.add("workbuddy");
+      apps.add("codebuddy");
       break;
     case "openai_responses":
       apps.add("codex");
@@ -152,6 +153,7 @@ export function compatibleAppsForProvider(provider: UnifiedProvider): AppId[] {
       apps.add("kimi");
       apps.add("copilot");
       apps.add("workbuddy");
+      apps.add("codebuddy");
       break;
     case "gemini":
       apps.add("gemini");

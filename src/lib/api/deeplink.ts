@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { AppId } from "./types";
 
 export type ResourceType = "provider" | "prompt" | "mcp" | "skill";
 
@@ -7,23 +8,7 @@ export interface DeepLinkImportRequest {
   resource: ResourceType;
 
   // Common fields
-  app?:
-    | "claude"
-    | "claude-desktop"
-    | "codex"
-    | "gemini"
-    | "agy"
-    | "copilot"
-    | "grokbuild"
-    | "opencode"
-    | "openclaw"
-    | "hermes"
-    | "pi"
-    | "mcode"
-    | "kimi"
-    | "dsh"
-    | "omp"
-    | "workbuddy";
+  app?: AppId;
   name?: string;
   enabled?: boolean;
 

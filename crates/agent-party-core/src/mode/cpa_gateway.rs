@@ -53,7 +53,7 @@ pub struct CpaAgentRouteConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     /// Multi-model selection used by Claude Desktop and additive Agents (OpenCode, OpenClaw,
-    /// Hermes, Pi, Oh My Pi, MCode, Kimi, Dsh, Copilot, WorkBuddy).
+    /// Hermes, Pi, Oh My Pi, MCode, Kimi, Dsh, Copilot, WorkBuddy, CodeBuddy).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub models: Vec<String>,
     /// Optional CPA channel prefix selected as a shortcut in the UI (e.g. `team-relay`).
@@ -451,7 +451,7 @@ pub fn build_additive_cpa_provider(
                 "models": model_arr,
             })
         }
-        AppType::WorkBuddy => {
+        AppType::WorkBuddy | AppType::CodeBuddy => {
             require_non_empty_models(app, &models)?;
             let model_arr: Vec<Value> = models
                 .iter()
@@ -823,7 +823,7 @@ mod tests {
             .filter(|app| !app.spec().route_mode)
             .cloned()
             .collect();
-        assert_eq!(non_route_apps.len(), 11);
+        assert_eq!(non_route_apps.len(), 12);
 
         for app in &non_route_apps {
             let provider =
@@ -889,6 +889,9 @@ mod tests {
                 }
                 AppType::WorkBuddy => {
                     crate::workbuddy_config::validate_provider(&provider.settings_config).unwrap();
+                }
+                AppType::CodeBuddy => {
+                    crate::codebuddy_config::validate_provider(&provider.settings_config).unwrap();
                 }
                 AppType::Agy => {
                     crate::gemini_config::validate_gemini_settings(&provider.settings_config)

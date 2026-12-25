@@ -80,6 +80,7 @@ fn migrate_storage_retargets_managed_pi_mcode_and_kimi_symlinks() {
         AppType::Kimi,
         AppType::Dsh,
         AppType::WorkBuddy,
+        AppType::CodeBuddy,
     ] {
         let temp = tempdir().expect("tempdir");
         let _home = TestHomeGuard::set(temp.path());

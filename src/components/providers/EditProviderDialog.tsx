@@ -11,12 +11,7 @@ import {
   ProviderForm,
   type ProviderFormValues,
 } from "@/components/providers/forms/ProviderForm";
-import {
-  openclawApi,
-  providersApi,
-  vscodeApi,
-  type AppId,
-} from "@/lib/api";
+import { openclawApi, providersApi, vscodeApi, type AppId } from "@/lib/api";
 import type {
   EditorConflictPolicy,
   EndpointChanges,
@@ -237,7 +232,8 @@ export function EditProviderDialog({
         appId === "dsh" ||
         appId === "omp" ||
         appId === "copilot" ||
-        appId === "workbuddy"
+        appId === "workbuddy" ||
+        appId === "codebuddy"
       ) {
         if (!cancelled) {
           setLiveSettings(null);

@@ -155,7 +155,7 @@ fn fresh_install_has_dsh_copilot_and_workbuddy_flags_at_current_version() {
     Database::create_tables_on_conn(&conn).expect("create tables");
     assert_eq!(Database::get_user_version(&conn).unwrap(), SCHEMA_VERSION);
     for table in ["mcp_servers", "skills"] {
-        for column in ["enabled_dsh", "enabled_copilot", "enabled_workbuddy"] {
+        for column in ["enabled_dsh", "enabled_copilot", "enabled_workbuddy", "enabled_codebuddy"] {
             assert!(
                 Database::has_column(&conn, table, column).expect("inspect column"),
                 "{table}.{column} missing on fresh install"

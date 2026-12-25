@@ -13,7 +13,7 @@ pub(crate) use meta::build_provider_meta;
 
 pub(super) use build::{
     build_additive_app_settings, build_claude_settings, build_codex_settings,
-    build_copilot_settings, build_custom_provider_settings, build_gemini_settings,
+    build_codebuddy_settings, build_copilot_settings, build_custom_provider_settings, build_gemini_settings,
     build_grokbuild_settings, build_hermes_settings, build_kimi_settings, build_omp_settings,
     build_opencode_settings, build_pi_settings, build_workbuddy_settings, fill_claude_desktop_card,
     namespace_kimi_models,
@@ -256,7 +256,7 @@ impl ApiFormat {
     ///
     /// Claude Code、Codex、Grok Build 写进 `meta.apiFormat`（非原生格式由本地路由转换）；
     /// 其余应用写进各自配置里选择协议的字段：OpenCode 的 `npm`、OpenClaw / Pi 的 `api`、
-    /// Hermes 的 `api_mode`。Gemini CLI 只有原生接口。WorkBuddy 的自定义模型只走
+    /// Hermes 的 `api_mode`。Gemini CLI 只有原生接口。WorkBuddy / CodeBuddy 的自定义模型只走
     /// Chat Completions，卡片不写协议字段，这里只用来放行这一种格式。
     fn native_value(self, app_type: &AppType) -> Option<&'static str> {
         use ApiFormat::*;
@@ -302,7 +302,7 @@ impl ApiFormat {
             (AppType::Copilot, Anthropic) => Some("anthropic"),
             (AppType::Copilot, OpenAiChat) => Some("completions"),
             (AppType::Copilot, OpenAiResponses) => Some("responses"),
-            (AppType::WorkBuddy, OpenAiChat) => Some("openai-completions"),
+            (AppType::WorkBuddy | AppType::CodeBuddy, OpenAiChat) => Some("openai-completions"),
             _ => None,
         }
     }
@@ -449,6 +449,7 @@ pub(crate) fn build_provider_from_request(
         AppType::Kimi => build_kimi_settings(request, api_format)?,
         AppType::Copilot => build_copilot_settings(request, api_format)?,
         AppType::WorkBuddy => build_workbuddy_settings(request)?,
+        AppType::CodeBuddy => build_codebuddy_settings(request)?,
         AppType::Agy => {
             let mut settings = build_gemini_settings(request);
             settings["env"]

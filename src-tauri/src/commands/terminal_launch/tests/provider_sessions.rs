@@ -1,6 +1,31 @@
 use super::*;
 
 #[test]
+fn codebuddy_launch_uses_its_dedicated_config_dir_and_cli_permission_flag() {
+    let mut launch = codebuddy_terminal_launch().unwrap();
+    assert_eq!(launch.program, "codebuddy");
+    assert!(launch.args.is_empty());
+    assert_eq!(launch.batch_command, "call codebuddy");
+    assert_eq!(
+        launch.env,
+        vec![(
+            "CODEBUDDY_CONFIG_DIR",
+            Some(
+                crate::codebuddy_config::data_dir()
+                    .to_string_lossy()
+                    .into_owned()
+            )
+        )]
+    );
+    launch.skip_permissions();
+    assert_eq!(launch.args, vec!["--dangerously-skip-permissions"]);
+    assert_eq!(
+        launch.batch_command,
+        "call codebuddy --dangerously-skip-permissions"
+    );
+}
+
+#[test]
 fn grok_launch_runs_plain_grok_against_the_managed_home() {
     let mut launch = grok_launch("/home/me/.grok".to_string());
     launch.skip_permissions();

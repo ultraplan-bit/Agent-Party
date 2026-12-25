@@ -250,15 +250,21 @@ describe("AppsPage manual install and uninstall commands", () => {
         screen.queryByRole("option", { name: "Homebrew (formula)" }),
       ).not.toBeInTheDocument();
       await user.click(await screen.findByRole("option", { name: "pnpm" }));
-      expect(dialog.getAllByRole("listitem")).toHaveLength(2);
+      expect(dialog.getAllByRole("listitem")).toHaveLength(3);
       expect(
         dialog.getByText("pnpm remove -g opencode-ai"),
       ).toBeInTheDocument();
       expect(dialog.getByText("pnpm remove -g openclaw")).toBeInTheDocument();
+      expect(
+        dialog.getByText("pnpm remove -g @tencent-ai/codebuddy-code"),
+      ).toBeInTheDocument();
       expect(dialog.queryByText("Codex")).not.toBeInTheDocument();
       await chooseMethod("bun");
-      expect(dialog.getAllByRole("listitem")).toHaveLength(2);
+      expect(dialog.getAllByRole("listitem")).toHaveLength(3);
       expect(dialog.getByText("bun remove -g openclaw")).toBeInTheDocument();
+      expect(
+        dialog.getByText("bun remove -g @tencent-ai/codebuddy-code"),
+      ).toBeInTheDocument();
       expect(
         dialog.getByText("bun remove -g @oh-my-pi/pi-coding-agent"),
       ).toBeInTheDocument();

@@ -135,6 +135,7 @@ const APP_SHORT_NAME: Record<AppId, string> = {
   omp: "omp",
   copilot: "Copilot",
   workbuddy: "WorkBuddy",
+  codebuddy: "WorkBuddy Code",
 };
 
 export function appShortName(appType: string): string {
@@ -248,7 +249,9 @@ export function RequestLogTable({
   const visibleIdsKey = logs.map((log) => log.requestId).join("\u001f");
   useEffect(() => {
     if (!onVisibleRequestIdsChange || isPlaceholderData) return;
-    onVisibleRequestIdsChange(visibleIdsKey ? visibleIdsKey.split("\u001f") : []);
+    onVisibleRequestIdsChange(
+      visibleIdsKey ? visibleIdsKey.split("\u001f") : [],
+    );
   }, [visibleIdsKey, isPlaceholderData, onVisibleRequestIdsChange]);
 
   // 停在后面的页时总数变少了（「今天」跨日、重建 Codex 用量）：收回到最后一页。
@@ -306,8 +309,10 @@ export function RequestLogTable({
       .getPropertyValue("--action-soft")
       .trim();
     // 先读后写，避免读写交替引起强制同步布局（Layout Thrashing）
-    const pendingHighlights: Array<{ cell: HTMLTableCellElement; keep: string }> =
-      [];
+    const pendingHighlights: Array<{
+      cell: HTMLTableCellElement;
+      keep: string;
+    }> = [];
     ids.forEach((id, index) => {
       const row = tbody.rows[index];
       if (!row || before.has(id)) return;

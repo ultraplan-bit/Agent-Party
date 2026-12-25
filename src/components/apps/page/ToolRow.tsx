@@ -61,6 +61,7 @@ const NPM_ONLY_TOOLS = new Set<ToolName>([
   "pi",
   "dsh",
   "copilot",
+  "codebuddy",
 ]);
 
 function installMethodLabel(

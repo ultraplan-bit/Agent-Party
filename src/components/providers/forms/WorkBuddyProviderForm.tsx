@@ -16,7 +16,7 @@ import {
 import { InlineModelConnectivityTest } from "../ModelConnectivityTest";
 import type { ProviderFormProps } from "./providerFormTypes";
 import {
-  PRESET_ENTRIES,
+  presetEntriesFor,
   officialKey,
   configSchema,
   normalizeKey,
@@ -24,6 +24,7 @@ import {
 import { useWorkBuddyProviderDraft } from "./workbuddy/useWorkBuddyProviderDraft";
 import { WorkBuddyModelList } from "./workbuddy/WorkBuddyModelList";
 export function WorkBuddyProviderForm({
+  appId,
   providerId,
   initialData,
   onSubmit,
@@ -34,7 +35,10 @@ export function WorkBuddyProviderForm({
   onSubmitReadyChange,
 }: ProviderFormProps) {
   const { t } = useTranslation();
+  const modelApp = appId === "codebuddy" ? "codebuddy" : "workbuddy";
+  const formKey = `${modelApp}.form`;
   const draft = useWorkBuddyProviderDraft({
+    appId: modelApp,
     providerId,
     initialData,
     onSubmitReadyChange,
@@ -120,7 +124,7 @@ export function WorkBuddyProviderForm({
         {!initialData && (
           <ProviderPresetSelector
             selectedPresetId={presetId}
-            presetEntries={PRESET_ENTRIES}
+            presetEntries={presetEntriesFor(modelApp)}
             presetCategoryLabels={{
               custom: t("providerPreset.custom"),
               cn_official: t("providerForm.categoryCnOfficial"),
@@ -147,13 +151,13 @@ export function WorkBuddyProviderForm({
                 isOfficial ? undefined : (
                   <div className="space-y-2">
                     <Label
-                      htmlFor="workbuddy-provider-key"
+                      htmlFor={`${modelApp}-provider-key`}
                       className={REQUIRED_LABEL}
                     >
                       {t("opencode.providerKey")}
                     </Label>
                     <Input
-                      id="workbuddy-provider-key"
+                      id={`${modelApp}-provider-key`}
                       value={providerKey}
                       onChange={(event) =>
                         setProviderKey(normalizeKey(event.target.value))
@@ -179,8 +183,8 @@ export function WorkBuddyProviderForm({
                         : keyInvalid
                           ? t("opencode.providerKeyInvalid")
                           : isEdit
-                            ? t("workbuddy.form.providerKeyLockedHint")
-                            : t("workbuddy.form.providerKeyHint")}
+                            ? t(`${formKey}.providerKeyLockedHint`)
+                            : t(`${formKey}.providerKeyHint`)}
                     </p>
                   </div>
                 )
@@ -192,7 +196,7 @@ export function WorkBuddyProviderForm({
             <>
               <FormSectionCard>
                 <ApiKeySection
-                  id="workbuddy-api-key"
+                  id={`${modelApp}-api-key`}
                   value={config.apiKey}
                   onChange={(apiKey) => update({ ...config, apiKey })}
                   category={category}
@@ -200,25 +204,25 @@ export function WorkBuddyProviderForm({
                   websiteUrl={preset?.apiKeyUrl ?? ""}
                   isPartner={preset?.isPartner}
                   partnerPromotionKey={preset?.partnerPromotionKey}
-                  hint={t("workbuddy.form.apiKeyHint")}
+                  hint={t(`${formKey}.apiKeyHint`)}
                 />
 
                 <EndpointField
-                  id="workbuddy-url"
-                  label={t("workbuddy.form.url")}
+                  id={`${modelApp}-url`}
+                  label={t(`${formKey}.url`)}
                   value={config.url}
                   onChange={(url) => update({ ...config, url })}
                   placeholder="https://api.example.com/v1/chat/completions"
-                  hint={t("workbuddy.form.urlHint")}
+                  hint={t(`${formKey}.urlHint`)}
                   showManageButton={false}
                 />
 
                 <div className="space-y-2">
-                  <Label htmlFor="workbuddy-vendor">
-                    {t("workbuddy.form.vendor")}
+                  <Label htmlFor={`${modelApp}-vendor`}>
+                    {t(`${formKey}.vendor`)}
                   </Label>
                   <Input
-                    id="workbuddy-vendor"
+                    id={`${modelApp}-vendor`}
                     value={config.vendor ?? ""}
                     onChange={(event) =>
                       update({ ...config, vendor: event.target.value })
@@ -238,24 +242,25 @@ export function WorkBuddyProviderForm({
                   apiKey: config.apiKey,
                   authScheme: "bearer",
                   defaultModel: models[0]?.id?.trim() || "",
-                  modelOptions: models
-                    .map((m) => m.id.trim())
-                    .filter(Boolean),
+                  modelOptions: models.map((m) => m.id.trim()).filter(Boolean),
                 }}
-                scopeKey={`workbuddy:${providerId ?? "new"}:${presetId}`}
+                scopeKey={`${modelApp}:${providerId ?? "new"}:${presetId}`}
               />
             </>
           )}
         </fieldset>
 
         {!isOfficial && (
-          <RawConfigCollapsible fileLabel="config.json" hasError={!jsonValid}>
+          <RawConfigCollapsible
+            fileLabel={modelApp === "codebuddy" ? "models.json" : "config.json"}
+            hasError={!jsonValid}
+          >
             <div className="space-y-2">
-              <Label htmlFor="workbuddy-settings-config">
+              <Label htmlFor={`${modelApp}-settings-config`}>
                 {t("provider.configJson")}
               </Label>
               <JsonEditor
-                id="workbuddy-settings-config"
+                id={`${modelApp}-settings-config`}
                 ariaLabel={t("provider.configJson")}
                 value={jsonText}
                 darkMode={isDarkMode}

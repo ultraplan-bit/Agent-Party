@@ -200,7 +200,7 @@ fn test_parse_mcp_deeplink_accepts_dsh() {
 /// 供应商链接对 Oh My Pi 明确拒绝，而不是落到「Invalid provider app type」。
 #[test]
 fn test_parse_provider_deeplink_accepts_the_pi_family_apps_with_a_model() {
-    for app in ["mcode", "kimi", "dsh", "omp", "workbuddy"] {
+    for app in ["mcode", "kimi", "dsh", "omp", "workbuddy", "codebuddy"] {
         let request = parse_deeplink_url(&provider_link(app, None))
             .unwrap_or_else(|err| panic!("{app} link should parse: {err}"));
         assert_eq!(request.app.as_deref(), Some(app));
@@ -2606,6 +2606,24 @@ fn test_workbuddy_link_builds_the_same_card_as_the_editor() {
     assert_eq!(provider.settings_config["apiKey"], "sk-test");
 }
 
+#[test]
+fn test_codebuddy_link_builds_the_same_card_as_the_editor() {
+    for format in [None, Some("openai_chat")] {
+        let provider = build_from_link("codebuddy", format);
+        assert_eq!(
+            provider.settings_config,
+            serde_json::json!({
+                "vendor": "Example",
+                "url": "https://api.example.com/v1",
+                "apiKey": "sk-test",
+                "models": [{ "id": "example-model", "supportsToolCall": true }],
+            }),
+            "{format:?}"
+        );
+        assert!(provider.category.is_none(), "{format:?}");
+    }
+}
+
 fn import_workbuddy_link(
     state: &AppState,
     enabled: Option<bool>,
@@ -2764,4 +2782,26 @@ fn copilot_inline_links_keep_credentials_and_all_model_ids_after_preview() {
             json!({"type":"openai","wireApi":"completions","baseUrl":"https://relay.example/v1", (key):value})
         );
     }
+}
+
+#[test]
+#[serial_test::serial]
+fn codebuddy_deeplink_import_uses_its_own_config_directory() {
+    let home = TempUserHome::new();
+    let codebuddy_dir = home.path().join("codebuddy");
+    let workbuddy_dir = home.path().join("workbuddy");
+    let _dirs = EnvVars::new()
+        .set("CODEBUDDY_CONFIG_DIR", &codebuddy_dir)
+        .set("WORKBUDDY_CONFIG_DIR", &workbuddy_dir);
+    let state = AppState::new(Arc::new(Database::memory().expect("create memory db")));
+
+    let request = parse_deeplink_url(&provider_link("codebuddy", None)).expect("parse link");
+    let id = super::import_provider_from_deeplink(&state, request).expect("import CodeBuddy provider");
+
+    let models = crate::codebuddy_config::get_providers().expect("read CodeBuddy models");
+    assert!(models.contains_key(&id));
+    assert!(
+        !crate::workbuddy_config::config_path().exists(),
+        "CodeBuddy import must not create WorkBuddy's models.json"
+    );
 }

@@ -34,12 +34,18 @@ const COMMANDS: Record<UninstallMethod, UninstallCommand[]> = {
     { tool: "mcode", command: "npm uninstall -g @minimax-ai/code" },
     { tool: "kimi", command: "npm uninstall -g @moonshot-ai/kimi-code" },
     { tool: "copilot", command: "npm uninstall -g @github/copilot" },
+    {
+      tool: "codebuddy",
+      command: "npm uninstall -g @tencent-ai/codebuddy-code",
+    },
   ],
   pnpm: [
+    { tool: "codebuddy", command: "pnpm remove -g @tencent-ai/codebuddy-code" },
     { tool: "opencode", command: "pnpm remove -g opencode-ai" },
     { tool: "openclaw", command: "pnpm remove -g openclaw" },
   ],
   bun: [
+    { tool: "codebuddy", command: "bun remove -g @tencent-ai/codebuddy-code" },
     {
       tool: "opencode",
       command: "bun remove -g opencode-ai",

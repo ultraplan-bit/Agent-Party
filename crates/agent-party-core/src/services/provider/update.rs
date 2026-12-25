@@ -220,7 +220,7 @@ impl ProviderService {
             // WorkBuddy's write can be refused (a model ID owned by someone else in
             // models.json) without touching the file: write it first so a refusal
             // leaves the saved row unchanged too.
-            if app_type == AppType::WorkBuddy && live_config_managed {
+            if matches!(app_type, AppType::WorkBuddy | AppType::CodeBuddy) && live_config_managed {
                 write_live_for_state(state, &app_type, &provider)?;
                 state.db.save_provider(&app_type, &provider)?;
                 return Ok(true);

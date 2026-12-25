@@ -14,7 +14,12 @@ impl SkillService {
 
         if matches!(
             app,
-            AppType::Agy | AppType::Kimi | AppType::Dsh | AppType::Copilot | AppType::WorkBuddy
+            AppType::Agy
+                | AppType::Kimi
+                | AppType::Dsh
+                | AppType::Copilot
+                | AppType::WorkBuddy
+                | AppType::CodeBuddy
         ) {
             if !enabled && !skill.apps.is_enabled_for(app) {
                 return Ok(());

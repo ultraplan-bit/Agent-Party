@@ -214,7 +214,7 @@ fn extract_binding_models(binding: &ProviderAppBinding, list: &mut Vec<InferredM
                 }
             }
         }
-        "openclaw" | "pi" | "omp" | "copilot" | "workbuddy" => {
+        "openclaw" | "pi" | "omp" | "copilot" | "workbuddy" | "codebuddy" => {
             if let Some(models) = binding.app_config.get("models").and_then(Value::as_array) {
                 for entry in models {
                     if let Some(id) = entry.get("id").and_then(Value::as_str) {

@@ -105,6 +105,13 @@ export const PLUGIN_APP_FEATURES: Record<PluginApp, PluginAppFeatures> = {
     update: true,
     restartNote: "session",
   },
+  codebuddy: {
+    discover: true,
+    marketplaces: true,
+    refresh: true,
+    update: true,
+    restartNote: "session",
+  },
   // 管理 CLI profile（默认 web）的插件生命周期与 DSH format-1 自定义索引市场
   dsh: {
     discover: true,
@@ -154,6 +161,7 @@ export const PLUGIN_CLI_NAME: Record<PluginApp, string> = {
   pi: "pi",
   omp: "omp",
   copilot: "copilot",
+  codebuddy: "codebuddy",
   dsh: "dsh",
   agy: "agy",
 };
