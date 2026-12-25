@@ -4778,6 +4778,7 @@
     "desktopUnsupported": "Bu sistemde desteklenmiyor",
     "desktopConnected": "Bağlı",
     "desktopNotConnected": "Bağlı değil",
+    "codexDesktopBundledCli": "Codex masaüstü · yerleşik CLI",
     "newVersion": "{{version}} mevcut",
     "notRunnable": "Çalıştırılamıyor",
     "updateNeedsNode": "{{version}} sürümü Node {{required}} gerektiriyor; bu kurulumda Node {{current}} çalışıyor. Önce Node'u yükseltin.",

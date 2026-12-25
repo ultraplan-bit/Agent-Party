@@ -19,6 +19,13 @@ export function useAgentAvailability() {
     retry: false,
     networkMode: "always",
   });
+  const codexDesktop = useQuery({
+    queryKey: ["codexDesktopCliStatus"],
+    queryFn: () => settingsApi.getCodexDesktopCliStatus(),
+    staleTime: Infinity,
+    retry: false,
+    networkMode: "always",
+  });
   const workbuddy = useQuery({
     queryKey: ["config-status", "workbuddy"],
     queryFn: () => settingsApi.getConfigStatus("workbuddy"),
@@ -31,13 +38,26 @@ export function useAgentAvailability() {
     for (const tool of TOOL_NAMES) {
       apps[TOOL_APP_IDS[tool]] = installedTools[tool];
     }
+    if (installedTools.codex !== undefined || codexDesktop.data !== undefined) {
+      apps.codex =
+        installedTools.codex === true || codexDesktop.data?.installed === true;
+    }
     apps["claude-desktop"] = desktop.data?.installed;
     apps.workbuddy = workbuddy.data?.exists;
     return apps;
-  }, [installedTools, desktop.data?.installed, workbuddy.data?.exists]);
+  }, [
+    installedTools,
+    codexDesktop.data,
+    desktop.data?.installed,
+    workbuddy.data?.exists,
+  ]);
 
   return {
     installedApps,
-    isPending: isPending || desktop.isPending || workbuddy.isPending,
+    isPending:
+      isPending ||
+      desktop.isPending ||
+      codexDesktop.isPending ||
+      workbuddy.isPending,
   };
 }

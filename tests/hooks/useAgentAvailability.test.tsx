@@ -7,6 +7,7 @@ import type { ToolVersion } from "@/components/apps/useToolManagement";
 const mocks = vi.hoisted(() => ({
   settingsApi: {
     getToolVersions: vi.fn(),
+    getCodexDesktopCliStatus: vi.fn(),
     getConfigStatus: vi.fn(),
     listToolInstallations: vi.fn(),
   },
@@ -52,6 +53,9 @@ beforeEach(async () => {
   mocks.settingsApi.getConfigStatus
     .mockReset()
     .mockResolvedValue({ exists: false, path: "C:/test/.workbuddy" });
+  mocks.settingsApi.getCodexDesktopCliStatus
+    .mockReset()
+    .mockResolvedValue({ installed: false, version: null });
   mocks.settingsApi.listToolInstallations.mockReset();
   mocks.providersApi.getClaudeDesktopStatus
     .mockReset()
@@ -91,6 +95,9 @@ describe("useAgentAvailability", () => {
       expect(mocks.providersApi.getClaudeDesktopStatus).toHaveBeenCalledTimes(
         1,
       );
+      expect(mocks.settingsApi.getCodexDesktopCliStatus).toHaveBeenCalledTimes(
+        1,
+      );
       expect(mocks.settingsApi.getConfigStatus).toHaveBeenCalledTimes(1);
     } finally {
       now.mockRestore();
@@ -123,9 +130,31 @@ describe("useAgentAvailability", () => {
       toolManagement.TOOL_NAMES.map((tool) => [[tool], undefined, true]),
     );
     expect(mocks.providersApi.getClaudeDesktopStatus).toHaveBeenCalledTimes(1);
+    expect(mocks.settingsApi.getCodexDesktopCliStatus).toHaveBeenCalledTimes(1);
     expect(mocks.settingsApi.getConfigStatus).toHaveBeenCalledTimes(1);
     expect(mocks.settingsApi.getConfigStatus).toHaveBeenCalledWith("workbuddy");
     expect(mocks.settingsApi.listToolInstallations).not.toHaveBeenCalled();
+  });
+
+  it("counts the desktop-bundled Codex CLI as the shared Codex agent", async () => {
+    mocks.settingsApi.getToolVersions.mockImplementation(
+      async (tools: string[]) =>
+        tools.map((name) => ({
+          ...version(name),
+          version: name === "codex" ? null : version(name).version,
+        })),
+    );
+    mocks.settingsApi.getCodexDesktopCliStatus.mockResolvedValue({
+      installed: true,
+      version: "0.157.0",
+    });
+
+    const { result } = renderHook(() => availability.useAgentAvailability(), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.isPending).toBe(false));
+
+    expect(result.current.installedApps.codex).toBe(true);
   });
 
   it("refreshes shared desktop queries and retains confirmed presence when subsequent checks fail", async () => {

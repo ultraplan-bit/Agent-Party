@@ -11,6 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type {
+  CodexDesktopCliStatus,
   ToolInstallMethod,
   ToolInstallationReport,
 } from "@/lib/api/settings";
@@ -91,6 +92,7 @@ export function ToolRow({
   expanded,
   onToggleExpanded,
   visibility,
+  codexDesktopStatus,
 }: {
   tool: ToolName;
   tools: ReturnType<typeof useToolManagement>;
@@ -100,6 +102,7 @@ export function ToolRow({
   expanded: boolean;
   onToggleExpanded: () => void;
   visibility: React.ReactNode;
+  codexDesktopStatus?: CodexDesktopCliStatus;
 }) {
   const { t } = useTranslation();
   const info = tools.toolVersionByName.get(tool);
@@ -517,6 +520,22 @@ export function ToolRow({
       {installHint}
     </span>
   ) : null;
+  const rowMeta =
+    tool === "codex" && codexDesktopStatus?.installed ? (
+      <div className="flex flex-col items-start gap-0.5">
+        {meta}
+        <span className="text-caption text-fg-2">
+          {t("appsPage.codexDesktopBundledCli")}
+          {codexDesktopStatus.version && (
+            <span className="ms-1 font-mono tabular-nums">
+              {codexDesktopStatus.version}
+            </span>
+          )}
+        </span>
+      </div>
+    ) : (
+      meta
+    );
 
   const wslControls =
     info?.env_type === "wsl" ? (
@@ -681,7 +700,7 @@ export function ToolRow({
           {envBadge && <Pill>{envBadge}</Pill>}
         </>
       }
-      meta={meta}
+      meta={rowMeta}
       version={version}
       action={actionButton}
       visibility={visibility}

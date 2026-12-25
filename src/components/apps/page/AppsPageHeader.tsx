@@ -24,6 +24,7 @@ export function AppsPageHeader({
   lastChecked,
   updatableCount,
   refetchDesktopStatus,
+  refetchCodexDesktopStatus,
   refetchWorkbuddyStatus,
   refreshBaseRuntimes,
   setShowCommands,
@@ -33,6 +34,7 @@ export function AppsPageHeader({
   lastChecked: string;
   updatableCount: number;
   refetchDesktopStatus: () => Promise<unknown>;
+  refetchCodexDesktopStatus: () => Promise<unknown>;
   refetchWorkbuddyStatus: () => Promise<unknown>;
   refreshBaseRuntimes?: () => Promise<unknown>;
   setShowCommands: (open: boolean) => void;
@@ -83,6 +85,7 @@ export function AppsPageHeader({
               void Promise.all([
                 tools.checkForUpdates(),
                 refetchDesktopStatus(),
+                refetchCodexDesktopStatus(),
                 refetchWorkbuddyStatus(),
                 refreshBaseRuntimes?.(),
               ])

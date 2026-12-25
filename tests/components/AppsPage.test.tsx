@@ -25,6 +25,10 @@ import {
 
 const mocks = vi.hoisted(() => ({
   getToolVersions: vi.fn(),
+  getCodexDesktopCliStatus: vi.fn(async () => ({
+    installed: false,
+    version: null as string | null,
+  })),
   getConfigStatus: vi.fn(async () => ({
     exists: true,
     path: "/home/me/.workbuddy",
@@ -94,6 +98,28 @@ beforeEach(() => {
 });
 
 describe("AppsPage layout, grouping and diagnostics", () => {
+  it("shows the bundled desktop CLI while keeping standalone CLI actions separate", async () => {
+    mocks.getCodexDesktopCliStatus.mockResolvedValue({
+      installed: true,
+      version: "0.157.0",
+    });
+    missing.add("codex");
+
+    await renderApps();
+
+    expect(rowApps("appsPage.sectionInstalled")).toContain("codex");
+    expect(
+      card("Codex").getByText("appsPage.codexDesktopBundledCli"),
+    ).toBeInTheDocument();
+    expect(
+      card("Codex").getByRole("button", { name: "settings.toolInstall" }),
+    ).toBeEnabled();
+    expect(
+      card("Codex").queryByRole("button", { name: "appPage.moreActions" }),
+    ).toBeNull();
+    expect(mocks.runToolLifecycleAction).not.toHaveBeenCalled();
+  });
+
   it("opens official download pages for missing desktop apps and waits for detection before showing them", async () => {
     mocks.desktopStatus.installed = false;
     mocks.desktopStatus.configured = false;

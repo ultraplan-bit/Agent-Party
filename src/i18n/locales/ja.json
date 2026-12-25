@@ -4874,6 +4874,7 @@
     "desktopUnsupported": "このシステムには対応していません",
     "desktopConnected": "接続済み",
     "desktopNotConnected": "未接続",
+    "codexDesktopBundledCli": "Codex デスクトップ · 同梱 CLI",
     "newVersion": "新しいバージョン {{version}}",
     "notRunnable": "実行できません",
     "updateNeedsNode": "{{version}} には Node {{required}} が必要ですが、このインストールは Node {{current}} で動いています。先に Node を更新してください。",

@@ -36,8 +36,8 @@ pub use catalog_import::{
 };
 pub use catalog_templates::normalize_codex_native_rows;
 pub use cli_catalog::{
-    codex_desktop_cli, codex_desktop_cli_versions, load_codex_bundled_models,
-    CodexBundledModelsError,
+    codex_desktop_cli, codex_desktop_cli_version, codex_desktop_cli_versions,
+    load_codex_bundled_models, CodexBundledModelsError,
 };
 pub use connection::codex_config_feature_enabled;
 pub use connection::{

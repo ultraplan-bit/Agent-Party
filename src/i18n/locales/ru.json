@@ -4872,6 +4872,7 @@
     "desktopUnsupported": "Не поддерживается в этой системе",
     "desktopConnected": "Подключено",
     "desktopNotConnected": "Не подключено",
+    "codexDesktopBundledCli": "Codex для ПК · встроенный CLI",
     "newVersion": "Доступна {{version}}",
     "notRunnable": "Не запускается",
     "updateNeedsNode": "Для {{version}} требуется Node {{required}}, но эта установка работает на Node {{current}}. Сначала обновите Node.",

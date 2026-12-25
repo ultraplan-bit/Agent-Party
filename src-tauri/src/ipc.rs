@@ -342,6 +342,7 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::fork_session_in_terminal,
         commands::get_session_handoff_lineage,
         commands::get_tool_versions,
+        commands::get_codex_desktop_cli_status,
         commands::list_tool_versions,
         commands::run_tool_lifecycle_action,
         commands::cancel_tool_lifecycle_action,

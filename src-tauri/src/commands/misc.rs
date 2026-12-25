@@ -1,3 +1,4 @@
+use crate::codex_config;
 use crate::init_status::InitErrorPayload;
 #[cfg(target_os = "windows")]
 use crate::tool_runtime::discovery::locate_default_tool_with_native_preference;
@@ -274,6 +275,26 @@ pub async fn get_tool_versions(
     }
 
     Ok(results)
+}
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodexDesktopCliStatus {
+    pub installed: bool,
+    pub version: Option<String>,
+}
+
+/// Detect the CLI bundled with Codex Desktop without adding it to the
+/// standalone CLI lifecycle inventory.
+#[tauri::command]
+pub async fn get_codex_desktop_cli_status() -> CodexDesktopCliStatus {
+    let installed = codex_config::codex_desktop_cli().is_some();
+    CodexDesktopCliStatus {
+        installed,
+        version: installed
+            .then(codex_config::codex_desktop_cli_version)
+            .flatten(),
+    }
 }
 
 // 不同工具仍可能共用 pnpm/npm 的全局目录。先保守地串行化所有安装写入，

@@ -16,6 +16,7 @@ export type ToolVersions = Awaited<
 
 export interface AppsPageMocks {
   getToolVersions: Mock;
+  getCodexDesktopCliStatus: Mock;
   getConfigStatus: Mock;
   probeToolInstallations: Mock;
   listToolInstallations: Mock;
@@ -202,6 +203,9 @@ export function resetAppsPageMocks(
     installed: true,
     configured: true,
   };
+  mocks.getCodexDesktopCliStatus
+    .mockReset()
+    .mockResolvedValue({ installed: false, version: null });
   mocks.getConfigStatus.mockReset().mockResolvedValue({
     exists: true,
     path: "/home/me/.workbuddy",

@@ -14,6 +14,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
   getToolVersions: vi.fn(),
+  getCodexDesktopCliStatus: vi.fn(async () => ({ installed: false, version: null })),
   listToolVersions: vi.fn(),
   getConfigStatus: vi.fn(async () => ({
     exists: true,

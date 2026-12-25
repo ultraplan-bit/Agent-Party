@@ -77,6 +77,12 @@ export function AppsPage() {
     staleTime: Infinity,
     networkMode: "always",
   });
+  const codexDesktopStatusQuery = useQuery({
+    queryKey: ["codexDesktopCliStatus"],
+    queryFn: () => settingsApi.getCodexDesktopCliStatus(),
+    staleTime: Infinity,
+    networkMode: "always",
+  });
   const { data: workbuddyStatus, refetch: refetchWorkbuddyStatus } = useQuery({
     queryKey: ["config-status", "workbuddy"],
     queryFn: () => settingsApi.getConfigStatus("workbuddy"),
@@ -93,6 +99,13 @@ export function AppsPage() {
     // WorkBuddy 同样没有命令可探，按配置目录（~/.workbuddy）在不在判断
     if (row.kind === "workbuddy") {
       return workbuddyStatus === undefined ? null : workbuddyStatus.exists;
+    }
+    if (row.kind === "tool" && row.tool === "codex") {
+      const cliInstalled = tools.installedTools.codex;
+      if (cliInstalled || codexDesktopStatusQuery.data?.installed) return true;
+      return cliInstalled === false && codexDesktopStatusQuery.isFetched
+        ? false
+        : null;
     }
     return tools.installedTools[row.tool] ?? null;
   };
@@ -286,6 +299,9 @@ export function AppsPage() {
         baseRuntimes={baseRuntimes}
         onFocusBaseRuntime={handleFocusBaseRuntime}
         onUninstall={() => setPendingUninstall(row.tool)}
+        codexDesktopStatus={
+          row.tool === "codex" ? codexDesktopStatusQuery.data : undefined
+        }
         expanded={expanded[row.tool] ?? false}
         onToggleExpanded={() =>
           setExpanded((prev) => ({
@@ -304,6 +320,7 @@ export function AppsPage() {
         lastChecked={lastChecked}
         updatableCount={updatableCount}
         refetchDesktopStatus={refetchDesktopStatus}
+        refetchCodexDesktopStatus={codexDesktopStatusQuery.refetch}
         refetchWorkbuddyStatus={refetchWorkbuddyStatus}
         refreshBaseRuntimes={baseRuntimes.checkForUpdates}
         setShowCommands={setShowCommands}

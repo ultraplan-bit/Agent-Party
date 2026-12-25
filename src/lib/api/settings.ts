@@ -15,6 +15,11 @@ export interface ConfigTransferResult {
   backupId?: string;
 }
 
+export interface CodexDesktopCliStatus {
+  installed: boolean;
+  version: string | null;
+}
+
 export interface WebDavTestResult {
   success: boolean;
   message?: string;
@@ -25,6 +30,10 @@ export interface WebDavSyncResult {
 }
 
 export const settingsApi = {
+  async getCodexDesktopCliStatus(): Promise<CodexDesktopCliStatus> {
+    return await invoke("get_codex_desktop_cli_status");
+  },
+
   async get(): Promise<Settings> {
     return await invoke("get_settings");
   },

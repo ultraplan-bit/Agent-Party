@@ -253,6 +253,36 @@ pub fn codex_desktop_cli() -> Option<PathBuf> {
     codex_desktop_cli_in(&get_home_dir())
 }
 
+/// Version of the bundled CLI selected for desktop runtime commands.
+/// Older macOS bundles do not include a version manifest, so the version is
+/// absent even when the executable itself is present.
+#[cfg(windows)]
+pub fn codex_desktop_cli_version() -> Option<String> {
+    let cli = codex_desktop_cli()?;
+    cli.parent()?.file_name()?.to_str().map(str::to_owned)
+}
+
+#[cfg(target_os = "macos")]
+pub fn codex_desktop_cli_version() -> Option<String> {
+    let cli = codex_desktop_cli()?;
+    let bundle = cli.ancestors().find(|path| {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| CODEX_DESKTOP_APP_BUNDLES.contains(&name))
+    })?;
+    let package = fs::read(bundle.join(CODEX_DESKTOP_CLI_PACKAGE_IN_BUNDLE)).ok()?;
+    serde_json::from_slice::<Value>(&package)
+        .ok()?
+        .get("version")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn codex_desktop_cli_version() -> Option<String> {
+    None
+}
+
 pub(super) fn codex_desktop_cli_in(home: &Path) -> Option<PathBuf> {
     let mut candidates = Vec::new();
     push_desktop_codex_cli_candidates(&mut candidates, &mut HashSet::new(), home);
