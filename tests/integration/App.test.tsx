@@ -15,6 +15,7 @@ import { providersApi } from "@/lib/api/providers";
 import type { AppId } from "@/lib/api/types";
 import type { VisibleApps } from "@/types";
 import { APP_IDS } from "@/config/appSpecs";
+import { isMac } from "@/lib/platform";
 import {
   resetProviderState,
   setCurrentProviderId,
@@ -257,6 +258,12 @@ const sidebarApp = (name: string) =>
   within(document.querySelector("nav") as HTMLElement).getByRole("button", {
     name,
     hidden: true,
+  });
+
+const firePrimaryShortcut = (key: string) =>
+  fireEvent.keyDown(window, {
+    key,
+    ...(isMac() ? { metaKey: true } : { ctrlKey: true }),
   });
 
 const renderApp = (AppComponent: ComponentType) => {
@@ -991,7 +998,7 @@ describe("App integration with MSW", () => {
     expect(
       await screen.findByTestId("add-provider-dialog"),
     ).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: ",", metaKey: true });
+    firePrimaryShortcut(",");
     expect(await screen.findByTestId("settings-page")).toBeInTheDocument();
     expect(screen.queryByTestId("add-provider-dialog")).not.toBeInTheDocument();
   }, 10_000);
@@ -1063,7 +1070,7 @@ describe("App integration with MSW", () => {
     );
 
     // ⌘, 也问；放弃后才离开
-    fireEvent.keyDown(window, { key: ",", metaKey: true });
+    firePrimaryShortcut(",");
     expect(
       await screen.findByRole("alertdialog", {
         name: "common.unsavedLeaveTitle",
@@ -1652,6 +1659,7 @@ describe("App integration with MSW", () => {
       "nav.skills",
       "nav.prompts",
       "appPage.memory",
+      "nav.plugins",
       "nav.settings",
     ]);
 

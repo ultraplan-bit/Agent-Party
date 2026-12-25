@@ -1,6 +1,5 @@
 import {
   lazy,
-  startTransition,
   Suspense,
   useEffect,
   useState,
@@ -436,9 +435,7 @@ export function AgentPage({
     const navigate = () => {
       setProfileReviewing(false);
       closeProviderPanels();
-      startTransition(() => {
-        setCurrentView(view);
-      });
+      setCurrentView(view);
     };
     if (
       !(
