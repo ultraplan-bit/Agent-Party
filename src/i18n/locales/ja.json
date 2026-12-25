@@ -1330,6 +1330,30 @@
       "description": "MiniMax アカウントのログインは MiniMax Code 自身が管理するため、インポートは不要です。config.yaml に既にあるカスタムプロバイダーはここに自動で表示されます。右上の + から、プリセットまたはカスタムプロバイダーを追加できます。"
     }
   },
+  "codebuddy": {
+    "deleteSessionHint": "セッション一覧と履歴を更新するため、WorkBuddy Code 内でこのセッションを削除してください。",
+    "empty": {
+      "title": "WorkBuddy Code のプロバイダーはまだありません",
+      "description": "Agent Party はカスタムモデルを ~/.codebuddy/models.json に書き込み、WorkBuddy デスクトップ版の設定は変更しません。CLI のログインは WorkBuddy Code 自身が管理します。右上の + からプロバイダーを追加してください。"
+    },
+    "form": {
+      "providerKeyHint": "小文字・数字・ハイフンのみ使用できます。models.json 内でこのプロバイダーに属するモデルを識別します。",
+      "providerKeyLockedHint": "プロバイダーキーは作成後に変更できません。",
+      "url": "リクエスト URL",
+      "urlHint": "OpenAI 互換 Chat Completions の完全な URL（通常は /chat/completions で終わります）。",
+      "apiKeyHint": "このマシンの models.json に保存されます。${ENV_VAR} 形式の環境変数参照に対応しています。",
+      "vendor": "ベンダー表示名",
+      "modelsHint": "モデルを 1 つ以上追加してください。モデル ID はモデル名として API に送信され、各 ID は 1 つのプロバイダーにのみ登録できます。名前を空にすると、モデルメニューにはベンダー表示名が使われます。",
+      "maxInputTokens": "最大入力トークン数",
+      "maxOutputTokens": "最大出力トークン数",
+      "thinkingEfforts": "思考の強度",
+      "thinkingEffortsHint": "選択した強度はモデルメニューに表示され、reasoning_effort として API に送信されます。",
+      "canDisableThinking": "思考をオフにできる",
+      "modelIdTaken": "このモデル ID はすでに「{{owner}}」に登録されています。先にそのプロバイダーから削除してください。",
+      "modelOwnerUser": "WorkBuddy Code で自分で追加したモデル",
+      "presetModelsSkipped": "ほかのプロバイダーが使用中のモデルはスキップしました：{{models}}。"
+    }
+  },
   "workbuddy": {
     "deleteSessionHint": "セッション一覧と履歴を同期するため、WorkBuddy 内でセッションを削除してください。",
     "empty": {

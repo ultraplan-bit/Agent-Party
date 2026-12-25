@@ -1370,6 +1370,30 @@
       "description": "MiniMax 官方账号登录由 MiniMax Code 自行管理，无需导入；config.yaml 里已有的自定义供应商会自动显示在这里。点击右上角 +，从预设或自定义配置添加供应商。"
     }
   },
+  "codebuddy": {
+    "deleteSessionHint": "请在 WorkBuddy Code 中删除会话，以同步更新会话列表和历史记录。",
+    "empty": {
+      "title": "还没有添加 WorkBuddy Code 供应商",
+      "description": "Agent Party 会将自定义模型写入 ~/.codebuddy/models.json，不会改动 WorkBuddy 桌面端的配置。WorkBuddy Code 的 CLI 登录由它自身处理。点击右上角 + 添加供应商。"
+    },
+    "form": {
+      "providerKeyHint": "只能使用小写字母、数字和连字符，用来标记 models.json 中属于此供应商的模型。",
+      "providerKeyLockedHint": "供应商标识创建后不能更改。",
+      "url": "请求地址",
+      "urlHint": "完整的 OpenAI 兼容 Chat Completions 地址，通常以 /chat/completions 结尾。",
+      "apiKeyHint": "密钥保存在本机的 models.json 中；支持 ${ENV_VAR} 环境变量引用。",
+      "vendor": "厂商标签",
+      "modelsHint": "至少添加一个模型。模型 ID 会作为模型名称发送给接口，且每个 ID 只能归属一个供应商。名称留空时，模型菜单会显示厂商标签。",
+      "maxInputTokens": "最大输入 Token",
+      "maxOutputTokens": "最大输出 Token",
+      "thinkingEfforts": "思考强度",
+      "thinkingEffortsHint": "所选强度会显示在模型菜单中，并作为 reasoning_effort 发送给接口。",
+      "canDisableThinking": "允许关闭思考",
+      "modelIdTaken": "此模型 ID 已属于“{{owner}}”。请先从该供应商中移除，再添加到这里。",
+      "modelOwnerUser": "在 WorkBuddy Code 中自行添加的模型",
+      "presetModelsSkipped": "已跳过由其他供应商占用的模型：{{models}}。"
+    }
+  },
   "workbuddy": {
     "deleteSessionHint": "请在 WorkBuddy 中删除，以同时更新它的会话列表和历史记录。",
     "empty": {

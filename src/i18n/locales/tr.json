@@ -6038,6 +6038,30 @@
     },
     "deleteSessionHint": "Geçmişin tutarlı kalması için bu oturumu DeepSeek Harness içinde silin."
   },
+  "codebuddy": {
+    "deleteSessionHint": "Oturum listesinin ve geçmişin birlikte güncellenmesi için bu oturumu WorkBuddy Code içinde silin.",
+    "empty": {
+      "title": "Henüz WorkBuddy Code sağlayıcısı yok",
+      "description": "Agent Party özel modelleri ~/.codebuddy/models.json dosyasına yazar ve WorkBuddy masaüstü uygulamasının yapılandırmasına dokunmaz. WorkBuddy Code CLI oturum açma işlemini kendi yönetir. Sağ üstteki + düğmesiyle sağlayıcı ekleyin."
+    },
+    "form": {
+      "providerKeyHint": "models.json içindeki bu sağlayıcının modellerini işaretlemek için küçük harf, rakam ve kısa çizgi kullanın.",
+      "providerKeyLockedHint": "Sağlayıcı anahtarı oluşturulduktan sonra değiştirilemez.",
+      "url": "İstek URL'si",
+      "urlHint": "OpenAI uyumlu tam Chat Completions URL'si; genellikle /chat/completions ile biter.",
+      "apiKeyHint": "Yerel models.json dosyasında saklanır. ${ENV_VAR} biçimindeki ortam değişkeni başvuruları desteklenir.",
+      "vendor": "Sağlayıcı etiketi",
+      "modelsHint": "En az bir model ekleyin. Model kimlikleri API'ye model adı olarak gönderilir ve her kimlik yalnızca bir sağlayıcıya ait olabilir. Ad boş bırakılırsa model seçicisinde sağlayıcı etiketi gösterilir.",
+      "maxInputTokens": "En fazla giriş token'ı",
+      "maxOutputTokens": "En fazla çıkış token'ı",
+      "thinkingEfforts": "Akıl yürütme düzeyi",
+      "thinkingEffortsHint": "Seçilen düzeyler model seçicisinde görünür ve API'ye reasoning_effort olarak gönderilir.",
+      "canDisableThinking": "Akıl yürütmenin kapatılmasına izin ver",
+      "modelIdTaken": "Bu model kimliği zaten “{{owner}}” sağlayıcısına ait. Önce oradan kaldırın.",
+      "modelOwnerUser": "WorkBuddy Code içinde doğrudan eklenmiş bir model",
+      "presetModelsSkipped": "Başka sağlayıcılara ait modeller atlandı: {{models}}."
+    }
+  },
   "workbuddy": {
     "deleteSessionHint": "Oturum listesi ve geçmişin birlikte güncellenmesi için oturumu WorkBuddy içinden silin.",
     "empty": {

@@ -1330,6 +1330,30 @@
       "description": "Die Anmeldung mit Ihrem MiniMax-Konto wird von MiniMax Code selbst verwaltet, daher gibt es nichts zu importieren. Benutzerdefinierte Anbieter, die bereits in der config.yaml stehen, erscheinen hier automatisch. Mit der Schaltfläche + oben rechts fügen Sie eine Vorlage oder einen benutzerdefinierten Anbieter hinzu."
     }
   },
+  "codebuddy": {
+    "deleteSessionHint": "Löschen Sie diese Sitzung in WorkBuddy Code, damit Sitzungsliste und Verlauf gemeinsam aktualisiert werden.",
+    "empty": {
+      "title": "Noch keine WorkBuddy Code-Anbieter",
+      "description": "Agent Party speichert benutzerdefinierte Modelle unter ~/.codebuddy/models.json und ändert die Konfiguration der WorkBuddy-Desktop-App nicht. WorkBuddy Code verwaltet die Anmeldung für seine CLI selbst. Über + oben rechts können Sie einen Anbieter hinzufügen."
+    },
+    "form": {
+      "providerKeyHint": "Verwenden Sie Kleinbuchstaben, Ziffern und Bindestriche, um die Modelle dieses Anbieters in models.json zu kennzeichnen.",
+      "providerKeyLockedHint": "Der Anbieterschlüssel kann nach dem Erstellen nicht mehr geändert werden.",
+      "url": "Anfrage-URL",
+      "urlHint": "Vollständige OpenAI-kompatible Chat-Completions-URL, meist mit /chat/completions am Ende.",
+      "apiKeyHint": "Wird lokal in models.json gespeichert. Umgebungsvariablen wie ${ENV_VAR} werden unterstützt.",
+      "vendor": "Anbieterbezeichnung",
+      "modelsHint": "Fügen Sie mindestens ein Modell hinzu. Modell-IDs werden als Modellnamen an die API gesendet und können jeweils nur einem Anbieter zugeordnet sein. Ohne Namen wird im Modellauswahlmenü die Anbieterbezeichnung angezeigt.",
+      "maxInputTokens": "Maximale Eingabe-Tokens",
+      "maxOutputTokens": "Maximale Ausgabe-Tokens",
+      "thinkingEfforts": "Denkstufe",
+      "thinkingEffortsHint": "Die ausgewählten Stufen erscheinen im Modellauswahlmenü und werden als reasoning_effort an die API gesendet.",
+      "canDisableThinking": "Den Denkmodus deaktivieren können",
+      "modelIdTaken": "Diese Modell-ID ist bereits „{{owner}}“ zugeordnet. Entfernen Sie sie zuerst dort.",
+      "modelOwnerUser": "ein direkt in WorkBuddy Code hinzugefügtes Modell",
+      "presetModelsSkipped": "Modelle, die bereits anderen Anbietern gehören, wurden übersprungen: {{models}}."
+    }
+  },
   "workbuddy": {
     "deleteSessionHint": "Löschen Sie diese Sitzung in WorkBuddy, um Sitzungsliste und Verlauf gemeinsam zu aktualisieren.",
     "empty": {
