@@ -32,7 +32,6 @@ flatpak-repo/
 .spec-workflow/
 copilot-api
 .history
-CODEBUDDY.md
 mainWindow.js
 /.pnpm-store/
 # Bundled CPA core release archives and build-time manifests staged at build time
