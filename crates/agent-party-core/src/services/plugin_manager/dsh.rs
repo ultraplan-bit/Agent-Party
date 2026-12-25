@@ -1338,6 +1338,12 @@ fn dir_has_executable(dir: &Path, names: &[&str]) -> Option<PathBuf> {
     None
 }
 
+fn is_corepack_shim(path: &Path) -> bool {
+    std::fs::read_to_string(path)
+        .map(|contents| contents.to_ascii_lowercase().contains("corepack"))
+        .unwrap_or(false)
+}
+
 fn pnpm_executable_names() -> &'static [&'static str] {
     #[cfg(target_os = "windows")]
     {
@@ -1408,14 +1414,21 @@ fn find_extra_pnpm_path_prefix() -> Option<String> {
         return None;
     }
     let names = pnpm_executable_names();
-    if effective_path_dirs()
+    let effective_dirs = effective_path_dirs();
+    let effective_pnpm = effective_dirs
         .iter()
-        .any(|dir| dir_has_executable(dir, names).is_some())
+        .find_map(|dir| dir_has_executable(dir, names));
+    if effective_pnpm
+        .as_deref()
+        .is_some_and(|path| !is_corepack_shim(path))
     {
         return None;
     }
     for dir in common_pnpm_dirs() {
-        if dir_has_executable(&dir, names).is_some() {
+        if let Some(pnpm) = dir_has_executable(&dir, names) {
+            if effective_pnpm.as_deref() == Some(pnpm.as_path()) || is_corepack_shim(&pnpm) {
+                continue;
+            }
             return Some(dir.to_string_lossy().into_owned());
         }
     }
@@ -1968,6 +1981,17 @@ pub(super) fn update_plugin(id: &str) -> Result<PluginActionOutcome, String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn detects_corepack_pnpm_shims() {
+        let dir = tempfile::tempdir().unwrap();
+        let shim = dir.path().join("pnpm.cmd");
+        std::fs::write(&shim, "@SETLOCAL\r\nnode_modules/corepack/dist/pnpm.js\r\n").unwrap();
+        assert!(is_corepack_shim(&shim));
+
+        std::fs::write(&shim, "node_modules\\pnpm\\bin\\pnpm.cjs").unwrap();
+        assert!(!is_corepack_shim(&shim));
+    }
 
     #[test]
     fn validates_installed_and_install_specs() {
