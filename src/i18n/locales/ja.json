@@ -4849,7 +4849,6 @@
     "providerLibrary": "Providers",
     "cpaPlugins": "CPA Plugins",
     "librariesGroup": "共有ライブラリ",
-    "globalGroup": "グローバル",
     "gatewayHub": "アカウントとゲートウェイ"
   },
   "appsPage": {

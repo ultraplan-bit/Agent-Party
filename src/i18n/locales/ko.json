@@ -4849,7 +4849,6 @@
     "providerLibrary": "Providers",
     "cpaPlugins": "CPA Plugins",
     "librariesGroup": "공유 라이브러리",
-    "globalGroup": "전역",
     "gatewayHub": "계정 및 게이트웨이"
   },
   "appsPage": {

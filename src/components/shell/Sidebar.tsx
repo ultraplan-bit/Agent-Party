@@ -103,7 +103,7 @@ interface SidebarProps {
 type DirectoryProps = SidebarProps & { collapsed: boolean };
 
 /**
- * 主导航（v7）：顶条 44 → 应用与工作区入口（唯一滚动的区域）→ 共享资源库（贴底）→ 独立的「Agent 管理 / 设置」。
+ * 主导航（v7）：顶条 44 → 应用入口（唯一滚动的区域）→ 共享资源库及工作区入口（贴底）→ 独立的「Agent 管理 / 设置」。
  * 进入设置后整条侧栏换成设置目录。收起时是 72px 的图标轨；
  * 展开 / 收起时宽度一步到位，边缘的滑动由盖板的 transform 动画画出（见 useSidebarCollapsed），文字不换行、被裁掉而不是挤成两行。
  * 收起时各行只剩图标，名字由 HoverTip 从右侧报；展开时文字可见，不再挂提示。
@@ -564,30 +564,6 @@ function MainDirectory({
             collapsed ? "mx-[18px] my-2" : "mx-3.5 my-2",
           )}
         />
-        {!collapsed && (
-          <div className="px-2 pb-1 pt-0.5 text-[11px] font-medium tracking-wide text-fg-3">
-            {t("nav.globalGroup")}
-          </div>
-        )}
-        <div
-          role="group"
-          aria-label={t("nav.globalGroup")}
-          className={cn("flex shrink-0 flex-col gap-0.5", !collapsed && "px-2")}
-        >
-          {workspacePages.map((item) => (
-            <NavItem
-              key={item.page}
-              collapsed={collapsed}
-              selected={isGlobalSelected(item.page)}
-              icon={item.icon}
-              label={item.label}
-              trailing={item.trailing}
-              trailingLabel={item.trailingLabel}
-              alert={item.alert}
-              onClick={() => onSelectPage(item.page)}
-            />
-          ))}
-        </div>
       </div>
       <PointerContextMenu
         open={contextApp !== null}
@@ -605,6 +581,8 @@ function MainDirectory({
       />
 
       <div
+        role="group"
+        aria-label={t("nav.librariesGroup")}
         className={cn("flex shrink-0 flex-col gap-0.5", !collapsed && "px-2")}
       >
         {!collapsed && (
@@ -623,6 +601,19 @@ function MainDirectory({
             }
             icon={item.icon}
             label={item.label}
+            onClick={() => onSelectPage(item.page)}
+          />
+        ))}
+        {workspacePages.map((item) => (
+          <NavItem
+            key={item.page}
+            collapsed={collapsed}
+            selected={isGlobalSelected(item.page)}
+            icon={item.icon}
+            label={item.label}
+            trailing={item.trailing}
+            trailingLabel={item.trailingLabel}
+            alert={item.alert}
             onClick={() => onSelectPage(item.page)}
           />
         ))}
