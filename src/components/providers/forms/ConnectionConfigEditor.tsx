@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { parse, stringify } from "smol-toml";
 import JsonEditor from "@/components/JsonEditor";
 import { Label } from "@/components/ui/label";
+import { CodexContextWindowFields } from "./CodexContextWindowFields";
 import {
   isCodexRemoteCompactionEnabled,
   setCodexRemoteCompaction,
@@ -64,6 +65,8 @@ const codexConnectionTop = (key: string) =>
     "base_url",
     "wire_api",
     "auth",
+    "model_context_window",
+    "model_auto_compact_token_limit",
   ].includes(key);
 const select = (
   value: Record<string, unknown>,
@@ -173,6 +176,20 @@ export function ConnectionConfigEditor({
             : "Edit API, endpoints, model defaults, and connection settings here. Agent behavior and model overrides remain in Profiles.",
         })}
       </p>
+      {app === "codex" && (
+        <CodexContextWindowFields
+          value={draft}
+          onChange={(config) => {
+            setDraft(config);
+            onChange(
+              mergeConnectionSettings("codex", value, {
+                ...connection,
+                config,
+              }),
+            );
+          }}
+        />
+      )}
       {app === "codex" && showRemoteCompaction && (
         <label
           className="inline-flex cursor-pointer items-center gap-2 text-sm text-fg-2"

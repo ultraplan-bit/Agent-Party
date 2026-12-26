@@ -430,6 +430,148 @@ fn api_interfaces_compile_independent_direct_and_cpa_agent_instances() {
 }
 
 #[test]
+fn codex_cpa_route_import_preserves_agent_native_config_and_metadata() {
+    let mut direct_provider = Provider::with_id(
+        "codex-relay".to_string(),
+        "Codex Relay".to_string(),
+        json!({
+            "auth": { "OPENAI_API_KEY": "sk-direct" },
+            "config": "model_provider = \"custom\"\nmodel = \"gpt-5\"\nmodel_context_window = 1000000\nmodel_auto_compact_token_limit = 900000\n\n[agents]\nmax_threads = 7\n\n[model_providers.custom]\nname = \"Codex Relay\"\nbase_url = \"https://direct.example/v1\"\nwire_api = \"responses\"\n"
+        }),
+        None,
+    );
+    direct_provider.meta = Some(ProviderMeta {
+        codex_fast_mode: Some(true),
+        ..ProviderMeta::default()
+    });
+    let (mut unified, base_binding) = decompose_for_app(&AppType::Codex, &direct_provider);
+
+    let mut chat_connection = ProviderApiConnection::from(&unified.connection);
+    chat_connection.base_url = "https://chat.example/v1".to_string();
+    chat_connection.auth = ProviderAuth::StaticKey {
+        secret: "sk-chat".to_string(),
+        auth_scheme: Some("bearer".to_string()),
+        secret_env_var: None,
+    };
+    unified.additional_interfaces.push(ProviderApiInterface {
+        id: "chat".to_string(),
+        protocol: ProviderProtocol::OpenAiChat,
+        connection: chat_connection,
+    });
+
+    let (_, direct_binding) = compile_for_target(
+        &unified,
+        &AppType::Codex,
+        ProviderConnectionMode::Direct,
+        "primary",
+        Some(&base_binding),
+    )
+    .expect("Codex direct interface should compile");
+    let (route_provider, mut route_binding) = compile_for_target(
+        &unified,
+        &AppType::Codex,
+        ProviderConnectionMode::CpaRoute,
+        "chat",
+        Some(&direct_binding),
+    )
+    .expect("Codex Chat API CPA route should compile");
+
+    let route_toml = route_provider.settings_config["config"]
+        .as_str()
+        .expect("Codex config TOML");
+    assert!(
+        route_toml.contains("model_context_window = 1000000"),
+        "{route_toml}"
+    );
+    assert!(
+        route_toml.contains("model_auto_compact_token_limit = 900000"),
+        "{route_toml}"
+    );
+    assert!(
+        route_toml.contains("[agents]\nmax_threads = 7"),
+        "{route_toml}"
+    );
+    assert!(
+        route_toml.contains("base_url = \"https://chat.example/v1\""),
+        "{route_toml}"
+    );
+    assert!(route_toml.contains("wire_api = \"chat\""), "{route_toml}");
+    assert_eq!(
+        route_provider
+            .meta
+            .as_ref()
+            .and_then(|meta| meta.codex_fast_mode),
+        None,
+        "route metadata is independent from direct-only Agent metadata"
+    );
+    assert_eq!(
+        route_binding
+            .direct_instance
+            .as_ref()
+            .unwrap()
+            .source_interface
+            .connection
+            .base_url,
+        "https://direct.example/v1"
+    );
+
+    // Once a route snapshot exists, its native settings take precedence over
+    // the direct snapshot while the selected API interface is still overlaid.
+    let route_instance = route_binding.cpa_route_instance.as_mut().unwrap();
+    let route_config = route_instance.app_config.as_mut().unwrap();
+    let route_toml = route_config["config"].as_str().unwrap().to_string();
+    route_config["config"] = json!(route_toml
+        .replace(
+            "model_context_window = 1000000",
+            "model_context_window = 800000"
+        )
+        .replace(
+            "model_auto_compact_token_limit = 900000",
+            "model_auto_compact_token_limit = 700000"
+        ));
+    route_instance.app_meta.as_mut().unwrap().max_output_tokens = Some(32000);
+
+    let (edited_route, edited_binding) = compile_for_target(
+        &unified,
+        &AppType::Codex,
+        ProviderConnectionMode::CpaRoute,
+        "chat",
+        Some(&route_binding),
+    )
+    .expect("Codex route snapshot should remain editable");
+    let edited_toml = edited_route.settings_config["config"].as_str().unwrap();
+    assert!(
+        edited_toml.contains("model_context_window = 800000"),
+        "{edited_toml}"
+    );
+    assert!(
+        edited_toml.contains("model_auto_compact_token_limit = 700000"),
+        "{edited_toml}"
+    );
+    assert!(
+        edited_toml.contains("base_url = \"https://chat.example/v1\""),
+        "{edited_toml}"
+    );
+    assert_eq!(
+        edited_route
+            .meta
+            .as_ref()
+            .and_then(|meta| meta.max_output_tokens),
+        Some(32000)
+    );
+    assert_eq!(
+        edited_binding
+            .direct_instance
+            .as_ref()
+            .unwrap()
+            .source_interface
+            .connection
+            .base_url,
+        "https://direct.example/v1"
+    );
+}
+
+#[test]
 fn unified_adapter_synthesizes_valid_configs_and_overlays_updates_for_all_agents() {
     let mut unified = UnifiedProvider {
         id: "u-multi".to_string(),
@@ -521,7 +663,14 @@ fn unified_adapter_synthesizes_valid_configs_and_overlays_updates_for_all_agents
         secret_env_var: None,
     };
 
-    let codex_v2 = compile_for_app(&unified, &AppType::Codex, Some(&codex_binding));
+    let (codex_v2, _) = compile_for_target(
+        &unified,
+        &AppType::Codex,
+        ProviderConnectionMode::CpaRoute,
+        "primary",
+        Some(&codex_binding),
+    )
+    .expect("explicit Codex CPA re-import should update its selected interface snapshot");
     let codex_v2_toml = codex_v2.settings_config["config"].as_str().unwrap();
     assert!(
         codex_v2_toml.contains("base_url = \"https://v2.example.com/v1\""),
@@ -536,7 +685,14 @@ fn unified_adapter_synthesizes_valid_configs_and_overlays_updates_for_all_agents
         "sk-updated"
     );
 
-    let grok_v2 = compile_for_app(&unified, &AppType::GrokBuild, Some(&grok_binding));
+    let (grok_v2, _) = compile_for_target(
+        &unified,
+        &AppType::GrokBuild,
+        ProviderConnectionMode::CpaRoute,
+        "primary",
+        Some(&grok_binding),
+    )
+    .expect("explicit Grok Build CPA re-import should update its selected interface snapshot");
     let grok_v2_toml = grok_v2.settings_config["config"].as_str().unwrap();
     crate::grok_config::validate_config_toml(grok_v2_toml).expect("updated GrokBuild valid");
     assert!(
@@ -552,7 +708,14 @@ fn unified_adapter_synthesizes_valid_configs_and_overlays_updates_for_all_agents
         "{grok_v2_toml}"
     );
 
-    let opencode_v2 = compile_for_app(&unified, &AppType::OpenCode, Some(&opencode_binding));
+    let (opencode_v2, _) = compile_for_target(
+        &unified,
+        &AppType::OpenCode,
+        ProviderConnectionMode::Direct,
+        "primary",
+        Some(&opencode_binding),
+    )
+    .expect("explicit OpenCode re-import should update its selected interface snapshot");
     assert_eq!(
         opencode_v2.settings_config["options"]["baseURL"],
         "https://v2.example.com/v1"
@@ -562,7 +725,14 @@ fn unified_adapter_synthesizes_valid_configs_and_overlays_updates_for_all_agents
         "sk-updated"
     );
 
-    let openclaw_v2 = compile_for_app(&unified, &AppType::OpenClaw, Some(&openclaw_binding));
+    let (openclaw_v2, _) = compile_for_target(
+        &unified,
+        &AppType::OpenClaw,
+        ProviderConnectionMode::Direct,
+        "primary",
+        Some(&openclaw_binding),
+    )
+    .expect("explicit OpenClaw re-import should update its selected interface snapshot");
     assert_eq!(
         openclaw_v2.settings_config["baseUrl"],
         "https://v2.example.com/v1"
@@ -570,7 +740,14 @@ fn unified_adapter_synthesizes_valid_configs_and_overlays_updates_for_all_agents
     assert_eq!(openclaw_v2.settings_config["apiKey"], "sk-updated");
     assert_eq!(openclaw_v2.settings_config["api"], "openai-completions");
 
-    let hermes_v2 = compile_for_app(&unified, &AppType::Hermes, Some(&hermes_binding));
+    let (hermes_v2, _) = compile_for_target(
+        &unified,
+        &AppType::Hermes,
+        ProviderConnectionMode::Direct,
+        "primary",
+        Some(&hermes_binding),
+    )
+    .expect("explicit Hermes re-import should update its selected interface snapshot");
     assert_eq!(
         hermes_v2.settings_config["base_url"],
         "https://v2.example.com/v1"
@@ -578,7 +755,14 @@ fn unified_adapter_synthesizes_valid_configs_and_overlays_updates_for_all_agents
     assert_eq!(hermes_v2.settings_config["api_key"], "sk-updated");
     assert_eq!(hermes_v2.settings_config["api_mode"], "chat_completions");
 
-    let kimi_v2 = compile_for_app(&unified, &AppType::Kimi, Some(&kimi_binding));
+    let (kimi_v2, _) = compile_for_target(
+        &unified,
+        &AppType::Kimi,
+        ProviderConnectionMode::Direct,
+        "primary",
+        Some(&kimi_binding),
+    )
+    .expect("explicit Kimi re-import should update its selected interface snapshot");
     assert_eq!(
         kimi_v2.settings_config["provider"]["base_url"],
         "https://v2.example.com/v1"
@@ -586,14 +770,28 @@ fn unified_adapter_synthesizes_valid_configs_and_overlays_updates_for_all_agents
     assert_eq!(kimi_v2.settings_config["provider"]["api_key"], "sk-updated");
     assert_eq!(kimi_v2.settings_config["provider"]["type"], "openai");
 
-    let mcode_v2 = compile_for_app(&unified, &AppType::Mcode, Some(&mcode_binding));
+    let (mcode_v2, _) = compile_for_target(
+        &unified,
+        &AppType::Mcode,
+        ProviderConnectionMode::Direct,
+        "primary",
+        Some(&mcode_binding),
+    )
+    .expect("explicit Mcode re-import should update its selected interface snapshot");
     assert_eq!(
         mcode_v2.settings_config["options"]["baseURL"],
         "https://v2.example.com/v1"
     );
     assert_eq!(mcode_v2.settings_config["options"]["apiKey"], "sk-updated");
 
-    let copilot_v2 = compile_for_app(&unified, &AppType::Copilot, Some(&copilot_binding));
+    let (copilot_v2, _) = compile_for_target(
+        &unified,
+        &AppType::Copilot,
+        ProviderConnectionMode::Direct,
+        "primary",
+        Some(&copilot_binding),
+    )
+    .expect("explicit Copilot re-import should update its selected interface snapshot");
     assert_eq!(
         copilot_v2.settings_config["provider"]["baseUrl"],
         "https://v2.example.com/v1"
@@ -607,13 +805,31 @@ fn unified_adapter_synthesizes_valid_configs_and_overlays_updates_for_all_agents
         "completions"
     );
 
-    let workbuddy_v2 = compile_for_app(&unified, &AppType::WorkBuddy, Some(&workbuddy_binding));
+    // WorkBuddy/CodeBuddy do not expose native request-header fields. Keep
+    // this direct-protocol update focused on the fields they do support.
+    let mut direct_compatible_unified = unified.clone();
+    direct_compatible_unified.connection.headers.clear();
+    let (workbuddy_v2, _) = compile_for_target(
+        &direct_compatible_unified,
+        &AppType::WorkBuddy,
+        ProviderConnectionMode::Direct,
+        "primary",
+        Some(&workbuddy_binding),
+    )
+    .expect("explicit WorkBuddy re-import should update its selected interface snapshot");
     assert_eq!(
         workbuddy_v2.settings_config["url"],
         "https://v2.example.com/v1"
     );
     assert_eq!(workbuddy_v2.settings_config["apiKey"], "sk-updated");
-    let codebuddy_v2 = compile_for_app(&unified, &AppType::CodeBuddy, Some(&codebuddy_binding));
+    let (codebuddy_v2, _) = compile_for_target(
+        &direct_compatible_unified,
+        &AppType::CodeBuddy,
+        ProviderConnectionMode::Direct,
+        "primary",
+        Some(&codebuddy_binding),
+    )
+    .expect("explicit CodeBuddy re-import should update its selected interface snapshot");
     assert_eq!(
         codebuddy_v2.settings_config["url"],
         "https://v2.example.com/v1"
@@ -884,4 +1100,523 @@ fn resolve_credentials_missing_fields_yield_empty() {
         p.resolve_usage_credentials(&AppType::Claude),
         (String::new(), String::new())
     );
+}
+
+fn header_test_unified_provider(headers: HashMap<String, String>) -> UnifiedProvider {
+    UnifiedProvider {
+        id: "header-relay".to_string(),
+        name: "Header Relay".to_string(),
+        protocol: ProviderProtocol::OpenAiChat,
+        category: Some("third_party".to_string()),
+        connection: UnifiedConnection {
+            base_url: "https://headers.example/v1".to_string(),
+            is_full_url: false,
+            endpoint_auto_select: None,
+            auth: ProviderAuth::StaticKey {
+                secret: "sk-header-test".to_string(),
+                auth_scheme: Some("bearer".to_string()),
+                secret_env_var: None,
+            },
+            headers,
+            proxy_url: None,
+            custom_user_agent: None,
+            local_proxy_request_overrides: None,
+            official_app: None,
+            default_model: None,
+            cpa_pool: None,
+        },
+        additional_interfaces: Vec::new(),
+        endpoints: HashMap::new(),
+        website_url: None,
+        notes: None,
+        icon: None,
+        icon_color: None,
+        sort_index: None,
+        created_at: None,
+        updated_at: None,
+        billing_multiplier: None,
+        limit_daily_usd: None,
+        limit_monthly_usd: None,
+        usage_script: None,
+        meta: None,
+    }
+}
+
+#[test]
+fn provider_headers_synthesize_and_roundtrip_through_native_agent_fields() {
+    let headers = HashMap::from([
+        ("X-Tenant".to_string(), "team-a".to_string()),
+        ("X-Trace".to_string(), "trace-123".to_string()),
+    ]);
+    let unified = header_test_unified_provider(headers.clone());
+    let apps = [
+        AppType::Claude,
+        AppType::Codex,
+        AppType::OpenCode,
+        AppType::Mcode,
+        AppType::Hermes,
+        AppType::Kimi,
+        AppType::Copilot,
+        AppType::OpenClaw,
+        AppType::Pi,
+        AppType::Omp,
+    ];
+
+    for app in apps {
+        let settings = super::adapter::synthesize_app_config(&unified, &app);
+        match &app {
+            AppType::Claude => assert_eq!(
+                settings.pointer("/env/ANTHROPIC_CUSTOM_HEADERS"),
+                Some(&json!("X-Tenant: team-a\nX-Trace: trace-123"))
+            ),
+            AppType::Codex => {
+                let config = settings["config"].as_str().expect("Codex config TOML");
+                let doc = config
+                    .parse::<toml::Value>()
+                    .expect("valid Codex config TOML");
+                let actual = doc
+                    .get("model_providers")
+                    .and_then(|providers| providers.get("custom"))
+                    .and_then(|provider| provider.get("http_headers"))
+                    .expect("Codex http_headers");
+                assert_eq!(actual["X-Tenant"].as_str(), Some("team-a"));
+                assert_eq!(actual["X-Trace"].as_str(), Some("trace-123"));
+            }
+            AppType::OpenCode | AppType::Mcode => {
+                assert_eq!(settings.pointer("/options/headers"), Some(&json!(headers)));
+            }
+            AppType::Hermes => {
+                assert_eq!(settings.get("extra_headers"), Some(&json!(headers)))
+            }
+            AppType::Kimi => assert_eq!(
+                settings.pointer("/provider/custom_headers"),
+                Some(&json!(headers))
+            ),
+            AppType::Copilot => {
+                assert_eq!(settings.pointer("/provider/headers"), Some(&json!(headers)))
+            }
+            AppType::OpenClaw | AppType::Pi | AppType::Omp => {
+                assert_eq!(settings.get("headers"), Some(&json!(headers)))
+            }
+            _ => unreachable!("only agents with native header support are listed"),
+        }
+
+        let provider = Provider::with_id(
+            "header-relay".to_string(),
+            "Header Relay".to_string(),
+            settings,
+            None,
+        );
+        let (roundtripped, _) = decompose_for_app(&app, &provider);
+        assert_eq!(roundtripped.connection.headers, headers, "{}", app.as_str());
+    }
+}
+
+#[test]
+fn empty_selected_interface_headers_clear_stale_native_headers() {
+    let headers = HashMap::from([("X-Stale".to_string(), "remove-me".to_string())]);
+    let apps = [
+        AppType::Claude,
+        AppType::Codex,
+        AppType::OpenCode,
+        AppType::Mcode,
+        AppType::Hermes,
+        AppType::Kimi,
+        AppType::Copilot,
+        AppType::OpenClaw,
+        AppType::Pi,
+        AppType::Omp,
+    ];
+
+    for app in apps {
+        let unified = header_test_unified_provider(headers.clone());
+        let settings = super::adapter::synthesize_app_config(&unified, &app);
+        let provider = Provider::with_id(
+            "header-relay".to_string(),
+            "Header Relay".to_string(),
+            settings,
+            None,
+        );
+        let (_, binding) = decompose_for_app(&app, &provider);
+        let mut empty_interface = header_test_unified_provider(HashMap::new());
+        empty_interface.protocol = match &app {
+            AppType::Claude | AppType::ClaudeDesktop => ProviderProtocol::Anthropic,
+            AppType::Codex => ProviderProtocol::OpenAiResponses,
+            _ => ProviderProtocol::OpenAiChat,
+        };
+        let (updated, _) = compile_for_target(
+            &empty_interface,
+            &app,
+            ProviderConnectionMode::Direct,
+            "primary",
+            Some(&binding),
+        )
+        .expect("explicit re-import should apply an empty selected header set");
+        let (roundtripped, _) = decompose_for_app(&app, &updated);
+        assert!(
+            roundtripped.connection.headers.is_empty(),
+            "{} retained headers after the selected interface cleared them: {}",
+            app.as_str(),
+            updated.settings_config
+        );
+        match &app {
+            AppType::Claude => assert!(updated
+                .settings_config
+                .pointer("/env/ANTHROPIC_CUSTOM_HEADERS")
+                .is_none()),
+            AppType::Codex => assert!(!updated.settings_config["config"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("http_headers")),
+            AppType::OpenCode => {
+                assert!(updated
+                    .settings_config
+                    .pointer("/options/headers")
+                    .is_none())
+            }
+            AppType::Mcode => {
+                assert!(updated
+                    .settings_config
+                    .pointer("/options/headers")
+                    .is_none())
+            }
+            AppType::Hermes => {
+                assert!(updated.settings_config.get("extra_headers").is_none())
+            }
+            AppType::Kimi => {
+                assert!(updated
+                    .settings_config
+                    .pointer("/provider/custom_headers")
+                    .is_none())
+            }
+            AppType::Copilot => {
+                assert!(updated
+                    .settings_config
+                    .pointer("/provider/headers")
+                    .is_none())
+            }
+            AppType::OpenClaw | AppType::Pi | AppType::Omp => {
+                assert!(updated.settings_config.get("headers").is_none())
+            }
+            _ => unreachable!("only agents with native header support are listed"),
+        }
+    }
+}
+
+#[test]
+fn cpa_route_interface_headers_clear_from_codex_agent_config() {
+    let mut unified = header_test_unified_provider(HashMap::from([(
+        "X-Route".to_string(),
+        "route-value".to_string(),
+    )]));
+    let (first_route, binding) = compile_for_target(
+        &unified,
+        &AppType::Codex,
+        ProviderConnectionMode::CpaRoute,
+        "primary",
+        None,
+    )
+    .expect("Codex CPA route interface should compile");
+    assert!(first_route.settings_config["config"]
+        .as_str()
+        .unwrap_or_default()
+        .contains("http_headers"));
+
+    unified.connection.headers.clear();
+    let (updated_route, _) = compile_for_target(
+        &unified,
+        &AppType::Codex,
+        ProviderConnectionMode::CpaRoute,
+        "primary",
+        Some(&binding),
+    )
+    .expect("Codex CPA route interface should update");
+    assert!(!updated_route.settings_config["config"]
+        .as_str()
+        .unwrap_or_default()
+        .contains("http_headers"));
+}
+
+#[test]
+fn direct_import_rejects_headers_without_native_fields_but_cpa_route_keeps_them() {
+    let headers = HashMap::from([("X-Forwarded-Auth".to_string(), "token".to_string())]);
+    let unsupported_direct = [
+        (AppType::Gemini, ProviderProtocol::Gemini),
+        (AppType::Agy, ProviderProtocol::Gemini),
+        (AppType::GrokBuild, ProviderProtocol::OpenAiChat),
+        (AppType::WorkBuddy, ProviderProtocol::OpenAiChat),
+        (AppType::CodeBuddy, ProviderProtocol::OpenAiChat),
+    ];
+
+    for (app, protocol) in unsupported_direct {
+        let mut unified = header_test_unified_provider(headers.clone());
+        unified.protocol = protocol;
+        let error = compile_for_target(
+            &unified,
+            &app,
+            ProviderConnectionMode::Direct,
+            "primary",
+            None,
+        )
+        .expect_err("direct import must reject unsupported native headers")
+        .to_string();
+        assert!(error.contains("请求头"), "{}: {error}", app.as_str());
+        assert!(error.contains("CPA 路由"), "{}: {error}", app.as_str());
+
+        let (_, binding) = compile_for_target(
+            &unified,
+            &app,
+            ProviderConnectionMode::CpaRoute,
+            "primary",
+            None,
+        )
+        .expect("CPA route should accept upstream headers");
+        assert_eq!(
+            binding
+                .cpa_route_instance
+                .as_ref()
+                .unwrap()
+                .source_interface
+                .connection
+                .headers,
+            headers,
+            "{} CPA route must retain the source interface headers",
+            app.as_str()
+        );
+    }
+}
+
+#[test]
+fn native_header_agents_keep_direct_import_supported() {
+    let headers = HashMap::from([("X-Direct".to_string(), "supported".to_string())]);
+    for app in [AppType::Hermes, AppType::Kimi, AppType::Copilot] {
+        let unified = header_test_unified_provider(headers.clone());
+        let (_, binding) = compile_for_target(
+            &unified,
+            &app,
+            ProviderConnectionMode::Direct,
+            "primary",
+            None,
+        )
+        .expect("native request-header agent should allow direct import");
+        assert_eq!(
+            binding
+                .direct_instance
+                .as_ref()
+                .unwrap()
+                .source_interface
+                .connection
+                .headers,
+            headers,
+            "{} direct instance should retain headers",
+            app.as_str()
+        );
+    }
+}
+
+#[test]
+fn workbuddy_and_codebuddy_do_not_claim_unsupported_native_headers() {
+    let unified = header_test_unified_provider(HashMap::from([(
+        "X-Unsupported".to_string(),
+        "not-emitted".to_string(),
+    )]));
+    for app in [AppType::WorkBuddy, AppType::CodeBuddy] {
+        let settings = super::adapter::synthesize_app_config(&unified, &app);
+        assert!(settings.get("headers").is_none(), "{}", settings);
+        let provider = Provider::with_id(
+            "header-relay".to_string(),
+            "Header Relay".to_string(),
+            settings,
+            None,
+        );
+        let (roundtripped, _) = decompose_for_app(&app, &provider);
+        assert!(
+            roundtripped.connection.headers.is_empty(),
+            "{} unexpectedly claims header support",
+            app.as_str()
+        );
+    }
+}
+
+#[test]
+fn opencode_native_settings_headers_roundtrip_and_clear() {
+    let settings = json!({
+        "settings": {
+            "baseURL": "https://headers.example/v1",
+            "apiKey": "sk-header-test",
+            "headers": { "X-Settings": "native" }
+        },
+        "models": { "model-a": { "name": "Model A" } }
+    });
+    let provider = Provider::with_id(
+        "opencode-settings-relay".to_string(),
+        "OpenCode Settings Relay".to_string(),
+        settings,
+        None,
+    );
+    let (unified, binding) = decompose_for_app(&AppType::OpenCode, &provider);
+    assert_eq!(
+        unified.connection.headers,
+        HashMap::from([("X-Settings".to_string(), "native".to_string())])
+    );
+
+    let mut empty_interface = unified;
+    empty_interface.connection.headers.clear();
+    let (updated, _) = compile_for_target(
+        &empty_interface,
+        &AppType::OpenCode,
+        ProviderConnectionMode::Direct,
+        "primary",
+        Some(&binding),
+    )
+    .expect("explicit re-import should clear OpenCode native headers");
+    assert!(updated
+        .settings_config
+        .pointer("/settings/headers")
+        .is_none());
+    assert_eq!(
+        updated.settings_config.pointer("/models/model-a/name"),
+        Some(&json!("Model A")),
+        "clearing mapped headers must preserve unrelated Agent settings"
+    );
+}
+
+#[test]
+fn catalog_default_model_seeds_supported_native_shapes_without_overwriting_agent_models() {
+    let apps = [
+        AppType::OpenCode,
+        AppType::OpenClaw,
+        AppType::Pi,
+        AppType::Omp,
+        AppType::Hermes,
+        AppType::Mcode,
+        AppType::Dsh,
+        AppType::Copilot,
+        AppType::WorkBuddy,
+        AppType::CodeBuddy,
+    ];
+    let mut catalog = header_test_unified_provider(HashMap::new());
+    catalog.connection.default_model = Some("catalog-recommended-model".to_string());
+
+    for app in apps {
+        let fresh = super::adapter::synthesize_app_config(&catalog, &app);
+        let fresh_provider = Provider::with_id(
+            "default-model-relay".to_string(),
+            "Default Model Relay".to_string(),
+            fresh,
+            None,
+        );
+        let (roundtripped_fresh, _) = decompose_for_app(&app, &fresh_provider);
+        assert_eq!(
+            roundtripped_fresh.connection.default_model.as_deref(),
+            Some("catalog-recommended-model"),
+            "{} fresh native shape",
+            app.as_str()
+        );
+
+        let mut agent_owned = header_test_unified_provider(HashMap::new());
+        agent_owned.connection.default_model = Some("agent-owned-model".to_string());
+        let saved_config = super::adapter::synthesize_app_config(&agent_owned, &app);
+        let saved_provider = Provider::with_id(
+            "default-model-relay".to_string(),
+            "Default Model Relay".to_string(),
+            saved_config,
+            None,
+        );
+        let (_, binding) = decompose_for_app(&app, &saved_provider);
+        let updated = compile_for_app(&catalog, &app, Some(&binding));
+        let (roundtripped_updated, _) = decompose_for_app(&app, &updated);
+        assert_eq!(
+            roundtripped_updated.connection.default_model.as_deref(),
+            Some("agent-owned-model"),
+            "{} existing Agent model must take precedence",
+            app.as_str()
+        );
+
+        let empty_binding = super::ProviderAppBinding {
+            provider_id: catalog.id.clone(),
+            app_type: app.as_str().to_string(),
+            app_config: json!({}),
+            ..super::ProviderAppBinding::default()
+        };
+        let (seeded, _) = compile_for_target(
+            &catalog,
+            &app,
+            ProviderConnectionMode::Direct,
+            "primary",
+            Some(&empty_binding),
+        )
+        .expect("explicit import should seed an empty Agent config");
+        let (roundtripped_seeded, _) = decompose_for_app(&app, &seeded);
+        assert_eq!(
+            roundtripped_seeded.connection.default_model.as_deref(),
+            Some("catalog-recommended-model"),
+            "{} empty native snapshot should receive catalog recommendation",
+            app.as_str()
+        );
+    }
+}
+
+#[test]
+fn catalog_default_model_is_not_invented_for_kimi_native_model_requirements() {
+    let mut unified = header_test_unified_provider(HashMap::new());
+    unified.connection.default_model = Some("catalog-recommended-model".to_string());
+    let settings = super::adapter::synthesize_app_config(&unified, &AppType::Kimi);
+    assert!(settings["models"].as_object().unwrap().is_empty());
+    assert_eq!(
+        settings
+            .pointer("/provider/base_url")
+            .and_then(|value| value.as_str()),
+        Some("https://headers.example/v1")
+    );
+}
+
+#[test]
+fn cpa_route_preserves_codex_agent_model_when_catalog_recommendation_changes() {
+    let mut catalog = header_test_unified_provider(HashMap::new());
+    catalog.connection.default_model = Some("catalog-model".to_string());
+    let (first_route, mut binding) = compile_for_target(
+        &catalog,
+        &AppType::Codex,
+        ProviderConnectionMode::CpaRoute,
+        "primary",
+        None,
+    )
+    .expect("Codex CPA route should seed its first model");
+    let first_toml = first_route.settings_config["config"].as_str().unwrap();
+    let first_document = first_toml
+        .parse::<toml::Value>()
+        .expect("Codex config TOML");
+    let first_model = first_document
+        .get("model")
+        .and_then(toml::Value::as_str)
+        .expect("seeded Codex model");
+    assert!(first_model.ends_with("/catalog-model"), "{first_model}");
+
+    let route_instance = binding.cpa_route_instance.as_mut().unwrap();
+    let route_config = route_instance.app_config.as_mut().unwrap();
+    let saved_toml = route_config["config"].as_str().unwrap();
+    let edited_toml = saved_toml.replacen(
+        &format!("model = \"{first_model}\""),
+        "model = \"agent-owned-model\"",
+        1,
+    );
+    route_config["config"] = json!(edited_toml);
+
+    catalog.connection.default_model = Some("updated-catalog-model".to_string());
+    let (updated_route, _) = compile_for_target(
+        &catalog,
+        &AppType::Codex,
+        ProviderConnectionMode::CpaRoute,
+        "primary",
+        Some(&binding),
+    )
+    .expect("existing Codex CPA route should retain its model");
+    let updated_document = updated_route.settings_config["config"]
+        .as_str()
+        .unwrap()
+        .parse::<toml::Value>()
+        .expect("updated Codex config TOML");
+    let updated_model = updated_document.get("model").and_then(toml::Value::as_str);
+    assert_eq!(updated_model, Some("agent-owned-model"));
 }

@@ -190,6 +190,7 @@ pub fn compile_for_app_mode(
     let settings_config = if mode == ProviderConnectionMode::CpaRoute && !app.spec().route_mode {
         instance
             .and_then(|instance| instance.app_config.clone())
+            .filter(|config| !config.is_null())
             .unwrap_or_else(|| synthesize_app_config(unified, app))
     } else {
         match existing_config {
@@ -212,6 +213,10 @@ pub fn compile_for_app_mode(
         icon_color: unified.icon_color.clone(),
         in_failover_queue: binding.map(|b| b.in_failover_queue).unwrap_or(false),
     }
+}
+
+fn is_empty_app_config(value: &Value) -> bool {
+    value.is_null() || value.as_object().is_some_and(|object| object.is_empty())
 }
 
 /// Compile a catalog API interface for one Agent and one explicit connection mode.
@@ -265,6 +270,15 @@ pub fn compile_for_target(
             effective_provider.protocol.as_str()
         )));
     }
+    if mode == ProviderConnectionMode::Direct
+        && !effective_provider.connection.headers.is_empty()
+        && !supports_native_request_headers(app)
+    {
+        return Err(AppError::InvalidInput(format!(
+            "{} 直连配置不支持 API 自定义请求头，请选择 CPA 路由模式",
+            app.as_str()
+        )));
+    }
 
     let mut next_binding = binding.cloned().unwrap_or_else(|| ProviderAppBinding {
         provider_id: unified.id.clone(),
@@ -272,10 +286,33 @@ pub fn compile_for_target(
         app_config: serde_json::Value::Null,
         ..ProviderAppBinding::default()
     });
+    // An empty native config is valid on reads. During an explicit catalog
+    // import it has no Agent-owned fields to preserve, so synthesize a usable
+    // config from this selected interface.
+    if mode == ProviderConnectionMode::Direct
+        && next_binding
+            .app_config
+            .as_object()
+            .is_some_and(|object| object.is_empty())
+    {
+        next_binding.app_config = serde_json::Value::Null;
+    }
     let existing_route_config = next_binding
         .cpa_route_instance
         .as_ref()
-        .and_then(|instance| instance.app_config.clone());
+        .and_then(|instance| instance.app_config.clone())
+        .filter(|config| !is_empty_app_config(config))
+        .or_else(|| {
+            next_binding
+                .direct_instance
+                .as_ref()
+                .and_then(|instance| instance.app_config.clone())
+                .filter(|config| !is_empty_app_config(config))
+        })
+        .or_else(|| {
+            (!is_empty_app_config(&next_binding.app_config))
+                .then(|| next_binding.app_config.clone())
+        });
     let existing_route_meta = next_binding
         .cpa_route_instance
         .as_ref()
@@ -409,6 +446,24 @@ fn is_protocol_supported_by_agent(
         ),
         _ => false,
     }
+}
+
+fn supports_native_request_headers(app: &AppType) -> bool {
+    matches!(
+        app,
+        AppType::Claude
+            | AppType::ClaudeDesktop
+            | AppType::Codex
+            | AppType::OpenCode
+            | AppType::OpenClaw
+            | AppType::Hermes
+            | AppType::Pi
+            | AppType::Mcode
+            | AppType::Kimi
+            | AppType::Dsh
+            | AppType::Omp
+            | AppType::Copilot
+    )
 }
 
 fn apply_source_interface(unified: &mut UnifiedProvider, source: &ProviderApiInterface) {
@@ -760,12 +815,19 @@ fn extract_headers(app: &AppType, provider: &Provider) -> HashMap<String, String
             }
         }
     }
-    if let Some(obj) = provider
-        .settings_config
-        .pointer("/options/headers")
-        .or_else(|| provider.settings_config.get("headers"))
-        .and_then(Value::as_object)
-    {
+    let native_headers = match app {
+        AppType::Kimi => provider.settings_config.pointer("/provider/custom_headers"),
+        AppType::Copilot => provider.settings_config.pointer("/provider/headers"),
+        AppType::Hermes => provider.settings_config.get("extra_headers"),
+        AppType::OpenCode => provider
+            .settings_config
+            .pointer("/options/headers")
+            .or_else(|| provider.settings_config.pointer("/settings/headers")),
+        AppType::Mcode | AppType::Dsh => provider.settings_config.pointer("/options/headers"),
+        AppType::OpenClaw | AppType::Pi | AppType::Omp => provider.settings_config.get("headers"),
+        _ => None,
+    };
+    if let Some(obj) = native_headers.and_then(Value::as_object) {
         for (k, v) in obj {
             if let Some(s) = v.as_str() {
                 map.insert(k.clone(), s.to_string());
@@ -1020,6 +1082,48 @@ fn build_codex_inline_headers(headers: &HashMap<String, String>) -> toml_edit::I
     inline
 }
 
+fn headers_value(headers: &HashMap<String, String>) -> Value {
+    Value::Object(
+        headers
+            .iter()
+            .map(|(name, value)| (name.clone(), Value::String(value.clone())))
+            .collect(),
+    )
+}
+
+fn replace_headers_field(
+    object: &mut Map<String, Value>,
+    field: &str,
+    headers: &HashMap<String, String>,
+) {
+    if headers.is_empty() {
+        let _ = object.remove(field);
+    } else {
+        object.insert(field.to_string(), headers_value(headers));
+    }
+}
+
+fn claude_custom_headers(headers: &HashMap<String, String>) -> Option<String> {
+    if headers.is_empty() {
+        return None;
+    }
+    let mut pairs: Vec<_> = headers.iter().collect();
+    pairs.sort_by_key(|(name, _)| *name);
+    Some(
+        pairs
+            .into_iter()
+            .map(|(name, value)| format!("{name}: {value}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
+}
+
+fn default_model_row(default_model: Option<&str>) -> Vec<Value> {
+    default_model
+        .map(|model| vec![json!({ "id": model, "name": model })])
+        .unwrap_or_default()
+}
+
 fn overlay_codex_config_toml(
     existing_toml: &str,
     unified: &UnifiedProvider,
@@ -1083,6 +1187,8 @@ fn overlay_codex_config_toml(
                             build_codex_inline_headers(&unified.connection.headers),
                         )),
                     );
+                } else {
+                    let _ = table.remove("http_headers");
                 }
             }
         }
@@ -1175,18 +1281,13 @@ fn overlay_connection_into_app_config(
                             );
                         }
                     }
-                    if !unified.connection.headers.is_empty() {
-                        let mut pairs: Vec<_> = unified.connection.headers.iter().collect();
-                        pairs.sort_by_key(|(a, _)| *a);
-                        let formatted = pairs
-                            .into_iter()
-                            .map(|(k, v)| format!("{k}: {v}"))
-                            .collect::<Vec<_>>()
-                            .join("\n");
+                    if let Some(formatted) = claude_custom_headers(&unified.connection.headers) {
                         env_map.insert(
                             "ANTHROPIC_CUSTOM_HEADERS".to_string(),
                             Value::String(formatted),
                         );
+                    } else {
+                        let _ = env_map.remove("ANTHROPIC_CUSTOM_HEADERS");
                     }
                 }
             }
@@ -1274,6 +1375,11 @@ fn overlay_connection_into_app_config(
                                     );
                                 }
                             }
+                            replace_headers_field(
+                                settings_map,
+                                "headers",
+                                &unified.connection.headers,
+                            );
                         }
                     } else if root.contains_key("options") || root.contains_key("npm") {
                         if unified.protocol != ProviderProtocol::Official
@@ -1303,16 +1409,11 @@ fn overlay_connection_into_app_config(
                                     );
                                 }
                             }
-                            if !unified.connection.headers.is_empty() {
-                                let headers_obj: Map<String, Value> = unified
-                                    .connection
-                                    .headers
-                                    .iter()
-                                    .map(|(k, v)| (k.clone(), Value::String(v.clone())))
-                                    .collect();
-                                options_map
-                                    .insert("headers".to_string(), Value::Object(headers_obj));
-                            }
+                            replace_headers_field(
+                                options_map,
+                                "headers",
+                                &unified.connection.headers,
+                            );
                         }
                     }
                 }
@@ -1334,6 +1435,7 @@ fn overlay_connection_into_app_config(
                         root.insert("apiKey".to_string(), Value::String(secret.to_string()));
                     }
                 }
+                replace_headers_field(root, "headers", &unified.connection.headers);
             }
         }
         AppType::Hermes => {
@@ -1352,6 +1454,7 @@ fn overlay_connection_into_app_config(
                         root.insert("api_key".to_string(), Value::String(secret.to_string()));
                     }
                 }
+                replace_headers_field(root, "extra_headers", &unified.connection.headers);
             }
         }
         AppType::Kimi => {
@@ -1385,6 +1488,11 @@ fn overlay_connection_into_app_config(
                                 );
                             }
                         }
+                        replace_headers_field(
+                            provider_obj,
+                            "custom_headers",
+                            &unified.connection.headers,
+                        );
                     }
                 }
             }
@@ -1411,15 +1519,7 @@ fn overlay_connection_into_app_config(
                                 .insert("apiKey".to_string(), Value::String(secret.to_string()));
                         }
                     }
-                    if !unified.connection.headers.is_empty() {
-                        let headers_obj: Map<String, Value> = unified
-                            .connection
-                            .headers
-                            .iter()
-                            .map(|(k, v)| (k.clone(), Value::String(v.clone())))
-                            .collect();
-                        options_map.insert("headers".to_string(), Value::Object(headers_obj));
-                    }
+                    replace_headers_field(options_map, "headers", &unified.connection.headers);
                 }
             }
         }
@@ -1448,6 +1548,7 @@ fn overlay_connection_into_app_config(
                                 .insert("apiKey".to_string(), Value::String(secret.to_string()));
                         }
                     }
+                    replace_headers_field(provider_obj, "headers", &unified.connection.headers);
                 }
             }
         }
@@ -1486,6 +1587,12 @@ fn overlay_connection_into_app_config(
 /// 当目标 Agent 尚未建立专属 `app_config` 时，从统一连接体按协议合成原生配置。
 pub fn synthesize_app_config(unified: &UnifiedProvider, app: &AppType) -> Value {
     let base_url = unified.connection.base_url.trim();
+    let default_model = unified
+        .connection
+        .default_model
+        .as_deref()
+        .map(str::trim)
+        .filter(|model| !model.is_empty());
     let (secret, auth_scheme) = match &unified.connection.auth {
         ProviderAuth::StaticKey {
             secret,
@@ -1512,19 +1619,10 @@ pub fn synthesize_app_config(unified: &UnifiedProvider, app: &AppType) -> Value 
                 };
                 env.insert(key.into(), Value::String(secret.to_string()));
             }
-            if let Some(model) = unified.connection.default_model.as_deref() {
-                if !model.trim().is_empty() {
-                    env.insert("ANTHROPIC_MODEL".into(), Value::String(model.to_string()));
-                }
+            if let Some(model) = default_model {
+                env.insert("ANTHROPIC_MODEL".into(), Value::String(model.to_string()));
             }
-            if !unified.connection.headers.is_empty() {
-                let mut pairs: Vec<_> = unified.connection.headers.iter().collect();
-                pairs.sort_by_key(|(a, _)| *a);
-                let formatted = pairs
-                    .into_iter()
-                    .map(|(k, v)| format!("{k}: {v}"))
-                    .collect::<Vec<_>>()
-                    .join("\n");
+            if let Some(formatted) = claude_custom_headers(&unified.connection.headers) {
                 env.insert("ANTHROPIC_CUSTOM_HEADERS".into(), Value::String(formatted));
             }
             json!({ "env": env })
@@ -1539,13 +1637,7 @@ pub fn synthesize_app_config(unified: &UnifiedProvider, app: &AppType) -> Value 
             if !codex_url.is_empty() {
                 doc["model_provider"] = toml_edit::value("custom");
             }
-            if let Some(model) = unified
-                .connection
-                .default_model
-                .as_deref()
-                .map(str::trim)
-                .filter(|m| !m.is_empty())
-            {
+            if let Some(model) = default_model {
                 doc["model"] = toml_edit::value(model);
             }
             if !codex_url.is_empty() {
@@ -1585,13 +1677,7 @@ pub fn synthesize_app_config(unified: &UnifiedProvider, app: &AppType) -> Value 
             if !secret.is_empty() {
                 env.insert("GEMINI_API_KEY".into(), Value::String(secret.to_string()));
             }
-            if let Some(model) = unified
-                .connection
-                .default_model
-                .as_deref()
-                .map(str::trim)
-                .filter(|m| !m.is_empty())
-            {
+            if let Some(model) = default_model {
                 env.insert("GEMINI_MODEL".into(), Value::String(model.to_string()));
                 config.insert("model".into(), json!({ "name": model }));
             }
@@ -1601,13 +1687,7 @@ pub fn synthesize_app_config(unified: &UnifiedProvider, app: &AppType) -> Value 
             if unified.protocol == ProviderProtocol::Official {
                 return json!({ "config": "" });
             }
-            let model = unified
-                .connection
-                .default_model
-                .as_deref()
-                .map(str::trim)
-                .filter(|m| !m.is_empty())
-                .unwrap_or(crate::grok_config::DEFAULT_MODEL);
+            let model = default_model.unwrap_or(crate::grok_config::DEFAULT_MODEL);
             let mut doc = toml_edit::DocumentMut::new();
             let mut models_table = toml_edit::Table::new();
             models_table.insert("default", toml_edit::value(model));
@@ -1635,8 +1715,12 @@ pub fn synthesize_app_config(unified: &UnifiedProvider, app: &AppType) -> Value 
         AppType::OpenCode => {
             let npm = opencode_npm_for_protocol(unified.protocol);
             let mut options = Map::new();
+            let mut models = Map::new();
             options.insert("baseURL".into(), Value::String(base_url.to_string()));
             options.insert("apiKey".into(), Value::String(secret.to_string()));
+            if let Some(model) = default_model {
+                models.insert(model.to_string(), json!({ "name": model }));
+            }
             if !unified.connection.headers.is_empty() {
                 let headers_obj: Map<String, Value> = unified
                     .connection
@@ -1650,43 +1734,66 @@ pub fn synthesize_app_config(unified: &UnifiedProvider, app: &AppType) -> Value 
                 "npm": npm,
                 "name": unified.name,
                 "options": options,
-                "models": {}
+                "models": models
             })
         }
         AppType::OpenClaw | AppType::Pi | AppType::Omp => {
             let api = openclaw_api_for_protocol(unified.protocol);
-            json!({
+            let mut config = json!({
                 "baseUrl": base_url,
                 "apiKey": secret,
                 "api": api,
-                "models": []
-            })
+                "models": default_model_row(default_model)
+            });
+            if let Some(root) = config.as_object_mut() {
+                replace_headers_field(root, "headers", &unified.connection.headers);
+            }
+            config
         }
         AppType::Hermes => {
             let api_mode = hermes_api_mode_for_protocol(unified.protocol);
-            json!({
+            let mut config = json!({
                 "base_url": base_url,
                 "api_key": secret,
                 "api_mode": api_mode,
-                "models": []
-            })
+                "models": default_model_row(default_model)
+            });
+            if let Some(model) = default_model {
+                config["model"] = json!(model);
+            }
+            if let Some(root) = config.as_object_mut() {
+                replace_headers_field(root, "extra_headers", &unified.connection.headers);
+            }
+            config
         }
         AppType::Kimi => {
             let provider_type = kimi_provider_type_for_protocol(unified.protocol);
-            json!({
+            let mut config = json!({
                 "provider": {
                     "type": provider_type,
                     "base_url": base_url,
                     "api_key": secret,
                 },
                 "models": {}
-            })
+            });
+            if let Some(provider) = config
+                .as_object_mut()
+                .and_then(|root| root.get_mut("provider"))
+                .and_then(Value::as_object_mut)
+            {
+                replace_headers_field(provider, "custom_headers", &unified.connection.headers);
+            }
+            config
         }
         AppType::Mcode | AppType::Dsh => {
             let api = mcode_api_for_protocol(unified.protocol);
             let mut options = Map::new();
+            let mut models = Map::new();
             options.insert("baseURL".into(), Value::String(base_url.to_string()));
             options.insert("apiKey".into(), Value::String(secret.to_string()));
+            if let Some(model) = default_model {
+                models.insert(model.to_string(), json!({ "id": model, "name": model }));
+            }
             if !unified.connection.headers.is_empty() {
                 let headers_obj: Map<String, Value> = unified
                     .connection
@@ -1699,30 +1806,38 @@ pub fn synthesize_app_config(unified: &UnifiedProvider, app: &AppType) -> Value 
             json!({
                 "api": api,
                 "options": options,
-                "models": {}
+                "models": models
             })
         }
         AppType::Copilot => {
             let (kind, wire) = copilot_kind_wire_for_protocol(unified.protocol);
-            json!({
+            let mut config = json!({
                 "provider": {
                     "type": kind,
                     "wireApi": wire,
                     "baseUrl": base_url,
                     "apiKey": secret,
                 },
-                "models": []
-            })
+                "models": default_model_row(default_model)
+            });
+            if let Some(provider) = config
+                .as_object_mut()
+                .and_then(|root| root.get_mut("provider"))
+                .and_then(Value::as_object_mut)
+            {
+                replace_headers_field(provider, "headers", &unified.connection.headers);
+            }
+            config
         }
         AppType::WorkBuddy => json!({
             "url": base_url,
             "apiKey": secret,
-            "models": []
+            "models": default_model_row(default_model)
         }),
         AppType::CodeBuddy => json!({
             "url": base_url,
             "apiKey": secret,
-            "models": []
+            "models": default_model_row(default_model)
         }),
     }
 }

@@ -110,6 +110,91 @@ describe("provider connection editor", () => {
     });
   });
 
+  it("keeps Codex 1M context and compact threshold in the provider connection boundary", () => {
+    const settings = {
+      auth: { OPENAI_API_KEY: "key" },
+      config:
+        'model = "m-1"\nmodel_context_window = 1000000\nmodel_auto_compact_token_limit = 812345\napproval_policy = "never"\nmodel_provider = "custom"\n[model_providers.custom]\nbase_url = "https://old.example/v1"\n',
+    };
+    const connection = extractConnectionSettings("codex", settings);
+    expect(parse(connection.config as string)).toMatchObject({
+      model_context_window: 1000000,
+      model_auto_compact_token_limit: 812345,
+    });
+
+    const onChange = vi.fn();
+    render(
+      <ConnectionConfigEditor
+        app="codex"
+        value={settings}
+        onChange={onChange}
+        onValidityChange={vi.fn()}
+        darkMode={false}
+      />,
+    );
+    const toggle = screen.getByRole("checkbox", {
+      name: "codexConfig.contextWindow1M",
+    });
+    expect(toggle).toBeChecked();
+    expect(
+      screen.getByRole("textbox", {
+        name: "codexConfig.autoCompactLimit",
+      }),
+    ).toHaveValue("812345");
+
+    fireEvent.click(toggle);
+    const changed = onChange.mock.calls.at(-1)?.[0];
+    expect(parse(changed.config as string)).toMatchObject({
+      model: "m-1",
+      approval_policy: "never",
+      model_provider: "custom",
+      model_providers: {
+        custom: { base_url: "https://old.example/v1" },
+      },
+    });
+    expect(parse(changed.config as string)).not.toHaveProperty(
+      "model_context_window",
+    );
+    expect(parse(changed.config as string)).not.toHaveProperty(
+      "model_auto_compact_token_limit",
+    );
+  });
+
+  it("adds the Codex 1M window and default 900k compact threshold from connection-only edit", () => {
+    const settings = {
+      auth: { OPENAI_API_KEY: "key" },
+      config:
+        'model = "m-1"\napproval_policy = "never"\nmodel_provider = "custom"\n[model_providers.custom]\nbase_url = "https://old.example/v1"\n',
+    };
+    const onChange = vi.fn();
+    render(
+      <ConnectionConfigEditor
+        app="codex"
+        value={settings}
+        onChange={onChange}
+        onValidityChange={vi.fn()}
+        darkMode={false}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "codexConfig.contextWindow1M",
+      }),
+    );
+    const changed = onChange.mock.calls.at(-1)?.[0];
+    expect(parse(changed.config as string)).toMatchObject({
+      model: "m-1",
+      approval_policy: "never",
+      model_provider: "custom",
+      model_context_window: 1000000,
+      model_auto_compact_token_limit: 900000,
+      model_providers: {
+        custom: { base_url: "https://old.example/v1" },
+      },
+    });
+  });
+
   it("enables remote compaction only for the selected Codex connection", () => {
     const settings = {
       auth: { OPENAI_API_KEY: "fixture-key", account_id: "fixture-account" },

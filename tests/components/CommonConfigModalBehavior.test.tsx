@@ -47,6 +47,35 @@ vi.mock("@/components/JsonEditor", () => ({
 }));
 
 describe("Common config modals", () => {
+  it("shows and edits Codex 1M context settings for an existing provider config", () => {
+    const onConfigChange = vi.fn();
+    render(
+      <CodexConfigEditor
+        authValue="{}"
+        configValue={
+          "model_context_window = 1000000\nmodel_auto_compact_token_limit = 812345\n"
+        }
+        onAuthChange={() => {}}
+        onConfigChange={onConfigChange}
+        authError=""
+        configError=""
+      />,
+    );
+
+    const oneM = screen.getByRole("checkbox", {
+      name: "codexConfig.contextWindow1M",
+    });
+    expect(oneM).toBeChecked();
+    expect(
+      screen.getByRole("textbox", {
+        name: /codexConfig.autoCompactLimit/,
+      }),
+    ).toHaveValue("812345");
+
+    fireEvent.click(oneM);
+    expect(onConfigChange).toHaveBeenLastCalledWith("");
+  });
+
   it("shows no Codex common config snippet and lists fields that do not follow the provider", () => {
     render(
       <CodexConfigEditor
