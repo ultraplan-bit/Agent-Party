@@ -11,7 +11,8 @@ use crate::app_config::AppType;
 use crate::error::AppError;
 use crate::provider::adapter::validate_unified_provider;
 use crate::provider::{
-    EndpointChanges, ProviderAppBinding, ProviderConnectionMode, ProviderReference, UnifiedProvider,
+    EndpointChanges, ProviderAgentInstance, ProviderAppBinding, ProviderConnectionMode,
+    ProviderReference, UnifiedProvider,
 };
 use crate::store::AppState;
 
@@ -86,33 +87,37 @@ pub async fn delete_unified_provider(
     id: String,
 ) -> Result<bool, String> {
     let target_id = id.clone();
-    let deleted = run_db_task(&state, move |state| {
+    let bindings = run_db_task(&state, move |state| {
         let refs = state.db.find_provider_references(&target_id)?;
-        if !refs.is_empty() {
-            let summary = refs
-                .iter()
-                .map(|r| {
-                    let kind_label = match r.kind.as_str() {
-                        "current_direct" => "当前直连",
-                        "proxy_route" => "路由目标",
-                        "additive_live" => "已写入配置",
-                        "global_profile" => "全局方案",
-                        "project_profile" => "项目方案",
-                        other => other,
-                    };
-                    format!("{}（{}）", r.label, kind_label)
-                })
-                .collect::<Vec<_>>()
-                .join("、");
-            return Err(AppError::InvalidInput(format!(
-                "该供应商正在被以下位置使用，请先解除引用后再删除：{summary}"
+        let blocking_refs = blocking_provider_references(refs);
+        if !blocking_refs.is_empty() {
+            return Err(AppError::InvalidInput(provider_reference_error(
+                &blocking_refs,
             )));
         }
-        let removed = state.db.delete_unified_provider(&target_id)?;
+        state.db.get_all_provider_bindings(&target_id)
+    })
+    .await?;
+
+    // Non-route Agent CPA route instances own a separate API-key group. Remove
+    // those groups before deleting the binding rows so a CPA failure preserves
+    // the source data needed to retry cleanup.
+    cleanup_cpa_route_groups(&state.resident_cpa, &id, &bindings).await?;
+
+    let delete_id = id.clone();
+    let deleted = run_db_task(&state, move |state| {
+        let refs = state.db.find_provider_references(&delete_id)?;
+        let blocking_refs = blocking_provider_references(refs);
+        if !blocking_refs.is_empty() {
+            return Err(AppError::InvalidInput(provider_reference_error(
+                &blocking_refs,
+            )));
+        }
+        let removed = state.db.delete_unified_provider(&delete_id)?;
         if removed {
             for app_type in AppType::ALL {
                 if crate::mode::current::local_direct_pointer(&app_type).as_deref()
-                    == Some(target_id.as_str())
+                    == Some(delete_id.as_str())
                 {
                     let _ = crate::settings::set_current_provider(&app_type, None);
                 }
@@ -247,8 +252,22 @@ pub async fn delete_provider_app_binding(
 ) -> Result<(), String> {
     let parsed: AppType = app_type.parse().map_err(|e: AppError| e.to_string())?;
     let pid = provider_id.clone();
+    let app_for_read = parsed.clone();
+    let binding = run_db_task(&state, move |state| {
+        state
+            .db
+            .get_provider_app_binding(&provider_id, &app_for_read)
+    })
+    .await?;
+    if let Some(binding) = binding.as_ref() {
+        cleanup_cpa_route_group(&state.resident_cpa, &pid, &parsed, binding).await?;
+    }
+    let provider_for_delete = pid.clone();
+    let app_for_delete = parsed.clone();
     run_db_task(&state, move |state| {
-        state.db.delete_provider_app_binding(&provider_id, &parsed)
+        state
+            .db
+            .delete_provider_app_binding(&provider_for_delete, &app_for_delete)
     })
     .await?;
     if let Err(error) =
@@ -258,6 +277,240 @@ pub async fn delete_provider_app_binding(
     }
     let _ = app.emit("unified-providers-changed", &pid);
     Ok(())
+}
+
+fn blocking_provider_references(refs: Vec<ProviderReference>) -> Vec<ProviderReference> {
+    refs.into_iter()
+        .filter(|reference| reference.kind != "cpa_route_group")
+        .collect()
+}
+
+fn provider_reference_error(refs: &[ProviderReference]) -> String {
+    let summary = refs
+        .iter()
+        .map(|reference| {
+            let kind_label = match reference.kind.as_str() {
+                "current_direct" => "当前直连",
+                "proxy_route" => "路由目标",
+                "additive_live" => "已写入配置",
+                "global_profile" => "全局方案",
+                "project_profile" => "项目方案",
+                other => other,
+            };
+            format!("{}（{}）", reference.label, kind_label)
+        })
+        .collect::<Vec<_>>()
+        .join("、");
+    format!("该供应商正在被以下位置使用，请先解除引用后再删除：{summary}")
+}
+
+async fn cleanup_cpa_route_groups(
+    resident: &crate::cpa::resident::ResidentCpaManager,
+    provider_id: &str,
+    bindings: &[ProviderAppBinding],
+) -> Result<(), String> {
+    for binding in bindings {
+        let Ok(app_type) = binding.app_type.parse::<AppType>() else {
+            continue;
+        };
+        cleanup_cpa_route_group(resident, provider_id, &app_type, binding).await?;
+    }
+    Ok(())
+}
+
+async fn cleanup_cpa_route_group(
+    resident: &crate::cpa::resident::ResidentCpaManager,
+    provider_id: &str,
+    app_type: &AppType,
+    binding: &ProviderAppBinding,
+) -> Result<(), String> {
+    let Some(instance) = binding_cpa_route_instance(app_type, binding) else {
+        return Ok(());
+    };
+    delete_cpa_route_group_for_instance(resident, app_type, provider_id, instance).await
+}
+
+fn binding_cpa_route_instance<'a>(
+    app_type: &AppType,
+    binding: &'a ProviderAppBinding,
+) -> Option<&'a ProviderAgentInstance> {
+    (!app_type.spec().route_mode)
+        .then_some(binding.cpa_route_instance.as_ref())
+        .flatten()
+}
+
+fn cpa_route_group_name(
+    app_type: &AppType,
+    provider_id: &str,
+    instance: &ProviderAgentInstance,
+) -> Option<String> {
+    (!app_type.spec().route_mode).then(|| {
+        format!(
+            "Agent Party Route / {} / {} / {}",
+            app_type.as_str(),
+            provider_id,
+            instance.interface_id
+        )
+    })
+}
+
+async fn delete_cpa_route_group_for_instance(
+    resident: &crate::cpa::resident::ResidentCpaManager,
+    app_type: &AppType,
+    provider_id: &str,
+    instance: &ProviderAgentInstance,
+) -> Result<(), String> {
+    let Some(group_name) = cpa_route_group_name(app_type, provider_id, instance) else {
+        return Ok(());
+    };
+    let route_prefix = instance.route_prefix.as_deref().ok_or_else(|| {
+        format!(
+            "无法安全删除 {} 的 CPA 路由分组：绑定缺少路由前缀，绑定已保留",
+            group_name
+        )
+    })?;
+    loop {
+        let groups = crate::cpa::api_keys::list_cpa_api_key_groups(resident).await?;
+        let Some(target) = cpa_route_group_target(&groups.groups, &group_name, route_prefix)?
+        else {
+            return Ok(());
+        };
+        crate::cpa::api_keys::delete_cpa_api_key_group(resident, target).await?;
+    }
+}
+
+fn cpa_route_group_target(
+    groups: &[crate::cpa::api_keys::CpaApiKeyGroup],
+    group_name: &str,
+    route_prefix: &str,
+) -> Result<Option<crate::cpa::api_keys::CpaApiKeyGroupTarget>, String> {
+    let named = groups
+        .iter()
+        .filter(|group| group.name.as_deref() == Some(group_name))
+        .collect::<Vec<_>>();
+    if named.is_empty() {
+        return Ok(None);
+    }
+    if named.len() != 1 || named[0].prefix.as_deref() != Some(route_prefix) {
+        return Err(format!(
+            "无法安全删除 CPA 路由分组「{group_name}」：分组身份与绑定记录不一致，绑定已保留"
+        ));
+    }
+    Ok(Some(crate::cpa::api_keys::CpaApiKeyGroupTarget {
+        bucket: named[0].bucket.clone(),
+        index: named[0].index,
+        original_name: named[0].name.clone(),
+    }))
+}
+
+#[cfg(test)]
+mod provider_cpa_route_cleanup_tests {
+    use super::*;
+
+    #[test]
+    fn cleanup_target_is_limited_to_non_route_agent_cpa_instances() {
+        let source_connection = crate::provider::UnifiedConnection::default();
+        let instance = ProviderAgentInstance {
+            mode: ProviderConnectionMode::CpaRoute,
+            interface_id: "openai-chat".into(),
+            route_prefix: Some("ap-opencode-relay-chat".into()),
+            source_interface: crate::provider::ProviderApiInterface {
+                id: "openai-chat".into(),
+                protocol: crate::provider::ProviderProtocol::OpenAiChat,
+                connection: crate::provider::ProviderApiConnection::from(&source_connection),
+            },
+            source_updated_at: None,
+            app_config: None,
+            app_meta: None,
+        };
+        let binding = ProviderAppBinding {
+            cpa_route_instance: Some(instance),
+            ..ProviderAppBinding::default()
+        };
+
+        assert!(binding_cpa_route_instance(&AppType::OpenCode, &binding).is_some());
+        assert!(binding_cpa_route_instance(&AppType::Claude, &binding).is_none());
+        assert!(
+            binding_cpa_route_instance(&AppType::OpenCode, &ProviderAppBinding::default())
+                .is_none()
+        );
+        assert_eq!(
+            cpa_route_group_name(
+                &AppType::OpenCode,
+                "relay",
+                binding.cpa_route_instance.as_ref().unwrap()
+            ),
+            Some("Agent Party Route / opencode / relay / openai-chat".into())
+        );
+        assert!(cpa_route_group_name(
+            &AppType::Claude,
+            "relay",
+            binding.cpa_route_instance.as_ref().unwrap()
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn deletion_allows_cleanup_only_references_but_keeps_other_references_blocking() {
+        let cleanup_ref = ProviderReference {
+            kind: "cpa_route_group".into(),
+            scope: "opencode".into(),
+            label: "opencode (chat)".into(),
+        };
+        assert!(blocking_provider_references(vec![cleanup_ref.clone()]).is_empty());
+
+        let direct_ref = ProviderReference {
+            kind: "current_direct".into(),
+            scope: "claude".into(),
+            label: "claude".into(),
+        };
+        let blocking = blocking_provider_references(vec![cleanup_ref, direct_ref]);
+        assert_eq!(blocking.len(), 1);
+        assert_eq!(blocking[0].kind, "current_direct");
+    }
+
+    #[test]
+    fn cleanup_selects_only_the_exact_agent_provider_interface_group() {
+        let groups = vec![
+            serde_json::from_value(serde_json::json!({
+                "bucket": "openai-compatibility",
+                "index": 2,
+                "managedByAp": false,
+                "prefix": "ap-opencode-relay-chat",
+                "name": "Agent Party Route / opencode / relay / chat"
+            }))
+            .unwrap(),
+            serde_json::from_value(serde_json::json!({
+                "bucket": "claude",
+                "index": 0,
+                "managedByAp": false,
+                "name": "Agent Party Route / opencode / another-provider / chat"
+            }))
+            .unwrap(),
+        ];
+        let target = cpa_route_group_target(
+            &groups,
+            "Agent Party Route / opencode / relay / chat",
+            "ap-opencode-relay-chat",
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(target.bucket, "openai-compatibility");
+        assert_eq!(target.index, 2);
+        assert_eq!(
+            target.original_name.as_deref(),
+            Some("Agent Party Route / opencode / relay / chat")
+        );
+        assert!(cpa_route_group_target(&groups, "unknown", "prefix")
+            .unwrap()
+            .is_none());
+        assert!(cpa_route_group_target(
+            &groups,
+            "Agent Party Route / opencode / relay / chat",
+            "different-prefix"
+        )
+        .is_err());
+    }
 }
 
 /// Import one catalog API interface into one Agent's direct or CPA route instance.

@@ -1,5 +1,7 @@
 use super::*;
-use crate::provider::ProviderApiConnection;
+use crate::provider::{
+    ProviderAgentInstance, ProviderApiConnection, ProviderApiInterface, ProviderConnectionMode,
+};
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -150,6 +152,60 @@ fn unified_catalog_interfaces_and_mode_instances_roundtrip_independently() {
             .as_deref(),
         Some("openai_chat")
     );
+}
+
+#[test]
+fn provider_reference_scan_reports_non_route_cpa_route_groups_for_cleanup() {
+    let db = Database::memory().unwrap();
+    let source_provider = Provider::with_id(
+        "route-group-owner".into(),
+        "Route Group Owner".into(),
+        json!({}),
+        None,
+    );
+    let (unified, mut additive_binding) = decompose_for_app(&AppType::OpenCode, &source_provider);
+    db.save_unified_provider(&unified, None).unwrap();
+
+    let source_interface = ProviderApiInterface {
+        id: "chat".into(),
+        protocol: ProviderProtocol::OpenAiChat,
+        connection: ProviderApiConnection::from(&unified.connection),
+    };
+    additive_binding.cpa_route_instance = Some(ProviderAgentInstance {
+        mode: ProviderConnectionMode::CpaRoute,
+        interface_id: source_interface.id.clone(),
+        route_prefix: Some("ap-opencode-route-group-owner-chat".into()),
+        source_interface: source_interface.clone(),
+        source_updated_at: unified.updated_at,
+        app_config: None,
+        app_meta: None,
+    });
+    db.save_provider_app_binding(&additive_binding).unwrap();
+
+    let route_mode_binding = crate::provider::ProviderAppBinding {
+        provider_id: unified.id.clone(),
+        app_type: AppType::Claude.as_str().into(),
+        cpa_route_instance: Some(ProviderAgentInstance {
+            mode: ProviderConnectionMode::CpaRoute,
+            interface_id: source_interface.id.clone(),
+            route_prefix: None,
+            source_interface,
+            source_updated_at: unified.updated_at,
+            app_config: None,
+            app_meta: None,
+        }),
+        ..crate::provider::ProviderAppBinding::default()
+    };
+    db.save_provider_app_binding(&route_mode_binding).unwrap();
+
+    let refs = db.find_provider_references(&unified.id).unwrap();
+    let route_group_refs = refs
+        .iter()
+        .filter(|reference| reference.kind == "cpa_route_group")
+        .collect::<Vec<_>>();
+    assert_eq!(route_group_refs.len(), 1);
+    assert_eq!(route_group_refs[0].scope, "opencode");
+    assert_eq!(route_group_refs[0].label, "opencode (chat)");
 }
 
 #[test]

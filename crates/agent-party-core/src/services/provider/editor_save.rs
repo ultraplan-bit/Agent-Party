@@ -206,7 +206,8 @@ impl ProviderService {
     ) -> Result<bool, AppError> {
         let app_type = AppType::Codex;
         let _switch_guard = crate::mode::controller::lock_settled_blocking(state, &app_type)?;
-        let existing = state.db.get_provider_by_id(&provider.id, &app_type)?;
+        let mode = crate::mode::current::mode_state(&app_type);
+        let existing = Self::provider_for_edit_mode(state, &app_type, &provider.id, &mode)?;
         let mut provider = provider;
         let plan = codex_editor::plan_save(
             existing.as_ref().map(|row| &row.settings_config),
@@ -225,7 +226,22 @@ impl ProviderService {
         Self::validate_provider_settings(&app_type, &provider)?;
         Self::normalize_usage_script_credential_overrides(&app_type, &mut provider);
 
-        let mode = crate::mode::current::mode_state(&app_type);
+        if kind == EditorSaveKind::Update && mode.is_proxy() {
+            let previous = Self::save_cpa_route_binding(state, &app_type, &provider)?;
+            let written = codex_editor::write_live(
+                state.db.as_ref(),
+                &plan.edits,
+                codex_editor::KeyFields::None,
+            )
+            .and_then(|()| Self::resync_proxy_for_saved_row(state, &app_type, &provider));
+            return Self::keep_cpa_route_binding_if_written(
+                state,
+                &app_type,
+                &provider.id,
+                previous,
+                written,
+            );
+        }
         let key_fields = kind.writes_key_fields(state, &app_type, &mode, &provider.id)?;
 
         state.db.save_provider(&app_type, &provider)?;
@@ -262,7 +278,8 @@ impl ProviderService {
         kind: EditorSaveKind,
     ) -> Result<bool, AppError> {
         let _switch_guard = crate::mode::controller::lock_settled_blocking(state, &app_type)?;
-        let existing = state.db.get_provider_by_id(&provider.id, &app_type)?;
+        let mode = crate::mode::current::mode_state(&app_type);
+        let existing = Self::provider_for_edit_mode(state, &app_type, &provider.id, &mode)?;
         let stored = existing.as_ref().map(|row| &row.settings_config);
         let mut provider = provider;
         enum Edits {
@@ -292,7 +309,25 @@ impl ProviderService {
         Self::validate_provider_settings(&app_type, &provider)?;
         Self::normalize_usage_script_credential_overrides(&app_type, &mut provider);
 
-        let mode = crate::mode::current::mode_state(&app_type);
+        if kind == EditorSaveKind::Update && mode.is_proxy() {
+            let previous = Self::save_cpa_route_binding(state, &app_type, &provider)?;
+            let written = match &edits {
+                Edits::Gemini(edits) => {
+                    gemini_editor::write_live(state.db.as_ref(), edits, None, false)
+                }
+                Edits::Grok(edits) => {
+                    grok_editor::write_live(state.db.as_ref(), edits, None, false)
+                }
+            }
+            .and_then(|()| Self::resync_proxy_for_saved_row(state, &app_type, &provider));
+            return Self::keep_cpa_route_binding_if_written(
+                state,
+                &app_type,
+                &provider.id,
+                previous,
+                written,
+            );
+        }
         let key_fields = kind.writes_key_fields(state, &app_type, &mode, &provider.id)?;
         let set_pointer = kind == EditorSaveKind::Add;
 
@@ -340,6 +375,29 @@ impl ProviderService {
                 "恢复 {} 供应商 '{provider_id}' 失败: {rollback}",
                 app_type.as_str()
             );
+        }
+        Err(error)
+    }
+
+    pub(super) fn keep_cpa_route_binding_if_written(
+        state: &AppState,
+        app_type: &AppType,
+        provider_id: &str,
+        previous: Option<crate::provider::ProviderAppBinding>,
+        written: Result<(), AppError>,
+    ) -> Result<bool, AppError> {
+        let Err(error) = written else {
+            return Ok(true);
+        };
+        if crate::mode::operation::has_pending(app_type.as_str()) {
+            return Err(error);
+        }
+        if let Err(rollback) =
+            Self::restore_cpa_route_binding(state, app_type, provider_id, previous)
+        {
+            return Err(AppError::Message(format!(
+                "保存 CPA 路由实例失败: {error}; 恢复 Agent 绑定也失败: {rollback}"
+            )));
         }
         Err(error)
     }
@@ -400,7 +458,8 @@ impl ProviderService {
     ) -> Result<bool, AppError> {
         let app_type = AppType::Claude;
         let _switch_guard = crate::mode::controller::lock_settled_blocking(state, &app_type)?;
-        let existing = state.db.get_provider_by_id(&provider.id, &app_type)?;
+        let mode = crate::mode::current::mode_state(&app_type);
+        let existing = Self::provider_for_edit_mode(state, &app_type, &provider.id, &mode)?;
         let mut provider = provider;
         Self::normalize_provider_if_claude(&app_type, &mut provider);
         let plan = claude_editor::plan_save(
@@ -412,7 +471,19 @@ impl ProviderService {
         Self::validate_provider_settings(&app_type, &provider)?;
         Self::normalize_usage_script_credential_overrides(&app_type, &mut provider);
 
-        let mode = crate::mode::current::mode_state(&app_type);
+        if mode.is_proxy() {
+            let previous = Self::save_cpa_route_binding(state, &app_type, &provider)?;
+            let written =
+                claude_editor::write_live(state.db.as_ref(), &plan, editor.on_conflict, None)
+                    .and_then(|()| Self::resync_proxy_for_saved_row(state, &app_type, &provider));
+            return Self::keep_cpa_route_binding_if_written(
+                state,
+                &app_type,
+                &provider.id,
+                previous,
+                written,
+            );
+        }
         // 代理模式下 live 的关键字段是代理契约，这里只写全局改动；编辑的是代理路由那家
         // 或 Stack 名单里的一家时，写完按新行重写契约（契约没变就不动）。直连指针那家在
         // 退出代理时写回。

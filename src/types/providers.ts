@@ -424,6 +424,7 @@ export interface ProviderReference {
     | "stack_member"
     | "failover_queue"
     | "additive_live"
+    | "cpa_route_group"
     | "global_profile"
     | "project_profile"
     | string;

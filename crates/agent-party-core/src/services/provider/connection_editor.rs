@@ -165,7 +165,8 @@ pub(super) fn save(
     changes.normalize()?;
     let _profile_guard = futures::executor::block_on(crate::services::profile::PROFILE_LOCK.lock());
     let _guard = crate::mode::controller::lock_settled_blocking(state, &app)?;
-    let stored = state.db.get_provider_by_id(&provider.id, &app)?;
+    let mode = crate::mode::current::mode_state(&app);
+    let stored = ProviderService::provider_for_edit_mode(state, &app, &provider.id, &mode)?;
     if adding {
         if stored.is_some() {
             return Err(AppError::InvalidInput("供应商已存在".into()));
@@ -197,7 +198,14 @@ pub(super) fn save(
     ProviderService::validate_provider_settings(&app, &provider)?;
     ProviderService::normalize_usage_script_credential_overrides(&app, &mut provider);
 
-    let mode = crate::mode::current::mode_state(&app);
+    if mode.is_proxy() {
+        if !changes.add.is_empty() || !changes.remove.is_empty() {
+            return Err(AppError::InvalidInput(
+                "CPA 路由实例暂不支持修改共享备用端点，请在供应商库中管理端点".into(),
+            ));
+        }
+        return ProviderService::save_cpa_route_instance(state, &app, &provider);
+    }
     let is_direct_current = !mode.is_proxy()
         && crate::mode::current::provider_for(
             &state.db,

@@ -6443,6 +6443,7 @@
     "templateValidationError": "请先补全上方云服务端点参数中的占位变量。",
     "backToList": "返回列表",
     "referencedBy": "正在被 {{count}} 处使用：",
+    "cpaRouteGroup": "CPA 路由分组（删除时自动清理）",
     "noReferences": "暂未被任何全局方案或项目引用",
     "emptyTitle": "还没有添加 API 供应商",
     "emptyDescription": "在这里统一维护模型厂商、云服务、本地模型或自建网关。各 Agent 全局配置、项目直连与 CPA 本地路由均会自动转译适配。",

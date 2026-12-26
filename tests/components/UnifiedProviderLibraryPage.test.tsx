@@ -497,6 +497,30 @@ describe("UnifiedProviderLibraryPage", () => {
     );
   });
 
+  it("allows deleting providers whose only references are CPA groups cleaned by the backend", async () => {
+    referencesById["anthropic-1"] = [
+      {
+        kind: "cpa_route_group",
+        scope: "opencode",
+        label: "opencode (chat)",
+      },
+    ];
+
+    renderWithQueryClient(<UnifiedProviderLibraryPage />);
+    const detailPane = await screen.findByLabelText("供应商详情与编辑");
+    await waitFor(() =>
+      expect(detailPane).toHaveTextContent("CPA 路由分组（删除时自动清理）"),
+    );
+
+    fireEvent.click(
+      within(detailPane).getByRole("button", { name: "common.delete" }),
+    );
+    const alert = await within(detailPane).findByRole("alert");
+    expect(
+      within(alert).getByRole("button", { name: "common.delete" }),
+    ).toBeEnabled();
+  });
+
   it("renders only one New CPA Channel button on the CPA Channels tab", async () => {
     renderWithQueryClient(<UnifiedProviderLibraryPage embedded />);
     await screen.findByLabelText("供应商列表");

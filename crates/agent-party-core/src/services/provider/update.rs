@@ -6,7 +6,10 @@ use super::{
 };
 use crate::app_config::AppType;
 use crate::error::AppError;
-use crate::provider::Provider;
+use crate::provider::{
+    Provider, ProviderAgentInstance, ProviderApiConnection, ProviderApiInterface,
+    ProviderConnectionMode,
+};
 use crate::services::mcp::McpService;
 use crate::store::AppState;
 
@@ -56,7 +59,9 @@ impl ProviderService {
         // 保存写完，这里也不会在读完模式之后、写 live 之前被它们改掉模式（否则直连的关键
         // 字段会盖掉刚写的代理契约）。Codex 还要在锁里读旧行，看它是不是托管账号的行。
         let _switch_guard = crate::mode::controller::lock_settled_blocking(state, &app_type)?;
-        let existing_provider = state.db.get_provider_by_id(&original_id, &app_type)?;
+        let mode = crate::mode::current::mode_state(&app_type);
+        let existing_provider =
+            Self::provider_for_edit_mode(state, &app_type, &original_id, &mode)?;
         // Normalize Claude model keys
         Self::normalize_provider_if_claude(&app_type, &mut provider);
         Self::validate_provider_settings(&app_type, &provider)?;
@@ -145,6 +150,14 @@ impl ProviderService {
             }
 
             return Ok(true);
+        }
+
+        // In route mode the row returned to the Agent page is the CPA route
+        // instance. Persist edits to that Agent binding only. `save_provider`
+        // decomposes the row into the shared catalog and direct instance, which
+        // would otherwise replace their upstream connection with the route view.
+        if app_type.spec().route_mode && crate::mode::current::is_proxy(&app_type) {
+            return Self::save_cpa_route_instance(state, &app_type, &provider);
         }
 
         // Additive mode apps (OpenCode, OpenClaw): only sync to live when the provider
@@ -239,7 +252,6 @@ impl ProviderService {
 
         // For other apps: 是否是直连指针那家。代理模式下是不是代理路由或 Stack 名单里的一家，
         // 由同步 live 的那一步判断。
-        let mode = crate::mode::current::mode_state(&app_type);
         let is_direct_current = crate::mode::current::provider_for(
             &state.db,
             &app_type,
@@ -350,5 +362,145 @@ impl ProviderService {
         script: crate::provider::UsageScript,
     ) -> Result<bool, AppError> {
         pi::update_usage_script(state, app_type, id, script)
+    }
+
+    /// Save a provider row edited while its Agent is in CPA route mode without
+    /// decomposing it into the shared catalog or touching the direct instance.
+    /// Returns the previous binding for transactional rollback by the caller.
+    pub(super) fn save_cpa_route_binding(
+        state: &AppState,
+        app_type: &AppType,
+        provider: &Provider,
+    ) -> Result<Option<crate::provider::ProviderAppBinding>, AppError> {
+        if !app_type.spec().route_mode || !crate::mode::current::is_proxy(app_type) {
+            return Err(AppError::InvalidInput(
+                "CPA 路由实例只能在 Agent 处于 CPA 路由模式时保存".into(),
+            ));
+        }
+
+        let Some(unified) = state.db.get_unified_provider(&provider.id)? else {
+            return Err(AppError::InvalidInput("供应商不存在".into()));
+        };
+        let Some(mut binding) = state.db.get_provider_app_binding(&provider.id, app_type)? else {
+            return Err(AppError::InvalidInput("供应商尚未绑定到当前 Agent".into()));
+        };
+
+        let (edited_unified, _) = crate::provider::adapter::decompose_for_app(app_type, provider);
+        if matches!(
+            &edited_unified.connection.auth,
+            crate::provider::ProviderAuth::StaticKey { secret, .. }
+                if secret.starts_with("sk-ap-")
+                    || secret == crate::live::project::claude::PROXY_TOKEN_PLACEHOLDER
+        ) {
+            return Err(AppError::InvalidInput(
+                "当前配置包含 Agent Party CPA 客户端 Key，不能保存为上游接口凭据".into(),
+            ));
+        }
+        let previous_instance = binding.cpa_route_instance.take();
+        let interface_id = previous_instance
+            .as_ref()
+            .map(|instance| instance.interface_id.clone())
+            .unwrap_or_else(|| "primary".to_string());
+        let route_prefix = previous_instance
+            .as_ref()
+            .and_then(|instance| instance.route_prefix.clone())
+            .or_else(|| {
+                crate::provider::adapter::compile_for_target(
+                    &unified,
+                    app_type,
+                    ProviderConnectionMode::CpaRoute,
+                    &interface_id,
+                    Some(&binding),
+                )
+                .ok()
+                .and_then(|(_, compiled_binding)| compiled_binding.cpa_route_instance)
+                .and_then(|instance| instance.route_prefix)
+            });
+        let source_interface = ProviderApiInterface {
+            id: interface_id,
+            protocol: edited_unified.protocol,
+            connection: ProviderApiConnection::from(&edited_unified.connection),
+        };
+        binding.cpa_route_instance = Some(ProviderAgentInstance {
+            mode: ProviderConnectionMode::CpaRoute,
+            interface_id: source_interface.id.clone(),
+            route_prefix,
+            source_interface,
+            source_updated_at: Some(chrono::Utc::now().timestamp_millis()),
+            app_config: Some(provider.settings_config.clone()),
+            app_meta: provider.meta.clone(),
+        });
+
+        // Keep an existing direct snapshot intact. For bindings created before
+        // API instances were introduced, seed it from the catalog's primary
+        // interface so a route edit cannot turn the route endpoint into direct.
+        if binding.direct_instance.is_none() {
+            let primary = unified
+                .api_interface("primary")
+                .ok_or_else(|| AppError::Config("供应商主 API 接口不存在".into()))?;
+            binding.direct_instance = Some(ProviderAgentInstance {
+                mode: ProviderConnectionMode::Direct,
+                interface_id: primary.id.clone(),
+                route_prefix: None,
+                source_interface: primary,
+                source_updated_at: unified.updated_at,
+                app_config: None,
+                app_meta: None,
+            });
+        }
+
+        let previous_binding = state.db.get_provider_app_binding(&provider.id, app_type)?;
+        state.db.save_provider_app_binding(&binding)?;
+        Ok(previous_binding)
+    }
+
+    pub(super) fn restore_cpa_route_binding(
+        state: &AppState,
+        app_type: &AppType,
+        provider_id: &str,
+        previous: Option<crate::provider::ProviderAppBinding>,
+    ) -> Result<(), AppError> {
+        match previous {
+            Some(binding) => state.db.save_provider_app_binding(&binding),
+            None => state.db.delete_provider_app_binding(provider_id, app_type),
+        }
+    }
+
+    pub(super) fn save_cpa_route_instance(
+        state: &AppState,
+        app_type: &AppType,
+        provider: &Provider,
+    ) -> Result<bool, AppError> {
+        let previous_binding = Self::save_cpa_route_binding(state, app_type, provider)?;
+        let written = Self::resync_proxy_for_saved_row(state, app_type, provider);
+        if let Err(error) = written {
+            if !crate::mode::operation::has_pending(app_type.as_str()) {
+                if let Err(rollback) =
+                    Self::restore_cpa_route_binding(state, app_type, &provider.id, previous_binding)
+                {
+                    return Err(AppError::Message(format!(
+                        "保存 CPA 路由实例失败: {error}; 恢复 Agent 绑定也失败: {rollback}"
+                    )));
+                }
+            }
+            return Err(error);
+        }
+        Ok(true)
+    }
+
+    pub(super) fn provider_for_edit_mode(
+        state: &AppState,
+        app_type: &AppType,
+        provider_id: &str,
+        mode: &crate::mode::state::ModeState,
+    ) -> Result<Option<Provider>, AppError> {
+        let connection_mode = if app_type.spec().route_mode && mode.is_proxy() {
+            ProviderConnectionMode::CpaRoute
+        } else {
+            ProviderConnectionMode::Direct
+        };
+        state
+            .db
+            .get_provider_by_id_for_mode(provider_id, app_type, connection_mode)
     }
 }

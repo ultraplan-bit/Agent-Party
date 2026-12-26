@@ -464,6 +464,168 @@ async fn update_claude_desktop_route_provider_rewrites_profile_in_route_mode() {
         .expect("stop proxy service");
 }
 
+/// Saving an Agent provider while it is in CPA route mode updates only that
+/// Agent's route instance. The shared catalog connection and its direct
+/// instance continue to point at the original API interface.
+#[test]
+#[serial]
+fn update_claude_cpa_route_provider_does_not_overwrite_catalog_or_direct_instance() {
+    use crate::provider::{
+        adapter::{compile_for_target, decompose_for_app},
+        ProviderApiConnection, ProviderApiInterface, ProviderConnectionMode, ProviderProtocol,
+    };
+
+    let _home = TempHome::new();
+    crate::settings::reload_settings().expect("reload settings");
+    let db = Arc::new(Database::memory().expect("init db"));
+    let state = file_transaction_state(db.clone());
+
+    let direct = Provider::with_id(
+        "multi-api".into(),
+        "Multi API".into(),
+        json!({
+            "env": {
+                "ANTHROPIC_BASE_URL": "https://anthropic.example/v1",
+                "ANTHROPIC_AUTH_TOKEN": "sk-anthropic"
+            }
+        }),
+        None,
+    );
+    let (mut unified, direct_binding) = decompose_for_app(&AppType::Claude, &direct);
+    let mut chat = ProviderApiConnection::from(&unified.connection);
+    chat.base_url = "https://chat.example/v1".into();
+    chat.auth = crate::provider::ProviderAuth::StaticKey {
+        secret: "sk-chat".into(),
+        auth_scheme: Some("bearer".into()),
+        secret_env_var: None,
+    };
+    unified.additional_interfaces.push(ProviderApiInterface {
+        id: "chat".into(),
+        protocol: ProviderProtocol::OpenAiChat,
+        connection: chat,
+    });
+    db.save_unified_provider(&unified, None)
+        .expect("save catalog provider");
+    let (_, binding) = compile_for_target(
+        &unified,
+        &AppType::Claude,
+        ProviderConnectionMode::CpaRoute,
+        "chat",
+        Some(&direct_binding),
+    )
+    .expect("compile Claude route interface");
+    db.save_provider_app_binding(&binding)
+        .expect("save Claude binding");
+
+    crate::mode::state::update(&crate::live::engine::DeviceStore::for_device(), |live| {
+        live.apps.insert(
+            AppType::Claude.as_str().to_string(),
+            crate::mode::state::AppLiveState {
+                mode: Some(crate::mode::state::Mode::Proxy),
+                proxy_route: Some("multi-api".into()),
+                attached: false,
+                ..Default::default()
+            },
+        );
+    })
+    .expect("seed route mode");
+
+    let mut edited = db
+        .get_provider_by_id_for_mode(
+            "multi-api",
+            &AppType::Claude,
+            ProviderConnectionMode::CpaRoute,
+        )
+        .expect("read route instance")
+        .expect("route provider exists");
+    let editor_base = edited.settings_config.clone();
+    edited.settings_config["env"]["ANTHROPIC_BASE_URL"] = json!("https://chat-edited.example/v1");
+    edited
+        .meta
+        .get_or_insert_with(ProviderMeta::default)
+        .claude_reasoning_effort = Some("high".into());
+    ProviderService::update_from_editor(
+        &state,
+        AppType::Claude,
+        None,
+        edited,
+        Some(EditorSave {
+            base: editor_base,
+            connection_only: false,
+            defer_live_sync: false,
+            draft: None,
+            on_conflict: Default::default(),
+        }),
+    )
+    .expect("save route instance");
+
+    let catalog = db
+        .get_unified_provider("multi-api")
+        .expect("read catalog")
+        .expect("catalog provider exists");
+    assert_eq!(catalog.protocol, ProviderProtocol::Anthropic);
+    assert_eq!(catalog.connection.base_url, "https://anthropic.example/v1");
+    let binding = db
+        .get_provider_app_binding("multi-api", &AppType::Claude)
+        .expect("read binding")
+        .expect("binding exists");
+    assert_eq!(
+        binding
+            .direct_instance
+            .as_ref()
+            .unwrap()
+            .source_interface
+            .connection
+            .base_url,
+        "https://anthropic.example/v1"
+    );
+    assert_eq!(
+        binding
+            .cpa_route_instance
+            .as_ref()
+            .unwrap()
+            .source_interface
+            .connection
+            .base_url,
+        "https://chat-edited.example/v1"
+    );
+    assert_eq!(
+        binding.cpa_route_instance.as_ref().unwrap().interface_id,
+        "chat"
+    );
+    assert_eq!(
+        binding
+            .cpa_route_instance
+            .as_ref()
+            .unwrap()
+            .app_config
+            .as_ref()
+            .unwrap()["env"]["ANTHROPIC_BASE_URL"],
+        "https://chat-edited.example/v1"
+    );
+    assert_eq!(
+        db.get_provider_by_id_for_mode(
+            "multi-api",
+            &AppType::Claude,
+            ProviderConnectionMode::Direct,
+        )
+        .expect("read direct provider")
+        .unwrap()
+        .settings_config["env"]["ANTHROPIC_BASE_URL"],
+        "https://anthropic.example/v1"
+    );
+    assert_eq!(
+        binding
+            .cpa_route_instance
+            .unwrap()
+            .app_meta
+            .unwrap()
+            .claude_reasoning_effort
+            .as_deref(),
+        Some("high")
+    );
+}
+
 /// Claude Desktop 直连模式写不进要经本地路由的卡（模型映射 / 托管账号）：切换被拒绝，
 /// 当前供应商不变。
 #[test]

@@ -286,6 +286,10 @@ function formatProviderReference(
       return `${scopeName} · ${t("providerLibrary.refKind.additiveLive", {
         defaultValue: "已写入配置",
       })}`;
+    case "cpa_route_group":
+      return `${scopeName} · ${t("providerLibrary.cpaRouteGroup", {
+        defaultValue: "CPA 路由分组（删除时自动清理）",
+      })}`;
     case "global_profile":
       return `${t("providerLibrary.refKind.globalProfile", {
         defaultValue: "全局方案",
@@ -353,7 +357,7 @@ function ProviderDetailWorkspace({
   const refsQuery = useProviderReferencesQuery(provider.id, true);
   const detachMutation = useDetachProviderRuntimeReferenceMutation();
   const refs = refsQuery.data ?? [];
-  const blocked = refs.length > 0;
+  const blocked = refs.some((ref) => ref.kind !== "cpa_route_group");
   const detachableApps = useMemo(
     () =>
       Array.from(

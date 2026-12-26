@@ -674,16 +674,22 @@ impl Database {
 
         // 2. 检查 Additive 应用的 live 分发绑定（非 Additive 应用不检查；CPA 已原生接管故障转移）
         for binding in self.get_all_provider_bindings(provider_id)? {
-            let is_additive = binding
-                .app_type
-                .parse::<AppType>()
-                .is_ok_and(|app| app.spec().additive);
-            if is_additive && binding.enabled_in_live {
+            let app = binding.app_type.parse::<AppType>().ok();
+            if app.as_ref().is_some_and(|app| app.spec().additive) && binding.enabled_in_live {
                 refs.push(ProviderReference {
                     kind: "additive_live".into(),
                     scope: binding.app_type.clone(),
                     label: binding.app_type.clone(),
                 });
+            }
+            if app.as_ref().is_some_and(|app| !app.spec().route_mode) {
+                if let Some(instance) = binding.cpa_route_instance.as_ref() {
+                    refs.push(ProviderReference {
+                        kind: "cpa_route_group".into(),
+                        scope: binding.app_type.clone(),
+                        label: format!("{} ({})", binding.app_type, instance.interface_id),
+                    });
+                }
             }
         }
 

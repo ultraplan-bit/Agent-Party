@@ -6443,6 +6443,7 @@
     "templateValidationError": "Fill in all cloud endpoint placeholder parameters above first.",
     "backToList": "Back to list",
     "referencedBy": "Referenced by {{count}} item(s):",
+    "cpaRouteGroup": "CPA route group (removed automatically)",
     "noReferences": "Not referenced by any global or project profile yet",
     "emptyTitle": "No API providers added yet",
     "emptyDescription": "Manage model vendors, cloud providers, local runtimes, and gateways in one place. Global profiles, project direct connections, and CPA routing adapt automatically.",
