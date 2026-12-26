@@ -138,7 +138,10 @@ impl Database {
         }
         if Self::has_column(conn, "providers", "app_type")?
             || !Self::has_column(conn, "providers", "connection_config")?
+            || !Self::has_column(conn, "providers", "additional_interfaces")?
             || !Self::table_exists(conn, "provider_app_bindings")?
+            || !Self::has_column(conn, "provider_app_bindings", "direct_instance_config")?
+            || !Self::has_column(conn, "provider_app_bindings", "cpa_route_instance_config")?
             || !Self::table_exists(conn, "omo_presets")?
         {
             return Err(AppError::Database(

@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UnifiedProviderLibraryPage } from "@/components/providers/library/UnifiedProviderLibraryPage";
 import type { ProviderReference, UnifiedProvider } from "@/types";
@@ -120,6 +121,8 @@ describe("UnifiedProviderLibraryPage", () => {
             providers[next.id] = structuredClone(next);
             return structuredClone(next);
           }
+          case "import_provider_api_interface":
+            return undefined;
           case "delete_unified_provider": {
             delete providers[String(args?.id)];
             return true;
@@ -128,7 +131,11 @@ describe("UnifiedProviderLibraryPage", () => {
             const id = String(args?.providerId);
             const appType = String(args?.appType);
             referencesById[id] = (referencesById[id] ?? []).filter(
-              (r) => !(r.scope === appType && (r.kind === "current_direct" || r.kind === "proxy_route")),
+              (r) =>
+                !(
+                  r.scope === appType &&
+                  (r.kind === "current_direct" || r.kind === "proxy_route")
+                ),
             );
             return true;
           }
@@ -165,7 +172,9 @@ describe("UnifiedProviderLibraryPage", () => {
       within(detailPane).getAllByText("Claude 直连 / 项目直连").length,
     ).toBeGreaterThan(0);
     await waitFor(() =>
-      expect(detailPane).toHaveTextContent("项目方案「Demo Project」(claude:project)"),
+      expect(detailPane).toHaveTextContent(
+        "项目方案「Demo Project」(claude:project)",
+      ),
     );
 
     // Referenced provider cannot be deleted (inline confirmation)
@@ -182,12 +191,18 @@ describe("UnifiedProviderLibraryPage", () => {
     );
 
     // Filter by protocol & search
-    fireEvent.click(within(listPane).getByRole("combobox", { name: "按协议筛选" }));
-    fireEvent.click(await screen.findByRole("option", { name: "OpenAI Responses" }));
+    fireEvent.click(
+      within(listPane).getByRole("combobox", { name: "按协议筛选" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("option", { name: "OpenAI Responses" }),
+    );
     expect(within(listPane).queryByText("Anthropic Relay")).toBeNull();
     expect(within(listPane).getByText("OpenAI Responses Hub")).toBeVisible();
 
-    fireEvent.click(within(listPane).getByRole("combobox", { name: "按协议筛选" }));
+    fireEvent.click(
+      within(listPane).getByRole("combobox", { name: "按协议筛选" }),
+    );
     fireEvent.click(await screen.findByRole("option", { name: "全部" }));
     fireEvent.change(screen.getByLabelText("provider.searchAriaLabel"), {
       target: { value: "team relay" },
@@ -259,6 +274,114 @@ describe("UnifiedProviderLibraryPage", () => {
     );
     const listPane = await screen.findByLabelText("供应商列表");
     expect(within(listPane).getByText("Gemini Gateway")).toBeVisible();
+  });
+
+  it("saves additional API interfaces with their own protocol, endpoint, auth, and model", async () => {
+    renderWithQueryClient(<UnifiedProviderLibraryPage />);
+    await screen.findByLabelText("供应商列表");
+
+    fireEvent.click(screen.getByRole("button", { name: "新建供应商" }));
+    fireEvent.click(screen.getByText("自定义连接"));
+    fireEvent.change(screen.getByLabelText("providerForm.supplierName"), {
+      target: { value: "Multi API Relay" },
+    });
+    fireEvent.change(screen.getByLabelText("providerForm.apiEndpoint"), {
+      target: { value: "https://api.primary.example/v1" },
+    });
+    fireEvent.change(screen.getByLabelText("Auth Token"), {
+      target: { value: "primary-key" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "添加接口" }));
+    fireEvent.change(screen.getByLabelText("接口 1 端点"), {
+      target: { value: "https://api.secondary.example/v1" },
+    });
+    fireEvent.change(screen.getByLabelText("接口 1 默认模型（可选）"), {
+      target: { value: "secondary-model" },
+    });
+    fireEvent.change(screen.getByLabelText("接口 1 API Key / Token"), {
+      target: { value: "secondary-key" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "添加接口" }));
+    fireEvent.click(screen.getByRole("button", { name: "移除接口 2" }));
+    expect(screen.queryByLabelText("接口 2 端点")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+    await waitFor(() =>
+      expect(mocks.invoke).toHaveBeenCalledWith(
+        "save_unified_provider",
+        expect.objectContaining({
+          provider: expect.objectContaining({
+            name: "Multi API Relay",
+            protocol: "anthropic",
+            additionalInterfaces: [
+              expect.objectContaining({
+                id: expect.any(String),
+                protocol: "openai_chat",
+                connection: expect.objectContaining({
+                  baseUrl: "https://api.secondary.example/v1",
+                  defaultModel: "secondary-model",
+                  auth: {
+                    type: "static_key",
+                    secret: "secondary-key",
+                    authScheme: "bearer",
+                  },
+                }),
+              }),
+            ],
+          }),
+        }),
+      ),
+    );
+  });
+
+  it("imports a selected API interface to one Agent in CPA route mode", async () => {
+    const user = userEvent.setup();
+    providers["anthropic-1"].additionalInterfaces = [
+      {
+        id: "chat-api",
+        protocol: "openai_chat",
+        connection: {
+          baseUrl: "https://relay.anthropic.example/chat/v1",
+          isFullUrl: false,
+          auth: {
+            type: "static_key",
+            secret: "sk-chat-test",
+            authScheme: "bearer",
+          },
+        },
+      },
+    ];
+    renderWithQueryClient(<UnifiedProviderLibraryPage />);
+    await screen.findByLabelText("供应商列表");
+
+    await user.click(
+      screen.getByRole("button", { name: "providerLibrary.applyToAgent" }),
+    );
+    const codexItem = await screen.findByRole("menuitem", { name: /Codex/ });
+    await user.hover(codexItem);
+
+    expect(
+      await screen.findByRole("menuitem", {
+        name: /接口 1.*OpenAI Chat.*直连/,
+      }),
+    ).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(
+      await screen.findByRole("menuitem", {
+        name: /接口 1.*OpenAI Chat.*CPA 路由/,
+      }),
+    );
+    await waitFor(() =>
+      expect(mocks.invoke).toHaveBeenCalledWith(
+        "import_provider_api_interface",
+        {
+          providerId: "anthropic-1",
+          appType: "codex",
+          mode: "cpa_route",
+          interfaceId: "chat-api",
+        },
+      ),
+    );
   });
 
   it("creates a provider from a vendor preset with multi-protocol switching and smart paste", async () => {

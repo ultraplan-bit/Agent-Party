@@ -1,10 +1,186 @@
 use super::*;
+use crate::provider::ProviderApiConnection;
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 fn provider(id: &str) -> Provider {
     Provider::with_id(id.into(), id.into(), json!({"env": {"key": "test"}}), None)
+}
+
+#[test]
+fn unified_catalog_interfaces_and_mode_instances_roundtrip_independently() {
+    let db = Database::memory().unwrap();
+    let claude = Provider::with_id(
+        "multi-api".into(),
+        "Multi API".into(),
+        json!({"env": {"ANTHROPIC_BASE_URL": "https://anthropic.example/v1"}}),
+        None,
+    );
+    let (mut unified, mut binding) = decompose_for_app(&AppType::Claude, &claude);
+    let mut chat_connection = ProviderApiConnection::from(&unified.connection);
+    chat_connection.base_url = "https://chat.example/v1".into();
+    unified.additional_interfaces.push(ProviderApiInterface {
+        id: "chat".into(),
+        protocol: ProviderProtocol::OpenAiChat,
+        connection: chat_connection.clone(),
+    });
+    binding.direct_instance = Some(ProviderAgentInstance {
+        mode: ProviderConnectionMode::Direct,
+        interface_id: "primary".into(),
+        route_prefix: None,
+        source_interface: unified.api_interface("primary").unwrap(),
+        source_updated_at: Some(10),
+        app_config: None,
+        app_meta: None,
+    });
+    binding.cpa_route_instance = Some(ProviderAgentInstance {
+        mode: ProviderConnectionMode::CpaRoute,
+        interface_id: "chat".into(),
+        route_prefix: Some("ap-claude-multi-api-chat".into()),
+        source_interface: ProviderApiInterface {
+            id: "chat".into(),
+            protocol: ProviderProtocol::OpenAiChat,
+            connection: chat_connection,
+        },
+        source_updated_at: Some(11),
+        app_config: Some(json!({"env": {"ANTHROPIC_MODEL": "chat-model"}})),
+        app_meta: Some(ProviderMeta {
+            api_format: Some("openai_chat".into()),
+            ..ProviderMeta::default()
+        }),
+    });
+
+    db.save_unified_provider(&unified, None).unwrap();
+    db.save_provider_app_binding(&binding).unwrap();
+
+    let stored = db.get_unified_provider("multi-api").unwrap().unwrap();
+    assert_eq!(stored.additional_interfaces.len(), 1);
+    assert_eq!(
+        stored.api_interface("chat").unwrap().protocol,
+        ProviderProtocol::OpenAiChat
+    );
+    let binding = db
+        .get_provider_app_binding("multi-api", &AppType::Claude)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        binding
+            .direct_instance
+            .as_ref()
+            .unwrap()
+            .source_interface
+            .protocol,
+        ProviderProtocol::Anthropic
+    );
+    assert_eq!(
+        binding
+            .cpa_route_instance
+            .as_ref()
+            .unwrap()
+            .app_meta
+            .as_ref()
+            .unwrap()
+            .api_format
+            .as_deref(),
+        Some("openai_chat")
+    );
+    assert_eq!(
+        db.get_provider_by_id_for_mode(
+            "multi-api",
+            &AppType::Claude,
+            ProviderConnectionMode::CpaRoute,
+        )
+        .unwrap()
+        .unwrap()
+        .meta
+        .and_then(|meta| meta.api_format),
+        Some("openai_chat".into())
+    );
+
+    let mut direct_edit = claude.clone();
+    direct_edit.settings_config["env"]["ANTHROPIC_BASE_URL"] =
+        json!("https://edited-direct.example/v1");
+    db.save_provider(&AppType::Claude, &direct_edit).unwrap();
+    let refreshed_binding = db
+        .get_provider_app_binding("multi-api", &AppType::Claude)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        refreshed_binding
+            .direct_instance
+            .as_ref()
+            .unwrap()
+            .source_interface
+            .connection
+            .base_url,
+        "https://edited-direct.example/v1"
+    );
+    assert_eq!(
+        refreshed_binding
+            .cpa_route_instance
+            .as_ref()
+            .unwrap()
+            .source_interface
+            .connection
+            .base_url,
+        "https://chat.example/v1"
+    );
+    assert_eq!(
+        refreshed_binding
+            .cpa_route_instance
+            .as_ref()
+            .unwrap()
+            .app_config
+            .as_ref()
+            .unwrap()
+            .pointer("/env/ANTHROPIC_MODEL")
+            .and_then(|value| value.as_str()),
+        Some("chat-model")
+    );
+    assert_eq!(
+        refreshed_binding
+            .cpa_route_instance
+            .as_ref()
+            .unwrap()
+            .app_meta
+            .as_ref()
+            .unwrap()
+            .api_format
+            .as_deref(),
+        Some("openai_chat")
+    );
+}
+
+#[test]
+fn unbound_catalog_provider_can_be_compiled_for_project_use_without_agent_list_leakage() {
+    let db = Database::memory().unwrap();
+    let provider = Provider::with_id(
+        "project-only".into(),
+        "Project Only".into(),
+        json!({
+            "env": {
+                "ANTHROPIC_BASE_URL": "https://project-relay.example/v1",
+                "ANTHROPIC_AUTH_TOKEN": "sk-project-only"
+            }
+        }),
+        None,
+    );
+    let (unified, _) = decompose_for_app(&AppType::Claude, &provider);
+    db.save_unified_provider(&unified, None).unwrap();
+
+    assert!(db.get_all_providers(&AppType::Claude).unwrap().is_empty());
+    let compiled = db
+        .get_provider_by_id("project-only", &AppType::Claude)
+        .unwrap()
+        .expect("explicit project reference compiles the catalog primary interface");
+    assert_eq!(
+        compiled
+            .settings_config
+            .pointer("/env/ANTHROPIC_BASE_URL")
+            .and_then(|value| value.as_str()),
+        Some("https://project-relay.example/v1")
+    );
 }
 
 #[test]
@@ -50,16 +226,7 @@ fn provider_list_batches_endpoints_without_crossing_apps_or_changing_order() {
         .custom_endpoints
         .is_empty());
     assert!(db.get_all_providers(&AppType::Gemini).unwrap().is_empty());
-    // 统一供应商库：同一个供应商 z 在 Codex 视角同样共享这些端点。
-    assert_eq!(
-        db.get_all_providers(&AppType::Codex).unwrap()["z"]
-            .meta
-            .as_ref()
-            .unwrap()
-            .custom_endpoints
-            .len(),
-        2
-    );
+    assert!(db.get_all_providers(&AppType::Codex).unwrap().is_empty());
 }
 
 #[test]
@@ -443,9 +610,10 @@ fn unified_library_cpa_gateway_row_is_hidden_and_rejects_library_writes() {
         .is_empty());
     assert!(db.get_all_providers(&AppType::Claude).unwrap().is_empty());
     assert!(db.get_all_providers(&AppType::Pi).unwrap().is_empty());
-    assert!(!db
-        .delete_unified_provider(crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID)
-        .unwrap());
+    assert!(
+        !db.delete_unified_provider(crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID)
+            .unwrap()
+    );
 
     let unified = UnifiedProvider {
         id: crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID.into(),
@@ -453,6 +621,7 @@ fn unified_library_cpa_gateway_row_is_hidden_and_rejects_library_writes() {
         protocol: ProviderProtocol::OpenAiChat,
         category: None,
         connection: UnifiedConnection::default(),
+        additional_interfaces: Vec::new(),
         endpoints: HashMap::new(),
         website_url: None,
         notes: None,

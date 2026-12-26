@@ -2,8 +2,10 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
   ExternalLink,
+  Plus,
   RotateCcw,
   Sparkles,
+  Trash2,
   Undo2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -25,7 +27,12 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { EndpointChanges } from "@/lib/api/providers";
 import { isPrimaryMod } from "@/lib/platform";
 import { cn } from "@/lib/utils";
-import type { ProviderAuth, ProviderProtocol, UnifiedProvider } from "@/types";
+import type {
+  ProviderApiInterface,
+  ProviderAuth,
+  ProviderProtocol,
+  UnifiedProvider,
+} from "@/types";
 import { generateUUID } from "@/utils/uuid";
 import {
   PROTOCOL_LABELS,
@@ -226,6 +233,9 @@ export function UnifiedProviderForm({
       resolvedInitialPreset?.defaultModel ??
       "",
   );
+  const [additionalInterfaces, setAdditionalInterfaces] = useState<
+    ProviderApiInterface[]
+  >(() => provider?.additionalInterfaces ?? []);
   const [websiteUrl, setWebsiteUrl] = useState(
     provider?.websiteUrl ?? resolvedInitialPreset?.websiteUrl ?? "",
   );
@@ -404,6 +414,7 @@ export function UnifiedProviderForm({
     setUrls(Object.keys(provider.endpoints ?? {}));
     setAutoSelect(provider.connection.endpointAutoSelect ?? true);
     setDefaultModel(provider.connection.defaultModel ?? "");
+    setAdditionalInterfaces(provider.additionalInterfaces ?? []);
     setWebsiteUrl(provider.websiteUrl ?? "");
     setNotes(provider.notes ?? "");
     setSubmitted(false);
@@ -419,6 +430,35 @@ export function UnifiedProviderForm({
             protocol === "gemini" ? "google_api_key" : authScheme || "bearer",
         }
       : { type: "native_login" };
+
+  const addApiInterface = () => {
+    const protocol: ProviderProtocol = "openai_chat";
+    setAdditionalInterfaces((current) => [
+      ...current,
+      {
+        id: generateUUID(),
+        protocol,
+        connection: {
+          baseUrl: "",
+          isFullUrl: false,
+          auth: {
+            type: "static_key",
+            secret: "",
+            authScheme: "bearer",
+          },
+        },
+      },
+    ]);
+  };
+
+  const updateApiInterface = (
+    id: string,
+    update: (item: ProviderApiInterface) => ProviderApiInterface,
+  ) => {
+    setAdditionalInterfaces((current) =>
+      current.map((item) => (item.id === id ? update(item) : item)),
+    );
+  };
 
   const liveCompatBadges = useMemo(
     () =>
@@ -439,8 +479,18 @@ export function UnifiedProviderForm({
     (baseUrl.trim() !== "" && !isValidHttpUrl(baseUrl));
   const endpointsInvalid = !urls.every((u) => isValidHttpUrl(u));
   const secretInvalid = authType === "static_key" && !secret.trim();
+  const additionalInterfacesInvalid = additionalInterfaces.some(
+    (item) =>
+      !isValidHttpUrl(item.connection.baseUrl) ||
+      item.connection.auth.type !== "static_key" ||
+      !item.connection.auth.secret.trim(),
+  );
   const invalid =
-    !name.trim() || urlInvalid || endpointsInvalid || secretInvalid;
+    !name.trim() ||
+    urlInvalid ||
+    endpointsInvalid ||
+    secretInvalid ||
+    additionalInterfacesInvalid;
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -456,6 +506,22 @@ export function UnifiedProviderForm({
       provider && (add.length > 0 || remove.length > 0)
         ? { add, remove }
         : undefined;
+
+    const normalizedAdditionalInterfaces = additionalInterfaces.map((item) => ({
+      ...item,
+      connection: {
+        ...item.connection,
+        baseUrl: item.connection.baseUrl.trim(),
+        auth:
+          item.connection.auth.type === "static_key"
+            ? {
+                ...item.connection.auth,
+                secret: item.connection.auth.secret.trim(),
+              }
+            : item.connection.auth,
+        defaultModel: item.connection.defaultModel?.trim() || undefined,
+      },
+    }));
 
     const next: UnifiedProvider = {
       id: provider?.id ?? generateUUID(),
@@ -479,6 +545,7 @@ export function UnifiedProviderForm({
         defaultModel: defaultModel.trim() || undefined,
         cpaPool: undefined,
       },
+      additionalInterfaces: normalizedAdditionalInterfaces,
       endpoints: Object.fromEntries(
         normalizedUrls.map((url) => [
           url,
@@ -1028,6 +1095,265 @@ export function UnifiedProviderForm({
         </label>
       </div>
 
+      <section className="space-y-3 rounded-panel border border-border bg-subtle/35 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-medium text-fg-1">
+              {t("providerLibrary.additionalInterfacesTitle", {
+                defaultValue: "其他 API 接口",
+              })}
+            </h3>
+            <p className="mt-1 text-caption text-fg-2">
+              {t("providerLibrary.additionalInterfacesHint", {
+                defaultValue: "为同一供应商保存其他协议端点和认证资料。",
+              })}
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="compact"
+            variant="outline"
+            onClick={addApiInterface}
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            {t("providerLibrary.addApiInterface", {
+              defaultValue: "添加接口",
+            })}
+          </Button>
+        </div>
+
+        {additionalInterfaces.map((item, index) => {
+          const auth = item.connection.auth;
+          const authScheme =
+            auth.type === "static_key"
+              ? (auth.authScheme ?? "bearer")
+              : "bearer";
+          const interfaceLabel = index + 1;
+          return (
+            <div
+              key={item.id}
+              className="space-y-3 rounded-control border border-border bg-surface p-3"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-caption font-medium text-fg-1">
+                  {t("providerLibrary.apiInterfaceNumber", {
+                    number: interfaceLabel,
+                    defaultValue: `接口 ${interfaceLabel}`,
+                  })}
+                </span>
+                <Button
+                  type="button"
+                  size="compact"
+                  variant="quiet"
+                  aria-label={t("providerLibrary.removeApiInterface", {
+                    number: interfaceLabel,
+                    defaultValue: `移除接口 ${interfaceLabel}`,
+                  })}
+                  onClick={() =>
+                    setAdditionalInterfaces((current) =>
+                      current.filter((entry) => entry.id !== item.id),
+                    )
+                  }
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5 text-caption font-medium">
+                  <span className="block">
+                    {t("providerLibrary.interfaceProtocol", {
+                      number: interfaceLabel,
+                      defaultValue: `接口 ${interfaceLabel} 协议`,
+                    })}
+                  </span>
+                  <Select
+                    value={item.protocol}
+                    onValueChange={(value) => {
+                      const nextProtocol = value as ProviderProtocol;
+                      updateApiInterface(item.id, (current) => ({
+                        ...current,
+                        protocol: nextProtocol,
+                        connection: {
+                          ...current.connection,
+                          auth:
+                            current.connection.auth.type === "static_key"
+                              ? {
+                                  ...current.connection.auth,
+                                  authScheme:
+                                    nextProtocol === "gemini"
+                                      ? "google_api_key"
+                                      : current.connection.auth.authScheme ===
+                                          "google_api_key"
+                                        ? "bearer"
+                                        : current.connection.auth.authScheme,
+                                }
+                              : current.connection.auth,
+                        },
+                      }));
+                    }}
+                  >
+                    <SelectTrigger
+                      aria-label={t("providerLibrary.interfaceProtocol", {
+                        number: interfaceLabel,
+                        defaultValue: `接口 ${interfaceLabel} 协议`,
+                      })}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PROTOCOL_SELECT_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <label className="space-y-1.5 text-caption font-medium">
+                  <span>
+                    {t("providerLibrary.interfaceDefaultModel", {
+                      number: interfaceLabel,
+                      defaultValue: `接口 ${interfaceLabel} 默认模型（可选）`,
+                    })}
+                  </span>
+                  <Input
+                    value={item.connection.defaultModel ?? ""}
+                    onChange={(event) =>
+                      updateApiInterface(item.id, (current) => ({
+                        ...current,
+                        connection: {
+                          ...current.connection,
+                          defaultModel: event.target.value,
+                        },
+                      }))
+                    }
+                  />
+                </label>
+
+                <label className="space-y-1.5 text-caption font-medium sm:col-span-2">
+                  <span>
+                    {t("providerLibrary.interfaceEndpoint", {
+                      number: interfaceLabel,
+                      defaultValue: `接口 ${interfaceLabel} 端点`,
+                    })}
+                  </span>
+                  <Input
+                    type="url"
+                    value={item.connection.baseUrl}
+                    placeholder="https://api.example.com/v1"
+                    onChange={(event) =>
+                      updateApiInterface(item.id, (current) => ({
+                        ...current,
+                        connection: {
+                          ...current.connection,
+                          baseUrl: event.target.value,
+                        },
+                      }))
+                    }
+                  />
+                </label>
+
+                <label className="flex items-center gap-2 text-caption text-fg-2 sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    className="ui-checkbox"
+                    checked={item.connection.isFullUrl}
+                    onChange={(event) =>
+                      updateApiInterface(item.id, (current) => ({
+                        ...current,
+                        connection: {
+                          ...current.connection,
+                          isFullUrl: event.target.checked,
+                        },
+                      }))
+                    }
+                  />
+                  <span>
+                    {t("providerLibrary.interfaceFullUrl", {
+                      number: interfaceLabel,
+                      defaultValue: `接口 ${interfaceLabel} 使用完整请求 URL`,
+                    })}
+                  </span>
+                </label>
+
+                <div className="space-y-1.5 text-caption font-medium">
+                  <span className="block">
+                    {t("providerLibrary.interfaceAuthScheme", {
+                      number: interfaceLabel,
+                      defaultValue: `接口 ${interfaceLabel} 认证方式`,
+                    })}
+                  </span>
+                  <Select
+                    value={authScheme}
+                    onValueChange={(value) =>
+                      updateApiInterface(item.id, (current) => ({
+                        ...current,
+                        connection: {
+                          ...current.connection,
+                          auth: {
+                            type: "static_key",
+                            secret:
+                              current.connection.auth.type === "static_key"
+                                ? current.connection.auth.secret
+                                : "",
+                            authScheme: value,
+                          },
+                        },
+                      }))
+                    }
+                  >
+                    <SelectTrigger
+                      aria-label={t("providerLibrary.interfaceAuthScheme", {
+                        number: interfaceLabel,
+                        defaultValue: `接口 ${interfaceLabel} 认证方式`,
+                      })}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="bearer">Bearer Token</SelectItem>
+                      <SelectItem value="api_key">API Key</SelectItem>
+                      {item.protocol === "gemini" && (
+                        <SelectItem value="google_api_key">
+                          Google API Key
+                        </SelectItem>
+                      )}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5 text-caption font-medium">
+                  <ApiKeyInput
+                    value={auth.type === "static_key" ? auth.secret : ""}
+                    id={`additional-api-key-${item.id}`}
+                    onChange={(value) =>
+                      updateApiInterface(item.id, (current) => ({
+                        ...current,
+                        connection: {
+                          ...current.connection,
+                          auth: {
+                            type: "static_key",
+                            secret: value,
+                            authScheme,
+                          },
+                        },
+                      }))
+                    }
+                    label={t("providerLibrary.interfaceApiKey", {
+                      number: interfaceLabel,
+                      defaultValue: `接口 ${interfaceLabel} API Key / Token`,
+                    })}
+                    required
+                  />
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </section>
+
       {authType === "static_key" && (
         <div className="space-y-3">
           <label className="flex items-center gap-2 text-xs text-fg-2">
@@ -1100,13 +1426,19 @@ export function UnifiedProviderForm({
 
       {submitted && invalid && (
         <p role="alert" className="text-xs text-danger-text">
-          {unresolvedTemplate
-            ? t("providerLibrary.templateValidationError", {
-                defaultValue: "请先补全上方云服务端点参数中的占位变量。",
+          {additionalInterfacesInvalid
+            ? t("providerLibrary.additionalInterfaceValidationError", {
+                defaultValue:
+                  "请为每个其他 API 接口填写有效的 HTTP/HTTPS 地址和密钥。",
               })
-            : t("providerLibrary.validationError", {
-                defaultValue: "请填写有效的供应商名称、HTTP/HTTPS 地址与密钥。",
-              })}
+            : unresolvedTemplate
+              ? t("providerLibrary.templateValidationError", {
+                  defaultValue: "请先补全上方云服务端点参数中的占位变量。",
+                })
+              : t("providerLibrary.validationError", {
+                  defaultValue:
+                    "请填写有效的供应商名称、HTTP/HTTPS 地址与密钥。",
+                })}
         </p>
       )}
 

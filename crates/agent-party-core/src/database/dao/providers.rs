@@ -4,10 +4,11 @@ use super::{Rows, UnreadableEntry};
 use crate::app_config::AppType;
 use crate::database::{lock_conn, Database};
 use crate::error::AppError;
-use crate::provider::adapter::{check_compatibility, compile_for_app, decompose_for_app};
+use crate::provider::adapter::{compile_for_app_mode, decompose_for_app};
 use crate::provider::{
-    EndpointChanges, Provider, ProviderAppBinding, ProviderMeta, ProviderProtocol,
-    ProviderReference, TargetMode, UnifiedConnection, UnifiedProvider, UsageScript,
+    EndpointChanges, Provider, ProviderAgentInstance, ProviderApiInterface, ProviderAppBinding,
+    ProviderConnectionMode, ProviderMeta, ProviderProtocol, ProviderReference, UnifiedConnection,
+    UnifiedProvider, UsageScript,
 };
 use crate::settings::CustomEndpoint;
 use indexmap::IndexMap;
@@ -18,9 +19,9 @@ use std::collections::{HashMap, HashSet};
 #[path = "providers_tests.rs"]
 mod tests;
 
-const UNIFIED_SELECT: &str = "SELECT id, name, protocol, category, connection_config, website_url, created_at, sort_index, notes, icon, icon_color, billing_multiplier, limit_daily_usd, limit_monthly_usd, usage_script, meta, updated_at FROM providers";
+const UNIFIED_SELECT: &str = "SELECT id, name, protocol, category, connection_config, website_url, created_at, sort_index, notes, icon, icon_color, billing_multiplier, limit_daily_usd, limit_monthly_usd, usage_script, additional_interfaces, meta, updated_at FROM providers";
 
-const BINDING_SELECT: &str = "SELECT provider_id, app_type, is_current, in_failover_queue, sort_index, enabled_in_live, provider_key, app_config, app_meta FROM provider_app_bindings";
+const BINDING_SELECT: &str = "SELECT provider_id, app_type, is_current, in_failover_queue, sort_index, enabled_in_live, provider_key, app_config, app_meta, direct_instance_config, cpa_route_instance_config FROM provider_app_bindings";
 
 fn is_omo_category(category: Option<&str>) -> bool {
     matches!(category, Some("omo" | "omo-slim"))
@@ -101,7 +102,8 @@ fn row_to_unified(row: &rusqlite::Row<'_>) -> rusqlite::Result<UnifiedProvider> 
         })?),
         _ => None,
     };
-    let meta: ProviderMeta = super::json_column(row, 15, &entry)?;
+    let additional_interfaces: Vec<ProviderApiInterface> = super::json_column(row, 15, &entry)?;
+    let meta: ProviderMeta = super::json_column(row, 16, &entry)?;
     let billing_raw: Option<String> = row.get(11)?;
     let billing_multiplier = billing_raw.filter(|v| !v.is_empty() && v != "1.0");
 
@@ -111,6 +113,7 @@ fn row_to_unified(row: &rusqlite::Row<'_>) -> rusqlite::Result<UnifiedProvider> 
         protocol,
         category: row.get(3)?,
         connection,
+        additional_interfaces,
         endpoints: HashMap::new(),
         website_url: row.get(5)?,
         created_at: row.get(6)?,
@@ -123,7 +126,7 @@ fn row_to_unified(row: &rusqlite::Row<'_>) -> rusqlite::Result<UnifiedProvider> 
         limit_monthly_usd: row.get(13)?,
         usage_script,
         meta: Some(meta),
-        updated_at: row.get(16)?,
+        updated_at: row.get(17)?,
     })
 }
 
@@ -141,6 +144,8 @@ fn row_to_binding(row: &rusqlite::Row<'_>) -> rusqlite::Result<ProviderAppBindin
         provider_key: row.get(6)?,
         app_config: super::json_column(row, 7, &entry)?,
         app_meta: super::json_column(row, 8, &entry)?,
+        direct_instance: super::json_column::<Option<ProviderAgentInstance>>(row, 9, &entry)?,
+        cpa_route_instance: super::json_column::<Option<ProviderAgentInstance>>(row, 10, &entry)?,
     })
 }
 
@@ -241,22 +246,13 @@ fn visible_in_app_view(unified: &UnifiedProvider, app_type: &AppType, has_bindin
     if is_cpa_gateway_provider_id(&unified.id) {
         return false;
     }
-    if has_binding {
-        return true;
-    }
-    // Additive 与纯启动型 Agent（Agy）只默认展示已绑定条目，避免未绑定库项被自动灌进原生文件。
-    if app_type.spec().additive || matches!(app_type, AppType::Agy) {
-        return false;
-    }
-    // 专属官方入口只对对应官方 App 可见。
     if let Some(owner) = unified.connection.official_app.as_deref() {
-        return owner == app_type.as_str();
+        return has_binding && owner == app_type.as_str();
     }
-    // 通用统一供应商：只要直连或本地路由任一模式兼容该 Agent，即自动可见并转译。
-    let direct_ok = check_compatibility(unified, app_type, TargetMode::GlobalDirect).compatible;
-    let proxy_ok = app_type.spec().route_mode
-        && check_compatibility(unified, app_type, TargetMode::GlobalProxy).compatible;
-    direct_ok || proxy_ok
+    // Unified catalog records are only exposed through an Agent-owned binding.
+    // Compatibility determines whether an interface can be imported, while the
+    // binding determines which Agent owns the resulting instance.
+    has_binding
 }
 
 fn preserve_equivalent_json(new_json: String, stored_json: &str) -> String {
@@ -397,6 +393,10 @@ impl Database {
             .map(serde_json::to_string)
             .transpose()
             .map_err(|e| AppError::Database(format!("Failed to serialize usage_script: {e}")))?;
+        let additional_interfaces_json = serde_json::to_string(&provider.additional_interfaces)
+            .map_err(|e| {
+                AppError::Database(format!("Failed to serialize additional_interfaces: {e}"))
+            })?;
         let billing = provider
             .billing_multiplier
             .as_deref()
@@ -426,16 +426,17 @@ impl Database {
                     limit_daily_usd = ?12,
                     limit_monthly_usd = ?13,
                     usage_script = ?14,
-                    meta = ?15,
-                    updated_at = ?16
-                WHERE id = ?17
+                    additional_interfaces = ?15,
+                    meta = ?16,
+                    updated_at = ?17
+                WHERE id = ?18
                   AND (name IS NOT ?1 OR protocol IS NOT ?2 OR category IS NOT ?3
                        OR connection_config IS NOT ?4 OR website_url IS NOT ?5
                        OR created_at IS NOT ?6 OR sort_index IS NOT ?7
                        OR notes IS NOT ?8 OR icon IS NOT ?9 OR icon_color IS NOT ?10
                        OR billing_multiplier IS NOT ?11 OR limit_daily_usd IS NOT ?12
                        OR limit_monthly_usd IS NOT ?13 OR usage_script IS NOT ?14
-                       OR meta IS NOT ?15)",
+                       OR additional_interfaces IS NOT ?15 OR meta IS NOT ?16)",
                 params![
                     provider.name,
                     provider.protocol.as_str(),
@@ -451,6 +452,7 @@ impl Database {
                     provider.limit_daily_usd,
                     provider.limit_monthly_usd,
                     usage_script_json,
+                    additional_interfaces_json,
                     meta_json,
                     updated_at,
                     provider.id,
@@ -463,8 +465,8 @@ impl Database {
                     id, name, protocol, category, connection_config, website_url,
                     created_at, sort_index, notes, icon, icon_color,
                     billing_multiplier, limit_daily_usd, limit_monthly_usd,
-                    usage_script, meta, updated_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+                    usage_script, additional_interfaces, meta, updated_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
                 params![
                     provider.id,
                     provider.name,
@@ -481,6 +483,7 @@ impl Database {
                     provider.limit_daily_usd,
                     provider.limit_monthly_usd,
                     usage_script_json,
+                    additional_interfaces_json,
                     meta_json,
                     updated_at,
                 ],
@@ -566,12 +569,19 @@ impl Database {
         meta.custom_endpoints.clear();
         let app_meta_json = serde_json::to_string(&meta)
             .map_err(|e| AppError::Database(format!("Failed to serialize app_meta: {e}")))?;
+        let direct_instance_json = serde_json::to_string(&binding.direct_instance)
+            .map_err(|e| AppError::Database(format!("Failed to serialize direct instance: {e}")))?;
+        let cpa_route_instance_json =
+            serde_json::to_string(&binding.cpa_route_instance).map_err(|e| {
+                AppError::Database(format!("Failed to serialize CPA route instance: {e}"))
+            })?;
 
         conn.execute(
             "INSERT INTO provider_app_bindings (
                 provider_id, app_type, is_current, in_failover_queue,
-                sort_index, enabled_in_live, provider_key, app_config, app_meta
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                sort_index, enabled_in_live, provider_key, app_config, app_meta,
+                direct_instance_config, cpa_route_instance_config
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
             ON CONFLICT(provider_id, app_type) DO UPDATE SET
                 is_current = excluded.is_current,
                 in_failover_queue = excluded.in_failover_queue,
@@ -579,7 +589,9 @@ impl Database {
                 enabled_in_live = excluded.enabled_in_live,
                 provider_key = excluded.provider_key,
                 app_config = excluded.app_config,
-                app_meta = excluded.app_meta",
+                app_meta = excluded.app_meta,
+                direct_instance_config = excluded.direct_instance_config,
+                cpa_route_instance_config = excluded.cpa_route_instance_config",
             params![
                 binding.provider_id,
                 binding.app_type,
@@ -590,6 +602,8 @@ impl Database {
                 binding.provider_key,
                 app_config_json,
                 app_meta_json,
+                direct_instance_json,
+                cpa_route_instance_json,
             ],
         )
         .map_err(|e| AppError::Database(e.to_string()))?;
@@ -724,6 +738,25 @@ impl Database {
         app_type: &AppType,
         id: &str,
     ) -> Result<Option<Result<Provider, UnreadableEntry>>, AppError> {
+        self.read_provider_mode(app_type, id, ProviderConnectionMode::Direct, true)
+    }
+
+    pub fn read_provider_for_mode(
+        &self,
+        app_type: &AppType,
+        id: &str,
+        mode: ProviderConnectionMode,
+    ) -> Result<Option<Result<Provider, UnreadableEntry>>, AppError> {
+        self.read_provider_mode(app_type, id, mode, false)
+    }
+
+    fn read_provider_mode(
+        &self,
+        app_type: &AppType,
+        id: &str,
+        mode: ProviderConnectionMode,
+        allow_unbound_direct: bool,
+    ) -> Result<Option<Result<Provider, UnreadableEntry>>, AppError> {
         let conn = lock_conn!(self.conn);
         if is_cpa_gateway_provider_id(id) {
             return load_managed_cpa_gateway_provider_row(&conn, app_type);
@@ -788,13 +821,13 @@ impl Database {
             None => None,
         };
 
-        if !visible_in_app_view(&unified, app_type, binding.is_some()) {
-            // 若调用方显式按 id 请求（例如跨 Agent 方案引用或项目直连），仍允许非互斥官方条目编译返回。
-            if let Some(owner) = unified.connection.official_app.as_deref() {
-                if owner != app_type.as_str() {
-                    return Ok(None);
-                }
-            }
+        if !visible_in_app_view(&unified, app_type, binding.is_some())
+            && !(allow_unbound_direct
+                && mode == ProviderConnectionMode::Direct
+                && binding.is_none()
+                && unified.connection.official_app.is_none())
+        {
+            return Ok(None);
         }
 
         let mut filter = HashSet::new();
@@ -802,10 +835,11 @@ impl Database {
         if let Some(eps) = load_endpoints_map(&conn, Some(&filter))?.remove(&unified.id) {
             unified.endpoints = eps;
         }
-        Ok(Some(Ok(compile_for_app(
+        Ok(Some(Ok(compile_for_app_mode(
             &unified,
             app_type,
             binding.as_ref(),
+            mode,
         ))))
     }
 
@@ -852,6 +886,13 @@ impl Database {
         failover_only: bool,
     ) -> Result<Rows<Provider>, AppError> {
         let conn = lock_conn!(self.conn);
+        let connection_mode = if app_type.spec().route_mode
+            && crate::mode::current::mode_state(app_type).is_proxy()
+        {
+            ProviderConnectionMode::CpaRoute
+        } else {
+            ProviderConnectionMode::Direct
+        };
         let bindings = load_bindings_for_app(&conn, app_type)?;
         let endpoints_map = load_endpoints_map(&conn, None)?;
 
@@ -906,7 +947,7 @@ impl Database {
             if let Some(eps) = endpoints_map.get(&unified.id) {
                 unified.endpoints = eps.clone();
             }
-            let compiled = compile_for_app(&unified, app_type, binding);
+            let compiled = compile_for_app_mode(&unified, app_type, binding, connection_mode);
             let sort_key = binding.and_then(|b| b.sort_index).or(unified.sort_index);
             items.push((sort_key, unified.created_at, unified.id.clone(), compiled));
         }
@@ -987,6 +1028,19 @@ impl Database {
         app_type: &AppType,
     ) -> Result<Option<Provider>, AppError> {
         match self.read_provider(app_type, id)? {
+            Some(Ok(provider)) => Ok(Some(provider)),
+            Some(Err(entry)) => Err(AppError::Database(entry.error)),
+            None => Ok(None),
+        }
+    }
+
+    pub fn get_provider_by_id_for_mode(
+        &self,
+        id: &str,
+        app_type: &AppType,
+        mode: ProviderConnectionMode,
+    ) -> Result<Option<Provider>, AppError> {
+        match self.read_provider_for_mode(app_type, id, mode)? {
             Some(Ok(provider)) => Ok(Some(provider)),
             Some(Err(entry)) => Err(AppError::Database(entry.error)),
             None => Ok(None),
@@ -1323,6 +1377,8 @@ impl Database {
             .map_err(|e| AppError::Database(format!("Failed to serialize app_config: {e}")))?;
         let mut app_meta_json = serde_json::to_string(&binding.app_meta)
             .map_err(|e| AppError::Database(format!("Failed to serialize app_meta: {e}")))?;
+        let direct_instance_json = serde_json::to_string(&binding.direct_instance)
+            .map_err(|e| AppError::Database(format!("Failed to serialize direct instance: {e}")))?;
 
         if let Some((is_current, in_failover_queue, stored_cfg, stored_meta)) = existing_binding {
             app_cfg_json = preserve_equivalent_json(app_cfg_json, &stored_cfg);
@@ -1335,12 +1391,13 @@ impl Database {
                     enabled_in_live = ?4,
                     provider_key = ?5,
                     app_config = ?6,
-                    app_meta = ?7
-                 WHERE provider_id = ?8 AND app_type = ?9
+                    app_meta = ?7,
+                    direct_instance_config = ?8
+                 WHERE provider_id = ?9 AND app_type = ?10
                    AND (is_current IS NOT ?1 OR in_failover_queue IS NOT ?2
                         OR sort_index IS NOT ?3 OR enabled_in_live IS NOT ?4
                         OR provider_key IS NOT ?5 OR app_config IS NOT ?6
-                        OR app_meta IS NOT ?7)",
+                        OR app_meta IS NOT ?7 OR direct_instance_config IS NOT ?8)",
                 params![
                     is_current,
                     in_failover_queue,
@@ -1349,6 +1406,7 @@ impl Database {
                     binding.provider_key,
                     app_cfg_json,
                     app_meta_json,
+                    direct_instance_json,
                     binding.provider_id,
                     app_type,
                 ],
@@ -1358,8 +1416,9 @@ impl Database {
             tx.execute(
                 "INSERT INTO provider_app_bindings (
                     provider_id, app_type, is_current, in_failover_queue,
-                    sort_index, enabled_in_live, provider_key, app_config, app_meta
-                ) VALUES (?1, ?2, 0, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    sort_index, enabled_in_live, provider_key, app_config, app_meta,
+                    direct_instance_config, cpa_route_instance_config
+                ) VALUES (?1, ?2, 0, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'null')",
                 params![
                     binding.provider_id,
                     app_type,
@@ -1369,6 +1428,7 @@ impl Database {
                     binding.provider_key,
                     app_cfg_json,
                     app_meta_json,
+                    direct_instance_json,
                 ],
             )
             .map_err(|e| AppError::Database(e.to_string()))?;

@@ -343,12 +343,38 @@ export interface UnifiedConnection {
   cpaPool?: CpaPoolConfig;
 }
 
+/** An additional API interface exposed by the same catalog provider. */
+export type ProviderApiConnection = Omit<
+  UnifiedConnection,
+  "officialApp" | "cpaPool"
+>;
+
+export interface ProviderApiInterface {
+  id: string;
+  protocol: ProviderProtocol;
+  connection: ProviderApiConnection;
+}
+
+export type ProviderConnectionMode = "direct" | "cpa_route";
+
+export interface ProviderAgentInstance {
+  mode: ProviderConnectionMode;
+  interfaceId: string;
+  routePrefix?: string;
+  sourceInterface: ProviderApiInterface;
+  sourceUpdatedAt?: number | null;
+  appConfig?: Record<string, unknown> | null;
+  appMeta?: ProviderMeta;
+}
+
 export interface UnifiedProvider {
   id: string;
   name: string;
   protocol: ProviderProtocol;
   category?: string;
   connection: UnifiedConnection;
+  /** Additional protocol endpoints. The top-level protocol and connection are primary. */
+  additionalInterfaces?: ProviderApiInterface[];
   endpoints?: Record<string, CustomEndpoint>;
   websiteUrl?: string;
   notes?: string;
@@ -374,6 +400,8 @@ export interface ProviderAppBinding {
   providerKey?: string;
   appConfig: Record<string, unknown>;
   appMeta: ProviderMeta;
+  directInstance?: ProviderAgentInstance;
+  cpaRouteInstance?: ProviderAgentInstance;
 }
 
 export type TargetMode =

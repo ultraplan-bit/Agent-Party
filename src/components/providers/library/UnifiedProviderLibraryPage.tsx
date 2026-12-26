@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ChevronDown,
@@ -25,6 +25,10 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuPortal,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { PageSubHeader } from "@/components/ui/page-sub-header";
@@ -38,7 +42,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ListSkeleton } from "@/components/ui/skeleton";
-import { providersApi, type AppId } from "@/lib/api";
+import { providerLibraryApi, providersApi, type AppId } from "@/lib/api";
 import { appHas } from "@/config/appSpecs";
 import { useVisibleAppIds } from "@/components/mcp/useVisibleAppIds";
 import { APP_IDS } from "@/config/appSpecs";
@@ -56,7 +60,11 @@ import {
 import { cn } from "@/lib/utils";
 import { SURFACE_CARD_CLASS, WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { PROVIDER_FORM_CONTAINER_CLASS } from "@/components/providers/forms/shared/FormSectionCard";
-import type { ProviderReference, UnifiedProvider } from "@/types";
+import type {
+  ProviderConnectionMode,
+  ProviderReference,
+  UnifiedProvider,
+} from "@/types";
 import { UnifiedPresetCatalog } from "./UnifiedPresetCatalog";
 import { UnifiedProviderForm } from "./UnifiedProviderForm";
 import { CpaApiKeyProvidersTab } from "./CpaApiKeyProvidersTab";
@@ -84,6 +92,103 @@ type LibraryFilter =
   | "openai_chat"
   | "gemini"
   | "cloud";
+
+const DIRECT_INTERFACE_PROTOCOLS: Record<AppId, readonly string[]> = {
+  claude: ["anthropic", "bedrock", "official"],
+  "claude-desktop": ["anthropic", "official"],
+  codex: ["openai_responses", "official"],
+  gemini: ["gemini", "official"],
+  grokbuild: ["openai_responses", "openai_chat", "anthropic", "official"],
+  opencode: [
+    "anthropic",
+    "openai_responses",
+    "openai_chat",
+    "gemini",
+    "bedrock",
+    "vertex",
+    "azure",
+    "mistral",
+    "official",
+  ],
+  openclaw: [
+    "anthropic",
+    "openai_responses",
+    "openai_chat",
+    "gemini",
+    "bedrock",
+    "mistral",
+    "official",
+  ],
+  hermes: [
+    "anthropic",
+    "openai_responses",
+    "openai_chat",
+    "mistral",
+    "official",
+  ],
+  pi: ["anthropic", "openai_responses", "openai_chat", "gemini", "official"],
+  mcode: ["anthropic", "openai_responses", "openai_chat", "official"],
+  kimi: [
+    "anthropic",
+    "openai_responses",
+    "openai_chat",
+    "gemini",
+    "vertex",
+    "official",
+  ],
+  dsh: ["anthropic", "openai_responses", "openai_chat", "official"],
+  agy: ["gemini", "official"],
+  omp: ["anthropic", "openai_responses", "openai_chat", "gemini", "official"],
+  copilot: ["anthropic", "openai_responses", "openai_chat", "official"],
+  workbuddy: ["anthropic", "openai_chat", "official"],
+  codebuddy: ["anthropic", "openai_chat", "official"],
+};
+
+const CPA_INTERFACE_PROTOCOLS = [
+  "anthropic",
+  "openai_responses",
+  "openai_chat",
+  "gemini",
+  "vertex",
+];
+
+function isInterfaceModeCompatible(
+  app: AppId,
+  protocol: string,
+  mode: ProviderConnectionMode,
+  officialApp?: string,
+  isFullUrl = false,
+): boolean {
+  if (protocol === "official") {
+    return mode === "direct" && officialApp === app;
+  }
+  if (mode === "cpa_route") {
+    if (app === "claude" || app === "claude-desktop") {
+      return [
+        "anthropic",
+        "openai_responses",
+        "openai_chat",
+        "gemini",
+      ].includes(protocol);
+    }
+    if (app === "codex" || app === "grokbuild") {
+      return ["anthropic", "openai_responses", "openai_chat"].includes(
+        protocol,
+      );
+    }
+    if (app === "gemini") {
+      return [
+        "anthropic",
+        "openai_responses",
+        "openai_chat",
+        "gemini",
+      ].includes(protocol);
+    }
+    return CPA_INTERFACE_PROTOCOLS.includes(protocol);
+  }
+  if (isFullUrl) return false;
+  return DIRECT_INTERFACE_PROTOCOLS[app].includes(protocol);
+}
 
 interface CreateDraft {
   preset: UnifiedProviderPreset | null;
@@ -227,7 +332,12 @@ function ProviderDetailWorkspace({
   onCopyToCpa?: (provider: UnifiedProvider) => Promise<void>;
   copyingToCpa?: boolean;
   cpaRunning?: boolean;
-  onApplyToApp?: (provider: UnifiedProvider, targetApp: AppId) => Promise<void>;
+  onApplyToApp?: (
+    provider: UnifiedProvider,
+    targetApp: AppId,
+    mode: ProviderConnectionMode,
+    interfaceId: string,
+  ) => Promise<void>;
   applyingToApp?: AppId | null;
   visibleApps?: AppId[];
   onBackMobile: () => void;
@@ -260,11 +370,45 @@ function ProviderDetailWorkspace({
   const caps = providerCompatibilityBadges(provider);
   const authLabel = formatAuthBadge(provider.connection.auth, t);
   const compatibleApps = useMemo(() => {
-    const all = compatibleAppsForProvider(provider);
-    if (!visibleApps || visibleApps.length === 0) return all;
-    const installed = all.filter((app) => visibleApps.includes(app));
-    return installed.length > 0 ? installed : all;
+    const interfaces = [
+      { protocol: provider.protocol, connection: provider.connection },
+      ...(provider.additionalInterfaces ?? []),
+    ];
+    const supported = new Set<AppId>();
+    for (const api of interfaces) {
+      const interfaceProvider = { ...provider, ...api };
+      for (const app of compatibleAppsForProvider(interfaceProvider)) {
+        supported.add(app);
+      }
+      if (
+        api.connection.auth.type === "static_key" &&
+        ["anthropic", "openai_chat", "openai_responses", "gemini"].includes(
+          api.protocol,
+        )
+      ) {
+        for (const app of APP_IDS) {
+          if (appHas(app, "routeMode") || appHas(app, "additive")) {
+            supported.add(app);
+          }
+        }
+      }
+    }
+    if (!visibleApps?.length) return Array.from(supported);
+    return APP_IDS.filter(
+      (app) => visibleApps.includes(app) && supported.has(app),
+    );
   }, [provider, visibleApps]);
+  const apiInterfaces = useMemo(
+    () => [
+      {
+        id: "primary",
+        protocol: provider.protocol,
+        connection: provider.connection,
+      },
+      ...(provider.additionalInterfaces ?? []),
+    ],
+    [provider],
+  );
   const canCopyToCpa =
     Boolean(onCopyToCpa) &&
     Boolean(cpaRunning) &&
@@ -291,11 +435,7 @@ function ProviderDetailWorkspace({
       <div className="space-y-2.5 border-b border-border/70 bg-subtle/35 px-6 py-4">
         <div className="flex flex-wrap items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-border bg-surface shadow-v7-card">
-            <ProviderIcon
-              icon={provider.icon}
-              name={provider.name}
-              size={24}
-            />
+            <ProviderIcon icon={provider.icon} name={provider.name} size={24} />
           </div>
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -314,6 +454,33 @@ function ProviderDetailWorkspace({
                 {provider.connection.baseUrl}
               </p>
             )}
+            {provider.additionalInterfaces &&
+              provider.additionalInterfaces.length > 0 && (
+                <div className="space-y-1 pt-1">
+                  <p className="text-caption font-medium text-fg-2">
+                    {t("providerLibrary.supportedApiInterfaces", {
+                      defaultValue: "支持的请求接口",
+                    })}
+                  </p>
+                  {provider.additionalInterfaces.map((apiInterface, index) => (
+                    <p
+                      key={apiInterface.id}
+                      className="truncate text-caption text-fg-2"
+                    >
+                      {t("providerLibrary.apiInterfaceNumber", {
+                        number: index + 1,
+                        defaultValue: `接口 ${index + 1}`,
+                      })}
+                      {" · "}
+                      {PROTOCOL_LABELS[apiInterface.protocol]}
+                      {" · "}
+                      <span className="font-mono">
+                        {apiInterface.connection.baseUrl}
+                      </span>
+                    </p>
+                  ))}
+                </div>
+              )}
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             {onApplyToApp && compatibleApps.length > 0 && (
@@ -342,19 +509,126 @@ function ProviderDetailWorkspace({
                     {t("providerLibrary.applyToAgentMenuLabel")}
                   </DropdownMenuLabel>
                   {compatibleApps.map((targetApp) => (
-                    <DropdownMenuItem
-                      key={targetApp}
-                      onSelect={() => void onApplyToApp(provider, targetApp)}
-                    >
-                      <AppGlyph
-                        app={targetApp}
-                        size={16}
-                        badgeClassName="bg-surface"
-                      />
-                      <span className="truncate">
-                        {APP_DISPLAY_NAME[targetApp]}
-                      </span>
-                    </DropdownMenuItem>
+                    <DropdownMenuSub key={targetApp}>
+                      <DropdownMenuSubTrigger className="gap-2">
+                        <AppGlyph
+                          app={targetApp}
+                          size={16}
+                          badgeClassName="bg-surface"
+                        />
+                        <span className="truncate">
+                          {APP_DISPLAY_NAME[targetApp]}
+                        </span>
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuPortal>
+                        <DropdownMenuSubContent className="max-h-80 min-w-64 overflow-y-auto">
+                          <DropdownMenuLabel>
+                            {t("providerLibrary.apiInterfaceAndMode", {
+                              defaultValue: "选择 API 接口与连接模式",
+                            })}
+                          </DropdownMenuLabel>
+                          {apiInterfaces.map((apiInterface) => {
+                            const interfaceName =
+                              apiInterface.id === "primary"
+                                ? t("providerLibrary.primaryApiInterface", {
+                                    defaultValue: "主接口",
+                                  })
+                                : t("providerLibrary.apiInterfaceNumber", {
+                                    number:
+                                      (
+                                        provider.additionalInterfaces ?? []
+                                      ).findIndex(
+                                        (item) => item.id === apiInterface.id,
+                                      ) + 1,
+                                    defaultValue: `API 接口 ${(provider.additionalInterfaces ?? []).findIndex((item) => item.id === apiInterface.id) + 1}`,
+                                  });
+                            const detail = apiInterface.connection.baseUrl;
+                            const directCompatible = isInterfaceModeCompatible(
+                              targetApp,
+                              apiInterface.protocol,
+                              "direct",
+                              provider.connection.officialApp,
+                              apiInterface.connection.isFullUrl,
+                            );
+                            const routeCompatible = isInterfaceModeCompatible(
+                              targetApp,
+                              apiInterface.protocol,
+                              "cpa_route",
+                              provider.connection.officialApp,
+                              apiInterface.connection.isFullUrl,
+                            );
+                            return (
+                              <Fragment key={apiInterface.id}>
+                                <DropdownMenuItem
+                                  disabled={!directCompatible}
+                                  onClick={() =>
+                                    directCompatible &&
+                                    void onApplyToApp(
+                                      provider,
+                                      targetApp,
+                                      "direct",
+                                      apiInterface.id,
+                                    )
+                                  }
+                                  className="flex min-w-0 flex-col items-start gap-0.5"
+                                >
+                                  <span className="max-w-72 truncate">
+                                    {interfaceName} ·{" "}
+                                    {PROTOCOL_LABELS[apiInterface.protocol]} ·{" "}
+                                    {t("providerLibrary.directMode", {
+                                      defaultValue: "直连",
+                                    })}
+                                  </span>
+                                  <span className="max-w-72 truncate font-mono text-caption text-fg-3">
+                                    {directCompatible
+                                      ? detail
+                                      : t(
+                                          "providerLibrary.interfaceModeUnsupported",
+                                          {
+                                            defaultValue:
+                                              "协议与 Agent 直连模式不兼容",
+                                          },
+                                        )}
+                                  </span>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  disabled={!routeCompatible}
+                                  onClick={() =>
+                                    routeCompatible &&
+                                    void onApplyToApp(
+                                      provider,
+                                      targetApp,
+                                      "cpa_route",
+                                      apiInterface.id,
+                                    )
+                                  }
+                                  className="flex min-w-0 flex-col items-start gap-0.5"
+                                >
+                                  <span className="max-w-72 truncate">
+                                    {interfaceName} ·{" "}
+                                    {PROTOCOL_LABELS[apiInterface.protocol]} ·{" "}
+                                    {t("providerLibrary.cpaRouteMode", {
+                                      defaultValue: "CPA 路由",
+                                    })}
+                                  </span>
+                                  <span className="max-w-72 truncate font-mono text-caption text-fg-3">
+                                    {routeCompatible
+                                      ? detail
+                                      : t(
+                                          "providerLibrary.interfaceModeUnsupported",
+                                          {
+                                            defaultValue:
+                                              "协议与 Agent CPA 路由模式不兼容",
+                                          },
+                                        )}
+                                  </span>
+                                </DropdownMenuItem>
+                              </Fragment>
+                            );
+                          })}
+                        </DropdownMenuSubContent>
+                      </DropdownMenuPortal>
+                    </DropdownMenuSub>
                   ))}
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -425,110 +699,110 @@ function ProviderDetailWorkspace({
       {/* Inline edit form + in-place sticky footer delete confirmation */}
       <div className="px-6 py-5">
         <UnifiedProviderForm
-            key={provider.id}
-            provider={provider}
-            isSaving={isSaving}
-            onSave={onSave}
-            footerExtra={
-              <Button
-                type="button"
-                size="compact"
-                variant="ghost"
-                className="text-danger-text hover:bg-danger-soft hover:text-danger-text"
-                disabled={isDeleting || isSaving}
-                onClick={() => setConfirmingDelete(true)}
+          key={provider.id}
+          provider={provider}
+          isSaving={isSaving}
+          onSave={onSave}
+          footerExtra={
+            <Button
+              type="button"
+              size="compact"
+              variant="ghost"
+              className="text-danger-text hover:bg-danger-soft hover:text-danger-text"
+              disabled={isDeleting || isSaving}
+              onClick={() => setConfirmingDelete(true)}
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("common.delete")}
+            </Button>
+          }
+          footerOverride={
+            confirmingDelete ? (
+              <div
+                role="alert"
+                className={cn(
+                  "flex flex-wrap items-center justify-between gap-3 rounded-[8px] border px-3 py-2 text-xs",
+                  blocked
+                    ? "border-warning/35 bg-warning-soft/80"
+                    : "border-danger/30 bg-danger-soft/70",
+                )}
               >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("common.delete")}
-              </Button>
-            }
-            footerOverride={
-              confirmingDelete ? (
-                <div
-                  role="alert"
-                  className={cn(
-                    "flex flex-wrap items-center justify-between gap-3 rounded-[8px] border px-3 py-2 text-xs",
-                    blocked
-                      ? "border-warning/35 bg-warning-soft/80"
-                      : "border-danger/30 bg-danger-soft/70",
-                  )}
-                >
-                  {refsQuery.isPending ? (
-                    <span className="text-fg-2">{t("common.loading")}</span>
-                  ) : blocked ? (
-                    <div className="min-w-0 flex-1 space-y-0.5 text-warning-text">
-                      <p className="font-medium">
-                        {t("providerLibrary.inUseCannotDelete", {
-                          defaultValue:
-                            "该供应商正在被以下位置使用，请先解除引用后再删除：",
-                        })}
-                      </p>
-                      <p className="truncate">{formattedRefs}</p>
-                    </div>
-                  ) : (
-                    <p className="min-w-0 flex-1 font-medium text-danger-text">
-                      {t("confirm.deleteProviderMessage", {
-                        name: provider.name,
+                {refsQuery.isPending ? (
+                  <span className="text-fg-2">{t("common.loading")}</span>
+                ) : blocked ? (
+                  <div className="min-w-0 flex-1 space-y-0.5 text-warning-text">
+                    <p className="font-medium">
+                      {t("providerLibrary.inUseCannotDelete", {
+                        defaultValue:
+                          "该供应商正在被以下位置使用，请先解除引用后再删除：",
                       })}
                     </p>
-                  )}
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {blocked && detachableApps.length > 0 && (
-                      <Button
-                        type="button"
-                        size="compact"
-                        variant="outline"
-                        disabled={detachMutation.isPending || isDeleting}
-                        onClick={() =>
-                          detachMutation.mutate({
-                            providerId: provider.id,
-                            appTypes: detachableApps,
-                          })
-                        }
-                      >
-                        {detachMutation.isPending ? (
-                          <Loader2
-                            className="h-3.5 w-3.5 animate-spin"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                        {t("providerLibrary.detachRuntimeReferences", {
-                          defaultValue: "解除运行态引用",
-                        })}
-                      </Button>
-                    )}
+                    <p className="truncate">{formattedRefs}</p>
+                  </div>
+                ) : (
+                  <p className="min-w-0 flex-1 font-medium text-danger-text">
+                    {t("confirm.deleteProviderMessage", {
+                      name: provider.name,
+                    })}
+                  </p>
+                )}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {blocked && detachableApps.length > 0 && (
                     <Button
                       type="button"
                       size="compact"
                       variant="outline"
-                      disabled={isDeleting || detachMutation.isPending}
-                      onClick={() => setConfirmingDelete(false)}
-                    >
-                      {t("common.cancel")}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="compact"
-                      variant="destructive"
-                      disabled={
-                        isDeleting ||
-                        detachMutation.isPending ||
-                        refsQuery.isPending ||
-                        blocked
+                      disabled={detachMutation.isPending || isDeleting}
+                      onClick={() =>
+                        detachMutation.mutate({
+                          providerId: provider.id,
+                          appTypes: detachableApps,
+                        })
                       }
-                      onClick={() => onDelete(provider.id)}
                     >
-                      {t("common.delete")}
+                      {detachMutation.isPending ? (
+                        <Loader2
+                          className="h-3.5 w-3.5 animate-spin"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      {t("providerLibrary.detachRuntimeReferences", {
+                        defaultValue: "解除运行态引用",
+                      })}
                     </Button>
-                  </div>
+                  )}
+                  <Button
+                    type="button"
+                    size="compact"
+                    variant="outline"
+                    disabled={isDeleting || detachMutation.isPending}
+                    onClick={() => setConfirmingDelete(false)}
+                  >
+                    {t("common.cancel")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="compact"
+                    variant="destructive"
+                    disabled={
+                      isDeleting ||
+                      detachMutation.isPending ||
+                      refsQuery.isPending ||
+                      blocked
+                    }
+                    onClick={() => onDelete(provider.id)}
+                  >
+                    {t("common.delete")}
+                  </Button>
                 </div>
-              ) : undefined
-            }
-          />
-        </div>
+              </div>
+            ) : undefined
+          }
+        />
       </div>
+    </div>
   );
 }
 
@@ -556,17 +830,17 @@ export function UnifiedProviderLibraryPage({
   const handleApplyToApp = async (
     provider: UnifiedProvider,
     targetApp: AppId,
+    mode: ProviderConnectionMode,
+    interfaceId: string,
   ) => {
     setApplyingToApp(targetApp);
     try {
-      if (
-        (targetApp === "kimi" || targetApp === "copilot") &&
-        appHas(targetApp, "additive")
-      ) {
-        await providersApi.addToLiveConfig(provider.id, targetApp);
-      } else {
-        await providersApi.switch(provider.id, targetApp);
-      }
+      await providerLibraryApi.importApiInterface(
+        provider.id,
+        targetApp,
+        mode,
+        interfaceId,
+      );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["providers"] }),
         queryClient.invalidateQueries({
@@ -579,6 +853,11 @@ export function UnifiedProviderLibraryPage({
         t("providerLibrary.appliedToAgent", {
           name: provider.name,
           app: APP_DISPLAY_NAME[targetApp],
+          mode:
+            mode === "cpa_route"
+              ? t("providerLibrary.cpaRouteMode", { defaultValue: "CPA 路由" })
+              : t("providerLibrary.directMode", { defaultValue: "直连" }),
+          defaultValue: `已将「${provider.name}」导入 ${APP_DISPLAY_NAME[targetApp]}（${mode === "cpa_route" ? "CPA 路由" : "直连"}）`,
         }),
         onOpenApp
           ? {
@@ -666,24 +945,40 @@ export function UnifiedProviderLibraryPage({
   const hasCloudProviders = useMemo(
     () =>
       providers.some((p) =>
-        ["bedrock", "vertex", "azure"].includes(p.protocol),
+        [
+          p.protocol,
+          ...(p.additionalInterfaces ?? []).map((item) => item.protocol),
+        ].some((protocol) => ["bedrock", "vertex", "azure"].includes(protocol)),
       ),
     [providers],
   );
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return providers.filter((item) => {
+      const protocols = [
+        item.protocol,
+        ...(item.additionalInterfaces ?? []).map((api) => api.protocol),
+      ];
       if (filter === "cloud") {
-        if (!["bedrock", "vertex", "azure"].includes(item.protocol)) {
+        if (
+          !protocols.some((protocol) =>
+            ["bedrock", "vertex", "azure"].includes(protocol),
+          )
+        ) {
           return false;
         }
-      } else if (filter !== "all" && item.protocol !== filter) {
+      } else if (filter !== "all" && !protocols.includes(filter)) {
         return false;
       }
       if (!q) return true;
       return [
         item.name,
         item.connection.baseUrl,
+        ...(item.additionalInterfaces ?? []).flatMap((api) => [
+          api.protocol,
+          api.connection.baseUrl,
+          api.connection.defaultModel,
+        ]),
         item.notes,
         item.websiteUrl,
         item.protocol,

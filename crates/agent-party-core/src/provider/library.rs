@@ -164,6 +164,103 @@ pub struct UnifiedConnection {
     pub cpa_pool: Option<CpaPoolConfig>,
 }
 
+/// API endpoint details owned by one catalog request interface. Agent ownership
+/// and CPA pool settings remain on their parent records.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProviderApiConnection {
+    pub base_url: String,
+    pub is_full_url: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub endpoint_auto_select: Option<bool>,
+    pub auth: ProviderAuth,
+    #[serde(skip_serializing_if = "HashMap::is_empty")]
+    pub headers: HashMap<String, String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proxy_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub custom_user_agent: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub local_proxy_request_overrides: Option<LocalProxyRequestOverrides>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_model: Option<String>,
+}
+
+impl From<&UnifiedConnection> for ProviderApiConnection {
+    fn from(connection: &UnifiedConnection) -> Self {
+        Self {
+            base_url: connection.base_url.clone(),
+            is_full_url: connection.is_full_url,
+            endpoint_auto_select: connection.endpoint_auto_select,
+            auth: connection.auth.clone(),
+            headers: connection.headers.clone(),
+            proxy_url: connection.proxy_url.clone(),
+            custom_user_agent: connection.custom_user_agent.clone(),
+            local_proxy_request_overrides: connection.local_proxy_request_overrides.clone(),
+            default_model: connection.default_model.clone(),
+        }
+    }
+}
+
+impl ProviderApiConnection {
+    pub fn into_unified_connection(self) -> UnifiedConnection {
+        UnifiedConnection {
+            base_url: self.base_url,
+            is_full_url: self.is_full_url,
+            endpoint_auto_select: self.endpoint_auto_select,
+            auth: self.auth,
+            headers: self.headers,
+            proxy_url: self.proxy_url,
+            custom_user_agent: self.custom_user_agent,
+            local_proxy_request_overrides: self.local_proxy_request_overrides,
+            official_app: None,
+            default_model: self.default_model,
+            cpa_pool: None,
+        }
+    }
+}
+
+/// Additional request interface offered by a catalog provider.
+///
+/// The provider's top-level `protocol` and `connection` remain its primary
+/// interface. Each interface owns its protocol, endpoint, authentication,
+/// headers, and recommended model.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderApiInterface {
+    pub id: String,
+    pub protocol: ProviderProtocol,
+    pub connection: ProviderApiConnection,
+}
+
+/// How an Agent instance adapts a catalog API interface for its client.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderConnectionMode {
+    #[default]
+    Direct,
+    CpaRoute,
+}
+
+/// Agent-owned instance provenance and the catalog interface snapshot it uses.
+///
+/// Keeping a snapshot here means later edits to the catalog do not silently
+/// rewrite a configured Agent. An explicit re-import replaces this snapshot.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderAgentInstance {
+    pub mode: ProviderConnectionMode,
+    pub interface_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route_prefix: Option<String>,
+    pub source_interface: ProviderApiInterface,
+    pub source_updated_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_config: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_meta: Option<ProviderMeta>,
+}
+
 /// 统一供应商库一等实体（单一事实源，无 `app_type` 分裂）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -174,6 +271,10 @@ pub struct UnifiedProvider {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
     pub connection: UnifiedConnection,
+    /// Other supported request interfaces. The top-level protocol and
+    /// connection form the primary interface and are not repeated here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_interfaces: Vec<ProviderApiInterface>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub endpoints: HashMap<String, CustomEndpoint>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -203,6 +304,24 @@ pub struct UnifiedProvider {
     pub meta: Option<ProviderMeta>,
 }
 
+impl UnifiedProvider {
+    /// Resolve the primary or an additional API interface as an immutable
+    /// snapshot. The catalog's primary interface has the stable id `primary`.
+    pub fn api_interface(&self, id: &str) -> Option<ProviderApiInterface> {
+        if id == "primary" {
+            return Some(ProviderApiInterface {
+                id: "primary".to_string(),
+                protocol: self.protocol,
+                connection: ProviderApiConnection::from(&self.connection),
+            });
+        }
+        self.additional_interfaces
+            .iter()
+            .find(|interface| interface.id == id)
+            .cloned()
+    }
+}
+
 /// 供应商在某个具体 Agent 上的使用绑定（启用/故障转移/原生覆盖）。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -225,6 +344,12 @@ pub struct ProviderAppBinding {
     /// 该 Agent 专属的元数据覆盖（如 Claude Desktop modelRoutes、stackModels、OMO 等）。
     #[serde(default)]
     pub app_meta: ProviderMeta,
+    /// Catalog-built direct instance for this Agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct_instance: Option<ProviderAgentInstance>,
+    /// Catalog-built CPA route instance for this Agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpa_route_instance: Option<ProviderAgentInstance>,
 }
 
 /// 目标部署/适配模式，用于能力矩阵校验。

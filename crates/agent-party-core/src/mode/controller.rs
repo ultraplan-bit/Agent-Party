@@ -14,7 +14,7 @@ use crate::error::AppError;
 use crate::live::engine::DeviceStore;
 use crate::provider::Provider;
 use crate::store::AppState;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::sync::OwnedMutexGuard;
 
 mod claude_contract;
@@ -26,12 +26,12 @@ mod transitions;
 
 pub use codex_refresh::{check_codex_official_models, resync_codex_if_behind, resync_codex_proxy};
 pub use routes::{
-    record_failover_route, resync_route, resync_route_locked, resync_routes,
-    resync_saved_row_locked, set_route, switch_route_for_failover, switch_route_locked,
-    RouteSwitchKind, RouteSwitchResult,
+    RouteSwitchKind, RouteSwitchResult, record_failover_route, resync_route, resync_route_locked,
+    resync_routes, resync_saved_row_locked, set_route, switch_route_for_failover,
+    switch_route_locked,
 };
 pub use startup::{
-    startup, startup_attach_failures_snapshot, take_startup_attach_failures, StartupAttachFailure,
+    StartupAttachFailure, startup, startup_attach_failures_snapshot, take_startup_attach_failures,
 };
 pub use transitions::{detach_all, enter, enter_with_route, exit, exit_all};
 
@@ -81,7 +81,10 @@ fn mark_applied_profile_stale(state: &AppState, app: &AppType) -> Result<(), Str
 }
 
 fn provider(state: &AppState, app: &AppType, id: &str) -> Result<Option<Provider>, String> {
-    state.db.get_provider_by_id(id, app).map_err(err)
+    state
+        .db
+        .get_provider_by_id_for_mode(id, app, crate::provider::ProviderConnectionMode::CpaRoute)
+        .map_err(err)
 }
 
 fn direct_provider(state: &AppState, app: &AppType) -> Result<Option<Provider>, String> {
@@ -115,11 +118,7 @@ fn attached_route(
 }
 
 fn mode_label(proxy: bool) -> &'static str {
-    if proxy {
-        "CPA 路由"
-    } else {
-        "直连"
-    }
+    if proxy { "CPA 路由" } else { "直连" }
 }
 
 fn rewrite_label(rewritten: bool) -> &'static str {

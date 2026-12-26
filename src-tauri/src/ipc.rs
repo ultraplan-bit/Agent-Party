@@ -363,6 +363,7 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
         commands::get_provider_app_bindings,
         commands::set_provider_app_binding,
         commands::delete_provider_app_binding,
+        commands::import_provider_api_interface,
         // Custom icon library
         commands::get_custom_icons,
         commands::add_custom_icon,

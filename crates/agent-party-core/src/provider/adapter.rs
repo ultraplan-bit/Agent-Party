@@ -4,7 +4,8 @@ use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
 use super::library::{
-    ProviderAppBinding, ProviderAuth, ProviderProtocol, TargetCompatibility, TargetMode,
+    ProviderAgentInstance, ProviderApiConnection, ProviderApiInterface, ProviderAppBinding,
+    ProviderAuth, ProviderConnectionMode, ProviderProtocol, TargetCompatibility, TargetMode,
     UnifiedConnection, UnifiedProvider,
 };
 use super::{Provider, ProviderMeta};
@@ -51,6 +52,7 @@ pub fn decompose_for_app(
         protocol,
         category: provider.category.clone(),
         connection,
+        additional_interfaces: Vec::new(),
         endpoints,
         website_url: provider.website_url.clone(),
         notes: provider.notes.clone(),
@@ -79,7 +81,21 @@ pub fn decompose_for_app(
             None
         },
         app_config: provider.settings_config.clone(),
-        app_meta: clean_meta,
+        app_meta: clean_meta.clone(),
+        direct_instance: Some(ProviderAgentInstance {
+            mode: ProviderConnectionMode::Direct,
+            interface_id: "primary".to_string(),
+            route_prefix: None,
+            source_interface: ProviderApiInterface {
+                id: "primary".to_string(),
+                protocol,
+                connection: ProviderApiConnection::from(&unified.connection),
+            },
+            source_updated_at: None,
+            app_config: None,
+            app_meta: None,
+        }),
+        cpa_route_instance: None,
     };
 
     (unified, binding)
@@ -95,10 +111,45 @@ pub fn compile_for_app(
     app: &AppType,
     binding: Option<&ProviderAppBinding>,
 ) -> Provider {
-    let mut meta = binding
-        .map(|b| b.app_meta.clone())
-        .or_else(|| unified.meta.clone())
-        .unwrap_or_default();
+    compile_for_app_mode(unified, app, binding, ProviderConnectionMode::Direct)
+}
+
+/// Compile one Agent's native provider view for an explicit connection mode.
+pub fn compile_for_app_mode(
+    unified: &UnifiedProvider,
+    app: &AppType,
+    binding: Option<&ProviderAppBinding>,
+    mode: ProviderConnectionMode,
+) -> Provider {
+    let mut effective_provider = unified.clone();
+    let instance = binding.and_then(|binding| match mode {
+        ProviderConnectionMode::Direct => binding.direct_instance.as_ref(),
+        ProviderConnectionMode::CpaRoute => binding.cpa_route_instance.as_ref(),
+    });
+    if let Some(source_interface) = instance.map(|instance| &instance.source_interface) {
+        apply_source_interface(&mut effective_provider, source_interface);
+    }
+    if mode == ProviderConnectionMode::CpaRoute {
+        if let Some(prefix) = instance.and_then(|instance| instance.route_prefix.as_deref()) {
+            if let Some(model) = effective_provider
+                .connection
+                .default_model
+                .as_deref()
+                .map(str::trim)
+                .filter(|model| !model.is_empty())
+                .filter(|model| !model.starts_with(&format!("{prefix}/")))
+            {
+                effective_provider.connection.default_model = Some(format!("{prefix}/{model}"));
+            }
+        }
+    }
+    let unified = &effective_provider;
+
+    let binding_meta = match mode {
+        ProviderConnectionMode::Direct => binding.map(|binding| binding.app_meta.clone()),
+        ProviderConnectionMode::CpaRoute => instance.and_then(|instance| instance.app_meta.clone()),
+    };
+    let mut meta = binding_meta.unwrap_or_else(|| catalog_common_meta(unified));
 
     // 统一连接本体字段始终以 UnifiedProvider 为权威来源。
     meta.custom_endpoints = unified.endpoints.clone();
@@ -114,6 +165,10 @@ pub fn compile_for_app(
     meta.billing_multiplier = unified.billing_multiplier.clone();
     meta.limit_daily_usd = unified.limit_daily_usd.clone();
     meta.limit_monthly_usd = unified.limit_monthly_usd.clone();
+    if let Some(catalog_meta) = unified.meta.as_ref() {
+        meta.is_partner = catalog_meta.is_partner;
+        meta.partner_promotion_key = catalog_meta.partner_promotion_key.clone();
+    }
     meta.usage_script = unified.usage_script.clone();
     if let Some(binding) = binding {
         if app.spec().additive && binding.enabled_in_live {
@@ -123,11 +178,24 @@ pub fn compile_for_app(
 
     apply_auth_and_protocol_meta(unified, app, &mut meta);
 
-    let existing_config = binding.map(|b| &b.app_config).filter(|v| !v.is_null());
+    let existing_config = match mode {
+        ProviderConnectionMode::Direct => binding
+            .map(|binding| &binding.app_config)
+            .filter(|value| !value.is_null()),
+        ProviderConnectionMode::CpaRoute => instance
+            .and_then(|instance| instance.app_config.as_ref())
+            .filter(|value| !value.is_null()),
+    };
 
-    let settings_config = match existing_config {
-        Some(existing) => overlay_connection_into_app_config(unified, app, existing),
-        None => synthesize_app_config(unified, app),
+    let settings_config = if mode == ProviderConnectionMode::CpaRoute && !app.spec().route_mode {
+        instance
+            .and_then(|instance| instance.app_config.clone())
+            .unwrap_or_else(|| synthesize_app_config(unified, app))
+    } else {
+        match existing_config {
+            Some(existing) => overlay_connection_into_app_config(unified, app, existing),
+            None => synthesize_app_config(unified, app),
+        }
     };
 
     Provider {
@@ -144,6 +212,212 @@ pub fn compile_for_app(
         icon_color: unified.icon_color.clone(),
         in_failover_queue: binding.map(|b| b.in_failover_queue).unwrap_or(false),
     }
+}
+
+/// Compile a catalog API interface for one Agent and one explicit connection mode.
+///
+/// Direct imports reject interfaces that require protocol conversion. CPA route
+/// imports retain the selected upstream interface in the Agent binding so the
+/// Agent-specific runtime adapter can apply its own conversion metadata.
+pub fn compile_for_target(
+    unified: &UnifiedProvider,
+    app: &AppType,
+    mode: ProviderConnectionMode,
+    interface_id: &str,
+    binding: Option<&ProviderAppBinding>,
+) -> Result<(Provider, ProviderAppBinding), AppError> {
+    let source_interface = unified
+        .api_interface(interface_id)
+        .ok_or_else(|| AppError::InvalidInput(format!("API 接口不存在: {interface_id}")))?;
+    let mut effective_provider = unified.clone();
+    apply_source_interface(&mut effective_provider, &source_interface);
+
+    let target_mode = match mode {
+        ProviderConnectionMode::Direct if app.spec().additive => TargetMode::AdditiveLive,
+        ProviderConnectionMode::Direct => TargetMode::GlobalDirect,
+        ProviderConnectionMode::CpaRoute => TargetMode::GlobalProxy,
+    };
+    let compatibility = check_compatibility(&effective_provider, app, target_mode);
+    if !compatibility.compatible {
+        return Err(AppError::InvalidInput(
+            compatibility
+                .reason
+                .unwrap_or_else(|| "该 API 接口与目标 Agent 不兼容".to_string()),
+        ));
+    }
+    if mode == ProviderConnectionMode::Direct && compatibility.requires_proxy {
+        return Err(AppError::InvalidInput(
+            compatibility
+                .reason
+                .unwrap_or_else(|| "该 API 接口需要 CPA 路由转换".to_string()),
+        ));
+    }
+    if mode == ProviderConnectionMode::Direct && effective_provider.connection.is_full_url {
+        return Err(AppError::InvalidInput(
+            "完整 API 请求地址需要 CPA 路由模式".into(),
+        ));
+    }
+    if !is_protocol_supported_by_agent(app, effective_provider.protocol, mode) {
+        return Err(AppError::InvalidInput(format!(
+            "{} 的 {:?} 模式不支持 {} API 接口",
+            app.as_str(),
+            mode,
+            effective_provider.protocol.as_str()
+        )));
+    }
+
+    let mut next_binding = binding.cloned().unwrap_or_else(|| ProviderAppBinding {
+        provider_id: unified.id.clone(),
+        app_type: app.as_str().to_string(),
+        app_config: serde_json::Value::Null,
+        ..ProviderAppBinding::default()
+    });
+    let existing_route_config = next_binding
+        .cpa_route_instance
+        .as_ref()
+        .and_then(|instance| instance.app_config.clone());
+    let existing_route_meta = next_binding
+        .cpa_route_instance
+        .as_ref()
+        .and_then(|instance| instance.app_meta.clone());
+    let route_meta = existing_route_meta.unwrap_or_else(|| catalog_common_meta(unified));
+    let route_prefix = (mode == ProviderConnectionMode::CpaRoute)
+        .then(|| provider_agent_route_prefix(app, &unified.id, interface_id))
+        .flatten();
+    let instance = ProviderAgentInstance {
+        mode,
+        interface_id: source_interface.id.clone(),
+        route_prefix,
+        source_interface,
+        source_updated_at: unified.updated_at,
+        app_config: (mode == ProviderConnectionMode::CpaRoute)
+            .then_some(existing_route_config)
+            .flatten(),
+        app_meta: (mode == ProviderConnectionMode::CpaRoute).then_some(route_meta),
+    };
+    match mode {
+        ProviderConnectionMode::Direct => next_binding.direct_instance = Some(instance),
+        ProviderConnectionMode::CpaRoute => next_binding.cpa_route_instance = Some(instance),
+    }
+    let compiled = compile_for_app_mode(&effective_provider, app, Some(&next_binding), mode);
+    let instance = match mode {
+        ProviderConnectionMode::Direct => next_binding.direct_instance.as_mut().unwrap(),
+        ProviderConnectionMode::CpaRoute => next_binding.cpa_route_instance.as_mut().unwrap(),
+    };
+    if mode == ProviderConnectionMode::CpaRoute {
+        instance.app_config = Some(compiled.settings_config.clone());
+        instance.app_meta = compiled.meta.clone();
+    }
+    if mode == ProviderConnectionMode::Direct {
+        next_binding.app_config = compiled.settings_config.clone();
+        next_binding.app_meta = compiled.meta.clone().unwrap_or_default();
+    }
+    Ok((compiled, next_binding))
+}
+
+fn provider_agent_route_prefix(
+    app: &AppType,
+    provider_id: &str,
+    interface_id: &str,
+) -> Option<String> {
+    let sanitize = |raw: &str| {
+        raw.chars()
+            .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '-')
+            .collect::<String>()
+            .to_ascii_lowercase()
+    };
+    let interface = sanitize(interface_id);
+    if provider_id.is_empty() || interface.is_empty() {
+        return None;
+    }
+    let hash = provider_id
+        .bytes()
+        .fold(0xcbf29ce484222325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
+        });
+    Some(format!("ap-{}-{hash:016x}-{interface}", app.as_str()))
+}
+
+fn catalog_common_meta(unified: &UnifiedProvider) -> ProviderMeta {
+    let mut meta = ProviderMeta::default();
+    meta.custom_endpoints = unified.endpoints.clone();
+    meta.usage_script = unified.usage_script.clone();
+    meta.endpoint_auto_select = unified.connection.endpoint_auto_select;
+    meta.billing_multiplier = unified.billing_multiplier.clone();
+    meta.limit_daily_usd = unified.limit_daily_usd.clone();
+    meta.limit_monthly_usd = unified.limit_monthly_usd.clone();
+    meta.is_full_url = unified.connection.is_full_url.then_some(true);
+    meta.proxy_url = unified.connection.proxy_url.clone();
+    meta.custom_user_agent = unified.connection.custom_user_agent.clone();
+    meta.local_proxy_request_overrides = unified.connection.local_proxy_request_overrides.clone();
+    meta
+}
+
+fn is_protocol_supported_by_agent(
+    app: &AppType,
+    protocol: ProviderProtocol,
+    mode: ProviderConnectionMode,
+) -> bool {
+    use ProviderProtocol as P;
+    if protocol == P::Official {
+        return true;
+    }
+    if mode == ProviderConnectionMode::CpaRoute {
+        return matches!(
+            protocol,
+            P::Anthropic | P::OpenAiResponses | P::OpenAiChat | P::Gemini | P::Vertex
+        );
+    }
+    match (app, mode) {
+        (AppType::Claude, ProviderConnectionMode::Direct) => {
+            matches!(protocol, P::Anthropic | P::Bedrock)
+        }
+        (AppType::ClaudeDesktop, ProviderConnectionMode::Direct) => protocol == P::Anthropic,
+        (AppType::Codex, ProviderConnectionMode::Direct) => protocol == P::OpenAiResponses,
+        (AppType::Gemini | AppType::Agy, ProviderConnectionMode::Direct) => protocol == P::Gemini,
+        (AppType::GrokBuild, _) => {
+            matches!(protocol, P::OpenAiResponses | P::OpenAiChat | P::Anthropic)
+        }
+        (AppType::Mcode | AppType::Dsh, _) => {
+            matches!(protocol, P::Anthropic | P::OpenAiChat)
+        }
+        (AppType::Copilot, _) => protocol == P::OpenAiChat,
+        (AppType::WorkBuddy | AppType::CodeBuddy, _) => {
+            matches!(protocol, P::Anthropic | P::OpenAiChat)
+        }
+        (AppType::Kimi, _) => matches!(protocol, P::Anthropic | P::OpenAiChat),
+        (AppType::OpenCode | AppType::OpenClaw, _) => matches!(
+            protocol,
+            P::Anthropic
+                | P::OpenAiResponses
+                | P::OpenAiChat
+                | P::Gemini
+                | P::Bedrock
+                | P::Vertex
+                | P::Azure
+                | P::Mistral
+        ),
+        (AppType::Hermes, ProviderConnectionMode::Direct) => {
+            matches!(
+                protocol,
+                P::Anthropic | P::OpenAiResponses | P::OpenAiChat | P::Mistral
+            )
+        }
+        (AppType::Pi | AppType::Omp, ProviderConnectionMode::Direct) => matches!(
+            protocol,
+            P::Anthropic | P::OpenAiResponses | P::OpenAiChat | P::Gemini
+        ),
+        _ => false,
+    }
+}
+
+fn apply_source_interface(unified: &mut UnifiedProvider, source: &ProviderApiInterface) {
+    let official_app = unified.connection.official_app.clone();
+    let cpa_pool = unified.connection.cpa_pool.clone();
+    unified.protocol = source.protocol;
+    unified.connection = source.connection.clone().into_unified_connection();
+    unified.connection.official_app = official_app;
+    unified.connection.cpa_pool = cpa_pool;
 }
 
 /// 检查统一供应商是否支持指定 Agent 与部署模式。
@@ -290,6 +564,44 @@ pub fn validate_unified_provider(provider: &UnifiedProvider) -> Result<(), AppEr
     if let Some(multiplier) = provider.billing_multiplier.as_deref() {
         if !multiplier.trim().is_empty() {
             super::parse_billing_multiplier(multiplier).map_err(AppError::InvalidInput)?;
+        }
+    }
+    let mut interface_ids = std::collections::HashSet::from(["primary".to_string()]);
+    for interface in &provider.additional_interfaces {
+        let interface_id = interface.id.trim();
+        if interface_id.is_empty() || !interface_ids.insert(interface_id.to_string()) {
+            return Err(AppError::InvalidInput(
+                "API 接口 ID 不能为空或重复，也不能使用 primary".into(),
+            ));
+        }
+        if interface.protocol == ProviderProtocol::Official {
+            return Err(AppError::InvalidInput(
+                "Official 登录不能作为 API 接口保存".into(),
+            ));
+        }
+        let parsed = url::Url::parse(interface.connection.base_url.trim()).map_err(|_| {
+            AppError::InvalidInput(format!("API 接口 {} 的 URL 无效", interface.id))
+        })?;
+        if !matches!(parsed.scheme(), "http" | "https")
+            || parsed.host_str().is_none()
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+            || parsed.query().is_some()
+            || parsed.fragment().is_some()
+        {
+            return Err(AppError::InvalidInput(format!(
+                "API 接口 {} 必须使用不含凭据、查询或锚点的 HTTP(S) URL",
+                interface.id
+            )));
+        }
+        if !matches!(
+            &interface.connection.auth,
+            ProviderAuth::StaticKey { secret, .. } if !secret.trim().is_empty()
+        ) {
+            return Err(AppError::InvalidInput(format!(
+                "API 接口 {} 需要静态 API Key 或 Token",
+                interface.id
+            )));
         }
     }
     Ok(())
@@ -557,9 +869,7 @@ fn extract_default_model(app: &AppType, provider: &Provider) -> Option<String> {
         | AppType::Omp
         | AppType::Copilot
         | AppType::WorkBuddy
-        | AppType::CodeBuddy => {
-            first_array_model_id(s.get("models"))
-        }
+        | AppType::CodeBuddy => first_array_model_id(s.get("models")),
         AppType::Hermes => s
             .get("model")
             .and_then(Value::as_str)

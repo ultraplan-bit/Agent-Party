@@ -5,7 +5,8 @@ mod opencode;
 #[cfg(test)]
 pub use library::CpaModelAlias;
 pub use library::{
-    CpaPoolConfig, ProviderAppBinding, ProviderAuth, ProviderProtocol, ProviderReference,
+    CpaPoolConfig, ProviderAgentInstance, ProviderApiConnection, ProviderApiInterface,
+    ProviderAppBinding, ProviderAuth, ProviderConnectionMode, ProviderProtocol, ProviderReference,
     TargetMode, UnifiedConnection, UnifiedProvider,
 };
 pub use opencode::{OpenCodeConfigFormat, OpenCodeProviderConfig};

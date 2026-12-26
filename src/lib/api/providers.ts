@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   Provider,
   ProviderAppBinding,
+  ProviderConnectionMode,
   ProviderMeta,
   ProviderReference,
   UnifiedProvider,
@@ -380,6 +381,20 @@ export const providerLibraryApi = {
 
   async deleteBinding(providerId: string, appType: AppId): Promise<void> {
     await invoke("delete_provider_app_binding", { providerId, appType });
+  },
+
+  async importApiInterface(
+    providerId: string,
+    appType: AppId,
+    mode: ProviderConnectionMode,
+    interfaceId: string,
+  ): Promise<void> {
+    await invoke("import_provider_api_interface", {
+      providerId,
+      appType,
+      mode,
+      interfaceId,
+    });
   },
 
   async onChanged(handler: (providerId: string) => void): Promise<UnlistenFn> {

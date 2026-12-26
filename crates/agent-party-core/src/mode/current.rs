@@ -84,7 +84,11 @@ pub fn provider_in_use(db: &Database, app: &AppType) -> Result<Option<Provider>,
         return Ok(None);
     }
     match proxy_route_id(db, app)? {
-        Some(route) => db.get_provider_by_id(&route, app),
+        Some(route) => db.get_provider_by_id_for_mode(
+            &route,
+            app,
+            crate::provider::ProviderConnectionMode::CpaRoute,
+        ),
         None => direct_provider(db, app),
     }
 }

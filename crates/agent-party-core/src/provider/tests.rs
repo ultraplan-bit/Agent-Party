@@ -1,7 +1,11 @@
 use super::{
-    adapter::{check_compatibility, compile_for_app, decompose_for_app},
-    LocalProxyRequestOverrides, OpenCodeProviderConfig, Provider, ProviderAuth, ProviderManager,
-    ProviderMeta, ProviderProtocol, TargetMode, UnifiedConnection, UnifiedProvider,
+    adapter::{
+        check_compatibility, compile_for_app, compile_for_app_mode, compile_for_target,
+        decompose_for_app,
+    },
+    LocalProxyRequestOverrides, OpenCodeProviderConfig, Provider, ProviderApiConnection,
+    ProviderApiInterface, ProviderAuth, ProviderConnectionMode, ProviderManager, ProviderMeta,
+    ProviderProtocol, TargetMode, UnifiedConnection, UnifiedProvider,
 };
 use serde_json::json;
 use std::collections::HashMap;
@@ -121,6 +125,7 @@ fn unified_provider_compiles_for_claude_codex_and_gemini() {
             default_model: Some("claude-sonnet-4-6".to_string()),
             cpa_pool: None,
         },
+        additional_interfaces: Vec::new(),
         endpoints: HashMap::new(),
         website_url: None,
         notes: None,
@@ -182,6 +187,249 @@ fn unified_provider_compiles_for_claude_codex_and_gemini() {
 }
 
 #[test]
+fn api_interfaces_compile_independent_direct_and_cpa_agent_instances() {
+    let claude = Provider::with_id(
+        "relay".to_string(),
+        "Relay".to_string(),
+        json!({
+            "env": {
+                "ANTHROPIC_BASE_URL": "https://anthropic.example/v1",
+                "ANTHROPIC_AUTH_TOKEN": "sk-anthropic"
+            }
+        }),
+        None,
+    );
+    let (mut unified, base_binding) = decompose_for_app(&AppType::Claude, &claude);
+    let mut chat_connection = ProviderApiConnection::from(&unified.connection);
+    chat_connection.base_url = "https://chat.example/v1".to_string();
+    chat_connection.auth = ProviderAuth::StaticKey {
+        secret: "sk-chat".to_string(),
+        auth_scheme: Some("bearer".to_string()),
+        secret_env_var: None,
+    };
+    unified.additional_interfaces.push(ProviderApiInterface {
+        id: "chat".to_string(),
+        protocol: ProviderProtocol::OpenAiChat,
+        connection: chat_connection,
+    });
+
+    let (_, mut direct_binding) = compile_for_target(
+        &unified,
+        &AppType::Claude,
+        ProviderConnectionMode::Direct,
+        "primary",
+        Some(&base_binding),
+    )
+    .expect("Claude Anthropic direct interface should compile");
+    direct_binding.app_meta.claude_reasoning_effort = Some("high".to_string());
+    let (route_provider, both_binding) = compile_for_target(
+        &unified,
+        &AppType::Claude,
+        ProviderConnectionMode::CpaRoute,
+        "chat",
+        Some(&direct_binding),
+    )
+    .expect("Claude Chat API CPA route should compile");
+
+    assert_eq!(
+        both_binding
+            .direct_instance
+            .as_ref()
+            .unwrap()
+            .source_interface
+            .protocol,
+        ProviderProtocol::Anthropic
+    );
+    assert_eq!(
+        both_binding
+            .cpa_route_instance
+            .as_ref()
+            .unwrap()
+            .source_interface
+            .protocol,
+        ProviderProtocol::OpenAiChat
+    );
+    assert_eq!(
+        route_provider
+            .meta
+            .as_ref()
+            .and_then(|meta| meta.api_format.as_deref()),
+        Some("openai_chat")
+    );
+    assert_eq!(
+        route_provider
+            .meta
+            .as_ref()
+            .and_then(|meta| meta.claude_reasoning_effort.as_deref()),
+        None,
+        "the CPA route instance must not inherit direct-only Agent metadata"
+    );
+    let direct_provider = compile_for_app_mode(
+        &unified,
+        &AppType::Claude,
+        Some(&both_binding),
+        ProviderConnectionMode::Direct,
+    );
+    let cpa_provider = compile_for_app_mode(
+        &unified,
+        &AppType::Claude,
+        Some(&both_binding),
+        ProviderConnectionMode::CpaRoute,
+    );
+    assert_eq!(
+        direct_provider
+            .settings_config
+            .pointer("/env/ANTHROPIC_BASE_URL")
+            .and_then(|value| value.as_str()),
+        Some("https://anthropic.example/v1")
+    );
+    assert_eq!(
+        cpa_provider
+            .settings_config
+            .pointer("/env/ANTHROPIC_BASE_URL")
+            .and_then(|value| value.as_str()),
+        Some("https://chat.example/v1")
+    );
+
+    assert!(
+        compile_for_target(
+            &unified,
+            &AppType::Codex,
+            ProviderConnectionMode::Direct,
+            "chat",
+            None,
+        )
+        .is_err()
+    );
+    assert!(
+        compile_for_target(
+            &unified,
+            &AppType::Copilot,
+            ProviderConnectionMode::Direct,
+            "primary",
+            None,
+        )
+        .is_err()
+    );
+    assert!(
+        compile_for_target(
+            &unified,
+            &AppType::OpenCode,
+            ProviderConnectionMode::Direct,
+            "primary",
+            None,
+        )
+        .is_ok()
+    );
+    let mut full_url_unified = unified.clone();
+    full_url_unified.connection.is_full_url = true;
+    assert!(
+        compile_for_target(
+            &full_url_unified,
+            &AppType::Claude,
+            ProviderConnectionMode::Direct,
+            "primary",
+            None,
+        )
+        .is_err()
+    );
+    assert!(
+        compile_for_target(
+            &full_url_unified,
+            &AppType::Claude,
+            ProviderConnectionMode::CpaRoute,
+            "primary",
+            None,
+        )
+        .is_ok()
+    );
+    let (codex_route, _) = compile_for_target(
+        &unified,
+        &AppType::Codex,
+        ProviderConnectionMode::CpaRoute,
+        "chat",
+        None,
+    )
+    .expect("Codex Chat API CPA route should compile");
+    assert_eq!(
+        codex_route
+            .meta
+            .as_ref()
+            .and_then(|meta| meta.api_format.as_deref()),
+        Some("openai_chat")
+    );
+
+    let (mut additive_route, mut additive_binding) = compile_for_target(
+        &unified,
+        &AppType::OpenCode,
+        ProviderConnectionMode::CpaRoute,
+        "chat",
+        None,
+    )
+    .expect("OpenCode CPA route should compile");
+    additive_route.settings_config = json!({
+        "options": {
+            "baseURL": "http://127.0.0.1:8317/v1",
+            "apiKey": "sk-agent-party-cpa"
+        }
+    });
+    additive_binding
+        .cpa_route_instance
+        .as_mut()
+        .unwrap()
+        .app_config = Some(additive_route.settings_config.clone());
+    let loaded_additive_route = compile_for_app_mode(
+        &unified,
+        &AppType::OpenCode,
+        Some(&additive_binding),
+        ProviderConnectionMode::CpaRoute,
+    );
+    assert_eq!(
+        loaded_additive_route
+            .settings_config
+            .pointer("/options/baseURL")
+            .and_then(|value| value.as_str()),
+        Some("http://127.0.0.1:8317/v1")
+    );
+    assert_eq!(
+        loaded_additive_route
+            .settings_config
+            .pointer("/options/apiKey")
+            .and_then(|value| value.as_str()),
+        Some("sk-agent-party-cpa")
+    );
+
+    let (_, codex_binding) = compile_for_target(
+        &unified,
+        &AppType::Codex,
+        ProviderConnectionMode::CpaRoute,
+        "chat",
+        None,
+    )
+    .expect("Codex CPA route instance is independent from Claude's instances");
+    assert!(codex_binding.direct_instance.is_none());
+    assert_eq!(
+        codex_binding
+            .cpa_route_instance
+            .as_ref()
+            .unwrap()
+            .source_interface
+            .connection
+            .base_url,
+        "https://chat.example/v1"
+    );
+    assert_eq!(
+        both_binding
+            .cpa_route_instance
+            .as_ref()
+            .unwrap()
+            .source_interface
+            .protocol,
+        ProviderProtocol::OpenAiChat
+    );
+}
+
+#[test]
 fn unified_adapter_synthesizes_valid_configs_and_overlays_updates_for_all_agents() {
     let mut unified = UnifiedProvider {
         id: "u-multi".to_string(),
@@ -205,6 +453,7 @@ fn unified_adapter_synthesizes_valid_configs_and_overlays_updates_for_all_agents
             default_model: Some("gpt-5.4".to_string()),
             cpa_pool: None,
         },
+        additional_interfaces: Vec::new(),
         endpoints: HashMap::new(),
         website_url: None,
         notes: None,

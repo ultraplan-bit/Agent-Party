@@ -4,14 +4,14 @@
 //! 排序、目标兼容性校验、全域引用保护与 Agent 绑定管理。
 
 use indexmap::IndexMap;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::run_db_task;
 use crate::app_config::AppType;
 use crate::error::AppError;
 use crate::provider::adapter::validate_unified_provider;
 use crate::provider::{
-    EndpointChanges, ProviderAppBinding, ProviderReference, UnifiedProvider,
+    EndpointChanges, ProviderAppBinding, ProviderConnectionMode, ProviderReference, UnifiedProvider,
 };
 use crate::store::AppState;
 
@@ -49,10 +49,7 @@ pub async fn save_unified_provider(
                     >(&profile.payload)
                     {
                         let scope_app = &scope.apps()[0];
-                        if payload
-                            .providers
-                            .get(scope_app)
-                            .and_then(Option::as_deref)
+                        if payload.providers.get(scope_app).and_then(Option::as_deref)
                             == Some(provider.id.as_str())
                         {
                             state
@@ -261,4 +258,321 @@ pub async fn delete_provider_app_binding(
     }
     let _ = app.emit("unified-providers-changed", &pid);
     Ok(())
+}
+
+/// Import one catalog API interface into one Agent's direct or CPA route instance.
+/// The selected mode and interface are stored independently on that Agent binding.
+#[tauri::command]
+pub async fn import_provider_api_interface(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    provider_id: String,
+    app_type: String,
+    mode: ProviderConnectionMode,
+    interface_id: String,
+) -> Result<(), String> {
+    let parsed: AppType = app_type.parse().map_err(|e: AppError| e.to_string())?;
+    let provider_for_db = provider_id.clone();
+    let app_for_db = parsed.clone();
+    let (provider, mut binding, previous_binding, previous_route_interface, previous_route_prefix) =
+        run_db_task(&state, move |state| {
+            let unified = state
+                .db
+                .get_unified_provider(&provider_for_db)?
+                .ok_or_else(|| AppError::InvalidInput("供应商不存在".into()))?;
+            let binding = state
+                .db
+                .get_provider_app_binding(&provider_for_db, &app_for_db)?;
+            let previous_binding = binding.clone();
+            let previous_route_interface = binding
+                .as_ref()
+                .and_then(|binding| binding.cpa_route_instance.as_ref())
+                .map(|instance| instance.interface_id.clone());
+            let previous_route_prefix = binding
+                .as_ref()
+                .and_then(|binding| binding.cpa_route_instance.as_ref())
+                .and_then(|instance| instance.route_prefix.clone());
+            crate::provider::adapter::compile_for_target(
+                &unified,
+                &app_for_db,
+                mode,
+                &interface_id,
+                binding.as_ref(),
+            )
+            .map(|(provider, binding)| {
+                (
+                    provider,
+                    binding,
+                    previous_binding,
+                    previous_route_interface,
+                    previous_route_prefix,
+                )
+            })
+        })
+        .await?;
+
+    match mode {
+        ProviderConnectionMode::Direct => {
+            run_db_task(&state, move |state| {
+                state.db.save_provider_app_binding(&binding)
+            })
+            .await?;
+            let previous_mode = crate::mode::current::mode_state(&parsed);
+            if parsed.spec().route_mode && previous_mode.is_proxy() {
+                if let Err(error) = crate::mode::controller::exit(state.inner(), &parsed).await {
+                    restore_provider_binding(
+                        &state,
+                        previous_binding,
+                        provider_id.clone(),
+                        parsed.clone(),
+                    )
+                    .await?;
+                    return Err(error);
+                }
+            }
+            let handle = app.clone();
+            let id = provider_id.clone();
+            let switch_app = parsed.clone();
+            let switch_result = tauri::async_runtime::spawn_blocking(move || {
+                let state = handle
+                    .try_state::<AppState>()
+                    .ok_or_else(|| "应用状态不可用".to_string())?;
+                crate::services::provider::ProviderService::switch(state.inner(), switch_app, &id)
+                    .map_err(|error| error.to_string())
+            })
+            .await
+            .map_err(|error| format!("导入直连配置失败: {error}"))?;
+            if let Err(error) = switch_result {
+                restore_provider_binding(
+                    &state,
+                    previous_binding,
+                    provider_id.clone(),
+                    parsed.clone(),
+                )
+                .await?;
+                if parsed.spec().route_mode && previous_mode.is_proxy() {
+                    let restore_route = previous_mode.proxy_route.as_deref();
+                    if let Some(route_id) = restore_route {
+                        let _ = crate::mode::controller::enter_with_route(
+                            state.inner(),
+                            &parsed,
+                            Some(route_id),
+                        )
+                        .await;
+                    } else {
+                        let _ = crate::mode::controller::enter(state.inner(), &parsed).await;
+                    }
+                }
+                return Err(format!("导入直连配置失败: {error}"));
+            }
+        }
+        ProviderConnectionMode::CpaRoute => {
+            if parsed.spec().route_mode {
+                run_db_task(&state, move |state| {
+                    state.db.save_provider_app_binding(&binding)
+                })
+                .await?;
+                let route_result = if crate::mode::current::mode_state(&parsed).is_proxy() {
+                    crate::mode::controller::set_route(state.inner(), &parsed, &provider.id)
+                        .await
+                        .map(|_| ())
+                } else {
+                    crate::mode::controller::enter_with_route(
+                        state.inner(),
+                        &parsed,
+                        Some(&provider.id),
+                    )
+                    .await
+                };
+                if let Err(error) = route_result {
+                    restore_provider_binding(
+                        &state,
+                        previous_binding,
+                        provider_id.clone(),
+                        parsed.clone(),
+                    )
+                    .await?;
+                    return Err(error);
+                }
+            } else {
+                let instance = binding
+                    .cpa_route_instance
+                    .as_ref()
+                    .ok_or_else(|| "CPA 路由实例未生成".to_string())?;
+                let source = &instance.source_interface;
+                let bucket = match source.protocol {
+                    crate::provider::ProviderProtocol::Anthropic => "claude",
+                    crate::provider::ProviderProtocol::OpenAiResponses => "codex",
+                    crate::provider::ProviderProtocol::OpenAiChat => "openai-compatibility",
+                    crate::provider::ProviderProtocol::Gemini => "gemini",
+                    crate::provider::ProviderProtocol::Vertex => "vertex",
+                    protocol => {
+                        return Err(format!("CPA API Key 池不支持 {} 协议", protocol.as_str()));
+                    }
+                };
+                let secret = match &source.connection.auth {
+                    crate::provider::ProviderAuth::StaticKey { secret, .. }
+                        if !secret.trim().is_empty() =>
+                    {
+                        secret.trim().to_string()
+                    }
+                    _ => return Err("CPA 路由需要接口配置静态 API Key".to_string()),
+                };
+                let route_prefix = instance
+                    .route_prefix
+                    .as_deref()
+                    .ok_or_else(|| "CPA 路由隔离前缀未生成".to_string())?;
+                let group_name = format!(
+                    "Agent Party Route / {} / {} / {}",
+                    parsed.as_str(),
+                    provider_id,
+                    instance.interface_id
+                );
+                let current_groups =
+                    crate::cpa::api_keys::list_cpa_api_key_groups(&state.resident_cpa).await?;
+                let target = current_groups
+                    .groups
+                    .iter()
+                    .find(|group| group.name.as_deref() == Some(group_name.as_str()))
+                    .map(|group| crate::cpa::api_keys::CpaApiKeyGroupTarget {
+                        bucket: group.bucket.clone(),
+                        index: group.index,
+                        original_name: group.name.clone(),
+                    });
+                let model = source
+                    .connection
+                    .default_model
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty());
+                let base_url = crate::cpa::sync::normalize_base_url(
+                    &source.connection.base_url,
+                    bucket,
+                    source.connection.is_full_url,
+                )?;
+                let group = crate::cpa::api_keys::CpaApiKeyGroupInput {
+                    bucket: bucket.to_string(),
+                    name: Some(group_name),
+                    prefix: Some(route_prefix.to_string()),
+                    base_url,
+                    proxy_url: source.connection.proxy_url.clone(),
+                    headers: source
+                        .connection
+                        .headers
+                        .iter()
+                        .map(|(k, v)| (k.clone(), v.clone()))
+                        .collect(),
+                    models: model
+                        .map(|name| {
+                            vec![crate::cpa::api_keys::CpaApiKeyModel {
+                                name: name.to_string(),
+                                ..Default::default()
+                            }]
+                        })
+                        .unwrap_or_default(),
+                    keys: vec![crate::cpa::api_keys::CpaApiKeyEntry {
+                        api_key: secret,
+                        weight: None,
+                        proxy_url: None,
+                        extra: Default::default(),
+                    }],
+                    ..Default::default()
+                };
+                crate::cpa::api_keys::save_cpa_api_key_group(
+                    &state.resident_cpa,
+                    crate::cpa::api_keys::SaveCpaApiKeyGroupInput { target, group },
+                )
+                .await?;
+
+                let mut route_config =
+                    crate::mode::cpa_gateway::load_cpa_agent_route_config(&state.db, &parsed)?;
+                if let Some(model) = model {
+                    let client_model = format!("{route_prefix}/{model}");
+                    route_config.model = Some(client_model.clone());
+                    route_config.models = vec![client_model];
+                } else if let Some(previous_prefix) = previous_route_prefix.as_deref() {
+                    let old_prefix = format!("{previous_prefix}/");
+                    if let Some(model) = route_config.model.as_deref() {
+                        if let Some(model) = model.strip_prefix(&old_prefix) {
+                            route_config.model = Some(format!("{route_prefix}/{model}"));
+                        }
+                    }
+                    route_config.models = route_config
+                        .models
+                        .iter()
+                        .map(|model| {
+                            model
+                                .strip_prefix(&old_prefix)
+                                .map(|model| format!("{route_prefix}/{model}"))
+                                .unwrap_or_else(|| model.clone())
+                        })
+                        .collect();
+                }
+                route_config.channel_prefix = Some(route_prefix.to_string());
+                crate::mode::cpa_gateway::sync_cpa_gateway_provider(
+                    state.inner(),
+                    &parsed,
+                    route_config,
+                )
+                .await?;
+                if let Some(previous_interface) =
+                    previous_route_interface.filter(|previous| previous != &instance.interface_id)
+                {
+                    let previous_name = format!(
+                        "Agent Party Route / {} / {} / {}",
+                        parsed.as_str(),
+                        provider_id,
+                        previous_interface
+                    );
+                    let groups =
+                        crate::cpa::api_keys::list_cpa_api_key_groups(&state.resident_cpa).await?;
+                    if let Some(target) = groups
+                        .groups
+                        .iter()
+                        .find(|group| group.name.as_deref() == Some(previous_name.as_str()))
+                        .map(|group| crate::cpa::api_keys::CpaApiKeyGroupTarget {
+                            bucket: group.bucket.clone(),
+                            index: group.index,
+                            original_name: group.name.clone(),
+                        })
+                    {
+                        crate::cpa::api_keys::delete_cpa_api_key_group(&state.resident_cpa, target)
+                            .await?;
+                    }
+                }
+                if let Some(cpa_provider) = state
+                    .db
+                    .get_provider_by_id(crate::mode::cpa_gateway::CPA_GATEWAY_PROVIDER_ID, &parsed)
+                    .map_err(|error| error.to_string())?
+                {
+                    if let Some(instance) = binding.cpa_route_instance.as_mut() {
+                        instance.app_config = Some(cpa_provider.settings_config.clone());
+                    }
+                }
+                run_db_task(&state, move |state| {
+                    state.db.save_provider_app_binding(&binding)
+                })
+                .await?;
+            }
+        }
+    }
+
+    let _ = app.emit("unified-providers-changed", &provider_id);
+    crate::tray::refresh_tray_menu(&app);
+    Ok(())
+}
+
+async fn restore_provider_binding(
+    state: &tauri::State<'_, AppState>,
+    previous: Option<ProviderAppBinding>,
+    provider_id: String,
+    app_type: AppType,
+) -> Result<(), String> {
+    run_db_task(state, move |state| match previous {
+        Some(binding) => state.db.save_provider_app_binding(&binding),
+        None => state
+            .db
+            .delete_provider_app_binding(&provider_id, &app_type),
+    })
+    .await
 }

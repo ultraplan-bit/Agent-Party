@@ -13,9 +13,10 @@ use serde_json::{json, Map, Value};
 use super::resident::ResidentCpaManager;
 use crate::app_config::AppType;
 use crate::database::Database;
-use crate::provider::adapter::compile_for_app;
+use crate::provider::adapter::{compile_for_app, compile_for_app_mode};
 use crate::provider::{
-    CpaPoolConfig, ProviderAppBinding, ProviderAuth, ProviderProtocol, UnifiedProvider,
+    CpaPoolConfig, ProviderAppBinding, ProviderAuth, ProviderConnectionMode, ProviderProtocol,
+    UnifiedProvider,
 };
 use crate::proxy::model_mapper::strip_one_m_suffix_for_upstream;
 use crate::services::profile::ProfilePayload;
@@ -115,9 +116,20 @@ pub(crate) struct CpaSyncContext {
     /// Providers that must be synced even when `cpa_pool.enabled` is false
     /// (active global route targets and Project Profile CPA proxy/aggregation members).
     pub required_provider_ids: HashSet<String>,
+    /// Agent-owned route interface snapshots that must be materialized as
+    /// separate CPA upstream groups for currently active routes.
+    pub required_route_instances: Vec<RequiredRouteInstance>,
     /// Models and tier aliases inferred from per-Agent bindings, active Claude routing
     /// contracts, and Project/Global profiles.
     pub inferred_models: HashMap<String, Vec<InferredModel>>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct RequiredRouteInstance {
+    pub provider_id: String,
+    pub app: AppType,
+    pub binding: ProviderAppBinding,
+    pub inferred_models: Vec<InferredModel>,
 }
 
 fn is_builtin_cpa_model(bucket: &str, model: &str) -> bool {
@@ -255,6 +267,21 @@ fn extract_binding_models(binding: &ProviderAppBinding, list: &mut Vec<InferredM
     }
 }
 
+fn extract_route_instance_models(
+    app: &AppType,
+    app_config: &Value,
+    app_meta: &crate::provider::ProviderMeta,
+    list: &mut Vec<InferredModel>,
+) {
+    let binding = ProviderAppBinding {
+        app_type: app.as_str().to_string(),
+        app_config: app_config.clone(),
+        app_meta: app_meta.clone(),
+        ..ProviderAppBinding::default()
+    };
+    extract_binding_models(&binding, list);
+}
+
 fn collect_profile_claude_models(payload: &ProfilePayload, list: &mut Vec<InferredModel>) {
     if let Some(model) = payload.models.claude.as_deref() {
         push_inferred_literal(list, model);
@@ -301,6 +328,36 @@ pub(crate) fn collect_sync_context(db: &Database, providers: &[UnifiedProvider])
             continue;
         };
         ctx.required_provider_ids.insert(route_id.to_string());
+        let mut route_models = Vec::new();
+        let mut active_route_instance = None;
+        if let Ok(Some(binding)) = db.get_provider_app_binding(route_id, app) {
+            if let Some(instance) = binding
+                .cpa_route_instance
+                .as_ref()
+                .filter(|instance| instance.mode == ProviderConnectionMode::CpaRoute)
+            {
+                if let Some(default_model) = instance
+                    .source_interface
+                    .connection
+                    .default_model
+                    .as_deref()
+                {
+                    push_inferred_literal(&mut route_models, default_model);
+                }
+                let route_config = instance
+                    .app_config
+                    .clone()
+                    .unwrap_or_else(|| Value::Object(Map::new()));
+                let route_meta = instance.app_meta.clone().unwrap_or_default();
+                extract_route_instance_models(app, &route_config, &route_meta, &mut route_models);
+                active_route_instance = Some(RequiredRouteInstance {
+                    provider_id: route_id.to_string(),
+                    app: app.clone(),
+                    binding,
+                    inferred_models: Vec::new(),
+                });
+            }
+        }
         if *app == AppType::Claude {
             active_claude_route = Some(route_id.to_string());
             if let Ok(Some(profile_id)) = db.get_applied_profile_id(app.as_str()) {
@@ -316,6 +373,7 @@ pub(crate) fn collect_sync_context(db: &Database, providers: &[UnifiedProvider])
                                 &payload,
                                 ctx.inferred_models.entry(route_id.to_string()).or_default(),
                             );
+                            collect_profile_claude_models(&payload, &mut route_models);
                         }
                     }
                 }
@@ -334,10 +392,15 @@ pub(crate) fn collect_sync_context(db: &Database, providers: &[UnifiedProvider])
                                 &payload,
                                 ctx.inferred_models.entry(route_id.to_string()).or_default(),
                             );
+                            collect_profile_codex_models(&payload, &mut route_models);
                         }
                     }
                 }
             }
+        }
+        if let Some(mut route_instance) = active_route_instance {
+            route_instance.inferred_models = route_models;
+            ctx.required_route_instances.push(route_instance);
         }
     }
 
@@ -371,8 +434,27 @@ pub(crate) fn collect_sync_context(db: &Database, providers: &[UnifiedProvider])
         // settings.json receives stable tier aliases (e.g. `claude-sonnet-5`) via
         // `proxy_model_fields`. Register those aliases in CPA so requests to either the
         // tier alias or the literal upstream model resolve to the configured upstream model.
-        if active_claude_route.as_deref() == Some(provider.id.as_str()) {
-            let compiled = compile_for_app(provider, &AppType::Claude, claude_binding);
+        if active_claude_route.as_deref() == Some(provider.id.as_str())
+            && !ctx
+                .required_route_instances
+                .iter()
+                .any(|route| route.provider_id == provider.id && route.app == AppType::Claude)
+        {
+            let route_binding = ctx
+                .required_route_instances
+                .iter()
+                .find(|route| route.provider_id == provider.id && route.app == AppType::Claude)
+                .map(|route| &route.binding);
+            let compiled = if let Some(binding) = route_binding {
+                compile_for_app_mode(
+                    provider,
+                    &AppType::Claude,
+                    Some(binding),
+                    ProviderConnectionMode::CpaRoute,
+                )
+            } else {
+                compile_for_app(provider, &AppType::Claude, claude_binding)
+            };
             if let Some(env) = compiled
                 .settings_config
                 .get("env")
@@ -430,7 +512,7 @@ fn cpa_bucket_for_protocol(protocol: ProviderProtocol) -> Option<&'static str> {
 }
 
 /// Normalize a provider's base URL according to CPA v8 protocol expectations.
-fn normalize_base_url(
+pub fn normalize_base_url(
     raw: &str,
     bucket: &str,
     is_full_url: bool,
@@ -726,6 +808,108 @@ fn build_group_entry(
     Value::Object(group)
 }
 
+async fn build_route_instance_group(
+    provider: &UnifiedProvider,
+    route: &RequiredRouteInstance,
+    listen_address: &str,
+    listen_port: u16,
+) -> Result<(String, Value), String> {
+    let instance = route
+        .binding
+        .cpa_route_instance
+        .as_ref()
+        .ok_or_else(|| "CPA route instance disappeared while syncing".to_string())?;
+    let source = &instance.source_interface;
+    let bucket = cpa_bucket_for_protocol(source.protocol).ok_or_else(|| {
+        format!(
+            "Protocol '{}' is not supported in CPA API-key pool",
+            source.protocol.as_str()
+        )
+    })?;
+    let api_key = resolve_static_secret(&source.connection.clone().into_unified_connection().auth)
+        .ok_or_else(|| "Missing static API key".to_string())?;
+    if api_key.starts_with("sk-ap-")
+        || api_key == crate::live::project::claude::PROXY_TOKEN_PLACEHOLDER
+    {
+        return Err("API key is a local CPA client key placeholder".to_string());
+    }
+
+    let base_url = normalize_base_url(
+        &source.connection.base_url,
+        bucket,
+        source.connection.is_full_url,
+    )?;
+    if let Some(url) = base_url.as_deref() {
+        if listen_port > 0 {
+            crate::proxy::upstream_guard::reject_self_forwarding(url, listen_address, listen_port)
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+    }
+
+    let mut route_provider = provider.clone();
+    route_provider.id = format!("{}@{}", provider.id, route.app.as_str());
+    route_provider.name = format!("{} ({})", provider.name, route.app.as_str());
+    route_provider.protocol = source.protocol;
+    route_provider.connection = source.connection.clone().into_unified_connection();
+
+    let route_config = instance
+        .app_config
+        .clone()
+        .unwrap_or_else(|| Value::Object(Map::new()));
+    let mut inferred = route.inferred_models.clone();
+    extract_route_instance_models(
+        &route.app,
+        &route_config,
+        &instance.app_meta.clone().unwrap_or_default(),
+        &mut inferred,
+    );
+    if let Some(prefix) = instance.route_prefix.as_deref() {
+        let prefix = format!("{prefix}/");
+        for model in &mut inferred {
+            if let Some(unprefixed) = model.name.strip_prefix(&prefix) {
+                model.name = unprefixed.to_string();
+            }
+        }
+    }
+    if route.app == AppType::Claude {
+        let compiled = compile_for_app_mode(
+            provider,
+            &route.app,
+            Some(&route.binding),
+            ProviderConnectionMode::CpaRoute,
+        );
+        if let Some(env) = compiled
+            .settings_config
+            .get("env")
+            .and_then(Value::as_object)
+        {
+            for (upstream, alias) in crate::live::project::claude::proxy_tier_mappings(env) {
+                push_inferred_literal(&mut inferred, &upstream);
+                inferred.push(InferredModel {
+                    name: upstream.clone(),
+                    alias: Some(alias.clone()),
+                    force_mapping: upstream != alias,
+                });
+            }
+        }
+    }
+
+    let entry = build_group_entry(
+        &route_provider,
+        &CpaPoolConfig {
+            prefix: instance.route_prefix.clone(),
+            ..CpaPoolConfig::default()
+        },
+        bucket,
+        base_url,
+        api_key,
+        &inferred,
+        true,
+    );
+    Ok((bucket.to_string(), entry))
+}
+
 /// Compile enabled `UnifiedProvider`s into CPA v8 `api-keys` buckets, checking each upstream
 /// URL with `upstream_guard` against the resident CPA listener address and port.
 pub async fn compile_ap_api_keys(
@@ -762,7 +946,11 @@ pub(crate) async fn compile_ap_api_keys_with_context(
             .as_ref()
             .is_some_and(|pool| pool.enabled);
         let required = ctx.required_provider_ids.contains(&provider.id);
-        if !explicitly_enabled && !required {
+        let has_route_instance = ctx
+            .required_route_instances
+            .iter()
+            .any(|route| route.provider_id == provider.id);
+        if !explicitly_enabled && (!required || has_route_instance) {
             continue;
         }
         let pool = provider
@@ -843,6 +1031,31 @@ pub(crate) async fn compile_ap_api_keys_with_context(
         );
         buckets.entry(bucket.to_string()).or_default().push(entry);
         summary.synced_count += 1;
+    }
+
+    for route in &ctx.required_route_instances {
+        let Some(provider) = providers
+            .iter()
+            .find(|provider| provider.id == route.provider_id)
+        else {
+            summary.skipped.push(CpaSyncSkipped {
+                provider_id: route.provider_id.clone(),
+                provider_name: route.provider_id.clone(),
+                reason: "Unified provider was not found".into(),
+            });
+            continue;
+        };
+        match build_route_instance_group(provider, route, listen_address, listen_port).await {
+            Ok((bucket, entry)) => {
+                buckets.entry(bucket).or_default().push(entry);
+                summary.synced_count += 1;
+            }
+            Err(reason) => summary.skipped.push(CpaSyncSkipped {
+                provider_id: route.provider_id.clone(),
+                provider_name: format!("{} ({})", provider.name, route.app.as_str()),
+                reason,
+            }),
+        }
     }
 
     (buckets, summary)
@@ -971,7 +1184,10 @@ pub async fn sync_providers_to_cpa_force(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::provider::{CpaModelAlias, UnifiedConnection};
+    use crate::provider::{
+        CpaModelAlias, ProviderApiConnection, ProviderApiInterface, ProviderConnectionMode,
+        UnifiedConnection,
+    };
     use std::collections::HashMap;
 
     #[tokio::test]
@@ -1026,6 +1242,7 @@ mod tests {
                     request_retry: Some(2),
                 }),
             },
+            additional_interfaces: Vec::new(),
             endpoints: HashMap::new(),
             website_url: None,
             notes: None,
@@ -1040,6 +1257,66 @@ mod tests {
             usage_script: None,
             meta: None,
         }
+    }
+
+    #[tokio::test]
+    async fn active_agent_route_syncs_its_selected_catalog_interface_to_cpa() {
+        let mut provider = sample_provider(
+            "multi-route",
+            ProviderProtocol::Anthropic,
+            "https://primary.anthropic.test/v1",
+        );
+        let mut chat_connection = ProviderApiConnection::from(&provider.connection);
+        chat_connection.base_url = "https://selected.chat.test/v1".into();
+        chat_connection.auth = ProviderAuth::StaticKey {
+            secret: "sk-selected-chat-interface".into(),
+            auth_scheme: Some("bearer".into()),
+            secret_env_var: None,
+        };
+        chat_connection.default_model = Some("selected-chat-model".into());
+        provider.additional_interfaces.push(ProviderApiInterface {
+            id: "chat".into(),
+            protocol: ProviderProtocol::OpenAiChat,
+            connection: chat_connection,
+        });
+
+        let (client_provider, binding) = crate::provider::adapter::compile_for_target(
+            &provider,
+            &AppType::Codex,
+            ProviderConnectionMode::CpaRoute,
+            "chat",
+            None,
+        )
+        .expect("Codex CPA route interface compiles");
+        let prefix = binding
+            .cpa_route_instance
+            .as_ref()
+            .unwrap()
+            .route_prefix
+            .as_deref()
+            .unwrap()
+            .to_string();
+        let route = RequiredRouteInstance {
+            provider_id: provider.id.clone(),
+            app: AppType::Codex,
+            binding,
+            inferred_models: vec![InferredModel {
+                name: "selected-chat-model".into(),
+                alias: None,
+                force_mapping: false,
+            }],
+        };
+        let (bucket, entry) = build_route_instance_group(&provider, &route, "127.0.0.1", 8317)
+            .await
+            .expect("selected interface compiles into CPA API-key group");
+        assert_eq!(bucket, "openai-compatibility");
+        assert_eq!(entry["name"], "ap:multi-route@codex");
+        assert_eq!(entry["base-url"], "https://selected.chat.test/v1");
+        assert_eq!(entry["keys"][0]["api-key"], "sk-selected-chat-interface");
+        assert_eq!(entry["prefix"], prefix);
+        assert_eq!(entry["models"][0]["name"], "selected-chat-model");
+        let client_config = client_provider.settings_config["config"].as_str().unwrap();
+        assert!(client_config.contains(&format!("model = \"{prefix}/selected-chat-model\"")));
     }
 
     #[tokio::test]
@@ -1093,8 +1370,8 @@ mod tests {
 
     #[tokio::test]
     #[serial_test::serial]
-    async fn syncs_active_global_route_provider_with_custom_model_and_tier_aliases_without_cpa_pool_opt_in(
-    ) {
+    async fn syncs_active_global_route_provider_with_custom_model_and_tier_aliases_without_cpa_pool_opt_in()
+     {
         let _home = crate::test_support::TempUserHome::new();
         let db = Database::memory().unwrap();
         let claude_provider = crate::provider::Provider::with_id(
@@ -1153,6 +1430,8 @@ mod tests {
         let db = Database::memory().unwrap();
         let unified = sample_provider("p-keep", ProviderProtocol::Anthropic, "https://keep.test");
         db.save_unified_provider(&unified, None).unwrap();
+        let initial = compile_for_app(&unified, &AppType::Claude, None);
+        db.save_provider(&AppType::Claude, &initial).unwrap();
 
         let mut compiled = db
             .get_provider_by_id("p-keep", &AppType::Claude)

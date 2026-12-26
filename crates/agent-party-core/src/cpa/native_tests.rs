@@ -286,6 +286,7 @@ fn build_pool_provider(
                 request_retry: Some(1),
             }),
         },
+        additional_interfaces: Vec::new(),
         endpoints: HashMap::new(),
         website_url: None,
         notes: None,

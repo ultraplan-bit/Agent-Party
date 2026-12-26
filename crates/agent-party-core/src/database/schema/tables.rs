@@ -22,6 +22,7 @@ impl Database {
                 limit_daily_usd TEXT,
                 limit_monthly_usd TEXT,
                 usage_script TEXT,
+                additional_interfaces TEXT NOT NULL DEFAULT '[]',
                 meta TEXT NOT NULL DEFAULT '{}',
                 updated_at INTEGER
             )",
@@ -54,6 +55,8 @@ impl Database {
                 provider_key TEXT,
                 app_config TEXT NOT NULL DEFAULT '{}',
                 app_meta TEXT NOT NULL DEFAULT '{}',
+                direct_instance_config TEXT NOT NULL DEFAULT 'null',
+                cpa_route_instance_config TEXT NOT NULL DEFAULT 'null',
                 PRIMARY KEY (provider_id, app_type),
                 FOREIGN KEY (provider_id) REFERENCES providers(id) ON DELETE CASCADE
             )",
