@@ -67,6 +67,9 @@ pub struct Contract {
     /// 被编辑过，不能到时再按行重新计算。
     #[serde(default, skip_serializing_if = "Map::is_empty")]
     pub exclusive: Map<String, Value>,
+    /// Claude Code top-level preferences owned by the active provider.
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub exclusive_top: Map<String, Value>,
 }
 
 /// 一个应用的模式状态。

@@ -31,21 +31,33 @@ fn native_config_extraction_keeps_unknown_behavior_and_additional_models_but_not
 
 const GLOBAL_PREFERENCES: &[(ProfileScope, &str, &[&str])] = &[
     (
-        ProfileScope::Claude,
-        r#"{"env":{"DISABLE_AUTOUPDATER":"1","CUSTOM_FEATURE":"keep"},"attribution":{"commit":"private-commit","pr":"private-pr","sessionUrl":false,"other":"keep"},"permissions":{"allow":["Read"]},"sandbox":{"enabled":true},"hooks":{"Stop":[{"command":"keep"}]},"enabledPlugins":{"example":true}}"#,
-        &[
-            "attribution.commit",
-            "attribution.pr",
-            "attribution.sessionUrl",
-            "env.DISABLE_AUTOUPDATER",
-        ],
-    ),
-    (
         ProfileScope::Codex,
         "sandbox_mode='read-only'\n[features]\nlocal_thread_store_compression=false\nother=true\n",
         &["features.local_thread_store_compression"],
     ),
 ];
+
+#[test]
+fn claude_project_config_can_override_user_level_preferences() {
+    let native = r#"{"attribution":{"commit":"","pr":"","sessionUrl":false},"includeGitInstructions":false,"effortLevel":"high"}"#;
+    let normalized = normalize(&AppType::Claude, native, true).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&normalized).unwrap(),
+        serde_json::from_str::<Value>(native).unwrap()
+    );
+    assert!(normalize(
+        &AppType::Claude,
+        r#"{"env":{"DISABLE_AUTOUPDATER":"1"}}"#,
+        true
+    )
+    .is_err());
+    assert!(normalize(
+        &AppType::Claude,
+        r#"{"autoUpdatesChannel":"stable"}"#,
+        true
+    )
+    .is_err());
+}
 
 #[test]
 #[serial]
@@ -107,28 +119,8 @@ fn native_capture_filters_only_agent_global_preferences_without_modifying_source
 }
 
 #[test]
-fn native_manual_edits_reject_each_global_preference_including_nested_values() {
+fn native_manual_edits_reject_each_scoped_global_preference_including_nested_values() {
     for (app, text, field) in [
-        (
-            AppType::Claude,
-            r#"{"attribution":{"commit":""}}"#,
-            "attribution.commit",
-        ),
-        (
-            AppType::Claude,
-            r#"{"attribution":{"pr":null}}"#,
-            "attribution.pr",
-        ),
-        (
-            AppType::Claude,
-            r#"{"attribution":{"sessionUrl":{"future":false}}}"#,
-            "attribution.sessionUrl",
-        ),
-        (
-            AppType::Claude,
-            r#"{"env":{"DISABLE_AUTOUPDATER":"0"}}"#,
-            "env.DISABLE_AUTOUPDATER",
-        ),
         (
             AppType::Codex,
             "features.local_thread_store_compression=false",

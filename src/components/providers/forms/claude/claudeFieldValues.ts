@@ -18,6 +18,8 @@ interface EndpointCandidate {
 }
 
 export interface ClaudeFormFieldsProps {
+  settingsConfigText?: string;
+  onSettingsConfigTextChange?: (value: string) => void;
   providerId?: string;
   inlineDetailsOpen?: boolean;
   // API Key

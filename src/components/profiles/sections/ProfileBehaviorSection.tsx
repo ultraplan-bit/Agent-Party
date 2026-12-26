@@ -1,6 +1,7 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { CommonConfigEditor } from "@/components/providers/forms/CommonConfigEditor";
+import { ClaudeSettingsControls } from "@/components/providers/forms/ClaudeSettingsControls";
 import { CodexConfigSection } from "@/components/providers/forms/CodexConfigSections";
 import {
   Select,
@@ -35,6 +36,17 @@ export function ProfileBehaviorSection({
   const fields = readPermissionFields(scope, config.nativeConfig);
   const update = (nativeConfig: string) =>
     setConfig((current) => ({ ...current, nativeConfig }));
+  let claudeSettings: Record<string, unknown> | null = null;
+  if (scope === "claude") {
+    try {
+      const parsed = JSON.parse(config.nativeConfig || "{}") as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        claudeSettings = parsed as Record<string, unknown>;
+      }
+    } catch {
+      claudeSettings = null;
+    }
+  }
   return (
     <div
       hidden={hidden}
@@ -43,6 +55,14 @@ export function ProfileBehaviorSection({
       <p className="text-body leading-relaxed text-fg-2">
         {t("profiles.editor.behaviorScopeHint")}
       </p>
+      {scope === "claude" && (
+        <p className="text-xs leading-relaxed text-fg-2">
+          {t("claudeSettings.projectHint", {
+            defaultValue:
+              "Claude Code 项目设置写入当前项目的 .claude/settings.local.json，仅对该项目生效。项目值按 Claude Code 的设置优先级覆盖用户级默认。",
+          })}
+        </p>
+      )}
       {fields.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2">
           {fields.map((field) => {
@@ -100,16 +120,23 @@ export function ProfileBehaviorSection({
                   </Select>
                 </div>
                 <p className="text-caption leading-relaxed text-fg-2">
-                {t(
-                  field.editable
-                    ? field.selectedLabel + "Hint"
-                    : "guidedPermissions.advancedHint",
-                )}
-              </p>
+                  {t(
+                    field.editable
+                      ? field.selectedLabel + "Hint"
+                      : "guidedPermissions.advancedHint",
+                  )}
+                </p>
               </div>
             );
           })}
         </div>
+      )}
+      {claudeSettings && (
+        <ClaudeSettingsControls
+          scope="project"
+          value={claudeSettings}
+          onChange={(next) => update(JSON.stringify(next, null, 2))}
+        />
       )}
       <details open={initiallyExpanded}>
         <summary className="cursor-pointer py-2 text-sm font-medium">

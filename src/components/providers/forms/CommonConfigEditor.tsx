@@ -8,8 +8,8 @@ import { InactiveFieldsPanel } from "./InactiveFieldsPanel";
 
 /**
  * Claude Code 快捷开关拆分：
- * - 全局偏好（`hideAttribution`、`disableAutoUpgrade`）：仅归当前 Agent 的设置；
- * - 供应商兼容开关（`enableToolSearch`、`disableArtifact`、`disableAutoModeServer`）：收进供应商表单「高级/兼容」折叠区。
+ * - 共用行为设置由结构化控件分别写入全局、项目或供应商配置；
+ * - 供应商兼容开关（`enableToolSearch`、`disableArtifact`、`disableAutoModeServer`）收进供应商表单的高级区。
  */
 export const CLAUDE_COMPAT_TOGGLES = [
   "enableToolSearch",
@@ -194,7 +194,7 @@ export function CommonConfigEditor({
           ? t("profiles.editor.nativeHint")
           : t("claudeConfig.keyFieldsHint", {
               defaultValue:
-                "地址、Key、模型、上下文窗口和兼容开关随供应商切换；其余字段是 Claude Code 全局设置，保存后对所有供应商生效。",
+                "地址、Key、模型、上下文窗口、兼容项和已支持的供应商行为设置随供应商切换；其余字段保存为 Claude Code 用户级设置。",
             })}
       </p>
       <JsonEditor

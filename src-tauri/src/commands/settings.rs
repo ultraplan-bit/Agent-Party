@@ -48,6 +48,9 @@ fn merge_settings_for_save(
     incoming.lightweight_mode = existing.lightweight_mode;
     // Skill 存储位置只经 migrate_skill_storage 在移动文件后更新；全量保存不能用缓存旧值覆盖。
     incoming.skill_storage_location = existing.skill_storage_location;
+    incoming
+        .claude_global_preferences
+        .clone_from(&existing.claude_global_preferences);
     // Provider switches own these device-local pointers.
     incoming
         .current_provider_claude
@@ -224,105 +227,139 @@ pub async fn get_codex_sessions_disk_usage() -> Result<u64, String> {
     .map_err(|e| e.to_string())
 }
 
-/// Claude Code 全局偏好（保存在 `~/.claude/settings.json`，不随供应商切换）。
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct ClaudeGlobalPrefs {
-    pub hide_attribution: bool,
-    pub disable_auto_upgrade: bool,
-}
-
-fn read_claude_global_prefs_from_value(value: &serde_json::Value) -> ClaudeGlobalPrefs {
-    let hide_attribution = value
-        .get("attribution")
-        .and_then(|v| v.as_object())
-        .map(|obj| {
-            obj.get("commit").and_then(|v| v.as_str()) == Some("")
-                && obj.get("pr").and_then(|v| v.as_str()) == Some("")
-                && obj.get("sessionUrl").and_then(|v| v.as_bool()) == Some(false)
-        })
-        .unwrap_or(false);
-
-    let disable_auto_upgrade = value
-        .get("env")
-        .and_then(|v| v.get("DISABLE_AUTOUPDATER"))
-        .map(|v| v.as_str() == Some("1") || v.as_i64() == Some(1))
-        .unwrap_or(false);
-
-    ClaudeGlobalPrefs {
-        hide_attribution,
-        disable_auto_upgrade,
-    }
-}
-
-/// 读取 Claude Code `settings.json` 中的全局偏好开关。
+/// Read Agent Party's independent Claude Code user-level defaults.
 #[tauri::command]
-pub async fn get_claude_global_prefs() -> Result<ClaudeGlobalPrefs, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let path = crate::config::get_claude_settings_path();
-        if !path.exists() {
-            return Ok(ClaudeGlobalPrefs::default());
-        }
-        let value: serde_json::Value =
-            crate::config::read_json_file(&path).map_err(|e| e.to_string())?;
-        Ok(read_claude_global_prefs_from_value(&value))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+pub async fn get_claude_global_prefs() -> Result<serde_json::Value, String> {
+    crate::live::project::claude::ClaudeProjection::global_preferences()
+        .map_err(|error| error.to_string())
 }
 
-/// 更新 Claude Code `settings.json` 中的全局偏好开关，保留其他配置不变。
+/// Update user-level Claude defaults, then reapply the active direct or routed provider.
 #[tauri::command]
 pub async fn set_claude_global_prefs(
-    prefs: ClaudeGlobalPrefs,
-) -> Result<ClaudeGlobalPrefs, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let path = crate::config::get_claude_settings_path();
-        let mut root = if path.exists() {
-            crate::config::read_json_file::<serde_json::Value>(&path).map_err(|e| e.to_string())?
-        } else {
-            serde_json::json!({})
-        };
-
-        let obj = root
-            .as_object_mut()
-            .ok_or_else(|| "Claude Code settings.json 顶层不是 JSON 对象".to_string())?;
-
-        if prefs.hide_attribution {
-            obj.insert(
-                "attribution".to_string(),
-                serde_json::json!({
-                    "commit": "",
-                    "pr": "",
-                    "sessionUrl": false
-                }),
-            );
-        } else {
-            obj.remove("attribution");
+    state: tauri::State<'_, crate::store::AppState>,
+    prefs: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    if !prefs.is_object() {
+        return Err("Claude Code preferences must be a JSON object".to_string());
+    }
+    if prefs.get("env").is_some_and(|env| !env.is_object()) {
+        return Err("Claude Code preference env must be a JSON object".to_string());
+    }
+    let mut submitted = prefs.clone();
+    if submitted
+        .get("env")
+        .and_then(serde_json::Value::as_object)
+        .is_some_and(serde_json::Map::is_empty)
+    {
+        submitted.as_object_mut().unwrap().remove("env");
+    }
+    if crate::live::project::claude::ClaudeProjection::import_global_preferences(&prefs)
+        != submitted
+    {
+        return Err(
+            "Claude Code global preferences cannot contain connection or provider-compatibility fields"
+                .to_string(),
+        );
+    }
+    let previous = crate::settings::get_settings().claude_global_preferences;
+    let path = crate::config::get_claude_settings_path();
+    let existed = path.exists();
+    let mut live = if existed {
+        crate::config::read_json_file::<serde_json::Value>(&path)
+            .map_err(|error| error.to_string())?
+    } else {
+        serde_json::json!({})
+    };
+    let original_live = live.clone();
+    let root = live
+        .as_object_mut()
+        .ok_or_else(|| "Claude Code settings.json 顶层不是 JSON 对象".to_string())?;
+    let previous_value = previous.clone().unwrap_or_else(|| serde_json::json!({}));
+    let previous_root = previous_value.as_object();
+    for key in previous_root
+        .into_iter()
+        .flat_map(|previous| previous.keys())
+        .chain(prefs.as_object().into_iter().flat_map(|prefs| prefs.keys()))
+        .filter(|key| key.as_str() != "env")
+    {
+        if crate::live::floor::claude_floor_top(key) {
+            continue;
         }
-
-        if prefs.disable_auto_upgrade {
-            let env = obj
-                .entry("env".to_string())
-                .or_insert_with(|| serde_json::json!({}));
-            if let Some(env_obj) = env.as_object_mut() {
-                env_obj.insert("DISABLE_AUTOUPDATER".to_string(), serde_json::json!("1"));
+        match prefs.get(key) {
+            Some(value) => {
+                root.insert(key.to_string(), value.clone());
             }
-        } else if let Some(env_obj) = obj.get_mut("env").and_then(|v| v.as_object_mut()) {
-            env_obj.remove("DISABLE_AUTOUPDATER");
-            if env_obj.is_empty() {
-                obj.remove("env");
+            None => {
+                root.remove(key);
             }
         }
-
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let previous_env = previous_value
+        .get("env")
+        .and_then(serde_json::Value::as_object);
+    let next_env = prefs.get("env").and_then(serde_json::Value::as_object);
+    let env = root
+        .entry("env".to_string())
+        .or_insert_with(|| serde_json::json!({}));
+    if let Some(env) = env.as_object_mut() {
+        let env_keys = previous_env
+            .into_iter()
+            .flat_map(|env| env.keys())
+            .chain(next_env.into_iter().flat_map(|env| env.keys()));
+        for key in env_keys {
+            if crate::live::floor::claude_floor_env(key)
+                || (crate::live::floor::claude_exclusive_env(key)
+                    && !crate::live::floor::CLAUDE_PROVIDER_PREFERENCE_ENV.contains(&key.as_str()))
+            {
+                continue;
+            }
+            match prefs.get("env").and_then(|env| env.get(key)) {
+                Some(value) => {
+                    env.insert(key.to_string(), value.clone());
+                }
+                None => {
+                    env.remove(key);
+                }
+            }
         }
-        crate::config::write_json_file_private(&path, &root).map_err(|e| e.to_string())?;
-        Ok(read_claude_global_prefs_from_value(&root))
+        if env.is_empty() {
+            root.remove("env");
+        }
+    } else {
+        return Err("Claude Code settings.json 的 env 必须是对象".to_string());
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    crate::config::write_json_file_private(&path, &live).map_err(|error| error.to_string())?;
+    crate::settings::mutate_settings(|settings| {
+        settings.claude_global_preferences = Some(prefs.clone());
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .map_err(|error| {
+        if existed {
+            let _ = crate::config::write_json_file_private(&path, &original_live);
+        } else {
+            let _ = std::fs::remove_file(&path);
+        }
+        error.to_string()
+    })?;
+
+    if let Err(error) = crate::services::provider::ProviderService::sync_current_provider_for_app(
+        state.inner(),
+        crate::app_config::AppType::Claude,
+    ) {
+        let _ = crate::settings::mutate_settings(|settings| {
+            settings.claude_global_preferences = previous.clone();
+        });
+        if existed {
+            let _ = crate::config::write_json_file_private(&path, &original_live);
+        } else {
+            let _ = std::fs::remove_file(&path);
+        }
+        return Err(error.to_string());
+    }
+    Ok(prefs)
 }
 
 /// 重启应用程序（当 app_config_dir 变更后使用）
@@ -517,6 +554,50 @@ mod tests {
     use super::{merge_settings_for_save, rollback_frontend_settings};
     use crate::services::skill::SkillStorageLocation;
     use crate::settings::{AppSettings, S3SyncSettings, WebDavSyncSettings};
+
+    #[test]
+    fn claude_global_preferences_import_keeps_user_settings_and_excludes_provider_fields() {
+        let imported = crate::live::project::claude::ClaudeProjection::import_global_preferences(
+            &serde_json::json!({
+                "model": "provider-model",
+                "includeGitInstructions": false,
+                "attribution": { "commit": "", "pr": "", "sessionUrl": false },
+                "env": {
+                    "ANTHROPIC_BASE_URL": "https://provider.example",
+                    "DISABLE_AUTOUPDATER": "1",
+                    "CLAUDE_CODE_DISABLE_ARTIFACT": "1",
+                    "USER_SETTING_EXAMPLE": "keep"
+                }
+            }),
+        );
+        assert_eq!(imported["includeGitInstructions"], false);
+        assert_eq!(imported["attribution"]["commit"], "");
+        assert_eq!(imported["env"]["DISABLE_AUTOUPDATER"], "1");
+        assert_eq!(imported["env"]["USER_SETTING_EXAMPLE"], "keep");
+        assert!(imported.get("model").is_none());
+        assert!(imported["env"].get("ANTHROPIC_BASE_URL").is_none());
+        assert!(
+            imported["env"]
+                .get("CLAUDE_CODE_DISABLE_ARTIFACT")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn full_settings_save_preserves_claude_global_preferences() {
+        let existing = AppSettings {
+            claude_global_preferences: Some(serde_json::json!({
+                "includeGitInstructions": false
+            })),
+            ..Default::default()
+        };
+        let incoming = AppSettings::default();
+        let merged = merge_settings_for_save(incoming, &existing);
+        assert_eq!(
+            merged.claude_global_preferences,
+            existing.claude_global_preferences
+        );
+    }
 
     #[test]
     fn save_settings_preserves_skill_storage_location() {

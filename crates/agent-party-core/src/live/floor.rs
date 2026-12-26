@@ -79,12 +79,46 @@ pub const CLAUDE_FLOOR_TOP: &[&str] = &[
     "gcpAuthRefresh",
 ];
 
+/// Claude settings that can be overridden by an individual Agent Party provider.
+/// These values are stored in provider rows and merged over the device-level defaults.
+pub const CLAUDE_PROVIDER_PREFERENCE_TOP: &[&str] = &[
+    "attribution",
+    "includeGitInstructions",
+    "prUrlTemplate",
+    "autoUpdatesChannel",
+    "effortLevel",
+    "maxEffortLevel",
+    "alwaysThinkingEnabled",
+    "fastMode",
+    "fastModePerSessionOptIn",
+    "promptCacheTtl",
+    "subagentPromptCacheTtl",
+    "showThinkingSummaries",
+    "autoMemoryEnabled",
+    "autoCompactEnabled",
+    "autoCompactWindow",
+    "idleCompaction",
+    "precomputeCompactionEnabled",
+    "bashOutputMaxChars",
+    "fileCheckpointingEnabled",
+    "plansDirectory",
+    "skillListingBudgetFraction",
+    "skillListingMaxDescChars",
+    "language",
+    "outputStyle",
+];
+
+pub const CLAUDE_PROVIDER_PREFERENCE_ENV: &[&str] = &["DISABLE_AUTOUPDATER", "DISABLE_UPDATES"];
+
 pub fn claude_floor_top(key: &str) -> bool {
     CLAUDE_FLOOR_TOP.contains(&key)
 }
 
 /// Claude Code 的供应商独有字段（`env` 里）。
 pub const CLAUDE_EXCLUSIVE_ENV: &[&str] = &[
+    // User-level update preference can be overridden per provider.
+    "DISABLE_AUTOUPDATER",
+    "DISABLE_UPDATES",
     // AtlasCloud、Soshow 等不接受实验性 beta 头。
     "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS",
     // DeepSeek 等严格校验工具 schema，带着 Artifact 工具每个请求都 400。

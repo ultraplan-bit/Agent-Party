@@ -128,7 +128,7 @@ fn switched(state: &AppState, settings_config: &Value) -> Result<(Value, Value),
         &file.path,
         &live,
         prev.as_ref(),
-        &ClaudeProjection::of(settings_config),
+        &ClaudeProjection::for_provider(settings_config),
     )?;
     Ok((live, settings))
 }
@@ -173,13 +173,14 @@ fn live_exclusive_owner(state: &AppState) -> Result<Option<ClaudeProjection>, Ap
         if let Some(contract) = mode.contract {
             return Ok(Some(ClaudeProjection {
                 exclusive: contract.exclusive,
+                exclusive_top: contract.exclusive_top,
                 ..ClaudeProjection::default()
             }));
         }
     }
     Ok(
         crate::mode::current::direct_provider(&state.db, &AppType::Claude)?
-            .map(|row| ClaudeProjection::of(&row.settings_config)),
+            .map(|row| ClaudeProjection::for_provider(&row.settings_config)),
     )
 }
 
@@ -187,7 +188,10 @@ fn inactive_fields(row: &Value, display: &Value) -> Vec<InactiveField> {
     let mut fields = Vec::new();
     if let Some(root) = row.as_object() {
         for (key, value) in root {
-            if key == "env" || floor::claude_floor_top(key) {
+            if key == "env"
+                || floor::claude_floor_top(key)
+                || floor::CLAUDE_PROVIDER_PREFERENCE_TOP.contains(&key.as_str())
+            {
                 continue;
             }
             if display.get(key) != Some(value) {
@@ -285,8 +289,21 @@ pub(crate) fn plan_save(
         .filter(|key| floor::claude_exclusive_env(key) && env_value(stored, key).is_none())
         .cloned()
         .collect();
+    let from_live_top: Vec<String> = base
+        .as_object()
+        .into_iter()
+        .flat_map(Map::keys)
+        .filter(|key| {
+            floor::CLAUDE_PROVIDER_PREFERENCE_TOP.contains(&key.as_str())
+                && stored.get(*key).is_none()
+        })
+        .cloned()
+        .collect();
 
     let mut projection = ClaudeProjection::of(edited);
+    projection.exclusive_top.retain(|key, value| {
+        !from_live_top.contains(key) || base.get(key).is_none_or(|before| before != value)
+    });
     projection.exclusive.retain(|key, value| {
         !from_live.contains(key) || env_value(base, key).as_ref() != Some(value)
     });
@@ -316,7 +333,11 @@ fn global_changes(base: &Value, edited: &Value, removed_from_live: &[String]) ->
         &KeyPath::root(),
         &top(base),
         &top(edited),
-        |key| key == "env" || floor::claude_floor_top(key),
+        |key| {
+            key == "env"
+                || floor::claude_floor_top(key)
+                || floor::CLAUDE_PROVIDER_PREFERENCE_TOP.contains(&key)
+        },
         &mut changes,
     );
     diff_level(
@@ -326,7 +347,8 @@ fn global_changes(base: &Value, edited: &Value, removed_from_live: &[String]) ->
         |key| {
             floor::claude_floor_env(key)
                 || (floor::claude_exclusive_env(key)
-                    && !removed_from_live.iter().any(|removed| removed == key))
+                    && (floor::CLAUDE_PROVIDER_PREFERENCE_ENV.contains(&key)
+                        || !removed_from_live.iter().any(|removed| removed == key)))
         },
         &mut changes,
     );
@@ -402,10 +424,10 @@ pub(crate) fn write_live(
     let key_patch = key_fields.map(|write| {
         let prev = write
             .prev
-            .map(|provider| ClaudeProjection::of(&provider.settings_config));
+            .map(|provider| ClaudeProjection::for_provider(&provider.settings_config));
         direct_patch(
             prev.as_ref(),
-            &ClaudeProjection::of(&write.target.settings_config),
+            &ClaudeProjection::for_provider(&write.target.settings_config),
         )
     });
     let op_name = if pointer.is_some() {
@@ -519,7 +541,7 @@ mod tests {
     }
 
     #[test]
-    fn only_global_settings_count_as_live_changes() {
+    fn provider_preferences_do_not_count_as_global_live_changes() {
         let base = json!({
             "env": { "ANTHROPIC_BASE_URL": "https://a.example", "DEBUG": "1" },
             "hooks": { "Stop": [] }
@@ -538,11 +560,6 @@ mod tests {
             changes,
             vec![
                 JsonChange {
-                    path: KeyPath::new(&["alwaysThinkingEnabled"]),
-                    before: None,
-                    after: Some(json!(false)),
-                },
-                JsonChange {
                     path: KeyPath::new(&["env", "DEBUG"]),
                     before: Some(json!("1")),
                     after: None,
@@ -553,6 +570,35 @@ mod tests {
                     after: Some(json!("x")),
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn saving_provider_preferences_stores_them_on_the_row() {
+        let base = json!({
+            "attribution": { "commit": "global", "pr": "global", "sessionUrl": true },
+            "alwaysThinkingEnabled": true,
+            "env": { "DISABLE_AUTOUPDATER": "1", "DEBUG": "1" }
+        });
+        let edited = json!({
+            "attribution": { "commit": "", "pr": "", "sessionUrl": false },
+            "alwaysThinkingEnabled": false,
+            "env": { "DISABLE_AUTOUPDATER": "0", "DEBUG": "0" }
+        });
+        let plan = plan_save(None, &edited, &base).expect("plan");
+        assert_eq!(
+            plan.row_settings["attribution"],
+            json!({ "commit": "", "pr": "", "sessionUrl": false })
+        );
+        assert_eq!(plan.row_settings["alwaysThinkingEnabled"], json!(false));
+        assert_eq!(plan.row_settings["env"]["DISABLE_AUTOUPDATER"], json!("0"));
+        assert_eq!(
+            plan.changes,
+            vec![JsonChange {
+                path: KeyPath::new(&["env", "DEBUG"]),
+                before: Some(json!("1")),
+                after: Some(json!("0")),
+            }]
         );
     }
 

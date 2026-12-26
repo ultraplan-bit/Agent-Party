@@ -44,10 +44,6 @@ pub(crate) fn codex_connection_top(key: &str) -> bool {
 
 fn agent_global_preference(app: &AppType, path: &[String]) -> bool {
     match (app, path) {
-        (AppType::Claude, [parent, key]) => {
-            parent == "attribution" && matches!(key.as_str(), "commit" | "pr" | "sessionUrl")
-                || parent == "env" && key == "DISABLE_AUTOUPDATER"
-        }
         (AppType::Codex, [parent, key]) => {
             parent == "features" && key == "local_thread_store_compression"
         }
@@ -92,11 +88,13 @@ fn reserved(app: &AppType, path: &[String]) -> bool {
         AppType::Claude => match path {
             [first, key] if first == "env" => {
                 claude_connection_env(key)
+                    || floor::CLAUDE_PROVIDER_PREFERENCE_ENV.contains(&key.as_str())
                     || key == "ANTHROPIC_MODEL"
                     || profile_model_keys(app).contains(&key.as_str())
             }
             [_] => {
                 claude_connection_top(first)
+                    || first == "autoUpdatesChannel"
                     || matches!(
                         first,
                         "model"

@@ -17,6 +17,8 @@ import {
   sanitizeDir,
 } from "@/config/directoryApps";
 import { CodexAuthSettings } from "@/components/settings/CodexAuthSettings";
+import { ClaudeSettingsControls } from "@/components/providers/forms/ClaudeSettingsControls";
+import JsonEditor from "@/components/JsonEditor";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
 import {
   SettingsBlock,
@@ -232,10 +234,8 @@ function ClaudeGlobalPrefSwitches({
   claudeConfigDir?: string;
 }) {
   const { t } = useTranslation();
-  const [prefs, setPrefs] = useState({
-    hideAttribution: false,
-    disableAutoUpgrade: false,
-  });
+  const [prefs, setPrefs] = useState<Record<string, unknown>>({});
+  const [advancedText, setAdvancedText] = useState("{}");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -243,11 +243,14 @@ function ClaudeGlobalPrefSwitches({
     void settingsApi
       .getClaudeGlobalPrefs()
       .then((loaded) => {
-        if (!cancelled) setPrefs(loaded);
+        if (!cancelled) {
+          setPrefs(loaded);
+          setAdvancedText(JSON.stringify(loaded, null, 2));
+        }
       })
       .catch(() => {
         if (!cancelled) {
-          setPrefs({ hideAttribution: false, disableAutoUpgrade: false });
+          setPrefs({});
         }
       });
     return () => {
@@ -255,15 +258,12 @@ function ClaudeGlobalPrefSwitches({
     };
   }, [claudeConfigDir]);
 
-  const updatePref = async (
-    key: "hideAttribution" | "disableAutoUpgrade",
-    checked: boolean,
-  ) => {
-    const next = { ...prefs, [key]: checked };
+  const updatePrefs = async (next: Record<string, unknown>) => {
     setSaving(true);
     try {
       const saved = await settingsApi.setClaudeGlobalPrefs(next);
       setPrefs(saved);
+      setAdvancedText(JSON.stringify(saved, null, 2));
     } catch (error) {
       console.error("Failed to update Claude global preference:", error);
       toast.error(t("common.error"));
@@ -273,31 +273,73 @@ function ClaudeGlobalPrefSwitches({
   };
 
   return (
-    <>
-      <SettingsSwitchRow
-        label={t("claudeConfig.hideAttribution")}
-        help={{
-          title: t("claudeConfig.hideAttribution"),
-          body: t("claudeConfig.hideAttributionHelp"),
-        }}
-        checked={prefs.hideAttribution}
+    <div className="space-y-3 border-t border-border px-4 py-4">
+      <div className="text-sm font-medium">
+        {t("claudeSettings.globalTitle", { defaultValue: "全局默认" })}
+      </div>
+      <p className="text-xs leading-relaxed text-fg-2">
+        {t("claudeSettings.globalHint", {
+          defaultValue:
+            "应用到 Claude Code 用户级 settings.json。当前供应商可单独覆盖这些默认值。",
+        })}
+      </p>
+      <ClaudeSettingsControls
+        scope="global"
+        value={prefs}
         disabled={saving}
-        onCheckedChange={(checked) =>
-          void updatePref("hideAttribution", checked)
-        }
+        onChange={(next) => void updatePrefs(next)}
       />
-      <SettingsSwitchRow
-        label={t("claudeConfig.disableAutoUpgrade")}
-        help={{
-          title: t("claudeConfig.disableAutoUpgrade"),
-          body: t("claudeConfig.disableAutoUpgradeHelp"),
-        }}
-        checked={prefs.disableAutoUpgrade}
-        disabled={saving}
-        onCheckedChange={(checked) =>
-          void updatePref("disableAutoUpgrade", checked)
-        }
-      />
-    </>
+      <details>
+        <summary className="cursor-pointer py-2 text-sm font-medium">
+          {t("claudeSettings.advanced", {
+            defaultValue: "高级 Claude Code 设置",
+          })}
+        </summary>
+        <div className="pt-2">
+          <JsonEditor
+            value={advancedText}
+            onChange={(nextText) => {
+              setAdvancedText(nextText);
+              try {
+                JSON.parse(nextText);
+              } catch {
+                // Keep incomplete JSON in the editor until it becomes valid.
+              }
+            }}
+            ariaLabel={t("claudeSettings.advanced", {
+              defaultValue: "高级 Claude Code 设置",
+            })}
+            rows={8}
+            showValidation={true}
+            language="json"
+            darkMode={document.documentElement.classList.contains("dark")}
+          />
+          <div className="mt-2 flex justify-end">
+            <Button
+              variant="solid"
+              size="compact"
+              disabled={saving}
+              onClick={() => {
+                try {
+                  const next = JSON.parse(advancedText) as unknown;
+                  if (
+                    next &&
+                    typeof next === "object" &&
+                    !Array.isArray(next)
+                  ) {
+                    void updatePrefs(next as Record<string, unknown>);
+                  }
+                } catch (error) {
+                  console.error("Invalid Claude Code preferences JSON", error);
+                  toast.error(t("common.error"));
+                }
+              }}
+            >
+              {t("common.save")}
+            </Button>
+          </div>
+        </div>
+      </details>
+    </div>
   );
 }

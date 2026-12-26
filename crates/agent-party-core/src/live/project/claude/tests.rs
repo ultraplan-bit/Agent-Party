@@ -209,10 +209,12 @@ fn stack_mode_points_every_alias_at_the_default_model() {
         routed.env["ANTHROPIC_DEFAULT_HAIKU_MODEL_DESCRIPTION"],
         "Route · glm-4.7-air"
     );
-    assert!(routed
-        .env
-        .get("ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION")
-        .is_none());
+    assert!(
+        routed
+            .env
+            .get("ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION")
+            .is_none()
+    );
     assert!(routed.top.is_empty());
     // 行里自己写的说明优先。
     let mut own = row.clone();
@@ -576,4 +578,56 @@ fn exclusive_tombstone_keys_are_exclusive_keys() {
     for key in CLAUDE_HOT_UNSET_EXCLUSIVE_ENV {
         assert!(floor::claude_exclusive_env(key), "{key}");
     }
+}
+
+#[test]
+fn provider_preferences_layer_over_global_defaults_and_switch_with_the_provider() {
+    let global = json!({
+        "includeGitInstructions": false,
+        "effortLevel": "medium",
+        "env": { "DISABLE_AUTOUPDATER": "1" }
+    });
+    let provider = json!({
+        "effortLevel": "high",
+        "attribution": { "commit": "", "pr": "", "sessionUrl": false }
+    });
+    let effective = ClaudeProjection::provider_settings(&provider, &global);
+    assert_eq!(effective["includeGitInstructions"], json!(false));
+    assert_eq!(effective["effortLevel"], json!("high"));
+    assert_eq!(effective["env"]["DISABLE_AUTOUPDATER"], json!("1"));
+
+    let first = ClaudeProjection::of(&effective);
+    let next = ClaudeProjection::of(&ClaudeProjection::provider_settings(
+        &json!({}),
+        &json!({ "effortLevel": "low" }),
+    ));
+    let live = json!({
+        "attribution": { "commit": "", "pr": "", "sessionUrl": false },
+        "includeGitInstructions": false,
+        "effortLevel": "high",
+        "env": { "DISABLE_AUTOUPDATER": "1" }
+    });
+    let switched = project_onto(Path::new("settings.json"), &live, Some(&first), &next).unwrap();
+    assert_eq!(switched["effortLevel"], json!("low"));
+    assert!(switched.get("attribution").is_none());
+    assert!(switched.get("includeGitInstructions").is_none());
+    assert!(switched["env"].get("DISABLE_AUTOUPDATER").is_none());
+}
+
+#[test]
+fn clearing_provider_owned_top_preferences_removes_only_unchanged_values() {
+    let previous = ClaudeProjection::of(&json!({
+        "attribution": { "commit": "", "pr": "", "sessionUrl": false }
+    }));
+    let target = ClaudeProjection::of(&json!({}));
+    let mut live = json!({
+        "attribution": { "commit": "", "pr": "", "sessionUrl": false },
+        "includeGitInstructions": false
+    });
+    let patch = direct_patch(Some(&previous), &target);
+    patch
+        .apply_to(Path::new("settings.json"), &mut live)
+        .unwrap();
+    assert!(live.get("attribution").is_none());
+    assert_eq!(live["includeGitInstructions"], json!(false));
 }

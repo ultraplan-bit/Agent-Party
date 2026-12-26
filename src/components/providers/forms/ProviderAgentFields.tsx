@@ -31,8 +31,7 @@ import type { useGeminiProviderEditor } from "./hooks/useGeminiProviderEditor";
 import type { useAdditiveProviderForm } from "./hooks/useAdditiveProviderForm";
 import type { ProviderFormProps, PresetEntry } from "./providerFormTypes";
 
-interface Props
-  extends Pick<ProviderFormProps, "appId" | "providerId"> {
+interface Props extends Pick<ProviderFormProps, "appId" | "providerId"> {
   form: UseFormReturn<ProviderFormData>;
   category: ProviderCategory | undefined;
   isEditMode: boolean;
@@ -490,6 +489,8 @@ export function ProviderAgentFields({
           onStackModelRowsChange={handleClaudeStackRowsChange}
           compatToggles={claudeCompatToggles}
           onCompatToggleChange={handleClaudeCompatToggle}
+          settingsConfigText={watchedSettingsConfig || "{}"}
+          onSettingsConfigTextChange={handleSettingsConfigChange}
         />
       )}
       {appId === "codex" && (

@@ -31,10 +31,14 @@ pub fn claude(projection: &ClaudeProjection) -> Contract {
     if !projection.top.is_empty() {
         parts["top"] = sorted(&projection.top);
     }
+    if !projection.exclusive_top.is_empty() {
+        parts["exclusiveTop"] = sorted(&projection.exclusive_top);
+    }
     Contract {
         version: CONTRACT_VERSION,
         key: key_of(&parts),
         exclusive: projection.exclusive.clone(),
+        exclusive_top: projection.exclusive_top.clone(),
     }
 }
 
@@ -48,6 +52,7 @@ pub fn gemini(projection: &GeminiProjection) -> Contract {
             "projection": projection.to_value(),
         })),
         exclusive: Map::new(),
+        exclusive_top: Map::new(),
     }
 }
 
@@ -62,6 +67,7 @@ pub fn grok(projection: &GrokProjection) -> Contract {
             "projection": projection.to_value(),
         })),
         exclusive: Map::new(),
+        exclusive_top: Map::new(),
     }
 }
 
@@ -76,6 +82,7 @@ pub fn claude_desktop(profile: &Value) -> Contract {
             "profile": profile,
         })),
         exclusive: Map::new(),
+        exclusive_top: Map::new(),
     }
 }
 
@@ -97,7 +104,7 @@ mod tests {
 
     fn contract_for(row: Value, url: &str) -> Contract {
         claude(&proxy_projection(
-            &ClaudeProjection::of(&row),
+            &ClaudeProjection::for_provider(&row),
             "Route",
             url,
             ProxyAuth::AuthToken,

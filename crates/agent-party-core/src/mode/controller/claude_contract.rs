@@ -7,7 +7,7 @@ pub(super) fn claude_contract(
     api_key: &str,
 ) -> (ClaudeProjection, Contract) {
     let projection = proxy_projection(
-        &ClaudeProjection::of(&route.settings_config),
+        &ClaudeProjection::for_provider(&route.settings_config),
         &route.name,
         proxy_url,
         ProxyAuth::AuthToken,

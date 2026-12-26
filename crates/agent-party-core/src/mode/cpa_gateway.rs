@@ -309,6 +309,7 @@ pub fn claude_managed_contract(
     }
     let projection = ClaudeProjection {
         top: Map::new(),
+        exclusive_top: Map::new(),
         env,
         exclusive: Map::new(),
     };

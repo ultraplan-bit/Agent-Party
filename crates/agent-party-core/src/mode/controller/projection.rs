@@ -42,12 +42,13 @@ impl LiveNow {
         match self {
             Self::Direct(provider) => provider
                 .as_ref()
-                .map(|provider| ClaudeProjection::of(&provider.settings_config)),
+                .map(|provider| ClaudeProjection::for_provider(&provider.settings_config)),
             Self::Proxy {
                 contract: Some(contract),
                 ..
             } => Some(ClaudeProjection {
                 exclusive: contract.exclusive.clone(),
+                exclusive_top: contract.exclusive_top.clone(),
                 ..ClaudeProjection::default()
             }),
             Self::Proxy {
@@ -55,7 +56,7 @@ impl LiveNow {
                 route,
             } => route
                 .as_ref()
-                .map(|provider| ClaudeProjection::of(&provider.settings_config)),
+                .map(|provider| ClaudeProjection::for_provider(&provider.settings_config)),
         }
     }
 
@@ -299,7 +300,7 @@ pub(super) fn write_direct(
         AppType::Claude => {
             let empty = ClaudeProjection::default();
             let projection = usable_direct(app, direct.as_ref())
-                .map(|provider| ClaudeProjection::of(&provider.settings_config));
+                .map(|provider| ClaudeProjection::for_provider(&provider.settings_config));
             let patch = direct_patch(
                 live_now.claude_exclusive_owner().as_ref(),
                 projection.as_ref().unwrap_or(&empty),

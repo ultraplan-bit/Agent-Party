@@ -72,10 +72,10 @@ fn write(
     target: &Provider,
     pointer: Option<&str>,
 ) -> Result<OperationReport, AppError> {
-    let prev = prev.map(|provider| ClaudeProjection::of(&provider.settings_config));
+    let prev = prev.map(|provider| ClaudeProjection::for_provider(&provider.settings_config));
     let patch = direct_patch(
         prev.as_ref(),
-        &ClaudeProjection::of(&target.settings_config),
+        &ClaudeProjection::for_provider(&target.settings_config),
     );
     run(
         db,

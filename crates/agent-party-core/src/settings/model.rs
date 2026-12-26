@@ -221,6 +221,10 @@ pub struct AppSettings {
     /// Claude Code、Codex：它们的开关换成 Stack 模式开关，其余应用仍显示路由开关。
     #[serde(default)]
     pub enable_stack_mode: bool,
+    /// Claude Code user-level defaults for settings managed by Agent Party.
+    /// Provider-specific overrides are applied on top while a provider is active.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claude_global_preferences: Option<serde_json::Value>,
     /// User has confirmed the local proxy first-run notice
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proxy_confirmed: Option<bool>,
@@ -448,6 +452,7 @@ impl Default for AppSettings {
             lightweight_mode: false,
             enable_local_proxy: false,
             enable_stack_mode: false,
+            claude_global_preferences: None,
             proxy_confirmed: None,
             usage_confirmed: None,
             usage_dashboard_refresh_interval_ms: None,

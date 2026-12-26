@@ -341,5 +341,6 @@ fn contract_of(
             .iter()
             .map(|(key, value)| (key.clone(), Value::String(value_text(value))))
             .collect(),
+        exclusive_top: Default::default(),
     }
 }

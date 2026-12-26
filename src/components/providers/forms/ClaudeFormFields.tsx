@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { type FetchedModel } from "@/lib/api/model-fetch";
 import { ClaudeStackModelsField } from "./ClaudeStackModelsField";
 import { CLAUDE_COMPAT_TOGGLES } from "./CommonConfigEditor";
+import { ClaudeSettingsControls } from "./ClaudeSettingsControls";
 import {
   claudeFieldValues,
   type ClaudeFormFieldsProps,
@@ -56,6 +57,8 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
     onStackModelRowsChange,
     compatToggles,
     onCompatToggleChange,
+    settingsConfigText,
+    onSettingsConfigTextChange,
   } = fields;
   const enabledCompatCount = compatToggles
     ? CLAUDE_COMPAT_TOGGLES.filter((key) => compatToggles[key]).length
@@ -117,6 +120,35 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
         </div>
       </div>
     ) : null;
+  const providerPreferencesBlock =
+    settingsConfigText && onSettingsConfigTextChange ? (
+      <div className="space-y-2 border-t border-border pt-3">
+        <div className="text-caption font-medium text-fg-2">
+          {t("claudeSettings.providerTitle", {
+            defaultValue: "供应商行为设置",
+          })}
+        </div>
+        <p className="text-xs leading-relaxed text-fg-2">
+          {t("claudeSettings.providerHint", {
+            defaultValue:
+              "保存到这张供应商卡。供应商启用时覆盖用户级默认，项目配置仍按 Claude Code 优先级生效。",
+          })}
+        </p>
+        <ClaudeSettingsControls
+          scope="provider"
+          value={(() => {
+            try {
+              return JSON.parse(settingsConfigText) as Record<string, unknown>;
+            } catch {
+              return {};
+            }
+          })()}
+          onChange={(next) =>
+            onSettingsConfigTextChange(JSON.stringify(next, null, 2))
+          }
+        />
+      </div>
+    ) : null;
 
   const modelFetch = useClaudeModelFetch(fields);
   const { fetchedModels, modelFetchLoading, handleModelFetchClick } =
@@ -155,6 +187,7 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
             {templateSection}
             {billingSection}
             {compatTogglesBlock}
+            {providerPreferencesBlock}
           </>
         )}
       </>
@@ -171,6 +204,7 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
         {endpointSection}
         {billingSection}
         {compatTogglesBlock}
+        {providerPreferencesBlock}
         {shouldShowModelSelector && (
           <div className="space-y-4 border-t border-border pt-4">
             <ClaudeRoleModels fields={fields} modelFetch={modelFetch} />
@@ -184,7 +218,7 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
   if (variant === "stack") {
     const stackFetchedModels: FetchedModel[] = fetchedModels;
     const hasStackAdvancedContent = Boolean(
-      billingSection || compatTogglesBlock,
+      billingSection || compatTogglesBlock || providerPreferencesBlock,
     );
 
     return (
@@ -246,6 +280,7 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
             <CollapsibleContent className="space-y-4 pt-2">
               {billingSection}
               {compatTogglesBlock}
+              {providerPreferencesBlock}
             </CollapsibleContent>
           </Collapsible>
         )}
@@ -315,6 +350,7 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
               </div>
             )}
             {variant !== "models" && compatTogglesBlock}
+            {variant !== "models" && providerPreferencesBlock}
           </CollapsibleContent>
         </Collapsible>
       )}

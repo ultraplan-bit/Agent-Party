@@ -15,6 +15,8 @@ use crate::live::patch::{KeyPath, LiveWriteError};
 pub struct ClaudeProjection {
     /// 顶层的关键字段（`model`、`apiKeyHelper` 等）。
     pub top: Map<String, Value>,
+    /// Behavior settings that belong to a provider when explicitly stored on its row.
+    pub exclusive_top: Map<String, Value>,
     /// `env` 里的关键字段（地址、凭据、模型名、协议选择器）。
     pub env: Map<String, Value>,
     /// `env` 里的供应商独有字段（兼容开关、窗口值）。
@@ -22,6 +24,104 @@ pub struct ClaudeProjection {
 }
 
 impl ClaudeProjection {
+    /// Snapshot the existing live user configuration before provider overrides are
+    /// first used, so switching away from an override restores the user's defaults.
+    pub fn import_global_preferences(live: &Value) -> Value {
+        let Some(live) = live.as_object() else {
+            return Value::Object(Map::new());
+        };
+        let mut preferences = live.clone();
+        for key in floor::CLAUDE_FLOOR_TOP {
+            preferences.remove(*key);
+        }
+        let mut remove_env = false;
+        if let Some(env) = preferences.get_mut("env").and_then(Value::as_object_mut) {
+            for key in env.keys().cloned().collect::<Vec<_>>() {
+                if floor::claude_floor_env(&key)
+                    || (floor::claude_exclusive_env(&key)
+                        && !floor::CLAUDE_PROVIDER_PREFERENCE_ENV.contains(&key.as_str()))
+                {
+                    env.remove(&key);
+                }
+            }
+            remove_env = env.is_empty();
+        }
+        if remove_env {
+            preferences.remove("env");
+        }
+        Value::Object(preferences)
+    }
+
+    /// Read or initialize Agent Party's independent user-level defaults.
+    pub fn global_preferences() -> Result<Value, crate::error::AppError> {
+        if let Some(preferences) = crate::settings::get_settings().claude_global_preferences {
+            return Ok(preferences);
+        }
+        let path = crate::config::get_claude_settings_path();
+        let live = if path.exists() {
+            crate::config::read_json_file::<Value>(&path)?
+        } else {
+            Value::Object(Map::new())
+        };
+        let preferences = Self::import_global_preferences(&live);
+        crate::settings::mutate_settings(|settings| {
+            settings.claude_global_preferences = Some(preferences.clone());
+        })?;
+        Ok(preferences)
+    }
+
+    /// Build the effective native settings for a provider by layering its explicit
+    /// preference values over the device-level defaults. A stored `null` means that
+    /// the provider explicitly returns a setting to Claude Code's built-in default.
+    pub fn provider_settings(settings: &Value, global: &Value) -> Value {
+        let mut effective = settings.clone();
+        let Some(root) = effective.as_object_mut() else {
+            return effective;
+        };
+        if let Some(global_root) = global.as_object() {
+            for key in floor::CLAUDE_PROVIDER_PREFERENCE_TOP {
+                if root.contains_key(*key) {
+                    if root.get(*key).is_some_and(Value::is_null) {
+                        root.remove(*key);
+                    }
+                } else if let Some(value) = global_root.get(*key) {
+                    root.insert((*key).to_string(), value.clone());
+                }
+            }
+            for key in floor::CLAUDE_PROVIDER_PREFERENCE_ENV {
+                let global_value = global_root.get("env").and_then(|env| env.get(*key));
+                if global_value.is_none() {
+                    continue;
+                }
+                let env = root
+                    .entry("env".to_string())
+                    .or_insert_with(|| Value::Object(Map::new()));
+                if let Some(env) = env.as_object_mut() {
+                    if env.get(*key).is_some_and(Value::is_null) {
+                        env.remove(*key);
+                    } else if !env.contains_key(*key) {
+                        if let Some(value) = global_value {
+                            env.insert((*key).to_string(), value.clone());
+                        }
+                    }
+                    if env.is_empty() {
+                        root.remove("env");
+                    }
+                }
+            }
+        }
+        effective
+    }
+
+    /// Project a provider row together with the persisted user-level defaults.
+    pub fn for_provider(settings: &Value) -> Self {
+        let global = Self::global_preferences().unwrap_or_else(|error| {
+            log::warn!("读取 Claude Code 全局默认失败: {error}");
+            Value::Object(Map::new())
+        });
+        Self::of(&Self::provider_settings(settings, &global))
+    }
+
     /// 从供应商行（或编辑器里的完整配置）取出关键字段和独有字段。
     pub fn of(settings: &Value) -> Self {
         let mut projection = Self::default();
@@ -29,6 +129,8 @@ impl ClaudeProjection {
             for (key, value) in root {
                 if floor::claude_floor_top(key) {
                     projection.top.insert(key.clone(), value.clone());
+                } else if floor::CLAUDE_PROVIDER_PREFERENCE_TOP.contains(&key.as_str()) {
+                    projection.exclusive_top.insert(key.clone(), value.clone());
                 }
             }
         }
@@ -36,7 +138,9 @@ impl ClaudeProjection {
             for (key, value) in env {
                 if floor::claude_floor_env(key) {
                     projection.env.insert(key.clone(), value.clone());
-                } else if floor::claude_exclusive_env(key) {
+                } else if floor::claude_exclusive_env(key)
+                    || floor::CLAUDE_PROVIDER_PREFERENCE_ENV.contains(&key.as_str())
+                {
                     projection.exclusive.insert(key.clone(), value.clone());
                 }
             }
@@ -50,6 +154,11 @@ impl ClaudeProjection {
         self.top
             .iter()
             .map(|(key, value)| (KeyPath::root().child(key), value.clone()))
+            .chain(
+                self.exclusive_top
+                    .iter()
+                    .map(|(key, value)| (KeyPath::root().child(key), value.clone())),
+            )
             .chain(
                 self.env
                     .iter()
@@ -67,10 +176,14 @@ impl ClaudeProjection {
 /// `prev` 是 live 当前对应的供应商（直连指针指向的那家）；没有就保留非关键字段。
 pub fn direct_patch(prev: Option<&ClaudeProjection>, target: &ClaudeProjection) -> JsonPatch {
     let env = KeyPath::new(&["env"]);
-    let outgoing = prev
+    let outgoing_env = prev
         .into_iter()
         .flat_map(|prev| &prev.exclusive)
         .map(|(key, value)| (env.child(key), vec![value.clone()]));
+    let outgoing_top = prev
+        .into_iter()
+        .flat_map(|prev| &prev.exclusive_top)
+        .map(|(key, value)| (KeyPath::root().child(key), vec![value.clone()]));
 
     JsonPatch {
         clear: vec![
@@ -84,7 +197,7 @@ pub fn direct_patch(prev: Option<&ClaudeProjection>, target: &ClaudeProjection) 
             },
         ],
         set: target.set_entries(),
-        remove_if: outgoing.collect(),
+        remove_if: outgoing_top.chain(outgoing_env).collect(),
         ..JsonPatch::default()
     }
 }
@@ -256,6 +369,10 @@ pub fn store_into_row(row: &Value, projection: &ClaudeProjection) -> Value {
                 parent: env,
                 is_floor: floor::claude_exclusive_env,
             },
+            ClearScope {
+                parent: KeyPath::root(),
+                is_floor: |key| floor::CLAUDE_PROVIDER_PREFERENCE_TOP.contains(&key),
+            },
         ],
         set: projection.set_entries(),
         ..JsonPatch::default()
@@ -369,6 +486,7 @@ pub fn proxy_projection(
     }
     ClaudeProjection {
         top: Map::new(),
+        exclusive_top: route.exclusive_top.clone(),
         env,
         exclusive: route.exclusive.clone(),
     }
