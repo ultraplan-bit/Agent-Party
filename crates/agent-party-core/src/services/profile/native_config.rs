@@ -51,11 +51,23 @@ pub(crate) fn codex_connection_top(key: &str) -> bool {
 
 fn agent_global_preference(app: &AppType, path: &[String]) -> bool {
     match (app, path) {
+        (AppType::Claude, [parent, key]) => {
+            parent == "env"
+                && crate::live::floor::CLAUDE_PROVIDER_PREFERENCE_ENV.contains(&key.as_str())
+        }
         (AppType::Codex, [parent, key]) => {
             parent == "features" && key == "local_thread_store_compression"
         }
         _ => false,
     }
+}
+
+fn global_preference_error(app: &AppType, fields: &std::collections::BTreeSet<String>) -> AppError {
+    AppError::InvalidInput(format!(
+        "[PROFILE_AGENT_GLOBAL_PREFERENCE] {} 的以下字段仅属于 Agent 全局偏好，不能保存在方案中：{}。请在 Agent 设置中调整这些偏好，并手动从方案原生配置中移除这些字段后重试；原有数据未修改",
+        app.as_str(),
+        fields.iter().cloned().collect::<Vec<_>>().join(", ")
+    ))
 }
 
 pub(crate) fn validate_preference_paths<'a>(
@@ -72,11 +84,7 @@ pub(crate) fn validate_preference_paths<'a>(
         }
     }
     if !fields.is_empty() {
-        return Err(AppError::InvalidInput(format!(
-            "[PROFILE_AGENT_GLOBAL_PREFERENCE] {} 的以下字段仅属于 Agent 全局偏好，不能保存在方案中：{}。请在 Agent 设置中调整这些偏好，并手动从方案原生配置中移除这些字段后重试；原有数据未修改",
-            app.as_str(),
-            fields.into_iter().collect::<Vec<_>>().join(", ")
-        )));
+        return Err(global_preference_error(app, &fields));
     }
     Ok(())
 }

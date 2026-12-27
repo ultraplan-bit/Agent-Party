@@ -811,14 +811,22 @@ export function CpaPayloadRulesEditor({
                                       value={proto || "__any__"}
                                       className="font-mono"
                                     >
-                                      {proto || "不限来源协议"}
+                                      {proto ||
+                                        t("cpaPayload.anySourceProtocol", {
+                                          defaultValue: "Any source protocol",
+                                        })}
                                     </SelectItem>
                                   ))}
                                 </SelectContent>
                               </Select>
                             </div>
                             <label className="space-y-1 text-fg-3">
-                              <span>exist (必须存在路径，逗号分隔)</span>
+                              <span>
+                                {t("cpaPayload.existPaths", {
+                                  defaultValue:
+                                    "exist (paths that must exist, comma separated)",
+                                })}
+                              </span>
                               <Input
                                 value={matcher.exist ?? ""}
                                 disabled={disabled}
@@ -833,7 +841,12 @@ export function CpaPayloadRulesEditor({
                               />
                             </label>
                             <label className="space-y-1 text-fg-3">
-                              <span>not-exist (不可存在路径，逗号分隔)</span>
+                              <span>
+                                {t("cpaPayload.notExistPaths", {
+                                  defaultValue:
+                                    "not-exist (paths that must not exist, comma separated)",
+                                })}
+                              </span>
                               <Input
                                 value={matcher.notExist ?? ""}
                                 disabled={disabled}
@@ -852,7 +865,11 @@ export function CpaPayloadRulesEditor({
                           {/* Headers */}
                           <div className="space-y-1">
                             <div className="flex items-center justify-between text-fg-3">
-                              <span>headers (请求头匹配)</span>
+                              <span>
+                                {t("cpaPayload.headersMatch", {
+                                  defaultValue: "headers (request header match)",
+                                })}
+                              </span>
                               <Button
                                 variant="ghost"
                                 size="compact"
@@ -935,8 +952,12 @@ export function CpaPayloadRulesEditor({
                             const list = matcher[field] ?? [];
                             const fieldLabel =
                               field === "match"
-                                ? "match (字段值匹配)"
-                                : "not-match (字段值排除)";
+                                ? t("cpaPayload.matchCondition", {
+                                    defaultValue: "match (field value)",
+                                  })
+                                : t("cpaPayload.notMatchCondition", {
+                                    defaultValue: "not-match (exclude field value)",
+                                  });
                             return (
                               <div key={field} className="space-y-1">
                                 <div className="flex items-center justify-between text-fg-3">

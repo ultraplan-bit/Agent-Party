@@ -652,7 +652,9 @@ export function CpaVisualConfigPanel({
                               onChange={(e) =>
                                 updateField("rmSecretKey", e.target.value)
                               }
-                              placeholder="输入新的 management.secret-key"
+                              placeholder={t("cpaVisualConfig.rmSecretKeyPlaceholder", {
+                                defaultValue: "Enter a new management.secret-key",
+                              })}
                               className="h-8 w-64 font-mono text-xs"
                             />
                             {validationErrors.rmSecretKey && (
@@ -1147,7 +1149,9 @@ export function CpaVisualConfigPanel({
                       onChange={(e) =>
                         updateField("gptImage2BaseModel", e.target.value)
                       }
-                      placeholder="留空使用 CPA 默认值"
+                      placeholder={t("cpaVisualConfig.gptImage2BaseModelPlaceholder", {
+                        defaultValue: "Leave empty to use the CPA default",
+                      })}
                       className="h-8 w-64 font-mono text-xs"
                     />
                   }
@@ -1230,7 +1234,7 @@ export function CpaVisualConfigPanel({
                     />
                   </label>
                   <label className="space-y-1 text-caption text-fg-2">
-                    <span>SDK 包版本（package-version）</span>
+                    <span>{t("cpaVisualConfig.claudePackageVersion")}</span>
                     <Input
                       value={draft.claudePackageVersion}
                       onChange={(e) =>
@@ -1241,7 +1245,7 @@ export function CpaVisualConfigPanel({
                     />
                   </label>
                   <label className="space-y-1 text-caption text-fg-2">
-                    <span>运行时版本（runtime-version）</span>
+                    <span>{t("cpaVisualConfig.claudeRuntimeVersion")}</span>
                     <Input
                       value={draft.claudeRuntimeVersion}
                       onChange={(e) =>
@@ -1252,7 +1256,7 @@ export function CpaVisualConfigPanel({
                     />
                   </label>
                   <label className="space-y-1 text-caption text-fg-2">
-                    <span>操作系统（os）</span>
+                    <span>{t("cpaVisualConfig.claudeOs")}</span>
                     <Input
                       value={draft.claudeOs}
                       onChange={(e) => updateField("claudeOs", e.target.value)}
@@ -1261,7 +1265,7 @@ export function CpaVisualConfigPanel({
                     />
                   </label>
                   <label className="space-y-1 text-caption text-fg-2">
-                    <span>CPU 架构（arch）</span>
+                    <span>{t("cpaVisualConfig.claudeArch")}</span>
                     <Input
                       value={draft.claudeArch}
                       onChange={(e) =>
@@ -1272,7 +1276,7 @@ export function CpaVisualConfigPanel({
                     />
                   </label>
                   <label className="space-y-1 text-caption text-fg-2">
-                    <span>请求超时头（timeout）</span>
+                    <span>{t("cpaVisualConfig.claudeTimeout")}</span>
                     <Input
                       value={draft.claudeTimeout}
                       onChange={(e) =>
@@ -1298,7 +1302,11 @@ export function CpaVisualConfigPanel({
                 />
                 <div className="grid gap-3 border-t border-border px-4 py-3 sm:grid-cols-2">
                   <label className="space-y-1 text-caption text-fg-2">
-                    <span>Codex User-Agent（header-defaults.user-agent）</span>
+                    <span>
+                      {t("cpaVisualConfig.codexUserAgent", {
+                        defaultValue: "Codex User-Agent (header-defaults.user-agent)",
+                      })}
+                    </span>
                     <Input
                       value={draft.codexUserAgent}
                       onChange={(e) =>
@@ -1310,7 +1318,9 @@ export function CpaVisualConfigPanel({
                   </label>
                   <label className="space-y-1 text-caption text-fg-2">
                     <span>
-                      Codex Beta Features（header-defaults.beta-features）
+                      {t("cpaVisualConfig.codexBetaFeatures", {
+                        defaultValue: "Codex Beta Features (header-defaults.beta-features)",
+                      })}
                     </span>
                     <Input
                       value={draft.codexBetaFeatures}
@@ -1388,6 +1398,7 @@ function PluginStoreAuthRuleCard({
   onChange: (next: PluginStoreAuthRuleDraft) => void;
   onDelete: () => void;
 }) {
+  const { t } = useTranslation();
   const toggleApplyTo = (
     scope: CpaPluginStoreAuthApplyTo,
     checked: boolean,
@@ -1414,7 +1425,7 @@ function PluginStoreAuthRuleCard({
 
       <div className="grid gap-2.5 sm:grid-cols-2">
         <label className="space-y-1 text-fg-2">
-          <span>URL / 主机匹配（match）*</span>
+          <span>{t("cpaVisualConfig.pluginStoreMatch", { defaultValue: "URL / host match (match)*" })}</span>
           <Input
             value={rule.match}
             onChange={(e) => onChange({ ...rule, match: e.target.value })}
@@ -1424,7 +1435,7 @@ function PluginStoreAuthRuleCard({
         </label>
 
         <div className="space-y-1 text-fg-2">
-          <span className="block">鉴权类型（type）</span>
+          <span className="block">{t("cpaVisualConfig.pluginStoreAuthType", { defaultValue: "Authentication type (type)" })}</span>
           <Select
             value={rule.type}
             onValueChange={(value) =>
@@ -1453,7 +1464,7 @@ function PluginStoreAuthRuleCard({
       </div>
 
       <div className="flex flex-wrap items-center gap-4 text-[11px] text-fg-2">
-        <span className="text-fg-3">作用范围（apply-to）:</span>
+        <span className="text-fg-3">{t("cpaVisualConfig.pluginStoreApplyTo", { defaultValue: "Applies to (apply-to):" })}</span>
         {PLUGIN_STORE_AUTH_APPLY_TO.map((scope) => (
           <label
             key={scope}
@@ -1473,13 +1484,13 @@ function PluginStoreAuthRuleCard({
             checked={rule.allowInsecure}
             onCheckedChange={(v) => onChange({ ...rule, allowInsecure: v })}
           />
-          <span>allow-insecure</span>
+          <span>{t("cpaVisualConfig.pluginStoreAllowInsecure", { defaultValue: "Allow insecure" })}</span>
         </label>
       </div>
 
       {(rule.type === "bearer" || rule.type === "github-token") && (
         <label className="block space-y-1 text-fg-2">
-          <span>Token 环境变量名（token-env）</span>
+          <span>{t("cpaVisualConfig.pluginStoreTokenEnv", { defaultValue: "Token environment variable (token-env)" })}</span>
           <Input
             value={rule.tokenEnv}
             onChange={(e) => onChange({ ...rule, tokenEnv: e.target.value })}
@@ -1492,7 +1503,7 @@ function PluginStoreAuthRuleCard({
       {rule.type === "basic" && (
         <div className="grid gap-2.5 sm:grid-cols-2">
           <label className="space-y-1 text-fg-2">
-            <span>用户名环境变量（username-env）</span>
+            <span>{t("cpaVisualConfig.pluginStoreUsernameEnv", { defaultValue: "Username environment variable (username-env)" })}</span>
             <Input
               value={rule.usernameEnv}
               onChange={(e) =>
@@ -1503,7 +1514,7 @@ function PluginStoreAuthRuleCard({
             />
           </label>
           <label className="space-y-1 text-fg-2">
-            <span>密码环境变量（password-env）</span>
+            <span>{t("cpaVisualConfig.pluginStorePasswordEnv", { defaultValue: "Password environment variable (password-env)" })}</span>
             <Input
               value={rule.passwordEnv}
               onChange={(e) =>
@@ -1519,7 +1530,7 @@ function PluginStoreAuthRuleCard({
       {rule.type === "header" && (
         <div className="grid gap-2.5 sm:grid-cols-2">
           <label className="space-y-1 text-fg-2">
-            <span>自定义请求头名（header-name）</span>
+            <span>{t("cpaVisualConfig.pluginStoreHeaderName", { defaultValue: "Custom header name (header-name)" })}</span>
             <Input
               value={rule.headerName}
               onChange={(e) =>
@@ -1530,7 +1541,7 @@ function PluginStoreAuthRuleCard({
             />
           </label>
           <label className="space-y-1 text-fg-2">
-            <span>请求头值环境变量（header-value-env）</span>
+            <span>{t("cpaVisualConfig.pluginStoreHeaderValueEnv", { defaultValue: "Header value environment variable (header-value-env)" })}</span>
             <Input
               value={rule.headerValueEnv}
               onChange={(e) =>

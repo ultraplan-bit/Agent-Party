@@ -342,8 +342,8 @@ mod tests {
             (
                 ProfileScope::Claude,
                 CLAUDE_PROJECT_SETTINGS,
-                r#"{"attribution":{"other":"keep"}}"#,
-                vec!["attribution", "commit"],
+                r#"{"env":{"DISABLE_AUTOUPDATER":"1","CUSTOM":"keep"}}"#,
+                vec!["env", "DISABLE_AUTOUPDATER"],
             ),
             (
                 ProfileScope::Codex,
@@ -400,12 +400,12 @@ mod tests {
         let project = tempfile::tempdir().unwrap();
         let file = project.path().join(CLAUDE_PROJECT_SETTINGS);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(&file, r#"{"permissions":{"allow":["Read"],"deny":["Bash"]},"env":{"ANTHROPIC_AUTH_TOKEN":"keep"},"untouched":1}"#).unwrap();
+        fs::write(&file, r#"{"permissions":{"allow":["Read"],"deny":["Bash"]},"env":{"ANTHROPIC_AUTH_TOKEN":"keep"},"attribution":{"pr":"keep"},"untouched":1}"#).unwrap();
         let profile = seed(
             &state,
             project.path(),
             ProfileScope::Claude,
-            r#"{"permissions":{"allow":["Write"]},"future":{"enabled":true}}"#,
+            r#"{"permissions":{"allow":["Write"]},"attribution":{"commit":"project"},"future":{"enabled":true}}"#,
         );
         assert!(matches!(
             test_projects::deploy(&state, &profile.id, ProfileScope::Claude, None).unwrap(),
@@ -437,11 +437,15 @@ mod tests {
         );
         assert_eq!(current["permissions"]["deny"], serde_json::json!(["Bash"]));
         assert_eq!(current["env"]["ANTHROPIC_AUTH_TOKEN"], "keep");
+        assert_eq!(current["attribution"]["commit"], "project");
+        assert_eq!(current["attribution"]["pr"], "keep");
         seed(&state, project.path(), ProfileScope::Claude, "{}");
         test_projects::deploy(&state, &profile.id, ProfileScope::Claude, None).unwrap();
         let current: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
         assert!(current["permissions"].get("allow").is_none());
         assert_eq!(current["permissions"]["deny"], serde_json::json!(["Bash"]));
+        assert!(current["attribution"].get("commit").is_none());
+        assert_eq!(current["attribution"]["pr"], "keep");
         assert_eq!(current["untouched"], 1);
     }
 

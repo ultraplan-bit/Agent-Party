@@ -1992,7 +1992,9 @@ export function CpaApiKeyGroupForm({
                   id="cpa-group-proxy"
                   value={proxyUrl}
                   onChange={(e) => setProxyUrl(e.target.value)}
-                  placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:1080"
+                  placeholder={t("providerLibrary.cpaPool.proxyUrlPlaceholder", {
+                    defaultValue: "http://127.0.0.1:7890 or socks5://127.0.0.1:1080",
+                  })}
                   className="font-mono"
                 />
               </div>
@@ -2010,7 +2012,9 @@ export function CpaApiKeyGroupForm({
                   id="cpa-group-test-model"
                   value={testModel}
                   onChange={(e) => setTestModel(e.target.value)}
-                  placeholder="例如 deepseek-chat 或 gpt-4.1（可选）"
+                  placeholder={t("providerLibrary.cpaTab.testModelPlaceholder", {
+                    defaultValue: "e.g. deepseek-chat or gpt-4.1 (optional)",
+                  })}
                   className="font-mono"
                 />
               </div>
@@ -2648,7 +2652,11 @@ export function CpaApiKeyGroupForm({
                                   </div>
                                   {thinkingInfo.unknown.length > 0 && (
                                     <div className="flex flex-wrap items-center gap-1 text-[11px] text-fg-3">
-                                      <span>保留扩展等级:</span>
+                                      <span>
+                                        {t("providerLibrary.cpaTab.preserveExtraLevels", {
+                                          defaultValue: "Preserve extra levels:",
+                                        })}
+                                      </span>
                                       {thinkingInfo.unknown.map((lvl, i) => (
                                         <Badge
                                           key={i}
