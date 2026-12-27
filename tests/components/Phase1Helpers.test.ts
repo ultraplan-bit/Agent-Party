@@ -8,9 +8,9 @@ describe("Phase 1 helpers", () => {
     expect(slugifyProviderKey("My DeepSeek Relay")).toBe("my-deepseek-relay");
     expect(slugifyProviderKey("深度求索")).toBe("provider");
     expect(slugifyProviderKey("DeepSeek", ["deepseek"])).toBe("deepseek-2");
-    expect(
-      slugifyProviderKey("OpenAI", [], (key) => key === "openai"),
-    ).toBe("openai-2");
+    expect(slugifyProviderKey("OpenAI", [], (key) => key === "openai")).toBe(
+      "openai-2",
+    );
   });
 
   it("parseProviderPaste parses .env, JSON, and raw URL+Key snippets", () => {

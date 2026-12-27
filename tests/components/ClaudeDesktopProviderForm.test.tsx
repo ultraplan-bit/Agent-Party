@@ -605,26 +605,26 @@ describe("ClaudeDesktopProviderForm", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
-    expect(onSubmit.mock.calls[0][0].meta.claudeDesktopModelRoutes).toMatchObject(
-      {
-        "claude-sonnet-5": {
-          model: "deepseek-v4-pro",
-          labelOverride: "Claude Sonnet",
-        },
-        "claude-opus-5": {
-          model: "gpt-5.4",
-          labelOverride: "Claude Opus",
-        },
-        "claude-fable-5": {
-          model: "deepseek-v4-pro",
-          labelOverride: "Claude Fable",
-        },
-        "claude-haiku-4-5": {
-          model: "deepseek-v4-flash",
-          labelOverride: "Claude Haiku",
-        },
+    expect(
+      onSubmit.mock.calls[0][0].meta.claudeDesktopModelRoutes,
+    ).toMatchObject({
+      "claude-sonnet-5": {
+        model: "deepseek-v4-pro",
+        labelOverride: "Claude Sonnet",
       },
-    );
+      "claude-opus-5": {
+        model: "gpt-5.4",
+        labelOverride: "Claude Opus",
+      },
+      "claude-fable-5": {
+        model: "deepseek-v4-pro",
+        labelOverride: "Claude Fable",
+      },
+      "claude-haiku-4-5": {
+        model: "deepseek-v4-flash",
+        labelOverride: "Claude Haiku",
+      },
+    });
 
     // 取消勾选后恢复跟随实际请求模型且重新可编辑
     fireEvent.click(nativeToggle);
