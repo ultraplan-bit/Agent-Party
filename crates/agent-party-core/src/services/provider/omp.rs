@@ -158,7 +158,7 @@ mod tests {
         Provider::with_id(
             "agent-party-test".into(),
             "Test".into(),
-            json!({"baseUrl":"https://example.com/v1","apiKey":"!literal credential","api":"openai-completions","models":[{"id":"a"}]}),
+            json!({"baseUrl":"https://example.com/v1","apiKey":"literal credential","api":"openai-completions","models":[{"id":"a"}]}),
             None,
         )
     }

@@ -94,7 +94,7 @@ fn malformed_native_opencode_provider_allows_legacy_import_update_and_sync() {
         json!({"models": {"m": {"variants": {}}}}),
         json!({"settings": {"timeout": "1000"}}),
         json!({"models": {"m": {"limit": {"input": "1000"}}}}),
-        json!({"models": {"m": {"capabilities": {"tools": true}}}}),
+        json!({"models": {"m": {"capabilities": {"tools": "true"}}}}),
     ] {
         for existing in [false, true] {
             with_test_home(|state, _| {
@@ -180,8 +180,8 @@ fn invalid_native_opencode_edit_is_rejected_before_saving() {
             .get_provider_by_id("native", &AppType::OpenCode)
             .unwrap()
             .unwrap();
-        // OpenCode requires tools, input and output together.
-        edited.settings_config = json!({"settings": {"baseURL": "https://b.example"}, "models": {"m": {"capabilities": {"tools": true}}}});
+        // OpenCode accepts partial capabilities, but a known field still has to match its type.
+        edited.settings_config = json!({"settings": {"baseURL": "https://b.example"}, "models": {"m": {"capabilities": {"tools": "true"}}}});
 
         let err = ProviderService::update(state, AppType::OpenCode, None, edited.clone())
             .unwrap_err()
