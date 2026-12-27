@@ -193,6 +193,91 @@ fn kimi_model_validation() {
 }
 
 #[test]
+fn kimi_current_provider_and_model_fields_validate_and_round_trip() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let mut config = node();
+    config["provider"]
+        .as_object_mut()
+        .unwrap()
+        .remove("api_key");
+    config["provider"]["api_key_env"] = json!("ACME_OPENAI_KEY");
+    config["provider"]["env"] = json!({
+        "OPENAI_BASE_URL": "https://fallback.example/v1",
+        "ORGANIZATION": "acme"
+    });
+    config["models"]["test/model.v1"] = json!({
+        "model": "model.v1",
+        "max_context_size": 128000,
+        "max_input_size": 120000,
+        "max_output_size": 8192,
+        "support_efforts": ["low", "high"],
+        "default_effort": "high",
+        "off_effort": "none",
+        "reasoning_key": "reasoning_content",
+        "overrides": {
+            "max_input_size": 64000,
+            "capabilities": ["thinking", "audio_in"],
+            "future_native_field": {"keep": true}
+        }
+    });
+    validate_provider("test", &config).unwrap();
+    update(&path, "test", Some(config.clone()), true).unwrap();
+    let saved = read(&path).unwrap();
+    assert_eq!(saved["providers"]["test"]["api_key_env"], "ACME_OPENAI_KEY");
+    assert_eq!(saved["providers"]["test"]["env"]["ORGANIZATION"], "acme");
+    assert_eq!(saved["models"]["test/model.v1"]["max_input_size"], 120000);
+    assert_eq!(
+        saved["models"]["test/model.v1"]["reasoning_key"],
+        "reasoning_content"
+    );
+    assert_eq!(
+        saved["models"]["test/model.v1"]["overrides"]["future_native_field"]["keep"],
+        true
+    );
+
+    config["provider"]["api_key"] = json!("literal-key");
+    assert!(validate_provider("test", &config).is_err());
+    config["provider"]
+        .as_object_mut()
+        .unwrap()
+        .remove("api_key");
+    config["models"]["test/model.v1"]["adaptive_thinking"] = json!(false);
+    assert!(validate_provider("test", &config).is_err());
+    config["models"]["test/model.v1"]
+        .as_object_mut()
+        .unwrap()
+        .remove("adaptive_thinking");
+    config["models"]["test/model.v1"]["overrides"]["provider"] = json!("other");
+    assert!(validate_provider("test", &config).is_err());
+    config["models"]["test/model.v1"]["overrides"] = json!({"max_output_size": 0});
+    assert!(validate_provider("test", &config).is_err());
+    config["models"]["test/model.v1"]["overrides"] = json!({"adaptive_thinking": "true"});
+    assert!(validate_provider("test", &config).is_err());
+}
+
+#[test]
+fn kimi_provider_env_fallback_and_vertex_adc_are_valid_credentials() {
+    let mut config = node();
+    config["provider"]
+        .as_object_mut()
+        .unwrap()
+        .remove("api_key");
+    config["provider"]["env"] = json!({"OPENAI_API_KEY": "from-config-env"});
+    validate_provider("test", &config).unwrap();
+
+    config["provider"]["env"] = json!({
+        "GOOGLE_CLOUD_PROJECT": "project-id",
+        "GOOGLE_CLOUD_LOCATION": "us-central1"
+    });
+    config["provider"]["type"] = json!("vertexai");
+    validate_provider("test", &config).unwrap();
+
+    config["provider"]["env"] = json!({"GOOGLE_CLOUD_PROJECT": 42});
+    assert!(validate_provider("test", &config).is_err());
+}
+
+#[test]
 fn kimi_native_capabilities_survive_unrelated_provider_edits() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.toml");

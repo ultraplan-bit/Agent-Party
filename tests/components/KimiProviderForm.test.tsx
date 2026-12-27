@@ -93,6 +93,134 @@ function setup(
 }
 
 describe("KimiProviderForm", () => {
+  it("uses an API-key environment reference without exposing a fetch-key field", async () => {
+    const nativeConfig = {
+      provider: {
+        type: "openai",
+        base_url: "https://api.example.com/v1",
+        api_key: "sk-before",
+      },
+      models: {
+        "managed:kimi-code/model": {
+          provider: "managed:kimi-code",
+          model: "model",
+          max_context_size: 128000,
+        },
+      },
+    };
+    const submit = setup(vi.fn(), undefined, nativeConfig);
+    fireEvent.change(screen.getByLabelText("kimi.apiKeyEnv"), {
+      target: { value: "ACME_OPENAI_KEY" },
+    });
+    expect(
+      screen.getByText("kimi.fetchModelsUnavailableWithEnvKey"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "providerForm.fetchModels" }),
+    ).not.toBeInTheDocument();
+
+    const saved = await (async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(submit).toHaveBeenCalledOnce());
+      return JSON.parse(submit.mock.calls[0][0].settingsConfig);
+    })();
+    expect(saved.provider.api_key_env).toBe("ACME_OPENAI_KEY");
+    expect(saved.provider).not.toHaveProperty("api_key");
+  });
+
+  it("edits per-model limits, effort fields and unknown-preserving overrides", async () => {
+    const nativeConfig = {
+      provider: {
+        type: "openai",
+        base_url: "https://api.example.com/v1",
+        api_key: "sk-test",
+      },
+      models: {
+        "managed:kimi-code/model": {
+          provider: "managed:kimi-code",
+          model: "model",
+          max_context_size: 128000,
+        },
+      },
+    };
+    const submit = setup(vi.fn(), undefined, nativeConfig);
+    expandModels();
+    fireEvent.change(screen.getByLabelText("kimi.max_input_size"), {
+      target: { value: "120000" },
+    });
+    fireEvent.change(screen.getByLabelText("kimi.supportEfforts"), {
+      target: { value: "low, high" },
+    });
+    fireEvent.change(screen.getByLabelText("kimi.defaultEffort"), {
+      target: { value: "high" },
+    });
+    fireEvent.change(screen.getByLabelText("kimi.offEffort"), {
+      target: { value: "none" },
+    });
+    fireEvent.change(screen.getByLabelText("kimi.reasoningKey"), {
+      target: { value: "reasoning_content" },
+    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "kimi.modelOverrides" }),
+      {
+        target: {
+          value: JSON.stringify({
+            max_input_size: 64000,
+            future_native_field: { keep: true },
+          }),
+        },
+      },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledOnce());
+    const saved = JSON.parse(submit.mock.calls[0][0].settingsConfig);
+    expect(saved.models["managed:kimi-code/model"]).toMatchObject({
+      max_input_size: 120000,
+      support_efforts: ["low", "high"],
+      default_effort: "high",
+      off_effort: "none",
+      reasoning_key: "reasoning_content",
+      overrides: {
+        max_input_size: 64000,
+        future_native_field: { keep: true },
+      },
+    });
+  });
+
+  it("edits Anthropic output limits and adaptive thinking", async () => {
+    const anthropicConfig = {
+      provider: {
+        type: "anthropic",
+        base_url: "https://api.anthropic.com",
+        api_key: "sk-test",
+      },
+      models: {
+        "managed:kimi-code/model": {
+          provider: "managed:kimi-code",
+          model: "claude-4-7",
+          max_context_size: 200000,
+        },
+      },
+    };
+    const submit = setup(vi.fn(), undefined, anthropicConfig);
+    expandModels();
+    fireEvent.change(screen.getByLabelText("kimi.max_output_size"), {
+      target: { value: "32000" },
+    });
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("combobox", { name: "kimi.adaptiveThinking" }),
+    );
+    await user.click(screen.getByRole("option", { name: "common.disabled" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledOnce());
+    expect(
+      JSON.parse(submit.mock.calls[0][0].settingsConfig).models[
+        "managed:kimi-code/model"
+      ],
+    ).toMatchObject({ max_output_size: 32000, adaptive_thinking: false });
+  });
+
   it("reuses another Agent connection after applying the matching preset", async () => {
     const target = kimiProviderPresets.find(
       (preset) =>

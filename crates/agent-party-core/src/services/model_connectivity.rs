@@ -788,15 +788,18 @@ fn extract_provider_connection(
                     "Could not extract base URL from Grok Build provider settings",
                 ));
             }
-            let api_format = provider
-                .meta
+            let api_format = parsed
                 .as_ref()
-                .and_then(|m| m.api_format.as_deref())
-                .or_else(|| parsed.as_ref().map(|c| c.api_backend.as_str()))
+                .map(|config| config.api_backend.as_str())
+                .or_else(|| provider.meta.as_ref().and_then(|m| m.api_format.as_deref()))
                 .unwrap_or(crate::grok_config::DEFAULT_API_BACKEND);
-            let protocol = if api_format.eq_ignore_ascii_case("anthropic") {
+            let protocol = if api_format.eq_ignore_ascii_case("messages")
+                || api_format.eq_ignore_ascii_case("anthropic")
+            {
                 ModelConnectivityProtocol::Anthropic
-            } else if crate::codex_config::is_chat_wire_api(api_format) {
+            } else if api_format.eq_ignore_ascii_case("chat_completions")
+                || crate::codex_config::is_chat_wire_api(api_format)
+            {
                 ModelConnectivityProtocol::OpenAiChat
             } else {
                 ModelConnectivityProtocol::OpenAiResponses

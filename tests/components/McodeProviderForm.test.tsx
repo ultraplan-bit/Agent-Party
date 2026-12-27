@@ -64,6 +64,55 @@ const original = {
 };
 
 describe("McodeProviderForm", () => {
+  it("shows and saves the optional DSH request image byte target only for DSH", async () => {
+    const submit = vi.fn();
+    const settingsConfig = {
+      kind: "custom",
+      enabled: true,
+      api: "openai-completions",
+      options: {
+        baseURL: "https://api.example.test/v1",
+        apiKey: "test-key",
+      },
+      models: { model: { name: "Model" } },
+    };
+    const { unmount } = render(
+      <McodeProviderForm
+        appId="dsh"
+        providerId="gateway"
+        initialData={{ name: "Gateway", settingsConfig }}
+        submitLabel="Save"
+        onSubmit={submit}
+        onCancel={() => {}}
+      />,
+    );
+
+    const input = document.getElementById("dsh-request-image-max-bytes")!;
+    fireEvent.change(input, { target: { value: "786432" } });
+    fireEvent.blur(input);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledOnce());
+
+    expect(
+      JSON.parse(submit.mock.calls[0][0].settingsConfig).requestImageMaxBytes,
+    ).toBe(786432);
+
+    unmount();
+    render(
+      <McodeProviderForm
+        appId="mcode"
+        providerId="gateway"
+        initialData={{ name: "Gateway", settingsConfig }}
+        submitLabel="Save"
+        onSubmit={vi.fn()}
+        onCancel={() => {}}
+      />,
+    );
+    expect(
+      document.getElementById("dsh-request-image-max-bytes"),
+    ).not.toBeInTheDocument();
+  });
+
   it.each(["mcode", "dsh"] as const)(
     "%s reuses another Agent connection after applying the matching preset",
     async (appId) => {

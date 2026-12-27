@@ -8,7 +8,10 @@ import { Switch } from "@/components/ui/switch";
 import { HelpTip } from "@/components/ui/help-tip";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { cn } from "@/lib/utils";
-import { KIMI_CAPABILITIES } from "@/config/kimiProviderPresets";
+import {
+  KIMI_CAPABILITIES,
+  kimiModelOverridesSchema,
+} from "@/config/kimiProviderPresets";
 import { kimiPresetModelSources } from "@/config/presetModelMetadata";
 import { REQUIRED_LABEL } from "../BasicFormFields";
 import {
@@ -21,6 +24,14 @@ import {
   formatTokenCountShort,
 } from "../shared";
 import { FetchedModelPicker } from "../FetchedModelPicker";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { KimiJsonObjectField } from "./KimiJsonObjectField";
 import {
   PLACEHOLDER_CONTEXT_SIZE,
   CAPABILITIES_WITH_HELP,
@@ -45,6 +56,7 @@ export function KimiModelList({
     | "fillModelMetadataFor"
     | "handleApplyFetchedModels"
     | "updateModel"
+    | "setFieldError"
   >;
 }) {
   const { t } = useTranslation();
@@ -63,6 +75,7 @@ export function KimiModelList({
     fillModelMetadataFor,
     handleApplyFetchedModels,
     updateModel,
+    setFieldError,
   } = draft;
   return (
     <FormSectionCard
@@ -76,16 +89,22 @@ export function KimiModelList({
       }
       actions={
         <>
-          <FetchedModelPicker
-            models={fetchedModels}
-            configuredModelIds={Object.values(config.models).map(
-              (model) => model.model,
-            )}
-            onApply={handleApplyFetchedModels}
-            onFetch={handleFetchModels}
-            isFetching={isFetchingModels}
-            metadataSource={{ baseUrl, presets: kimiPresetModelSources }}
-          />
+          {config.provider.api_key_env ? (
+            <p className="max-w-56 text-right text-xs text-fg-2">
+              {t("kimi.fetchModelsUnavailableWithEnvKey")}
+            </p>
+          ) : (
+            <FetchedModelPicker
+              models={fetchedModels}
+              configuredModelIds={Object.values(config.models).map(
+                (model) => model.model,
+              )}
+              onApply={handleApplyFetchedModels}
+              onFetch={handleFetchModels}
+              isFetching={isFetchingModels}
+              metadataSource={{ baseUrl, presets: kimiPresetModelSources }}
+            />
+          )}
           <Button
             type="button"
             variant="outline"
@@ -200,6 +219,7 @@ export function KimiModelList({
                         const models = { ...config.models };
                         delete models[key];
                         placeholderContextKeys.current.delete(key);
+                        setFieldError(`${key}.overrides`, false);
                         setExpandedModels((current) => {
                           const next = new Set(current);
                           next.delete(key);
@@ -304,6 +324,149 @@ export function KimiModelList({
                         contextWindow={model.max_context_size}
                       />
                     </div>
+                    {(config.provider.type === "anthropic"
+                      ? (["max_input_size", "max_output_size"] as const)
+                      : (["max_input_size"] as const)
+                    ).map((field) => (
+                      <div key={field} className="space-y-2">
+                        <Label htmlFor={`kimi-${field}-${key}`}>
+                          {t(`kimi.${field}`)}
+                        </Label>
+                        <Input
+                          id={`kimi-${field}-${key}`}
+                          type="number"
+                          min={1}
+                          step={1}
+                          value={model[field] ?? ""}
+                          onChange={(event) =>
+                            updateModel(key, {
+                              [field]:
+                                event.target.value === ""
+                                  ? undefined
+                                  : Number(event.target.value),
+                            })
+                          }
+                        />
+                      </div>
+                    ))}
+                    <div className="space-y-2 sm:col-span-2">
+                      <Label htmlFor={`kimi-support-efforts-${key}`}>
+                        {t("kimi.supportEfforts")}
+                      </Label>
+                      <Input
+                        id={`kimi-support-efforts-${key}`}
+                        value={model.support_efforts?.join(", ") ?? ""}
+                        placeholder="low, medium, high"
+                        onChange={(event) => {
+                          const values = event.target.value
+                            .split(",")
+                            .map((effort) => effort.trim())
+                            .filter(Boolean);
+                          updateModel(key, {
+                            support_efforts: values.length ? values : undefined,
+                          });
+                        }}
+                      />
+                      <p className="text-xs text-fg-2">
+                        {t("kimi.supportEffortsHint")}
+                      </p>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor={`kimi-default-effort-${key}`}>
+                        {t("kimi.defaultEffort")}
+                      </Label>
+                      <Input
+                        id={`kimi-default-effort-${key}`}
+                        value={model.default_effort ?? ""}
+                        onChange={(event) =>
+                          updateModel(key, {
+                            default_effort: event.target.value || undefined,
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor={`kimi-off-effort-${key}`}>
+                        {t("kimi.offEffort")}
+                      </Label>
+                      <Input
+                        id={`kimi-off-effort-${key}`}
+                        value={model.off_effort ?? ""}
+                        onChange={(event) =>
+                          updateModel(key, {
+                            off_effort: event.target.value || undefined,
+                          })
+                        }
+                      />
+                    </div>
+                    {config.provider.type === "openai" && (
+                      <div className="space-y-2 sm:col-span-2">
+                        <Label htmlFor={`kimi-reasoning-key-${key}`}>
+                          {t("kimi.reasoningKey")}
+                        </Label>
+                        <Input
+                          id={`kimi-reasoning-key-${key}`}
+                          value={model.reasoning_key ?? ""}
+                          onChange={(event) =>
+                            updateModel(key, {
+                              reasoning_key: event.target.value || undefined,
+                            })
+                          }
+                          placeholder="reasoning_content"
+                        />
+                      </div>
+                    )}
+                    {config.provider.type === "anthropic" && (
+                      <div className="space-y-2 sm:col-span-2">
+                        <Label htmlFor={`kimi-adaptive-thinking-${key}`}>
+                          {t("kimi.adaptiveThinking")}
+                        </Label>
+                        <Select
+                          value={
+                            model.adaptive_thinking === undefined
+                              ? "auto"
+                              : String(model.adaptive_thinking)
+                          }
+                          onValueChange={(value) =>
+                            updateModel(key, {
+                              adaptive_thinking:
+                                value === "auto" ? undefined : value === "true",
+                            })
+                          }
+                        >
+                          <SelectTrigger
+                            id={`kimi-adaptive-thinking-${key}`}
+                            className="w-full"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="auto">
+                              {t("kimi.adaptiveThinkingAuto")}
+                            </SelectItem>
+                            <SelectItem value="true">
+                              {t("common.enabled")}
+                            </SelectItem>
+                            <SelectItem value="false">
+                              {t("common.disabled")}
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+                    <KimiJsonObjectField
+                      id={`kimi-model-overrides-${key}`}
+                      label={t("kimi.modelOverrides")}
+                      hint={t("kimi.modelOverridesHint")}
+                      value={model.overrides}
+                      onChange={(overrides) => updateModel(key, { overrides })}
+                      onValidationChange={(invalid) =>
+                        setFieldError(`${key}.overrides`, invalid)
+                      }
+                      validate={(value) =>
+                        kimiModelOverridesSchema.safeParse(value).success
+                      }
+                    />
                   </div>
                 )}
               </div>

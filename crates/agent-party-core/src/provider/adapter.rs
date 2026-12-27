@@ -1012,7 +1012,9 @@ fn codex_wire_api(protocol: ProviderProtocol) -> &'static str {
 
 fn grok_api_backend(protocol: ProviderProtocol) -> &'static str {
     match protocol {
-        ProviderProtocol::OpenAiChat => "chat",
+        ProviderProtocol::OpenAiChat => "chat_completions",
+        ProviderProtocol::Anthropic => "messages",
+        ProviderProtocol::OpenAiResponses => "responses",
         _ => crate::grok_config::DEFAULT_API_BACKEND,
     }
 }

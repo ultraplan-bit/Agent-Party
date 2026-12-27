@@ -10,6 +10,7 @@ import JsonEditor from "@/components/JsonEditor";
 import type { ProviderEditorInactiveField } from "@/lib/api/providers";
 import { InactiveFieldsPanel } from "./InactiveFieldsPanel";
 import { CodexContextWindowFields } from "./CodexContextWindowFields";
+import { CodexProviderAdvancedFields } from "./codex/CodexProviderAdvancedFields";
 import {
   isCodexRemoteCompactionEnabled,
   setCodexRemoteCompaction,
@@ -209,10 +210,16 @@ export const CodexConfigSection: React.FC<CodexConfigSectionProps> = ({
       </p>
 
       {context !== "profile" && (
-        <CodexContextWindowFields
-          value={localValue}
-          onChange={handleLocalChange}
-        />
+        <>
+          <CodexContextWindowFields
+            value={localValue}
+            onChange={handleLocalChange}
+          />
+          <CodexProviderAdvancedFields
+            configText={localValue}
+            onConfigChange={handleLocalChange}
+          />
+        </>
       )}
 
       <JsonEditor

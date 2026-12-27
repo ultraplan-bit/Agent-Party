@@ -171,7 +171,56 @@ pub fn validate_provider(id: &str, config: &Value) -> Result<(), AppError> {
             "Enter a valid Kimi Code endpoint URL".into(),
         ));
     }
+    if provider
+        .get("api_key")
+        .is_some_and(|api_key| !api_key.is_string())
+    {
+        return Err(AppError::InvalidInput(
+            "Kimi Code provider api_key must be a string".into(),
+        ));
+    }
+    if provider
+        .get("api_key_env")
+        .is_some_and(|value| value.as_str().is_none_or(|name| name.trim().is_empty()))
+    {
+        return Err(AppError::InvalidInput(
+            "Kimi Code provider api_key_env must be a non-empty variable name".into(),
+        ));
+    }
+    if provider.get("env").is_some_and(|value| {
+        value
+            .as_object()
+            .is_none_or(|env| env.values().any(|value| !value.is_string()))
+    }) {
+        return Err(AppError::InvalidInput(
+            "Kimi Code provider env must be a table of strings".into(),
+        ));
+    }
     // Kimi refreshes native OAuth credentials; references must survive provider edits.
+    let provider_type = provider
+        .get("type")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let env = provider.get("env").and_then(Value::as_object);
+    let env_api_key = match provider_type {
+        "kimi" => env.and_then(|env| env.get("KIMI_API_KEY")),
+        "openai" | "openai_responses" => env.and_then(|env| env.get("OPENAI_API_KEY")),
+        "anthropic" => env.and_then(|env| env.get("ANTHROPIC_API_KEY")),
+        "google-genai" => env.and_then(|env| env.get("GOOGLE_API_KEY")),
+        _ => None,
+    }
+    .and_then(Value::as_str)
+    .is_some_and(|value| !value.trim().is_empty());
+    let vertex_adc_ready = provider_type == "vertexai"
+        && env.is_some_and(|env| {
+            env.get("GOOGLE_CLOUD_PROJECT")
+                .and_then(Value::as_str)
+                .is_some_and(|value| !value.trim().is_empty())
+                && env
+                    .get("GOOGLE_CLOUD_LOCATION")
+                    .and_then(Value::as_str)
+                    .is_some_and(|value| !value.trim().is_empty())
+        });
     if provider
         .get("api_key")
         .and_then(Value::as_str)
@@ -184,35 +233,15 @@ pub fn validate_provider(id: &str, config: &Value) -> Result<(), AppError> {
             .get("api_key_env")
             .and_then(Value::as_str)
             .is_none_or(|value| value.trim().is_empty())
-        && provider
-            .get("env")
-            .and_then(Value::as_object)
-            .is_none_or(|env| {
-                ![
-                    "KIMI_API_KEY",
-                    "ANTHROPIC_API_KEY",
-                    "OPENAI_API_KEY",
-                    "GOOGLE_API_KEY",
-                    "VERTEXAI_API_KEY",
-                ]
-                .iter()
-                .any(|key| {
-                    env.get(*key)
-                        .and_then(Value::as_str)
-                        .is_some_and(|value| !value.trim().is_empty())
-                })
-            })
+        && !env_api_key
+        && !vertex_adc_ready
     {
         return Err(AppError::InvalidInput(
             "Enter an API key or keep the existing Kimi OAuth reference".into(),
         ));
     }
     if provider.get("api_key_env").is_some()
-        && (provider.get("oauth").is_some()
-            || provider
-                .get("api_key")
-                .and_then(Value::as_str)
-                .is_some_and(|key| !key.is_empty()))
+        && (provider.get("oauth").is_some() || provider.get("api_key").is_some())
     {
         return Err(AppError::InvalidInput(
             "api_key_env cannot be combined with api_key or OAuth".into(),
@@ -251,6 +280,97 @@ pub fn validate_provider(id: &str, config: &Value) -> Result<(), AppError> {
                 ));
             }
         }
+        validate_model_fields(model, &format!("model {key}"), provider_type)?;
+        if let Some(overrides) = model.get("overrides") {
+            let overrides = overrides.as_object().ok_or_else(|| {
+                AppError::InvalidInput("Kimi Code model overrides must be a table".into())
+            })?;
+            for forbidden in [
+                "provider", "model", "protocol", "beta_api", "base_url", "upgrade",
+            ] {
+                if overrides.contains_key(forbidden) {
+                    return Err(AppError::InvalidInput(format!(
+                        "Kimi Code model overrides cannot change {forbidden}"
+                    )));
+                }
+            }
+            validate_model_fields(
+                &Value::Object(overrides.clone()),
+                &format!("model {key} overrides"),
+                provider_type,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_model_fields(model: &Value, label: &str, provider_type: &str) -> Result<(), AppError> {
+    let model = model
+        .as_object()
+        .ok_or_else(|| AppError::InvalidInput(format!("Kimi Code {label} must be a table")))?;
+    for key in ["max_context_size", "max_input_size", "max_output_size"] {
+        if model.get(key).is_some_and(|value| {
+            value
+                .as_u64()
+                .is_none_or(|size| size == 0 || size > i64::MAX as u64)
+        }) {
+            return Err(AppError::InvalidInput(format!(
+                "Kimi Code {label} {key} must be a positive integer"
+            )));
+        }
+    }
+    for key in [
+        "display_name",
+        "default_effort",
+        "off_effort",
+        "reasoning_key",
+        "base_url",
+    ] {
+        if model.get(key).is_some_and(|value| !value.is_string()) {
+            return Err(AppError::InvalidInput(format!(
+                "Kimi Code {label} {key} must be a string"
+            )));
+        }
+    }
+    if model.get("support_efforts").is_some_and(|value| {
+        value
+            .as_array()
+            .is_none_or(|items| items.iter().any(|item| !item.is_string()))
+    }) {
+        return Err(AppError::InvalidInput(format!(
+            "Kimi Code {label} support_efforts must be an array of strings"
+        )));
+    }
+    if let (Some(default_effort), Some(supported)) = (
+        model.get("default_effort").and_then(Value::as_str),
+        model.get("support_efforts").and_then(Value::as_array),
+    ) {
+        if !supported
+            .iter()
+            .any(|effort| effort.as_str() == Some(default_effort))
+        {
+            return Err(AppError::InvalidInput(format!(
+                "Kimi Code {label} default_effort must be included in support_efforts"
+            )));
+        }
+    }
+    if model
+        .get("adaptive_thinking")
+        .is_some_and(|value| !value.is_boolean())
+    {
+        return Err(AppError::InvalidInput(format!(
+            "Kimi Code {label} adaptive_thinking must be a boolean"
+        )));
+    }
+    if model.contains_key("reasoning_key") && provider_type != "openai" {
+        return Err(AppError::InvalidInput(format!(
+            "Kimi Code {label} reasoning_key is only supported by the openai provider"
+        )));
+    }
+    if model.contains_key("adaptive_thinking") && provider_type != "anthropic" {
+        return Err(AppError::InvalidInput(format!(
+            "Kimi Code {label} adaptive_thinking is only supported by the anthropic provider"
+        )));
     }
     Ok(())
 }

@@ -5,6 +5,7 @@ import type { SettingsFormState } from "@/hooks/useSettings";
 import { SettingsSwitchRow } from "@/components/settings/SettingsLayout";
 import { settingsApi } from "@/lib/api";
 import { formatBytes } from "@/components/settings/BackupStorageSection";
+import { CodexGlobalSettingsPanel } from "@/components/settings/CodexGlobalSettings";
 
 interface CodexAuthSettingsProps {
   settings: SettingsFormState;
@@ -67,6 +68,7 @@ export function CodexAuthSettings({
   // 经典子 agent 开关在 Codex 聚合页签的「聚合设置」里。
   return (
     <>
+      <CodexGlobalSettingsPanel codexConfigDir={codexConfigDir} />
       <SettingsSwitchRow
         label={t("settings.preserveCodexOfficialAuthOnSwitch")}
         help={{

@@ -213,3 +213,43 @@ fn provider_write_accepts_non_ascii_comment_at_end_of_file() {
         assert!(read_openclaw_config().is_ok());
     });
 }
+
+#[test]
+#[serial]
+fn typed_provider_roundtrip_preserves_optional_native_fields() {
+    let source = "{ models: { mode: 'merge', providers: {} } }";
+    let expected = json!({
+        "baseUrl": "https://api.example.test/v1",
+        "apiKey": "test-key",
+        "api": "openai-completions",
+        "authHeader": true,
+        "headers": {
+            "X-Title": "Agent Party",
+            "User-Agent": "custom-agent"
+        },
+        "models": [{
+            "id": "model-id",
+            "name": "Model name",
+            "alias": "Short name",
+            "contextWindow": 128000,
+            "compat": {
+                "maxTokensField": "max_completion_tokens",
+                "supportsTools": true,
+                "supportedReasoningEfforts": ["low", "high"]
+            }
+        }]
+    });
+
+    with_test_paths(source, |_| {
+        let typed: OpenClawProviderConfig =
+            serde_json::from_value(expected.clone()).expect("typed provider should parse");
+        set_typed_provider("example", &typed).expect("provider should save");
+
+        assert_eq!(get_provider("example").unwrap(), Some(expected.clone()));
+        let loaded = get_typed_providers().unwrap();
+        assert_eq!(
+            serde_json::to_value(loaded.get("example").expect("provider should load")).unwrap(),
+            expected
+        );
+    });
+}

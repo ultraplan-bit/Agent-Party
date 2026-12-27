@@ -55,7 +55,6 @@ import {
 } from "@/utils/codexConfigUtils";
 import {
   buildGrokBuildConfig,
-  GROK_BUILD_DEFAULT_API_BACKEND,
   parseGrokBuildConfig,
   updateGrokBuildConfig,
   validateGrokBuildConfig,
@@ -64,6 +63,7 @@ import { resolveProviderIcon } from "@/utils/providerIcon";
 import { useDraftEditorProjection } from "./hooks/useDraftEditorProjection";
 import { GROKBUILD_OFFICIAL_PROVIDER_ID } from "@/utils/providerCapabilities";
 import type { SmartFillPayload } from "./presetStep";
+import { GrokBuildNativeFields } from "./grok/GrokBuildNativeFields";
 
 type GrokBuildProviderFormProps = Omit<ProviderFormProps, "appId">;
 
@@ -79,6 +79,18 @@ const grokPresetEntries: Array<{
     preset,
   })),
 ];
+
+const apiFormatForBackend = (apiBackend: string): CodexApiFormat => {
+  if (apiBackend === "messages") return "anthropic";
+  if (apiBackend === "responses") return "openai_responses";
+  return "openai_chat";
+};
+
+const apiBackendForFormat = (apiFormat: CodexApiFormat) => {
+  if (apiFormat === "anthropic") return "messages" as const;
+  if (apiFormat === "openai_responses") return "responses" as const;
+  return "chat_completions" as const;
+};
 
 export function GrokBuildProviderForm({
   providerId,
@@ -141,8 +153,9 @@ export function GrokBuildProviderForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [apiFormat, setApiFormat] = useState<CodexApiFormat>(
-    (initialData?.meta?.apiFormat as CodexApiFormat | undefined) ??
-      "openai_responses",
+    codexApiFormatFromWireApi(initialConfig.apiBackend) ??
+      (initialData?.meta?.apiFormat as CodexApiFormat | undefined) ??
+      "openai_chat",
   );
   const [anthropicAuthField, setAnthropicAuthField] =
     useState<ClaudeApiKeyField>(
@@ -248,6 +261,7 @@ export function GrokBuildProviderForm({
     overrides: Partial<ReturnType<typeof parseGrokBuildConfig>>,
   ) => {
     const next = {
+      ...parseGrokBuildConfig(rawConfig, initialConfig.name),
       model: profile,
       upstreamModel,
       baseUrl,
@@ -255,7 +269,6 @@ export function GrokBuildProviderForm({
       apiKey,
       contextWindow: Number.parseInt(contextWindow, 10),
       ...overrides,
-      apiBackend: GROK_BUILD_DEFAULT_API_BACKEND,
     };
     setRawConfig((current) => updateGrokBuildConfig(current, next));
   };
@@ -296,7 +309,8 @@ export function GrokBuildProviderForm({
     const presetApiFormat =
       preset.apiFormat ??
       codexApiFormatFromWireApi(extractCodexWireApi(preset.config)) ??
-      "openai_responses";
+      "openai_chat";
+    const presetApiBackend = apiBackendForFormat(presetApiFormat);
     const presetApiKey =
       "auth" in preset && typeof preset.auth?.OPENAI_API_KEY === "string"
         ? preset.auth.OPENAI_API_KEY
@@ -319,7 +333,7 @@ export function GrokBuildProviderForm({
       baseUrl: presetBaseUrl,
       name: presetName,
       apiKey: presetApiKey,
-      apiBackend: GROK_BUILD_DEFAULT_API_BACKEND,
+      apiBackend: presetApiBackend,
       contextWindow: Number.parseInt(contextWindow, 10),
     });
     setRawConfig(presetConfig);
@@ -335,6 +349,7 @@ export function GrokBuildProviderForm({
     setBaseUrl(parsed.baseUrl);
     setApiKey(parsed.apiKey);
     setContextWindow(String(parsed.contextWindow));
+    setApiFormat(apiFormatForBackend(parsed.apiBackend));
     if (parsed.name) form.setValue("name", parsed.name);
   };
 
@@ -383,11 +398,14 @@ export function GrokBuildProviderForm({
     }
 
     const parsedContextWindow = Number.parseInt(contextWindow, 10);
-    const envKey = parseGrokBuildConfig(rawConfig).envKey?.trim();
+    const envKey = parseGrokBuildConfig(rawConfig).envKey;
+    const hasEnvKey = Array.isArray(envKey)
+      ? envKey.some((key) => key.trim())
+      : Boolean(envKey?.trim());
     if (
       !name ||
       !baseUrl.trim() ||
-      (!apiKey.trim() && !envKey) ||
+      (!apiKey.trim() && !hasEnvKey) ||
       !profile.trim()
     ) {
       toast.error(
@@ -407,12 +425,13 @@ export function GrokBuildProviderForm({
     }
 
     const finalConfig = updateGrokBuildConfig(rawConfig, {
+      ...parseGrokBuildConfig(rawConfig, name),
       model: profile,
       upstreamModel,
       baseUrl,
       name,
       apiKey,
-      apiBackend: GROK_BUILD_DEFAULT_API_BACKEND,
+      apiBackend: apiBackendForFormat(apiFormat),
       contextWindow: parsedContextWindow,
     });
     const configError = validateGrokBuildConfig(finalConfig);
@@ -517,6 +536,12 @@ export function GrokBuildProviderForm({
               appId="grokbuild"
               providerId={providerId}
               codexApiKey={apiKey}
+              hasCodexEnvKey={(() => {
+                const envKey = parseGrokBuildConfig(rawConfig).envKey;
+                return Array.isArray(envKey)
+                  ? envKey.some((key) => key.trim())
+                  : Boolean(envKey?.trim());
+              })()}
               onApiKeyChange={(value) => {
                 setApiKey(value);
                 syncStructuredConfig({ apiKey: value });
@@ -547,6 +572,9 @@ export function GrokBuildProviderForm({
               apiFormat={apiFormat}
               onApiFormatChange={(value) => {
                 setApiFormat(value);
+                syncStructuredConfig({
+                  apiBackend: apiBackendForFormat(value),
+                });
               }}
               anthropicAuthField={anthropicAuthField}
               onAnthropicAuthFieldChange={setAnthropicAuthField}
@@ -597,6 +625,14 @@ export function GrokBuildProviderForm({
                 }}
               />
             </FormItem>
+
+            <GrokBuildNativeFields
+              configText={rawConfig}
+              onConfigChange={setRawConfig}
+              onApiBackendChange={(apiBackend) =>
+                setApiFormat(apiFormatForBackend(apiBackend))
+              }
+            />
 
             <InlineModelConnectivityTest
               target={{

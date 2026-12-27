@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,6 +7,14 @@ import { HelpTip } from "@/components/ui/help-tip";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { piPresetModelSources } from "@/config/presetModelMetadata";
 import { REQUIRED_LABEL } from "../BasicFormFields";
@@ -24,8 +33,99 @@ import {
   NUMBER_FIELD_LABELS,
   MAX_TOKEN_LIMIT,
   validNumber,
+  validSystemMessage,
 } from "./copilotFormData";
 import type { CopilotProviderDraft } from "./useCopilotProviderDraft";
+
+function JsonObjectField<T extends object>({
+  id,
+  label,
+  hint,
+  value,
+  onChange,
+  validate,
+}: {
+  id: string;
+  label: string;
+  hint: string;
+  value?: T | null;
+  onChange: (value: T | undefined) => void;
+  validate?: (value: T) => boolean;
+}) {
+  const { t } = useTranslation();
+  const [text, setText] = useState(() =>
+    value ? JSON.stringify(value, null, 2) : "",
+  );
+  const [hasError, setHasError] = useState(false);
+  const valueRef = useRef(value);
+
+  useEffect(() => {
+    if (valueRef.current === value) return;
+    valueRef.current = value;
+    let textMatchesValue = !text.trim() && !value;
+    if (!textMatchesValue && text.trim()) {
+      try {
+        textMatchesValue =
+          JSON.stringify(JSON.parse(text)) === JSON.stringify(value);
+      } catch {
+        textMatchesValue = false;
+      }
+    }
+    if (!textMatchesValue) {
+      setText(value ? JSON.stringify(value, null, 2) : "");
+      setHasError(false);
+    }
+  }, [text, value]);
+
+  const change = (nextText: string) => {
+    setText(nextText);
+    if (!nextText.trim()) {
+      setHasError(false);
+      onChange(undefined);
+      return;
+    }
+    try {
+      const parsed: unknown = JSON.parse(nextText);
+      if (
+        !parsed ||
+        typeof parsed !== "object" ||
+        Array.isArray(parsed) ||
+        (validate && !validate(parsed as T))
+      ) {
+        setHasError(true);
+        return;
+      }
+      setHasError(false);
+      onChange(parsed as T);
+    } catch {
+      setHasError(true);
+    }
+  };
+
+  return (
+    <div className="space-y-2 sm:col-span-2">
+      <div className="flex items-center gap-1">
+        <Label htmlFor={id}>{label}</Label>
+        <HelpTip title={label}>{hint}</HelpTip>
+      </div>
+      <Textarea
+        id={id}
+        value={text}
+        rows={3}
+        placeholder="{}"
+        aria-invalid={hasError || undefined}
+        onChange={(event) => change(event.target.value)}
+        className="font-mono text-xs"
+      />
+      {hasError && (
+        <p role="alert" className="text-xs text-destructive">
+          {t("copilot.form.jsonObjectInvalid")}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function CopilotModelList({
   draft,
 }: {
@@ -132,9 +232,9 @@ export function CopilotModelList({
             const ctxShort = formatTokenCountShort(
               model.maxContextWindowTokens ?? model.maxPromptTokens,
             );
-            const collapsedTags = [
-              ctxShort ? `${ctxShort} ctx` : null,
-            ].filter(Boolean);
+            const collapsedTags = [ctxShort ? `${ctxShort} ctx` : null].filter(
+              Boolean,
+            );
             return (
               <div key={key} className="space-y-2">
                 <div className="flex items-center gap-2">
@@ -283,6 +383,88 @@ export function CopilotModelList({
                         />
                       </div>
                     ))}
+                    <JsonObjectField
+                      id={`copilot-capabilities-${key}`}
+                      label={t("copilot.form.capabilities")}
+                      hint={t("copilot.form.capabilitiesHint")}
+                      value={model.capabilities}
+                      onChange={(capabilities) =>
+                        updateModel(index, { capabilities })
+                      }
+                    />
+                    <div className="space-y-2 sm:col-span-2">
+                      <Label htmlFor={`copilot-system-message-mode-${key}`}>
+                        {t("copilot.form.systemMessage")}
+                      </Label>
+                      <Select
+                        value={model.systemMessage?.mode ?? "append"}
+                        onValueChange={(mode) => {
+                          const systemMessage = {
+                            ...(model.systemMessage ?? {}),
+                            mode: mode as "append" | "replace" | "customize",
+                          };
+                          if (mode !== "customize")
+                            delete systemMessage.sections;
+                          updateModel(index, { systemMessage });
+                        }}
+                      >
+                        <SelectTrigger
+                          id={`copilot-system-message-mode-${key}`}
+                          className="w-full"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="append">
+                            {t("copilot.form.systemMessageAppend")}
+                          </SelectItem>
+                          <SelectItem value="replace">
+                            {t("copilot.form.systemMessageReplace")}
+                          </SelectItem>
+                          <SelectItem value="customize">
+                            {t("copilot.form.systemMessageCustomize")}
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Label htmlFor={`copilot-system-message-content-${key}`}>
+                        {t("copilot.form.systemMessageContent")}
+                      </Label>
+                      <Textarea
+                        id={`copilot-system-message-content-${key}`}
+                        value={model.systemMessage?.content ?? ""}
+                        onChange={(event) =>
+                          updateModel(index, {
+                            systemMessage: {
+                              ...(model.systemMessage ?? {}),
+                              content: event.target.value,
+                            },
+                          })
+                        }
+                        rows={3}
+                      />
+                    </div>
+                    {model.systemMessage?.mode === "customize" && (
+                      <JsonObjectField
+                        id={`copilot-system-message-sections-${key}`}
+                        label={t("copilot.form.systemMessageSections")}
+                        hint={t("copilot.form.systemMessageSectionsHint")}
+                        value={model.systemMessage.sections}
+                        validate={(sections) =>
+                          validSystemMessage({
+                            mode: "customize",
+                            sections,
+                          })
+                        }
+                        onChange={(sections) =>
+                          updateModel(index, {
+                            systemMessage: {
+                              ...(model.systemMessage ?? {}),
+                              sections,
+                            },
+                          })
+                        }
+                      />
+                    )}
                   </div>
                 )}
               </div>

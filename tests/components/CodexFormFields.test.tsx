@@ -122,6 +122,22 @@ describe("CodexFormFields connections layout", () => {
     expect(document.getElementById("codexAgentMaxThreads")).toBeNull();
     expect(document.getElementById("codex-upstream-format")).toBeNull();
   });
+
+  it("treats the API key as optional when env_key is configured", () => {
+    const { rerender } = render(
+      <FormShell>
+        <CodexFormFields {...baseCodexProps()} hasCodexEnvKey />
+      </FormShell>,
+    );
+    expect(document.getElementById("codexApiKey")).not.toBeRequired();
+
+    rerender(
+      <FormShell>
+        <CodexFormFields {...baseCodexProps()} hasCodexEnvKey={false} />
+      </FormShell>,
+    );
+    expect(document.getElementById("codexApiKey")).toBeRequired();
+  });
 });
 
 describe("CodexFormFields model fetch identity", () => {

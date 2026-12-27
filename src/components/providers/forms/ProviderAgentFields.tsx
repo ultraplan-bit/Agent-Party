@@ -7,6 +7,7 @@ import { OpenCodeFormFields } from "./OpenCodeFormFields";
 import { OpenClawFormFields } from "./OpenClawFormFields";
 import { HermesFormFields } from "./HermesFormFields";
 import { hasApiKeyField } from "@/utils/providerConfigUtils";
+import { readCodexProviderConfigFields } from "@/utils/codexConfigUtils";
 import { BillingMultiplierField } from "./BillingMultiplierField";
 import { ClaudeFormFields } from "./ClaudeFormFields";
 import {
@@ -110,6 +111,7 @@ interface Props extends Pick<ProviderFormProps, "appId" | "providerId"> {
   codexEditor: Pick<
     ReturnType<typeof useCodexProviderEditor>,
     | "codexApiKey"
+    | "codexConfig"
     | "codexBaseUrl"
     | "codexModel"
     | "codexSubagentModel"
@@ -266,6 +268,7 @@ export function ProviderAgentFields({
   } = claudeEditor;
   const {
     codexApiKey,
+    codexConfig,
     codexBaseUrl,
     codexModel,
     codexSubagentModel,
@@ -504,6 +507,9 @@ export function ProviderAgentFields({
           isXaiOauthAuthenticated={false}
           selectedXaiAccountId={null}
           codexApiKey={codexApiKey}
+          hasCodexEnvKey={Boolean(
+            readCodexProviderConfigFields(codexConfig).env_key,
+          )}
           onApiKeyChange={handleCodexApiKeyChange}
           category={category}
           shouldShowApiKeyLink={shouldShowCodexApiKeyLink}
@@ -676,6 +682,10 @@ export function ProviderAgentFields({
           onApiChange={openclawForm.handleOpenclawApiChange}
           models={openclawForm.openclawModels}
           onModelsChange={openclawForm.handleOpenclawModelsChange}
+          headers={openclawForm.openclawHeaders}
+          onHeadersChange={openclawForm.handleOpenclawHeadersChange}
+          authHeader={openclawForm.openclawAuthHeader}
+          onAuthHeaderChange={openclawForm.handleOpenclawAuthHeaderChange}
           userAgent={openclawForm.openclawUserAgent}
           onUserAgentChange={openclawForm.handleOpenclawUserAgentChange}
         />

@@ -36,3 +36,10 @@ export {
   setCodexAgentsMaxThreads,
   extractCodexMultiAgentV2Total,
 } from "./codex/agentsConfig";
+export {
+  readCodexProviderConfigFields,
+  setCodexProviderConfigField,
+  type CodexProviderConfigField,
+  type CodexProviderConfigFields,
+  type CodexProviderConfigFieldValue,
+} from "./codex/providerConfig";

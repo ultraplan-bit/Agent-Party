@@ -89,6 +89,9 @@ impl ProjectProfileService {
         if !project_root.is_dir() {
             return Err(AppError::InvalidInput("项目目录不可用".to_string()));
         }
+        if app == AppType::Codex {
+            super::codex_trust::require_codex_project_trust(&project_root)?;
+        }
 
         let payload: ProfilePayload = serde_json::from_str(&profile.payload)
             .map_err(|err| AppError::Config(format!("解析 Profile payload 失败: {err}")))?;

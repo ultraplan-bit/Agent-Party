@@ -21,6 +21,98 @@ const model = (name: string, id: string) => {
 };
 
 describe("kimiProviderPresets", () => {
+  it("accepts current provider credentials and model fields, preserving overrides", () => {
+    const parsed = kimiConfigSchema.parse({
+      provider: {
+        type: "openai",
+        base_url: "https://api.example.com/v1",
+        api_key_env: "ACME_OPENAI_KEY",
+        env: { OPENAI_BASE_URL: "https://fallback.example/v1" },
+      },
+      models: {
+        alias: {
+          provider: "custom",
+          model: "wire-model",
+          max_context_size: 128000,
+          max_input_size: 120000,
+          max_output_size: 8192,
+          support_efforts: ["low", "high"],
+          default_effort: "high",
+          off_effort: "none",
+          reasoning_key: "reasoning_content",
+          overrides: {
+            max_input_size: 64000,
+            capabilities: ["thinking", "audio_in"],
+            future_native_field: { keep: true },
+          },
+        },
+      },
+    });
+    expect(parsed.models.alias).toMatchObject({
+      max_input_size: 120000,
+      max_output_size: 8192,
+      support_efforts: ["low", "high"],
+      default_effort: "high",
+      off_effort: "none",
+      reasoning_key: "reasoning_content",
+      overrides: {
+        max_input_size: 64000,
+        capabilities: ["thinking", "audio_in"],
+        future_native_field: { keep: true },
+      },
+    });
+  });
+
+  it("rejects API-key env conflicts and model overrides that change routing identity", () => {
+    const base = {
+      provider: { type: "openai", api_key_env: "ACME_KEY" },
+      models: {
+        alias: { model: "wire-model", max_context_size: 128000 },
+      },
+    };
+    expect(
+      kimiConfigSchema.safeParse({
+        ...base,
+        provider: { ...base.provider, api_key: "literal" },
+      }).success,
+    ).toBe(false);
+    expect(
+      kimiConfigSchema.safeParse({
+        ...base,
+        models: {
+          alias: {
+            ...base.models.alias,
+            overrides: { provider: "other" },
+          },
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      kimiConfigSchema.safeParse({
+        provider: { type: "openai", api_key: "key" },
+        models: {
+          alias: {
+            model: "wire-model",
+            max_context_size: 128000,
+            adaptive_thinking: false,
+          },
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      kimiConfigSchema.safeParse({
+        provider: { type: "anthropic", api_key: "key" },
+        models: {
+          alias: {
+            model: "wire-model",
+            max_context_size: 128000,
+            adaptive_thinking: false,
+          },
+        },
+      }).success,
+    ).toBe(true);
+  });
+
   it("keeps Kimi API presets together without adding a dead account-login action", () => {
     const entries = kimiProviderPresets.map((preset, index) => ({
       id: String(index),

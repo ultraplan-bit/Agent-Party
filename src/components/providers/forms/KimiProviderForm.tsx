@@ -3,6 +3,7 @@ import { deepClone } from "@/utils/deepClone";
 import { Button } from "@/components/ui/button";
 import { Form, FormLabel } from "@/components/ui/form";
 import { ImeSafeInput } from "@/components/ui/ime-safe-input";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -40,6 +41,7 @@ import {
 } from "./kimi/kimiFormData";
 import { useKimiProviderDraft } from "./kimi/useKimiProviderDraft";
 import { KimiModelList } from "./kimi/KimiModelList";
+import { KimiJsonObjectField } from "./kimi/KimiJsonObjectField";
 export function KimiProviderForm({
   providerId,
   initialData,
@@ -86,6 +88,10 @@ export function KimiProviderForm({
     isOfficial,
     modelKeyPrefix,
     updateProvider,
+    baseUrl,
+    credential,
+    setFieldError,
+    clearFieldErrors,
   } = draft;
   const applyPreset = (id: string, imported?: SmartFillPayload) => {
     setPresetId(id);
@@ -155,6 +161,21 @@ export function KimiProviderForm({
                 { ...model, provider: key },
               ]),
             );
+            const provider = {
+              ...config.provider,
+              ...(config.provider.custom_headers
+                ? {
+                    custom_headers: normalizeRequestHeaders(
+                      config.provider.custom_headers,
+                    ),
+                  }
+                : {}),
+            };
+            if (!provider.base_url?.trim()) delete provider.base_url;
+            if (provider.api_key_env?.trim()) delete provider.api_key;
+            if (!provider.api_key_env?.trim()) delete provider.api_key_env;
+            if (provider.env && Object.keys(provider.env).length === 0)
+              delete provider.env;
             await onSubmit({
               ...identity,
               name: identity.name.trim(),
@@ -163,16 +184,7 @@ export function KimiProviderForm({
               presetCategory: category,
               settingsConfig: JSON.stringify({
                 ...config,
-                provider: {
-                  ...config.provider,
-                  ...(config.provider.custom_headers
-                    ? {
-                        custom_headers: normalizeRequestHeaders(
-                          config.provider.custom_headers,
-                        ),
-                      }
-                    : {}),
-                },
+                provider,
                 models,
               }),
             });
@@ -281,19 +293,50 @@ export function KimiProviderForm({
               <ApiKeySection
                 id="kimi-api-key"
                 value={config.provider.api_key ?? ""}
-                onChange={(api_key) => updateProvider({ api_key })}
+                onChange={(api_key) =>
+                  updateProvider({
+                    api_key,
+                    ...(api_key.trim() ? { api_key_env: undefined } : {}),
+                  })
+                }
                 category={category}
                 shouldShowLink={Boolean(preset?.apiKeyUrl)}
                 websiteUrl={preset?.apiKeyUrl ?? ""}
                 isPartner={preset?.isPartner}
                 partnerPromotionKey={preset?.partnerPromotionKey}
-                required={!config.provider.oauth}
+                required={
+                  !config.provider.oauth &&
+                  !config.provider.api_key_env &&
+                  !credential
+                }
               />
+              <div className="space-y-2">
+                <Label htmlFor="kimi-api-key-env">{t("kimi.apiKeyEnv")}</Label>
+                <Input
+                  id="kimi-api-key-env"
+                  value={config.provider.api_key_env ?? ""}
+                  onChange={(event) => {
+                    const api_key_env = event.target.value.trim();
+                    updateProvider({
+                      api_key_env: api_key_env || undefined,
+                      ...(api_key_env ? { api_key: undefined } : {}),
+                    });
+                  }}
+                  placeholder="OPENAI_API_KEY"
+                  autoComplete="off"
+                />
+                <p className="text-xs text-fg-2">{t("kimi.apiKeyEnvHint")}</p>
+              </div>
               <EndpointField
                 id="kimi-base-url"
                 label={t("opencode.baseUrl")}
                 value={config.provider.base_url ?? ""}
-                onChange={(base_url) => updateProvider({ base_url })}
+                onChange={(base_url) =>
+                  updateProvider({
+                    base_url,
+                    ...(base_url.trim() ? { env: undefined } : {}),
+                  })
+                }
                 placeholder="https://api.example.com/v1"
               />
               <RequestHeadersEditor
@@ -302,15 +345,30 @@ export function KimiProviderForm({
                   updateProvider({ custom_headers })
                 }
               />
+              <KimiJsonObjectField
+                id="kimi-provider-env"
+                label={t("kimi.providerEnv")}
+                hint={t("kimi.providerEnvHint")}
+                value={config.provider.env}
+                onChange={(env) => updateProvider({ env })}
+                onValidationChange={(invalid) =>
+                  setFieldError("provider.env", invalid)
+                }
+                validate={(value): value is Record<string, string> =>
+                  Object.values(value).every(
+                    (entry) => typeof entry === "string",
+                  )
+                }
+              />
             </FormSectionCard>
           )}
           <KimiModelList draft={draft} />
-          {!isOfficial && (
+          {!isOfficial && Boolean(credential) && (
             <InlineModelConnectivityTest
               target={{
                 protocol: inferModelTestProtocolFromHint(config.provider.type),
-                baseUrl: config.provider.base_url ?? "",
-                apiKey: config.provider.api_key ?? "",
+                baseUrl,
+                apiKey: credential,
                 authScheme:
                   inferModelTestProtocolFromHint(config.provider.type) ===
                   "anthropic"
@@ -344,6 +402,7 @@ export function KimiProviderForm({
             const parsed = kimiConfigFromToml(text, textKey);
             setTextError(parsed.ok ? null : parsed.error);
             if (parsed.ok) {
+              clearFieldErrors();
               const next = {
                 ...configRef.current,
                 provider: parsed.provider,

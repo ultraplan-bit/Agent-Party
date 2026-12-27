@@ -32,6 +32,10 @@ import { usePresetStep } from "../presetStep";
 import {
   PLACEHOLDER_CONTEXT_SIZE,
   MODEL_FETCH_API_FORMATS,
+  kimiBaseUrlIsValid,
+  kimiProviderBaseUrl,
+  kimiProviderCredential,
+  kimiProviderHasAuth,
 } from "./kimiFormData";
 export function useKimiProviderDraft({
   providerId,
@@ -58,6 +62,17 @@ export function useKimiProviderDraft({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, true>>({});
+  const setFieldError = (key: string, invalid: boolean) =>
+    setFieldErrors((current) => {
+      if (Boolean(current[key]) === invalid) return current;
+      const next = { ...current };
+      if (invalid) next[key] = true;
+      else delete next[key];
+      return next;
+    });
+  const clearFieldErrors = () => setFieldErrors({});
+  const hasFieldErrors = Object.keys(fieldErrors).length > 0;
   const { data: existing } = useProvidersQuery("kimi");
   const isEdit = Boolean(initialData);
   const step = usePresetStep();
@@ -83,6 +98,7 @@ export function useKimiProviderDraft({
   const name = form.watch("name");
   const modelsValid =
     Object.entries(config.models).length > 0 &&
+    kimiConfigSchema.safeParse(config).success &&
     Object.entries(config.models).every(
       ([key, model]) =>
         key.trim() &&
@@ -92,24 +108,14 @@ export function useKimiProviderDraft({
     );
   const ready = Boolean(
     !textError &&
+      !hasFieldErrors &&
       name.trim() &&
       keyValid &&
       !duplicate &&
-      ((isEdit && !config.provider.base_url) ||
-        /^https?:\/\//.test(config.provider.base_url ?? "")) &&
-      (config.provider.api_key?.trim() ||
-        config.provider.oauth?.key ||
-        config.provider.api_key_env ||
-        Object.entries(config.provider.env ?? {}).some(
-          ([key, value]) =>
-            [
-              "KIMI_API_KEY",
-              "ANTHROPIC_API_KEY",
-              "OPENAI_API_KEY",
-              "GOOGLE_API_KEY",
-              "VERTEXAI_API_KEY",
-            ].includes(key) && value.trim(),
-        )) &&
+      ((isEdit && !kimiProviderBaseUrl(config.provider)) ||
+        (Boolean(kimiProviderBaseUrl(config.provider)) &&
+          kimiBaseUrlIsValid(config.provider))) &&
+      (kimiProviderHasAuth(config.provider) || config.provider.oauth?.key) &&
       modelsValid,
   );
   useEffect(() => {
@@ -153,8 +159,10 @@ export function useKimiProviderDraft({
   // 官方账号拉到的完整目录：选中时直接用官方给的窗口、能力和思考档位
   const officialCatalog = useRef<KimiProviderConfig["models"]>({});
   const modelFetchGeneration = useRef(0);
-  const { type: providerType, base_url: baseUrl = "" } = config.provider;
+  const { type: providerType } = config.provider;
+  const baseUrl = kimiProviderBaseUrl(config.provider);
   const apiKey = config.provider.api_key ?? "";
+  const credential = kimiProviderCredential(config.provider);
   const headersKey = JSON.stringify(config.provider.custom_headers ?? {});
   useEffect(() => {
     setFetchedModels((prev) => (prev.length === 0 ? prev : []));
@@ -163,7 +171,7 @@ export function useKimiProviderDraft({
       // 地址、Key、协议或请求头变了，旧请求的结果不再适用。
       modelFetchGeneration.current += 1;
     };
-  }, [providerType, baseUrl, apiKey, headersKey]);
+  }, [providerType, baseUrl, credential, headersKey]);
 
   const handleFetchModels = useCallback(() => {
     const endpoint = baseUrl.trim();
@@ -171,7 +179,7 @@ export function useKimiProviderDraft({
       JSON.parse(headersKey) as Record<string, string>,
     );
     const hasCredentials =
-      Boolean(apiKey) || Object.keys(requestHeaders).length > 0;
+      Boolean(credential) || Object.keys(requestHeaders).length > 0;
     if (!endpoint || !hasCredentials) {
       showFetchModelsError(null, t, {
         hasApiKey: hasCredentials,
@@ -184,7 +192,7 @@ export function useKimiProviderDraft({
     setIsFetchingModels(true);
     fetchModelsForConfig(
       endpoint,
-      apiKey,
+      credential,
       undefined,
       undefined,
       findRequestHeaderValue(requestHeaders, "user-agent"),
@@ -209,7 +217,15 @@ export function useKimiProviderDraft({
           setIsFetchingModels(false);
         }
       });
-  }, [apiKey, baseUrl, headersKey, isOfficial, providerId, providerType, t]);
+  }, [
+    baseUrl,
+    credential,
+    headersKey,
+    isOfficial,
+    providerId,
+    providerType,
+    t,
+  ]);
 
   const fillModelMetadata = useModelMetadataFill({
     baseUrl,
@@ -302,6 +318,9 @@ export function useKimiProviderDraft({
     setBusy,
     error,
     setError,
+    hasFieldErrors,
+    setFieldError,
+    clearFieldErrors,
     existing,
     isEdit,
     step,
@@ -331,6 +350,7 @@ export function useKimiProviderDraft({
     providerType,
     baseUrl,
     apiKey,
+    credential,
     headersKey,
     handleFetchModels,
     fillModelMetadata,

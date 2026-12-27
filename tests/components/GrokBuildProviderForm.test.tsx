@@ -225,7 +225,6 @@ context_window = 500000
       base_url: "https://relay.example.com/v1",
       name: "Example Relay",
       api_key: "secret-key",
-      api_backend: "responses",
       context_window: 500000,
     });
   });
@@ -240,7 +239,9 @@ context_window = 500000
     );
 
     expect(container.querySelector("#grokbuild-profile")).toBeNull();
-    expect(container.querySelector("#grokbuild-api-backend")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /Grok Build model options/ }),
+    ).toBeInTheDocument();
     expect(screen.getByText("高级选项")).toBeInTheDocument();
     expect(container.querySelector("#grokbuild-context-window")).toHaveValue(
       500000,
@@ -252,7 +253,7 @@ context_window = 500000
     expect(document.getElementById("codex-billing-multiplier")).not.toBeNull();
   });
 
-  it("keeps the Grok client on Responses when the upstream uses Chat", async () => {
+  it("preserves the native Chat Completions backend on save", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
     const configToml = `[models]
@@ -289,9 +290,70 @@ context_window = 500000
     const config = parseToml(settings.config) as any;
     expect(submitted.meta.apiFormat).toBe("openai_chat");
     const selected = config.model[config.models.default];
-    expect(selected.api_backend).toBe("responses");
+    expect(selected.api_backend).toBeUndefined();
     expect(selected.model).toBe("grok-4.5");
     expect(selected.base_url).toBe("https://relay.example.com/v1");
+  });
+
+  it("edits the Grok-native backend, env key, output cap and reasoning menu", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const configToml = `[models]
+default = "relay"
+
+[model.relay]
+model = "upstream-model"
+base_url = "https://relay.example.com/v1"
+name = "Relay"
+api_key = "secret-key"
+api_backend = "responses"
+context_window = 200000
+`;
+    render(
+      <GrokBuildProviderForm
+        providerId="grok-native-fields"
+        submitLabel="Save"
+        onSubmit={onSubmit}
+        onCancel={() => {}}
+        initialData={{
+          name: "Relay",
+          category: "custom",
+          settingsConfig: { config: configToml },
+        }}
+      />,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /Grok Build model options/ }),
+    );
+    await user.click(screen.getByRole("combobox", { name: "api_backend" }));
+    await user.click(await screen.findByRole("option", { name: "messages" }));
+    fireEvent.change(screen.getByLabelText("env_key"), {
+      target: { value: "PRIMARY_KEY, FALLBACK_KEY" },
+    });
+    fireEvent.change(screen.getByLabelText("max_completion_tokens"), {
+      target: { value: "8192" },
+    });
+    await user.click(screen.getByRole("button", { name: "Add option" }));
+    fireEvent.change(document.getElementById("grok-reasoning-id-0")!, {
+      target: { value: "deep" },
+    });
+    fireEvent.change(document.getElementById("grok-reasoning-label-0")!, {
+      target: { value: "Deep" },
+    });
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSubmit).toHaveBeenCalledOnce();
+    const settings = JSON.parse(onSubmit.mock.calls[0][0].settingsConfig);
+    const submitted = parseToml(settings.config) as any;
+    expect(submitted.model.relay).toMatchObject({
+      api_backend: "messages",
+      env_key: ["PRIMARY_KEY", "FALLBACK_KEY"],
+      max_completion_tokens: 8192,
+      reasoning_efforts: [
+        { id: "deep", value: "high", label: "Deep", default: false },
+      ],
+    });
   });
 
   it("renders localized validation feedback for malformed TOML", async () => {

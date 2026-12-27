@@ -3,6 +3,7 @@ import type { ProviderFormData } from "@/lib/schemas/provider";
 import type { CodexCatalogModel, ProviderCategory } from "@/types";
 import { usesGeminiStyleForm } from "@/config/appConfig";
 import {
+  extractCodexWireApi,
   extractCodexModelName,
   setCodexWireApi,
   setCodexModelName as setCodexModelNameInConfig,
@@ -55,7 +56,9 @@ export function serializeProviderFormConfig(
       const authJson = JSON.parse(codexAuth);
       const codexConfigForSave = codexConfig ?? "";
       let normalizedCodexConfig =
-        category !== "official" && codexConfigForSave.trim()
+        category !== "official" &&
+        codexConfigForSave.trim() &&
+        extractCodexWireApi(codexConfigForSave)
           ? setCodexWireApi(codexConfigForSave, "responses")
           : codexConfigForSave;
       // 模型映射与「路由接管」解耦：对所有非官方供应商，填了就持久化

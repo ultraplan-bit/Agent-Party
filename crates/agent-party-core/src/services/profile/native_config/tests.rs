@@ -27,6 +27,29 @@ fn native_config_extraction_keeps_unknown_behavior_and_additional_models_but_not
     assert!(document.get("model_provider").is_none());
     assert!(!codex.contains("private"));
     assert!(normalize(&AppType::Codex, "[agents]\nmax_threads=2", true).is_err());
+
+    let project_config = normalize(
+        &AppType::Codex,
+        "notify = ['script']\nprofile = 'work'\nprofiles = { work = {} }\napps_mcp_product_sku = 'host'\n[model_providers.private]\nbase_url = 'https://private.test'\n",
+        false,
+    )
+    .unwrap();
+    let project_config: toml::Value = toml::from_str(&project_config).unwrap();
+    for key in [
+        "notify",
+        "profile",
+        "profiles",
+        "apps_mcp_product_sku",
+        "model_providers",
+    ] {
+        assert!(project_config.get(key).is_none(), "{key} was retained");
+    }
+    assert!(normalize(
+        &AppType::Codex,
+        "notify = ['script']\nprofile = 'work'\n",
+        true
+    )
+    .is_err());
 }
 
 const GLOBAL_PREFERENCES: &[(ProfileScope, &str, &[&str])] = &[

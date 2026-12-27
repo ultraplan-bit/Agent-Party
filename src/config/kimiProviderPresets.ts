@@ -25,6 +25,37 @@ export const KIMI_CAPABILITIES = [
 // The editor only manages KIMI_CAPABILITIES. Other native capabilities belong to
 // Kimi and must survive edits unchanged, including names added by future versions.
 const kimiCapabilitiesSchema = z.array(z.string());
+const kimiPositiveIntegerSchema = z.number().int().positive();
+const kimiModelOverrideFields = {
+  max_context_size: kimiPositiveIntegerSchema.optional(),
+  max_input_size: kimiPositiveIntegerSchema.optional(),
+  max_output_size: kimiPositiveIntegerSchema.optional(),
+  capabilities: kimiCapabilitiesSchema.optional(),
+  support_efforts: z.array(z.string()).optional(),
+  default_effort: z.string().optional(),
+  off_effort: z.string().optional(),
+  reasoning_key: z.string().optional(),
+  adaptive_thinking: z.boolean().optional(),
+  display_name: z.string().optional(),
+};
+
+const KIMI_OVERRIDE_FORBIDDEN_KEYS = [
+  "provider",
+  "model",
+  "protocol",
+  "beta_api",
+  "base_url",
+  "upgrade",
+] as const;
+
+export const kimiModelOverridesSchema = z
+  .object(kimiModelOverrideFields)
+  .passthrough()
+  .refine(
+    (overrides) =>
+      !KIMI_OVERRIDE_FORBIDDEN_KEYS.some((key) => key in overrides),
+    "Model overrides cannot change provider, model, protocol, beta_api, base_url, or upgrade",
+  );
 
 export const kimiConfigSchema = z
   .object({
@@ -34,6 +65,9 @@ export const kimiConfigSchema = z
         base_url: z.string().optional(),
         api_key: z.string().optional(),
         api_key_env: z.string().optional(),
+        display_name: z.string().optional(),
+        search_url: z.string().optional(),
+        feedback_url: z.string().optional(),
         env: z.record(z.string(), z.string()).optional(),
         custom_headers: z.record(z.string(), z.string()).optional(),
         oauth: z
@@ -41,25 +75,82 @@ export const kimiConfigSchema = z
           .passthrough()
           .optional(),
       })
-      .passthrough(),
+      .passthrough()
+      .superRefine((provider, context) => {
+        if (
+          provider.api_key_env?.trim() &&
+          (provider.api_key !== undefined || provider.oauth !== undefined)
+        ) {
+          context.addIssue({
+            code: "custom",
+            message: "api_key_env cannot be combined with api_key or oauth",
+            path: ["api_key_env"],
+          });
+        }
+      }),
     models: z.record(
       z.string(),
       z
         .object({
           provider: z.string().optional(),
           model: z.string(),
-          max_context_size: z.number().int().positive(),
+          max_context_size: kimiPositiveIntegerSchema,
+          max_input_size: kimiPositiveIntegerSchema.optional(),
+          max_output_size: kimiPositiveIntegerSchema.optional(),
           capabilities: kimiCapabilitiesSchema.optional(),
-          overrides: z
-            .object({ capabilities: kimiCapabilitiesSchema.optional() })
-            .passthrough()
-            .optional(),
+          support_efforts: z.array(z.string()).optional(),
+          default_effort: z.string().optional(),
+          off_effort: z.string().optional(),
+          reasoning_key: z.string().optional(),
+          adaptive_thinking: z.boolean().optional(),
+          overrides: kimiModelOverridesSchema.optional(),
           display_name: z.string().optional(),
         })
         .passthrough(),
     ),
   })
-  .passthrough();
+  .passthrough()
+  .superRefine((config, context) => {
+    for (const [alias, model] of Object.entries(config.models)) {
+      for (const [path, fields] of [
+        ["", model],
+        ["overrides", model.overrides],
+      ] as const) {
+        if (
+          fields?.default_effort &&
+          fields.support_efforts &&
+          !fields.support_efforts.includes(fields.default_effort)
+        ) {
+          context.addIssue({
+            code: "custom",
+            message: "default_effort must be included in support_efforts",
+            path: ["models", alias, ...(path ? [path] : []), "default_effort"],
+          });
+        }
+      }
+      if (
+        model.reasoning_key !== undefined &&
+        config.provider.type !== "openai"
+      ) {
+        context.addIssue({
+          code: "custom",
+          message: "reasoning_key is only supported by the openai provider",
+          path: ["models", alias, "reasoning_key"],
+        });
+      }
+      if (
+        model.adaptive_thinking !== undefined &&
+        config.provider.type !== "anthropic"
+      ) {
+        context.addIssue({
+          code: "custom",
+          message:
+            "adaptive_thinking is only supported by the anthropic provider",
+          path: ["models", alias, "adaptive_thinking"],
+        });
+      }
+    }
+  });
 
 export type KimiProviderConfig = z.infer<typeof kimiConfigSchema>;
 export function emptyKimiConfig(): KimiProviderConfig {

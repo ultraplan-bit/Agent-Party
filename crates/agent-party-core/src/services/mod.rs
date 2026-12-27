@@ -2,6 +2,7 @@ pub mod auto_sync;
 pub mod backup_storage;
 pub mod balance;
 pub mod codex_session_compression;
+pub mod codex_global_settings;
 pub mod coding_plan;
 pub mod config;
 pub mod env_checker;

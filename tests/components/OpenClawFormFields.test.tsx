@@ -4,8 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { FormProvider, useForm } from "react-hook-form";
 import { OpenClawFormFields } from "@/components/providers/forms/OpenClawFormFields";
+import type { OpenClawModel } from "@/types";
 
-const models = [
+const models: OpenClawModel[] = [
   {
     id: "gpt-5.6-sol",
     name: "GPT-5.6 Sol",
@@ -27,8 +28,10 @@ const models = [
   },
 ];
 
-function renderForm() {
+function renderForm(modelList = models, headers: Record<string, string> = {}) {
   const onModelsChange = vi.fn();
+  const onHeadersChange = vi.fn();
+  const onAuthHeaderChange = vi.fn();
   function TestForm() {
     const form = useForm();
     return (
@@ -42,8 +45,12 @@ function renderForm() {
           websiteUrl=""
           api="openai-responses"
           onApiChange={vi.fn()}
-          models={models}
+          models={modelList}
           onModelsChange={onModelsChange}
+          headers={headers}
+          onHeadersChange={onHeadersChange}
+          authHeader={false}
+          onAuthHeaderChange={onAuthHeaderChange}
           userAgent={false}
           onUserAgentChange={vi.fn()}
         />
@@ -51,7 +58,7 @@ function renderForm() {
     );
   }
   render(<TestForm />);
-  return { onModelsChange };
+  return { onModelsChange, onHeadersChange, onAuthHeaderChange };
 }
 
 describe("OpenClawFormFields model editor", () => {
@@ -81,6 +88,8 @@ describe("OpenClawFormFields model editor", () => {
     expect(screen.getByText("上下文长度")).toBeInTheDocument();
     expect(screen.getByText("最大输出 Token 数")).toBeInTheDocument();
     expect(screen.getByText("成本（$/百万 Token）")).toBeInTheDocument();
+    expect(screen.getByLabelText("Model Alias")).toBeInTheDocument();
+    expect(screen.getByText("Model Compatibility")).toBeInTheDocument();
   });
 
   it("keeps model name composition local until the IME commits", () => {
@@ -104,6 +113,75 @@ describe("OpenClawFormFields model editor", () => {
     expect(onModelsChange).toHaveBeenCalledWith([
       { ...models[0], name: "mimomimo" },
       models[1],
+    ]);
+  });
+
+  it("edits the optional authentication header switch", () => {
+    const { onAuthHeaderChange } = renderForm([]);
+
+    fireEvent.click(
+      screen.getByRole("switch", { name: "Custom authentication header" }),
+    );
+
+    expect(onAuthHeaderChange).toHaveBeenCalledWith(true);
+  });
+
+  it("edits optional request headers", () => {
+    const { onHeadersChange } = renderForm([], { "X-Title": "Agent Party" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove header" }));
+
+    expect(onHeadersChange).toHaveBeenCalledWith({});
+  });
+
+  it("edits a model alias without changing its other fields", () => {
+    const model: OpenClawModel = {
+      id: "model-id",
+      name: "Model name",
+      contextWindow: 128000,
+      compat: { maxTokensField: "max_tokens" },
+    };
+    const { onModelsChange } = renderForm([model]);
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "展开或收起模型详情",
+      }),
+    );
+    fireEvent.change(screen.getByLabelText("Model Alias"), {
+      target: { value: "Short name" },
+    });
+
+    expect(onModelsChange).toHaveBeenLastCalledWith([
+      { ...model, alias: "Short name" },
+    ]);
+  });
+
+  it("edits model compatibility values as native JSON values", () => {
+    const model: OpenClawModel = {
+      id: "model-id",
+      name: "Model name",
+      compat: { maxTokensField: "max_tokens", supportsTools: true },
+    };
+    const { onModelsChange } = renderForm([model]);
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "展开或收起模型详情",
+      }),
+    );
+    fireEvent.change(screen.getByDisplayValue("max_tokens"), {
+      target: { value: '"max_completion_tokens"' },
+    });
+
+    expect(onModelsChange).toHaveBeenLastCalledWith([
+      {
+        ...model,
+        compat: {
+          maxTokensField: "max_completion_tokens",
+          supportsTools: true,
+        },
+      },
     ]);
   });
 });

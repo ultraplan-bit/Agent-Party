@@ -274,11 +274,13 @@ fn provider_round_trip_uses_private_credentials_and_preserves_extensions() {
         "version: 1\nrefs: {OTHER_KEY: other}\nrecords: {owner: {account: {value: keep}}}\n",
     )
     .unwrap();
+    let mut config = editor_config();
+    config["requestImageMaxBytes"] = json!(786432);
     save_paths_and_commit(
         std::slice::from_ref(&path),
         &credentials,
         "gateway",
-        Some(editor_config()),
+        Some(config),
         true,
         || Ok(()),
     )
@@ -288,11 +290,16 @@ fn provider_round_trip_uses_private_credentials_and_preserves_extensions() {
     assert!(!text.contains("test-value"));
     let entry = provider_entry(&text).unwrap();
     let model = &entry["config"]["providers"]["gateway"]["models"][0];
+    assert_eq!(
+        entry["config"]["providers"]["gateway"]["requestImageMaxBytes"].as_u64(),
+        Some(786432)
+    );
     assert_eq!(model["contextWindow"], 100000);
     assert_eq!(model["input"][1], "image");
     assert_eq!(model["compat"]["supportsStore"], false);
     let imported = get_providers_from(&path, &credentials).unwrap();
     assert_eq!(imported["gateway"]["options"]["apiKey"], "test-value");
+    assert_eq!(imported["gateway"]["requestImageMaxBytes"], json!(786432));
     let previous_credentials = fs::read(&credentials).unwrap();
     let mut edited = imported["gateway"].clone();
     edited["name"] = json!("Renamed");
@@ -321,6 +328,19 @@ fn provider_round_trip_uses_private_credentials_and_preserves_extensions() {
     .unwrap();
     assert!(get_providers_from(&path, &credentials).unwrap().is_empty());
     assert_eq!(fs::read(&credentials).unwrap(), previous_credentials);
+}
+
+#[test]
+fn provider_request_image_max_bytes_must_be_a_positive_integer() {
+    for invalid in [json!(0), json!(-1), json!(1.5), json!("786432")] {
+        let mut config = editor_config();
+        config["requestImageMaxBytes"] = invalid;
+        assert!(validate_provider("gateway", &config).is_err());
+    }
+
+    let mut config = editor_config();
+    config["requestImageMaxBytes"] = json!(786432);
+    assert!(validate_provider("gateway", &config).is_ok());
 }
 
 #[test]

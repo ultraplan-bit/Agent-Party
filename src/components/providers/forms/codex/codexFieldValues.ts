@@ -29,6 +29,8 @@ export interface CodexFormFieldsProps {
   // API Key
   codexApiKey: string;
   onApiKeyChange: (key: string) => void;
+  /** A native model_providers.env_key is an alternate credential source. */
+  hasCodexEnvKey?: boolean;
   category?: ProviderCategory;
   shouldShowApiKeyLink: boolean;
   websiteUrl: string;

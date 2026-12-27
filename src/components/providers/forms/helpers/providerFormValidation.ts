@@ -5,7 +5,10 @@ import type { CodexCatalogModel, ProviderCategory } from "@/types";
 import { usesGeminiStyleForm } from "@/config/appConfig";
 import { toast } from "@/lib/toast";
 import { buildLocalProxyRequestOverrides } from "@/lib/requestOverrides";
-import { extractCodexModelName } from "@/utils/codexConfigUtils";
+import {
+  extractCodexModelName,
+  readCodexProviderConfigFields,
+} from "@/utils/codexConfigUtils";
 import { parseOmoOtherFieldsObject } from "@/types/omo";
 import { isValidBillingMultiplier } from "../BillingMultiplierField";
 import {
@@ -336,7 +339,8 @@ export function validateProviderForm(
           }),
         );
       }
-      if (!codexApiKey.trim()) {
+      const codexEnvKey = readCodexProviderConfigFields(codexConfig).env_key;
+      if (!codexApiKey.trim() && !codexEnvKey?.trim()) {
         issues.push(
           t("providerForm.apiKeyRequired", {
             defaultValue: "非官方供应商请填写 API Key",

@@ -704,7 +704,7 @@ fn unified_adapter_synthesizes_valid_configs_and_overlays_updates_for_all_agents
         "{grok_v2_toml}"
     );
     assert!(
-        grok_v2_toml.contains("api_backend = \"chat\""),
+        grok_v2_toml.contains("api_backend = \"chat_completions\""),
         "{grok_v2_toml}"
     );
 

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import { ImeSafeInput } from "@/components/ui/ime-safe-input";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import JsonEditor from "@/components/JsonEditor";
 import { useDarkMode } from "@/hooks/useDarkMode";
@@ -109,6 +110,12 @@ export function McodeProviderForm({
       models: {},
     },
   );
+  const [requestImageMaxBytesDraft, setRequestImageMaxBytesDraft] = useState(
+    () =>
+      typeof config.requestImageMaxBytes === "number"
+        ? String(config.requestImageMaxBytes)
+        : "",
+  );
   const isNative = appId === "mcode";
   const renderText = (next: McodeConfig, key: string) =>
     isNative
@@ -167,6 +174,11 @@ export function McodeProviderForm({
   }, [ready, onSubmitReadyChange]);
   const update = (next: McodeConfig, key = providerKey) => {
     setConfig(next);
+    setRequestImageMaxBytesDraft(
+      typeof next.requestImageMaxBytes === "number"
+        ? String(next.requestImageMaxBytes)
+        : "",
+    );
     setJsonText(renderText(next, key));
     setJsonValid(true);
     setNativeError(null);
@@ -345,6 +357,66 @@ export function McodeProviderForm({
               update({ ...config, options });
             }}
           />
+          {appId === "dsh" && (
+            <FormSectionCard>
+              <div className="space-y-2">
+                <Label htmlFor="dsh-request-image-max-bytes">
+                  {t("dsh.form.requestImageMaxBytes", {
+                    defaultValue: "Per-image encoded byte target",
+                  })}
+                </Label>
+                <p className="text-xs text-fg-2">
+                  {t("dsh.form.requestImageMaxBytesHint", {
+                    defaultValue:
+                      "Optional raw encoded-byte target per image before base64 expansion. Leave empty to use the adapter default.",
+                  })}
+                </p>
+                <Input
+                  id="dsh-request-image-max-bytes"
+                  type="number"
+                  min={1}
+                  step={1}
+                  inputMode="numeric"
+                  value={requestImageMaxBytesDraft}
+                  disabled={busy || !jsonValid}
+                  onChange={(event) =>
+                    setRequestImageMaxBytesDraft(event.target.value)
+                  }
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.currentTarget.blur();
+                  }}
+                  onBlur={() => {
+                    const raw = requestImageMaxBytesDraft.trim();
+                    if (!raw) {
+                      if (
+                        Object.prototype.hasOwnProperty.call(
+                          config,
+                          "requestImageMaxBytes",
+                        )
+                      ) {
+                        const next = { ...config };
+                        delete next.requestImageMaxBytes;
+                        update(next);
+                      }
+                      return;
+                    }
+                    const value = Number(raw);
+                    if (Number.isSafeInteger(value) && value > 0) {
+                      if (value !== config.requestImageMaxBytes) {
+                        update({ ...config, requestImageMaxBytes: value });
+                      }
+                    } else {
+                      setRequestImageMaxBytesDraft(
+                        typeof config.requestImageMaxBytes === "number"
+                          ? String(config.requestImageMaxBytes)
+                          : "",
+                      );
+                    }
+                  }}
+                />
+              </div>
+            </FormSectionCard>
+          )}
           {category !== "official" && (
             <InlineModelConnectivityTest
               target={{
@@ -393,6 +465,11 @@ export function McodeProviderForm({
                 return;
               }
               setConfig(result.data);
+              setRequestImageMaxBytesDraft(
+                typeof result.data.requestImageMaxBytes === "number"
+                  ? String(result.data.requestImageMaxBytes)
+                  : "",
+              );
               setExtraOptions(
                 toOpencodeExtraOptions(result.data.options ?? {}),
               );

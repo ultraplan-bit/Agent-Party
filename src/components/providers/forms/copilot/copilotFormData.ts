@@ -63,6 +63,11 @@ export function compactConnection(config: Connection): Connection {
     if (typeof value === "string" && value.trim()) provider[key] = value.trim();
     else delete provider[key];
   }
+  if (typeof provider.modelProvider === "string") {
+    if (provider.modelProvider.trim())
+      provider.modelProvider = provider.modelProvider.trim();
+    else delete provider.modelProvider;
+  }
   const headers = normalizeRequestHeaders(provider.headers ?? {});
   if (Object.keys(headers).length) provider.headers = headers;
   else delete provider.headers;
@@ -135,11 +140,94 @@ const MODEL_NUMBER_KEYS = [
 const isOptionalString = (value: unknown) =>
   value === undefined || typeof value === "string";
 
+const PROVIDER_ALLOWED_KEYS = [
+  "name",
+  "type",
+  "wireApi",
+  "transport",
+  "baseUrl",
+  "apiKey",
+  "bearerToken",
+  "azure",
+  "headers",
+  "modelProvider",
+  "hasBearerTokenProvider",
+] as const;
+const MODEL_ALLOWED_KEYS = [
+  "id",
+  "provider",
+  "wireModel",
+  "modelId",
+  "name",
+  "maxPromptTokens",
+  "maxContextWindowTokens",
+  "maxOutputTokens",
+  "capabilities",
+  "systemMessage",
+  "metadata",
+] as const;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]) {
+  return Object.keys(value).every((key) => keys.includes(key));
+}
+
+export function validSystemMessage(value: unknown): boolean {
+  if (!isRecord(value) || !hasOnlyKeys(value, ["mode", "content", "sections"]))
+    return false;
+  const mode = value.mode ?? "append";
+  if (
+    typeof mode !== "string" ||
+    !["append", "replace", "customize"].includes(mode)
+  )
+    return false;
+  if (
+    value.content !== undefined &&
+    value.content !== null &&
+    typeof value.content !== "string"
+  )
+    return false;
+  if (mode === "replace" && typeof value.content !== "string") return false;
+  if (value.sections === undefined) return true;
+  if (mode !== "customize") return false;
+  if (value.sections === null) return true;
+  if (!isRecord(value.sections)) return false;
+  return Object.values(value.sections).every((section) => {
+    if (!isRecord(section) || !hasOnlyKeys(section, ["action", "content"]))
+      return false;
+    return (
+      ["append", "prepend", "replace", "remove"].includes(
+        String(section.action),
+      ) &&
+      (section.content === undefined ||
+        section.content === null ||
+        typeof section.content === "string")
+    );
+  });
+}
+
 /** 表单会直接读的字段类型对不上（比如 apiKey 写成数字）就当 schema 错误，不进状态。 */
 function nativeProviderTypesOk(entry: Record<string, unknown>): boolean {
-  if (!PROVIDER_STRING_KEYS.every((key) => isOptionalString(entry[key])))
+  if (
+    !hasOnlyKeys(entry, PROVIDER_ALLOWED_KEYS) ||
+    !PROVIDER_STRING_KEYS.every((key) => isOptionalString(entry[key]))
+  )
     return false;
-  const { headers, azure } = entry;
+  const { headers, azure, hasBearerTokenProvider } = entry;
+  if (
+    (entry.type !== undefined &&
+      !["openai", "azure", "anthropic"].includes(String(entry.type))) ||
+    (entry.wireApi !== undefined &&
+      !["completions", "responses"].includes(String(entry.wireApi))) ||
+    (entry.transport !== undefined &&
+      !["http", "websockets"].includes(String(entry.transport))) ||
+    (entry.transport === "websockets" && entry.wireApi !== "responses") ||
+    (hasBearerTokenProvider !== undefined &&
+      typeof hasBearerTokenProvider !== "boolean")
+  )
+    return false;
   if (
     headers !== undefined &&
     !(
@@ -158,10 +246,16 @@ function nativeProviderTypesOk(entry: Record<string, unknown>): boolean {
 
 function nativeModelTypesOk(model: Record<string, unknown>): boolean {
   return (
+    hasOnlyKeys(model, MODEL_ALLOWED_KEYS) &&
     MODEL_STRING_KEYS.every((key) => isOptionalString(model[key])) &&
     MODEL_NUMBER_KEYS.every(
-      (key) => model[key] === undefined || typeof model[key] === "number",
-    )
+      (key) => model[key] === undefined || validNumber(model[key]),
+    ) &&
+    ["capabilities", "metadata"].every(
+      (key) => model[key] === undefined || isRecord(model[key]),
+    ) &&
+    (model.systemMessage === undefined ||
+      validSystemMessage(model.systemMessage))
   );
 }
 
@@ -204,8 +298,11 @@ export function fromNativeText(
       !nativeModelTypesOk(model)
     )
       return { ok: false, error: { kind: "schema" } };
-    if (model.provider !== undefined && model.provider !== id)
-      return { ok: false, error: { kind: "scope" } };
+    if (model.provider !== undefined) {
+      if (typeof model.provider !== "string")
+        return { ok: false, error: { kind: "schema" } };
+      if (model.provider !== id) return { ok: false, error: { kind: "scope" } };
+    }
     const { provider: _provider, ...rest } = model;
     result.push(rest as CopilotModel);
   }

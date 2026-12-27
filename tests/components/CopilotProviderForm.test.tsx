@@ -249,6 +249,149 @@ describe("CopilotProviderForm", () => {
     });
   });
 
+  it("edits Responses transport and model provider fields", async () => {
+    const user = userEvent.setup();
+    const submit = setup({
+      ...byok,
+      provider: { ...byok.provider, wireApi: "responses" },
+    });
+    await user.click(
+      screen.getByRole("combobox", { name: "copilot.form.transport" }),
+    );
+    await user.click(
+      screen.getByRole("option", {
+        name: "copilot.form.transportWebsockets",
+      }),
+    );
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "copilot.form.modelProvider" }),
+      {
+        target: { value: "relay-openai" },
+      },
+    );
+
+    const values = await save(submit);
+    expect(JSON.parse(values.settingsConfig).provider).toMatchObject({
+      wireApi: "responses",
+      transport: "websockets",
+      modelProvider: "relay-openai",
+    });
+  });
+
+  it("edits model capabilities and system message settings", async () => {
+    const user = userEvent.setup();
+    const submit = setup({
+      ...byok,
+      models: [{ id: "deepseek-v4-flash" }],
+    });
+    await user.click(
+      screen.getByRole("button", { name: "opencode.toggleModelDetails" }),
+    );
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "copilot.form.capabilities" }),
+      {
+        target: {
+          value: JSON.stringify({ supportsReasoning: true, input: ["text"] }),
+        },
+      },
+    );
+    await user.click(
+      screen.getByRole("combobox", { name: "copilot.form.systemMessage" }),
+    );
+    await user.click(
+      screen.getByRole("option", {
+        name: "copilot.form.systemMessageCustomize",
+      }),
+    );
+    fireEvent.change(
+      screen.getByLabelText("copilot.form.systemMessageContent"),
+      { target: { value: "Keep the response concise." } },
+    );
+    fireEvent.change(
+      screen.getByRole("textbox", {
+        name: "copilot.form.systemMessageSections",
+      }),
+      {
+        target: {
+          value: JSON.stringify({
+            identity: {
+              action: "prepend",
+              content: "You are a coding assistant.",
+            },
+          }),
+        },
+      },
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /providerForm\.rawConfigToggle/ }),
+    );
+    const native = JSON.parse(
+      (screen.getByTestId("copilot-settings-config") as HTMLTextAreaElement)
+        .value,
+    );
+    expect(native.models[0]).toMatchObject({
+      provider: "relay",
+      capabilities: { supportsReasoning: true, input: ["text"] },
+      systemMessage: {
+        mode: "customize",
+        content: "Keep the response concise.",
+        sections: {
+          identity: {
+            action: "prepend",
+            content: "You are a coding assistant.",
+          },
+        },
+      },
+    });
+
+    const values = await save(submit);
+    expect(JSON.parse(values.settingsConfig).models[0]).toMatchObject({
+      capabilities: { supportsReasoning: true, input: ["text"] },
+      systemMessage: {
+        mode: "customize",
+        content: "Keep the response concise.",
+        sections: {
+          identity: {
+            action: "prepend",
+            content: "You are a coding assistant.",
+          },
+        },
+      },
+    });
+  });
+
+  it("drops customize-only sections when changing the system message mode", async () => {
+    const user = userEvent.setup();
+    const submit = setup({
+      ...byok,
+      models: [
+        {
+          id: "deepseek-v4-flash",
+          systemMessage: {
+            mode: "customize",
+            sections: {
+              identity: { action: "prepend", content: "Be useful." },
+            },
+          },
+        },
+      ],
+    });
+    await user.click(
+      screen.getByRole("button", { name: "opencode.toggleModelDetails" }),
+    );
+    await user.click(
+      screen.getByRole("combobox", { name: "copilot.form.systemMessage" }),
+    );
+    await user.click(
+      screen.getByRole("option", { name: "copilot.form.systemMessageAppend" }),
+    );
+    const values = await save(submit);
+    expect(JSON.parse(values.settingsConfig).models[0].systemMessage).toEqual({
+      mode: "append",
+    });
+  });
+
   it("fetches models from the BYOK endpoint with the card's key", async () => {
     fetchModels.mockResolvedValueOnce([
       { id: "deepseek-v4-pro", ownedBy: null },
@@ -339,16 +482,44 @@ describe("CopilotProviderForm", () => {
       target: {
         value: JSON.stringify({
           providers: [
-            { name: "relay", type: "anthropic", baseUrl: "https://a.example" },
+            {
+              name: "relay",
+              type: "openai",
+              wireApi: "responses",
+              transport: "websockets",
+              modelProvider: "relay-openai",
+              baseUrl: "https://a.example",
+            },
           ],
-          models: [{ id: "claude-x", provider: "relay", wireModel: "c-x" }],
+          models: [
+            {
+              id: "model-x",
+              provider: "relay",
+              wireModel: "wire-x",
+              capabilities: { supportsReasoning: true },
+              systemMessage: { mode: "replace", content: "Be concise." },
+            },
+          ],
         }),
       },
     });
     const values = await save(submit);
     expect(JSON.parse(values.settingsConfig)).toEqual({
-      provider: { type: "anthropic", baseUrl: "https://a.example" },
-      models: [{ id: "claude-x", wireModel: "c-x" }],
+      provider: {
+        type: "openai",
+        wireApi: "responses",
+        transport: "websockets",
+        modelProvider: "relay-openai",
+        baseUrl: "https://a.example",
+      },
+      models: [
+        {
+          id: "model-x",
+          wireModel: "wire-x",
+          capabilities: { supportsReasoning: true },
+          systemMessage: { mode: "replace", content: "Be concise." },
+        },
+      ],
     });
   });
 
@@ -374,6 +545,20 @@ describe("CopilotProviderForm", () => {
       {
         providers: [{ name: "relay", baseUrl: "https://a.example" }],
         models: [{ id: "m", maxOutputTokens: "8192" }],
+      },
+      {
+        providers: [
+          { name: "relay", baseUrl: "https://a.example", future: true },
+        ],
+        models: [{ id: "m" }],
+      },
+      {
+        providers: [{ name: "relay", baseUrl: "https://a.example" }],
+        models: [{ id: "m", capabilities: [] }],
+      },
+      {
+        providers: [{ name: "relay", baseUrl: "https://a.example" }],
+        models: [{ id: "m", systemMessage: { mode: "replace" } }],
       },
     ]) {
       fireEvent.change(editor, { target: { value: JSON.stringify(value) } });

@@ -10,6 +10,7 @@ export type {
 export { piApi } from "./pi";
 export { providersApi, providerLibraryApi } from "./providers";
 export { settingsApi } from "./settings";
+export type { CodexGlobalSettings, CodexGlobalSettingChange } from "./settings";
 export { backupsApi } from "./settings";
 export { profilesApi } from "./profiles";
 export { promptsApi } from "./prompts";

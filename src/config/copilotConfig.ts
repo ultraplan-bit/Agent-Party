@@ -23,9 +23,27 @@ export interface CopilotProviderNode {
   baseUrl: string;
   apiKey?: string;
   bearerToken?: string;
+  modelProvider?: string;
   azure?: { apiVersion?: string } & Record<string, unknown>;
   headers?: Record<string, string>;
   [key: string]: unknown;
+}
+
+export type CopilotSystemMessageAction =
+  | "append"
+  | "prepend"
+  | "replace"
+  | "remove";
+
+export interface CopilotSystemMessageSection {
+  action: CopilotSystemMessageAction;
+  content?: string | null;
+}
+
+export interface CopilotSystemMessage {
+  mode?: "append" | "replace" | "customize";
+  content?: string | null;
+  sections?: Record<string, CopilotSystemMessageSection> | null;
 }
 
 /** providers.json 的模型条目去掉 `provider`（写文件时补上卡片 id）。未列出的键原样保留。 */
@@ -36,6 +54,9 @@ export interface CopilotModel {
   maxPromptTokens?: number;
   maxContextWindowTokens?: number;
   maxOutputTokens?: number;
+  capabilities?: Record<string, unknown>;
+  systemMessage?: CopilotSystemMessage;
+  metadata?: Record<string, unknown>;
   [key: string]: unknown;
 }
 

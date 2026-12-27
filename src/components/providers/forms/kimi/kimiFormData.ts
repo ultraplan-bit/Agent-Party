@@ -40,3 +40,71 @@ export const PRESETS = [
 
 export const normalizeProviderKey = (value: string) =>
   value.toLowerCase().replace(/[^a-z0-9-]/g, "");
+
+const API_KEY_ENV_BY_TYPE: Partial<
+  Record<KimiProviderConfig["provider"]["type"], string>
+> = {
+  kimi: "KIMI_API_KEY",
+  openai: "OPENAI_API_KEY",
+  openai_responses: "OPENAI_API_KEY",
+  anthropic: "ANTHROPIC_API_KEY",
+  "google-genai": "GOOGLE_API_KEY",
+};
+
+const BASE_URL_ENV_BY_TYPE: Partial<
+  Record<KimiProviderConfig["provider"]["type"], string>
+> = {
+  kimi: "KIMI_BASE_URL",
+  openai: "OPENAI_BASE_URL",
+  openai_responses: "OPENAI_BASE_URL",
+  anthropic: "ANTHROPIC_BASE_URL",
+  "google-genai": "GOOGLE_GEMINI_BASE_URL",
+  vertexai: "GOOGLE_VERTEX_BASE_URL",
+};
+
+/** Values from provider.env are config-table fallbacks, never process env reads. */
+export function kimiProviderCredential(
+  provider: KimiProviderConfig["provider"],
+): string {
+  if (provider.api_key_env?.trim()) return "";
+  const direct = provider.api_key?.trim();
+  if (direct) return direct;
+  const key = API_KEY_ENV_BY_TYPE[provider.type];
+  return key ? (provider.env?.[key]?.trim() ?? "") : "";
+}
+
+export function kimiProviderBaseUrl(
+  provider: KimiProviderConfig["provider"],
+): string {
+  const direct = provider.base_url?.trim();
+  if (direct) return direct;
+  const key = BASE_URL_ENV_BY_TYPE[provider.type];
+  return key ? (provider.env?.[key]?.trim() ?? "") : "";
+}
+
+export function kimiProviderHasAuth(
+  provider: KimiProviderConfig["provider"],
+): boolean {
+  if (provider.api_key_env?.trim()) return true;
+  if (kimiProviderCredential(provider)) return true;
+  return (
+    provider.type === "vertexai" &&
+    Boolean(
+      provider.env?.GOOGLE_CLOUD_PROJECT?.trim() &&
+        provider.env?.GOOGLE_CLOUD_LOCATION?.trim(),
+    )
+  );
+}
+
+export function kimiBaseUrlIsValid(
+  provider: KimiProviderConfig["provider"],
+): boolean {
+  const baseUrl = kimiProviderBaseUrl(provider);
+  if (!baseUrl) return true;
+  try {
+    const url = new URL(baseUrl);
+    return ["http:", "https:"].includes(url.protocol) && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
+}

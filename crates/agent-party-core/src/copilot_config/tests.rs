@@ -269,6 +269,91 @@ fn missing_prompt_limit_is_derived_from_window_and_output() {
 }
 
 #[test]
+fn supported_provider_and_model_fields_round_trip_through_the_native_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("providers.json");
+    let mut settings = card();
+    settings["provider"]["wireApi"] = json!("responses");
+    settings["provider"]["transport"] = json!("websockets");
+    settings["provider"]["modelProvider"] = json!("relay-openai");
+    settings["models"][0]["capabilities"] = json!({
+        "supportsReasoning": true,
+        "input": ["text", "image"]
+    });
+    settings["models"][0]["systemMessage"] = json!({
+        "mode": "customize",
+        "sections": {
+            "identity": {"action": "prepend", "content": "You are a coding assistant."},
+            "tools": {"action": "remove"}
+        }
+    });
+
+    update_at(&path, None, "deepseek", Some(&settings), true).unwrap();
+    let document = read_providers(&path).unwrap();
+    let provider = &document["providers"][0];
+    assert_eq!(provider["transport"], "websockets");
+    assert_eq!(provider["modelProvider"], "relay-openai");
+    assert_eq!(
+        document["models"][0]["capabilities"]["supportsReasoning"],
+        true
+    );
+    assert_eq!(
+        document["models"][0]["systemMessage"]["sections"]["identity"]["action"],
+        "prepend"
+    );
+
+    let round_trip = providers_in(&document);
+    assert_eq!(
+        round_trip["deepseek"]["provider"]["transport"],
+        "websockets"
+    );
+    assert_eq!(
+        round_trip["deepseek"]["provider"]["modelProvider"],
+        "relay-openai"
+    );
+    assert_eq!(
+        round_trip["deepseek"]["models"][0]["capabilities"]["input"],
+        json!(["text", "image"])
+    );
+    assert_eq!(
+        round_trip["deepseek"]["models"][0]["systemMessage"]["sections"]["tools"]["action"],
+        "remove"
+    );
+}
+
+#[test]
+fn supported_native_fields_keep_their_strict_validation_shapes() {
+    let mut settings = card();
+    settings["provider"]["wireApi"] = json!("responses");
+    settings["provider"]["transport"] = json!("websockets");
+    settings["provider"]["modelProvider"] = json!("relay-openai");
+    settings["models"][0]["capabilities"] = json!({"supportsReasoning": true});
+    settings["models"][0]["systemMessage"] = json!({
+        "mode": "replace",
+        "content": "Use this system message."
+    });
+    assert!(validate_provider("mine", &settings).is_ok());
+
+    settings["provider"]["transport"] = json!("grpc");
+    assert!(validate_provider("mine", &settings).is_err());
+    settings["provider"]["transport"] = json!("websockets");
+    settings["provider"]["wireApi"] = json!("completions");
+    assert!(validate_provider("mine", &settings).is_err());
+
+    settings["provider"]["wireApi"] = json!("responses");
+    settings["models"][0]["capabilities"] = json!([]);
+    assert!(validate_provider("mine", &settings).is_err());
+    settings["models"][0]["capabilities"] = json!({});
+    settings["models"][0]["systemMessage"] = json!({"mode": "replace"});
+    assert!(validate_provider("mine", &settings).is_err());
+    settings["models"][0]["systemMessage"] = json!({
+        "mode": "append",
+        "unknown": true
+    });
+    assert!(validate_provider("mine", &settings).is_err());
+}
+
+#[test]
 fn updating_replaces_in_place_and_keeps_model_position() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("providers.json");

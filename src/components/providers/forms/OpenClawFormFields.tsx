@@ -3,6 +3,7 @@ import { generateUUID } from "@/utils/uuid";
 import { useState, useRef, useCallback } from "react";
 import { FormLabel } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { ImeSafeInput } from "@/components/ui/ime-safe-input";
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
@@ -28,6 +29,8 @@ import {
   TokenPresetChips,
   formatTokenCountShort,
 } from "./shared";
+import { RequestHeadersEditor } from "./RequestHeadersEditor";
+import { StructuredOptionsEditor } from "./StructuredOptionsEditor";
 import {
   fetchModelsForConfig,
   showFetchModelsError,
@@ -62,6 +65,12 @@ interface OpenClawFormFieldsProps {
   models: OpenClawModel[];
   onModelsChange: (models: OpenClawModel[]) => void;
 
+  // Optional provider authentication and request headers
+  headers: Record<string, string>;
+  onHeadersChange: (headers: Record<string, string>) => void;
+  authHeader: boolean;
+  onAuthHeaderChange: (enabled: boolean) => void;
+
   // User-Agent
   userAgent: boolean;
   onUserAgentChange: (checked: boolean) => void;
@@ -81,6 +90,10 @@ export function OpenClawFormFields({
   onApiChange,
   models,
   onModelsChange,
+  headers,
+  onHeadersChange,
+  authHeader,
+  onAuthHeaderChange,
   userAgent,
   onUserAgentChange,
 }: OpenClawFormFieldsProps) {
@@ -296,6 +309,32 @@ export function OpenClawFormFields({
           partnerPromotionKey={partnerPromotionKey}
         />
 
+        <div className="flex items-center justify-between border-t border-border/70 pt-3">
+          <div className="space-y-0.5">
+            <Label htmlFor="openclaw-auth-header" className="text-sm">
+              {t("openclaw.authHeader", {
+                defaultValue: "Custom authentication header",
+              })}
+            </Label>
+            <p className="text-xs text-fg-2">
+              {t("openclaw.authHeaderHint", {
+                defaultValue:
+                  "Enable this when the provider requires a custom authentication header.",
+              })}
+            </p>
+          </div>
+          <Switch
+            id="openclaw-auth-header"
+            checked={authHeader}
+            onCheckedChange={onAuthHeaderChange}
+          />
+        </div>
+
+        <RequestHeadersEditor
+          headers={headers}
+          onHeadersChange={onHeadersChange}
+        />
+
         {/* User-Agent */}
         <div className="flex items-center justify-between border-t border-border/70 pt-3">
           <div className="space-y-0.5">
@@ -474,6 +513,65 @@ export function OpenClawFormFields({
                     <div
                       className={`${MODEL_DETAIL_PANEL_CLASS} animate-in fade-in-0 slide-in-from-top-1 duration-200 motion-reduce:animate-none`}
                     >
+                      <div className="space-y-1">
+                        <FormLabel htmlFor={`openclaw-model-alias-${modelKey}`}>
+                          {t("openclaw.modelAlias", {
+                            defaultValue: "Model Alias",
+                          })}
+                        </FormLabel>
+                        <ImeSafeInput
+                          id={`openclaw-model-alias-${modelKey}`}
+                          value={model.alias ?? ""}
+                          onValueChange={(value) =>
+                            handleModelChange(
+                              index,
+                              "alias",
+                              value || undefined,
+                            )
+                          }
+                          placeholder={t("openclaw.modelAliasPlaceholder", {
+                            defaultValue: "Optional display alias",
+                          })}
+                        />
+                      </div>
+                      <StructuredOptionsEditor
+                        id={`openclaw-model-compat-${modelKey}`}
+                        title={t("openclaw.modelCompatibility", {
+                          defaultValue: "Model Compatibility",
+                        })}
+                        hint={t("openclaw.modelCompatibilityHint", {
+                          defaultValue:
+                            "Optional compatibility settings for this model. Values may be strings, booleans, arrays, or objects.",
+                        })}
+                        addLabel={t("pi.form.addCompatibilityOption", {
+                          defaultValue: "Add option",
+                        })}
+                        emptyLabel={t("pi.form.noCompatibilityOptions", {
+                          defaultValue: "No compatibility options configured",
+                        })}
+                        keyLabel={t("pi.form.optionKey", {
+                          defaultValue: "Option key",
+                        })}
+                        valueLabel={t("pi.form.optionValue", {
+                          defaultValue: "Value",
+                        })}
+                        keyPlaceholder="maxTokensField"
+                        valuePlaceholder='"max_tokens"'
+                        removeLabel={t("pi.form.removeCompatibilityOption", {
+                          defaultValue: "Remove option",
+                        })}
+                        options={
+                          (model.compat ?? {}) as Record<string, unknown>
+                        }
+                        onOptionsChange={(compat) =>
+                          handleModelChange(
+                            index,
+                            "compat",
+                            Object.keys(compat).length > 0 ? compat : undefined,
+                          )
+                        }
+                        className="sm:col-span-2"
+                      />
                       <div className="flex min-h-9 flex-wrap items-center gap-x-8 gap-y-2 sm:col-span-2">
                         <div className="flex items-center gap-2.5">
                           <FormLabel

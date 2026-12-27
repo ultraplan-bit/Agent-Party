@@ -6,6 +6,7 @@ use std::sync::Mutex;
 
 mod claude_mcp;
 mod claude_skills;
+mod codex_trust;
 pub mod connection;
 mod deploy;
 mod documents;

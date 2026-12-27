@@ -350,6 +350,53 @@ export function CopilotProviderForm({
                   partnerPromotionKey={preset?.partnerPromotionKey}
                   required={category !== "local" && !provider.bearerToken}
                 />
+                {provider.wireApi === "responses" && (
+                  <div className="space-y-2">
+                    <Label htmlFor="copilot-transport">
+                      {t("copilot.form.transport")}
+                    </Label>
+                    <Select
+                      value={provider.transport ?? "http"}
+                      onValueChange={(value) =>
+                        updateProvider({
+                          transport: value as "http" | "websockets",
+                        })
+                      }
+                    >
+                      <SelectTrigger id="copilot-transport" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="http">
+                          {t("copilot.form.transportHttp")}
+                        </SelectItem>
+                        <SelectItem value="websockets">
+                          {t("copilot.form.transportWebsockets")}
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-0.5">
+                    <Label htmlFor="copilot-model-provider">
+                      {t("copilot.form.modelProvider")}
+                    </Label>
+                    <HelpTip title={t("copilot.form.modelProvider")}>
+                      {t("copilot.form.modelProviderHint")}
+                    </HelpTip>
+                  </div>
+                  <Input
+                    id="copilot-model-provider"
+                    value={provider.modelProvider ?? ""}
+                    onChange={(event) =>
+                      updateProvider({
+                        modelProvider: event.target.value || undefined,
+                      })
+                    }
+                    autoComplete="off"
+                  />
+                </div>
                 <EndpointField
                   id="copilot-base-url"
                   label={t("copilot.form.baseUrl")}

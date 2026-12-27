@@ -10,6 +10,7 @@ export function CodexApiKeyField({
   isXaiOauthPreset,
   codexApiKey,
   onApiKeyChange,
+  hasCodexEnvKey,
   category,
   shouldShowApiKeyLink,
   websiteUrl,
@@ -22,6 +23,7 @@ export function CodexApiKeyField({
   | "isXaiOauthPreset"
   | "codexApiKey"
   | "onApiKeyChange"
+  | "hasCodexEnvKey"
   | "category"
   | "shouldShowApiKeyLink"
   | "websiteUrl"
@@ -40,7 +42,7 @@ export function CodexApiKeyField({
           value={codexApiKey}
           onChange={onApiKeyChange}
           category={category}
-          required
+          required={!hasCodexEnvKey}
           shouldShowLink={shouldShowApiKeyLink}
           websiteUrl={websiteUrl}
           isPartner={isPartner}

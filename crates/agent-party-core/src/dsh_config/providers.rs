@@ -207,6 +207,14 @@ pub fn validate_provider(id: &str, config: &Value) -> Result<(), AppError> {
             "Enter an API key or retain a native credential reference".into(),
         ));
     }
+    if config
+        .get("requestImageMaxBytes")
+        .is_some_and(|value| value.as_u64().is_none_or(|bytes| bytes == 0))
+    {
+        return Err(AppError::InvalidInput(
+            "requestImageMaxBytes must be a positive integer".into(),
+        ));
+    }
     let Some(models) = config["models"]
         .as_object()
         .filter(|models| !models.is_empty())

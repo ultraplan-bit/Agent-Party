@@ -15,6 +15,23 @@ export interface ConfigTransferResult {
   backupId?: string;
 }
 
+export interface CodexGlobalSettings {
+  approvalPolicy?: string;
+  approvalPolicyRawToml?: string;
+  sandboxMode?: string;
+  personality?: string;
+  serviceTier?: string;
+  agentsEnabled?: boolean;
+  maxConcurrentThreadsPerSession?: number;
+  legacyMaxThreads?: number;
+  features?: Record<string, boolean>;
+}
+
+export interface CodexGlobalSettingChange {
+  path: string[];
+  value: string | boolean | number | null;
+}
+
 export interface CodexDesktopCliStatus {
   installed: boolean;
   version: string | null;
@@ -45,6 +62,18 @@ export const settingsApi = {
   /** Codex 会话压缩开关（config.toml 的 [features] local_thread_store_compression） */
   async getCodexSessionCompression(): Promise<boolean> {
     return await invoke("get_codex_session_compression");
+  },
+
+  /** Structured user-level Codex runtime settings from ~/.codex/config.toml. */
+  async getCodexGlobalSettings(): Promise<CodexGlobalSettings> {
+    return await invoke("get_codex_global_settings");
+  },
+
+  /** Patch selected user-level Codex TOML keys while preserving the rest of the file. */
+  async setCodexGlobalSettings(
+    changes: CodexGlobalSettingChange[],
+  ): Promise<CodexGlobalSettings> {
+    return await invoke("set_codex_global_settings", { changes });
   },
 
   /** 开关 Codex 会话压缩，返回写入后的状态 */

@@ -124,6 +124,34 @@ fn blank_profiles_clear_managed_resources_globally_and_in_projects() {
 
 #[test]
 #[serial]
+fn codex_project_deployment_requires_explicit_codex_trust() {
+    let (_home, state) = test_state();
+    let project = tempfile::tempdir().unwrap();
+    seed_profile(
+        &state,
+        project.path(),
+        ProfileScope::Codex,
+        Some(vec![]),
+        Some(vec![]),
+    );
+    let config_path = crate::codex_config::get_codex_config_path();
+    let key = super::super::codex_trust::project_key(&project.path().canonicalize().unwrap());
+    let mut config = toml_edit::DocumentMut::new();
+    config["projects"][key]["trust_level"] = toml_edit::value("untrusted");
+    fs::create_dir_all(config_path.parent().unwrap()).unwrap();
+    fs::write(config_path, config.to_string()).unwrap();
+
+    let project_path = project.path().to_string_lossy().into_owned();
+    crate::services::profile::ProfileService::add_project(&state, &project_path).unwrap();
+    let error =
+        ProjectProfileService::deploy(&state, "profile", ProfileScope::Codex, &project_path, None)
+            .expect_err("untrusted Codex project must not be deployed");
+    assert!(error.to_string().contains("CODEX_PROJECT_UNTRUSTED"));
+    assert!(project.path().read_dir().unwrap().next().is_none());
+}
+
+#[test]
+#[serial]
 fn project_deployment_rejects_missing_resource_selection_before_writing() {
     let (_home, state) = test_state();
     let project = tempfile::tempdir().unwrap();

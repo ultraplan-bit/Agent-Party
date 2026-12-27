@@ -28,6 +28,8 @@ vi.mock("@/lib/api", () => ({
     setCodexSessionCompression: (enabled: boolean) =>
       setCompressionMock(enabled),
     getCodexSessionsDiskUsage: () => diskUsageMock(),
+    getCodexGlobalSettings: async () => ({ features: {} }),
+    setCodexGlobalSettings: async () => ({ features: {} }),
   },
 }));
 

@@ -6,19 +6,32 @@ use crate::config::get_home_dir;
 use crate::error::AppError;
 
 pub const DEFAULT_MODEL: &str = "grok-4.7";
-pub const DEFAULT_API_BACKEND: &str = "responses";
+pub const DEFAULT_API_BACKEND: &str = "chat_completions";
 pub const DEFAULT_CONTEXT_WINDOW: i64 = 500_000;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+const API_BACKENDS: &[&str] = &["chat_completions", "responses", "messages"];
+const REASONING_EFFORTS: &[&str] = &[
+    "none", "minimal", "low", "medium", "high", "xhigh", "max",
+];
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct GrokModelConfig {
     pub profile: String,
     pub model: String,
     pub base_url: String,
     pub name: String,
     pub api_key: Option<String>,
-    pub env_key: Option<String>,
+    pub env_keys: Vec<String>,
     pub api_backend: String,
     pub context_window: i64,
+    pub max_completion_tokens: Option<i64>,
+    pub extra_headers: Option<toml::value::Table>,
+    pub env_http_headers: Option<toml::value::Table>,
+    pub reasoning_efforts: Vec<toml::value::Table>,
+    pub max_retries: Option<i64>,
+    pub inference_idle_timeout_secs: Option<f64>,
+    pub temperature: Option<f64>,
+    pub top_p: Option<f64>,
 }
 
 /// Grok Build configuration directory (`~/.grok`).
@@ -147,16 +160,31 @@ pub fn validate_config_toml(config_toml: &str) -> Result<(), AppError> {
     required_non_empty_string(selected_model, "model")?;
     required_non_empty_string(selected_model, "base_url")?;
     required_non_empty_string(selected_model, "name")?;
-    if optional_non_empty_string(selected_model, "api_key").is_none()
-        && optional_non_empty_string(selected_model, "env_key").is_none()
-    {
+    let has_env_key = selected_model
+        .get("env_key")
+        .is_some_and(|value| {
+            value.as_str().is_some_and(|key| !key.trim().is_empty())
+                || value.as_array().is_some_and(|keys| {
+                    keys.iter()
+                        .any(|key| key.as_str().is_some_and(|key| !key.trim().is_empty()))
+                })
+        });
+    if optional_non_empty_string(selected_model, "api_key").is_none() && !has_env_key {
         return Err(AppError::localized(
             "provider.grokbuild.credentials.missing",
             "Grok Build 配置缺少有效的 api_key 或 env_key 字段",
             "Grok Build configuration is missing a valid api_key or env_key field",
         ));
     }
-    required_non_empty_string(selected_model, "api_backend")?;
+    if let Some(api_backend) = optional_non_empty_string(selected_model, "api_backend") {
+        if !API_BACKENDS.contains(&api_backend.as_str()) {
+            return Err(AppError::localized(
+                "provider.grokbuild.api_backend.invalid",
+                format!("Grok Build api_backend 不受支持: {api_backend}"),
+                format!("Unsupported Grok Build api_backend: {api_backend}"),
+            ));
+        }
+    }
 
     selected_model
         .get("context_window")
@@ -169,6 +197,106 @@ pub fn validate_config_toml(config_toml: &str) -> Result<(), AppError> {
                 "Grok Build context_window must be a positive integer",
             )
         })?;
+
+    for field in ["extra_headers", "env_http_headers"] {
+        if let Some(value) = selected_model.get(field) {
+            let headers = value.as_table().ok_or_else(|| {
+                AppError::localized(
+                    "provider.grokbuild.headers.invalid",
+                    format!("Grok Build {field} 必须是字符串映射"),
+                    format!("Grok Build {field} must be a string map"),
+                )
+            })?;
+            if headers.values().any(|value| value.as_str().is_none()) {
+                return Err(AppError::localized(
+                    "provider.grokbuild.headers.invalid",
+                    format!("Grok Build {field} 必须是字符串映射"),
+                    format!("Grok Build {field} must be a string map"),
+                ));
+            }
+        }
+    }
+
+    if let Some(env_key) = selected_model.get("env_key") {
+        let valid = env_key.as_str().is_some()
+            || env_key
+                .as_array()
+                .is_some_and(|values| values.iter().all(|value| value.as_str().is_some()));
+        if !valid || env_key.as_array().is_some_and(|values| values.is_empty()) {
+            return Err(AppError::localized(
+                "provider.grokbuild.env_key.invalid",
+                "Grok Build env_key 必须是字符串或字符串数组",
+                "Grok Build env_key must be a string or string array",
+            ));
+        }
+    }
+
+    if let Some(value) = selected_model.get("max_completion_tokens") {
+        if value.as_integer().map_or(true, |value| value <= 0) {
+            return Err(AppError::localized(
+                "provider.grokbuild.max_completion_tokens.invalid",
+                "max_completion_tokens 必须是正整数",
+                "max_completion_tokens must be a positive integer",
+            ));
+        }
+    }
+    if let Some(value) = selected_model.get("max_retries") {
+        if value.as_integer().map_or(true, |value| value < 0) {
+            return Err(AppError::localized(
+                "provider.grokbuild.max_retries.invalid",
+                "max_retries 必须是非负整数",
+                "max_retries must be a non-negative integer",
+            ));
+        }
+    }
+    for field in ["inference_idle_timeout_secs", "temperature", "top_p"] {
+        if let Some(value) = selected_model.get(field) {
+            if value.as_float().or_else(|| value.as_integer().map(|n| n as f64)).map_or(true, |n| !n.is_finite() || n < 0.0) {
+                return Err(AppError::localized(
+                    "provider.grokbuild.numeric_option.invalid",
+                    format!("{field} 必须是非负数"),
+                    format!("{field} must be a non-negative number"),
+                ));
+            }
+        }
+    }
+    if let Some(value) = selected_model.get("reasoning_efforts") {
+        let options = value.as_array().ok_or_else(|| {
+            AppError::localized(
+                "provider.grokbuild.reasoning_efforts.invalid",
+                "reasoning_efforts 必须是表数组",
+                "reasoning_efforts must be an array of tables",
+            )
+        })?;
+        for option in options {
+            let table = option.as_table().ok_or_else(|| {
+                AppError::localized(
+                    "provider.grokbuild.reasoning_efforts.invalid",
+                    "reasoning_efforts 必须是表数组",
+                    "reasoning_efforts must be an array of tables",
+                )
+            })?;
+            let id = required_non_empty_string(table, "id")?;
+            let label = required_non_empty_string(table, "label")?;
+            let value = required_non_empty_string(table, "value")?;
+            if !REASONING_EFFORTS.contains(&value) {
+                return Err(AppError::localized(
+                    "provider.grokbuild.reasoning_efforts.value.invalid",
+                    format!("不支持的 reasoning effort: {value}"),
+                    format!("Unsupported reasoning effort: {value}"),
+                ));
+            }
+            if table.get("description").is_some_and(|value| value.as_str().is_none())
+                || table.get("default").is_some_and(|value| value.as_bool().is_none())
+            {
+                return Err(AppError::localized(
+                    "provider.grokbuild.reasoning_efforts.invalid",
+                    format!("reasoning_efforts 项 {id}/{label} 字段类型无效"),
+                    format!("Invalid reasoning_efforts option {id}/{label}"),
+                ));
+            }
+        }
+    }
 
     Ok(())
 }
@@ -197,13 +325,59 @@ pub fn extract_model_config(config_toml: &str) -> Option<GrokModelConfig> {
             .to_string(),
         name: selected_model.get("name")?.as_str()?.trim().to_string(),
         api_key: optional_non_empty_string(selected_model, "api_key"),
-        env_key: optional_non_empty_string(selected_model, "env_key"),
-        api_backend: selected_model
-            .get("api_backend")?
-            .as_str()?
-            .trim()
-            .to_string(),
+        env_keys: selected_model
+            .get("env_key")
+            .and_then(|value| {
+                value
+                    .as_str()
+                    .map(|key| vec![key.to_string()])
+                    .or_else(|| {
+                        value.as_array().map(|keys| {
+                            keys.iter()
+                                .filter_map(toml::Value::as_str)
+                                .map(ToString::to_string)
+                                .collect()
+                        })
+                    })
+            })
+            .unwrap_or_default(),
+        api_backend: optional_non_empty_string(selected_model, "api_backend")
+            .unwrap_or_else(|| DEFAULT_API_BACKEND.to_string()),
         context_window: selected_model.get("context_window")?.as_integer()?,
+        max_completion_tokens: selected_model
+            .get("max_completion_tokens")
+            .and_then(toml::Value::as_integer),
+        extra_headers: selected_model
+            .get("extra_headers")
+            .and_then(toml::Value::as_table)
+            .cloned(),
+        env_http_headers: selected_model
+            .get("env_http_headers")
+            .and_then(toml::Value::as_table)
+            .cloned(),
+        reasoning_efforts: selected_model
+            .get("reasoning_efforts")
+            .and_then(toml::Value::as_array)
+            .map(|options| {
+                options
+                    .iter()
+                    .filter_map(toml::Value::as_table)
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default(),
+        max_retries: selected_model
+            .get("max_retries")
+            .and_then(toml::Value::as_integer),
+        inference_idle_timeout_secs: selected_model
+            .get("inference_idle_timeout_secs")
+            .and_then(|value| value.as_float().or_else(|| value.as_integer().map(|n| n as f64))),
+        temperature: selected_model
+            .get("temperature")
+            .and_then(|value| value.as_float().or_else(|| value.as_integer().map(|n| n as f64))),
+        top_p: selected_model
+            .get("top_p")
+            .and_then(|value| value.as_float().or_else(|| value.as_integer().map(|n| n as f64))),
     })
 }
 
@@ -219,12 +393,12 @@ pub fn extract_credentials(config_toml: &str) -> Option<(String, String)> {
     // An unset/missing declared credential must surface as "no credential"
     // (None) so callers can fail loudly rather than transmit the wrong secret.
     let api_key = config.api_key.or_else(|| {
-        config
-            .env_key
-            .as_deref()
-            .and_then(|key| std::env::var(key).ok())
-            .map(|value| value.trim().to_string())
-            .filter(|value| !value.is_empty())
+        config.env_keys.iter().find_map(|key| {
+            std::env::var(key)
+                .ok()
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+        })
     })?;
     Some((config.base_url, api_key))
 }
@@ -334,6 +508,112 @@ context_window = 500000
     fn validates_expected_config_shape() {
         validate_config_toml(valid_config()).expect("valid Grok Build config");
         validate_config_toml(valid_env_key_config()).expect("valid env_key configuration");
+    }
+
+    #[test]
+    fn validates_current_native_backend_and_model_option_fields() {
+        let config = r#"[models]
+default = "relay"
+
+[model.relay]
+model = "claude-sonnet"
+base_url = "https://gateway.example/v1"
+name = "Messages Relay"
+env_key = ["PRIMARY_KEY", "FALLBACK_KEY"]
+api_backend = "messages"
+context_window = 200000
+max_completion_tokens = 8192
+max_retries = 4
+inference_idle_timeout_secs = 120.5
+temperature = 0.4
+top_p = 0.9
+extra_headers = { "anthropic-version" = "2023-06-01" }
+env_http_headers = { "x-tenant" = "TENANT_TOKEN" }
+
+[[model.relay.reasoning_efforts]]
+id = "deep"
+value = "high"
+label = "Deep"
+default = true
+
+[[model.relay.reasoning_efforts]]
+id = "fast"
+value = "low"
+label = "Fast"
+description = "Lower latency"
+"#;
+        validate_config_toml(config).expect("all current native model fields should validate");
+        let parsed = extract_model_config(config).expect("selected model config");
+        assert_eq!(parsed.api_backend, "messages");
+        assert_eq!(parsed.max_completion_tokens, Some(8192));
+        assert_eq!(parsed.max_retries, Some(4));
+        assert_eq!(parsed.inference_idle_timeout_secs, Some(120.5));
+        assert_eq!(parsed.temperature, Some(0.4));
+        assert_eq!(parsed.top_p, Some(0.9));
+        assert_eq!(parsed.reasoning_efforts.len(), 2);
+        assert_eq!(parsed.env_keys, ["PRIMARY_KEY", "FALLBACK_KEY"]);
+        assert_eq!(
+            parsed
+                .extra_headers
+                .as_ref()
+                .and_then(|headers| headers.get("anthropic-version"))
+                .and_then(toml::Value::as_str),
+            Some("2023-06-01")
+        );
+    }
+
+    #[test]
+    fn defaults_omitted_api_backend_to_chat_completions() {
+        let config = valid_config().replace("api_backend = \"responses\"\n", "");
+        validate_config_toml(&config).expect("api_backend is optional");
+        assert_eq!(
+            extract_model_config(&config)
+                .expect("model config")
+                .api_backend,
+            "chat_completions"
+        );
+    }
+
+    #[test]
+    fn rejects_unsupported_api_backend_and_reasoning_effort() {
+        let invalid_backend = valid_config().replace(
+            "api_backend = \"responses\"",
+            "api_backend = \"chat\"",
+        );
+        assert!(validate_config_toml(&invalid_backend).is_err());
+
+        let invalid_effort = format!(
+            "{}\n[[model.\"grok-4.5\".reasoning_efforts]]\nid = \"deep\"\nvalue = \"extra-high\"\nlabel = \"Deep\"\n",
+            valid_config()
+        );
+        assert!(validate_config_toml(&invalid_effort).is_err());
+    }
+
+    #[test]
+    #[serial]
+    fn resolves_first_set_environment_key_from_env_key_array() {
+        let original_primary = std::env::var_os("GROK_TEST_PRIMARY_KEY");
+        let original_fallback = std::env::var_os("GROK_TEST_FALLBACK_KEY");
+        std::env::remove_var("GROK_TEST_PRIMARY_KEY");
+        std::env::set_var("GROK_TEST_FALLBACK_KEY", "second-key");
+        let config = valid_env_key_config().replace(
+            "env_key = \"GROK_TEST_API_KEY\"",
+            "env_key = [\"GROK_TEST_PRIMARY_KEY\", \"GROK_TEST_FALLBACK_KEY\"]",
+        );
+
+        assert_eq!(
+            extract_credentials(&config).map(|(_, key)| key),
+            Some("second-key".to_string())
+        );
+
+        match original_primary {
+            Some(value) => std::env::set_var("GROK_TEST_PRIMARY_KEY", value),
+            None => std::env::remove_var("GROK_TEST_PRIMARY_KEY"),
+        }
+        match original_fallback {
+            Some(value) => std::env::set_var("GROK_TEST_FALLBACK_KEY", value),
+            None => std::env::remove_var("GROK_TEST_FALLBACK_KEY"),
+        }
     }
 
     #[test]

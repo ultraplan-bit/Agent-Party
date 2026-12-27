@@ -203,6 +203,31 @@ pub async fn get_codex_session_compression() -> Result<bool, AppError> {
     crate::services::codex_session_compression::is_enabled()
 }
 
+/// Read the structured user-level Codex runtime fields from `.codex/config.toml`.
+#[tauri::command]
+pub async fn get_codex_global_settings(
+) -> Result<crate::services::codex_global_settings::CodexGlobalSettings, String> {
+    tauri::async_runtime::spawn_blocking(crate::services::codex_global_settings::get_settings)
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
+/// Patch structured user-level Codex runtime fields without rewriting unrelated TOML.
+#[tauri::command]
+pub async fn set_codex_global_settings(
+    state: tauri::State<'_, crate::store::AppState>,
+    changes: Vec<crate::services::codex_global_settings::CodexGlobalSettingChange>,
+) -> Result<crate::services::codex_global_settings::CodexGlobalSettings, String> {
+    let db = state.db.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::services::codex_global_settings::set_settings(&db, &changes)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())
+}
+
 /// 开关 Codex 会话压缩，返回写入后的状态。
 #[tauri::command]
 pub async fn set_codex_session_compression(
