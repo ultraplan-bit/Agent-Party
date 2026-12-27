@@ -58,6 +58,7 @@ import {
   parseGrokBuildConfig,
   updateGrokBuildConfig,
   validateGrokBuildConfig,
+  type GrokBuildConfigValues,
 } from "@/utils/grokBuildConfig";
 import { resolveProviderIcon } from "@/utils/providerIcon";
 import { useDraftEditorProjection } from "./hooks/useDraftEditorProjection";
@@ -66,6 +67,57 @@ import type { SmartFillPayload } from "./presetStep";
 import { GrokBuildNativeFields } from "./grok/GrokBuildNativeFields";
 
 type GrokBuildProviderFormProps = Omit<ProviderFormProps, "appId">;
+
+function sameConfigValue(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((value, index) => sameConfigValue(value, right[index]))
+    );
+  }
+  if (
+    typeof left !== "object" ||
+    left === null ||
+    typeof right !== "object" ||
+    right === null
+  ) {
+    return false;
+  }
+  const leftRecord = left as Record<string, unknown>;
+  const rightRecord = right as Record<string, unknown>;
+  const keys = Object.keys(leftRecord);
+  return (
+    keys.length === Object.keys(rightRecord).length &&
+    keys.every(
+      (key) =>
+        Object.prototype.hasOwnProperty.call(rightRecord, key) &&
+        sameConfigValue(leftRecord[key], rightRecord[key]),
+    )
+  );
+}
+
+function preserveEditedGrokFields(
+  sourceText: string,
+  currentText: string,
+  projectedText: string,
+  fallbackName: string,
+): string {
+  const source = parseGrokBuildConfig(sourceText, fallbackName);
+  const current = parseGrokBuildConfig(currentText, fallbackName);
+  const merged: GrokBuildConfigValues = parseGrokBuildConfig(
+    projectedText,
+    fallbackName,
+  );
+  for (const key of Object.keys(source) as Array<keyof GrokBuildConfigValues>) {
+    if (!sameConfigValue(source[key], current[key])) {
+      Object.assign(merged, { [key]: current[key] });
+    }
+  }
+  return updateGrokBuildConfig(projectedText, merged);
+}
 
 // 预设列表见 grokBuildProviderPresets.ts：独立维护（与 Codex 预设无联动），
 // 不含官方 / OAuth / 国产官方直连 / 纯开源托管站，默认模型为 Grok 系。
@@ -144,9 +196,18 @@ export function GrokBuildProviderForm({
     onEditorBaseChange,
   );
   const projectGrokDraft = (config: string, presetCategory?: string) =>
-    projectDraft({ config }, presetCategory, (shown) =>
-      setRawConfig(typeof shown.config === "string" ? shown.config : config),
-    );
+    projectDraft({ config }, presetCategory, (shown) => {
+      const projectedConfig =
+        typeof shown.config === "string" ? shown.config : config;
+      setRawConfig((current) =>
+        preserveEditedGrokFields(
+          config,
+          current,
+          projectedConfig,
+          form.getValues("name") || initialConfig.name,
+        ),
+      );
+    });
   useEffect(() => {
     if (!initialData) projectGrokDraft(rawConfig);
     // 只在打开时投影一次：之后的投影跟着预设切换走。

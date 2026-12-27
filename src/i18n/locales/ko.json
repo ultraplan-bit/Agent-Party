@@ -7063,6 +7063,7 @@
     "localImportSuccess": "Installed local plugin {{id}}",
     "localImportFailed": "Failed to install local plugin",
     "unsupportedEngine": "This CPA core build does not advertise dynamic plugin support (X-CPA-SUPPORT-PLUGIN is false).",
+    "disabledEngine": "플러그인을 설치하기 전에 CPA 설정에서 플러그인을 활성화하세요.",
     "restartRequiredHint": "Restart the resident CPA core to load newly installed or updated plugins.",
     "installedEmpty": "No CPA kernel plugins installed yet. Browse the store or import a local package.",
     "browseStore": "Browse Store",

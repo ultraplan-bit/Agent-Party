@@ -61,12 +61,18 @@ export function CpaPluginsPage({
   const resident = useCpaResidentStatus();
   const restartResident = useRestartCpaResident();
   const residentRunning = resident.data?.running === true;
-  const pluginSupport = resident.data?.pluginSupport ?? true;
   const canLocalInstall =
     resident.data?.capabilities?.localPluginInstall !== false;
   const canRestart = resident.data?.capabilities?.restart !== false;
 
   const pluginsQuery = useCpaPluginsList(residentRunning);
+  const pluginSupport =
+    pluginsQuery.data?.pluginSupport ?? resident.data?.pluginSupport === true;
+  const pluginsEnabled =
+    pluginsQuery.data?.plugins_enabled ??
+    resident.data?.pluginsEnabled === true;
+  const pluginInstallAvailable =
+    residentRunning && pluginSupport && pluginsEnabled;
   const installedPlugins = pluginsQuery.data?.plugins ?? [];
   const manifestsQuery = useCpaPluginManifests(
     installedPlugins,
@@ -172,7 +178,7 @@ export function CpaPluginsPage({
         <Button
           variant="solid"
           size={embedded ? "compact" : "regular"}
-          disabled={!residentRunning || installLocal.isPending}
+          disabled={!pluginInstallAvailable || installLocal.isPending}
           onClick={() => void handleImportLocalPlugin()}
         >
           {installLocal.isPending ? (
@@ -254,12 +260,14 @@ export function CpaPluginsPage({
             </div>
           )}
 
-          {residentRunning && !pluginSupport && (
+          {residentRunning && (!pluginSupport || !pluginsEnabled) && (
             <div
               role="alert"
               className="rounded-panel border border-warning/35 bg-warning-soft px-4 py-3 text-caption text-fg-2"
             >
-              {t("cpaPlugins.unsupportedEngine")}
+              {pluginSupport
+                ? t("cpaPlugins.disabledEngine")
+                : t("cpaPlugins.unsupportedEngine")}
             </div>
           )}
 
@@ -306,7 +314,7 @@ export function CpaPluginsPage({
                     <Button
                       variant="neutral"
                       size="compact"
-                      disabled={!residentRunning}
+                      disabled={!canLocalInstall || !pluginInstallAvailable}
                       onClick={() => void handleImportLocalPlugin()}
                     >
                       <FolderUp className="h-3.5 w-3.5" />
@@ -469,6 +477,7 @@ export function CpaPluginsPage({
           ) : (
             <CpaPluginStoreTab
               residentRunning={residentRunning}
+              pluginInstallAvailable={pluginInstallAvailable}
               onRestartRequired={() => setRestartNeeded(true)}
             />
           )}

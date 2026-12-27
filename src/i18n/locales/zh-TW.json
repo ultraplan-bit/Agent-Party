@@ -7063,6 +7063,7 @@
     "localImportSuccess": "本地插件 {{id}} 已安装",
     "localImportFailed": "导入本地插件失败",
     "unsupportedEngine": "当前 CPA 内核构建未启用动态插件引擎（X-CPA-SUPPORT-PLUGIN 为 false），无法加载动态插件。",
+    "disabledEngine": "請先在 CPA 設定中啟用外掛功能，再安裝外掛。",
     "restartRequiredHint": "新安装或更新的插件需要重启常驻 CPA 内核后生效。",
     "installedEmpty": "暂未安装任何 CPA 内核插件，可从插件商店一键安装或本地导入。",
     "browseStore": "浏览插件商店",

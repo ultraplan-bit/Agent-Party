@@ -25,9 +25,13 @@ describe("CpaPluginsPage", () => {
     body: unknown;
     headers: Record<string, string> | null;
   }> = [];
+  let pluginSupport = true;
+  let pluginsEnabled = true;
 
   beforeEach(() => {
     managementCalls.length = 0;
+    pluginSupport = true;
+    pluginsEnabled = true;
     server.use(
       http.post("http://tauri.local/cpa_management_request", async ({ request }) => {
         const req = (await request.json()) as {
@@ -41,9 +45,9 @@ describe("CpaPluginsPage", () => {
         if (req.method === "GET" && req.path === "/v8/management/plugins") {
           return HttpResponse.json({
             status: 200,
-            headers: { version: "8.1.29", pluginSupport: true },
+            headers: { version: "8.1.29", pluginSupport },
             body: {
-              plugins_enabled: true,
+              plugins_enabled: pluginsEnabled,
               plugins_dir: "/cpa/plugins",
               plugins: [
                 {
@@ -93,7 +97,7 @@ describe("CpaPluginsPage", () => {
             status: 200,
             headers: {},
             body: {
-              plugins_enabled: true,
+              plugins_enabled: pluginsEnabled,
               plugins_dir: "/cpa/plugins",
               sources: [{ id: "official", name: "Official", url: "https://example.test" }],
               plugins: [
@@ -207,5 +211,83 @@ describe("CpaPluginsPage", () => {
     expect(
       await screen.findByText("cpaPlugins.restartRequiredHint"),
     ).toBeInTheDocument();
+  });
+
+
+  it("blocks local and store installs when CPA plugins are globally disabled", async () => {
+    const user = userEvent.setup();
+    pluginsEnabled = false;
+    server.use(
+      http.post("http://tauri.local/get_cpa_resident_status", () =>
+        HttpResponse.json({
+          state: "running",
+          running: true,
+          capabilities: { localPluginInstall: true, restart: true },
+          pluginSupport: true,
+          pluginsEnabled: false,
+        }),
+      ),
+    );
+
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <CpaPluginsPage />
+      </QueryClientProvider>,
+    );
+
+    expect(
+      await screen.findByText("cpaPlugins.disabledEngine"),
+    ).toBeInTheDocument();
+    expect(
+      screen
+        .getAllByRole("button", { name: "cpaPlugins.importLocal" })
+        .every((button) => button.hasAttribute("disabled")),
+    ).toBe(true);
+
+    await user.click(
+      screen.getByRole("tab", { name: "cpaPlugins.tabs.store" }),
+    );
+    const installButton = await screen.findByRole("button", {
+      name: "cpaPlugins.store.install",
+    });
+    expect(installButton).toBeDisabled();
+    await user.click(installButton);
+    expect(
+      managementCalls.some((call) =>
+        call.path.startsWith("/v8/management/plugins/store/new-oauth/install"),
+      ),
+    ).toBe(false);
+  });
+
+  it("blocks plugin installation when the CPA build does not support plugins", async () => {
+    pluginSupport = false;
+    server.use(
+      http.post("http://tauri.local/get_cpa_resident_status", () =>
+        HttpResponse.json({
+          state: "running",
+          running: true,
+          capabilities: { localPluginInstall: true, restart: true },
+          pluginSupport: false,
+          pluginsEnabled: true,
+        }),
+      ),
+    );
+
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <CpaPluginsPage />
+      </QueryClientProvider>,
+    );
+
+    expect(
+      await screen.findByText("cpaPlugins.unsupportedEngine"),
+    ).toBeInTheDocument();
+    expect(
+      (
+        await screen.findAllByRole("button", {
+          name: "cpaPlugins.importLocal",
+        })
+      ).every((button) => button.hasAttribute("disabled")),
+    ).toBe(true);
   });
 });

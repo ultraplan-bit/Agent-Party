@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 
 interface UseGeminiConfigStateProps {
   preferConfigModel?: boolean;
@@ -16,6 +16,10 @@ export function useGeminiConfigState({
   preferConfigModel = false,
 }: UseGeminiConfigStateProps) {
   const [geminiEnv, setGeminiEnvState] = useState("");
+  // Smart-fill applies several env fields within one event. Keep a synchronous
+  // snapshot so each handler builds on the preceding field update even before
+  // React renders the batched state changes.
+  const geminiEnvRef = useRef(geminiEnv);
   const [geminiConfig, setGeminiConfigState] = useState("");
   const [geminiApiKey, setGeminiApiKey] = useState("");
   const [geminiBaseUrl, setGeminiBaseUrl] = useState("");
@@ -83,7 +87,9 @@ export function useGeminiConfigState({
     if (typeof config === "object" && config !== null) {
       // 设置 env
       const env = (config as any).env || {};
-      setGeminiEnvState(envObjToString(env));
+      const envText = envObjToString(env);
+      geminiEnvRef.current = envText;
+      setGeminiEnvState(envText);
 
       // 设置 config
       const configObj = (config as any).config || {};
@@ -155,6 +161,7 @@ export function useGeminiConfigState({
 
   // 设置 env
   const setGeminiEnv = useCallback((value: string) => {
+    geminiEnvRef.current = value;
     setGeminiEnvState(value);
     // .env 格式较宽松，不做严格校验
     setEnvError("");
@@ -177,12 +184,12 @@ export function useGeminiConfigState({
       const trimmed = key.trim();
       setGeminiApiKey(trimmed);
 
-      const envObj = envStringToObj(geminiEnv);
+      const envObj = envStringToObj(geminiEnvRef.current);
       envObj.GEMINI_API_KEY = trimmed;
       const newEnv = envObjToString(envObj);
       setGeminiEnv(newEnv);
     },
-    [geminiEnv, envStringToObj, envObjToString, setGeminiEnv],
+    [envStringToObj, envObjToString, setGeminiEnv],
   );
 
   // 处理 Gemini Base URL 变化
@@ -191,12 +198,12 @@ export function useGeminiConfigState({
       const sanitized = url.trim().replace(/\/+$/, "");
       setGeminiBaseUrl(sanitized);
 
-      const envObj = envStringToObj(geminiEnv);
+      const envObj = envStringToObj(geminiEnvRef.current);
       envObj.GOOGLE_GEMINI_BASE_URL = sanitized;
       const newEnv = envObjToString(envObj);
       setGeminiEnv(newEnv);
     },
-    [geminiEnv, envStringToObj, envObjToString, setGeminiEnv],
+    [envStringToObj, envObjToString, setGeminiEnv],
   );
 
   // 处理 Gemini Model 变化
@@ -205,7 +212,7 @@ export function useGeminiConfigState({
       const trimmed = model.trim();
       setGeminiModel(trimmed);
 
-      const envObj = envStringToObj(geminiEnv);
+      const envObj = envStringToObj(geminiEnvRef.current);
       envObj.GEMINI_MODEL = trimmed;
       const newEnv = envObjToString(envObj);
       setGeminiEnv(newEnv);
@@ -220,7 +227,6 @@ export function useGeminiConfigState({
       }
     },
     [
-      geminiEnv,
       geminiConfig,
       preferConfigModel,
       envStringToObj,

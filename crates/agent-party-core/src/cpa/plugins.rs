@@ -354,7 +354,16 @@ pub async fn install_local_plugin(
     plugins_dir: PathBuf,
     file_path: PathBuf,
     management: Option<&CpaManagementClient>,
+    resident_plugin_support: bool,
+    resident_plugins_enabled: bool,
 ) -> Result<LocalPluginInstallResult, String> {
+    let client = management.ok_or_else(|| {
+        "CPA plugin management is unavailable. Start a supported CPA instance before installing plugins."
+            .to_string()
+    })?;
+    ensure_plugin_install_capability(client, resident_plugin_support, resident_plugins_enabled)
+        .await?;
+
     let required_ext = platform_plugin_extension();
     let plugins_dir_for_io = plugins_dir.clone();
     let (extracted, installed_path) = tokio::task::spawn_blocking(move || {
@@ -370,7 +379,7 @@ pub async fn install_local_plugin(
 
     if let Some(client) = management {
         let plugin_id = extracted.id.clone();
-        // Enable plugins globally and enable this plugin instance while preserving existing config.
+        // Enable this plugin instance while preserving the global plugin setting and other config.
         let _ = client
             .update_config_with_etag(|cfg| {
                 let root = cfg
@@ -383,7 +392,6 @@ pub async fn install_local_plugin(
                     *plugins_obj = Value::Object(Map::new());
                 }
                 let plugins_map = plugins_obj.as_object_mut().unwrap();
-                plugins_map.insert("enabled".to_string(), json!(true));
                 let configs = plugins_map
                     .entry("configs".to_string())
                     .or_insert_with(|| Value::Object(Map::new()));
@@ -434,10 +442,51 @@ pub async fn install_local_plugin(
     })
 }
 
+/// Check the live CPA plugin engine and global enablement before mutating plugin files/config.
+/// Missing runtime values use the resident status snapshot supplied by the caller.
+pub async fn ensure_plugin_install_capability(
+    client: &CpaManagementClient,
+    resident_plugin_support: bool,
+    resident_plugins_enabled: bool,
+) -> Result<(), String> {
+    let response = client.list_plugins().await?;
+    let plugin_support = response.plugin_support.unwrap_or(resident_plugin_support);
+    let plugins_enabled = response
+        .body
+        .get("plugins_enabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(resident_plugins_enabled);
+    validate_plugin_install_capability(plugin_support, plugins_enabled)
+}
+
+fn validate_plugin_install_capability(
+    plugin_support: bool,
+    plugins_enabled: bool,
+) -> Result<(), String> {
+    if !plugin_support {
+        return Err("当前 CPA 内核不支持动态插件，无法安装插件".into());
+    }
+    if !plugins_enabled {
+        return Err("请先在 CPA 中启用插件功能，再安装插件".into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn plugin_install_requires_supported_and_enabled_engine() {
+        assert!(validate_plugin_install_capability(true, true).is_ok());
+        assert!(validate_plugin_install_capability(false, true)
+            .unwrap_err()
+            .contains("不支持动态插件"));
+        assert!(validate_plugin_install_capability(true, false)
+            .unwrap_err()
+            .contains("启用插件功能"));
+    }
 
     #[test]
     fn parses_plugin_id_and_optional_version() {

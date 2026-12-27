@@ -50,6 +50,7 @@ import { SURFACE_CARD_CLASS } from "@/lib/layout";
 
 interface CpaPluginStoreTabProps {
   residentRunning: boolean;
+  pluginInstallAvailable: boolean;
   onRestartRequired: () => void;
 }
 
@@ -149,6 +150,7 @@ function parseSourcesFromConfig(
 
 export function CpaPluginStoreTab({
   residentRunning,
+  pluginInstallAvailable,
   onRestartRequired,
 }: CpaPluginStoreTabProps) {
   const { t } = useTranslation();
@@ -493,7 +495,9 @@ export function CpaPluginStoreTab({
                         : "neutral"
                     }
                     size="compact"
-                    disabled={isBusy || installingId !== null}
+                    disabled={
+                      !pluginInstallAvailable || isBusy || installingId !== null
+                    }
                     onClick={() => void handleInstall(item)}
                   >
                     {isBusy ? (

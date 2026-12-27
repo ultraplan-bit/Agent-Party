@@ -27,6 +27,11 @@ vi.mock("@/components/JsonEditor", () => ({
 }));
 
 describe("GrokBuildProviderForm", () => {
+  const getNativeOptionsTrigger = () =>
+    screen
+      .getAllByRole("button", { name: /Grok Build model options/ })
+      .find((button) => !button.hasAttribute("aria-haspopup"))!;
+
   it("reuses another Agent connection and saves the imported credentials", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
@@ -239,9 +244,7 @@ context_window = 500000
     );
 
     expect(container.querySelector("#grokbuild-profile")).toBeNull();
-    expect(
-      screen.getByRole("button", { name: /Grok Build model options/ }),
-    ).toBeInTheDocument();
+    expect(getNativeOptionsTrigger()).toBeInTheDocument();
     expect(screen.getByText("高级选项")).toBeInTheDocument();
     expect(container.querySelector("#grokbuild-context-window")).toHaveValue(
       500000,
@@ -323,9 +326,7 @@ context_window = 200000
       />,
     );
 
-    await user.click(
-      screen.getByRole("button", { name: /Grok Build model options/ }),
-    );
+    await user.click(getNativeOptionsTrigger());
     await user.click(screen.getByRole("combobox", { name: "api_backend" }));
     await user.click(await screen.findByRole("option", { name: "messages" }));
     fireEvent.change(screen.getByLabelText("env_key"), {

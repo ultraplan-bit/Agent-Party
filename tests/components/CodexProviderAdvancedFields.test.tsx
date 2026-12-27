@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CodexProviderAdvancedFields } from "@/components/providers/forms/codex/CodexProviderAdvancedFields";
 import { CodexConfigSection } from "@/components/providers/forms/CodexConfigSections";
+import { GrokBuildNativeFields } from "@/components/providers/forms/grok/GrokBuildNativeFields";
 import { readCodexProviderConfigFields } from "@/utils/codexConfigUtils";
 
 vi.mock("@/components/JsonEditor", () => ({
@@ -20,6 +21,18 @@ vi.mock("@/components/JsonEditor", () => ({
   ),
 }));
 
+const getProviderOptionsTrigger = (expanded: boolean) => {
+  const trigger = screen
+    .getAllByRole("button", { name: /Provider request options/ })
+    .find(
+      (button) =>
+        !button.hasAttribute("aria-haspopup") &&
+        button.getAttribute("aria-expanded") === String(expanded),
+    );
+  if (!trigger) throw new Error("Provider options trigger not found");
+  return trigger;
+};
+
 describe("Codex provider advanced fields", () => {
   it("edits a provider-scoped environment key and preserves raw TOML comments", () => {
     const onConfigChange = vi.fn();
@@ -31,9 +44,7 @@ describe("Codex provider advanced fields", () => {
       />,
     );
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Provider request options/ }),
-    );
+    fireEvent.click(getProviderOptionsTrigger(false));
     fireEvent.change(screen.getByRole("textbox", { name: "env_key" }), {
       target: { value: "AGENT_PARTY_CODEX_KEY" },
     });
@@ -54,9 +65,7 @@ describe("Codex provider advanced fields", () => {
         onConfigChange={onConfigChange}
       />,
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: /Provider request options/ }),
-    );
+    fireEvent.click(getProviderOptionsTrigger(false));
     fireEvent.change(screen.getByRole("textbox", { name: "name" }), {
       target: { value: "OpenAI" },
     });
@@ -75,8 +84,10 @@ describe("Codex provider advanced fields", () => {
       />,
     );
     expect(
-      screen.queryByRole("button", { name: /Provider request options/ }),
-    ).not.toBeInTheDocument();
+      screen
+        .queryAllByRole("button", { name: /Provider request options/ })
+        .filter((button) => !button.hasAttribute("aria-haspopup")),
+    ).toHaveLength(0);
   });
 
   it("shows the structured fields in a provider config section", () => {
@@ -86,9 +97,7 @@ describe("Codex provider advanced fields", () => {
         onChange={() => {}}
       />,
     );
-    expect(
-      screen.getByRole("button", { name: /Provider request options/ }),
-    ).toBeInTheDocument();
+    expect(getProviderOptionsTrigger(false)).toBeInTheDocument();
   });
 
   it("keeps project profile config outside the provider request editor", () => {
@@ -100,7 +109,51 @@ describe("Codex provider advanced fields", () => {
       />,
     );
     expect(
-      screen.queryByRole("button", { name: /Provider request options/ }),
-    ).not.toBeInTheDocument();
+      screen
+        .queryAllByRole("button", { name: /Provider request options/ })
+        .filter((button) => !button.hasAttribute("aria-haspopup")),
+    ).toHaveLength(0);
+  });
+
+  it("uses the themed surface and exposes its scope hint while collapsed", () => {
+    const { container } = render(
+      <CodexProviderAdvancedFields
+        configText={`model_provider = "custom"\n\n[model_providers.custom]\n`}
+        onConfigChange={() => {}}
+      />,
+    );
+
+    expect(getProviderOptionsTrigger(false)).toBeInTheDocument();
+    expect(
+      screen
+        .getAllByRole("button", { name: /Provider request options/ })
+        .some((button) => button.hasAttribute("aria-describedby")),
+    ).toBe(true);
+    expect(
+      container.querySelector(".rounded-panel.bg-surface.shadow-v7-card"),
+    ).toBeInTheDocument();
+  });
+
+  it("uses the themed surface and exposes the model-options hint for Grok Build", () => {
+    const { container } = render(
+      <GrokBuildNativeFields configText="" onConfigChange={() => {}} />,
+    );
+    const buttons = screen.getAllByRole("button", {
+      name: /Grok Build model options/,
+    });
+
+    expect(
+      buttons.some(
+        (button) =>
+          !button.hasAttribute("aria-haspopup") &&
+          button.getAttribute("aria-expanded") === "false",
+      ),
+    ).toBe(true);
+    expect(
+      buttons.some((button) => button.hasAttribute("aria-describedby")),
+    ).toBe(true);
+    expect(
+      container.querySelector(".rounded-panel.bg-surface.shadow-v7-card"),
+    ).toBeInTheDocument();
   });
 });

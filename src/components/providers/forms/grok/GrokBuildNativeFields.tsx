@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { HelpTip } from "@/components/ui/help-tip";
 import {
   Collapsible,
   CollapsibleContent,
@@ -26,6 +27,8 @@ import {
   type GrokBuildEnvKey,
 } from "@/utils/grokBuildConfig";
 import { GrokReasoningEffortsEditor } from "./GrokReasoningEffortsEditor";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
+import { cn } from "@/lib/utils";
 
 interface GrokBuildNativeFieldsProps {
   configText: string;
@@ -57,6 +60,13 @@ export function GrokBuildNativeFields({
 }: GrokBuildNativeFieldsProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const title = t("grokBuild.nativeOptions", {
+    defaultValue: "Grok Build model options",
+  });
+  const hint = t("grokBuild.nativeOptionsHint", {
+    defaultValue:
+      "These settings are written to the selected [model.<profile>] table. Empty optional fields are omitted.",
+  });
   const fields = useMemo(() => parseGrokBuildConfig(configText), [configText]);
 
   const update = (values: Partial<GrokBuildConfigValues>) => {
@@ -142,43 +152,37 @@ export function GrokBuildNativeFields({
     <Collapsible
       open={open}
       onOpenChange={setOpen}
-      className="rounded-lg border border-border px-3 py-2"
+      className={cn(SURFACE_CARD_CLASS, "px-4 py-3")}
     >
-      <CollapsibleTrigger asChild>
-        <Button
-          type="button"
-          variant={null}
-          size="sm"
-          className="h-8 w-full justify-between gap-2 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
-        >
-          <span className="flex items-center gap-1.5">
-            {open ? (
-              <ChevronDown className="h-4 w-4" />
-            ) : (
-              <ChevronRight className="h-4 w-4" />
-            )}
-            {t("grokBuild.nativeOptions", {
-              defaultValue: "Grok Build model options",
-            })}
-          </span>
-          {!open && fieldCount > 0 && (
-            <span className="font-normal text-caption text-fg-3">
-              {t("grokBuild.nativeOptionsCount", {
-                count: fieldCount,
-                defaultValue: `${fieldCount} set`,
-              })}
+      <div className="flex items-center gap-1.5">
+        <CollapsibleTrigger asChild>
+          <Button
+            type="button"
+            variant={null}
+            size="sm"
+            className="h-8 min-w-0 flex-1 justify-between gap-2 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
+          >
+            <span className="flex items-center gap-1.5">
+              {open ? (
+                <ChevronDown className="h-4 w-4" />
+              ) : (
+                <ChevronRight className="h-4 w-4" />
+              )}
+              {title}
             </span>
-          )}
-        </Button>
-      </CollapsibleTrigger>
+            {!open && fieldCount > 0 && (
+              <span className="font-normal text-caption text-fg-3">
+                {t("grokBuild.nativeOptionsCount", {
+                  count: fieldCount,
+                  defaultValue: `${fieldCount} set`,
+                })}
+              </span>
+            )}
+          </Button>
+        </CollapsibleTrigger>
+        <HelpTip title={title}>{hint}</HelpTip>
+      </div>
       <CollapsibleContent className="space-y-3 pt-3">
-        <p className="text-xs text-fg-2">
-          {t("grokBuild.nativeOptionsHint", {
-            defaultValue:
-              "These settings are written to the selected [model.<profile>] table. Empty optional fields are omitted.",
-          })}
-        </p>
-
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="grok-build-api-backend">api_backend</Label>

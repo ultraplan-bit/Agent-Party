@@ -9,8 +9,12 @@ import type {
 } from "@/types";
 import {
   codexApiFormatFromWireApi,
+  extractCodexBaseUrl,
+  extractCodexExperimentalBearerToken,
   extractCodexWireApi,
+  setCodexBaseUrl,
   setCodexWireApi,
+  updateCodexExperimentalBearerToken,
 } from "@/utils/codexConfigUtils";
 import { getCodexCustomTemplate } from "@/config/codexTemplates";
 import {
@@ -163,8 +167,30 @@ export function useCodexProviderEditor({
       projectDraft(
         { auth, config },
         category,
-        (shown) =>
-          setCodexConfig(typeof shown.config === "string" ? shown.config : ""),
+        (shown) => {
+          const projectedConfig =
+            typeof shown.config === "string" ? shown.config : "";
+          setCodexConfig((currentConfig) => {
+            let nextConfig = projectedConfig;
+            const sourceBaseUrl = extractCodexBaseUrl(config) ?? "";
+            const currentBaseUrl = extractCodexBaseUrl(currentConfig) ?? "";
+            if (currentBaseUrl !== sourceBaseUrl) {
+              nextConfig = setCodexBaseUrl(nextConfig, currentBaseUrl);
+            }
+
+            const sourceBearerToken =
+              extractCodexExperimentalBearerToken(config) ?? "";
+            const currentBearerToken =
+              extractCodexExperimentalBearerToken(currentConfig) ?? "";
+            if (currentBearerToken !== sourceBearerToken) {
+              nextConfig = updateCodexExperimentalBearerToken(
+                nextConfig,
+                currentBearerToken,
+              );
+            }
+            return nextConfig;
+          });
+        },
         meta,
       ),
     [projectDraft, setCodexConfig],

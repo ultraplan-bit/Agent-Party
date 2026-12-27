@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::cpa::{
     api_keys::{CpaApiKeyGroupTarget, CpaApiKeysSnapshot, SaveCpaApiKeyGroupInput},
-    plugins::{install_local_plugin, LocalPluginInstallResult},
+    plugins::{ensure_plugin_install_capability, install_local_plugin, LocalPluginInstallResult},
     resident::{
         load_server_config, save_server_config, test_remote_connection, CpaAvailableModel,
         CpaRemoteTestResult, CpaServerConfig, ExternalClientKey, ResidentCpaStatus,
@@ -133,9 +133,19 @@ pub async fn cpa_management_request(
     headers: Option<HashMap<String, String>>,
 ) -> Result<ManagementProxyResponse, String> {
     let client = state.resident_cpa.management_client().await?;
+    if method.trim().eq_ignore_ascii_case("POST") && is_cpa_plugin_store_install_path(&path) {
+        let status = state.resident_cpa.status().await;
+        ensure_plugin_install_capability(&client, status.plugin_support, status.plugins_enabled)
+            .await?;
+    }
     client
         .proxy_request(&method, &path, body.as_ref(), headers.as_ref())
         .await
+}
+
+fn is_cpa_plugin_store_install_path(path: &str) -> bool {
+    let path = path.split_once('?').map_or(path, |(path, _)| path);
+    path.starts_with("/v8/management/plugins/store/") && path.ends_with("/install")
 }
 
 /// 测试远程 CPA v8 管理端点连通性（探测 `/v8/management/config`、版本与 `X-CPA-SUPPORT-PLUGIN`）。
@@ -506,7 +516,39 @@ pub async fn cpa_install_local_plugin(
     if trimmed.is_empty() {
         return Err("请选择本地 CPA 插件文件".into());
     }
+    let status = state.resident_cpa.status().await;
+    if !status.running || !status.capabilities.local_plugin_install {
+        return Err("当前 CPA 连接不支持本地插件安装".into());
+    }
     let plugins_dir = state.resident_cpa.plugins_dir();
-    let management = state.resident_cpa.management_client().await.ok();
-    install_local_plugin(plugins_dir, PathBuf::from(trimmed), management.as_ref()).await
+    let management = state.resident_cpa.management_client().await?;
+    install_local_plugin(
+        plugins_dir,
+        PathBuf::from(trimmed),
+        Some(&management),
+        status.plugin_support,
+        status.plugins_enabled,
+    )
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_cpa_plugin_store_install_path;
+
+    #[test]
+    fn recognizes_only_plugin_store_install_routes() {
+        assert!(is_cpa_plugin_store_install_path(
+            "/v8/management/plugins/store/demo/install"
+        ));
+        assert!(is_cpa_plugin_store_install_path(
+            "/v8/management/plugins/store/demo/install?source=official"
+        ));
+        assert!(!is_cpa_plugin_store_install_path(
+            "/v8/management/plugins/store"
+        ));
+        assert!(!is_cpa_plugin_store_install_path(
+            "/v8/management/plugins/demo/config"
+        ));
+    }
 }

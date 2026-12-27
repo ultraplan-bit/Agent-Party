@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { HelpTip } from "@/components/ui/help-tip";
 import {
   Collapsible,
   CollapsibleContent,
@@ -17,6 +18,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { StructuredOptionsEditor } from "../StructuredOptionsEditor";
+import { SURFACE_CARD_CLASS } from "@/lib/layout";
+import { cn } from "@/lib/utils";
 import {
   readCodexProviderConfigFields,
   setCodexProviderConfigField,
@@ -42,6 +45,13 @@ export function CodexProviderAdvancedFields({
 }: CodexProviderAdvancedFieldsProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const title = t("codexConfig.providerOptionsTitle", {
+    defaultValue: "Provider request options",
+  });
+  const hint = t("codexConfig.providerOptionsHint", {
+    defaultValue:
+      "These fields are stored in the selected model_providers entry and follow this provider card. Empty values are omitted.",
+  });
   const providerSection = getCodexCustomProviderSectionName(configText);
   const fields = useMemo(
     () => readCodexProviderConfigFields(configText),
@@ -194,43 +204,37 @@ export function CodexProviderAdvancedFields({
     <Collapsible
       open={open}
       onOpenChange={setOpen}
-      className="rounded-lg border border-border px-3 py-2"
+      className={cn(SURFACE_CARD_CLASS, "px-4 py-3")}
     >
-      <CollapsibleTrigger asChild>
-        <Button
-          type="button"
-          variant={null}
-          size="sm"
-          className="h-8 w-full justify-between gap-2 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
-        >
-          <span className="flex items-center gap-1.5">
-            {open ? (
-              <ChevronDown className="h-4 w-4" />
-            ) : (
-              <ChevronRight className="h-4 w-4" />
-            )}
-            {t("codexConfig.providerOptionsTitle", {
-              defaultValue: "Provider request options",
-            })}
-          </span>
-          {!open && configuredCount > 0 && (
-            <span className="font-normal text-caption text-fg-3">
-              {t("codexConfig.providerOptionsCount", {
-                count: configuredCount,
-                defaultValue: `${configuredCount} set`,
-              })}
+      <div className="flex items-center gap-1.5">
+        <CollapsibleTrigger asChild>
+          <Button
+            type="button"
+            variant={null}
+            size="sm"
+            className="h-8 min-w-0 flex-1 justify-between gap-2 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
+          >
+            <span className="flex items-center gap-1.5">
+              {open ? (
+                <ChevronDown className="h-4 w-4" />
+              ) : (
+                <ChevronRight className="h-4 w-4" />
+              )}
+              {title}
             </span>
-          )}
-        </Button>
-      </CollapsibleTrigger>
+            {!open && configuredCount > 0 && (
+              <span className="font-normal text-caption text-fg-3">
+                {t("codexConfig.providerOptionsCount", {
+                  count: configuredCount,
+                  defaultValue: `${configuredCount} set`,
+                })}
+              </span>
+            )}
+          </Button>
+        </CollapsibleTrigger>
+        <HelpTip title={title}>{hint}</HelpTip>
+      </div>
       <CollapsibleContent className="space-y-3 pt-3">
-        <p className="text-xs text-fg-2">
-          {t("codexConfig.providerOptionsHint", {
-            defaultValue:
-              "These fields are stored in the selected model_providers entry and follow this provider card. Empty values are omitted.",
-          })}
-        </p>
-
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="codex-provider-native-name">name</Label>
