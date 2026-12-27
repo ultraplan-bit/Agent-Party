@@ -4,6 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { parse as parseToml } from "smol-toml";
 import { describe, expect, it, vi } from "vitest";
 import { GrokBuildProviderForm } from "@/components/providers/forms/GrokBuildProviderForm";
+import {
+  PresetStepContext,
+  type PresetStepState,
+} from "@/components/providers/forms/presetStep";
+import type { ReusableProviderItem } from "@/components/providers/forms/helpers/providerReuse";
 
 vi.mock("@/components/JsonEditor", () => ({
   default: ({
@@ -22,6 +27,70 @@ vi.mock("@/components/JsonEditor", () => ({
 }));
 
 describe("GrokBuildProviderForm", () => {
+  it("reuses another Agent connection and saves the imported credentials", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const reusableProvider: ReusableProviderItem = {
+      sourceApp: "claude",
+      providerId: "shared-relay",
+      name: "Shared Relay",
+      baseUrl: "https://relay.example.com/v1",
+      apiKey: "shared-secret",
+      websiteUrl: "https://relay.example.com",
+    };
+    const step: PresetStepState = {
+      appId: "grokbuild",
+      step: "pick",
+      setStep: vi.fn(),
+      host,
+      registerSelector: () => () => undefined,
+      reusableProviders: [reusableProvider],
+    };
+    const { container, unmount } = render(
+      <PresetStepContext.Provider value={step}>
+        <GrokBuildProviderForm
+          submitLabel="Save"
+          onSubmit={onSubmit}
+          onCancel={() => {}}
+        />
+      </PresetStepContext.Provider>,
+    );
+
+    await user.click(
+      screen.getAllByRole("button", {
+        name: /providerPreset\.group\.reuse/,
+      })[0],
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Shared Relay" }),
+    );
+    expect(
+      container.querySelector<HTMLInputElement>('input[name="name"]'),
+    ).toHaveValue("Shared Relay");
+    expect(
+      container.querySelector<HTMLInputElement>('input[name="websiteUrl"]'),
+    ).toHaveValue("https://relay.example.com");
+    expect(
+      container.querySelector<HTMLInputElement>("#codexBaseUrl"),
+    ).toHaveValue("https://relay.example.com/v1");
+    expect(screen.getByLabelText("API Key")).toHaveValue("shared-secret");
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSubmit).toHaveBeenCalledOnce();
+    const settings = JSON.parse(onSubmit.mock.calls[0][0].settingsConfig);
+    const config = parseToml(settings.config) as any;
+    expect(config.model[config.models.default]).toMatchObject({
+      base_url: "https://relay.example.com/v1",
+      api_key: "shared-secret",
+      name: "Shared Relay",
+    });
+
+    unmount();
+    host.remove();
+  });
+
   it("offers official login after removing third-party presets", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();

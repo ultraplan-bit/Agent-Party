@@ -18,6 +18,7 @@ import { useDesktopProviderDraft } from "./claude-desktop/useDesktopProviderDraf
 import { useDesktopProviderActions } from "./claude-desktop/useDesktopProviderActions";
 import { DesktopConnectionFields } from "./claude-desktop/DesktopConnectionFields";
 import { DesktopModelRoutes } from "./claude-desktop/DesktopModelRoutes";
+import type { SmartFillPayload } from "./presetStep";
 export function ClaudeDesktopProviderForm({
   submitLabel,
   onSubmit,
@@ -43,9 +44,22 @@ export function ClaudeDesktopProviderForm({
     apiKey,
     apiKeyField,
     routes,
+    setBaseUrl,
+    setApiKey,
     handlePresetChange,
   } = draft;
   const { handleSubmit } = actions;
+  const handleSmartFill = (payload: SmartFillPayload) => {
+    if (payload.presetId) handlePresetChange(payload.presetId);
+    if (payload.name) {
+      form.setValue("name", payload.name, { shouldDirty: true });
+    }
+    if (payload.websiteUrl) {
+      form.setValue("websiteUrl", payload.websiteUrl, { shouldDirty: true });
+    }
+    if (payload.baseUrl) setBaseUrl(payload.baseUrl);
+    if (payload.apiKey) setApiKey(payload.apiKey);
+  };
   const connectionFields = <DesktopConnectionFields draft={draft} />;
   const desktopProtocol =
     normalizeModelTestProtocol(
@@ -68,6 +82,7 @@ export function ClaudeDesktopProviderForm({
             presetCategoryLabels={presetCategoryLabels}
             onPresetChange={handlePresetChange}
             category={activePreset?.category}
+            onSmartFill={handleSmartFill}
           />
         )}
 

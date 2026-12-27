@@ -31,6 +31,7 @@ import { InlineModelConnectivityTest } from "../ModelConnectivityTest";
 import { inferModelTestProtocolFromHint } from "@/utils/modelConnectivity";
 import { RequestHeadersEditor } from "./RequestHeadersEditor";
 import { ProviderPresetSelector } from "./ProviderPresetSelector";
+import type { SmartFillPayload } from "./presetStep";
 import type { ProviderFormProps } from "./providerFormTypes";
 import {
   PROVIDER_TYPE_LABELS,
@@ -86,6 +87,41 @@ export function KimiProviderForm({
     modelKeyPrefix,
     updateProvider,
   } = draft;
+  const applyPreset = (id: string, imported?: SmartFillPayload) => {
+    setPresetId(id);
+    const selected =
+      id === "custom" ? undefined : kimiProviderPresets[Number(id)];
+    setCategory(selected?.category ?? "custom");
+    placeholderContextKeys.current.clear();
+    const nextConfig = kimiConfigSchema.parse(
+      deepClone(selected?.settingsConfig ?? emptyKimiConfig()),
+    );
+    update(
+      {
+        ...nextConfig,
+        provider: {
+          ...nextConfig.provider,
+          ...(imported?.baseUrl ? { base_url: imported.baseUrl } : {}),
+          ...(imported?.apiKey ? { api_key: imported.apiKey } : {}),
+        },
+      },
+      selected?.providerKey || "custom",
+    );
+    setProviderKey(selected?.providerKey ?? "");
+    form.reset({
+      name:
+        imported?.name ||
+        (selected?.nameKey ? t(selected.nameKey) : (selected?.name ?? "")),
+      notes: "",
+      websiteUrl: imported?.websiteUrl || selected?.websiteUrl || "",
+      icon: selected?.icon ?? "",
+      iconColor: selected?.iconColor ?? "",
+      settingsConfig: "",
+    });
+  };
+  const handleSmartFill = (payload: SmartFillPayload) => {
+    applyPreset(payload.presetId ?? "custom", payload);
+  };
   const presetSelector = (
     <ProviderPresetSelector
       selectedPresetId={presetId}
@@ -97,28 +133,8 @@ export function KimiProviderForm({
         local: t("providerPreset.group.local"),
       }}
       category={category}
-      onPresetChange={(id) => {
-        setPresetId(id);
-        const preset =
-          id === "custom" ? undefined : kimiProviderPresets[Number(id)];
-        setCategory(preset?.category ?? "custom");
-        placeholderContextKeys.current.clear();
-        update(
-          kimiConfigSchema.parse(
-            deepClone(preset?.settingsConfig ?? emptyKimiConfig()),
-          ),
-          preset?.providerKey || "custom",
-        );
-        setProviderKey(preset?.providerKey ?? "");
-        form.reset({
-          name: preset?.nameKey ? t(preset.nameKey) : (preset?.name ?? ""),
-          notes: "",
-          websiteUrl: preset?.websiteUrl ?? "",
-          icon: preset?.icon ?? "",
-          iconColor: preset?.iconColor ?? "",
-          settingsConfig: "",
-        });
-      }}
+      onPresetChange={applyPreset}
+      onSmartFill={handleSmartFill}
     />
   );
   return (

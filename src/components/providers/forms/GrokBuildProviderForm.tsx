@@ -63,6 +63,7 @@ import {
 import { resolveProviderIcon } from "@/utils/providerIcon";
 import { useDraftEditorProjection } from "./hooks/useDraftEditorProjection";
 import { GROKBUILD_OFFICIAL_PROVIDER_ID } from "@/utils/providerCapabilities";
+import type { SmartFillPayload } from "./presetStep";
 
 type GrokBuildProviderFormProps = Omit<ProviderFormProps, "appId">;
 
@@ -337,6 +338,30 @@ export function GrokBuildProviderForm({
     if (parsed.name) form.setValue("name", parsed.name);
   };
 
+  const handleSmartFill = (payload: SmartFillPayload) => {
+    if (payload.presetId) handlePresetChange(payload.presetId);
+    if (payload.name) {
+      form.setValue("name", payload.name, { shouldDirty: true });
+    }
+    if (payload.websiteUrl) {
+      form.setValue("websiteUrl", payload.websiteUrl, { shouldDirty: true });
+    }
+
+    const importedConfig: Partial<ReturnType<typeof parseGrokBuildConfig>> = {};
+    if (payload.baseUrl) {
+      setBaseUrl(payload.baseUrl);
+      importedConfig.baseUrl = payload.baseUrl;
+    }
+    if (payload.apiKey) {
+      setApiKey(payload.apiKey);
+      importedConfig.apiKey = payload.apiKey;
+    }
+    if (payload.name) importedConfig.name = payload.name;
+    if (Object.keys(importedConfig).length > 0) {
+      syncStructuredConfig(importedConfig);
+    }
+  };
+
   const handleSubmit = async (values: ProviderFormData) => {
     const name = values.name.trim();
 
@@ -480,6 +505,7 @@ export function GrokBuildProviderForm({
             presetCategoryLabels={presetCategoryLabels}
             onPresetChange={handlePresetChange}
             category={category}
+            onSmartFill={handleSmartFill}
           />
         )}
 

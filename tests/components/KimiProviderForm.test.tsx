@@ -1,5 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -10,6 +16,9 @@ import {
   type KimiProviderConfig,
 } from "@/config/kimiProviderPresets";
 import { kimiConfigToToml } from "@/components/providers/forms/helpers/kimiToml";
+import { PresetStepContext } from "@/components/providers/forms/presetStep";
+import type { ReusableProviderItem } from "@/components/providers/forms/helpers/providerReuse";
+import { isSelectablePreset } from "@/components/providers/forms/presetGroups";
 import type { ProviderCategory } from "@/types";
 import { createTestQueryClient } from "../utils/testQueryClient";
 import { server } from "../msw/server";
@@ -84,6 +93,74 @@ function setup(
 }
 
 describe("KimiProviderForm", () => {
+  it("reuses another Agent connection after applying the matching preset", async () => {
+    const target = kimiProviderPresets.find(
+      (preset) =>
+        isSelectablePreset(preset) && preset.websiteUrl?.startsWith("https://"),
+    )!;
+    const imported: ReusableProviderItem = {
+      sourceApp: "claude",
+      providerId: "source-relay",
+      name: "Imported Relay",
+      baseUrl: `${target.websiteUrl!.replace(/\/+$/, "")}/tenant`,
+      apiKey: "imported-kimi-key",
+      websiteUrl: "https://relay.example",
+    };
+    const host = document.createElement("div");
+    const setStep = vi.fn();
+    const submit = vi.fn();
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <PresetStepContext.Provider
+          value={{
+            appId: "kimi",
+            step: "pick",
+            setStep,
+            host,
+            registerSelector: () => () => undefined,
+            reusableProviders: [imported],
+          }}
+        >
+          <KimiProviderForm
+            appId="kimi"
+            submitLabel="Save"
+            onSubmit={submit}
+            onCancel={() => {}}
+          />
+        </PresetStepContext.Provider>
+      </QueryClientProvider>,
+    );
+
+    const reuseButtons = within(host).getAllByRole("button", {
+      name: /providerPreset\.group\.reuse/,
+    });
+    fireEvent.click(reuseButtons[0]);
+    fireEvent.click(within(host).getByRole("button", { name: imported.name }));
+
+    expect(setStep).toHaveBeenCalledWith("form");
+    expect(screen.getByLabelText("provider.name")).toHaveValue(imported.name);
+    expect(screen.getByLabelText("opencode.providerKey")).toHaveValue(
+      target.providerKey,
+    );
+    expect(screen.getByLabelText("provider.websiteUrl")).toHaveValue(
+      imported.websiteUrl,
+    );
+    expect(document.getElementById("kimi-base-url")).toHaveValue(
+      imported.baseUrl,
+    );
+    expect(screen.getByLabelText("API Key")).toHaveValue(imported.apiKey);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledOnce());
+    const saved = JSON.parse(submit.mock.calls[0][0].settingsConfig);
+    expect(saved.provider).toMatchObject({
+      base_url: imported.baseUrl,
+      api_key: imported.apiKey,
+    });
+    expect(Object.keys(saved.models)).toEqual(
+      Object.keys(target.settingsConfig.models),
+    );
+  });
+
   it.each(["import", "toml"] as const)(
     "preserves native capabilities from %s without exposing audio or video controls",
     async (source) => {

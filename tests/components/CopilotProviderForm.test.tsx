@@ -1,7 +1,18 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { CopilotProviderForm } from "@/components/providers/forms/CopilotProviderForm";
+import { copilotProviderPresets } from "@/config/copilotProviderPresets";
+import { PresetStepContext } from "@/components/providers/forms/presetStep";
+import type { ReusableProviderItem } from "@/components/providers/forms/helpers/providerReuse";
+import { isSelectablePreset } from "@/components/providers/forms/presetGroups";
 import type { ProviderCategory, ProviderMeta } from "@/types";
 import { createTestQueryClient } from "../utils/testQueryClient";
 
@@ -90,6 +101,75 @@ const save = async (submit: ReturnType<typeof vi.fn>) => {
 };
 
 describe("CopilotProviderForm", () => {
+  it("reuses another Agent connection after applying the matching preset", async () => {
+    const user = userEvent.setup();
+    const target = copilotProviderPresets.find(
+      (preset) =>
+        isSelectablePreset(preset) && preset.websiteUrl?.startsWith("https://"),
+    )!;
+    const imported: ReusableProviderItem = {
+      sourceApp: "claude",
+      providerId: "source-relay",
+      name: "Imported Relay",
+      baseUrl: `${target.websiteUrl!.replace(/\/+$/, "")}/tenant`,
+      apiKey: "imported-copilot-key",
+      websiteUrl: "https://relay.example",
+    };
+    const host = document.createElement("div");
+    const setStep = vi.fn();
+    const submit = vi.fn();
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <PresetStepContext.Provider
+          value={{
+            appId: "copilot",
+            step: "pick",
+            setStep,
+            host,
+            registerSelector: () => () => undefined,
+            reusableProviders: [imported],
+          }}
+        >
+          <CopilotProviderForm
+            appId="copilot"
+            submitLabel="Save"
+            onSubmit={submit}
+            onCancel={() => {}}
+          />
+        </PresetStepContext.Provider>
+      </QueryClientProvider>,
+    );
+
+    const reuseButtons = within(host).getAllByRole("button", {
+      name: /providerPreset\.group\.reuse/,
+    });
+    await user.click(reuseButtons[0]);
+    await user.click(within(host).getByRole("button", { name: imported.name }));
+
+    expect(setStep).toHaveBeenCalledWith("form");
+    expect(screen.getByLabelText("provider.name")).toHaveValue(imported.name);
+    expect(document.getElementById("copilot-provider-id")).toHaveValue(
+      target.providerKey,
+    );
+    expect(screen.getByLabelText("provider.websiteUrl")).toHaveValue(
+      imported.websiteUrl,
+    );
+    expect(document.getElementById("copilot-base-url")).toHaveValue(
+      imported.baseUrl,
+    );
+    expect(screen.getByLabelText("API Key")).toHaveValue(imported.apiKey);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledOnce());
+    const saved = JSON.parse(submit.mock.calls[0][0].settingsConfig);
+    expect(saved.provider).toMatchObject({
+      baseUrl: imported.baseUrl,
+      apiKey: imported.apiKey,
+    });
+    expect(saved.models.map((model: { id: string }) => model.id)).toEqual(
+      target.settingsConfig.models.map((model) => model.id),
+    );
+  });
+
   it("saves BYOK cards as a providers.json entry keyed by the card id", async () => {
     const submit = setup(byok);
     fireEvent.change(

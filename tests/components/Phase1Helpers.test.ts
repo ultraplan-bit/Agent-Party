@@ -57,4 +57,23 @@ describe("Phase 1 helpers", () => {
     });
     expect(skippedOfficial).toBeNull();
   });
+
+  it("extracts Grok Build credentials from its saved config.toml", () => {
+    const extracted = extractReusableCredentials("grokbuild", {
+      id: "grok-relay",
+      name: "Grok Relay",
+      category: "third_party",
+      settingsConfig: {
+        config: `[models]\ndefault = "grok-4.7"\n\n[model."grok-4.7"]\nmodel = "grok-4.7"\nbase_url = "https://relay.example.com/v1"\nname = "Grok Relay"\napi_key = "grok-secret"\napi_backend = "responses"\ncontext_window = 500000\n`,
+      },
+    });
+
+    expect(extracted).toMatchObject({
+      sourceApp: "grokbuild",
+      providerId: "grok-relay",
+      name: "Grok Relay",
+      baseUrl: "https://relay.example.com/v1",
+      apiKey: "grok-secret",
+    });
+  });
 });

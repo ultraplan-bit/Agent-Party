@@ -4,6 +4,11 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ClaudeDesktopProviderForm } from "@/components/providers/forms/ClaudeDesktopProviderForm";
+import {
+  PresetStepContext,
+  type PresetStepState,
+} from "@/components/providers/forms/presetStep";
+import type { ReusableProviderItem } from "@/components/providers/forms/helpers/providerReuse";
 import { createTestQueryClient } from "../utils/testQueryClient";
 
 const authState = vi.hoisted(() => ({
@@ -110,6 +115,63 @@ describe("ClaudeDesktopProviderForm", () => {
     ).toHaveTextContent("直连");
     expect(screen.getByText("模型列表")).toBeInTheDocument();
     expect(screen.queryByText("模型角色")).not.toBeInTheDocument();
+  });
+
+  it("新建时可复用其他 Agent 的供应商连接", async () => {
+    const user = userEvent.setup();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const reusableProvider: ReusableProviderItem = {
+      sourceApp: "claude",
+      providerId: "shared-relay",
+      name: "Shared Relay",
+      baseUrl: "https://relay.example.com/anthropic",
+      apiKey: "shared-secret",
+      websiteUrl: "https://relay.example.com",
+    };
+    const step: PresetStepState = {
+      appId: "claude-desktop",
+      step: "pick",
+      setStep: vi.fn(),
+      host,
+      registerSelector: () => () => undefined,
+      reusableProviders: [reusableProvider],
+    };
+    const queryClient = createTestQueryClient();
+    const { container, unmount } = render(
+      <QueryClientProvider client={queryClient}>
+        <PresetStepContext.Provider value={step}>
+          <ClaudeDesktopProviderForm
+            submitLabel="保存"
+            onSubmit={vi.fn()}
+            onCancel={vi.fn()}
+          />
+        </PresetStepContext.Provider>
+      </QueryClientProvider>,
+    );
+
+    await user.click(
+      screen.getAllByRole("button", {
+        name: /providerPreset\.group\.reuse/,
+      })[0],
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Shared Relay" }),
+    );
+
+    expect(
+      container.querySelector<HTMLInputElement>('input[name="name"]'),
+    ).toHaveValue("Shared Relay");
+    expect(
+      container.querySelector<HTMLInputElement>('input[name="websiteUrl"]'),
+    ).toHaveValue("https://relay.example.com");
+    expect(screen.getByLabelText("API Key")).toHaveValue("shared-secret");
+    expect(container.querySelector<HTMLInputElement>("#baseUrl")).toHaveValue(
+      "https://relay.example.com/anthropic",
+    );
+
+    unmount();
+    host.remove();
   });
 
   it("编辑已有第三方直连供应商时保留模型列表", async () => {

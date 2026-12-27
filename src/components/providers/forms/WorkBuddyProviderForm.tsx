@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
@@ -15,6 +16,7 @@ import {
 } from "./shared";
 import { InlineModelConnectivityTest } from "../ModelConnectivityTest";
 import type { ProviderFormProps } from "./providerFormTypes";
+import type { SmartFillPayload } from "./presetStep";
 import {
   presetEntriesFor,
   officialKey,
@@ -71,6 +73,38 @@ export function WorkBuddyProviderForm({
     update,
     choosePreset,
   } = draft;
+  const [pendingReuse, setPendingReuse] = useState<SmartFillPayload | null>(
+    null,
+  );
+
+  const handleSmartFill = (payload: SmartFillPayload) => {
+    // choosePreset resets both the identity fields and connection config. Apply
+    // the reused values after that reset has committed so the preset's models
+    // and other settings stay intact.
+    choosePreset(payload.presetId ?? "custom");
+    setPendingReuse(payload);
+  };
+
+  useEffect(() => {
+    if (!pendingReuse) return;
+    if (pendingReuse.name) {
+      form.setValue("name", pendingReuse.name, { shouldDirty: true });
+    }
+    if (pendingReuse.websiteUrl) {
+      form.setValue("websiteUrl", pendingReuse.websiteUrl, {
+        shouldDirty: true,
+      });
+    }
+    if (pendingReuse.baseUrl || pendingReuse.apiKey) {
+      update({
+        ...config,
+        ...(pendingReuse.baseUrl ? { url: pendingReuse.baseUrl } : {}),
+        ...(pendingReuse.apiKey ? { apiKey: pendingReuse.apiKey } : {}),
+      });
+    }
+    setPendingReuse(null);
+  }, [config, form, pendingReuse, update]);
+
   return (
     <Form {...form}>
       <form
@@ -133,6 +167,7 @@ export function WorkBuddyProviderForm({
             }}
             onPresetChange={choosePreset}
             category={category}
+            onSmartFill={handleSmartFill}
           />
         )}
         {error && (

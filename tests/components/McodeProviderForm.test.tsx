@@ -5,11 +5,16 @@ import {
   render as rtlRender,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { McodeProviderForm } from "@/components/providers/forms/McodeProviderForm";
 import { mcodeProviderPresets } from "@/config/mcodeProviderPresets";
 import { piProviderPresets } from "@/config/piProviderPresets";
+import { dshProviderPresets } from "@/config/dshProviderPresets";
+import { PresetStepContext } from "@/components/providers/forms/presetStep";
+import type { ReusableProviderItem } from "@/components/providers/forms/helpers/providerReuse";
+import { isSelectablePreset } from "@/components/providers/forms/presetGroups";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { setProviders } from "../msw/state";
 import { createTestQueryClient } from "../utils/testQueryClient";
@@ -59,6 +64,80 @@ const original = {
 };
 
 describe("McodeProviderForm", () => {
+  it.each(["mcode", "dsh"] as const)(
+    "%s reuses another Agent connection after applying the matching preset",
+    async (appId) => {
+      const targetPresets =
+        appId === "dsh" ? dshProviderPresets : mcodeProviderPresets;
+      const target = targetPresets.find(
+        (preset) =>
+          isSelectablePreset(preset) &&
+          preset.settingsConfig.options.baseURL.startsWith("https://"),
+      )!;
+      const imported: ReusableProviderItem = {
+        sourceApp: "claude",
+        providerId: "source-relay",
+        name: "Imported Relay",
+        baseUrl: `${target.settingsConfig.options.baseURL}/tenant`,
+        apiKey: "imported-mcode-key",
+        websiteUrl: "https://relay.example",
+      };
+      const host = document.createElement("div");
+      const setStep = vi.fn();
+      const submit = vi.fn();
+      render(
+        <PresetStepContext.Provider
+          value={{
+            appId,
+            step: "pick",
+            setStep,
+            host,
+            registerSelector: () => () => undefined,
+            reusableProviders: [imported],
+          }}
+        >
+          <McodeProviderForm
+            appId={appId}
+            submitLabel="Save"
+            onSubmit={submit}
+            onCancel={() => {}}
+          />
+        </PresetStepContext.Provider>,
+      );
+
+      const reuseButtons = within(host).getAllByRole("button", {
+        name: /providerPreset\.group\.reuse/,
+      });
+      fireEvent.click(reuseButtons[0]);
+      fireEvent.click(
+        within(host).getByRole("button", { name: imported.name }),
+      );
+
+      expect(setStep).toHaveBeenCalledWith("form");
+      expect(screen.getByLabelText("provider.name")).toHaveValue(imported.name);
+      expect(document.getElementById("mcode-provider-key")).toHaveValue(
+        target.providerKey,
+      );
+      expect(screen.getByLabelText("provider.websiteUrl")).toHaveValue(
+        imported.websiteUrl,
+      );
+      expect(document.getElementById("opencode-baseurl")).toHaveValue(
+        imported.baseUrl,
+      );
+      expect(screen.getByLabelText("API Key")).toHaveValue(imported.apiKey);
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(submit).toHaveBeenCalledOnce());
+      const saved = JSON.parse(submit.mock.calls[0][0].settingsConfig);
+      expect(saved.options).toMatchObject({
+        baseURL: imported.baseUrl,
+        apiKey: imported.apiKey,
+      });
+      expect(Object.keys(saved.models)).toEqual(
+        Object.keys(target.settingsConfig.models),
+      );
+    },
+  );
+
   it.each([true, false])(
     "edits native fields while preserving model options and unknown settings (explicit API: %s)",
     async (explicitApi) => {

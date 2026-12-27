@@ -12,13 +12,12 @@ import { useProvidersQuery } from "@/lib/query/queries";
 import type { ProviderFormData } from "@/lib/schemas/provider";
 import type { OpenCodeModel, OpenCodeProviderOptions } from "@/types";
 import { mcodeProviderPresets } from "@/config/mcodeProviderPresets";
-import {
-  dshProviderPresets,
-} from "@/config/dshProviderPresets";
+import { dshProviderPresets } from "@/config/dshProviderPresets";
 import { mcodePresetModelSources } from "@/config/presetModelMetadata";
 import { BasicFormFields } from "./BasicFormFields";
 import { OpenCodeFormFields } from "./OpenCodeFormFields";
 import { ProviderPresetSelector } from "./ProviderPresetSelector";
+import type { SmartFillPayload } from "./presetStep";
 import { normalizeRequestHeaders } from "./helpers/requestHeaders";
 import {
   yamlNodeFromText,
@@ -123,8 +122,7 @@ export function McodeProviderForm({
     YamlNodeError | { kind: "schema" } | null
   >(null);
   const [presetId, setPresetId] = useState("custom");
-  const preset =
-    presetId === "custom" ? undefined : presets[Number(presetId)];
+  const preset = presetId === "custom" ? undefined : presets[Number(presetId)];
   const category = initialData?.category ?? preset?.category ?? "custom";
   const [extraOptions, setExtraOptions] = useState(
     toOpencodeExtraOptions(config.options ?? {}),
@@ -175,27 +173,39 @@ export function McodeProviderForm({
   };
   const updateOptions = (next: Partial<OpenCodeProviderOptions>) =>
     update({ ...config, options: { ...config.options, ...next } });
-  const choosePreset = (id: string) => {
+  const applyPreset = (id: string, imported?: SmartFillPayload) => {
     setPresetId(id);
     const selected = id === "custom" ? undefined : presets[Number(id)];
-    const next = selected?.settingsConfig ?? {
+    const presetConfig = selected?.settingsConfig ?? {
       kind: "custom",
       enabled: true,
       api: "anthropic-messages",
       options: {},
       models: {},
     };
+    const next: McodeConfig = {
+      ...presetConfig,
+      options: {
+        ...presetConfig.options,
+        ...(imported?.baseUrl ? { baseURL: imported.baseUrl } : {}),
+        ...(imported?.apiKey ? { apiKey: imported.apiKey } : {}),
+      },
+    };
     update(next, selected?.providerKey ?? "");
-    setExtraOptions(toOpencodeExtraOptions(next.options));
+    setExtraOptions(toOpencodeExtraOptions(next.options ?? {}));
     setProviderKey(selected?.providerKey ?? "");
     form.reset({
-      name: selected?.name ?? "",
+      name: imported?.name || selected?.name || "",
       notes: "",
-      websiteUrl: selected?.websiteUrl ?? "",
+      websiteUrl: imported?.websiteUrl || selected?.websiteUrl || "",
       icon: selected?.icon ?? "",
       iconColor: selected?.iconColor ?? "",
       settingsConfig: JSON.stringify(next),
     });
+  };
+  const choosePreset = (id: string) => applyPreset(id);
+  const handleSmartFill = (payload: SmartFillPayload) => {
+    applyPreset(payload.presetId ?? "custom", payload);
   };
   const presetSelector = !initialData && (
     <ProviderPresetSelector
@@ -208,6 +218,7 @@ export function McodeProviderForm({
         third_party: t("providerForm.categoryThirdParty"),
       }}
       onPresetChange={choosePreset}
+      onSmartFill={handleSmartFill}
       category={category}
     />
   );

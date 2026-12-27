@@ -37,6 +37,7 @@ import {
 import { InlineModelConnectivityTest } from "../ModelConnectivityTest";
 import { RequestHeadersEditor } from "./RequestHeadersEditor";
 import { ProviderPresetSelector } from "./ProviderPresetSelector";
+import type { SmartFillPayload } from "./presetStep";
 import type { ProviderFormProps } from "./providerFormTypes";
 import {
   PRESETS,
@@ -107,6 +108,55 @@ export function CopilotProviderForm({
     ready,
     submit,
   } = draft;
+  const applyPreset = (id: string, imported?: SmartFillPayload) => {
+    setPresetId(id);
+    const next =
+      id === COPILOT_OFFICIAL_PRESET_ID
+        ? copilotOfficialPreset
+        : id === "custom"
+          ? undefined
+          : copilotProviderPresets[Number(id)];
+    setCategory(next?.category ?? "custom");
+    setOfficialModel("");
+    setReasoningEffort("");
+    const nextConnection: Connection =
+      next && "provider" in next.settingsConfig
+        ? deepClone({
+            provider: next.settingsConfig.provider,
+            models: next.settingsConfig.models,
+          })
+        : emptyCopilotByokConfig();
+    const nextId =
+      next && id !== COPILOT_OFFICIAL_PRESET_ID ? next.providerKey : "";
+    const importedConnection: Connection = {
+      ...nextConnection,
+      provider: {
+        ...nextConnection.provider,
+        ...(imported?.baseUrl ? { baseUrl: imported.baseUrl } : {}),
+        ...(imported?.apiKey ? { apiKey: imported.apiKey } : {}),
+      },
+    };
+    setCardId(nextId);
+    updateConnection(
+      importedConnection,
+      resetConnection(importedConnection),
+      nextId || "custom",
+    );
+    setFetchedModels([]);
+    form.reset({
+      name:
+        imported?.name ||
+        (next?.nameKey ? t(next.nameKey) : (next?.name ?? "")),
+      notes: "",
+      websiteUrl: imported?.websiteUrl || next?.websiteUrl || "",
+      icon: next?.icon ?? "",
+      iconColor: next?.iconColor ?? "",
+      settingsConfig: "",
+    });
+  };
+  const handleSmartFill = (payload: SmartFillPayload) => {
+    applyPreset(payload.presetId ?? "custom", payload);
+  };
   const presetSelector = (
     <ProviderPresetSelector
       selectedPresetId={presetId}
@@ -119,42 +169,8 @@ export function CopilotProviderForm({
         local: t("providerPreset.group.local"),
       }}
       category={category}
-      onPresetChange={(id) => {
-        setPresetId(id);
-        const next =
-          id === COPILOT_OFFICIAL_PRESET_ID
-            ? copilotOfficialPreset
-            : id === "custom"
-              ? undefined
-              : copilotProviderPresets[Number(id)];
-        setCategory(next?.category ?? "custom");
-        setOfficialModel("");
-        setReasoningEffort("");
-        const nextConnection: Connection =
-          next && "provider" in next.settingsConfig
-            ? deepClone({
-                provider: next.settingsConfig.provider,
-                models: next.settingsConfig.models,
-              })
-            : emptyCopilotByokConfig();
-        const nextId =
-          next && id !== COPILOT_OFFICIAL_PRESET_ID ? next.providerKey : "";
-        setCardId(nextId);
-        updateConnection(
-          nextConnection,
-          resetConnection(nextConnection),
-          nextId || "custom",
-        );
-        setFetchedModels([]);
-        form.reset({
-          name: next?.nameKey ? t(next.nameKey) : (next?.name ?? ""),
-          notes: "",
-          websiteUrl: next?.websiteUrl ?? "",
-          icon: next?.icon ?? "",
-          iconColor: next?.iconColor ?? "",
-          settingsConfig: "",
-        });
-      }}
+      onPresetChange={applyPreset}
+      onSmartFill={handleSmartFill}
     />
   );
   const reasoningEffortField = (

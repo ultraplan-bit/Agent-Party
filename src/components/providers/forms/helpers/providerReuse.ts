@@ -1,7 +1,7 @@
 import type { AppId } from "@/lib/api";
 import type { Provider } from "@/types";
 import { extractCodexBaseUrl } from "@/utils/codexConfigUtils";
-import { extractGrokBuildBaseUrl } from "@/utils/grokBuildConfig";
+import { parseGrokBuildConfig } from "@/utils/grokBuildConfig";
 
 export interface ReusableProviderItem {
   sourceApp: AppId;
@@ -60,11 +60,11 @@ export function extractReusableCredentials(
       apiKey = cleanStr(env.GEMINI_API_KEY);
       break;
     case "grokbuild":
-      baseUrl =
-        typeof cfg.config === "string"
-          ? cleanStr(extractGrokBuildBaseUrl(cfg.config))
-          : "";
-      apiKey = cleanStr(auth.XAI_API_KEY) || cleanStr(auth.OPENAI_API_KEY);
+      if (typeof cfg.config === "string") {
+        const parsed = parseGrokBuildConfig(cfg.config, provider.name);
+        baseUrl = cleanStr(parsed.baseUrl);
+        apiKey = cleanStr(parsed.apiKey);
+      }
       break;
     case "opencode":
     case "mcode":

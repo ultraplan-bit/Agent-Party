@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Form, FormField, FormItem, FormMessage } from "@/components/ui/form";
@@ -34,6 +34,7 @@ import { PiModelList } from "./pi/PiModelList";
 import { PiAdvancedFields } from "./pi/PiAdvancedFields";
 import { PiField as Field } from "./pi/PiField";
 import { PI_API_FORMATS } from "./pi/piFormData";
+import type { SmartFillPayload } from "./presetStep";
 export function PiProviderForm({
   appId,
   providerId,
@@ -81,6 +82,32 @@ export function PiProviderForm({
     handleSettingsConfigChange,
     isSubmitReady,
   } = draft;
+  const [pendingReuse, setPendingReuse] = useState<SmartFillPayload | null>(
+    null,
+  );
+
+  const handleSmartFill = (payload: SmartFillPayload) => {
+    // selectPreset initializes the structured Pi config. Apply credentials in a
+    // follow-up effect so they win over preset defaults without losing models.
+    selectPreset(payload.presetId ?? "custom");
+    setPendingReuse(payload);
+  };
+
+  useEffect(() => {
+    if (!pendingReuse) return;
+    if (pendingReuse.name) {
+      form.setValue("name", pendingReuse.name, { shouldDirty: true });
+    }
+    if (pendingReuse.websiteUrl) {
+      form.setValue("websiteUrl", pendingReuse.websiteUrl, {
+        shouldDirty: true,
+      });
+    }
+    if (pendingReuse.baseUrl) handleBaseUrlChange(pendingReuse.baseUrl);
+    if (pendingReuse.apiKey) handleApiKeyChange(pendingReuse.apiKey);
+    setPendingReuse(null);
+  }, [form, handleApiKeyChange, handleBaseUrlChange, pendingReuse]);
+
   const { ompText, ompError, ompErrorMessage, handleOmpTextChange } =
     useOmpConfigText(
       isOmp,
@@ -127,6 +154,7 @@ export function PiProviderForm({
             presetCategoryLabels={presetCategoryLabels}
             onPresetChange={selectPreset}
             category={category}
+            onSmartFill={handleSmartFill}
           />
         )}
 
