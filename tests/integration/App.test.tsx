@@ -1554,6 +1554,19 @@ describe("App integration with MSW", () => {
     );
   });
 
+  it("shows provider creation in Oh My Pi's toolbar", async () => {
+    setSettings({ firstRunNoticeConfirmed: true });
+    localStorage.setItem("agent-party-last-app", "omp");
+
+    renderApp(App);
+
+    await screen.findByTestId("provider-list");
+    fireEvent.click(
+      screen.getByRole("button", { name: "provider.addProvider" }),
+    );
+    expect(await screen.findByTestId("add-provider-dialog")).toBeVisible();
+  });
+
   it("shows toast when duplicate cannot load live provider ids", async () => {
     setProviders("openclaw", {
       deepseek: {

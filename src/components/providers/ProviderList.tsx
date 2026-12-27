@@ -523,7 +523,7 @@ export function ProviderList({
         {unreadableNotice}
         <ProviderEmptyState
           appId={appId}
-          onCreate={appHas(appId, "piFamily") ? undefined : onCreate}
+          onCreate={onCreate}
           onCreateWithPreset={
             appHas(appId, "piFamily") ? undefined : onCreateWithPreset
           }

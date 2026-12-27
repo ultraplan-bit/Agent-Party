@@ -43,12 +43,19 @@ function getQuickStartPresets(appId: AppId): QuickPresetCard[] {
       iconColor?: string;
       category?: string;
       isOfficial?: boolean;
+      isPartner?: boolean;
       deprecated?: boolean;
     }>,
   ): QuickPresetCard[] => {
     const scored = list
       .map((preset, index) => {
-        if (preset.deprecated) return null;
+        if (
+          preset.deprecated ||
+          preset.isPartner ||
+          preset.category === "third_party"
+        ) {
+          return null;
+        }
         const lower = preset.name.toLowerCase();
         const kwIdx = PREFERRED_KEYWORDS.findIndex((kw) => lower.includes(kw));
         const isOfficial =

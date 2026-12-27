@@ -1045,8 +1045,8 @@ describe("ProviderList Component", () => {
     expect(await screen.findByText("pi.empty.title")).toBeInTheDocument();
     expect(providerCardRenderSpy).not.toHaveBeenCalled();
     expect(
-      screen.queryByRole("button", { name: "provider.addProvider" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", { name: "provider.addProvider" }),
+    ).toBeInTheDocument();
   });
 
   it("does not expose proxy or failover actions on Pi provider cards", async () => {
@@ -1371,37 +1371,42 @@ describe("ProviderList Component", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps Pi provider creation on the page-level add action", async () => {
-    server.use(
-      http.post(`${TAURI_ENDPOINT}/get_pi_current_state`, () =>
-        HttpResponse.json({
-          enabledProviderIds: [],
-        }),
-      ),
-    );
+  it.each(["pi", "omp"] as const)(
+    "shows %s provider creation in the empty state without an import action",
+    async (appId) => {
+      server.use(
+        http.post(`${TAURI_ENDPOINT}/get_${appId}_current_state`, () =>
+          HttpResponse.json({
+            enabledProviderIds: [],
+          }),
+        ),
+      );
 
-    renderWithQueryClient(
-      <ProviderList
-        providers={{}}
-        currentProviderId=""
-        appId="pi"
-        onSwitch={vi.fn()}
-        onEdit={vi.fn()}
-        onDelete={vi.fn()}
-        onDuplicate={vi.fn()}
-        onOpenWebsite={vi.fn()}
-        onCreate={vi.fn()}
-      />,
-    );
+      const onCreate = vi.fn();
+      renderWithQueryClient(
+        <ProviderList
+          providers={{}}
+          currentProviderId=""
+          appId={appId}
+          onSwitch={vi.fn()}
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+          onDuplicate={vi.fn()}
+          onOpenWebsite={vi.fn()}
+          onCreate={onCreate}
+        />,
+      );
 
-    await screen.findByText("pi.empty.title");
-    expect(
-      screen.queryByRole("button", { name: "provider.importCurrent" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "provider.addProvider" }),
-    ).not.toBeInTheDocument();
-  });
+      await screen.findByText(`${appId}.empty.title`);
+      expect(
+        screen.queryByRole("button", { name: "provider.importCurrent" }),
+      ).not.toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole("button", { name: "provider.addProvider" }),
+      );
+      expect(onCreate).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("does not tell MiniMax Code users to click a missing import button", async () => {
     renderWithQueryClient(
