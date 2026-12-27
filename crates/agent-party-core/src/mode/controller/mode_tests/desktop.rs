@@ -179,7 +179,11 @@ async fn claude_desktop_native_direct_card_can_enter_routing_before_becoming_a_m
 
     let stored_mapping = state
         .db
-        .get_provider_by_id(&native.id, &desktop)
+        .get_provider_by_id_for_mode(
+            &native.id,
+            &desktop,
+            crate::provider::ProviderConnectionMode::CpaRoute,
+        )
         .expect("read updated Desktop card")
         .expect("updated Desktop card remains saved");
     let profile = desktop_profile();

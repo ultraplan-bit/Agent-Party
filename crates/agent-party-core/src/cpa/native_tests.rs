@@ -1027,7 +1027,17 @@ async fn resident_cpa_api_key_channel_toggle_succeeds_directly_and_behind_weak_e
                 let url = format!("{cpa_origin}{path_and_query}");
                 let mut builder = forward_client.request(method, url);
                 for (name, value) in req.headers() {
-                    if name == axum::http::header::HOST {
+                    if matches!(
+                        name.as_str(),
+                        "host"
+                            | "connection"
+                            | "content-length"
+                            | "transfer-encoding"
+                            | "keep-alive"
+                            | "te"
+                            | "trailer"
+                            | "upgrade"
+                    ) {
                         continue;
                     }
                     builder = builder.header(name, value);
@@ -1041,6 +1051,18 @@ async fn resident_cpa_api_key_channel_toggle_succeeds_directly_and_behind_weak_e
                 let upstream_resp = builder.send().await.unwrap();
                 let mut resp_builder = Response::builder().status(upstream_resp.status());
                 for (name, value) in upstream_resp.headers() {
+                    if matches!(
+                        name.as_str(),
+                        "connection"
+                            | "content-length"
+                            | "transfer-encoding"
+                            | "keep-alive"
+                            | "te"
+                            | "trailer"
+                            | "upgrade"
+                    ) {
+                        continue;
+                    }
                     if name == axum::http::header::ETAG {
                         if let Ok(raw) = value.to_str() {
                             resp_builder = resp_builder.header(name, format!("W/{raw}"));

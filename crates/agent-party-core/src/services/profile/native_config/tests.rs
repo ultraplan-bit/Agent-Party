@@ -439,6 +439,11 @@ fn effective_profile_projection_is_read_only_and_preserves_the_provider_connecti
         None,
     );
     state.db.save_provider(&AppType::Codex, &provider).unwrap();
+    let provider = state
+        .db
+        .get_provider_by_id("route", &AppType::Codex)
+        .unwrap()
+        .unwrap();
     let mut payload = ProfilePayload::default();
     payload.models.codex = Some("profile-model".into());
     payload.model_settings.codex = Some(BTreeMap::from([(
@@ -473,6 +478,16 @@ fn effective_profile_projection_is_read_only_and_preserves_the_provider_connecti
     assert_eq!(document["model_context_window"].as_integer(), Some(123456));
     assert_eq!(document["features"]["future"].as_bool(), Some(true));
     assert_eq!(effective.settings_config["auth"]["OPENAI_API_KEY"], "keep");
+    let provider_document: toml::Value =
+        toml::from_str(provider.settings_config["config"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        document["model_provider"],
+        provider_document["model_provider"]
+    );
+    assert_eq!(
+        document["model_providers"]["custom"],
+        provider_document["model_providers"]["custom"]
+    );
     assert_eq!(
         state
             .db
