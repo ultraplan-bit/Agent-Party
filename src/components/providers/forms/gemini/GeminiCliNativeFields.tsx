@@ -2,8 +2,10 @@ import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { HelpTip } from "@/components/ui/help-tip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { FormSectionCard } from "../shared";
 import {
   Select,
   SelectContent,
@@ -220,6 +222,18 @@ export function GeminiCliNativeFields({
   const authType = selectedAuthType(config);
   const aliases = useMemo(() => getAliasRows(config), [config]);
   const configValidationError = validateGeminiCliNativeConfig(configValue);
+  const title = t("geminiConfig.nativeOptionsTitle", {
+    defaultValue: "Gemini CLI settings",
+  });
+  const hint = t("geminiConfig.nativeOptionsHint", {
+    defaultValue:
+      "Global Gemini CLI settings for authentication, Vertex AI, ADC and model aliases. These values do not write to project-level settings files.",
+  });
+  const aliasesTitle = "modelConfigs.customAliases";
+  const aliasesHint = t("geminiConfig.modelAliasesHint", {
+    defaultValue:
+      "Optional named model configurations from modelConfigs.customAliases. Other model settings remain available in the advanced JSON editor.",
+  });
   const updateEnv = (key: string, value: string) =>
     onEnvChange(setEnvValue(envValue, key, value));
   const updateAuth = (value: string) => {
@@ -291,21 +305,15 @@ export function GeminiCliNativeFields({
   };
 
   return (
-    <section className="space-y-4 rounded-lg border border-border p-4">
-      <div className="space-y-1">
-        <h3 className="text-sm font-semibold text-fg-1">
-          {t("geminiConfig.nativeOptionsTitle", {
-            defaultValue: "Gemini CLI settings",
-          })}
-        </h3>
-        <p className="text-xs text-fg-2">
-          {t("geminiConfig.nativeOptionsHint", {
-            defaultValue:
-              "Global Gemini CLI settings for authentication, Vertex AI, ADC and model aliases. These values do not write to project-level settings files.",
-          })}
-        </p>
-      </div>
-
+    <FormSectionCard
+      title={
+        <>
+          <span>{title}</span>
+          <HelpTip title={title}>{hint}</HelpTip>
+        </>
+      }
+      description={hint}
+    >
       {configValidationError && (
         <p role="alert" className="text-xs text-destructive">
           {configValidationError}
@@ -371,16 +379,14 @@ export function GeminiCliNativeFields({
         ))}
       </div>
 
-      <div className="space-y-3 rounded-md border border-border p-3">
+      <div className="space-y-3 rounded-control border border-border/70 bg-subtle/40 p-3">
         <div className="flex items-start justify-between gap-3">
-          <div className="space-y-1">
-            <Label>modelConfigs.customAliases</Label>
-            <p className="text-xs text-fg-2">
-              {t("geminiConfig.modelAliasesHint", {
-                defaultValue:
-                  "Optional named model configurations from modelConfigs.customAliases. Other model settings remain available in the advanced JSON editor.",
-              })}
-            </p>
+          <div className="min-w-0 space-y-1">
+            <div className="flex items-center gap-1.5">
+              <Label>{aliasesTitle}</Label>
+              <HelpTip title={aliasesTitle}>{aliasesHint}</HelpTip>
+            </div>
+            <p className="text-caption text-fg-2">{aliasesHint}</p>
           </div>
           <Button
             type="button"
@@ -404,7 +410,7 @@ export function GeminiCliNativeFields({
             {aliases.map((alias, index) => (
               <div
                 key={`${alias.id}-${index}`}
-                className="grid gap-2 rounded-md bg-subtle/50 p-2 sm:grid-cols-3"
+                className="grid gap-2 rounded-control border border-border/70 bg-surface p-2 sm:grid-cols-3"
               >
                 <AliasIdInput
                   id={alias.id}
@@ -451,7 +457,7 @@ export function GeminiCliNativeFields({
           </div>
         )}
       </div>
-    </section>
+    </FormSectionCard>
   );
 }
 

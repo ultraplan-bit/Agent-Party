@@ -2200,6 +2200,8 @@
     "quickSetModels": "Schnelleinstellung",
     "quickSetSuccess": "Modellname auf alle Rollen angewendet",
     "advancedOptionsToggle": "Erweiterte Optionen",
+    "advancedOptionsHelpTitle": "Hinweis zu erweiterten Optionen",
+    "advancedOptionsHint": "Hier stehen Modellrollen, Abrechnung, Kompatibilitätsoptionen und Anbieter-Verhalten.",
     "categoryOfficial": "Offiziell",
     "categoryCnOfficial": "Open-Source-Offiziell",
     "categoryAggregation": "Aggregation",

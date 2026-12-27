@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { HelpTip } from "@/components/ui/help-tip";
 import {
   Collapsible,
   CollapsibleContent,
@@ -47,27 +48,36 @@ export function PiAdvancedFields({
   | "handleProviderCompatChange"
 >) {
   const { t } = useTranslation();
+  const advancedOptionsHelpTitle = t(
+    "providerForm.advancedOptionsHelpTitle",
+  );
+  const advancedOptionsHint = t("providerForm.advancedOptionsHint");
   return (
     <Collapsible
       open={advancedExpanded}
       onOpenChange={setAdvancedExpanded}
       className={cn(SURFACE_CARD_CLASS, "px-4 py-3")}
     >
-      <CollapsibleTrigger asChild>
-        <Button
-          type="button"
-          variant={null}
-          size="sm"
-          className="h-8 w-full justify-start gap-1.5 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
-        >
-          {advancedExpanded ? (
-            <ChevronDown className="h-4 w-4" />
-          ) : (
-            <ChevronRight className="h-4 w-4" />
-          )}
-          {t("providerForm.advancedOptionsToggle")}
-        </Button>
-      </CollapsibleTrigger>
+      <div className="flex items-center gap-1.5">
+        <CollapsibleTrigger asChild>
+          <Button
+            type="button"
+            variant={null}
+            size="sm"
+            className="h-8 min-w-0 flex-1 justify-start gap-1.5 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
+          >
+            {advancedExpanded ? (
+              <ChevronDown className="h-4 w-4" />
+            ) : (
+              <ChevronRight className="h-4 w-4" />
+            )}
+            {t("providerForm.advancedOptionsToggle")}
+          </Button>
+        </CollapsibleTrigger>
+        <HelpTip title={advancedOptionsHelpTitle}>
+          {advancedOptionsHint}
+        </HelpTip>
+      </div>
       <CollapsibleContent className="space-y-6 pt-3">
         <RequestHeadersEditor
           headers={providerHeaders}

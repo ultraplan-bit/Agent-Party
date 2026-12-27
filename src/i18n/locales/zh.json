@@ -2227,6 +2227,8 @@
     "quickSetModels": "一键设置",
     "quickSetSuccess": "已将模型名称应用到所有角色",
     "advancedOptionsToggle": "高级选项",
+    "advancedOptionsHelpTitle": "高级选项说明",
+    "advancedOptionsHint": "这里包含模型角色、计费倍率、兼容选项和供应商行为设置。",
     "categoryOfficial": "官方",
     "categoryCnOfficial": "开源官方",
     "categoryAggregation": "聚合服务",

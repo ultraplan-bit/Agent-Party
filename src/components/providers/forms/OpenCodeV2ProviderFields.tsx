@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ImeSafeInput } from "@/components/ui/ime-safe-input";
 import { Label } from "@/components/ui/label";
+import { HelpTip } from "@/components/ui/help-tip";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { OpenCodeV2ModelConfig, OpenCodeV2ProviderConfig } from "@/types";
@@ -231,9 +232,14 @@ export function OpenCodeV2ProviderFields({
   return (
     <section className="space-y-5 rounded-panel border border-border bg-surface p-4 sm:p-5">
       <div>
-        <h3 className="text-sm font-semibold text-fg-1">
-          {t("opencode.nativeProviderTitle")}
-        </h3>
+        <div className="flex items-center gap-1.5">
+          <h3 className="text-strong font-medium text-fg-1">
+            {t("opencode.nativeProviderTitle")}
+          </h3>
+          <HelpTip title={t("opencode.nativeProviderTitle")}>
+            {t("opencode.nativeProviderHint")}
+          </HelpTip>
+        </div>
         <p className="mt-1 text-xs text-fg-2">
           {t("opencode.nativeProviderHint")}
         </p>
@@ -335,9 +341,14 @@ export function OpenCodeV2ProviderFields({
 
       <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
         <div>
-          <h4 className="text-sm font-medium text-fg-1">
-            {t("opencode.nativeModelsTitle")}
-          </h4>
+          <div className="flex items-center gap-1.5">
+            <h4 className="text-strong font-medium text-fg-1">
+              {t("opencode.nativeModelsTitle")}
+            </h4>
+            <HelpTip title={t("opencode.nativeModelsTitle")}>
+              {t("opencode.nativeModelsHint")}
+            </HelpTip>
+          </div>
           <p className="mt-1 text-xs text-fg-2">
             {t("opencode.nativeModelsHint")}
           </p>

@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { WORKSPACE_CONTAINER_CLASS } from "@/lib/layout";
 import { adaptPathPlaceholder } from "@/lib/platform";
 import { Button } from "@/components/ui/button";
+import { HelpTip } from "@/components/ui/help-tip";
 import { DirectoryInput } from "@/components/settings/DirectorySettings";
 import {
   DIRECTORY_APP,
@@ -274,8 +275,18 @@ function ClaudeGlobalPrefSwitches({
 
   return (
     <div className="space-y-3 border-t border-border px-4 py-4">
-      <div className="text-sm font-medium">
-        {t("claudeSettings.globalTitle", { defaultValue: "全局默认" })}
+      <div className="flex items-center gap-1.5 text-sm font-medium">
+        <span>
+          {t("claudeSettings.globalTitle", { defaultValue: "全局默认" })}
+        </span>
+        <HelpTip
+          title={t("claudeSettings.globalTitle", { defaultValue: "全局默认" })}
+        >
+          {t("claudeSettings.globalHint", {
+            defaultValue:
+              "应用到 Claude Code 用户级 settings.json。当前供应商可单独覆盖这些默认值。",
+          })}
+        </HelpTip>
       </div>
       <p className="text-xs leading-relaxed text-fg-2">
         {t("claudeSettings.globalHint", {
@@ -291,9 +302,21 @@ function ClaudeGlobalPrefSwitches({
       />
       <details>
         <summary className="cursor-pointer py-2 text-sm font-medium">
-          {t("claudeSettings.advanced", {
-            defaultValue: "高级 Claude Code 设置",
-          })}
+          <span className="inline-flex items-center gap-1.5">
+            {t("claudeSettings.advanced", {
+              defaultValue: "高级 Claude Code 设置",
+            })}
+            <HelpTip
+              title={t("claudeSettings.advanced", {
+                defaultValue: "高级 Claude Code 设置",
+              })}
+            >
+              {t("claudeSettings.globalHint", {
+                defaultValue:
+                  "应用到 Claude Code 用户级 settings.json。当前供应商可单独覆盖这些默认值。",
+              })}
+            </HelpTip>
+          </span>
         </summary>
         <div className="pt-2">
           <JsonEditor

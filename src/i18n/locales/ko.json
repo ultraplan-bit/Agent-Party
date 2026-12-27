@@ -2200,6 +2200,8 @@
     "quickSetModels": "빠른 설정",
     "quickSetSuccess": "모든 역할에 모델 이름을 적용했습니다",
     "advancedOptionsToggle": "고급 옵션",
+    "advancedOptionsHelpTitle": "고급 옵션 안내",
+    "advancedOptionsHint": "모델 역할, 청구 배율, 호환성 옵션 및 공급자 동작을 설정합니다.",
     "categoryOfficial": "공식",
     "categoryCnOfficial": "오픈소스 공식",
     "categoryAggregation": "통합",

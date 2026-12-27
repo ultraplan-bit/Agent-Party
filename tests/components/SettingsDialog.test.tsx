@@ -419,6 +419,12 @@ describe("AgentSettingsPanel", () => {
     expect(
       screen.getByRole("switch", { name: "settings.skipClaudeOnboarding" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "claudeSettings.globalTitle" }),
+    ).toHaveAttribute("aria-describedby");
+    expect(
+      screen.getByRole("button", { name: "claudeSettings.advanced" }),
+    ).toHaveAttribute("aria-describedby");
     fireEvent.click(
       screen.getByRole("button", { name: "settings.browseDirectory" }),
     );
@@ -446,4 +452,5 @@ describe("AgentSettingsPanel", () => {
       screen.queryByRole("button", { name: "settings.browseDirectory" }),
     ).toBeNull();
   });
+
 });

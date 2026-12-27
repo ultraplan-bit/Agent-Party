@@ -60,6 +60,16 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
     settingsConfigText,
     onSettingsConfigTextChange,
   } = fields;
+  const advancedOptionsHelpTitle = t(
+    variant === "models"
+      ? "providerForm.modelMappingLabel"
+      : "providerForm.advancedOptionsHelpTitle",
+  );
+  const advancedOptionsHint = t(
+    variant === "models"
+      ? "providerForm.modelMappingHint"
+      : "providerForm.advancedOptionsHint",
+  );
   const enabledCompatCount = compatToggles
     ? CLAUDE_COMPAT_TOGGLES.filter((key) => compatToggles[key]).length
     : 0;
@@ -255,28 +265,33 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
             onOpenChange={setStackAdvancedExpanded}
             className={cn(SURFACE_CARD_CLASS, "px-4 py-3")}
           >
-            <CollapsibleTrigger asChild>
-              <Button
-                type="button"
-                variant={null}
-                size="sm"
-                className="h-8 w-full justify-between gap-2 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
-              >
-                <span className="flex items-center gap-1.5">
-                  {stackAdvancedExpanded ? (
-                    <ChevronDown className="h-4 w-4" />
-                  ) : (
-                    <ChevronRight className="h-4 w-4" />
-                  )}
-                  {t("providerForm.advancedOptionsToggle")}
-                </span>
-                {!stackAdvancedExpanded && stackSummary && (
-                  <span className="max-w-[60%] truncate font-normal text-caption text-fg-3">
-                    {stackSummary}
+            <div className="flex items-center gap-1.5">
+              <CollapsibleTrigger asChild>
+                <Button
+                  type="button"
+                  variant={null}
+                  size="sm"
+                  className="h-8 min-w-0 flex-1 justify-between gap-2 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
+                >
+                  <span className="flex items-center gap-1.5">
+                    {stackAdvancedExpanded ? (
+                      <ChevronDown className="h-4 w-4" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4" />
+                    )}
+                    {t("providerForm.advancedOptionsToggle")}
                   </span>
-                )}
-              </Button>
-            </CollapsibleTrigger>
+                  {!stackAdvancedExpanded && stackSummary && (
+                    <span className="max-w-[60%] truncate font-normal text-caption text-fg-3">
+                      {stackSummary}
+                    </span>
+                  )}
+                </Button>
+              </CollapsibleTrigger>
+              <HelpTip title={advancedOptionsHelpTitle}>
+                {advancedOptionsHint}
+              </HelpTip>
+            </div>
             <CollapsibleContent className="space-y-4 pt-2">
               {billingSection}
               {compatTogglesBlock}
@@ -309,32 +324,37 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
           onOpenChange={setAdvancedExpanded}
           className={cn(SURFACE_CARD_CLASS, "px-4 py-3")}
         >
-          <CollapsibleTrigger asChild>
-            <Button
-              type="button"
-              variant={null}
-              size="sm"
-              className="h-8 w-full justify-between gap-2 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
-            >
-              <span className="flex items-center gap-1.5">
-                {advancedExpanded ? (
-                  <ChevronDown className="h-4 w-4" />
-                ) : (
-                  <ChevronRight className="h-4 w-4" />
-                )}
-                {t(
-                  variant === "models"
-                    ? "providerForm.modelMappingLabel"
-                    : "providerForm.advancedOptionsToggle",
-                )}
-              </span>
-              {!advancedExpanded && advancedSummary && (
-                <span className="max-w-[60%] truncate font-normal text-caption text-fg-3">
-                  {advancedSummary}
+          <div className="flex items-center gap-1.5">
+            <CollapsibleTrigger asChild>
+              <Button
+                type="button"
+                variant={null}
+                size="sm"
+                className="h-8 min-w-0 flex-1 justify-between gap-2 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
+              >
+                <span className="flex items-center gap-1.5">
+                  {advancedExpanded ? (
+                    <ChevronDown className="h-4 w-4" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4" />
+                  )}
+                  {t(
+                    variant === "models"
+                      ? "providerForm.modelMappingLabel"
+                      : "providerForm.advancedOptionsToggle",
+                  )}
                 </span>
-              )}
-            </Button>
-          </CollapsibleTrigger>
+                {!advancedExpanded && advancedSummary && (
+                  <span className="max-w-[60%] truncate font-normal text-caption text-fg-3">
+                    {advancedSummary}
+                  </span>
+                )}
+              </Button>
+            </CollapsibleTrigger>
+            <HelpTip title={advancedOptionsHelpTitle}>
+              {advancedOptionsHint}
+            </HelpTip>
+          </div>
           <CollapsibleContent className="space-y-4 pt-2">
             {variant !== "models" &&
               !isCodexOauthPreset &&

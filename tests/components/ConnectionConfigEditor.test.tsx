@@ -50,6 +50,9 @@ describe("provider connection editor", () => {
           darkMode={false}
         />,
       );
+      expect(
+        screen.getByRole("button", { name: "provider.connectionConfig" }),
+      ).toHaveAttribute("aria-describedby");
       fireEvent.change(screen.getByLabelText("connection-json"), {
         target: { value: JSON.stringify({ env }) },
       });

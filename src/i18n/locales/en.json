@@ -2227,6 +2227,8 @@
     "quickSetModels": "Quick Set",
     "quickSetSuccess": "Model name applied to all roles",
     "advancedOptionsToggle": "Advanced Options",
+    "advancedOptionsHelpTitle": "Advanced options help",
+    "advancedOptionsHint": "Advanced provider options such as model roles, billing, compatibility, and provider behavior settings.",
     "categoryOfficial": "Official",
     "categoryCnOfficial": "Opensource Official",
     "categoryAggregation": "Aggregation",

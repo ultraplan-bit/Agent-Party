@@ -163,6 +163,24 @@ describe("ClaudeFormFields", () => {
     ).toBeInTheDocument();
   });
 
+  it("exposes a help tip for Claude Code advanced provider options", () => {
+    renderCopilotForm({
+      isCopilotPreset: false,
+      usesOAuth: false,
+      category: "third_party",
+      variant: "classic",
+      shouldShowApiKey: true,
+      apiKey: "test-key",
+      baseUrl: "https://example.com/v1",
+    });
+
+    expect(
+      screen.getByRole("button", {
+        name: "providerForm.advancedOptionsHelpTitle",
+      }),
+    ).toHaveAttribute("aria-describedby");
+  });
+
   it.each(["classic", "stack"] as const)(
     "Copilot %s 布局显示自动协议提示且不再渲染已移除的上游格式下拉框",
     (variant) => {

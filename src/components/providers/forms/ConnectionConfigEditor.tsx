@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { parse, stringify } from "smol-toml";
 import JsonEditor from "@/components/JsonEditor";
 import { Label } from "@/components/ui/label";
+import { HelpTip } from "@/components/ui/help-tip";
 import { CodexContextWindowFields } from "./CodexContextWindowFields";
 import {
   isCodexRemoteCompactionEnabled,
@@ -166,9 +167,23 @@ export function ConnectionConfigEditor({
   }, [error, authError, onValidityChange]);
   return (
     <div className="space-y-2">
-      <Label>
-        {t("provider.connectionConfig", { defaultValue: "高级连接配置" })}
-      </Label>
+      <div className="flex items-center gap-1.5">
+        <Label>
+          {t("provider.connectionConfig", { defaultValue: "高级连接配置" })}
+        </Label>
+        <HelpTip
+          title={t("provider.connectionConfig", {
+            defaultValue: "高级连接配置",
+          })}
+        >
+          {t("provider.connectionProviderConfigHint", {
+            defaultValue:
+              i18n.language.startsWith("zh")
+                ? "可编辑 API、端点、模型默认值和连接参数。Agent 行为及模型覆盖仍由 Profile 管理。"
+                : "Edit API, endpoints, model defaults, and connection settings here. Agent behavior and model overrides remain in Profiles.",
+          })}
+        </HelpTip>
+      </div>
       <p className="text-caption text-fg-2">
         {t("provider.connectionProviderConfigHint", {
           defaultValue: i18n.language.startsWith("zh")

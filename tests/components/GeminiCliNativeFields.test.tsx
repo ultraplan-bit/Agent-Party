@@ -193,6 +193,12 @@ describe("Gemini CLI native fields", () => {
       screen.getByRole("button", { name: /providerForm.rawConfigToggle/ }),
     );
     expect(screen.getByText("Gemini CLI settings")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Gemini CLI settings" }),
+    ).toHaveAttribute("aria-describedby");
+    expect(
+      document.querySelector(".rounded-panel.bg-surface.shadow-v7-card"),
+    ).toBeInTheDocument();
     rerender(<Harness appId="agy" />);
     expect(screen.queryByText("Gemini CLI settings")).not.toBeInTheDocument();
     expect(

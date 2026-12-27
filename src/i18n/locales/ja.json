@@ -2200,6 +2200,8 @@
     "quickSetModels": "一括設定",
     "quickSetSuccess": "モデル名をすべての役割に適用しました",
     "advancedOptionsToggle": "詳細オプション",
+    "advancedOptionsHelpTitle": "詳細オプションの説明",
+    "advancedOptionsHint": "モデルの役割、料金倍率、互換性オプション、プロバイダー動作を設定します。",
     "categoryOfficial": "公式",
     "categoryCnOfficial": "オープンソース公式",
     "categoryAggregation": "アグリゲーター",

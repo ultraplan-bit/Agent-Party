@@ -598,6 +598,16 @@ describe("OpenCodeFormFields", () => {
     );
   };
 
+  it("shows the advanced options help entry", () => {
+    renderOpenCodeForm();
+
+    expect(
+      screen.getByRole("button", {
+        name: "providerForm.advancedOptionsHelpTitle",
+      }),
+    ).toHaveAttribute("aria-describedby");
+  });
+
   it("surfaces existing provider headers", () => {
     renderOpenCodeForm({
       headers: {

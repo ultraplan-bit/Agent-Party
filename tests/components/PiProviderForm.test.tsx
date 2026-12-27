@@ -217,6 +217,11 @@ describe("PiProviderForm", () => {
     const advanced = screen.getByRole("button", {
       name: "providerForm.advancedOptionsToggle",
     });
+    expect(
+      screen.getByRole("button", {
+        name: "providerForm.advancedOptionsHelpTitle",
+      }),
+    ).toHaveAttribute("aria-describedby");
     const models = screen.getByText("模型配置");
 
     expect(apiFormat).toHaveAttribute("role", "combobox");

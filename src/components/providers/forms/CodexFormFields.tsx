@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { HelpTip } from "@/components/ui/help-tip";
 import {
   Collapsible,
   CollapsibleContent,
@@ -37,6 +38,10 @@ export { formatReasoningLevelsLabel } from "./codex/ReasoningLevelsEditor";
 
 export function CodexFormFields(props: CodexFormFieldsProps) {
   const { t } = useTranslation();
+  const advancedOptionsHelpTitle = t(
+    "providerForm.advancedOptionsHelpTitle",
+  );
+  const advancedOptionsHint = t("providerForm.advancedOptionsHint");
   const fields = codexFieldValues(props);
   const {
     isCopilotPreset,
@@ -185,30 +190,35 @@ export function CodexFormFields(props: CodexFormFieldsProps) {
             onOpenChange={setStackAdvancedExpanded}
             className={cn(SURFACE_CARD_CLASS, "px-4 py-3")}
           >
-            <CollapsibleTrigger asChild>
-              <Button
-                type="button"
-                variant={null}
-                size="sm"
-                className="h-8 w-full justify-between gap-2 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
-              >
-                <span className="flex items-center gap-1.5">
-                  {stackAdvancedExpanded ? (
-                    <ChevronDown className="h-4 w-4" />
-                  ) : (
-                    <ChevronRight className="h-4 w-4" />
-                  )}
-                  {t("providerForm.advancedOptionsToggle", {
-                    defaultValue: "高级选项",
-                  })}
-                </span>
-                {!stackAdvancedExpanded && codexAdvancedSummary && (
-                  <span className="max-w-[60%] truncate font-normal text-caption text-fg-3">
-                    {codexAdvancedSummary}
+            <div className="flex items-center gap-1.5">
+              <CollapsibleTrigger asChild>
+                <Button
+                  type="button"
+                  variant={null}
+                  size="sm"
+                  className="h-8 min-w-0 flex-1 justify-between gap-2 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
+                >
+                  <span className="flex items-center gap-1.5">
+                    {stackAdvancedExpanded ? (
+                      <ChevronDown className="h-4 w-4" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4" />
+                    )}
+                    {t("providerForm.advancedOptionsToggle", {
+                      defaultValue: "高级选项",
+                    })}
                   </span>
-                )}
-              </Button>
-            </CollapsibleTrigger>
+                  {!stackAdvancedExpanded && codexAdvancedSummary && (
+                    <span className="max-w-[60%] truncate font-normal text-caption text-fg-3">
+                      {codexAdvancedSummary}
+                    </span>
+                  )}
+                </Button>
+              </CollapsibleTrigger>
+              <HelpTip title={advancedOptionsHelpTitle}>
+                {advancedOptionsHint}
+              </HelpTip>
+            </div>
             <CollapsibleContent className="space-y-3 pt-3">
               {billingSection}
             </CollapsibleContent>
@@ -257,30 +267,35 @@ export function CodexFormFields(props: CodexFormFieldsProps) {
             onOpenChange={setAdvancedExpanded}
             className={cn(SURFACE_CARD_CLASS, "px-4 py-3")}
           >
-            <CollapsibleTrigger asChild>
-              <Button
-                type="button"
-                variant={null}
-                size="sm"
-                className="h-8 w-full justify-between gap-2 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
-              >
-                <span className="flex items-center gap-1.5">
-                  {advancedExpanded ? (
-                    <ChevronDown className="h-4 w-4" />
-                  ) : (
-                    <ChevronRight className="h-4 w-4" />
-                  )}
-                  {t("providerForm.advancedOptionsToggle", {
-                    defaultValue: "高级选项",
-                  })}
-                </span>
-                {!advancedExpanded && codexAdvancedSummary && (
-                  <span className="max-w-[60%] truncate font-normal text-caption text-fg-3">
-                    {codexAdvancedSummary}
+            <div className="flex items-center gap-1.5">
+              <CollapsibleTrigger asChild>
+                <Button
+                  type="button"
+                  variant={null}
+                  size="sm"
+                  className="h-8 min-w-0 flex-1 justify-between gap-2 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
+                >
+                  <span className="flex items-center gap-1.5">
+                    {advancedExpanded ? (
+                      <ChevronDown className="h-4 w-4" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4" />
+                    )}
+                    {t("providerForm.advancedOptionsToggle", {
+                      defaultValue: "高级选项",
+                    })}
                   </span>
-                )}
-              </Button>
-            </CollapsibleTrigger>
+                  {!advancedExpanded && codexAdvancedSummary && (
+                    <span className="max-w-[60%] truncate font-normal text-caption text-fg-3">
+                      {codexAdvancedSummary}
+                    </span>
+                  )}
+                </Button>
+              </CollapsibleTrigger>
+              <HelpTip title={advancedOptionsHelpTitle}>
+                {advancedOptionsHint}
+              </HelpTip>
+            </div>
             <CollapsibleContent className="space-y-3 pt-3">
               {hasOfficialSpeedTiers && officialSpeedTiersToggle}
               {billingSection && (

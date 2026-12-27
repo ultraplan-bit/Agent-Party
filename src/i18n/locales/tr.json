@@ -2097,6 +2097,8 @@
     "quickSetModels": "Hızlı Ayar",
     "quickSetSuccess": "Tüm rollere uygulanan model adı",
     "advancedOptionsToggle": "Gelişmiş Seçenekler",
+    "advancedOptionsHelpTitle": "Gelişmiş seçenekler hakkında",
+    "advancedOptionsHint": "Model rolleri, faturalandırma çarpanı, uyumluluk ve sağlayıcı davranışı ayarlarını içerir.",
     "categoryOfficial": "Resmi",
     "categoryCnOfficial": "Açık Kaynak Resmi",
     "categoryAggregation": "Birleştirme",

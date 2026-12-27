@@ -2200,6 +2200,8 @@
     "quickSetModels": "Быстрая настройка",
     "quickSetSuccess": "Имя модели применено ко всем полям",
     "advancedOptionsToggle": "Дополнительные параметры",
+    "advancedOptionsHelpTitle": "Справка по дополнительным параметрам",
+    "advancedOptionsHint": "Здесь находятся роли моделей, множитель стоимости, параметры совместимости и поведение поставщика.",
     "categoryOfficial": "Официальный",
     "categoryCnOfficial": "Официальный с открытым исходным кодом",
     "categoryAggregation": "Агрегатор",

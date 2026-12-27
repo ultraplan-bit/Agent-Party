@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { HelpTip } from "@/components/ui/help-tip";
 import {
   Collapsible,
   CollapsibleContent,
@@ -87,6 +88,10 @@ export function OpenCodeFormFields({
   ]
     .filter(Boolean)
     .join(" · ");
+  const advancedOptionsHelpTitle = t(
+    "providerForm.advancedOptionsHelpTitle",
+  );
+  const advancedOptionsHint = t("providerForm.advancedOptionsHint");
 
   return (
     <>
@@ -152,28 +157,33 @@ export function OpenCodeFormFields({
         onOpenChange={setAdvancedOpen}
         className={cn(SURFACE_CARD_CLASS, "px-4 py-3")}
       >
-        <CollapsibleTrigger asChild>
-          <Button
-            type="button"
-            variant={null}
-            size="sm"
-            className="h-8 w-full justify-between gap-2 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
-          >
-            <span className="flex items-center gap-1.5">
-              {advancedOpen ? (
-                <ChevronDown className="h-4 w-4" />
-              ) : (
-                <ChevronRight className="h-4 w-4" />
-              )}
-              {t("providerForm.advancedOptionsToggle")}
-            </span>
-            {!advancedOpen && advancedSummary && (
-              <span className="font-normal text-caption text-fg-3">
-                {advancedSummary}
+        <div className="flex items-center gap-1.5">
+          <CollapsibleTrigger asChild>
+            <Button
+              type="button"
+              variant={null}
+              size="sm"
+              className="h-8 min-w-0 flex-1 justify-between gap-2 px-0 text-sm font-medium text-fg-1 hover:opacity-70 active:scale-100"
+            >
+              <span className="flex items-center gap-1.5">
+                {advancedOpen ? (
+                  <ChevronDown className="h-4 w-4" />
+                ) : (
+                  <ChevronRight className="h-4 w-4" />
+                )}
+                {t("providerForm.advancedOptionsToggle")}
               </span>
-            )}
-          </Button>
-        </CollapsibleTrigger>
+              {!advancedOpen && advancedSummary && (
+                <span className="font-normal text-caption text-fg-3">
+                  {advancedSummary}
+                </span>
+              )}
+            </Button>
+          </CollapsibleTrigger>
+          <HelpTip title={advancedOptionsHelpTitle}>
+            {advancedOptionsHint}
+          </HelpTip>
+        </div>
         <CollapsibleContent className="space-y-4 pt-3">
           <RequestHeadersEditor
             headers={headers}
