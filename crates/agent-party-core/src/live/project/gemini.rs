@@ -30,9 +30,8 @@ const MODEL_ENV: &str = "GEMINI_MODEL";
 pub struct GeminiProjection {
     /// `.env` 里的关键字段，按行里的顺序。
     pub env: Vec<(String, String)>,
-    /// `security.auth.selectedType`：由供应商类型决定，不读行里的值（旧版回填会把用户在
-    /// Gemini CLI 里 `/auth` 临时选的认证方式存进行，照写会让第三方卡走 Google 登录）。
-    /// `None` 只在「清空关键字段」时出现（没有可写回的直连供应商）。
+    /// `security.auth.selectedType`：官方卡强制走个人 OAuth；自定义卡使用行里
+    /// Gemini CLI 当前稳定 schema 支持的认证类型。`None` 只在清空关键字段时出现。
     pub selected_type: Option<&'static str>,
     /// `model.name`（Gemini CLI 的 `/model` 写在这里）。行里没有就从 live 删掉。
     pub model_name: Option<Value>,
@@ -56,13 +55,26 @@ impl GeminiProjection {
             .pointer("/config/model/name")
             .filter(|value| !value.is_null())
             .cloned();
+        let selected_type = if official {
+            Some(SELECTED_TYPE_OAUTH)
+        } else {
+            settings
+                .pointer("/config/security/auth/selectedType")
+                .and_then(Value::as_str)
+                .and_then(|value| match value {
+                    SELECTED_TYPE_OAUTH => Some(SELECTED_TYPE_OAUTH),
+                    SELECTED_TYPE_API_KEY => Some(SELECTED_TYPE_API_KEY),
+                    "vertex-ai" => Some("vertex-ai"),
+                    "cloud-shell" => Some("cloud-shell"),
+                    "compute-default-credentials" => Some("compute-default-credentials"),
+                    "gateway" => Some("gateway"),
+                    _ => None,
+                })
+                .or(Some(SELECTED_TYPE_API_KEY))
+        };
         Self {
             env,
-            selected_type: Some(if official {
-                SELECTED_TYPE_OAUTH
-            } else {
-                SELECTED_TYPE_API_KEY
-            }),
+            selected_type,
             model_name,
         }
     }
@@ -184,8 +196,8 @@ mod tests {
                 ("GEMINI_MODEL".into(), "gemini-b".into()),
             ]
         );
-        // 行里回填进来的 oauth-personal 不算：第三方卡一律用 API Key。
-        assert_eq!(projection.selected_type, Some(SELECTED_TYPE_API_KEY));
+        // 自定义卡可选用当前 Gemini CLI schema 支持的原生认证方式。
+        assert_eq!(projection.selected_type, Some(SELECTED_TYPE_OAUTH));
         assert_eq!(projection.model_name, Some(json!("gemini-b-pro")));
     }
 
@@ -238,5 +250,23 @@ mod tests {
             ]
         );
         assert_eq!(contract.selected_type, Some(SELECTED_TYPE_API_KEY));
+    }
+
+    #[test]
+    fn custom_auth_selection_is_projected_but_proxy_contract_uses_api_key_auth() {
+        let route = GeminiProjection::of(
+            &json!({
+                "env": { "GOOGLE_GENAI_USE_VERTEXAI": "true", "GOOGLE_CLOUD_PROJECT": "p" },
+                "config": { "security": { "auth": { "selectedType": "vertex-ai" } } }
+            }),
+            false,
+        );
+        assert_eq!(route.selected_type, Some("vertex-ai"));
+
+        let contract =
+            GeminiProjection::proxy_contract(&route, "http://127.0.0.1:15721", "PROXY_MANAGED");
+        assert_eq!(contract.selected_type, Some(SELECTED_TYPE_API_KEY));
+        assert_eq!(contract.env[0].0, BASE_URL_ENV);
+        assert_eq!(contract.env[1].0, API_KEY_ENV);
     }
 }

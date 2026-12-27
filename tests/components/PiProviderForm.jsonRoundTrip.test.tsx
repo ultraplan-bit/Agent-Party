@@ -683,6 +683,105 @@ describe("PiProviderForm JSON sync and native round-trip", () => {
     expect(JSON.parse(onSubmit.mock.calls[0][0].settingsConfig)).toEqual(input);
   });
 
+  it("edits per-model API and base URL overrides structurally", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const model = {
+      ...completeModel("model", "Model"),
+      api: "anthropic-messages",
+      baseUrl: "https://model.example/v1",
+    };
+
+    render(
+      <PiProviderForm
+        appId="pi"
+        providerId="per-model-transport"
+        submitLabel="Save model transport"
+        onSubmit={onSubmit}
+        onCancel={() => {}}
+        initialData={{
+          name: "Per-model transport",
+          settingsConfig: {
+            api: "openai-completions",
+            baseUrl: "https://provider.example/v1",
+            models: [model],
+          },
+        }}
+      />,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "展开或收起模型详情" }),
+    );
+    expect(screen.getByLabelText("模型 API 地址")).toHaveValue(
+      "https://model.example/v1",
+    );
+    await user.click(screen.getByLabelText("模型接口格式"));
+    await user.click(screen.getByRole("option", { name: "OpenAI Responses" }));
+    fireEvent.change(screen.getByLabelText("模型 API 地址"), {
+      target: { value: "https://model-next.example/v1" },
+    });
+    await user.click(
+      screen.getByRole("button", { name: "Save model transport" }),
+    );
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(
+      JSON.parse(onSubmit.mock.calls[0][0].settingsConfig).models[0],
+    ).toMatchObject({
+      id: "model",
+      api: "openai-responses",
+      baseUrl: "https://model-next.example/v1",
+    });
+  });
+
+  it("edits Pi chat, image and classifier model override maps", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(
+      <PiProviderForm
+        appId="pi"
+        providerId="model-override-maps"
+        submitLabel="Save model override maps"
+        onSubmit={onSubmit}
+        onCancel={() => {}}
+        initialData={{
+          name: "Override maps",
+          settingsConfig: {
+            modelOverrides: { "chat-model": { reasoning: true } },
+            imageModelOverrides: { "image-model": { output: ["image"] } },
+            classifierModelOverrides: {
+              "classifier-model": { contextWindow: 32768 },
+            },
+          },
+        }}
+      />,
+    );
+
+    openAdvancedOptions();
+    expect(screen.getAllByLabelText("pi.form.modelOverrideId")[0]).toHaveValue(
+      "chat-model",
+    );
+    expect(screen.getAllByLabelText("pi.form.modelOverrideId")).toHaveLength(3);
+    fireEvent.change(
+      screen.getAllByLabelText("pi.form.modelOverrideValue")[0],
+      {
+        target: { value: '{"reasoning":false}' },
+      },
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save model override maps" }),
+    );
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(onSubmit.mock.calls[0][0].settingsConfig)).toMatchObject({
+      modelOverrides: { "chat-model": { reasoning: false } },
+      imageModelOverrides: { "image-model": { output: ["image"] } },
+      classifierModelOverrides: {
+        "classifier-model": { contextWindow: 32768 },
+      },
+    });
+  });
+
   it("preserves an independent native provider name on a no-op edit", async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     const input = {

@@ -4,10 +4,12 @@ import { type ProviderFormData } from "@/lib/schemas/provider";
 import type { ProviderCategory } from "@/types";
 import { usesGeminiStyleForm } from "@/config/appConfig";
 import { OpenCodeFormFields } from "./OpenCodeFormFields";
+import { OpenCodeV2ProviderFields } from "./OpenCodeV2ProviderFields";
 import { OpenClawFormFields } from "./OpenClawFormFields";
 import { HermesFormFields } from "./HermesFormFields";
 import { hasApiKeyField } from "@/utils/providerConfigUtils";
 import { readCodexProviderConfigFields } from "@/utils/codexConfigUtils";
+import { hasGeminiCliCredentialReference } from "@/utils/geminiCliConfig";
 import { BillingMultiplierField } from "./BillingMultiplierField";
 import { ClaudeFormFields } from "./ClaudeFormFields";
 import {
@@ -143,6 +145,8 @@ interface Props extends Pick<ProviderFormProps, "appId" | "providerId"> {
   >;
   geminiEditor: Pick<
     ReturnType<typeof useGeminiProviderEditor>,
+    | "geminiEnv"
+    | "geminiConfig"
     | "geminiApiKey"
     | "geminiBaseUrl"
     | "geminiModel"
@@ -163,6 +167,7 @@ interface Props extends Pick<ProviderFormProps, "appId" | "providerId"> {
     | "hermesForm"
   >;
   handleSettingsConfigChange?: (value: string) => void;
+  setConnectionConfigValid?: (valid: boolean) => void;
 }
 export function ProviderAgentFields({
   form,
@@ -190,6 +195,7 @@ export function ProviderAgentFields({
   geminiEditor,
   additive,
   handleSettingsConfigChange,
+  setConnectionConfigValid,
 }: Props) {
   const { t } = useTranslation();
   const watchedSettingsConfig = useWatch({
@@ -598,6 +604,13 @@ export function ProviderAgentFields({
             form.getValues("settingsConfig"),
             isEditMode,
           )}
+          apiKeyRequired={
+            appId !== "gemini" ||
+            !hasGeminiCliCredentialReference(
+              geminiEditor.geminiEnv,
+              geminiEditor.geminiConfig,
+            )
+          }
           apiKey={geminiApiKey}
           onApiKeyChange={handleGeminiApiKeyChange}
           category={category}
@@ -649,6 +662,17 @@ export function ProviderAgentFields({
           onExtraOptionsChange={opencodeForm.handleOpencodeExtraOptionsChange}
         />
       )}
+      {appId === "opencode" &&
+        !isAnyOmoCategory &&
+        isNativeOpencode &&
+        handleSettingsConfigChange && (
+          <OpenCodeV2ProviderFields
+            providerId={providerId || additive.opencodeForm.opencodeProviderKey}
+            configText={watchedSettingsConfig || "{}"}
+            onConfigChange={handleSettingsConfigChange}
+            onValidityChange={(valid) => setConnectionConfigValid?.(valid)}
+          />
+        )}
       {appId === "opencode" &&
         (category === "omo" || category === "omo-slim") && (
           <OmoFormFields

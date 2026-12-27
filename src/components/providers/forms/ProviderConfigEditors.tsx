@@ -9,6 +9,7 @@ import CodexConfigEditor from "./CodexConfigEditor";
 import { CommonConfigEditor } from "./CommonConfigEditor";
 import { ConnectionConfigEditor } from "./ConnectionConfigEditor";
 import GeminiConfigEditor from "./GeminiConfigEditor";
+import { GeminiCliNativeFields } from "./gemini/GeminiCliNativeFields";
 import JsonEditor from "@/components/JsonEditor";
 import { Label } from "@/components/ui/label";
 import { RawConfigCollapsible } from "./shared";
@@ -188,6 +189,15 @@ export function ProviderConfigEditors({
             fileLabel=".env / settings.json"
             hasError={Boolean(envError || geminiConfigError)}
           >
+            {appId === "gemini" && (
+              <GeminiCliNativeFields
+                envValue={geminiEnv}
+                onEnvChange={handleGeminiEnvChange}
+                configValue={geminiConfig}
+                onConfigChange={handleGeminiConfigChange}
+                authSelectionFixed={category === "official"}
+              />
+            )}
             <GeminiConfigEditor
               isAgy={appId === "agy"}
               envValue={geminiEnv}

@@ -253,6 +253,14 @@ export function PiProviderForm({
                 label={t("pi.form.credential")}
                 value={apiKey}
                 onChange={handleApiKeyChange}
+                hint={
+                  isOmp
+                    ? undefined
+                    : t("pi.form.apiKeyEnvironmentHint", {
+                        defaultValue:
+                          "Pi also accepts an environment reference such as $PI_API_KEY.",
+                      })
+                }
                 category={category}
                 shouldShowLink={Boolean(selectedPreset?.apiKeyUrl)}
                 websiteUrl={selectedPreset?.apiKeyUrl ?? ""}

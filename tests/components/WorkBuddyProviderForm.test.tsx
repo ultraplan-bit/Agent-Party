@@ -95,6 +95,9 @@ describe("WorkBuddyProviderForm", () => {
       />,
     );
     expect(screen.getByLabelText(/opencode.providerKey/)).toBeDisabled();
+    expect(
+      screen.queryByLabelText("codebuddy.form.temperature"),
+    ).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("opencode.modelName"), {
       target: { value: "Chat" },
     });

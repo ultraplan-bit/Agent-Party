@@ -12,6 +12,7 @@ import {
 } from "../hooks";
 
 import { isNativeOpencodeConfig } from "../helpers/opencodeFormUtils";
+import { nativeOpenCodeV2ConfigIsValid } from "../helpers/opencodeV2Config";
 import { useOpenClawLiveProviderIds } from "@/hooks/useOpenClaw";
 import { useHermesLiveProviderIds } from "@/hooks/useHermes";
 import type { ProviderFormProps } from "../providerFormTypes";
@@ -69,6 +70,12 @@ export function useAdditiveProviderForm({
     isNativeOpencodeConfig(
       form.watch("settingsConfig"),
       initialData?.meta?.opencodeConfigFormat,
+    );
+  const isNativeOpencodeConfigValid =
+    !isNativeOpencode ||
+    nativeOpenCodeV2ConfigIsValid(
+      form.watch("settingsConfig"),
+      opencodeForm.opencodeProviderKey || providerId || "",
     );
   const isExistingNativeOpencodeKey =
     isNativeOpencode && providerId === opencodeForm.opencodeProviderKey;
@@ -226,6 +233,7 @@ export function useAdditiveProviderForm({
     omoPresetMetaMap,
     opencodeForm,
     isNativeOpencode,
+    isNativeOpencodeConfigValid,
     isOpencodeProviderKeyInvalid,
     canKeepExistingOpencodeOverride,
     canInheritOpencodeDefinition,

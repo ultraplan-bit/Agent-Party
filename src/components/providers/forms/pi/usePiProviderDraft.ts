@@ -544,6 +544,34 @@ export function usePiProviderDraft({
     [providerPassthrough, updateSettingsConfig],
   );
 
+  const handleAdvancedMapChange = useCallback(
+    (
+      key:
+        | "requestMetadata"
+        | "remoteCompaction"
+        | "modelOverrides"
+        | "imageModelOverrides"
+        | "classifierModelOverrides",
+      value: Record<string, unknown>,
+    ) => {
+      const allowed = isOmp
+        ? key === "requestMetadata" || key === "remoteCompaction"
+        : key === "modelOverrides" ||
+          key === "imageModelOverrides" ||
+          key === "classifierModelOverrides";
+      if (!allowed) return;
+      const next = { ...providerPassthrough };
+      if (Object.keys(value).length > 0) next[key] = value;
+      else delete next[key];
+      const applied = updateSettingsConfig((config) => {
+        if (Object.keys(value).length > 0) config[key] = value;
+        else delete config[key];
+      });
+      if (applied) setProviderPassthrough(next);
+    },
+    [isOmp, providerPassthrough, updateSettingsConfig],
+  );
+
   const handleApiKeyChange = useCallback(
     (value: string) => {
       const applied = updateSettingsConfig((config) => {
@@ -639,6 +667,7 @@ export function usePiProviderDraft({
     setAdvancedExpanded,
     ompDiscoveryType,
     handleOmpDiscoveryChange,
+    handleAdvancedMapChange,
     models,
     modelsRef,
     commitModels,

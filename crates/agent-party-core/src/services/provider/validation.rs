@@ -193,8 +193,7 @@ impl ProviderService {
                 }
             }
             AppType::Gemini => {
-                use crate::gemini_config::validate_gemini_settings;
-                validate_gemini_settings(&provider.settings_config)?
+                crate::gemini_config::validate_gemini_cli_settings(&provider.settings_config)?
             }
             AppType::Agy => {
                 use crate::gemini_config::validate_gemini_settings;

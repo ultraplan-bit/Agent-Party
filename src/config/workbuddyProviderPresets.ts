@@ -30,6 +30,10 @@ export interface WorkBuddyReasoning {
 export interface WorkBuddyModel {
   id: string;
   name?: string;
+  /** CodeBuddy only. Sampling temperature in the native 0–2 range. */
+  temperature?: number;
+  /** CodeBuddy only. Model IDs used for scenario-specific variants. */
+  relatedModels?: Record<string, unknown>;
   maxInputTokens?: number;
   maxOutputTokens?: number;
   supportsToolCall?: boolean;

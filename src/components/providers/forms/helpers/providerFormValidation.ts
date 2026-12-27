@@ -9,6 +9,7 @@ import {
   extractCodexModelName,
   readCodexProviderConfigFields,
 } from "@/utils/codexConfigUtils";
+import { hasGeminiCliCredentialReference } from "@/utils/geminiCliConfig";
 import { parseOmoOtherFieldsObject } from "@/types/omo";
 import { isValidBillingMultiplier } from "../BillingMultiplierField";
 import {
@@ -60,6 +61,7 @@ export interface ProviderFormValidationOptions {
   additiveExistingProviderKeys: string[];
   canInheritOpencodeDefinition: boolean;
   isNativeOpencode: boolean;
+  isNativeOpencodeConfigValid: boolean;
   getSettingsConfig: () => string;
   readSubmitTimeCredentials: () => { baseUrl: string; apiKey: string };
   omoDraft: Pick<ReturnType<typeof useOmoDraftState>, "omoOtherFieldsStr">;
@@ -71,6 +73,8 @@ export interface ProviderFormValidationOptions {
   codexConfig: string;
   geminiBaseUrl: string;
   geminiApiKey: string;
+  geminiEnv: string;
+  geminiConfig: string;
 }
 
 /** Validate the current draft; soft issues are returned for the caller's confirmation flow. */
@@ -103,6 +107,7 @@ export function validateProviderForm(
     additiveExistingProviderKeys,
     canInheritOpencodeDefinition,
     isNativeOpencode,
+    isNativeOpencodeConfigValid,
     getSettingsConfig,
     readSubmitTimeCredentials,
     omoDraft,
@@ -114,6 +119,8 @@ export function validateProviderForm(
     codexConfig,
     geminiBaseUrl,
     geminiApiKey,
+    geminiEnv,
+    geminiConfig,
   } = options;
 
   if (connectionsOnly && !connectionConfigValid) {
@@ -122,6 +129,14 @@ export function validateProviderForm(
         defaultValue: "请先修正高级连接配置。",
       }),
     );
+    return;
+  }
+  if (
+    appId === "opencode" &&
+    isNativeOpencode &&
+    !isNativeOpencodeConfigValid
+  ) {
+    toast.error(t("opencode.nativeConfigInvalid"));
     return;
   }
   if (
@@ -374,7 +389,13 @@ export function validateProviderForm(
           }),
         );
       }
-      if (!geminiApiKey.trim()) {
+      if (
+        !geminiApiKey.trim() &&
+        !(
+          appId === "gemini" &&
+          hasGeminiCliCredentialReference(geminiEnv, geminiConfig)
+        )
+      ) {
         issues.push(
           t("providerForm.apiKeyRequired", {
             defaultValue: "非官方供应商请填写 API Key",

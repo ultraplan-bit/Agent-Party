@@ -321,6 +321,9 @@ fn rejects_enum_and_discovery_values_omp_would_refuse() {
     for (key, value) in [
         ("auth", json!("bearer")),
         ("authHeader", json!("yes")),
+        ("requestMetadata", json!({"team": 1})),
+        ("remoteCompaction", json!({"enabled": "yes"})),
+        ("remoteCompaction", json!({"unknownOption": true})),
         ("discovery", json!({"type": "ollama", "injectV1": false})),
         (
             "discovery",
@@ -338,6 +341,16 @@ fn rejects_enum_and_discovery_values_omp_would_refuse() {
         json!({"thinkingFormat": "qwen", "whenThinking": {"maxTokensField": "max_tokens"}});
     valid["discovery"] = json!({"type": "openai-models-list", "injectV1": false, "timeoutMs": 500});
     valid["auth"] = json!("apiKey");
+    valid["requestMetadata"] = json!({"team": "platform"});
+    valid["remoteCompaction"] = json!({
+        "enabled": true,
+        "api": "openai-responses",
+        "endpoint": "https://example.com/compact",
+        "model": "compact-model",
+        "v2StreamingEnabled": false,
+        "v2Endpoint": "https://example.com/compact-v2",
+        "streamingEndpoint": "https://example.com/stream"
+    });
     valid["models"][0]["compat"] = json!({"reasoningEffortMap": {"high": "high", "none": null}});
     assert!(validate_provider("p", &valid).is_ok());
 }

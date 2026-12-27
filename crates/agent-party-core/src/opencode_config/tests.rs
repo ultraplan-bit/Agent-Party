@@ -176,6 +176,9 @@ fn malformed_native_nested_fields_fall_back_to_legacy() {
         json!({"settings": {"compaction": {}}}),
         json!({"settings": {"compaction": {"type": "unknown"}}}),
         json!({"settings": {"transport": "sse"}}),
+        json!({"settings": {"cache": {"ttl": "five minutes"}}}),
+        json!({"settings": {"tls": {"cert": "cert"}}}),
+        json!({"compatibility": {"supportsEffortUpdates": true}}),
         json!({"headers": {"X-Tenant": 1}}),
         json!({"env": [1]}),
     ];
@@ -196,12 +199,13 @@ fn malformed_native_nested_fields_fall_back_to_legacy() {
         json!({"variants": [{"id": "low", "settings": {"compaction": {"type": false}}}]}),
         json!({"variants": [{"id": "low", "headers": {"X-Tenant": null}}]}),
         json!({"variants": [{"id": "low", "body": []}]}),
+        json!({"variants": [{"id": "low", "settings": {"cache": {"ttl": "5m"}}}]}),
+        json!({"capabilities": {"reasoning": {"supported": true, "effort": "high"}}}),
         json!({"limit": []}),
         json!({"limit": {"context": "1000"}}),
         json!({"limit": {"input": 1.5}}),
         json!({"limit": {"output": null}}),
         json!({"limit": {"context": 9007199254740992_u64}}),
-        json!({"capabilities": {"tools": true}}),
         json!({"capabilities": {"tools": "true", "input": [], "output": []}}),
         json!({"capabilities": {"tools": true, "input": "text", "output": []}}),
         json!({"capabilities": {"tools": true, "input": [], "output": [false]}}),
@@ -224,6 +228,7 @@ fn malformed_native_nested_fields_fall_back_to_legacy() {
         "requireFinishReason",
         "requireAssistantAfterTool",
         "supportsPromptCacheKey",
+        "streamUsage",
     ] {
         invalid.push(json!({"models": {"m": {"compatibility": {key: "true"}}}}));
     }
@@ -266,8 +271,12 @@ fn native_nested_fields_and_unknown_extensions_roundtrip() {
         "name": "Native", "package": "@opencode/ai/providers/openai", "canonical": "openai",
         "env": ["TEST_API_KEY"], "extension": [null, {"keep": true}],
         "settings": {"timeout": false, "chunkTimeout": 1.5, "transport": "websocket",
+            "headerTimeout": 1000, "encoding": "gzip", "tls": {"cert": "cert", "key": "key"},
+            "cache": {"ttl": "5m", "warming": true},
             "compaction": {"type": "native", "extension": true}, "custom": {"keep": null}},
         "headers": {"X-Tenant": "example"}, "body": {"metadata": {"keep": true}},
+        "compatibility": {"reasoningField": "reasoning_content", "streamUsage": false,
+            "cacheFormat": "anthropic", "mediaInput": "state", "extension": true},
         "models": {"m": {
             "modelID": "upstream", "family": "gpt", "name": "Model", "package": "custom",
             "disabled": false, "extension": {"keep": [1, 2]},

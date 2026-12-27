@@ -17,7 +17,7 @@ import { RequestHeadersEditor } from "../RequestHeadersEditor";
 import { StructuredOptionsEditor } from "../StructuredOptionsEditor";
 import { SURFACE_CARD_CLASS } from "@/lib/layout";
 import { cn } from "@/lib/utils";
-import { OMP_DISCOVERY_TYPES, OMP_DISCOVERY_OFF } from "./piFormData";
+import { OMP_DISCOVERY_TYPES, OMP_DISCOVERY_OFF, asObject } from "./piFormData";
 import type { PiProviderDraft } from "./usePiProviderDraft";
 import { PiField as Field } from "./PiField";
 export function PiAdvancedFields({
@@ -28,6 +28,8 @@ export function PiAdvancedFields({
   isOmp,
   ompDiscoveryType,
   handleOmpDiscoveryChange,
+  providerPassthrough,
+  handleAdvancedMapChange,
   providerCompat,
   handleProviderCompatChange,
 }: Pick<
@@ -39,6 +41,8 @@ export function PiAdvancedFields({
   | "isOmp"
   | "ompDiscoveryType"
   | "handleOmpDiscoveryChange"
+  | "providerPassthrough"
+  | "handleAdvancedMapChange"
   | "providerCompat"
   | "handleProviderCompatChange"
 >) {
@@ -105,6 +109,96 @@ export function PiAdvancedFields({
               {t("omp.form.discoveryHint")}
             </p>
           </Field>
+        )}
+
+        {isOmp && (
+          <>
+            <StructuredOptionsEditor
+              id="omp-request-metadata"
+              title={t("omp.form.requestMetadata")}
+              hint={t("omp.form.requestMetadataHint")}
+              addLabel={t("omp.form.addMetadata")}
+              emptyLabel={t("omp.form.noMetadata")}
+              keyLabel={t("omp.form.metadataKey")}
+              valueLabel={t("omp.form.metadataValue")}
+              keyPlaceholder="team"
+              valuePlaceholder="platform"
+              removeLabel={t("omp.form.removeMetadata")}
+              options={asObject(providerPassthrough.requestMetadata)}
+              onOptionsChange={(value) =>
+                handleAdvancedMapChange("requestMetadata", value)
+              }
+            />
+            <StructuredOptionsEditor
+              id="omp-remote-compaction"
+              title={t("omp.form.remoteCompaction")}
+              hint={t("omp.form.remoteCompactionHint")}
+              addLabel={t("omp.form.addCompactionOption")}
+              emptyLabel={t("omp.form.noCompactionOptions")}
+              keyLabel={t("omp.form.compactionOption")}
+              valueLabel={t("omp.form.compactionValue")}
+              keyPlaceholder="enabled"
+              valuePlaceholder="true"
+              removeLabel={t("omp.form.removeCompactionOption")}
+              options={asObject(providerPassthrough.remoteCompaction)}
+              onOptionsChange={(value) =>
+                handleAdvancedMapChange("remoteCompaction", value)
+              }
+            />
+          </>
+        )}
+
+        {!isOmp && (
+          <>
+            <StructuredOptionsEditor
+              id="pi-model-overrides"
+              title={t("pi.form.modelOverrides")}
+              hint={t("pi.form.modelOverridesHint")}
+              addLabel={t("pi.form.addModelOverride")}
+              emptyLabel={t("pi.form.noModelOverrides")}
+              keyLabel={t("pi.form.modelOverrideId")}
+              valueLabel={t("pi.form.modelOverrideValue")}
+              keyPlaceholder="model-id"
+              valuePlaceholder='{"reasoning":true}'
+              removeLabel={t("pi.form.removeModelOverride")}
+              options={asObject(providerPassthrough.modelOverrides)}
+              onOptionsChange={(value) =>
+                handleAdvancedMapChange("modelOverrides", value)
+              }
+            />
+            <StructuredOptionsEditor
+              id="pi-image-model-overrides"
+              title={t("pi.form.imageModelOverrides")}
+              hint={t("pi.form.auxiliaryModelOverridesHint")}
+              addLabel={t("pi.form.addModelOverride")}
+              emptyLabel={t("pi.form.noModelOverrides")}
+              keyLabel={t("pi.form.modelOverrideId")}
+              valueLabel={t("pi.form.modelOverrideValue")}
+              keyPlaceholder="image-model-id"
+              valuePlaceholder='{"output":["image"]}'
+              removeLabel={t("pi.form.removeModelOverride")}
+              options={asObject(providerPassthrough.imageModelOverrides)}
+              onOptionsChange={(value) =>
+                handleAdvancedMapChange("imageModelOverrides", value)
+              }
+            />
+            <StructuredOptionsEditor
+              id="pi-classifier-model-overrides"
+              title={t("pi.form.classifierModelOverrides")}
+              hint={t("pi.form.auxiliaryModelOverridesHint")}
+              addLabel={t("pi.form.addModelOverride")}
+              emptyLabel={t("pi.form.noModelOverrides")}
+              keyLabel={t("pi.form.modelOverrideId")}
+              valueLabel={t("pi.form.modelOverrideValue")}
+              keyPlaceholder="classifier-model-id"
+              valuePlaceholder='{"contextWindow":32768}'
+              removeLabel={t("pi.form.removeModelOverride")}
+              options={asObject(providerPassthrough.classifierModelOverrides)}
+              onOptionsChange={(value) =>
+                handleAdvancedMapChange("classifierModelOverrides", value)
+              }
+            />
+          </>
         )}
 
         <StructuredOptionsEditor

@@ -619,6 +619,64 @@ describe("PiProviderForm", () => {
     ).not.toHaveProperty("name");
   });
 
+  it("edits current OMP request metadata and remote compaction fields", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(
+      <PiProviderForm
+        appId="omp"
+        providerId="advanced-native-fields"
+        submitLabel="Save OMP advanced fields"
+        onSubmit={onSubmit}
+        onCancel={() => {}}
+        initialData={{
+          name: "Advanced fields",
+          settingsConfig: {
+            baseUrl: "https://gateway.example/v1",
+            api: "openai-responses",
+            apiKey: "key",
+            models: [completeModel("model-a")],
+          },
+        }}
+      />,
+    );
+    openAdvancedOptions();
+
+    await user.click(
+      screen.getByRole("button", { name: "omp.form.addMetadata" }),
+    );
+    const metadataInputs = screen.getAllByLabelText("omp.form.metadataKey");
+    await user.type(metadataInputs[0], "team");
+    const metadataValue = screen.getAllByLabelText("omp.form.metadataValue")[0];
+    await user.type(metadataValue, "platform");
+    await user.click(
+      screen.getByRole("button", { name: "omp.form.addCompactionOption" }),
+    );
+    const optionKeys = screen.getAllByLabelText("omp.form.compactionOption");
+    await user.type(optionKeys[0], "enabled");
+    const optionValue = screen.getAllByLabelText("omp.form.compactionValue")[0];
+    await user.type(optionValue, "true");
+    await user.keyboard("{Enter}");
+
+    openRawConfig();
+    const editor = screen.getByLabelText(
+      "providerForm.nativeConfig.title",
+    ) as HTMLTextAreaElement;
+    expect(ompNode(editor)).toMatchObject({
+      requestMetadata: { team: "platform" },
+      remoteCompaction: { enabled: true },
+    });
+
+    await user.click(
+      screen.getByRole("button", { name: "Save OMP advanced fields" }),
+    );
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(onSubmit.mock.calls[0][0].settingsConfig)).toMatchObject({
+      requestMetadata: { team: "platform" },
+      remoteCompaction: { enabled: true },
+    });
+  });
+
   it("edits omp through its providers node in models.yml", async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(

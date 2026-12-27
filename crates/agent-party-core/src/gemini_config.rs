@@ -151,13 +151,116 @@ pub fn validate_gemini_settings(settings: &Value) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Validate Gemini CLI native auth and model-alias fields. Kept separate from
+/// `validate_gemini_settings` so AGY's private launch configuration follows its
+/// existing validation path unchanged.
+pub fn validate_gemini_cli_settings(settings: &Value) -> Result<(), AppError> {
+    validate_gemini_settings(settings)?;
+
+    if let Some(env) = settings.get("env").and_then(Value::as_object) {
+        if env.values().any(|value| !value.is_string()) {
+            return Err(AppError::localized(
+                "gemini.validation.invalid_env_value",
+                "Gemini 环境变量值必须是字符串",
+                "Gemini environment variable values must be strings",
+            ));
+        }
+    }
+
+    let Some(config) = settings.get("config").and_then(Value::as_object) else {
+        return Ok(());
+    };
+
+    if let Some(selected_type) = config
+        .get("security")
+        .and_then(|security| security.get("auth"))
+        .and_then(|auth| auth.get("selectedType"))
+    {
+        const AUTH_TYPES: &[&str] = &[
+            "oauth-personal",
+            "gemini-api-key",
+            "vertex-ai",
+            "cloud-shell",
+            "compute-default-credentials",
+            "gateway",
+        ];
+        if !selected_type
+            .as_str()
+            .is_some_and(|value| AUTH_TYPES.contains(&value))
+        {
+            return Err(AppError::localized(
+                "gemini.validation.invalid_auth_type",
+                "Gemini security.auth.selectedType 不受支持",
+                "Gemini security.auth.selectedType is unsupported",
+            ));
+        }
+    }
+
+    if let Some(model_configs) = config.get("modelConfigs") {
+        let Some(model_configs) = model_configs.as_object() else {
+            return Err(AppError::localized(
+                "gemini.validation.invalid_model_configs",
+                "Gemini modelConfigs 必须是对象",
+                "Gemini modelConfigs must be an object",
+            ));
+        };
+        if let Some(aliases) = model_configs.get("customAliases") {
+            let Some(aliases) = aliases.as_object() else {
+                return Err(AppError::localized(
+                    "gemini.validation.invalid_model_aliases",
+                    "Gemini modelConfigs.customAliases 必须是对象",
+                    "Gemini modelConfigs.customAliases must be an object",
+                ));
+            };
+            for (alias_id, value) in aliases {
+                let Some(alias) = value.as_object() else {
+                    return Err(AppError::localized(
+                        "gemini.validation.invalid_model_alias",
+                        format!("Gemini 模型别名 {alias_id} 必须是对象"),
+                        format!("Gemini model alias {alias_id} must be an object"),
+                    ));
+                };
+                if alias.get("extends").is_some_and(|value| !value.is_string()) {
+                    return Err(AppError::localized(
+                        "gemini.validation.invalid_model_alias_extends",
+                        format!("Gemini 模型别名 {alias_id} 的 extends 必须是字符串"),
+                        format!("Gemini model alias {alias_id} extends must be a string"),
+                    ));
+                }
+                if let Some(model_config) = alias.get("modelConfig") {
+                    let Some(model_config) = model_config.as_object() else {
+                        return Err(AppError::localized(
+                            "gemini.validation.invalid_model_alias_config",
+                            format!("Gemini 模型别名 {alias_id} 的 modelConfig 必须是对象"),
+                            format!("Gemini model alias {alias_id} modelConfig must be an object"),
+                        ));
+                    };
+                    if model_config
+                        .get("model")
+                        .is_some_and(|value| !value.is_string())
+                    {
+                        return Err(AppError::localized(
+                            "gemini.validation.invalid_model_alias_model",
+                            format!("Gemini 模型别名 {alias_id} 的 modelConfig.model 必须是字符串"),
+                            format!(
+                                "Gemini model alias {alias_id} modelConfig.model must be a string"
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
 /// 严格验证 Gemini 配置（要求必需字段）
 ///
 /// 此函数在切换供应商时使用，确保配置包含所有必需的字段。
 /// 对于需要 API Key 的供应商（如 PackyCode），会验证 GEMINI_API_KEY 字段。
 pub fn validate_gemini_settings_strict(settings: &Value) -> Result<(), AppError> {
-    // 先做基础格式验证（包含 env/config 类型）
-    validate_gemini_settings(settings)?;
+    validate_gemini_cli_settings(settings)?;
 
     let env_map = json_to_env(settings)?;
 
@@ -168,10 +271,26 @@ pub fn validate_gemini_settings_strict(settings: &Value) -> Result<(), AppError>
 
     // 如果 env 不为空，要有凭据：GEMINI_API_KEY，或者 Vertex 的 GOOGLE_API_KEY /
     // GOOGLE_GENAI_USE_VERTEXAI（服务账号凭据走 GOOGLE_APPLICATION_CREDENTIALS 或 ADC）。
+    let auth_type = settings
+        .pointer("/config/security/auth/selectedType")
+        .and_then(Value::as_str);
+    if [
+        "oauth-personal",
+        "vertex-ai",
+        "cloud-shell",
+        "compute-default-credentials",
+        "gateway",
+    ]
+    .contains(&auth_type.unwrap_or_default())
+    {
+        return Ok(());
+    }
+
     if ![
         "GEMINI_API_KEY",
         "GOOGLE_API_KEY",
         "GOOGLE_GENAI_USE_VERTEXAI",
+        "GOOGLE_APPLICATION_CREDENTIALS",
     ]
     .iter()
     .any(|key| env_map.contains_key(*key))
@@ -196,6 +315,57 @@ pub fn get_gemini_settings_path() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn validates_current_gemini_cli_auth_vertex_and_model_alias_shapes() {
+        let settings = serde_json::json!({
+            "env": {
+                "GOOGLE_GENAI_USE_VERTEXAI": "true",
+                "GOOGLE_CLOUD_PROJECT": "example-project",
+                "GOOGLE_CLOUD_LOCATION": "us-central1",
+                "GOOGLE_APPLICATION_CREDENTIALS": "/credentials/service-account.json",
+            },
+            "config": {
+                "security": { "auth": { "selectedType": "vertex-ai" } },
+                "modelConfigs": {
+                    "customAliases": {
+                        "gemini-balanced": {
+                            "extends": "chat-base",
+                            "modelConfig": { "model": "gemini-2.5-pro" }
+                        }
+                    }
+                }
+            }
+        });
+        validate_gemini_cli_settings(&settings).expect("Vertex and alias schema should validate");
+        validate_gemini_settings_strict(&settings)
+            .expect("Vertex auth may use application default credentials");
+    }
+
+    #[test]
+    fn gemini_cli_validator_rejects_invalid_auth_and_alias_shapes() {
+        let invalid_auth = serde_json::json!({
+            "config": { "security": { "auth": { "selectedType": 7 } } }
+        });
+        assert!(validate_gemini_cli_settings(&invalid_auth).is_err());
+
+        let invalid_alias = serde_json::json!({
+            "config": {
+                "modelConfigs": { "customAliases": { "bad": { "extends": 4 } } }
+            }
+        });
+        assert!(validate_gemini_cli_settings(&invalid_alias).is_err());
+    }
+
+    #[test]
+    fn agy_generic_validator_keeps_its_existing_settings_boundary() {
+        // AGY continues to use the generic validator, so Gemini CLI-only native
+        // controls are not imposed on its private launch config format.
+        let agy_private_config = serde_json::json!({
+            "config": { "model": { "name": "Gemini 3.8 Flash" } }
+        });
+        validate_gemini_settings(&agy_private_config).expect("AGY config remains valid");
+    }
 
     #[test]
     fn test_parse_env_file() {

@@ -357,7 +357,7 @@ pub(crate) fn plan_save(
     on_conflict: ConflictPolicy,
 ) -> Result<GeminiEditorPlan, AppError> {
     for (name, doc) in [("edited", edited), ("base", base)] {
-        crate::gemini_config::validate_gemini_settings(doc).map_err(|err| {
+        crate::gemini_config::validate_gemini_cli_settings(doc).map_err(|err| {
             AppError::localized(
                 "provider.gemini.editor.invalid_shape",
                 format!("Gemini 配置格式错误（{name}）：{err}"),

@@ -31,6 +31,53 @@ export interface OpenCodeProviderConfig {
   models: Record<string, OpenCodeModel>;
 }
 
+/** Native OpenCode V2 declaration. Kept separate from the legacy V1 SDK shape. */
+export interface OpenCodeV2ProviderConfig {
+  name?: string;
+  package?: string;
+  canonical?: string;
+  env?: string[];
+  settings?: Record<string, unknown>;
+  headers?: Record<string, string>;
+  body?: Record<string, unknown>;
+  compatibility?: Record<string, unknown>;
+  models?: Record<string, OpenCodeV2ModelConfig>;
+  [key: string]: unknown;
+}
+
+export interface OpenCodeV2ModelConfig {
+  modelID?: string;
+  family?: string;
+  name?: string;
+  package?: string;
+  disabled?: boolean;
+  settings?: Record<string, unknown>;
+  headers?: Record<string, string>;
+  body?: Record<string, unknown>;
+  capabilities?: Record<string, unknown>;
+  compatibility?: Record<string, unknown>;
+  variants?: OpenCodeV2VariantConfig[];
+  cost?: OpenCodeV2CostConfig | OpenCodeV2CostConfig[];
+  limit?: { context?: number; input?: number; output?: number };
+  [key: string]: unknown;
+}
+
+export interface OpenCodeV2VariantConfig {
+  id: string;
+  settings?: Record<string, unknown>;
+  headers?: Record<string, string>;
+  body?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface OpenCodeV2CostConfig {
+  input: number;
+  output: number;
+  cache?: { read?: number; write?: number; [key: string]: unknown };
+  tier?: { type: "context"; size: number; [key: string]: unknown };
+  [key: string]: unknown;
+}
+
 // ============================================================================
 // OpenClaw 专属配置（v3.11.0+）
 // ============================================================================

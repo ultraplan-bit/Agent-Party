@@ -449,7 +449,7 @@ function ProviderFormFull({
         defaultModel: geminiEditor.geminiModel,
       };
     }
-    if (appId === "opencode" && !isAnyOmoCategory) {
+    if (appId === "opencode" && !isAnyOmoCategory && !isNativeOpencode) {
       const npm = opencodeForm.opencodeNpm.toLowerCase();
       const protocol = npm.includes("anthropic")
         ? "anthropic"
@@ -743,6 +743,7 @@ function ProviderFormFull({
             geminiEditor={geminiEditor}
             additive={additive}
             handleSettingsConfigChange={handleSettingsConfigChange}
+            setConnectionConfigValid={setConnectionConfigValid}
           />
           {showInlineEndpointsSection && (
             <InlineEndpoints

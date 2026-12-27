@@ -29,6 +29,7 @@ interface GeminiFormFieldsProps {
   providerId?: string;
   // API Key
   shouldShowApiKey: boolean;
+  apiKeyRequired?: boolean;
   apiKey: string;
   onApiKeyChange: (key: string) => void;
   category?: ProviderCategory;
@@ -60,6 +61,7 @@ export function GeminiFormFields({
   appId = "gemini",
   providerId,
   shouldShowApiKey,
+  apiKeyRequired = true,
   apiKey,
   onApiKeyChange,
   category,
@@ -164,7 +166,7 @@ export function GeminiFormFields({
             value={apiKey}
             onChange={onApiKeyChange}
             category={category}
-            required
+            required={apiKeyRequired}
             shouldShowLink={shouldShowApiKeyLink}
             websiteUrl={websiteUrl}
             isPartner={isPartner}

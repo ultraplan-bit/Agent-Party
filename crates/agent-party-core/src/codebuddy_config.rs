@@ -30,6 +30,10 @@ pub const OWNER_FIELD: &str = "agentPartyProviderId";
 
 /// 供应商层面的字段，写入时复制到每个模型条目（条目自己的同名字段优先）。
 const SHARED_FIELDS: [&str; 4] = ["vendor", "url", "apiKey", "api"];
+// `api` is a native per-model CodeBuddy field. A legacy card-level api is still
+// expanded to each owned model on write, then exposed on the model rows on read.
+const READ_SHARED_FIELDS: [&str; 3] = ["vendor", "url", "apiKey"];
+const RELATED_MODEL_KEYS: &[&str] = &["lite", "reasoning", "vision", "longContext", "subagent"];
 
 pub fn data_dir() -> PathBuf {
     explicit_data_dir(std::env::var("CODEBUDDY_CONFIG_DIR").ok().as_deref())
@@ -110,7 +114,7 @@ fn providers_at(path: &Path) -> Result<IndexMap<String, Value>, AppError> {
         .into_iter()
         .map(|(id, entries)| {
             let mut config = Map::new();
-            for field in SHARED_FIELDS {
+            for field in READ_SHARED_FIELDS {
                 if let Some(value) = entries.iter().find_map(|entry| entry.get(field)) {
                     config.insert(field.into(), value.clone());
                 }
@@ -123,7 +127,7 @@ fn providers_at(path: &Path) -> Result<IndexMap<String, Value>, AppError> {
                     if entry.contains_key("name") && entry.get("name") == entry.get("vendor") {
                         entry.remove("name");
                     }
-                    for field in SHARED_FIELDS {
+                    for field in READ_SHARED_FIELDS {
                         if entry.get(field) == config.get(field) {
                             entry.remove(field);
                         }
@@ -175,6 +179,32 @@ pub fn validate_provider(config: &Value) -> Result<(), AppError> {
             return Err(AppError::InvalidInput(
                 "Enter a valid CodeBuddy endpoint URL".into(),
             ));
+        }
+        if model.get("temperature").is_some_and(|temperature| {
+            temperature.as_f64().is_none_or(|temperature| {
+                !temperature.is_finite() || !(0.0..=2.0).contains(&temperature)
+            })
+        }) {
+            return Err(AppError::InvalidInput(
+                "CodeBuddy model temperature must be between 0 and 2".into(),
+            ));
+        }
+        if let Some(related_models) = model.get("relatedModels") {
+            let Some(related_models) = related_models.as_object() else {
+                return Err(AppError::InvalidInput(
+                    "CodeBuddy relatedModels must be an object".into(),
+                ));
+            };
+            if related_models.iter().any(|(key, value)| {
+                RELATED_MODEL_KEYS.contains(&key.as_str())
+                    && !value
+                        .as_str()
+                        .is_some_and(|model_id| !model_id.trim().is_empty())
+            }) {
+                return Err(AppError::InvalidInput(
+                    "CodeBuddy related model IDs must be non-empty strings".into(),
+                ));
+            }
         }
     }
     Ok(())
@@ -492,7 +522,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("models.json");
         update(&path, "ds", Some(&provider())).unwrap();
-        assert_eq!(fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
     }
 
     #[test]
@@ -510,6 +543,65 @@ mod tests {
             "models": [{ "id": "m" }]
         }))
         .is_ok());
+    }
+
+    #[test]
+    fn model_request_fields_round_trip_without_becoming_provider_fields() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("models.json");
+        let config = json!({
+            "vendor": "Custom",
+            "url": "https://api.example.test/v1",
+            "apiKey": "test-key",
+            "models": [
+                {
+                    "id": "responses-model",
+                    "api": "openai-responses",
+                    "temperature": 0.7,
+                    "relatedModels": {
+                        "lite": "small-model",
+                        "reasoning": "reasoning-model",
+                        "futureScenario": { "keep": true }
+                    }
+                },
+                { "id": "chat-model", "api": "openai-completions" }
+            ]
+        });
+        validate_provider(&config).unwrap();
+        update(&path, "custom", Some(&config)).unwrap();
+
+        let native: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(native["models"][0]["api"], "openai-responses");
+        assert_eq!(native["models"][0]["temperature"], 0.7);
+        assert_eq!(native["models"][0]["relatedModels"]["lite"], "small-model");
+        assert_eq!(
+            native["models"][0]["relatedModels"]["futureScenario"]["keep"],
+            true
+        );
+
+        let loaded = providers_at(&path).unwrap();
+        let models = loaded["custom"]["models"].as_array().unwrap();
+        assert_eq!(models[0]["api"], "openai-responses");
+        assert_eq!(models[0]["temperature"], 0.7);
+        assert_eq!(models[1]["api"], "openai-completions");
+        assert!(loaded["custom"].get("api").is_none());
+    }
+
+    #[test]
+    fn validates_codebuddy_model_temperature_and_related_model_shapes() {
+        for temperature in [json!(-0.1), json!(2.1), json!("0.5")] {
+            let mut invalid_temperature = provider();
+            invalid_temperature["models"][0]["temperature"] = temperature;
+            assert!(validate_provider(&invalid_temperature).is_err());
+        }
+
+        let mut invalid_related_models = provider();
+        invalid_related_models["models"][0]["relatedModels"] = json!(["model"]);
+        assert!(validate_provider(&invalid_related_models).is_err());
+
+        let mut blank_related_model = provider();
+        blank_related_model["models"][0]["relatedModels"] = json!({"reasoning":"  "});
+        assert!(validate_provider(&blank_related_model).is_err());
     }
 
     #[test]

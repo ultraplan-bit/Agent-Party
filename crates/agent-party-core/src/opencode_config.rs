@@ -176,9 +176,7 @@ pub fn read_opencode_config() -> Result<Value, AppError> {
     read_opencode_config_from_path(&get_opencode_config_path()?)
 }
 
-pub(crate) fn edit_opencode_config(
-    edit: impl FnOnce(&mut Value),
-) -> Result<bool, AppError> {
+pub(crate) fn edit_opencode_config(edit: impl FnOnce(&mut Value)) -> Result<bool, AppError> {
     edit_config(get_opencode_config_path, edit)
 }
 
@@ -272,6 +270,7 @@ pub fn native_provider_problem(value: &Value) -> Option<String> {
             ("settings", native_provider_settings),
             ("headers", native_headers),
             ("body", Value::is_object),
+            ("compatibility", |v| native_compatibility(v, true)),
         ],
     ) {
         return Some(key.to_string());
@@ -333,16 +332,60 @@ fn native_compaction(value: &Value) -> bool {
     })
 }
 
+fn native_cache(value: &Value) -> bool {
+    value.as_object().is_some_and(|obj| {
+        obj.get("ttl").is_none_or(|ttl| {
+            ttl.as_str().is_some_and(|ttl| {
+                let unit = ["ms", "s", "m", "h", "d"]
+                    .iter()
+                    .find(|unit| ttl.ends_with(**unit));
+                let digits = unit.map(|unit| &ttl[..ttl.len() - unit.len()]);
+                digits.is_some_and(|digits| {
+                    !digits.is_empty() && digits.chars().all(|character| character.is_ascii_digit())
+                })
+            })
+        }) && obj.get("warming").is_none_or(|warming| {
+            warming.is_boolean()
+                || warming.as_object().is_some_and(|warming| {
+                    warming
+                        .get("interval")
+                        .is_none_or(|value| value.as_str().is_some())
+                        && warming
+                            .get("duration")
+                            .is_none_or(|value| value.as_str().is_some())
+                })
+        })
+    })
+}
+
+fn native_tls(value: &Value) -> bool {
+    value.as_object().is_some_and(|obj| {
+        obj.get("cert").and_then(Value::as_str).is_some()
+            && obj.get("key").and_then(Value::as_str).is_some()
+            && obj
+                .get("passphrase")
+                .is_none_or(|value| value.as_str().is_some())
+    })
+}
+
 fn native_provider_settings(value: &Value) -> bool {
     native_fields_valid(
         value,
         &[
             ("timeout", |v| v == &Value::Bool(false) || native_finite(v)),
+            ("headerTimeout", |v| {
+                v == &Value::Bool(false) || native_finite(v)
+            }),
             ("chunkTimeout", native_finite),
             ("compaction", native_compaction),
+            ("cache", native_cache),
             ("transport", |v| {
                 matches!(v.as_str(), Some("http" | "websocket"))
             }),
+            ("encoding", |v| {
+                matches!(v.as_str(), Some("zstd" | "gzip" | "none"))
+            }),
+            ("tls", native_tls),
         ],
     )
 }
@@ -356,14 +399,32 @@ fn native_headers(value: &Value) -> bool {
 // Model/variant settings only constrain compaction; timeout and transport here
 // are package-specific extensions, unlike provider settings.
 fn native_model_settings(value: &Value) -> bool {
-    native_fields_valid(value, &[("compaction", native_compaction)])
+    native_model_settings_with_variant(value, false)
+}
+
+fn native_model_settings_with_variant(value: &Value, variant: bool) -> bool {
+    if variant && value.get("cache").is_some() {
+        return false;
+    }
+    native_fields_valid(
+        value,
+        &[
+            ("compaction", native_compaction),
+            ("cache", native_cache),
+            ("encoding", |v| {
+                matches!(v.as_str(), Some("zstd" | "gzip" | "none"))
+            }),
+        ],
+    )
 }
 
 fn native_model_overlays(value: &Value) -> bool {
     native_fields_valid(
         value,
         &[
-            ("settings", native_model_settings),
+            ("settings", |value| {
+                native_model_settings_with_variant(value, true)
+            }),
             ("headers", native_headers),
             ("body", Value::is_object),
         ],
@@ -386,12 +447,21 @@ fn native_model_problem(value: &Value) -> Option<&'static str> {
             ("settings", native_model_settings),
             ("headers", native_headers),
             ("body", Value::is_object),
-            ("compatibility", native_compatibility),
+            ("compatibility", |v| native_compatibility(v, false)),
             ("capabilities", |v| {
                 v.as_object().is_some_and(|obj| {
-                    obj.get("tools").is_some_and(Value::is_boolean)
-                        && obj.get("input").is_some_and(native_string_array)
-                        && obj.get("output").is_some_and(native_string_array)
+                    obj.get("tools").is_none_or(Value::is_boolean)
+                        && obj.get("input").is_none_or(native_string_array)
+                        && obj.get("output").is_none_or(native_string_array)
+                        && obj.get("temperature").is_none_or(Value::is_boolean)
+                        && obj.get("freeform").is_none_or(|freeform| {
+                            freeform.as_array().is_some_and(|formats| {
+                                formats.iter().all(|format| {
+                                    matches!(format.as_str(), Some("text" | "regex" | "lark"))
+                                })
+                            })
+                        })
+                        && obj.get("reasoning").is_none_or(native_reasoning)
                 })
             }),
             ("variants", |v| {
@@ -420,7 +490,18 @@ fn native_model_problem(value: &Value) -> Option<&'static str> {
     )
 }
 
-fn native_compatibility(value: &Value) -> bool {
+fn native_compatibility(value: &Value, provider: bool) -> bool {
+    if provider
+        && [
+            "supportsThinkingBlockBinding",
+            "supportsEffortUpdates",
+            "supportsSystemUpdates",
+        ]
+        .iter()
+        .any(|key| value.get(*key).is_some())
+    {
+        return false;
+    }
     native_fields_valid(
         value,
         &[
@@ -432,8 +513,39 @@ fn native_compatibility(value: &Value) -> bool {
             ("requireFinishReason", Value::is_boolean),
             ("requireAssistantAfterTool", Value::is_boolean),
             ("supportsPromptCacheKey", Value::is_boolean),
+            ("streamUsage", Value::is_boolean),
+            ("cacheFormat", |v| {
+                matches!(v.as_str(), Some("anthropic" | "alibaba"))
+            }),
+            ("requireSignature", Value::is_boolean),
+            ("supportsThinkingBlockBinding", Value::is_boolean),
+            ("supportsEffortUpdates", Value::is_boolean),
+            ("supportsSystemUpdates", Value::is_boolean),
+            ("mediaInput", |v| {
+                matches!(v.as_str(), Some("assets" | "state" | "root"))
+            }),
         ],
     )
+}
+
+fn native_reasoning(value: &Value) -> bool {
+    let Some(obj) = value.as_object() else {
+        return false;
+    };
+    match obj.get("supported") {
+        Some(Value::Bool(false)) => true,
+        Some(Value::Bool(true)) => {
+            obj.get("toggle").is_none_or(Value::is_boolean)
+                && obj.get("effort").is_none_or(native_string_array)
+                && obj.get("budget").is_none_or(|budget| {
+                    budget.as_object().is_some_and(|budget| {
+                        budget.get("min").is_none_or(native_integer)
+                            && budget.get("max").is_none_or(native_integer)
+                    })
+                })
+        }
+        _ => false,
+    }
 }
 
 fn native_cost(value: &Value) -> bool {

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,52 @@ import {
 } from "../shared";
 import { CAPABILITIES, parseTokens } from "./workbuddyFormData";
 import type { WorkBuddyProviderDraft } from "./useWorkBuddyProviderDraft";
+
+function CodeBuddyTemperatureField({
+  id,
+  ariaLabel,
+  value,
+  onCommit,
+}: {
+  id: string;
+  ariaLabel: string;
+  value?: number;
+  onCommit: (value: number | undefined) => void;
+}) {
+  const [draft, setDraft] = useState(value === undefined ? "" : String(value));
+  useEffect(() => {
+    setDraft(value === undefined ? "" : String(value));
+  }, [value]);
+  return (
+    <Input
+      id={id}
+      type="number"
+      aria-label={ariaLabel}
+      min={0}
+      max={2}
+      step="any"
+      inputMode="decimal"
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+      }}
+      onBlur={() => {
+        const raw = draft.trim();
+        if (!raw) {
+          if (value !== undefined) onCommit(undefined);
+          return;
+        }
+        const next = Number(raw);
+        if (Number.isFinite(next) && next >= 0 && next <= 2) {
+          if (next !== value) onCommit(next);
+        } else {
+          setDraft(value === undefined ? "" : String(value));
+        }
+      }}
+    />
+  );
+}
 export function WorkBuddyModelList({
   draft,
 }: {
@@ -282,6 +329,72 @@ export function WorkBuddyModelList({
                         </div>
                       ))}
                     </div>
+                    {appId === "codebuddy" && (
+                      <div className="space-y-4 border-t border-border/70 pt-3 sm:col-span-2">
+                        <div className="text-xs font-medium text-fg-2">
+                          {t("codebuddy.form.modelRequestSettings")}
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div className="space-y-2">
+                            <Label
+                              htmlFor={`codebuddy-model-temperature-${index}`}
+                            >
+                              {t("codebuddy.form.temperature")}
+                            </Label>
+                            <CodeBuddyTemperatureField
+                              id={`codebuddy-model-temperature-${index}`}
+                              ariaLabel={t("codebuddy.form.temperature")}
+                              value={model.temperature}
+                              onCommit={(temperature) =>
+                                updateModel(index, { temperature })
+                              }
+                            />
+                            <p className="text-xs text-fg-2">
+                              {t("codebuddy.form.temperatureHint")}
+                            </p>
+                          </div>
+                          {(["lite", "reasoning"] as const).map((relation) => {
+                            const relatedModels =
+                              model.relatedModels &&
+                              typeof model.relatedModels === "object" &&
+                              !Array.isArray(model.relatedModels)
+                                ? model.relatedModels
+                                : {};
+                            const current = relatedModels[relation];
+                            return (
+                              <div key={relation} className="space-y-2">
+                                <Label
+                                  htmlFor={`codebuddy-model-related-${relation}-${index}`}
+                                >
+                                  {t(`codebuddy.form.relatedModel.${relation}`)}
+                                </Label>
+                                <Input
+                                  id={`codebuddy-model-related-${relation}-${index}`}
+                                  value={
+                                    typeof current === "string" ? current : ""
+                                  }
+                                  placeholder={t(
+                                    "codebuddy.form.relatedModelPlaceholder",
+                                  )}
+                                  onChange={(event) => {
+                                    const value = event.target.value;
+                                    const next = { ...relatedModels };
+                                    if (value.trim()) next[relation] = value;
+                                    else delete next[relation];
+                                    updateModel(index, {
+                                      relatedModels:
+                                        Object.keys(next).length > 0
+                                          ? next
+                                          : undefined,
+                                    });
+                                  }}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                     {model.supportsReasoning === true && (
                       <div className="space-y-2 sm:col-span-2">
                         <div className="flex items-center gap-1">

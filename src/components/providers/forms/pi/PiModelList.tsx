@@ -6,6 +6,13 @@ import { FormLabel } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { REQUIRED_LABEL } from "../BasicFormFields";
 import { cn } from "@/lib/utils";
 import { FetchedModelPicker } from "../FetchedModelPicker";
@@ -20,7 +27,13 @@ import {
   GptContextWindowHint,
 } from "../shared";
 import { piPresetModelSources } from "@/config/presetModelMetadata";
-import { supportsImageInput, withImageInput } from "./piFormData";
+import { OMP_API_FORMATS } from "@/config/ompProviderPresets";
+import {
+  PI_API_FORMATS,
+  optionalText,
+  supportsImageInput,
+  withImageInput,
+} from "./piFormData";
 import type { PiProviderDraft } from "./usePiProviderDraft";
 import type { PiModelActions } from "./usePiModelActions";
 import { PiField as Field } from "./PiField";
@@ -75,6 +88,9 @@ export function PiModelList({
     | "updateThinkingLevelMode"
   >) {
   const { t } = useTranslation();
+  const apiFormats = isOmp
+    ? PI_API_FORMATS.filter((format) => OMP_API_FORMATS.includes(format.value))
+    : PI_API_FORMATS;
   return (
     <FormSectionCard
       id="pi-models-section"
@@ -218,6 +234,74 @@ export function PiModelList({
 
                 {isExpanded && (
                   <div className={MODEL_DETAIL_PANEL_CLASS}>
+                    <Field
+                      label={t("pi.form.modelApi", {
+                        defaultValue: "模型接口格式",
+                      })}
+                      htmlFor={`pi-model-api-${model.key}`}
+                    >
+                      <Select
+                        value={
+                          optionalText(model.passthrough.api) || "__inherit__"
+                        }
+                        onValueChange={(value) => {
+                          const passthrough = { ...model.passthrough };
+                          if (value === "__inherit__") delete passthrough.api;
+                          else passthrough.api = value;
+                          updateModelOverride(model.key, { passthrough });
+                        }}
+                      >
+                        <SelectTrigger
+                          id={`pi-model-api-${model.key}`}
+                          className="w-full"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__inherit__">
+                            {t("pi.form.inheritProviderApi", {
+                              defaultValue: "沿用供应商接口格式",
+                            })}
+                          </SelectItem>
+                          {apiFormats.map((format) => (
+                            <SelectItem key={format.value} value={format.value}>
+                              {format.label}
+                            </SelectItem>
+                          ))}
+                          {optionalText(model.passthrough.api) &&
+                            !apiFormats.some(
+                              (format) =>
+                                format.value === model.passthrough.api,
+                            ) && (
+                              <SelectItem value={String(model.passthrough.api)}>
+                                {String(model.passthrough.api)}
+                              </SelectItem>
+                            )}
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                    <Field
+                      label={t("pi.form.modelBaseUrl", {
+                        defaultValue: "模型 API 地址",
+                      })}
+                      htmlFor={`pi-model-base-url-${model.key}`}
+                    >
+                      <Input
+                        id={`pi-model-base-url-${model.key}`}
+                        value={optionalText(model.passthrough.baseUrl)}
+                        onChange={(event) => {
+                          const passthrough = { ...model.passthrough };
+                          const value = event.target.value;
+                          if (value.trim()) passthrough.baseUrl = value;
+                          else delete passthrough.baseUrl;
+                          updateModelOverride(model.key, { passthrough });
+                        }}
+                        placeholder={baseUrl || "https://api.example.com/v1"}
+                        aria-label={t("pi.form.modelBaseUrl", {
+                          defaultValue: "模型 API 地址",
+                        })}
+                      />
+                    </Field>
                     <div className="flex min-h-9 flex-wrap items-center gap-x-8 gap-y-2 sm:col-span-2">
                       <div className="flex items-center gap-2.5">
                         <Label

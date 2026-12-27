@@ -100,6 +100,9 @@ pub(super) fn check_common(node: &Value, apis: &[&[&str]]) -> Result<(), AppErro
             .is_some_and(|s| apis.iter().any(|list| list.contains(&s)))
     })?;
     check_type(node, &["headers"], string_map)?;
+    if let Some(remote_compaction) = node.get("remoteCompaction") {
+        check_remote_compaction(remote_compaction)?;
+    }
     if let Some(compat) = node.get("compat") {
         check_compat(compat)?;
         if let Some(when_thinking) = compat.get("whenThinking") {
@@ -107,6 +110,35 @@ pub(super) fn check_common(node: &Value, apis: &[&[&str]]) -> Result<(), AppErro
         }
     }
     Ok(())
+}
+
+fn check_remote_compaction(value: &Value) -> Result<(), AppError> {
+    let Some(object) = value.as_object() else {
+        return Err(invalid_provider());
+    };
+    if object.keys().any(|key| {
+        !matches!(
+            key.as_str(),
+            "enabled"
+                | "api"
+                | "endpoint"
+                | "model"
+                | "v2StreamingEnabled"
+                | "v2Endpoint"
+                | "streamingEndpoint"
+        )
+    }) {
+        return Err(invalid_provider());
+    }
+    check_type(value, &["enabled", "v2StreamingEnabled"], Value::is_boolean)?;
+    check_type(value, &["api"], |v| {
+        v.as_str().is_some_and(|api| APIS.contains(&api))
+    })?;
+    check_type(
+        value,
+        &["endpoint", "model", "v2Endpoint", "streamingEndpoint"],
+        |v| v.as_str().is_some_and(|s| !s.is_empty()),
+    )
 }
 
 pub(super) fn check_compat(compat: &Value) -> Result<(), AppError> {
@@ -161,6 +193,7 @@ pub fn validate_provider(id: &str, node: &Value) -> Result<(), AppError> {
         &["authHeader", "disableStrictTools"],
         Value::is_boolean,
     )?;
+    check_type(node, &["requestMetadata"], string_map)?;
     let models = match node.get("models") {
         None => &[][..],
         Some(v) => v.as_array().ok_or_else(invalid_provider)?.as_slice(),

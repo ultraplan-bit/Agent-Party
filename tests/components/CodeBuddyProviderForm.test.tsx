@@ -90,4 +90,65 @@ describe("CodeBuddyProviderForm", () => {
     expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
     expect(submit).not.toHaveBeenCalled();
   });
+
+  it("saves CodeBuddy temperature and related model IDs while preserving unedited model fields", async () => {
+    const submit = vi.fn().mockResolvedValue(undefined);
+    renderForm(
+      <CodeBuddyProviderForm
+        appId="codebuddy"
+        providerId="my-code-models"
+        initialData={{
+          name: "My Code Models",
+          settingsConfig: {
+            url: "https://api.example.com/v1",
+            apiKey: "test-key",
+            models: [
+              {
+                id: "main-model",
+                api: "openai-responses",
+                supportsToolCall: true,
+                relatedModels: {
+                  vision: "reserved-vision-model",
+                  futureScenario: { keep: true },
+                },
+              },
+            ],
+          },
+        }}
+        submitLabel="Save"
+        onSubmit={submit}
+        onCancel={() => {}}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "opencode.toggleModelDetails" }),
+    );
+    expect(
+      screen.queryByRole("combobox", { name: "codebuddy.form.modelApi" }),
+    ).not.toBeInTheDocument();
+    const temperature = screen.getByRole("spinbutton", {
+      name: "codebuddy.form.temperature",
+    });
+    fireEvent.change(temperature, { target: { value: "0.7" } });
+    fireEvent.blur(temperature);
+    fireEvent.change(
+      screen.getByLabelText("codebuddy.form.relatedModel.reasoning"),
+      { target: { value: "reasoning-model" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledOnce());
+
+    const saved = JSON.parse(submit.mock.calls[0][0].settingsConfig);
+    expect(saved.models[0]).toMatchObject({
+      id: "main-model",
+      api: "openai-responses",
+      temperature: 0.7,
+      relatedModels: {
+        reasoning: "reasoning-model",
+        vision: "reserved-vision-model",
+        futureScenario: { keep: true },
+      },
+    });
+  });
 });
