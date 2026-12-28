@@ -149,18 +149,17 @@ describe("ClaudeFormFields", () => {
     expect(copilotApiMock.copilotGetModelsForAccount).not.toHaveBeenCalled();
   });
 
-  it("connections layout exposes provider model defaults", () => {
+  it("connections layout leaves provider model overrides for the raw config section", () => {
     renderCopilotForm({
       isCopilotPreset: false,
       usesOAuth: false,
       category: "third_party",
       variant: "connections",
       shouldShowModelSelector: true,
+      moveModelOverridesToRawConfig: true,
     });
 
-    expect(
-      screen.getByText(/providerForm\.modelMappingLabel/),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/providerForm\.modelMappingLabel/)).toBeNull();
   });
 
   it("exposes a help tip for Claude Code advanced provider options", () => {

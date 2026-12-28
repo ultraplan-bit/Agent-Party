@@ -59,6 +59,7 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
     onCompatToggleChange,
     settingsConfigText,
     onSettingsConfigTextChange,
+    moveModelOverridesToRawConfig,
   } = fields;
   const advancedOptionsHelpTitle = t(
     variant === "models"
@@ -215,7 +216,7 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
         {billingSection}
         {compatTogglesBlock}
         {providerPreferencesBlock}
-        {shouldShowModelSelector && (
+        {shouldShowModelSelector && !moveModelOverridesToRawConfig && (
           <div className="space-y-4 border-t border-border pt-4">
             <ClaudeRoleModels fields={fields} modelFetch={modelFetch} />
           </div>
@@ -362,7 +363,9 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
               (shouldShowApiKey || isCopilotPreset) &&
               authFieldSelect}
 
-            <ClaudeRoleModels fields={fields} modelFetch={modelFetch} />
+            {(variant === "models" || !moveModelOverridesToRawConfig) && (
+              <ClaudeRoleModels fields={fields} modelFetch={modelFetch} />
+            )}
 
             {variant !== "models" && billingSection && (
               <div className="space-y-4 border-t border-border pt-4">

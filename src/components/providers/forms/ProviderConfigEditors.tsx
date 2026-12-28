@@ -10,6 +10,10 @@ import { CommonConfigEditor } from "./CommonConfigEditor";
 import { ConnectionConfigEditor } from "./ConnectionConfigEditor";
 import GeminiConfigEditor from "./GeminiConfigEditor";
 import { GeminiCliNativeFields } from "./gemini/GeminiCliNativeFields";
+import {
+  ClaudeProviderModelOverrides,
+  type ClaudeProviderModelOverridesProps,
+} from "./claude/ClaudeProviderModelOverrides";
 import JsonEditor from "@/components/JsonEditor";
 import { Label } from "@/components/ui/label";
 import { RawConfigCollapsible } from "./shared";
@@ -46,6 +50,7 @@ function ConnectionConfigEditorWithName({
 interface Props extends Pick<ProviderFormProps, "appId" | "inactiveFields"> {
   form: UseFormReturn<ProviderFormData>;
   category: ProviderCategory | undefined;
+  claudeProviderModelOverrides?: ClaudeProviderModelOverridesProps;
   connectionsOnly: boolean;
   useStackLayout: boolean;
   codexEditor: Pick<
@@ -81,6 +86,7 @@ export function ProviderConfigEditors({
   form,
   appId,
   category,
+  claudeProviderModelOverrides,
   connectionsOnly,
   useStackLayout,
   codexEditor,
@@ -134,6 +140,15 @@ export function ProviderConfigEditors({
           <RawConfigCollapsible
             fileLabel={appId === "codex" ? "config.toml" : "settings.json"}
           >
+            {appId === "claude" &&
+              category !== "official" &&
+              claudeProviderModelOverrides && (
+                <div className="space-y-4 border-b border-border pb-4">
+                  <ClaudeProviderModelOverrides
+                    {...claudeProviderModelOverrides}
+                  />
+                </div>
+              )}
             <ConnectionConfigEditorWithName
               control={form.control}
               app={appId}
@@ -311,6 +326,15 @@ export function ProviderConfigEditors({
       ) : (
         <>
           <RawConfigCollapsible fileLabel="settings.json">
+            {appId === "claude" &&
+              category !== "official" &&
+              claudeProviderModelOverrides && (
+                <div className="space-y-4 border-b border-border pb-4">
+                  <ClaudeProviderModelOverrides
+                    {...claudeProviderModelOverrides}
+                  />
+                </div>
+              )}
             <CommonConfigEditor
               value={form.getValues("settingsConfig")}
               onChange={handleSettingsConfigChange}

@@ -248,6 +248,33 @@ describe("ProviderForm Stack layout (Claude Code)", () => {
     expect(settings.env.ANTHROPIC_MODEL).toBe("m-a");
   });
 
+  it("供应商模型覆盖放在费用倍率下方的原始配置区域", () => {
+    settingsState.enableStackMode = false;
+    renderForm("claude", vi.fn(), { modeView: "direct" });
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /providerForm\.advancedOptionsToggle/,
+      }),
+    );
+
+    const multiplier = document.getElementById("claude-billing-multiplier");
+    const rawConfigToggle = screen.getByRole("button", {
+      name: /providerForm\.rawConfigToggle/,
+    });
+    expect(multiplier).not.toBeNull();
+    expect(screen.queryByText("providerForm.modelMappingLabel")).toBeNull();
+    expect(
+      multiplier!.compareDocumentPosition(rawConfigToggle) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(rawConfigToggle);
+    expect(screen.getByText("providerForm.modelMappingLabel")).toBeVisible();
+    expect(screen.getByDisplayValue("Model S")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("m-s")).toBeInTheDocument();
+  });
+
   it("聚合生效时从直连那格打开：用完整表单", () => {
     renderForm("claude", vi.fn(), { modeView: "direct" });
     expect(screen.queryByText("模型列表")).toBeNull();
