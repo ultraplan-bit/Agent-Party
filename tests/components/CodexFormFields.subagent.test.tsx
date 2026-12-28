@@ -174,20 +174,15 @@ describe("CodexFormFields direct layout", () => {
     ).toHaveLength(1);
   });
 
-  it("shows the default model field below an empty list, and seeds the first row with it", () => {
+  it("shows the default model as the first editable row when the list is empty", () => {
     const onCatalogModelsChange = vi.fn();
     renderCodexForm({ catalogModels: [], onCatalogModelsChange });
 
-    const listTitle = screen.getByText("模型列表");
-    const defaultModel = document.getElementById("codexDefaultModel")!;
-    expect(
-      listTitle.compareDocumentPosition(defaultModel) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(document.getElementById("codexDefaultModel")).toBeNull();
+    expect(rowModels()).toEqual(["gpt-a"]);
 
     fireEvent.click(screen.getByRole("button", { name: "手动添加" }));
     expect(rowModels()).toEqual(["gpt-a", ""]);
-    expect(document.getElementById("codexDefaultModel")).toBeNull();
     const rows = onCatalogModelsChange.mock.calls.at(-1)?.[0] ?? [];
     expect(rows.map((row: { model: string }) => row.model)).toEqual([
       "gpt-a",
@@ -227,7 +222,7 @@ describe("CodexFormFields help tips", () => {
       onBillingMultiplierChange: vi.fn(),
     });
 
-    for (const name of ["codexConfig.apiUrlLabel", "默认模型", "子代理模型"]) {
+    for (const name of ["codexConfig.apiUrlLabel", "子代理模型"]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
     fireEvent.click(screen.getByRole("button", { name: /高级选项/ }));

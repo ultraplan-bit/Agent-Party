@@ -90,6 +90,58 @@ describe("official Codex supplier model catalog", () => {
     );
   });
 
+  it("shows the current default model as an editable row when the catalog is empty", () => {
+    render(
+      <FormShell>
+        <CodexFormFields
+          category="third_party"
+          variant="classic"
+          codexApiKey=""
+          onApiKeyChange={vi.fn()}
+          shouldShowApiKeyLink={false}
+          websiteUrl=""
+          codexBaseUrl="https://api.example.com"
+          onBaseUrlChange={vi.fn()}
+          isFullUrl={false}
+          onFullUrlChange={vi.fn()}
+          isEndpointModalOpen={false}
+          onEndpointModalToggle={vi.fn()}
+          autoSelect={false}
+          onAutoSelectChange={vi.fn()}
+          codexModel="gpt-6.3-astra"
+          onModelChange={vi.fn()}
+          apiFormat="openai_responses"
+          onApiFormatChange={vi.fn()}
+          anthropicAuthField="ANTHROPIC_AUTH_TOKEN"
+          onAnthropicAuthFieldChange={vi.fn()}
+          impersonateClaudeCode={false}
+          onImpersonateClaudeCodeChange={vi.fn()}
+          maxOutputTokens=""
+          onMaxOutputTokensChange={vi.fn()}
+          promptCacheRouting="auto"
+          onPromptCacheRoutingChange={vi.fn()}
+          speedTestEndpoints={[]}
+          customUserAgent=""
+          onCustomUserAgentChange={vi.fn()}
+          localProxyHeadersOverride=""
+          onLocalProxyHeadersOverrideChange={vi.fn()}
+          localProxyBodyOverride=""
+          onLocalProxyBodyOverrideChange={vi.fn()}
+          shouldShowSpeedTest={false}
+          catalogModels={[]}
+          onCatalogModelsChange={vi.fn()}
+        />
+      </FormShell>,
+    );
+
+    expect(screen.getByLabelText("菜单显示名")).toHaveValue("gpt-6.3-astra");
+    expect(screen.getByLabelText("实际请求模型")).toHaveValue("gpt-6.3-astra");
+    expect(
+      (screen.getByLabelText("上下文窗口") as HTMLInputElement).value,
+    ).toBe("");
+    expect(screen.getByText("Not set")).toBeInTheDocument();
+  });
+
   it("persists official supplier model catalogs in provider settings", () => {
     const result = serializeProviderFormConfig(
       { settingsConfig: "{}" } as ProviderFormData,

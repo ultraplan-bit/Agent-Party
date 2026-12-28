@@ -146,7 +146,9 @@ describe("ProviderForm Stack layout (Claude Code)", () => {
       }),
     );
     expect(screen.queryByText("以下设置只在路由、聚合模式下生效。")).toBeNull();
-    expect(screen.queryByRole("button", { name: "自定义 User-Agent" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "自定义 User-Agent" }),
+    ).toBeNull();
     expect(document.getElementById("claude-billing-multiplier")).not.toBeNull();
   });
 
@@ -382,7 +384,7 @@ describe("ProviderForm Stack layout (Codex)", () => {
     renderForm("codex", vi.fn());
     // 完整表单也有模型列表，但说明是直连版的。
     expect(screen.queryByText(/选中后请求直达这家/)).toBeNull();
-    expect(document.getElementById("codexDefaultModel")).not.toBeNull();
+    expect(document.getElementById("codexDefaultModel")).toBeNull();
     fireEvent.click(
       screen.getByRole("button", { name: /providerForm\.rawConfigToggle/ }),
     );

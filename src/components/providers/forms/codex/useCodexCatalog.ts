@@ -54,6 +54,7 @@ export function useCodexCatalog(
     fetchedCatalogMetadataRef,
   }: Pick<CodexModelFetch, "fetchedModels" | "fetchedCatalogMetadataRef">,
   firstRowIsDefault: boolean,
+  seedDefaultModelWhenEmpty: boolean,
   isChatFormat: boolean,
   isAnthropicFormat: boolean,
 ) {
@@ -62,19 +63,47 @@ export function useCodexCatalog(
   const orderCatalogModels = (models: CodexCatalogModel[]) =>
     firstRowIsDefault ? withDefaultModelFirst(models, codexModel) : models;
 
+  // 供应商经常只有 config.toml 里的默认模型，还没有显式 modelCatalog。
+  // 先把它作为未提交的编辑行展示，让供应商配置页直接出现完整字段；用户真正编辑后
+  // 才回传给父组件并持久化，删除该行也不会在下一次渲染时被自动补回来。
+  const autoSeededDefaultModel = useRef<string | null>(
+    seedDefaultModelWhenEmpty &&
+      firstRowIsDefault &&
+      catalogModels.length === 0 &&
+      codexModel.trim()
+      ? codexModel.trim()
+      : null,
+  );
+  const catalogWasEdited = useRef(false);
+  const catalogRowsAreConfigured =
+    catalogModels.length > 0 || catalogWasEdited.current;
+  const modelsForView = (models: CodexCatalogModel[]) => {
+    const ordered = orderCatalogModels(models);
+    const seed = autoSeededDefaultModel.current;
+    if (
+      ordered.length === 0 &&
+      seed &&
+      !catalogWasEdited.current &&
+      codexModel.trim() === seed
+    ) {
+      return [{ model: seed, displayName: seed }];
+    }
+    return ordered;
+  };
+
   const [catalogRows, setCatalogRows] = useState<CodexCatalogRow[]>(() =>
-    orderCatalogModels(catalogModels).map((m) => createCatalogRow(m)),
+    modelsForView(catalogModels).map((m) => createCatalogRow(m)),
   );
 
   // 记录上次发送给父组件的数据，避免重复触发
   const lastSentModelsRef = useRef<CodexCatalogModel[]>(
-    orderCatalogModels(catalogModels),
+    modelsForView(catalogModels),
   );
 
   // 父 → 子：仅当 prop 数据真的变化（预设切换 / 编辑加载）时才重建 rowId；
   // 同 shape 时保留现有 rowId，避免编辑过程中焦点丢失。
   useEffect(() => {
-    const models = orderCatalogModels(catalogModels);
+    const models = modelsForView(catalogModels);
     setCatalogRows((current) => {
       if (catalogRowsMatchModels(current, models)) return current;
       return models.map((m) => createCatalogRow(m));
@@ -93,6 +122,7 @@ export function useCodexCatalog(
     );
     // 只有当数据真的变化时才通知父组件
     if (catalogRowsMatchModels(catalogRows, lastSentModelsRef.current)) return;
+    catalogWasEdited.current = true;
     lastSentModelsRef.current = next;
     onCatalogModelsChange(next);
   }, [catalogRows, onCatalogModelsChange]);
@@ -390,6 +420,7 @@ export function useCodexCatalog(
 
   // 自动审批模型只能选列表里的：审批请求和主对话发给同一家，后端也只写目录里有的模型。
   const autoReviewChoices = useMemo(() => {
+    if (!catalogRowsAreConfigured) return [];
     const seen = new Set<string>();
     const choices: { model: string; label: string }[] = [];
     for (const row of catalogRows) {
@@ -399,7 +430,7 @@ export function useCodexCatalog(
       choices.push({ model, label: row.displayName?.trim() || model });
     }
     return choices;
-  }, [catalogRows]);
+  }, [catalogRows, catalogRowsAreConfigured]);
   const trimmedAutoReviewModel = autoReviewModel.trim();
   const autoReviewSelectValue = autoReviewChoices.some(
     (choice) => choice.model === trimmedAutoReviewModel,
@@ -420,7 +451,7 @@ export function useCodexCatalog(
   const trimmedSubagentModel = subagentModel.trim();
   const isSubagentModelOutsideCatalog =
     !!trimmedSubagentModel &&
-    (catalogRows.length > 0 || isChatFormat || isAnthropicFormat) &&
+    (catalogRowsAreConfigured || isChatFormat || isAnthropicFormat) &&
     !catalogRows.some((row) => row.model.trim() === trimmedSubagentModel);
 
   const handleAddSubagentModelToCatalog = useCallback(() => {

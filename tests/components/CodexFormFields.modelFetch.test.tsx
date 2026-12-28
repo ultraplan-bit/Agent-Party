@@ -157,9 +157,7 @@ describe("Codex model-fetch lifecycle", () => {
     await waitFor(() =>
       expect(toast.info).toHaveBeenCalledWith("providerForm.fetchModelsEmpty"),
     );
-    expect(
-      screen.getByRole("button", { name: "common.retry" }),
-    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "common.retry" })).toBeEnabled();
     expect(
       screen.getByText("providerForm.fetchModelsManualHint"),
     ).toBeVisible();
@@ -178,9 +176,7 @@ describe("Codex model-fetch lifecycle", () => {
         expect.any(Function),
       ),
     );
-    expect(
-      screen.getByRole("button", { name: "common.retry" }),
-    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "common.retry" })).toBeEnabled();
     expect(
       screen.getByText("providerForm.fetchModelsManualHint"),
     ).toBeVisible();
@@ -196,7 +192,7 @@ describe("Codex model-fetch lifecycle", () => {
     render(<Harness {...props} />);
     fireEvent.click(fetchButton());
     const retry = await screen.findByRole("button", { name: "common.retry" });
-    expect(screen.getByDisplayValue("typed-model")).toBeVisible();
+    expect(screen.getByLabelText("实际请求模型")).toHaveValue("typed-model");
     expect(screen.getByRole("button", { name: "手动添加" })).toBeEnabled();
     fireEvent.click(retry);
     expect(

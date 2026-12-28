@@ -87,6 +87,7 @@ export function CodexFormFields(props: CodexFormFieldsProps) {
     fields,
     modelFetch,
     firstRowIsDefault,
+    variant !== "stack",
     isChatFormat,
     isAnthropicFormat,
   );
