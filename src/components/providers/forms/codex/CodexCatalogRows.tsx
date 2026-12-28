@@ -10,26 +10,36 @@ import { CSS } from "@dnd-kit/utilities";
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { PositiveIntegerInput } from "../shared/PositiveIntegerInput";
-import { Check, GripVertical, Trash2 } from "lucide-react";
+import { Check, ChevronDown, GripVertical, Trash2 } from "lucide-react";
 import {
   CONTEXT_WINDOW_PRESETS,
   GptContextWindowHint,
   ModelDropdown,
 } from "../shared";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { type FetchedModel } from "@/lib/api/model-fetch";
 import { cn } from "@/lib/utils";
 import type { CodexCatalog } from "./useCodexCatalog";
 import { ReasoningLevelsEditor } from "./ReasoningLevelsEditor";
 // 模型列表只能上下拖。
 const verticalOnly: Modifier[] = [({ transform }) => ({ ...transform, x: 0 })];
+
+function contextWindowPresetValue(value: unknown): string {
+  const current = Number(value);
+  const matchingPreset = CONTEXT_WINDOW_PRESETS.find(
+    (preset) =>
+      preset.value === current || Boolean(preset.matches?.includes(current)),
+  );
+  return matchingPreset ? String(matchingPreset.value) : "";
+}
 
 function SortableCatalogRow({
   id,
@@ -190,7 +200,7 @@ export function CodexCatalogRows({
                       />
                     )}
                   </div>
-                  <div className="space-y-1">
+                  <div className="relative min-w-0">
                     <PositiveIntegerInput
                       type="number"
                       min={1}
@@ -207,49 +217,46 @@ export function CodexCatalogRows({
                       aria-label={t("codexConfig.catalogColumnContext", {
                         defaultValue: "上下文窗口",
                       })}
+                      className="[&>input]:pe-8"
                     />
-                    <Select
-                      value={(() => {
-                        const current = Number(row.contextWindow);
-                        const matchingPreset = CONTEXT_WINDOW_PRESETS.find(
-                          (preset) =>
-                            preset.value === current ||
-                            Boolean(preset.matches?.includes(current)),
-                        );
-                        return matchingPreset
-                          ? String(matchingPreset.value)
-                          : "";
-                      })()}
-                      onValueChange={(value) =>
-                        handleUpdateCatalogRow(index, {
-                          contextWindow: value,
-                        })
-                      }
-                    >
-                      <SelectTrigger
-                        size="sm"
-                        className="w-full"
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        type="button"
                         aria-label={t("codexConfig.contextWindowPreset", {
                           defaultValue: "上下文窗口预设",
                         })}
+                        title={t("codexConfig.contextWindowPreset", {
+                          defaultValue: "上下文窗口预设",
+                        })}
+                        className="absolute end-0 top-0 flex h-control w-7 items-center justify-center rounded-e-control text-fg-3 transition-colors hover:text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        <SelectValue
-                          placeholder={t("codexConfig.contextWindowPreset", {
-                            defaultValue: "选择预设",
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" sideOffset={4}>
+                        <DropdownMenuLabel>
+                          {t("codexConfig.contextWindowPreset", {
+                            defaultValue: "上下文窗口预设",
                           })}
-                        />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {CONTEXT_WINDOW_PRESETS.map((preset) => (
-                          <SelectItem
-                            key={preset.label}
-                            value={String(preset.value)}
-                          >
-                            {preset.label} · {preset.value.toLocaleString()}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                        </DropdownMenuLabel>
+                        <DropdownMenuRadioGroup
+                          value={contextWindowPresetValue(row.contextWindow)}
+                          onValueChange={(value) =>
+                            handleUpdateCatalogRow(index, {
+                              contextWindow: value,
+                            })
+                          }
+                        >
+                          {CONTEXT_WINDOW_PRESETS.map((preset) => (
+                            <DropdownMenuRadioItem
+                              key={preset.label}
+                              value={String(preset.value)}
+                            >
+                              {preset.label} · {preset.value.toLocaleString()}
+                            </DropdownMenuRadioItem>
+                          ))}
+                        </DropdownMenuRadioGroup>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                   <ReasoningLevelsEditor
                     levels={row.reasoningLevels}

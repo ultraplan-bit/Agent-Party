@@ -171,26 +171,29 @@ describe("Codex model list drag handles", () => {
     },
   );
 
-  it("context-window presets are a dropdown and manual input remains editable", async () => {
+  it("context-window preset menu is integrated into the input and manual input remains editable", async () => {
     const props = makeProps({
       catalogModels: [{ model: "model-1", contextWindow: "12345" }],
     });
     render(<Harness {...props} />);
 
-    const preset = screen.getByRole("combobox", {
+    const preset = screen.getByRole("button", {
       name: /codexConfig\.contextWindowPreset|上下文窗口预设/,
     });
+    const contextInput = screen.getByRole("spinbutton", {
+      name: /codexConfig\.catalogColumnContext|上下文窗口/,
+    });
+    expect(preset.parentElement).toBe(contextInput.closest(".relative"));
     fireEvent.keyDown(preset, { key: "ArrowDown", code: "ArrowDown" });
-    fireEvent.click(await screen.findByRole("option", { name: /128K/ }));
+    fireEvent.click(
+      await screen.findByRole("menuitemradio", { name: /128K.*128,000/ }),
+    );
     await waitFor(() =>
       expect(props.onCatalogModelsChange).toHaveBeenLastCalledWith([
         expect.objectContaining({ model: "model-1", contextWindow: "128000" }),
       ]),
     );
 
-    const contextInput = screen.getByRole("spinbutton", {
-      name: /codexConfig\.catalogColumnContext|上下文窗口/,
-    });
     fireEvent.change(contextInput, { target: { value: "222222" } });
     await waitFor(() =>
       expect(props.onCatalogModelsChange).toHaveBeenLastCalledWith([
