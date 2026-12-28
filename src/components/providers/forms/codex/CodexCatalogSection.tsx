@@ -46,6 +46,7 @@ export function CodexCatalogSection({
         onFetch={handleFetchModels}
         isFetching={isFetchingModels}
         retry={modelFetch.fetchUnavailable}
+        openOnFetch={false}
         metadataSource={{
           baseUrl: codexBaseUrl,
           presets: codexPresetModelSources,

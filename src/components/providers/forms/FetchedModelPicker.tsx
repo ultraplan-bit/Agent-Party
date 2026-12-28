@@ -35,6 +35,8 @@ interface FetchedModelPickerProps {
   onFetch: () => void;
   isFetching: boolean;
   retry?: boolean;
+  /** Keep the fetched models in the form instead of opening the full picker immediately. */
+  openOnFetch?: boolean;
   /**
    * 按这个地址和预设查每个模型的窗口、推理、图片输入，显示在行里（只读）。
    * 和加入后补参数用的是同一套查法，看到的就是会补进去的值。
@@ -67,6 +69,7 @@ export function FetchedModelPicker({
   isFetching,
   retry,
   metadataSource,
+  openOnFetch = true,
 }: FetchedModelPickerProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -80,7 +83,7 @@ export function FetchedModelPicker({
   }, [awaiting, isFetching, models]);
 
   const startFetch = () => {
-    setAwaiting(models);
+    setAwaiting(openOnFetch ? models : null);
     onFetch();
   };
 

@@ -102,7 +102,7 @@ function Harness(props: Props) {
   );
 }
 
-// 拉到列表后按钮改叫「选择模型」并自动打开模型选择页。
+// 拉到列表后按钮改叫「选择模型」，模型行旁边出现直接选择下拉。
 const fetchButton = () =>
   screen.getAllByRole("button", {
     name: /^providerForm\.(fetchModels|modelPicker\.title)$/,
@@ -140,10 +140,10 @@ describe("Codex model-fetch lifecycle", () => {
     await waitFor(() => expect(fetchButton()).toBeEnabled());
     expect(screen.getByTestId("model-options")).toHaveTextContent("model-1");
     expect(
-      await screen.findByRole("region", {
+      screen.queryByRole("region", {
         name: "providerForm.modelPicker.title",
       }),
-    ).toBeInTheDocument();
+    ).toBeNull();
     expect(toast.success).not.toHaveBeenCalled();
     expect(showFetchModelsError).not.toHaveBeenCalled();
     expect(props.onCatalogModelsChange).not.toHaveBeenCalled();
@@ -184,7 +184,7 @@ describe("Codex model-fetch lifecycle", () => {
     expect(console.warn).toHaveBeenCalledWith("[ModelFetch] Failed:", error);
   });
 
-  it("keeps the typed model on failure and opens the picker on retry", async () => {
+  it("keeps the typed model on failure and exposes the row dropdown on retry", async () => {
     const props = { ...makeProps(), codexModel: "typed-model" };
     vi.mocked(fetchModelsForConfig)
       .mockRejectedValueOnce(new Error("HTTP 404"))
@@ -195,11 +195,14 @@ describe("Codex model-fetch lifecycle", () => {
     expect(screen.getByLabelText("实际请求模型")).toHaveValue("typed-model");
     expect(screen.getByRole("button", { name: "手动添加" })).toBeEnabled();
     fireEvent.click(retry);
+    await waitFor(() =>
+      expect(screen.getByTestId("model-options")).toHaveTextContent("model-1"),
+    );
     expect(
-      await screen.findByRole("region", {
+      screen.queryByRole("region", {
         name: "providerForm.modelPicker.title",
       }),
-    ).toBeVisible();
+    ).toBeNull();
     expect(fetchModelsForConfig).toHaveBeenCalledTimes(2);
     expect(screen.queryByText("providerForm.fetchModelsManualHint")).toBeNull();
     expect(props.onModelChange).not.toHaveBeenCalled();
