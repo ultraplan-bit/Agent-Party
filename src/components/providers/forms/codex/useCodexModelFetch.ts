@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useCachedModelList } from "@/hooks/useCachedModelList";
 import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/toast";
 import {
@@ -9,6 +10,13 @@ import {
 } from "@/lib/api/model-fetch";
 import type { CodexCatalogModel } from "@/types";
 import type { CodexFieldValues } from "./codexFieldValues";
+
+const isFetchedModel = (value: unknown): value is FetchedModel =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as FetchedModel).id === "string" &&
+  ((value as FetchedModel).ownedBy === null ||
+    typeof (value as FetchedModel).ownedBy === "string");
 
 export function useCodexModelFetch({
   providerId,
@@ -32,7 +40,20 @@ export function useCodexModelFetch({
 >) {
   const { t } = useTranslation();
   const canEditCatalog = Boolean(onCatalogModelsChange);
-  const [fetchedModels, setFetchedModels] = useState<FetchedModel[]>([]);
+  const requestHeaders = modelFetchRequestHeaders(localProxyHeadersOverride);
+  const requestIdentity = JSON.stringify([
+    "codex",
+    codexBaseUrl,
+    codexApiKey,
+    isFullUrl,
+    customUserAgent,
+    customModelFetcher ? "custom" : "http",
+    Object.entries(requestHeaders ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+  ]);
+  const [fetchedModels, setFetchedModels] = useCachedModelList(
+    requestIdentity,
+    isFetchedModel,
+  );
   const [isFetchingModels, setIsFetchingModels] = useState(false);
   const [fetchUnavailable, setFetchUnavailable] = useState(false);
   const fetchModelsSeqRef = useRef(0);
@@ -42,23 +63,18 @@ export function useCodexModelFetch({
 
   useEffect(() => {
     fetchModelsSeqRef.current += 1;
-    setFetchedModels((prev) => (prev.length === 0 ? prev : []));
     setIsFetchingModels(false);
     setFetchUnavailable(false);
     fetchedCatalogMetadataRef.current.clear();
-  }, [
-    providerId,
-    codexBaseUrl,
-    isFullUrl,
-    codexApiKey,
-    customUserAgent,
-    localProxyHeadersOverride,
-  ]);
+  }, [providerId, requestIdentity]);
 
-  const receiveFetchedModels = useCallback((models: FetchedModel[]) => {
-    setFetchedModels(models);
-    return models.length;
-  }, []);
+  const receiveFetchedModels = useCallback(
+    (models: FetchedModel[]) => {
+      setFetchedModels(models);
+      return models.length;
+    },
+    [setFetchedModels],
+  );
 
   const runModelFetch = useCallback(
     <T>(
@@ -121,7 +137,7 @@ export function useCodexModelFetch({
           undefined,
           customUserAgent,
           {
-            requestHeaders: modelFetchRequestHeaders(localProxyHeadersOverride),
+            requestHeaders,
           },
         ),
       receiveFetchedModels,
@@ -135,7 +151,7 @@ export function useCodexModelFetch({
     codexApiKey,
     isFullUrl,
     customUserAgent,
-    localProxyHeadersOverride,
+    requestHeaders,
     t,
   ]);
 

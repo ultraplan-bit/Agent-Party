@@ -173,7 +173,7 @@ describe("Codex model list drag handles", () => {
 
   it("context-window preset menu is integrated into the input and manual input remains editable", async () => {
     const props = makeProps({
-      catalogModels: [{ model: "model-1", contextWindow: "12345" }],
+      catalogModels: [{ model: "model-1", contextWindow: "262144" }],
     });
     render(<Harness {...props} />);
 
@@ -185,6 +185,11 @@ describe("Codex model list drag handles", () => {
     });
     expect(preset.parentElement).toBe(contextInput.closest(".relative"));
     fireEvent.keyDown(preset, { key: "ArrowDown", code: "ArrowDown" });
+    const selectedPreset = await screen.findByRole("menuitemradio", {
+      name: /256K.*262,144/,
+    });
+    expect(selectedPreset).toHaveAttribute("aria-checked", "true");
+    expect(selectedPreset).toHaveClass("pl-8");
     fireEvent.click(
       await screen.findByRole("menuitemradio", { name: /128K.*128,000/ }),
     );

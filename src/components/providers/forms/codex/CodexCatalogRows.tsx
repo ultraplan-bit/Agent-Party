@@ -250,6 +250,7 @@ export function CodexCatalogRows({
                             <DropdownMenuRadioItem
                               key={preset.label}
                               value={String(preset.value)}
+                              className="pl-8"
                             >
                               {preset.label} · {preset.value.toLocaleString()}
                             </DropdownMenuRadioItem>

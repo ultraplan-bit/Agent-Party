@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { webcrypto } from "node:crypto";
 import { FormProvider, useForm } from "react-hook-form";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
@@ -112,10 +113,13 @@ const fetchButton = () =>
 describe("Codex model-fetch lifecycle", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    localStorage.clear();
+    vi.stubGlobal("crypto", webcrypto);
     vi.spyOn(console, "warn").mockImplementation(() => {});
   });
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("loads config models through the existing provider route", async () => {
@@ -147,6 +151,25 @@ describe("Codex model-fetch lifecycle", () => {
     expect(toast.success).not.toHaveBeenCalled();
     expect(showFetchModelsError).not.toHaveBeenCalled();
     expect(props.onCatalogModelsChange).not.toHaveBeenCalled();
+  });
+
+  it("restores fetched model candidates after the provider form is reopened", async () => {
+    const props = makeProps();
+    vi.mocked(fetchModelsForConfig).mockResolvedValue([advertisedModel()]);
+    const firstView = render(<Harness {...props} />);
+
+    fireEvent.click(fetchButton());
+    await waitFor(() =>
+      expect(screen.getByTestId("model-options")).toHaveTextContent("model-1"),
+    );
+    await waitFor(() => expect(localStorage.length).toBe(1));
+    firstView.unmount();
+
+    render(<Harness {...props} />);
+    await waitFor(() =>
+      expect(screen.getByTestId("model-options")).toHaveTextContent("model-1"),
+    );
+    expect(fetchModelsForConfig).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the empty-list notification", async () => {
