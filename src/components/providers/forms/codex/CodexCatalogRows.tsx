@@ -12,7 +12,12 @@ import { HoverTip } from "@/components/ui/hover-tip";
 import { Input } from "@/components/ui/input";
 import { PositiveIntegerInput } from "../shared/PositiveIntegerInput";
 import { Check, GripVertical, Trash2 } from "lucide-react";
-import { GptContextWindowHint, ModelDropdown } from "../shared";
+import {
+  CONTEXT_WINDOW_PRESETS,
+  GptContextWindowHint,
+  ModelDropdown,
+  TokenPresetChips,
+} from "../shared";
 import { type FetchedModel } from "@/lib/api/model-fetch";
 import { cn } from "@/lib/utils";
 import type { CodexCatalog } from "./useCodexCatalog";
@@ -179,23 +184,37 @@ export function CodexCatalogRows({
                       />
                     )}
                   </div>
-                  <PositiveIntegerInput
-                    type="number"
-                    min={1}
-                    inputMode="numeric"
-                    value={row.contextWindow ?? ""}
-                    onChange={(event) =>
-                      handleUpdateCatalogRow(index, {
-                        contextWindow: event.target.value,
-                      })
-                    }
-                    placeholder={t("codexConfig.contextWindowPlaceholder", {
-                      defaultValue: "例如: 128000",
-                    })}
-                    aria-label={t("codexConfig.catalogColumnContext", {
-                      defaultValue: "上下文窗口",
-                    })}
-                  />
+                  <div className="space-y-1">
+                    <PositiveIntegerInput
+                      type="number"
+                      min={1}
+                      inputMode="numeric"
+                      value={row.contextWindow ?? ""}
+                      onChange={(event) =>
+                        handleUpdateCatalogRow(index, {
+                          contextWindow: event.target.value,
+                        })
+                      }
+                      placeholder={t("codexConfig.contextWindowPlaceholder", {
+                        defaultValue: "例如: 128000",
+                      })}
+                      aria-label={t("codexConfig.catalogColumnContext", {
+                        defaultValue: "上下文窗口",
+                      })}
+                    />
+                    <TokenPresetChips
+                      presets={CONTEXT_WINDOW_PRESETS}
+                      value={row.contextWindow}
+                      ariaLabel={t("codexConfig.catalogColumnContext", {
+                        defaultValue: "上下文窗口",
+                      })}
+                      onSelect={(value) =>
+                        handleUpdateCatalogRow(index, {
+                          contextWindow: value,
+                        })
+                      }
+                    />
+                  </div>
                   <ReasoningLevelsEditor
                     levels={row.reasoningLevels}
                     defaultLevel={row.defaultReasoningLevel}

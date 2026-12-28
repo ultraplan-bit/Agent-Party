@@ -74,8 +74,15 @@ describe("official Codex supplier model catalog", () => {
 
     expect(screen.getByLabelText("菜单显示名")).toHaveValue("GPT 6.1 Sol");
     expect(screen.getByLabelText("实际请求模型")).toHaveValue("gpt-6.1-sol");
-    expect(screen.getByLabelText("上下文窗口")).toHaveValue(272000);
+    expect(screen.getByRole("spinbutton", { name: "上下文窗口" })).toHaveValue(
+      272000,
+    );
     expect(screen.getByText("low → ultra")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "256K" }));
+    expect(screen.getByRole("spinbutton", { name: "上下文窗口" })).toHaveValue(
+      262144,
+    );
 
     fireEvent.change(screen.getByLabelText("菜单显示名"), {
       target: { value: "Sol 6.1" },
@@ -137,7 +144,11 @@ describe("official Codex supplier model catalog", () => {
     expect(screen.getByLabelText("菜单显示名")).toHaveValue("gpt-6.3-astra");
     expect(screen.getByLabelText("实际请求模型")).toHaveValue("gpt-6.3-astra");
     expect(
-      (screen.getByLabelText("上下文窗口") as HTMLInputElement).value,
+      (
+        screen.getByRole("spinbutton", {
+          name: "上下文窗口",
+        }) as HTMLInputElement
+      ).value,
     ).toBe("");
     expect(screen.getByText("Not set")).toBeInTheDocument();
   });
