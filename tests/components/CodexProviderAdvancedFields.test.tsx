@@ -76,6 +76,28 @@ describe("Codex provider advanced fields", () => {
     ).toBe("OpenAI");
   });
 
+  it("shows field-specific help for Codex provider request options", () => {
+    render(
+      <CodexProviderAdvancedFields
+        configText={`model_provider = "custom"\n\n[model_providers.custom]\n`}
+        onConfigChange={() => {}}
+      />,
+    );
+    fireEvent.click(getProviderOptionsTrigger(false));
+
+    for (const label of [
+      "name",
+      "wire_api",
+      "env_key",
+      "requires_openai_auth",
+      "request_max_retries",
+    ]) {
+      expect(screen.getByRole("button", { name: label })).toHaveAttribute(
+        "aria-describedby",
+      );
+    }
+  });
+
   it("does not show provider request options for the built-in OpenAI route", () => {
     render(
       <CodexProviderAdvancedFields

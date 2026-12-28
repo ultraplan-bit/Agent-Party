@@ -168,17 +168,19 @@ describe("ClaudeFormFields", () => {
       isCopilotPreset: false,
       usesOAuth: false,
       category: "third_party",
-      variant: "classic",
+      variant: "models",
       shouldShowApiKey: true,
       apiKey: "test-key",
       baseUrl: "https://example.com/v1",
     });
 
     expect(
-      screen.getByRole("button", {
-        name: "providerForm.advancedOptionsHelpTitle",
-      }),
-    ).toHaveAttribute("aria-describedby");
+      screen
+        .getAllByRole("button", {
+          name: "providerForm.modelMappingLabel",
+        })
+        .some((button) => button.hasAttribute("aria-describedby")),
+    ).toBe(true);
   });
 
   it.each(["classic", "stack"] as const)(

@@ -52,6 +52,38 @@ export function CodexProviderAdvancedFields({
     defaultValue:
       "These fields are stored in the selected model_providers entry and follow this provider card. Empty values are omitted.",
   });
+  const fieldHint = (field: CodexProviderConfigField) => {
+    switch (field) {
+      case "name":
+        return t("codexConfig.providerFieldNameHint");
+      case "wire_api":
+        return t("codexConfig.providerFieldWireApiHint");
+      case "env_key":
+        return t("codexConfig.providerFieldEnvKeyHint");
+      case "requires_openai_auth":
+        return t("codexConfig.providerFieldRequiresAuthHint");
+      case "supports_websockets":
+        return t("codexConfig.providerFieldWebsocketsHint");
+      case "supports_standalone_web_search":
+        return t("codexConfig.providerFieldStandaloneSearchHint");
+      case "request_max_retries":
+        return t("codexConfig.providerFieldRequestRetriesHint");
+      case "stream_max_retries":
+        return t("codexConfig.providerFieldStreamRetriesHint");
+      case "stream_idle_timeout_ms":
+        return t("codexConfig.providerFieldStreamTimeoutHint");
+      case "env_http_headers":
+      case "http_headers":
+      case "query_params":
+        return "";
+    }
+  };
+  const renderFieldLabel = (field: CodexProviderConfigField, id?: string) => (
+    <div className="flex items-center gap-1">
+      <Label htmlFor={id}>{field}</Label>
+      <HelpTip title={field}>{fieldHint(field)}</HelpTip>
+    </div>
+  );
   const providerSection = getCodexCustomProviderSectionName(configText);
   const fields = useMemo(
     () => readCodexProviderConfigFields(configText),
@@ -237,7 +269,7 @@ export function CodexProviderAdvancedFields({
       <CollapsibleContent className="space-y-3 pt-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="codex-provider-native-name">name</Label>
+            {renderFieldLabel("name", "codex-provider-native-name")}
             <Input
               id="codex-provider-native-name"
               value={fields.name ?? ""}
@@ -247,13 +279,13 @@ export function CodexProviderAdvancedFields({
             />
           </div>
           <div className="space-y-2">
-            <Label>{"wire_api"}</Label>
+            {renderFieldLabel("wire_api")}
             {renderOptionalSelect("wire_api", fields.wire_api, [
               { value: "responses", label: "responses" },
             ])}
           </div>
           <div className="space-y-2">
-            <Label htmlFor="codex-provider-env-key">env_key</Label>
+            {renderFieldLabel("env_key", "codex-provider-env-key")}
             <Input
               id="codex-provider-env-key"
               value={fields.env_key ?? ""}
@@ -271,7 +303,7 @@ export function CodexProviderAdvancedFields({
             ] as const
           ).map((field) => (
             <div key={field} className="space-y-2">
-              <Label>{field}</Label>
+              {renderFieldLabel(field)}
               {renderBoolean(field)}
             </div>
           ))}
@@ -283,7 +315,7 @@ export function CodexProviderAdvancedFields({
             ] as const
           ).map((field) => (
             <div key={field} className="space-y-2">
-              <Label htmlFor={`codex-provider-${field}`}>{field}</Label>
+              {renderFieldLabel(field, `codex-provider-${field}`)}
               {renderNumber(field)}
             </div>
           ))}

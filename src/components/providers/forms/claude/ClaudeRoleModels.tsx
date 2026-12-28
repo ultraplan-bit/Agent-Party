@@ -268,8 +268,7 @@ export function ClaudeRoleModels({
     const nextModelBase = stripClaudeOneMMarker(value).trim();
     const displayName = row.displayName?.trim() ?? "";
     const shouldSyncDisplayName =
-      !useNativeDisplayNames &&
-      (!displayName || displayName === oldModelBase);
+      !useNativeDisplayNames && (!displayName || displayName === oldModelBase);
     onModelChange(row.modelField, value);
     if (row.displayNameField && shouldSyncDisplayName) {
       onModelChange(row.displayNameField, nextModelBase);
@@ -476,20 +475,41 @@ export function ClaudeRoleModels({
                   defaultValue: "模型角色",
                 })}
               </span>
-              <span>
+              <span className="flex items-center gap-1">
                 {t("providerForm.modelDisplayNameLabel", {
                   defaultValue: "显示名称",
                 })}
+                <HelpTip
+                  title={t("providerForm.modelDisplayNameLabel", {
+                    defaultValue: "显示名称",
+                  })}
+                >
+                  {t("providerForm.modelDisplayNameHint")}
+                </HelpTip>
               </span>
-              <span>
+              <span className="flex items-center gap-1">
                 {t("providerForm.requestModelLabel", {
                   defaultValue: "实际请求模型",
                 })}
+                <HelpTip
+                  title={t("providerForm.requestModelLabel", {
+                    defaultValue: "实际请求模型",
+                  })}
+                >
+                  {t("providerForm.requestModelHint")}
+                </HelpTip>
               </span>
-              <span>
+              <span className="flex items-center gap-1">
                 {t("providerForm.modelOneMHeader", {
                   defaultValue: "声明支持 1M",
                 })}
+                <HelpTip
+                  title={t("providerForm.modelOneMHeader", {
+                    defaultValue: "声明支持 1M",
+                  })}
+                >
+                  {t("providerForm.modelOneMHint")}
+                </HelpTip>
               </span>
             </div>
 

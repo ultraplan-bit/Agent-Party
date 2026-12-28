@@ -50,20 +50,41 @@ describe("Gemini CLI native fields", () => {
     }
     const view = render(<Harness />);
 
+    expect(
+      screen.getByRole("button", { name: "security.auth.selectedType" }),
+    ).toHaveAttribute("aria-describedby");
+    expect(
+      screen.getByRole("button", { name: "GOOGLE_CLOUD_PROJECT" }),
+    ).toHaveAttribute("aria-describedby");
+
     fireEvent.click(
       screen.getByRole("combobox", { name: "security.auth.selectedType" }),
     );
     fireEvent.click(screen.getByRole("option", { name: "vertex-ai" }));
-    fireEvent.change(screen.getByLabelText("GOOGLE_CLOUD_PROJECT"), {
-      target: { value: "example-project" },
-    });
-    fireEvent.change(screen.getByLabelText("GOOGLE_CLOUD_LOCATION"), {
-      target: { value: "us-central1" },
-    });
-    fireEvent.change(screen.getByLabelText("GOOGLE_APPLICATION_CREDENTIALS"), {
-      target: { value: "/credentials/account.json" },
-    });
+    fireEvent.change(
+      screen.getByLabelText("GOOGLE_CLOUD_PROJECT", { selector: "input" }),
+      { target: { value: "example-project" } },
+    );
+    fireEvent.change(
+      screen.getByLabelText("GOOGLE_CLOUD_LOCATION", { selector: "input" }),
+      { target: { value: "us-central1" } },
+    );
+    fireEvent.change(
+      screen.getByLabelText("GOOGLE_APPLICATION_CREDENTIALS", {
+        selector: "input",
+      }),
+      { target: { value: "/credentials/account.json" } },
+    );
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(screen.getByRole("button", { name: "alias" })).toHaveAttribute(
+      "aria-describedby",
+    );
+    expect(screen.getByRole("button", { name: "extends" })).toHaveAttribute(
+      "aria-describedby",
+    );
+    expect(
+      screen.getByRole("button", { name: "modelConfig.model" }),
+    ).toHaveAttribute("aria-describedby");
     fireEvent.change(document.getElementById("gemini-alias-extends-0")!, {
       target: { value: "chat-base" },
     });

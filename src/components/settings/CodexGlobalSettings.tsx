@@ -122,7 +122,13 @@ export function CodexGlobalSettingsPanel({
         </p>
       )}
       <div className="divide-y divide-border/80 overflow-hidden rounded-panel border border-border/80">
-        <SettingsRow label={t("settings.codexGlobal.approvalPolicy")}>
+        <SettingsRow
+          label={t("settings.codexGlobal.approvalPolicy")}
+          help={{
+            title: t("settings.codexGlobal.approvalPolicy"),
+            body: t("settings.codexGlobal.approvalPolicyHelp"),
+          }}
+        >
           <Select
             value={approvalValue}
             disabled={saving || Boolean(settings.approvalPolicyRawToml)}
@@ -162,7 +168,13 @@ export function CodexGlobalSettingsPanel({
             </SelectContent>
           </Select>
         </SettingsRow>
-        <SettingsRow label={t("settings.codexGlobal.sandboxMode")}>
+        <SettingsRow
+          label={t("settings.codexGlobal.sandboxMode")}
+          help={{
+            title: t("settings.codexGlobal.sandboxMode"),
+            body: t("settings.codexGlobal.sandboxModeHelp"),
+          }}
+        >
           <Select
             value={sandboxValue}
             disabled={saving}
@@ -198,7 +210,13 @@ export function CodexGlobalSettingsPanel({
             </SelectContent>
           </Select>
         </SettingsRow>
-        <SettingsRow label={t("settings.codexGlobal.personality")}>
+        <SettingsRow
+          label={t("settings.codexGlobal.personality")}
+          help={{
+            title: t("settings.codexGlobal.personality"),
+            body: t("settings.codexGlobal.personalityHelp"),
+          }}
+        >
           <Select
             value={personalityValue}
             disabled={saving}
@@ -236,7 +254,13 @@ export function CodexGlobalSettingsPanel({
             </SelectContent>
           </Select>
         </SettingsRow>
-        <SettingsRow label={t("settings.codexGlobal.serviceTier")}>
+        <SettingsRow
+          label={t("settings.codexGlobal.serviceTier")}
+          help={{
+            title: t("settings.codexGlobal.serviceTier"),
+            body: t("settings.codexGlobal.serviceTierHelp"),
+          }}
+        >
           <Select
             value={serviceTierValue}
             disabled={saving}
@@ -274,7 +298,13 @@ export function CodexGlobalSettingsPanel({
             </SelectContent>
           </Select>
         </SettingsRow>
-        <SettingsRow label={t("settings.codexGlobal.agentsEnabled")}>
+        <SettingsRow
+          label={t("settings.codexGlobal.agentsEnabled")}
+          help={{
+            title: t("settings.codexGlobal.agentsEnabled"),
+            body: t("settings.codexGlobal.agentsEnabledHelp"),
+          }}
+        >
           <Select
             value={agentsEnabledValue}
             disabled={saving}
@@ -303,7 +333,13 @@ export function CodexGlobalSettingsPanel({
             </SelectContent>
           </Select>
         </SettingsRow>
-        <SettingsRow label={t("settings.codexGlobal.maxConcurrentThreads")}>
+        <SettingsRow
+          label={t("settings.codexGlobal.maxConcurrentThreads")}
+          help={{
+            title: t("settings.codexGlobal.maxConcurrentThreads"),
+            body: t("settings.codexGlobal.maxConcurrentThreadsHelp"),
+          }}
+        >
           <Input
             aria-label={t("settings.codexGlobal.maxConcurrentThreads")}
             type="number"
@@ -348,7 +384,14 @@ export function CodexGlobalSettingsPanel({
           />
         </SettingsRow>
         {knownFeatures.map(([key, enabled]) => (
-          <SettingsRow key={key} label={`[features] ${key}`}>
+          <SettingsRow
+            key={key}
+            label={`[features] ${key}`}
+            help={{
+              title: t("settings.codexGlobal.featureFlagTitle", { key }),
+              body: t("settings.codexGlobal.featureFlagHelp", { key }),
+            }}
+          >
             <Switch
               aria-label={key}
               checked={enabled}
@@ -361,7 +404,13 @@ export function CodexGlobalSettingsPanel({
             />
           </SettingsRow>
         ))}
-        <SettingsRow label={t("settings.codexGlobal.addFeature")}>
+        <SettingsRow
+          label={t("settings.codexGlobal.addFeature")}
+          help={{
+            title: t("settings.codexGlobal.addFeature"),
+            body: t("settings.codexGlobal.addFeatureHelp"),
+          }}
+        >
           <div className="flex w-full gap-2">
             <Input
               aria-label={t("settings.codexGlobal.featureKey")}

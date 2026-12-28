@@ -44,6 +44,20 @@ describe("CodexGlobalSettingsPanel", () => {
     render(<CodexGlobalSettingsPanel codexConfigDir="/home/user/.codex" />);
 
     const feature = await screen.findByRole("switch", { name: "test_feature" });
+    for (const name of [
+      "settings.codexGlobal.approvalPolicy",
+      "settings.codexGlobal.sandboxMode",
+      "settings.codexGlobal.personality",
+      "settings.codexGlobal.serviceTier",
+      "settings.codexGlobal.agentsEnabled",
+      "settings.codexGlobal.maxConcurrentThreads",
+      "settings.codexGlobal.featureFlagTitle",
+    ]) {
+      expect(screen.getByRole("button", { name })).toHaveAttribute(
+        "aria-describedby",
+      );
+    }
+
     expect(feature).toHaveAttribute("aria-checked", "true");
     expect(
       screen.queryByRole("switch", { name: "local_thread_store_compression" }),
@@ -84,6 +98,9 @@ describe("CodexGlobalSettingsPanel", () => {
     await screen.findByRole("combobox", {
       name: "settings.codexGlobal.approvalPolicy",
     });
+    expect(
+      screen.getByRole("button", { name: "settings.codexGlobal.addFeature" }),
+    ).toHaveAttribute("aria-describedby");
 
     fireEvent.change(
       screen.getByRole("textbox", { name: "settings.codexGlobal.featureKey" }),

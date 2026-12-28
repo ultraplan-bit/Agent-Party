@@ -234,6 +234,16 @@ export function GeminiCliNativeFields({
     defaultValue:
       "Optional named model configurations from modelConfigs.customAliases. Other model settings remain available in the advanced JSON editor.",
   });
+  const nativeEnvHints = {
+    GOOGLE_CLOUD_PROJECT: t("geminiConfig.nativeFieldHints.cloudProject"),
+    GOOGLE_CLOUD_PROJECT_ID: t("geminiConfig.nativeFieldHints.cloudProjectId"),
+    GOOGLE_CLOUD_LOCATION: t("geminiConfig.nativeFieldHints.cloudLocation"),
+    GOOGLE_GENAI_USE_VERTEXAI: t("geminiConfig.nativeFieldHints.useVertexAi"),
+    GOOGLE_APPLICATION_CREDENTIALS: t(
+      "geminiConfig.nativeFieldHints.applicationCredentials",
+    ),
+    GOOGLE_API_KEY: t("geminiConfig.nativeFieldHints.apiKey"),
+  };
   const updateEnv = (key: string, value: string) =>
     onEnvChange(setEnvValue(envValue, key, value));
   const updateAuth = (value: string) => {
@@ -321,7 +331,14 @@ export function GeminiCliNativeFields({
       )}
 
       <div className="space-y-2">
-        <Label htmlFor="gemini-cli-auth-type">security.auth.selectedType</Label>
+        <div className="flex items-center gap-1">
+          <Label htmlFor="gemini-cli-auth-type">
+            security.auth.selectedType
+          </Label>
+          <HelpTip title="security.auth.selectedType">
+            {t("geminiConfig.nativeFieldHints.authType")}
+          </HelpTip>
+        </div>
         {authSelectionFixed ? (
           <p className="text-sm text-fg-2">oauth-personal</p>
         ) : (
@@ -364,7 +381,10 @@ export function GeminiCliNativeFields({
           ] as const
         ).map((key) => (
           <div key={key} className="space-y-2">
-            <Label htmlFor={`gemini-native-${key}`}>{key}</Label>
+            <div className="flex items-center gap-1">
+              <Label htmlFor={`gemini-native-${key}`}>{key}</Label>
+              <HelpTip title={key}>{nativeEnvHints[key]}</HelpTip>
+            </div>
             <Input
               id={`gemini-native-${key}`}
               value={readEnvValue(envValue, key)}
@@ -417,9 +437,14 @@ export function GeminiCliNativeFields({
                   onCommit={(next) => renameAlias(alias.id, next)}
                 />
                 <div className="space-y-1">
-                  <Label htmlFor={`gemini-alias-extends-${index}`}>
-                    extends
-                  </Label>
+                  <div className="flex items-center gap-1">
+                    <Label htmlFor={`gemini-alias-extends-${index}`}>
+                      extends
+                    </Label>
+                    <HelpTip title="extends">
+                      {t("geminiConfig.nativeFieldHints.aliasExtends")}
+                    </HelpTip>
+                  </div>
                   <Input
                     id={`gemini-alias-extends-${index}`}
                     value={alias.extends ?? ""}
@@ -431,9 +456,14 @@ export function GeminiCliNativeFields({
                 </div>
                 <div className="flex items-end gap-2">
                   <div className="min-w-0 flex-1 space-y-1">
-                    <Label htmlFor={`gemini-alias-model-${index}`}>
-                      modelConfig.model
-                    </Label>
+                    <div className="flex items-center gap-1">
+                      <Label htmlFor={`gemini-alias-model-${index}`}>
+                        modelConfig.model
+                      </Label>
+                      <HelpTip title="modelConfig.model">
+                        {t("geminiConfig.nativeFieldHints.aliasModel")}
+                      </HelpTip>
+                    </div>
                     <Input
                       id={`gemini-alias-model-${index}`}
                       value={alias.model ?? ""}
@@ -468,11 +498,17 @@ function AliasIdInput({
   id: string;
   onCommit: (next: string) => void;
 }) {
+  const { t } = useTranslation();
   const [value, setValue] = useState(id);
   useEffect(() => setValue(id), [id]);
   return (
     <div className="space-y-1">
-      <Label htmlFor={`gemini-alias-id-${id}`}>alias</Label>
+      <div className="flex items-center gap-1">
+        <Label htmlFor={`gemini-alias-id-${id}`}>alias</Label>
+        <HelpTip title="alias">
+          {t("geminiConfig.nativeFieldHints.aliasId")}
+        </HelpTip>
+      </div>
       <Input
         id={`gemini-alias-id-${id}`}
         value={value}
