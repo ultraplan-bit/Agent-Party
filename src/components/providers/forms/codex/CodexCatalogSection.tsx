@@ -152,7 +152,7 @@ export function CodexCatalogSection({
             >
               {t("codexConfig.modelListDefaultHelp", {
                 defaultValue:
-                  "这些模型会出现在 Codex 的 /model 里，第一行是默认模型。名字是官方 GPT 模型的行按官方条目生成，行里的显示名、窗口和思考等级不生效。",
+                  "这些模型会出现在 Codex 的 /model 里，第一行是默认模型。每行的显示名、上下文窗口和思考等级都会应用；匹配官方模型时会保留 Codex 提供的其他能力信息。",
               })}
             </HelpTip>
           </div>

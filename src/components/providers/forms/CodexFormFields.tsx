@@ -38,9 +38,7 @@ export { formatReasoningLevelsLabel } from "./codex/ReasoningLevelsEditor";
 
 export function CodexFormFields(props: CodexFormFieldsProps) {
   const { t } = useTranslation();
-  const advancedOptionsHelpTitle = t(
-    "providerForm.advancedOptionsHelpTitle",
-  );
+  const advancedOptionsHelpTitle = t("providerForm.advancedOptionsHelpTitle");
   const advancedOptionsHint = t("providerForm.advancedOptionsHint");
   const fields = codexFieldValues(props);
   const {
@@ -66,10 +64,9 @@ export function CodexFormFields(props: CodexFormFieldsProps) {
   const isAnthropicFormat = effectiveApiFormat === "anthropic";
 
   const canEditCatalog = Boolean(onCatalogModelsChange);
-  // 有模型列表的卡（两种布局）：列表第一行就是默认模型，没有单独的默认模型框；列表为空时
-  // 直连布局才显示默认模型框。Grok Build 没有列表，官方卡不显示列表。
-  const firstRowIsDefault =
-    canEditCatalog && (category !== "official" || variant === "models");
+  // 可编辑模型目录时，列表第一行就是默认模型；列表为空时显示单独的默认模型框。
+  // Grok Build 不提供 Codex 模型目录。
+  const firstRowIsDefault = canEditCatalog;
 
   const [advancedExpanded, setAdvancedExpanded] = useState(false);
   const [stackAdvancedExpanded, setStackAdvancedExpanded] = useState(false);

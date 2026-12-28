@@ -53,7 +53,7 @@ export function CodexDefaultModelField({
     : t("providerForm.fetchModels");
   const isGrokBuild = appId === "grokbuild";
   return (
-    (category !== "official" || variant === "models") &&
+    (category !== "official" || variant === "models" || canEditCatalog) &&
     onModelChange &&
     (!firstRowIsDefault || catalogRows.length === 0) && (
       <div className="space-y-1.5">
