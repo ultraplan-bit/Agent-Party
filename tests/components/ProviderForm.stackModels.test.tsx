@@ -248,9 +248,10 @@ describe("ProviderForm Stack layout (Claude Code)", () => {
     expect(settings.env.ANTHROPIC_MODEL).toBe("m-a");
   });
 
-  it("供应商模型覆盖放在费用倍率下方的原始配置区域", () => {
+  it("模型映射留在倍率下方，供应商覆盖放进原始配置并保存", async () => {
     settingsState.enableStackMode = false;
-    renderForm("claude", vi.fn(), { modeView: "direct" });
+    const onSubmit = vi.fn();
+    renderForm("claude", onSubmit, { modeView: "direct" });
 
     fireEvent.click(
       screen.getByRole("button", {
@@ -262,17 +263,30 @@ describe("ProviderForm Stack layout (Claude Code)", () => {
     const rawConfigToggle = screen.getByRole("button", {
       name: /providerForm\.rawConfigToggle/,
     });
+    const modelMapping = screen.getByText("providerForm.modelMappingLabel");
     expect(multiplier).not.toBeNull();
-    expect(screen.queryByText("providerForm.modelMappingLabel")).toBeNull();
     expect(
       multiplier!.compareDocumentPosition(rawConfigToggle) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    expect(
+      multiplier!.compareDocumentPosition(modelMapping) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      modelMapping.compareDocumentPosition(rawConfigToggle) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
     fireEvent.click(rawConfigToggle);
-    expect(screen.getByText("providerForm.modelMappingLabel")).toBeVisible();
-    expect(screen.getByDisplayValue("Model S")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("m-s")).toBeInTheDocument();
+    const thinkingSetting = document.getElementById(
+      "claude-provider-setting-alwaysthinkingenabled",
+    );
+    expect(thinkingSetting).toBeInstanceOf(HTMLSelectElement);
+    fireEvent.change(thinkingSetting!, { target: { value: "true" } });
+
+    const { settings } = await save(onSubmit);
+    expect(settings.alwaysThinkingEnabled).toBe(true);
   });
 
   it("聚合生效时从直连那格打开：用完整表单", () => {

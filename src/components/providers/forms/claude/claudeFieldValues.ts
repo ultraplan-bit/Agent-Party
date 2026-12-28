@@ -18,8 +18,6 @@ interface EndpointCandidate {
 }
 
 export interface ClaudeFormFieldsProps {
-  /** Supplier role-model overrides are hosted in ProviderConfigEditors' raw-config section. */
-  moveModelOverridesToRawConfig?: boolean;
   settingsConfigText?: string;
   onSettingsConfigTextChange?: (value: string) => void;
   providerId?: string;

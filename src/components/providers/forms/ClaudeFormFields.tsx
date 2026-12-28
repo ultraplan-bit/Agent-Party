@@ -59,7 +59,6 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
     onCompatToggleChange,
     settingsConfigText,
     onSettingsConfigTextChange,
-    moveModelOverridesToRawConfig,
   } = fields;
   const advancedOptionsHelpTitle = t(
     variant === "models"
@@ -198,7 +197,6 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
             {templateSection}
             {billingSection}
             {compatTogglesBlock}
-            {providerPreferencesBlock}
           </>
         )}
       </>
@@ -214,13 +212,12 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
         {templateSection}
         {endpointSection}
         {billingSection}
-        {compatTogglesBlock}
-        {providerPreferencesBlock}
-        {shouldShowModelSelector && !moveModelOverridesToRawConfig && (
+        {shouldShowModelSelector && (
           <div className="space-y-4 border-t border-border pt-4">
             <ClaudeRoleModels fields={fields} modelFetch={modelFetch} />
           </div>
         )}
+        {compatTogglesBlock}
         {speedTestModal}
       </>
     );
@@ -363,17 +360,13 @@ export function ClaudeFormFields(props: ClaudeFormFieldsProps) {
               (shouldShowApiKey || isCopilotPreset) &&
               authFieldSelect}
 
-            {(variant === "models" || !moveModelOverridesToRawConfig) && (
-              <ClaudeRoleModels fields={fields} modelFetch={modelFetch} />
-            )}
-
             {variant !== "models" && billingSection && (
               <div className="space-y-4 border-t border-border pt-4">
                 {billingSection}
               </div>
             )}
+            <ClaudeRoleModels fields={fields} modelFetch={modelFetch} />
             {variant !== "models" && compatTogglesBlock}
-            {variant !== "models" && providerPreferencesBlock}
           </CollapsibleContent>
         </Collapsible>
       )}

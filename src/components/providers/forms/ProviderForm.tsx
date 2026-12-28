@@ -775,29 +775,6 @@ function ProviderFormFull({
               form={form}
               appId={appId}
               category={category}
-              claudeProviderModelOverrides={{
-                providerId,
-                category,
-                apiKey: claudeEditor.apiKey,
-                baseUrl: claudeEditor.baseUrl,
-                apiFormat: metadata.localApiFormat,
-                apiKeyField: metadata.localApiKeyField,
-                isFullUrl: metadata.localIsFullUrl,
-                customUserAgent: metadata.customUserAgent,
-                localProxyHeadersOverride: metadata.localProxyHeadersOverride,
-                claudeModel: claudeEditor.claudeModel,
-                defaultHaikuModel: claudeEditor.defaultHaikuModel,
-                defaultHaikuModelName: claudeEditor.defaultHaikuModelName,
-                defaultSonnetModel: claudeEditor.defaultSonnetModel,
-                defaultSonnetModelName: claudeEditor.defaultSonnetModelName,
-                defaultOpusModel: claudeEditor.defaultOpusModel,
-                defaultOpusModelName: claudeEditor.defaultOpusModelName,
-                defaultFableModel: claudeEditor.defaultFableModel,
-                defaultFableModelName: claudeEditor.defaultFableModelName,
-                subagentModel: claudeEditor.subagentModel,
-                onModelChange: claudeEditor.handleModelChange,
-                directModeFormatNotice,
-              }}
               connectionsOnly={connectionsOnly}
               useStackLayout={useStackLayout}
               codexEditor={codexEditor}

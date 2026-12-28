@@ -149,17 +149,25 @@ describe("ClaudeFormFields", () => {
     expect(copilotApiMock.copilotGetModelsForAccount).not.toHaveBeenCalled();
   });
 
-  it("connections layout leaves provider model overrides for the raw config section", () => {
+  it("connections layout keeps model mapping below the billing multiplier", () => {
     renderCopilotForm({
       isCopilotPreset: false,
       usesOAuth: false,
       category: "third_party",
       variant: "connections",
       shouldShowModelSelector: true,
-      moveModelOverridesToRawConfig: true,
+      billingMultiplier: "2",
+      onBillingMultiplierChange: vi.fn(),
     });
 
-    expect(screen.queryByText(/providerForm\.modelMappingLabel/)).toBeNull();
+    const multiplier = document.getElementById("claude-billing-multiplier");
+    const modelInput = screen.getByDisplayValue("claude-sonnet");
+    expect(multiplier).not.toBeNull();
+    expect(
+      multiplier!.compareDocumentPosition(modelInput) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByText(/claudeSettings\.providerTitle/)).toBeNull();
   });
 
   it("exposes a help tip for Claude Code advanced provider options", () => {

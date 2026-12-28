@@ -10,13 +10,19 @@ import { CSS } from "@dnd-kit/utilities";
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { PositiveIntegerInput } from "../shared/PositiveIntegerInput";
 import { Check, GripVertical, Trash2 } from "lucide-react";
 import {
   CONTEXT_WINDOW_PRESETS,
   GptContextWindowHint,
   ModelDropdown,
-  TokenPresetChips,
 } from "../shared";
 import { type FetchedModel } from "@/lib/api/model-fetch";
 import { cn } from "@/lib/utils";
@@ -202,18 +208,48 @@ export function CodexCatalogRows({
                         defaultValue: "上下文窗口",
                       })}
                     />
-                    <TokenPresetChips
-                      presets={CONTEXT_WINDOW_PRESETS}
-                      value={row.contextWindow}
-                      ariaLabel={t("codexConfig.catalogColumnContext", {
-                        defaultValue: "上下文窗口",
-                      })}
-                      onSelect={(value) =>
+                    <Select
+                      value={(() => {
+                        const current = Number(row.contextWindow);
+                        const matchingPreset = CONTEXT_WINDOW_PRESETS.find(
+                          (preset) =>
+                            preset.value === current ||
+                            Boolean(preset.matches?.includes(current)),
+                        );
+                        return matchingPreset
+                          ? String(matchingPreset.value)
+                          : "";
+                      })()}
+                      onValueChange={(value) =>
                         handleUpdateCatalogRow(index, {
                           contextWindow: value,
                         })
                       }
-                    />
+                    >
+                      <SelectTrigger
+                        size="sm"
+                        className="w-full"
+                        aria-label={t("codexConfig.contextWindowPreset", {
+                          defaultValue: "上下文窗口预设",
+                        })}
+                      >
+                        <SelectValue
+                          placeholder={t("codexConfig.contextWindowPreset", {
+                            defaultValue: "选择预设",
+                          })}
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {CONTEXT_WINDOW_PRESETS.map((preset) => (
+                          <SelectItem
+                            key={preset.label}
+                            value={String(preset.value)}
+                          >
+                            {preset.label} · {preset.value.toLocaleString()}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <ReasoningLevelsEditor
                     levels={row.reasoningLevels}

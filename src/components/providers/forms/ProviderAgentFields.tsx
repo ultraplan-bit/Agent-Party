@@ -414,7 +414,6 @@ export function ProviderAgentFields({
       {" "}
       {appId === "claude" && (
         <ClaudeFormFields
-          moveModelOverridesToRawConfig
           inlineDetailsOpen={inlineDetailsOpen}
           providerId={providerId}
           shouldShowApiKey={

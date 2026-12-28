@@ -10,10 +10,7 @@ import { CommonConfigEditor } from "./CommonConfigEditor";
 import { ConnectionConfigEditor } from "./ConnectionConfigEditor";
 import GeminiConfigEditor from "./GeminiConfigEditor";
 import { GeminiCliNativeFields } from "./gemini/GeminiCliNativeFields";
-import {
-  ClaudeProviderModelOverrides,
-  type ClaudeProviderModelOverridesProps,
-} from "./claude/ClaudeProviderModelOverrides";
+import { ClaudeSettingsControls } from "./ClaudeSettingsControls";
 import JsonEditor from "@/components/JsonEditor";
 import { Label } from "@/components/ui/label";
 import { RawConfigCollapsible } from "./shared";
@@ -50,7 +47,6 @@ function ConnectionConfigEditorWithName({
 interface Props extends Pick<ProviderFormProps, "appId" | "inactiveFields"> {
   form: UseFormReturn<ProviderFormData>;
   category: ProviderCategory | undefined;
-  claudeProviderModelOverrides?: ClaudeProviderModelOverridesProps;
   connectionsOnly: boolean;
   useStackLayout: boolean;
   codexEditor: Pick<
@@ -86,7 +82,6 @@ export function ProviderConfigEditors({
   form,
   appId,
   category,
-  claudeProviderModelOverrides,
   connectionsOnly,
   useStackLayout,
   codexEditor,
@@ -101,6 +96,8 @@ export function ProviderConfigEditors({
   openclawForm,
 }: Props) {
   const { t } = useTranslation();
+  const watchedSettingsConfig =
+    useWatch({ control: form.control, name: "settingsConfig" }) || "{}";
   const {
     codexAuth,
     codexConfig,
@@ -128,6 +125,13 @@ export function ProviderConfigEditors({
       )}
     />
   );
+  const claudeProviderSettings =
+    appId === "claude" && category !== "official" ? (
+      <ClaudeProviderSettingsEditor
+        settingsConfigText={watchedSettingsConfig}
+        onChange={handleSettingsConfigChange}
+      />
+    ) : null;
 
   return (
     <>
@@ -140,15 +144,7 @@ export function ProviderConfigEditors({
           <RawConfigCollapsible
             fileLabel={appId === "codex" ? "config.toml" : "settings.json"}
           >
-            {appId === "claude" &&
-              category !== "official" &&
-              claudeProviderModelOverrides && (
-                <div className="space-y-4 border-b border-border pb-4">
-                  <ClaudeProviderModelOverrides
-                    {...claudeProviderModelOverrides}
-                  />
-                </div>
-              )}
+            {appId === "claude" && claudeProviderSettings}
             <ConnectionConfigEditorWithName
               control={form.control}
               app={appId}
@@ -159,7 +155,7 @@ export function ProviderConfigEditors({
                       auth: JSON.parse(codexAuth || "{}"),
                       config: codexConfig,
                     }
-                  : JSON.parse(form.getValues("settingsConfig") || "{}")
+                  : JSON.parse(watchedSettingsConfig)
               }
               onChange={(settings) => {
                 if (appId === "codex") {
@@ -326,17 +322,9 @@ export function ProviderConfigEditors({
       ) : (
         <>
           <RawConfigCollapsible fileLabel="settings.json">
-            {appId === "claude" &&
-              category !== "official" &&
-              claudeProviderModelOverrides && (
-                <div className="space-y-4 border-b border-border pb-4">
-                  <ClaudeProviderModelOverrides
-                    {...claudeProviderModelOverrides}
-                  />
-                </div>
-              )}
+            {claudeProviderSettings}
             <CommonConfigEditor
-              value={form.getValues("settingsConfig")}
+              value={watchedSettingsConfig}
               onChange={handleSettingsConfigChange}
               inactiveFields={inactiveFields}
             />
@@ -345,5 +333,45 @@ export function ProviderConfigEditors({
         </>
       )}
     </>
+  );
+}
+
+function ClaudeProviderSettingsEditor({
+  settingsConfigText,
+  onChange,
+}: {
+  settingsConfigText: string;
+  onChange: (value: string) => void;
+}) {
+  const { t } = useTranslation();
+  let settingsConfig: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(settingsConfigText);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      settingsConfig = parsed as Record<string, unknown>;
+    }
+  } catch {
+    // Keep settings controls usable while the raw JSON editor contains invalid text.
+  }
+
+  return (
+    <section className="space-y-2 border-b border-border pb-4">
+      <div className="text-caption font-medium text-fg-2">
+        {t("claudeSettings.providerTitle", {
+          defaultValue: "供应商行为设置",
+        })}
+      </div>
+      <p className="text-xs leading-relaxed text-fg-2">
+        {t("claudeSettings.providerHint", {
+          defaultValue:
+            "保存到这张供应商卡。供应商启用时覆盖用户级默认，项目配置仍按 Claude Code 优先级生效。",
+        })}
+      </p>
+      <ClaudeSettingsControls
+        scope="provider"
+        value={settingsConfig}
+        onChange={(next) => onChange(JSON.stringify(next, null, 2))}
+      />
+    </section>
   );
 }

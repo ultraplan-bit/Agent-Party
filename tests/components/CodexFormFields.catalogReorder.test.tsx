@@ -105,6 +105,7 @@ describe("reorderCatalogRows", () => {
 
 describe("Codex model list drag handles", () => {
   beforeEach(() => {
+    vi.stubGlobal("PointerEvent", MouseEvent);
     // jsdom 没有布局：按在父元素里的位置给每个元素一个竖排的矩形，键盘拖动才找得到下一行。
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
       function (this: Element) {
@@ -128,6 +129,7 @@ describe("Codex model list drag handles", () => {
   });
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("hides the handle while there is only one row", () => {
@@ -168,6 +170,34 @@ describe("Codex model list drag handles", () => {
       );
     },
   );
+
+  it("context-window presets are a dropdown and manual input remains editable", async () => {
+    const props = makeProps({
+      catalogModels: [{ model: "model-1", contextWindow: "12345" }],
+    });
+    render(<Harness {...props} />);
+
+    const preset = screen.getByRole("combobox", {
+      name: /codexConfig\.contextWindowPreset|上下文窗口预设/,
+    });
+    fireEvent.keyDown(preset, { key: "ArrowDown", code: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: /128K/ }));
+    await waitFor(() =>
+      expect(props.onCatalogModelsChange).toHaveBeenLastCalledWith([
+        expect.objectContaining({ model: "model-1", contextWindow: "128000" }),
+      ]),
+    );
+
+    const contextInput = screen.getByRole("spinbutton", {
+      name: /codexConfig\.catalogColumnContext|上下文窗口/,
+    });
+    fireEvent.change(contextInput, { target: { value: "222222" } });
+    await waitFor(() =>
+      expect(props.onCatalogModelsChange).toHaveBeenLastCalledWith([
+        expect.objectContaining({ model: "model-1", contextWindow: "222222" }),
+      ]),
+    );
+  });
 
   it("moves a row to the top with the keyboard and makes it the default", async () => {
     const props = makeProps({
