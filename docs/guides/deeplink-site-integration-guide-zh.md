@@ -565,7 +565,7 @@ app.post("/api/agentparty-link", requireLogin, (req, res) => {
 <button type="button" onclick="importToAgentParty('codex')">导入到 Codex</button>
 <p class="hint">
   浏览器会先询问是否打开 Agent Party，请选「打开」。点了没有任何反应？可能还没安装，
-  先<a href="https://github.com/ultraplan-bit/cc-switch" target="_blank" rel="noopener">获取 Agent Party 源码</a>，装好后再点一次。
+  先<a href="https://github.com/ultraplan-bit/Agent-Party" target="_blank" rel="noopener">获取 Agent Party 源码</a>，装好后再点一次。
 </p>
 
 <script>

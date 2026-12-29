@@ -126,5 +126,5 @@
 
 Feel free to submit Issues or PRs to improve the documentation:
 
-- [GitHub Issues](https://github.com/ultraplan-bit/cc-switch/issues)
-- [GitHub Repository](https://github.com/ultraplan-bit/cc-switch)
+- [GitHub Issues](https://github.com/ultraplan-bit/Agent-Party/issues)
+- [GitHub Repository](https://github.com/ultraplan-bit/Agent-Party)

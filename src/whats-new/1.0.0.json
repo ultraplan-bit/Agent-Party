@@ -1,0 +1,26 @@
+{
+  "version": "1.0.0",
+  "items": [
+    {
+      "type": "new",
+      "zh": "Codex 可浏览官方模型并设置上下文窗口",
+      "zh-TW": "Codex 可瀏覽官方模型並設定上下文視窗",
+      "en": "Browse Codex models and set context-window presets",
+      "ja": "Codex のモデル一覧とコンテキスト設定を利用できます"
+    },
+    {
+      "type": "improve",
+      "zh": "供应商设置更清晰，模型选择会保留",
+      "zh-TW": "供應商設定更清楚，模型選擇會保留",
+      "en": "Provider settings are clearer, and fetched models persist",
+      "ja": "プロバイダー設定を整理し、取得したモデルを保持します"
+    },
+    {
+      "type": "fix",
+      "zh": "提升 CPA 插件安装与复用的可靠性",
+      "zh-TW": "提升 CPA 外掛安裝與重用的可靠性",
+      "en": "CPA plugin installation and provider reuse are more reliable",
+      "ja": "CPA プラグインの導入とプロバイダー再利用を改善しました"
+    }
+  ]
+}

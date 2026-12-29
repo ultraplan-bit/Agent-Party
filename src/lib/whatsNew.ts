@@ -93,7 +93,7 @@ export function changelogUrl(
   language: WhatsNewLanguage,
   version?: string,
 ): string {
-  const base = "https://github.com/ultraplan-bit/cc-switch/blob/main";
+  const base = "https://github.com/ultraplan-bit/Agent-Party/blob/main";
   const suffix =
     language === "zh" || language === "zh-TW"
       ? "-zh"

@@ -1,6 +1,6 @@
 # 上游审阅记录
 
-当前产品名为 Agent Party，独立维护者为 ultraplan-bit。仓库网址暂未改名；下文保留真实来源链接与提交位置。本文中的产品标识符已统一为当前名称，历史原文以对应提交为准。
+当前产品名为 Agent Party，独立维护者为 ultraplan-bit，项目仓库位于 https://github.com/ultraplan-bit/Agent-Party。下文保留真实来源链接与提交位置。本文中的产品标识符已统一为当前名称，历史原文以对应提交为准。
 
 ## 2026-12-23：安全依赖、MCP/Skills、Model Fetch、会话与跨平台修复已吸收
 

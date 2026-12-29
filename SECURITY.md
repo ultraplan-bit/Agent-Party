@@ -97,9 +97,9 @@ Inputs that genuinely cross a trust boundary:
 
 **请不要通过公开的 GitHub Issue 报告安全漏洞。**
 
-Instead, please report them through [GitHub Security Advisories](https://github.com/ultraplan-bit/cc-switch/security/advisories/new).
+Instead, please report them through [GitHub Security Advisories](https://github.com/ultraplan-bit/Agent-Party/security/advisories/new).
 
-请通过 [GitHub 安全公告](https://github.com/ultraplan-bit/cc-switch/security/advisories/new) 进行报告。
+请通过 [GitHub 安全公告](https://github.com/ultraplan-bit/Agent-Party/security/advisories/new) 进行报告。
 
 When reporting, please include:
 
@@ -148,6 +148,6 @@ Severity is scored with CVSS (v3.1 or v4.0), and the vector will reflect any req
 
 ## Security Updates / 安全更新
 
-Security fixes are applied to this project’s current `main` source. Future release announcements, when available, will be published on the [project Releases page](https://github.com/ultraplan-bit/cc-switch/releases).
+Security fixes are applied to this project’s current `main` source. Future release announcements, when available, will be published on the [project Releases page](https://github.com/ultraplan-bit/Agent-Party/releases).
 
-安全修复会应用到本项目当前的 `main` 源码；后续如发布发行版，会通过[本项目 Releases 页面](https://github.com/ultraplan-bit/cc-switch/releases) 公布。
+安全修复会应用到本项目当前的 `main` 源码；后续如发布发行版，会通过[本项目 Releases 页面](https://github.com/ultraplan-bit/Agent-Party/releases) 公布。

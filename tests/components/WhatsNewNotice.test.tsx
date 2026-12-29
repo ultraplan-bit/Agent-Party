@@ -172,12 +172,12 @@ describe("WhatsNewNotice", () => {
       screen.getAllByRole("button", { name: "whatsNew.versionDetails" })[0],
     );
     expect(mocks.openExternal).toHaveBeenCalledWith(
-      "https://github.com/ultraplan-bit/cc-switch/blob/main/docs/release-notes/v4.0.4-zh.md",
+      "https://github.com/ultraplan-bit/Agent-Party/blob/main/docs/release-notes/v4.0.4-zh.md",
     );
 
     fireEvent.click(screen.getByRole("button", { name: "whatsNew.viewFull" }));
     expect(mocks.openExternal).toHaveBeenLastCalledWith(
-      "https://github.com/ultraplan-bit/cc-switch/blob/main/CHANGELOG.md",
+      "https://github.com/ultraplan-bit/Agent-Party/blob/main/CHANGELOG.md",
     );
     await waitFor(() => expect(title()).not.toBeInTheDocument());
     expect(mocks.save).toHaveBeenCalledWith(

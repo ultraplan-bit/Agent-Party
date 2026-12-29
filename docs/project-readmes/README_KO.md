@@ -26,4 +26,4 @@ pnpm dev
 
 ## 프로젝트와 출처
 
-Agent Party는 [ultraplan-bit](https://github.com/ultraplan-bit/cc-switch)가 독립적으로 관리합니다. [상위 프로젝트](https://github.com/farion1231/cc-switch)에서 시작하여 설정 관리, Profile, 리소스 배포 및 데이터 처리를 독자적으로 개발하며 상위 프로젝트의 공식 배포판이 아닙니다. 원래 MIT 라이선스와 Jason Young의 저작권 표시는 [LICENSE](../../LICENSE)에 보존되어 있습니다. 출처 기록은 [UPSTREAM.md](../../UPSTREAM.md)를 참조하세요. 저장소 URL은 이후 별도로 변경합니다.
+Agent Party는 [ultraplan-bit](https://github.com/ultraplan-bit/Agent-Party)가 독립적으로 관리합니다. [상위 프로젝트](https://github.com/farion1231/cc-switch)에서 시작하여 설정 관리, Profile, 리소스 배포 및 데이터 처리를 독자적으로 개발하며 상위 프로젝트의 공식 배포판이 아닙니다. 원래 MIT 라이선스와 Jason Young의 저작권 표시는 [LICENSE](../../LICENSE)에 보존되어 있습니다. 출처 기록은 [UPSTREAM.md](../../UPSTREAM.md)를 참조하세요.

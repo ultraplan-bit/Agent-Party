@@ -26,4 +26,4 @@ pnpm dev
 
 ## 專案與來源
 
-Agent Party 由 [ultraplan-bit](https://github.com/ultraplan-bit/cc-switch) 獨立維護，最初基於[上游專案](https://github.com/farion1231/cc-switch)，並獨立開發設定管理、Profile、資源部署與資料處理；不是上游官方發行版。[LICENSE](../../LICENSE) 保留原始 MIT 授權及 Jason Young 的著作權聲明。來源記錄見 [UPSTREAM.md](../../UPSTREAM.md)。儲存庫網址暫時保留原有名稱，之後另行更名。
+Agent Party 由 [ultraplan-bit](https://github.com/ultraplan-bit/Agent-Party) 獨立維護，最初基於[上游專案](https://github.com/farion1231/cc-switch)，並獨立開發設定管理、Profile、資源部署與資料處理；不是上游官方發行版。[LICENSE](../../LICENSE) 保留原始 MIT 授權及 Jason Young 的著作權聲明。來源記錄見 [UPSTREAM.md](../../UPSTREAM.md)。

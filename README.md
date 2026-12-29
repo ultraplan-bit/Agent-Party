@@ -14,7 +14,7 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` opens the desktop app. Use `pnpm build` to build local installers. Automatic updates are disabled until this project configures its own signed release channel. No Agent Party package has been published yet; Homebrew, AUR, and upstream installers are not installation channels for this project.
+`pnpm dev` opens the desktop app. Use `pnpm build` to build local installers. Official builds are distributed through the [project's GitHub Releases page](https://github.com/ultraplan-bit/Agent-Party/releases). Signed release builds can provide automatic updates. Homebrew, AUR, and upstream installers are not installation channels for this project.
 
 ## Data and configuration
 
@@ -28,4 +28,4 @@ Routing and aggregation use the pinned CPA core, installed explicitly from the r
 
 ## Project and attribution
 
-Agent Party is independently maintained by [ultraplan-bit](https://github.com/ultraplan-bit/cc-switch). It was derived from [the upstream project](https://github.com/farion1231/cc-switch), with independent development of configuration management, profiles, resource deployment, and data handling. It is not an official upstream distribution. The original MIT license and copyright notice for Jason Young are preserved in [LICENSE](LICENSE). Historical source and review records are in [UPSTREAM.md](UPSTREAM.md). The repository URL retains its previous name until it is renamed separately.
+Agent Party is independently maintained by [ultraplan-bit](https://github.com/ultraplan-bit/Agent-Party). It was derived from [the upstream project](https://github.com/farion1231/cc-switch), with independent development of configuration management, profiles, resource deployment, and data handling. It is not an official upstream distribution. The original MIT license and copyright notice for Jason Young are preserved in [LICENSE](LICENSE). Historical source and review records are in [UPSTREAM.md](UPSTREAM.md).

@@ -8,9 +8,9 @@ Thank you for your interest in contributing to Agent Party! Please read our [Cod
 
 There are many ways to contribute:
 
-- **Report bugs** — Found something broken? [Open a bug report](https://github.com/ultraplan-bit/cc-switch/issues/new?template=bug_report.yml).
-- **Suggest features** — Have an idea? [Submit a feature request](https://github.com/ultraplan-bit/cc-switch/issues/new?template=feature_request.yml).
-- **Improve docs** — Spot a typo or missing info? [Report a doc issue](https://github.com/ultraplan-bit/cc-switch/issues/new?template=doc_issue.yml).
+- **Report bugs** — Found something broken? [Open a bug report](https://github.com/ultraplan-bit/Agent-Party/issues/new?template=bug_report.yml).
+- **Suggest features** — Have an idea? [Submit a feature request](https://github.com/ultraplan-bit/Agent-Party/issues/new?template=feature_request.yml).
+- **Improve docs** — Spot a typo or missing info? [Report a doc issue](https://github.com/ultraplan-bit/Agent-Party/issues/new?template=doc_issue.yml).
 - **Contribute code** — Fix bugs or implement features via pull requests.
 - **Translate** — Help us improve translations for Simplified Chinese, Traditional Chinese, English, German, Japanese, Korean, Turkish, and Russian.
 
@@ -286,8 +286,8 @@ Tray texts are not in the JSON files: the native tray menu (`src-tauri/src/tray/
 
 ## Questions?
 
-- [Open a question](https://github.com/ultraplan-bit/cc-switch/issues/new?template=question.yml)
-- [GitHub Discussions](https://github.com/ultraplan-bit/cc-switch/discussions)
+- [Open a question](https://github.com/ultraplan-bit/Agent-Party/issues/new?template=question.yml)
+- [GitHub Discussions](https://github.com/ultraplan-bit/Agent-Party/discussions)
 
 ---
 
@@ -301,9 +301,9 @@ Tray texts are not in the JSON files: the native tray menu (`src-tauri/src/tray/
 
 你可以通过多种方式参与贡献：
 
-- **报告 Bug** — 发现问题？[提交 Bug 报告](https://github.com/ultraplan-bit/cc-switch/issues/new?template=bug_report.yml)。
-- **建议功能** — 有想法？[提交功能请求](https://github.com/ultraplan-bit/cc-switch/issues/new?template=feature_request.yml)。
-- **改进文档** — 发现错误或缺失？[报告文档问题](https://github.com/ultraplan-bit/cc-switch/issues/new?template=doc_issue.yml)。
+- **报告 Bug** — 发现问题？[提交 Bug 报告](https://github.com/ultraplan-bit/Agent-Party/issues/new?template=bug_report.yml)。
+- **建议功能** — 有想法？[提交功能请求](https://github.com/ultraplan-bit/Agent-Party/issues/new?template=feature_request.yml)。
+- **改进文档** — 发现错误或缺失？[报告文档问题](https://github.com/ultraplan-bit/Agent-Party/issues/new?template=doc_issue.yml)。
 - **贡献代码** — 通过 Pull Request 修复 Bug 或实现新功能。
 - **翻译** — 帮助改进简体中文、繁体中文、英文、德文、日文、韩语、土耳其语和俄语的翻译。
 
@@ -575,5 +575,5 @@ Agent Party 的界面支持简体中文、繁体中文、英文、德文、日�
 
 ## 有疑问？
 
-- [提问](https://github.com/ultraplan-bit/cc-switch/issues/new?template=question.yml)
-- [GitHub 讨论区](https://github.com/ultraplan-bit/cc-switch/discussions)
+- [提问](https://github.com/ultraplan-bit/Agent-Party/issues/new?template=question.yml)
+- [GitHub 讨论区](https://github.com/ultraplan-bit/Agent-Party/discussions)

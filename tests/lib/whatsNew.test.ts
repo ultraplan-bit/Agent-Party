@@ -93,10 +93,10 @@ describe("language and links", () => {
 
   it("links to project release notes and the Chinese changelog", () => {
     expect(changelogUrl("en", "4.0.2")).toBe(
-      "https://github.com/ultraplan-bit/cc-switch/blob/main/docs/release-notes/v4.0.2-en.md",
+      "https://github.com/ultraplan-bit/Agent-Party/blob/main/docs/release-notes/v4.0.2-en.md",
     );
     expect(changelogUrl("zh-TW")).toBe(
-      "https://github.com/ultraplan-bit/cc-switch/blob/main/CHANGELOG.md",
+      "https://github.com/ultraplan-bit/Agent-Party/blob/main/CHANGELOG.md",
     );
     for (const language of WHATS_NEW_LANGUAGES) {
       for (const version of [

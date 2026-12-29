@@ -200,7 +200,7 @@ Agent Party 的三种模式，适合不同的使用习惯。
 
 > 早先这里写的办法是“把第三方设为默认供应商”。聚合模式改为保留官方登录后，这个办法已经不起作用，请改用上面的步骤。
 
-如果按上面的步骤操作后仍然被锁，欢迎到 [GitHub Issues](https://github.com/ultraplan-bit/cc-switch/issues) 反馈。
+如果按上面的步骤操作后仍然被锁，欢迎到 [GitHub Issues](https://github.com/ultraplan-bit/Agent-Party/issues) 反馈。
 
 ## 致敬 opencodex
 

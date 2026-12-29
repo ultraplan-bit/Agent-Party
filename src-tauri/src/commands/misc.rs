@@ -168,7 +168,7 @@ pub async fn copy_image_rgba_to_clipboard(
 pub async fn check_for_updates(handle: AppHandle) -> Result<bool, String> {
     crate::host_open::open_url(
         &handle,
-        "https://github.com/ultraplan-bit/cc-switch/releases/latest",
+        "https://github.com/ultraplan-bit/Agent-Party/releases/latest",
     )
     .map_err(|e| format!("打开更新页面失败: {e}"))?;
 
@@ -188,7 +188,7 @@ fn portable_zip_url(version: &str, arm64: bool) -> Option<String> {
     }
     let suffix = if arm64 { "-arm64" } else { "" };
     Some(format!(
-        "https://github.com/ultraplan-bit/cc-switch/releases/download/v{version}/Agent-Party-v{version}-Windows{suffix}-Portable.zip"
+        "https://github.com/ultraplan-bit/Agent-Party/releases/download/v{version}/Agent-Party-v{version}-Windows{suffix}-Portable.zip"
     ))
 }
 
@@ -200,7 +200,7 @@ pub async fn open_portable_update_download(
     version: String,
 ) -> Result<bool, String> {
     let url = portable_zip_url(&version, cfg!(target_arch = "aarch64")).unwrap_or_else(|| {
-        "https://github.com/ultraplan-bit/cc-switch/releases/latest".to_string()
+        "https://github.com/ultraplan-bit/Agent-Party/releases/latest".to_string()
     });
     crate::host_open::open_url(&handle, &url).map_err(|e| format!("打开更新页面失败: {e}"))?;
 

@@ -2529,6 +2529,7 @@
     "setDefaultModel": "기본값으로 설정",
     "catalogColumnModel": "실제 요청 모델",
     "catalogColumnContext": "컨텍스트 창",
+    "contextWindowPreset": "컨텍스트 창 프리셋",
     "catalogColumnReasoning": "추론 수준",
     "reasoningLevelsNotSet": "설정되지 않음",
     "reasoningLevelsSearch": "추론 수준 검색...",

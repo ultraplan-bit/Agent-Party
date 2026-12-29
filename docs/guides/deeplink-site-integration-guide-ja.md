@@ -565,7 +565,7 @@ GET ではなく POST を使ってください。GET リクエストはブラウ
 <button type="button" onclick="importToAgentParty('codex')">Codex にインポート</button>
 <p class="hint">
   ブラウザが Agent Party を開くかどうか確認するので、「開く」を選んでください。押しても何も起きない場合は、まだインストールされていない可能性があります。
-  <a href="https://github.com/ultraplan-bit/cc-switch" target="_blank" rel="noopener">Agent Party のソースを取得</a>してインストールしてから、もう一度押してください。
+  <a href="https://github.com/ultraplan-bit/Agent-Party" target="_blank" rel="noopener">Agent Party のソースを取得</a>してインストールしてから、もう一度押してください。
 </p>
 
 <script>

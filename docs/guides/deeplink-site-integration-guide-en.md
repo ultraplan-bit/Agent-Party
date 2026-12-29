@@ -565,7 +565,7 @@ Use POST, not GET: GET requests may be prefetched or cached by the browser, or s
 <button type="button" onclick="importToAgentParty('codex')">Import to Codex</button>
 <p class="hint">
   Your browser will ask whether to open Agent Party. Choose "Open". Nothing happened? Agent Party may not be installed yet:
-  <a href="https://github.com/ultraplan-bit/cc-switch" target="_blank" rel="noopener">get the Agent Party source</a>, install it, then click again.
+  <a href="https://github.com/ultraplan-bit/Agent-Party" target="_blank" rel="noopener">get the Agent Party source</a>, install it, then click again.
 </p>
 
 <script>

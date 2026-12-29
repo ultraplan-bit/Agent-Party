@@ -2529,6 +2529,7 @@
     "setDefaultModel": "Сделать моделью по умолчанию",
     "catalogColumnModel": "Реальная модель запроса",
     "catalogColumnContext": "Окно контекста",
+    "contextWindowPreset": "Предустановка контекстного окна",
     "catalogColumnReasoning": "Уровни рассуждения",
     "reasoningLevelsNotSet": "Не задано",
     "reasoningLevelsSearch": "Поиск уровней рассуждения...",

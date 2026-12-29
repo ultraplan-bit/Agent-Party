@@ -25,11 +25,11 @@ fn tools_match_shared_fixture() {
 fn portable_zip_url_matches_release_asset_names() {
     assert_eq!(
         portable_zip_url("4.0.12", false).as_deref(),
-        Some("https://github.com/ultraplan-bit/cc-switch/releases/download/v4.0.12/Agent-Party-v4.0.12-Windows-Portable.zip")
+        Some("https://github.com/ultraplan-bit/Agent-Party/releases/download/v4.0.12/Agent-Party-v4.0.12-Windows-Portable.zip")
     );
     assert_eq!(
         portable_zip_url("v4.1.0-beta.1", true).as_deref(),
-        Some("https://github.com/ultraplan-bit/cc-switch/releases/download/v4.1.0-beta.1/Agent-Party-v4.1.0-beta.1-Windows-arm64-Portable.zip")
+        Some("https://github.com/ultraplan-bit/Agent-Party/releases/download/v4.1.0-beta.1/Agent-Party-v4.1.0-beta.1-Windows-arm64-Portable.zip")
     );
     for bad in ["", "v", "latest", "4.0/../x", "4.0.0?x=1"] {
         assert!(portable_zip_url(bad, false).is_none(), "{bad}");

@@ -10,12 +10,12 @@ body:
       label: Self Checks / 自检
       options:
         - label: |
-            I have read the [project documentation](https://github.com/ultraplan-bit/cc-switch/blob/main/README.md).
-            我已阅读[项目文档](https://github.com/ultraplan-bit/cc-switch/blob/main/docs/project-readmes/README_ZH.md)。
+            I have read the [project documentation](https://github.com/ultraplan-bit/Agent-Party/blob/main/README.md).
+            我已阅读[项目文档](https://github.com/ultraplan-bit/Agent-Party/blob/main/docs/project-readmes/README_ZH.md)。
           required: true
         - label: |
-            I have searched for [existing issues](https://github.com/ultraplan-bit/cc-switch/issues), including closed ones.
-            我已搜索过[已有的 Issue](https://github.com/ultraplan-bit/cc-switch/issues)，包括已关闭的。
+            I have searched for [existing issues](https://github.com/ultraplan-bit/Agent-Party/issues), including closed ones.
+            我已搜索过[已有的 Issue](https://github.com/ultraplan-bit/Agent-Party/issues)，包括已关闭的。
           required: true
 
   - type: textarea

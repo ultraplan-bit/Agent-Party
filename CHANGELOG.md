@@ -7,6 +7,23 @@ All notable changes to Agent Party will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-29
+
+Agent Party's first stable release begins its independent release history. This release adds a Codex model catalog and context-window presets, improves provider configuration workflows, and hardens CPA plugin installation and provider reuse.
+
+### Added
+
+- **Codex Official Model Catalog and Context Presets**: Browse the official Codex model catalog, fetch provider models, and configure context-window presets in the provider editor.
+- **Field-Level Agent Setting Help**: Added focused help text for advanced Claude, Codex, Gemini CLI, OpenCode, Grok, and Pi settings.
+
+### Changed
+
+- **Provider Model Editors**: Fetched Codex models persist in the model list, and the first row remains the default model. Claude model overrides are kept in the raw configuration.
+
+### Fixed
+
+- **CPA Plugin Installation and Reuse**: Improved plugin install validation and provider reuse handling.
+
 ## [4.0.39] - 2026-11-22
 
 This is a maintenance release. The API key input gets a copy button, and the backups folder can be given a total size limit. GPT-6.2 Sol / Astra on Claude Code's Codex OAuth route cache the system prompt much better. Fixes cover a stalled streaming upstream delaying failover for up to 600 seconds on Claude native providers, unbounded memory use on long streams in the usage/log collectors, the deep link import dialog opening after its config merge failed, the Plugins page reporting Codex as not installed when only the desktop app is present, the Plugins page creating empty config folders for apps that aren't installed, OpenCode Go's DeepSeek V4.1 Flash missing its max effort, and popovers and menus flickering on rapid clicks.

@@ -1,10 +1,10 @@
 [package]
 name = "agent-party-core"
-version = "4.0.39"
+version = "1.0.0"
 description = "Headless core library for Agent Party (desktop, CLI, and daemon)"
 authors = ["ultraplan-bit"]
 license = "MIT"
-repository = "https://github.com/ultraplan-bit/cc-switch"
+repository = "https://github.com/ultraplan-bit/Agent-Party"
 edition = "2021"
 rust-version = "1.85.0"
 

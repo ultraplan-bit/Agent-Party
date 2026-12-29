@@ -139,13 +139,13 @@ export function AboutSection({
 
       if (!displayVersion) {
         await settingsApi.openExternal(
-          "https://github.com/ultraplan-bit/cc-switch/releases",
+          "https://github.com/ultraplan-bit/Agent-Party/releases",
         );
         return;
       }
 
       await settingsApi.openExternal(
-        `https://github.com/ultraplan-bit/cc-switch/releases/tag/${displayVersion}`,
+        `https://github.com/ultraplan-bit/Agent-Party/releases/tag/${displayVersion}`,
       );
     } catch (error) {
       console.error("[AboutSection] Failed to open release notes", error);
@@ -154,7 +154,7 @@ export function AboutSection({
   }, [t, updateInfo?.availableVersion, version]);
 
   const handleOpenGithub = useCallback(() => {
-    void settingsApi.openExternal("https://github.com/ultraplan-bit/cc-switch");
+    void settingsApi.openExternal("https://github.com/ultraplan-bit/Agent-Party");
   }, []);
 
   const handleDismissStarPrompt = useCallback(() => {

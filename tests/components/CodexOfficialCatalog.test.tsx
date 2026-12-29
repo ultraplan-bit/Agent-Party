@@ -79,7 +79,16 @@ describe("official Codex supplier model catalog", () => {
     );
     expect(screen.getByText("low → ultra")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "256K" }));
+    const contextWindowPreset = screen.getByRole("button", {
+      name: "上下文窗口预设",
+    });
+    fireEvent.keyDown(contextWindowPreset, {
+      key: "ArrowDown",
+      code: "ArrowDown",
+    });
+    fireEvent.click(
+      await screen.findByRole("menuitemradio", { name: /256K.*262,144/ }),
+    );
     expect(screen.getByRole("spinbutton", { name: "上下文窗口" })).toHaveValue(
       262144,
     );

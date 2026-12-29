@@ -2529,6 +2529,7 @@
     "setDefaultModel": "既定に設定",
     "catalogColumnModel": "実際のリクエストモデル",
     "catalogColumnContext": "コンテキストウィンドウ",
+    "contextWindowPreset": "コンテキストウィンドウのプリセット",
     "catalogColumnReasoning": "思考レベル",
     "reasoningLevelsNotSet": "未設定",
     "reasoningLevelsSearch": "思考レベルを検索...",

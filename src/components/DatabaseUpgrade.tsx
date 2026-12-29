@@ -22,7 +22,7 @@ import {
   isWindows,
 } from "@/lib/platform";
 
-const RELEASES_URL = "https://github.com/ultraplan-bit/cc-switch/releases";
+const RELEASES_URL = "https://github.com/ultraplan-bit/Agent-Party/releases";
 
 interface DatabaseUpgradeProps {
   payload: {

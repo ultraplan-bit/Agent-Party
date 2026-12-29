@@ -26,4 +26,4 @@ Varsayılan veri dizini `~/.agent-party`; `agent-party.db`, `settings.json`, gü
 
 ## Proje ve kaynak
 
-Agent Party, [ultraplan-bit](https://github.com/ultraplan-bit/cc-switch) tarafından bağımsız olarak sürdürülür. [Üst projeden](https://github.com/farion1231/cc-switch) türetilmiştir; yapılandırma yönetimi, Profile, kaynak dağıtımı ve veri işleme bağımsız olarak geliştirilir. Üst projenin resmî dağıtımı değildir. Özgün MIT lisansı ve Jason Young telif hakkı bildirimi [LICENSE](../../LICENSE) içinde korunur. Kaynak kayıtları [UPSTREAM.md](../../UPSTREAM.md) içindedir. Depo URL adresi daha sonra ayrı olarak değiştirilecektir.
+Agent Party, [ultraplan-bit](https://github.com/ultraplan-bit/Agent-Party) tarafından bağımsız olarak sürdürülür. [Üst projeden](https://github.com/farion1231/cc-switch) türetilmiştir; yapılandırma yönetimi, Profile, kaynak dağıtımı ve veri işleme bağımsız olarak geliştirilir. Üst projenin resmî dağıtımı değildir. Özgün MIT lisansı ve Jason Young telif hakkı bildirimi [LICENSE](../../LICENSE) içinde korunur. Kaynak kayıtları [UPSTREAM.md](../../UPSTREAM.md) içindedir.

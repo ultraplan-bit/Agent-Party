@@ -1073,17 +1073,16 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           name: Agent Party ${{ github.ref_name }}
-          prerelease: true
+          prerelease: false
           body: |
             ## Agent Party ${{ github.ref_name }}
 
             **Project / 项目 / プロジェクト**: https://github.com/${{ github.repository }}
 
-            Claude Code 供应商切换工具
+            Agent Party 是用于管理 AI Agent、供应商和工作流资源的桌面应用。
 
             ### 下载
 
-            - **macOS**: `Agent-Party-${{ github.ref_name }}-macOS.dmg`（推荐）或 `Agent-Party-${{ github.ref_name }}-macOS.zip`（解压即用）
             - **Windows (x86_64)**: `Agent-Party-${{ github.ref_name }}-Windows.msi`（安装版）或 `Agent-Party-${{ github.ref_name }}-Windows-Portable.zip`（绿色版）
             - **Windows (ARM64)**: `Agent-Party-${{ github.ref_name }}-Windows-arm64.msi`（安装版）或 `Agent-Party-${{ github.ref_name }}-Windows-arm64-Portable.zip`（绿色版）
             - **Linux (x86_64)**: `Agent-Party-${{ github.ref_name }}-Linux-x86_64.AppImage` / `.deb` / `.rpm`
@@ -1092,7 +1091,7 @@ jobs:
             > `.tar.gz` 为 Tauri updater 自动更新专用，无需手动下载。
 
             ---
-            macOS 版本已通过 Apple 代码签名和公证，可直接安装使用。
+            当前发布工作流提供 Windows 和 Linux 版本。
           files: release-assets/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

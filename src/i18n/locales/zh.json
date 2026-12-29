@@ -2568,6 +2568,7 @@
     "setDefaultModel": "设为默认",
     "catalogColumnModel": "实际请求模型",
     "catalogColumnContext": "上下文窗口",
+    "contextWindowPreset": "上下文窗口预设",
     "catalogColumnReasoning": "思考等级",
     "reasoningLevelsNotSet": "未设置",
     "reasoningLevelsSearch": "搜索思考等级...",

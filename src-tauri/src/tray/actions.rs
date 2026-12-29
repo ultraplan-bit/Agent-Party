@@ -311,7 +311,7 @@ pub fn handle_tray_menu_event(app: &tauri::AppHandle, event_id: &str) {
         }
         "open_project" => {
             if let Err(e) =
-                crate::host_open::open_url(app, "https://github.com/ultraplan-bit/cc-switch")
+                crate::host_open::open_url(app, "https://github.com/ultraplan-bit/Agent-Party")
             {
                 log::error!("打开项目仓库失败: {e}");
             }

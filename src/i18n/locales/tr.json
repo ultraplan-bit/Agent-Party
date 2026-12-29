@@ -2426,6 +2426,7 @@
     "setDefaultModel": "Varsayılan yap",
     "catalogColumnModel": "Fiili Talep Modeli",
     "catalogColumnContext": "Bağlam Penceresi",
+    "contextWindowPreset": "Bağlam penceresi ön ayarı",
     "catalogColumnReasoning": "Muhakeme Seviyeleri",
     "reasoningLevelsNotSet": "Ayarlanmadı",
     "reasoningLevelsSearch": "Akıl yürütme düzeylerini arayın...",

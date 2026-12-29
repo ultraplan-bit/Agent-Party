@@ -2529,6 +2529,7 @@
     "setDefaultModel": "Als Standard festlegen",
     "catalogColumnModel": "Tatsächlich angefragtes Modell",
     "catalogColumnContext": "Kontextfenster",
+    "contextWindowPreset": "Kontextfenster-Voreinstellung",
     "catalogColumnReasoning": "Reasoning-Stufen",
     "reasoningLevelsNotSet": "Nicht festgelegt",
     "reasoningLevelsSearch": "Reasoning-Stufen suchen …",

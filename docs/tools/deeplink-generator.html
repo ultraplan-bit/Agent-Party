@@ -365,7 +365,7 @@
                     <button type="button" data-theme-value="light" aria-pressed="false">浅色</button>
                     <button type="button" data-theme-value="dark" aria-pressed="false">深色</button>
                 </div>
-                <a href="https://github.com/ultraplan-bit/cc-switch/blob/main/docs/guides/deeplink-site-integration-guide-zh.md" target="_blank" rel="noopener">站长接入指南<svg class="i sm"><use href="#i-external" /></svg></a>
+                <a href="https://github.com/ultraplan-bit/Agent-Party/blob/main/docs/guides/deeplink-site-integration-guide-zh.md" target="_blank" rel="noopener">站长接入指南<svg class="i sm"><use href="#i-external" /></svg></a>
             </div>
         </aside>
 
@@ -380,7 +380,7 @@
                         <ul>
                             <li>本页按 <strong>Agent Party v4.0.10</strong> 的规则生成链接。<code>apiFormat</code>、<code>iconUrl</code> 参数和 <code>app=pi</code> 需要 v4.0.10 及以上：更早的版本会忽略 <code>apiFormat</code>（一律用应用的默认格式）和 <code>iconUrl</code>，并拒绝导入 Pi 供应商。</li>
                             <li>「导入后立即切换 / 添加 / 启用」由用户在确认框里的开关决定，链接里的 <code>enabled</code> 只是开关的初始值，一般不用写。</li>
-                            <li>完整说明见 <a href="https://github.com/ultraplan-bit/cc-switch/blob/main/docs/guides/deeplink-site-integration-guide-zh.md" target="_blank" rel="noopener">站长深链接接入指南</a>。示例里的域名和 Key 都是假的，导入后无法实际使用。</li>
+                            <li>完整说明见 <a href="https://github.com/ultraplan-bit/Agent-Party/blob/main/docs/guides/deeplink-site-integration-guide-zh.md" target="_blank" rel="noopener">站长深链接接入指南</a>。示例里的域名和 Key 都是假的，导入后无法实际使用。</li>
                         </ul>
                     </div>
                 </div>
@@ -1200,7 +1200,7 @@ model=example-chat</pre>
                 <h2>常见问题</h2>
                 <dl class="faq">
                     <dt>怎么做成我网站上的按钮</dt>
-                    <dd>链接里有用户的 Key，不要直接写进按钮的 <code>href</code>。用户点击时，前端向你的后端要这个用户的链接，拿到后用 <code>location.href = link</code> 跳转；按钮旁写一句「点了没反应？先安装 Agent Party」并附上下载地址。一条链接只导入到一个应用，同时支持 Claude Code、Codex 等几个应用时，每个应用放一个按钮。后端接口和前端按钮的完整代码见 <a href="https://github.com/ultraplan-bit/cc-switch/blob/main/docs/guides/deeplink-site-integration-guide-zh.md#把链接放到按钮上" target="_blank" rel="noopener">站长接入指南</a>。</dd>
+                    <dd>链接里有用户的 Key，不要直接写进按钮的 <code>href</code>。用户点击时，前端向你的后端要这个用户的链接，拿到后用 <code>location.href = link</code> 跳转；按钮旁写一句「点了没反应？先安装 Agent Party」并附上下载地址。一条链接只导入到一个应用，同时支持 Claude Code、Codex 等几个应用时，每个应用放一个按钮。后端接口和前端按钮的完整代码见 <a href="https://github.com/ultraplan-bit/Agent-Party/blob/main/docs/guides/deeplink-site-integration-guide-zh.md#把链接放到按钮上" target="_blank" rel="noopener">站长接入指南</a>。</dd>
                     <dt>点了没反应</dt>
                     <dd>第一次点击时浏览器会询问是否打开 Agent Party，选「允许」或「打开」。macOS 上如果仍然打不开，到「系统设置 → 隐私与安全性」里允许 Agent Party。</dd>
                     <dt>导入时会发生什么</dt>

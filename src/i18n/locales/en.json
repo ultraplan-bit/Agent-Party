@@ -2570,6 +2570,7 @@
     "setDefaultModel": "Set default",
     "catalogColumnModel": "Actual Request Model",
     "catalogColumnContext": "Context Window",
+    "contextWindowPreset": "Context Window Preset",
     "catalogColumnReasoning": "Reasoning Levels",
     "reasoningLevelsNotSet": "Not set",
     "reasoningLevelsSearch": "Search reasoning levels...",

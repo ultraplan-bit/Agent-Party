@@ -20,6 +20,6 @@
     <binary>agent-party</binary>
   </provides>
 
-  <url type="homepage">https://github.com/ultraplan-bit/cc-switch</url>
-  <url type="bugtracker">https://github.com/ultraplan-bit/cc-switch/issues</url>
+  <url type="homepage">https://github.com/ultraplan-bit/Agent-Party</url>
+  <url type="bugtracker">https://github.com/ultraplan-bit/Agent-Party/issues</url>
 </component>

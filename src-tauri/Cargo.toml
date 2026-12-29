@@ -1,11 +1,11 @@
 [package]
 name = "agent-party"
-version = "4.0.39"
+version = "1.0.0"
 description = "All-in-One Assistant for Claude Code, Codex & Gemini CLI"
 # Original project author: Jason Young. Copyright and license are retained in LICENSE.
 authors = ["ultraplan-bit"]
 license = "MIT"
-repository = "https://github.com/ultraplan-bit/cc-switch"
+repository = "https://github.com/ultraplan-bit/Agent-Party"
 edition = "2021"
 rust-version = "1.85.0"
 

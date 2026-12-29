@@ -2526,6 +2526,7 @@
     "setDefaultModel": "設為預設",
     "catalogColumnModel": "實際請求模型",
     "catalogColumnContext": "上下文視窗",
+    "contextWindowPreset": "上下文視窗預設",
     "catalogColumnReasoning": "思考等級",
     "reasoningLevelsNotSet": "未設定",
     "reasoningLevelsSearch": "搜尋思考等級...",
