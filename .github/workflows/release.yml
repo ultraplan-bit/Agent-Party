@@ -1083,6 +1083,7 @@ jobs:
 
             ### 下载
 
+            - **macOS**: `Agent-Party-${{ github.ref_name }}-macOS.dmg`（推荐）或 `Agent-Party-${{ github.ref_name }}-macOS.zip`（解压即用）
             - **Windows (x86_64)**: `Agent-Party-${{ github.ref_name }}-Windows.msi`（安装版）或 `Agent-Party-${{ github.ref_name }}-Windows-Portable.zip`（绿色版）
             - **Windows (ARM64)**: `Agent-Party-${{ github.ref_name }}-Windows-arm64.msi`（安装版）或 `Agent-Party-${{ github.ref_name }}-Windows-arm64-Portable.zip`（绿色版）
             - **Linux (x86_64)**: `Agent-Party-${{ github.ref_name }}-Linux-x86_64.AppImage` / `.deb` / `.rpm`
@@ -1091,7 +1092,7 @@ jobs:
             > `.tar.gz` 为 Tauri updater 自动更新专用，无需手动下载。
 
             ---
-            当前发布工作流提供 Windows 和 Linux 版本。
+            macOS 版本通过 Apple 代码签名和公证。当前发布工作流提供 macOS、Windows 和 Linux 版本。
           files: release-assets/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
